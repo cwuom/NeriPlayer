@@ -83,7 +83,8 @@ import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstr
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
-import moe.ouom.neriplayer.mod.audio.ModStreamHeaders
+import moe.ouom.neriplayer.core.mod.isVpnActive
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -401,12 +402,12 @@ object AppContainer {
     }
 
 
-    private val modStreamHeaders = ModStreamHeaders()
+    private val modMedia = ModMedia(tunnelled = { isVpnActive(application) })
     val mods by lazy {
         val platforms = AppLxPlatforms({ searchManager }, { qqMusicSearchApi }, { kugouLyricsClient }) { query, offset, limit ->
             neteaseClient.searchSongsCancellable(query, limit, offset)
         }
-        AppMods(application, scope, platforms, modStreamHeaders)
+        AppMods(application, scope, platforms, modMedia)
     }
 
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理
@@ -416,7 +417,8 @@ object AppContainer {
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .addInterceptor(SubsonicResourceInterceptor { subsonicAccounts })
-            .addInterceptor(modStreamHeaders)
+            .addInterceptor(modMedia)
+            .addNetworkInterceptor(modMedia.connections)
             .addInterceptor { chain ->
                 val request = chain.request()
                 val host = request.url.host.lowercase()
@@ -426,7 +428,7 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
-                if (!shouldApplyYouTubeRequestAuth(host)) {
+                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(host)) {
                     return@addInterceptor chain.proceed(request)
                 }
 

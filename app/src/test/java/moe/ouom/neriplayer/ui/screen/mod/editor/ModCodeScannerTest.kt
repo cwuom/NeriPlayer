@@ -74,6 +74,12 @@ class ModCodeScannerTest {
         assertTrue("took $millis ms", millis < 5_000)
     }
 
+    /** 逐行找标签，不能让每个空行都把后面的空行重看一遍 */
+    @Test(timeout = 5_000)
+    fun aHeaderFullOfEmptyLinesIsReadOnce() {
+        assertEquals(listOf("@neri"), texts("/**" + "\n".repeat(200_000) + " * @neri 1\n */", ModCodeStyle.Tag))
+    }
+
     @Test
     fun newLinesKeepTheIndent() {
         assertEquals("  ", indentAfter("a {\n  b", 7))

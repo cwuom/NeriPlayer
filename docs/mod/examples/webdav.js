@@ -85,18 +85,21 @@ function stream(account, path) {
 neri.source({
   name: 'WebDAV',
   login: {
-    hint: '填写音乐文件夹的完整地址，例如 http://192.168.1.10:5005/music',
+    hint: '填写音乐文件夹的完整地址，例如 https://nas.example.com/music。家里的设备只支持 http 时要把 http:// 写上，密码在路上不加密',
     fields: [
-      { key: 'server', title: '地址', type: 'server', placeholder: 'http://192.168.1.10:5005/music' },
+      { key: 'server', title: '地址', type: 'server', placeholder: 'https://nas.example.com/music' },
       { key: 'user', title: '用户名', type: 'text' },
       { key: 'password', title: '密码', type: 'password' },
     ],
     async submit({ server, user = '', password = '' }) {
-      const address = /^(https?:\/\/[^/?#]+)([^?#]*)/i.exec(server.includes('://') ? server.trim() : `http://${server.trim()}`)
+      // 没写协议时用 https，账号密码不能在用户不知情时明文发出去
+      const address = /^(https?:\/\/[^/?#]+)([^?#]*)/i.exec(server.includes('://') ? server.trim() : `https://${server.trim()}`)
       if (!address) throw new Error('地址不正确')
+      // 已经编码过的部分（例如 %23）原样保留，只编码剩下的
+      const path = encodeURI(address[2] || '/').replace(/%25([\da-f]{2})/gi, '%$1')
       const token = neri.bytes.toString(neri.bytes.from(`${user}:${password}`), 'base64')
       const account = {
-        origin: address[1], path: encodeURI(decodeURI(address[2] || '/')), authorization: `Basic ${token}`,
+        origin: address[1], path, authorization: `Basic ${token}`,
       }
       await list(account, account.path)
       return { name: user || address[1], session: account }

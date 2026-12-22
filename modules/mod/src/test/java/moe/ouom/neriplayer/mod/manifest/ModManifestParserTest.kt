@@ -78,6 +78,20 @@ class ModManifestParserTest {
         assertEquals("说明" to "开关", read(""))
     }
 
+    /** 换一种界面语言，要的权限和模组的标识都不能变 */
+    @Test
+    fun onlyWhatIsShownToTheUserDependsOnTheLanguage() {
+        val script = neri("", "permission storage", "permission:en network *", "id:en com.other", "version:en 9", "author:en Me")
+        val manifest = ModManifestParser.parse(script, "en")
+        assertEquals(setOf("storage"), manifest.permissions.toSet())
+        assertEquals(ModManifestParser.parse(script, "zh").id to "Me", manifest.id to manifest.author)
+        assertFalse(manifest.version == "9")
+        val lx = "/**\n * @name 源\n * @name:en Source\n */"
+        val (chinese, english) = listOf("zh", "en").map { ModManifestParser.parse(lx, it) }
+        assertEquals(chinese.id, english.id)
+        assertEquals("源" to "Source", chinese.name to english.name)
+    }
+
     @Test
     fun anOversizedIconIsIgnoredInsteadOfBlockingTheInstallation() {
         assertEquals("M0 0h1v1z", ModManifestParser.parse(neri("", "icon M0 0h1v1z", "color #ABCDEF")).icon)
@@ -102,7 +116,9 @@ class ModManifestParserTest {
         for (setting in listOf(
             """{"key":"a","type":"select","title":"A"}""", """{"key":"1a","type":"switch","title":"A"}""",
             """{"key":"a","type":"switch","title":" "}""", """{"key":"a","type":"slider","title":"A","min":2,"max":1}""",
-            """{"key":"a","type":"slider","title":"A","min":0,"max":1,"step":-1}"""
+            """{"key":"a","type":"slider","title":"A","min":0,"max":1,"step":-1}""",
+            """{"key":"a","type":"slider","title":"A","min":0,"max":1e300}""",
+            """{"key":"a","type":"slider","title":"A","min":1,"max":1.000000000001}"""
         )) assertEquals(setting, ManifestProblem.InvalidSetting, problem(neri("", "setting $setting")))
         val switch = """setting {"key":"a","type":"switch","title":"A"}"""
         assertEquals(ManifestProblem.InvalidSetting, problem(neri("", switch, switch)))

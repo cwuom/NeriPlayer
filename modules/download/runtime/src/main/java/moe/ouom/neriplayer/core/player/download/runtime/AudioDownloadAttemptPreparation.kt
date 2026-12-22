@@ -47,6 +47,7 @@ internal class AudioDownloadAttemptPreparation(
         isBili: Boolean,
         state: DownloadExecutionAttemptState
     ): ResolvedDownloadSource? {
+        state.takeSpareSource()?.let { return it }
         return sourceResolveSemaphore.withPermit {
             when {
                 song.isServerSong() -> AudioDownloadSourceResolver.resolveServer(song)

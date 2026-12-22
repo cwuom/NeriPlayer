@@ -91,9 +91,10 @@ private:
     bool installGlobals();
     void beginTurn(int64_t budgetMillis);
     bool turnExpired() const;
+    bool exceededLimits(Result& result) const;
     Result finishTurn(JSValue value);
     bool drainJobs(Result& failure);
-    void reportUnhandledRejections();
+    bool reportUnhandledRejections();
     Result takeException();
     std::string describe(JSValueConst value);
 

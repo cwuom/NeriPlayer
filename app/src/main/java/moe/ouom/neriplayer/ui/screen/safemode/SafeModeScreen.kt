@@ -269,7 +269,7 @@ fun SafeModeScreen(
                     onShowMessage = ::showMessage
                 )
 
-                SafeModeModsCard(busy = busy, onShowMessage = ::showMessage)
+                SafeModeModsCard(busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
 
                 RecoveryActionCard(
                     busy = busy,
@@ -384,7 +384,7 @@ internal fun CrashLogPreviewCard(
 
 /** 停用可以随时撤回，不需要再弹一次确认 */
 @Composable
-private fun SafeModeModsCard(busy: Boolean, onShowMessage: (String, SnackbarDuration) -> Unit) {
+private fun SafeModeModsCard(busy: Boolean, onBusyChange: (Boolean) -> Unit, onShowMessage: (String, SnackbarDuration) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -402,12 +402,15 @@ private fun SafeModeModsCard(busy: Boolean, onShowMessage: (String, SnackbarDura
             )
             OutlinedButton(
                 onClick = {
+                    onBusyChange(true)
                     scope.launch {
                         val message = try {
                             resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableAllMods(context))
                         } catch (error: IOException) {
                             NPLogger.e("SafeModeScreen", "Disable mods failed", error)
                             resources.getString(CoreCommonR.string.mod_load_failed, error.message.orEmpty())
+                        } finally {
+                            onBusyChange(false)
                         }
                         onShowMessage(message, SnackbarDuration.Short)
                     }

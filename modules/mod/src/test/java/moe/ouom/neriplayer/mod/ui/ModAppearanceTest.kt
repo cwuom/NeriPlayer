@@ -177,6 +177,11 @@ class ModAppearanceTest {
         assertFalse(TextOverrides.isUsable("共 %d 首", "很多首"))
         assertFalse(TextOverrides.isUsable("共 %d 首", "共 %s 首"))
         assertFalse(TextOverrides.isUsable("plain", "now %s"))
+        assertTrue(TextOverrides.isUsable("%1$.1f 倍", "速度 %1$.1f"))
+        assertFalse("%d with a precision crashes", TextOverrides.isUsable("%d 首", "%.1d 首"))
+        assertFalse(TextOverrides.isUsable("%1$.1f 倍", "%1\$f"))
+        assertFalse("a lone percent sign crashes the formatter", TextOverrides.isUsable("共 %d 首", "%d 首，占 5%"))
+        assertTrue(TextOverrides.isUsable("plain", "省下 50%"))
         assertFalse(TextOverrides.isUsable("plain", "x".repeat(TextOverrides.MAX_CHARS + 1)))
         assertTrue(TextOverrides.isProtected("mod_permission_network"))
     }

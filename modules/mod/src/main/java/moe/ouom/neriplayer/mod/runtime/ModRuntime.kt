@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +83,12 @@ internal class ModRuntime(
     suspend fun stop(modId: String, reason: String) = lifecycle.withLock {
         sessions[modId]?.let { retire(it, reason) }
         releaseIfUnused()
+    }
+
+    /** 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里 */
+    suspend fun <T> replace(modId: String, change: suspend () -> T): T = lifecycle.withLock {
+        sessions[modId]?.let { retire(it, "updating") }
+        change()
     }
 
     /** 权限被收回时，已经发出去的请求也要停下 */
@@ -210,6 +217,8 @@ internal class ModRuntime(
 
         /** 运行在 Binder 线程上，内容完全不可信，解析失败只记日志 */
         override fun message(method: String, payload: String?) {
+            // 已经结束的会话只剩日志有用，它迟到的声明和回答不能算到后来启动的那一个头上
+            if (method != "log" && !isCurrent()) return
             touch()
             try {
                 receive(method, payload)
@@ -254,26 +263,29 @@ internal class ModRuntime(
                 settle(id, null, IOException("too many concurrent requests"))
                 return
             }
-            val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     settle(id, broker.handle(modId, operation, message["value"] ?: JsonNull), null)
-                } catch (error: CancellationException) {
-                    settle(id, null, IOException("cancelled"))
-                    throw error
                 } catch (error: IOException) {
                     settle(id, null, error)
                 } catch (error: IllegalArgumentException) {
                     settle(id, null, error)
-                } finally {
-                    requests.remove(id)
                 }
             }
             requests[id] = job
+            // 还没开始执行就被取消时，协程体一行都不会运行，收尾只能放在这里
+            job.invokeOnCompletion { cause ->
+                requests.remove(id)
+                if (cause is CancellationException) settle(id, null, IOException("cancelled"))
+            }
             job.start()
         }
 
+        private fun isCurrent(): Boolean = sessions[modId] === this
+
+        /** 请求的编号每次启动都从头数，旧会话的结果不能交给新会话里同号的请求 */
         private fun settle(id: Long, value: JsonElement?, error: Throwable?) {
-            sandbox.deliver(modId, "settle", buildJsonObject {
+            if (isCurrent()) sandbox.deliver(modId, "settle", buildJsonObject {
                 put("id", id)
                 put("ok", error == null)
                 if (error == null) put("value", value ?: JsonNull)

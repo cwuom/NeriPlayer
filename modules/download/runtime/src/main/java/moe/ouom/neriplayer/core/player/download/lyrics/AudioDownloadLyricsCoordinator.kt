@@ -114,7 +114,7 @@ internal object AudioDownloadLyricsCoordinator {
                     val provided = DownloadHosts.sources.modAudio?.lyrics(song)
                     if (shouldFetchPrimaryLyric) lyricText = lyricText ?: provided?.lyric
                     if (shouldFetchTranslatedLyric) translatedText = translatedText ?: provided?.translated
-                    if (shouldFetchRomanizedLyric) romanizedText = romanizedText ?: provided?.romanized
+                    romanizedText = resolveLocalLyric(song.matchedRomanizedLyric) ?: provided?.romanized?.takeIf { shouldFetchRomanizedLyric }
                 }
                 isYouTubeMusic -> {
                     if (lyricText == null && shouldFetchPrimaryLyric) {

@@ -26,10 +26,10 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 class ModAudio(
     private val manager: ModManager,
     private val platforms: LxPlatforms,
-    headers: ModStreamHeaders,
+    media: ModMedia,
     now: () -> Long = System::currentTimeMillis
 ) : ModAudioProvider {
-    private val streams = ModStreams(headers)
+    private val streams = ModStreams(media.apply { bind(manager) })
     private val lx = LxAudio(manager, LxSongs(platforms, now), streams, now)
 
     override val revision: Int get() = manager.revision

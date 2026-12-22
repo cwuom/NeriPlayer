@@ -2,6 +2,7 @@
 """Build the mod script engine for this machine so JVM unit tests can load it.
 
 A missing compiler is not an error: the tests that need the library skip themselves.
+Source that does not compile is one, otherwise the tests would run against an old library.
 """
 
 import argparse
@@ -24,8 +25,8 @@ def main() -> int:
     parser.add_argument("--output", type=pathlib.Path, required=True)
     arguments = parser.parse_args()
 
-    if shutil.which("cmake") is None:
-        print("cmake was not found, tests that need the script engine will be skipped", file=sys.stderr)
+    if shutil.which("cmake") is None or not any(shutil.which(name) for name in ("c++", "clang++", "g++", "cl")):
+        print("cmake or a compiler was not found, tests that need the script engine will be skipped", file=sys.stderr)
         return 0
     build = arguments.output / "cmake"
     configure = ["cmake", "-S", str(arguments.source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release"]

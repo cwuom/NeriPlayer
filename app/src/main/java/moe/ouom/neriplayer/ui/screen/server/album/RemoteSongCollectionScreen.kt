@@ -77,7 +77,9 @@ internal class RemoteSongCollection(
     val error: String?,
     val onRetry: () -> Unit,
     /** 还有下一页时不为空，滚到底部时调用 */
-    val onLoadMore: (() -> Unit)? = null
+    val onLoadMore: (() -> Unit)? = null,
+    /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
+    val onRefresh: () -> Unit = onRetry
 )
 
 @Composable
@@ -206,7 +208,7 @@ internal fun RemoteSongCollectionScreen(
             ServerAlbumCollectionMenu(
                 canUseSongs = allSongs.isNotEmpty(), refreshing = collection.loading,
                 onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = allSongs },
-                onRefresh = collection.onRetry, onDownloads = { showDownloads = true }
+                onRefresh = collection.onRefresh, onDownloads = { showDownloads = true }
             )
         },
         selectionActions = {

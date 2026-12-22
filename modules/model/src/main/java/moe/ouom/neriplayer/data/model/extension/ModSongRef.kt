@@ -8,7 +8,8 @@ import moe.ouom.neriplayer.data.model.server.isServerSong
 
 private const val MOD_MEDIA_PREFIX = "neri-mod://"
 private const val MOD_AUDIO_PREFIX = "v1:"
-private const val MAX_ENCODED_ID_CHARS = 8192
+private const val MAX_ID_BYTES = 6 * 1024
+private const val MAX_ENCODED_ID_CHARS = MAX_ID_BYTES / 3 * 4
 
 /**
  * 模组音源里一首歌的身份，可以从歌曲字段还原
@@ -33,6 +34,10 @@ data class ModSongRef(val modId: String, val songId: String) {
     companion object {
         const val CHANNEL = "mod"
         private const val CACHE_DIGEST_BYTES = 16
+
+        /** 太长的编号存得下却还原不出来，收下歌曲之前就要拒绝 */
+        fun isUsableId(songId: String): Boolean = songId.isNotEmpty() && songId.toByteArray(Charsets.UTF_8).size <= MAX_ID_BYTES
+
         private val modIdentifier = Regex("[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
 
         fun from(song: SongItem): ModSongRef? {

@@ -11,7 +11,7 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Process | All scripts run in a separate `isolatedProcess`. The system gives it a temporary identity with no permissions at all. On its own it cannot use the network, read or write files, or access other apps |
 | Between mods | Each mod has its own engine instance. Mods cannot see each other's memory, variables or stored data |
 | Capabilities | A script can only send messages to the main process to make requests. The main process checks every time whether this mod currently has the permission. What the script itself claims does not count |
-| Network | The main process makes the requests, and only to hosts listed in the manifest. Every redirect is checked again. No cookies or sign-in details of any platform are sent. https must pass certificate validation. For plain http, the resolved address is checked as well, so that a domain cannot be pointed at the local network |
+| Network | The main process makes the requests, and only to hosts listed in the manifest. Every redirect is checked again. No cookies or sign-in details of any platform are sent. Once connected, the address actually reached is checked as well, so that a domain cannot be pointed at the local network. Song and cover addresses given by a mod are fetched by the app under the same limits as that mod |
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
@@ -26,7 +26,7 @@ Permissions marked "High" are not ticked for the user at install time.
 |---|---|---|---|
 | `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted |
 | `network *` | High | Reach any website | Same as above |
-| `network.lan` | High | Reach addresses on this device and the local network | Requests written directly to such addresses are refused. So are plain http requests to a domain name that resolves to one |
+| `network.lan` | High | Reach addresses on this device and the local network | Requests written directly to such addresses are refused. So are domain names that resolve to one, and song or cover addresses there |
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |
 | `source` | Medium | Appear as a music source throughout the app | The source does not appear and its songs cannot be played |
 | `account` | High | Show a sign-in form and receive what the user types | The sign-in card does not appear. `neri.account.session()` throws an error |

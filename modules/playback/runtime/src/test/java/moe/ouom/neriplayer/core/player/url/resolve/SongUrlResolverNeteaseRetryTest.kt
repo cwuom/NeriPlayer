@@ -230,8 +230,22 @@ class SongUrlResolverNeteaseRetryTest {
         assertEquals(STREAM.url, result.url)
         assertEquals(STREAM.cacheKey, result.cacheKeyOverride)
         assertEquals(PlaybackAudioSource.MOD, result.audioInfo?.source)
+        assertEquals("the cache knows which mod it came from", "mod:com.example.demo", result.representationIdentity)
         assertEquals(0, autoBiliSearches)
         assertEquals(listOf(true), modAudio.asked)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `a mod that found nothing the first time is asked once more`() = runTest {
+        modAudio.afterFailure = STREAM
+        modAudio.misses = 1
+
+        val result = resolver().resolveSongUrl(SONG) as SongUrlResult.Success
+
+        assertEquals(STREAM.url, result.url)
+        assertEquals(listOf(true, true), modAudio.asked)
+        assertEquals(250L, currentTime)
         assertTrue(shownErrors.isEmpty())
     }
 
@@ -269,6 +283,27 @@ class SongUrlResolverNeteaseRetryTest {
 
         assertTrue(requestedLevels.isEmpty())
         assertEquals(0L, currentTime)
+        assertEquals(listOf("res-${CoreCommonR.string.mod_song_unavailable}"), shownErrors)
+    }
+
+    @Test
+    fun `a prefetch that found the mod missing does not blame netease`() = runTest {
+        modAudio.own = { throw ModUnavailableException() }
+        val gate = CompletableDeferred<SongUrlResult>()
+        val prefetch = prefetchOwner(FakeGenericUrlPrefetchPort(this).apply {
+            playlist = listOf(SONG.copy(id = 2L), MOD_SONG)
+            cacheKeyOf = { CACHE_KEY }
+            failureKind = SongUrlFailureKind.DEFINITIVE
+            resolve = { gate.await() }
+        })
+        prefetch.prefetchNextTrack()
+        runCurrent()
+
+        val playback = async { resolver(prefetch).resolveSongUrl(MOD_SONG) }
+        runCurrent()
+        gate.complete(SongUrlResult.Failure)
+
+        assertSame(SongUrlResult.Failure, playback.await())
         assertEquals(listOf("res-${CoreCommonR.string.mod_song_unavailable}"), shownErrors)
     }
 
@@ -330,7 +365,7 @@ class SongUrlResolverNeteaseRetryTest {
     )
 
     private companion object {
-        val STREAM = ModStream("https://cdn.example/a.flac", quality = "lossless", sourceName = "demo", cacheKey = "mod-a")
+        val STREAM = ModStream("https://cdn.example/a.flac", quality = "lossless", sourceName = "demo", cacheKey = "mod-a", origin = "com.example.demo")
         val MOD_SONG = ModSongRef("com.example.demo", "1").let { ref ->
             SongItem(ref.numericId, "song", "artist", "album", 0L, 1_000L, null, ref.mediaUri, channelId = "mod", audioId = ref.audioId)
         }

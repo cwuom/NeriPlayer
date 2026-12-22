@@ -118,8 +118,9 @@ neri.source({
     const item = await openItem(id)
     const key = song.id.slice(slash + 1) || songsOf(id, item)[0]?.id.slice(slash + 1)
     const files = item.files.filter((file) => stem(file.name) === key)
-    const start = quality === 'standard' || quality === 'high' ? 1 : 0
-    const format = [...FORMATS.slice(start), ...FORMATS.slice(0, start)]
+    const start = Math.max(0, FORMATS.findIndex((format) => format.quality === quality))
+    // 没有想要的格式时先往下找，再从最接近的往上找
+    const format = [...FORMATS.slice(start), ...FORMATS.slice(0, start).reverse()]
       .find(({ pattern }) => files.some((file) => pattern.test(file.name)))
     if (!format) throw new Error('这个条目里没有可以播放的音频')
     const file = files.find(({ name }) => format.pattern.test(name))

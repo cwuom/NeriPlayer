@@ -63,7 +63,7 @@ class LxAudioTest {
     fun setUp() {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
-        audio = ModAudio(harness.manager, platforms, ModStreamHeaders(), harness.clock::get)
+        audio = ModAudio(harness.manager, platforms, ModMedia(), harness.clock::get)
     }
 
     @After

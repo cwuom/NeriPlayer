@@ -4,9 +4,9 @@ package moe.ouom.neriplayer.core.mod
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.io.IOException
 import moe.ouom.neriplayer.common.storage.AccountPreferencesOpener
 import moe.ouom.neriplayer.mod.ModSessionVault
 
@@ -18,8 +18,10 @@ internal class EncryptedModSessionVault(private val context: Context) : ModSessi
 
     override fun read(modId: String): String? = preferences.getString(modId, null)
 
-    override fun write(modId: String, session: String?) = preferences.edit(commit = true) {
-        if (session == null) remove(modId) else putString(modId, session)
+    override fun write(modId: String, session: String?) {
+        val editor = preferences.edit()
+        if (session == null) editor.remove(modId) else editor.putString(modId, session)
+        if (!editor.commit()) throw IOException("the mod session could not be saved")
     }
 
     private fun create(): SharedPreferences = EncryptedSharedPreferences.create(

@@ -43,4 +43,4 @@ internal suspend fun resolvePlatformSongWithMods(
 }
 
 private fun ModStream.toDownloadSource() =
-    ResolvedDownloadSource(url = url, mimeType = mimeType, durationMs = durationMs)
+    ResolvedDownloadSource(url = url, mimeType = mimeType, durationMs = durationMs, candidateUrls = candidateUrls)

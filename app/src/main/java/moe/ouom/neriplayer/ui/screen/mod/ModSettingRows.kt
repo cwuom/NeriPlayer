@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.floor
+import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -113,11 +115,16 @@ private fun ModSliderSetting(setting: ModSetting, value: Double, onChange: (Json
 internal fun modSliderSteps(setting: ModSetting): Int =
     if (setting.step <= 0.0) 0 else (((setting.max - setting.min) / setting.step).roundToInt() - 1).coerceIn(0, MAX_STEPS)
 
+/** 小数位跟着步长走；没有步长时按范围的大小定，范围再窄也能分出一万份 */
+private fun modSliderDigits(setting: ModSetting): Int =
+    if (setting.step > 0.0) maxOf(BigDecimal.valueOf(setting.step).scale(), BigDecimal.valueOf(setting.min).scale(), 0)
+    else (SLIDER_DIGITS - floor(log10(setting.max - setting.min)).toInt()).coerceAtLeast(0)
+
 /** 按步长取整，避免把 0.30000001 这样的数交给模组 */
 internal fun modSliderValue(setting: ModSetting, value: Float): Double {
     val stepped = if (setting.step <= 0.0) value.toDouble()
     else setting.min + ((value - setting.min) / setting.step).roundToInt() * setting.step
-    return BigDecimal(stepped).setScale(SLIDER_DIGITS, RoundingMode.HALF_UP).toDouble().coerceIn(setting.min, setting.max)
+    return BigDecimal(stepped).setScale(modSliderDigits(setting), RoundingMode.HALF_UP).toDouble().coerceIn(setting.min, setting.max)
 }
 
 private fun modSliderText(setting: ModSetting, value: Float): String =

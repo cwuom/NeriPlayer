@@ -31,13 +31,16 @@ internal class ModRegistry(
         scope.launch {
             for (request in saves) {
                 try {
-                    store.saveAll(state.value)
+                    save()
                 } catch (error: IOException) {
                     NPLogger.e("ModRegistry", "mod index could not be saved", error)
                 }
             }
         }
     }
+
+    /** 立即写盘，写不进去时抛出。平时的改动合并后在后台写，只有安装需要等到这一步 */
+    fun save() = synchronized(saves) { store.saveAll(state.value) }
 
     fun load() {
         state.value = link(store.loadAll())

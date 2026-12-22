@@ -191,7 +191,7 @@ class LxCompatibilityTest {
         assertEquals("zip", out["zlib"].text())
     }
 
-    /** 只给有证书的公网域名放行，所以用一张自签证书扮演公网服务器 */
+    /** 开着 VPN 时，有证书的域名才算公网，所以用一张自签证书扮演公网服务器 */
     private fun publicServer(run: suspend (MockWebServer) -> Unit) {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("api.example.com").build()
         val serverSide = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -199,7 +199,7 @@ class LxCompatibilityTest {
         val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }
             .sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
         harness.close()
-        harness = ModTestHarness(folder.newFolder(), httpClient = client)
+        harness = ModTestHarness(folder.newFolder(), httpClient = client, tunnelled = true)
         MockWebServer().use { server ->
             server.useHttps(serverSide.sslSocketFactory())
             server.protocols = listOf(Protocol.HTTP_1_1)
@@ -248,12 +248,16 @@ class LxCompatibilityTest {
             url.searchParams.append('z', "a'b")
             const params = new URLSearchParams({ a: 1, b: 'x y' })
             const relative = new URL('?q=2', 'http://a.com:8080/p/i?x')
+            const changed = new URL('https://a.com/?x=1')
+            const held = changed.searchParams
+            changed.search = '?x=2'
+            held.append('y', '3')
             let invalid = 0
             for (const bad of ['a.mp3', 'http://']) try { new URL(bad) } catch (error) { invalid += error instanceof TypeError }
             const out = {
               href: url.href, origin: url.origin, path: url.pathname, y: url.searchParams.get('y'), missing: url.searchParams.get('no'),
               params: params.toString(), pairs: [...params].map((pair) => pair.join(':')).join(), parsed: new URLSearchParams('?k=a+b&k=2').getAll('k'),
-              relative: relative.href, slashes: new URL('//b.com/x', 'https://a.com').href, invalid, can: URL.canParse('https://a.com'),
+              held: held.get('x') + changed.search, relative: relative.href, slashes: new URL('//b.com/x', 'https://a.com').href, invalid, can: URL.canParse('https://a.com'),
               base64: btoa('abc') + atob('YWJj'), bytes: [...new TextEncoder().encode('中')], text: new TextDecoder().decode(new Uint8Array([228, 184, 173])),
               page: typeof window + typeof document, tick: typeof queueMicrotask,
             }
@@ -264,7 +268,7 @@ class LxCompatibilityTest {
         val expected = mapOf(
             "href" to "https://User:pw@api.example.com/v1/b%20c?x=%E4%B8%AD+%E6%96%87&y=+&z=a%27b#top",
             "origin" to "https://api.example.com", "path" to "/v1/b%20c", "y" to " ", "missing" to "null",
-            "params" to "a=1&b=x+y", "pairs" to "a:1,b:x y", "relative" to "http://a.com:8080/p/i?q=2",
+            "params" to "a=1&b=x+y", "pairs" to "a:1,b:x y", "held" to "2?x=2&y=3", "relative" to "http://a.com:8080/p/i?q=2",
             "slashes" to "https://b.com/x", "invalid" to "2", "can" to "true", "base64" to "YWJjabc", "text" to "中",
             "page" to "undefinedundefined", "tick" to "function"
         )

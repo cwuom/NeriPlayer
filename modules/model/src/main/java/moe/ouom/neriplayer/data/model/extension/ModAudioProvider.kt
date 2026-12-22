@@ -13,7 +13,9 @@ data class ModStream(
     val durationMs: Long? = null,
     val quality: String,
     val sourceName: String,
-    val cacheKey: String
+    val cacheKey: String,
+    /** 音频的来路。缓存到一半换了来路，前后两段不是同一个文件，不能拼起来 */
+    val origin: String
 ) {
     fun audioInfo() = PlaybackAudioInfo(
         source = PlaybackAudioSource.MOD,

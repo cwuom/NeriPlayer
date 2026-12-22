@@ -20,7 +20,14 @@
     }
   }
 
+  /** 地址的 search 换掉以后，手里拿着旧参数对象的脚本也要看到新内容 */
+  let renewParams
+
   class URLSearchParams {
+    static {
+      renewParams = (params, text) => { params.#pairs = new URLSearchParams(text).#pairs }
+    }
+
     #pairs = []
     #changed = null
 
@@ -126,7 +133,7 @@
     set search(value) {
       const text = String(value)
       this.#search = text && !text.startsWith('?') ? `?${text}` : text
-      this.#params = null
+      if (this.#params) renewParams(this.#params, this.#search)
     }
     get searchParams() {
       this.#params ??= new URLSearchParams(this.#search, (text) => { this.#search = text && `?${text}` })

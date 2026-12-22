@@ -82,6 +82,8 @@ class ModManagementRulesTest {
         assertEquals(0, modSliderSteps(free))
         assertEquals(1.2346, modSliderValue(free, 1.23456f), 0.0)
         assertEquals(200, modSliderSteps(slider.copy(max = 9000.0)))
+        val fine = ModSetting("k", ModSettingType.Slider, "T", min = 0.0, max = 0.01, step = 0.0001)
+        assertEquals("small steps keep their digits", 0.0003, modSliderValue(fine, 0.00031f), 0.0)
     }
 
     @Test

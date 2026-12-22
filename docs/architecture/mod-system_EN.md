@@ -66,7 +66,9 @@ The main process keeps track of who is asking. Each session is bound to one mod 
 
 1. **Host.** Every request and every redirect is compared with the rules in the manifest.
 2. **Address.** If a domain resolves to this device or the local network and the mod lacks `network.lan`, the request is refused. This stops `evil.example.com` from pointing at `192.168.1.1`.
-3. **Certificate.** A completed https handshake proves that the other side holds the certificate of that domain, so the address is no longer considered. Many proxy apps resolve every domain to a reserved address such as `198.18.x.x`, and an address check alone would block all normal requests. Plain http has no certificate to prove anything, so the address check still applies.
+3. **Certificate.** While a VPN is on, a proxy app may resolve public domains to virtual addresses in any private range, and an address check alone would block all normal requests. In that case a completed https handshake counts as having reached the public site, and plain http is still judged by its address. Without a VPN the certificate makes no difference, because devices at home can have valid certificates too.
+
+Songs and covers are fetched by the app's own player and image loader, not by `ModHttp`. `ModMedia` recognises the addresses that came from a mod, applies the same three checks to every connection and redirect, and removes any sign-in details the app itself would add.
 
 ### Limits on the engine
 

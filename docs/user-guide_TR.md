@@ -247,7 +247,7 @@ Mod, tek bir `.js` dosyasıdır. Müzik kaynağı ekleyebilir, arka planı ve si
 
 **Uygulamayla gelen modlar**
 
-LX Music sources dışında hepsi kapalı gelir, istediğinizi açarsınız:
+LX Music sources ve Festivals açık, diğerleri kapalı gelir, istediğinizi açarsınız:
 
 - **LX Music sources**: LX Music için yazılmış özel kaynak betiklerini dosyadan veya bağlantıdan içe aktarır. Uygulama hiçbir kaynak betiği içermez ve önermez
 - **Festivals**: bayram günlerinde gezinme simgeleri değişir, ana sayfa başlığının yanına küçük bir süs gelir. Always show ile bir bayramın görünümünü bütün yıl kullanabilirsiniz

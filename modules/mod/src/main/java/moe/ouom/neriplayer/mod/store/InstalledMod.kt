@@ -49,13 +49,18 @@ data class InstalledMod(
     /** 随应用附带，不能卸载；改过源码后 [edited] 为 true，可以恢复原版 */
     val bundled: Boolean = false,
     val edited: Boolean = false,
+    /** 默认打开的自带模组已经替用户打开过一次，之后开还是关都听用户的 */
+    val defaulted: Boolean = false,
     /** 多个模组改同一处外观时，最后打开的生效 */
     val activatedAt: Long = 0L,
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null
 ) {
     val id: String get() = manifest.id
-    val running: Boolean get() = enabled && halt == null && group?.running != false
+    val running: Boolean get() = switchedOn && group?.running != false
+
+    /** 用户自己拨的那个开关。它所属的总开关关着时，这里仍然是打开的 */
+    val switchedOn: Boolean get() = enabled && halt == null
 
     fun isGranted(permission: ModPermission): Boolean =
         permission.id in grants && permission.id in manifest.permissions && group?.grants?.contains(permission.id) != false

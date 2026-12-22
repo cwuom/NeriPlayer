@@ -58,7 +58,7 @@
 | `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空。不写就显示名字的第一个字 |
 | `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
 
-**多种语言。** 任何标签后面加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。先找完整的标签（`zh-TW`），再找主语言（`zh`），都没有就用不带语言的那一条。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
+**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），都没有就用不带语言的那一条。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
 
 **主机的写法。**
 
@@ -279,7 +279,7 @@ login: {
 
 `submit` 返回的 `session` 由应用加密保存，之后用 `await neri.account.session()` 取回，没有登录时是 `null`。登录失败就抛出错误，错误里的文字会显示给用户。
 
-`type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单，写法见 [webdav.js](./examples/webdav.js)。
+`type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](./examples/webdav.js)。
 
 ## 7. 事件与播放控制
 

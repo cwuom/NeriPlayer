@@ -74,6 +74,14 @@ class NativeScriptEngineTest {
         assertEquals(ScriptFailure.Interrupted, error.failure)
     }
 
+    /** 没人接住的错误要等这一轮结束才描述，那时超时也要算在这个脚本头上 */
+    @Test
+    fun hostileRejectionIsReportedAsATimeout() = engine {
+        it.handler("Promise.reject({ toString() { for (;;) {} } }); return 'fine'")
+        val error = assertThrows(ScriptException::class.java) { it.dispatch("x", null, 100) }
+        assertEquals(ScriptFailure.Interrupted, error.failure)
+    }
+
     @Test
     fun memoryLimitHoldsPerEngine() {
         engine(ScriptLimits(memoryBytes = 4L * 1024 * 1024)) {

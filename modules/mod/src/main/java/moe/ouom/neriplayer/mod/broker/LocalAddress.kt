@@ -29,7 +29,8 @@ internal object LocalAddress {
     /** 100.64/10 常见于 Tailscale 等组网工具；198.18/15 是代理软件的 Fake-IP，指向公网站点，不能拦 */
     private fun isShared(bytes: ByteArray): Boolean = bytes[0].toInt() == 100 && bytes[1].toInt() and 0xC0 == 0x40
 
-    private fun isUniqueLocal(bytes: ByteArray): Boolean = bytes[0].toInt() and 0xFE == 0xFC
+    /** 家用网络只用 fd 开头的地址。fc 开头的没有分配给任何人，是代理软件的 IPv6 Fake-IP */
+    private fun isUniqueLocal(bytes: ByteArray): Boolean = bytes[0].toInt() and 0xFF == 0xFD
 
     /** `::ffff:192.168.1.1` 这种写法。系统一般会自己换成 IPv4，这里防的是没换的情况 */
     private fun isMappedLocal(bytes: ByteArray): Boolean =

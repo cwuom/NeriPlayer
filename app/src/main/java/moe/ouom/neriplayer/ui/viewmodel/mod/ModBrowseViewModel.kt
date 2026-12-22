@@ -45,6 +45,7 @@ internal class ModBrowseViewModel(
     private val mutableState = MutableStateFlow(ModBrowseState())
     val state = mutableState.asStateFlow()
     private var job: Job? = null
+    private var requestedPage = 1
 
     fun show(request: ModBrowseRequest?) {
         if (request == state.value.request) return
@@ -57,18 +58,19 @@ internal class ModBrowseViewModel(
         state.value.request?.let { load(it, page = 1) }
     }
 
-    /** 首页失败时重来，翻页失败时接着翻 */
+    /** 重试没取到的那一页。刷新时失败的是第一页，不能接着往后翻 */
     fun retry() {
-        state.value.run { request?.let { load(it, page + 1) } }
+        state.value.request?.let { load(it, requestedPage) }
     }
 
     fun loadMore() {
         val current = state.value
-        if (current.hasMore && !current.loading && current.error == null) retry()
+        if (current.hasMore && !current.loading && current.error == null) current.request?.let { load(it, current.page + 1) }
     }
 
     private fun load(request: ModBrowseRequest, page: Int) {
         job?.cancel()
+        requestedPage = page
         mutableState.update { it.copy(loading = true, error = null) }
         job = viewModelScope.launch {
             try {

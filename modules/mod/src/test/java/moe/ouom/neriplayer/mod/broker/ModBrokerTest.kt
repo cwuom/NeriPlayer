@@ -31,7 +31,7 @@ class ModBrokerTest {
         neri("", "permission player.control", "permission ui.toast", "permission storage")
     )
     private var mod: InstalledMod? = InstalledMod(manifest, "", enabled = true, grants = manifest.permissions.toSet())
-    private val broker = ModBroker({ id -> mod?.takeIf { it.id == id } }, services, ModHttp(OkHttpClient()), data)
+    private val broker = ModBroker({ id -> mod?.takeIf { it.id == id } }, services, ModHttp(OkHttpClient(), LocalConnections { false }), data)
 
     private fun send(operation: String, input: JsonElement = JsonNull): JsonElement =
         runBlocking { broker.handle(manifest.id, operation, input) }

@@ -5,11 +5,13 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -44,6 +46,8 @@ internal class ModsViewModel(
     val busy = mutableBusy.asStateFlow()
 
     private val mutableSettings = MutableStateFlow<Map<String, JsonPrimitive>>(emptyMap())
+    private var settingsOwner: String? = null
+    private var settingsJob: Job? = null
 
     /** 当前打开的模组的设置值 */
     val settings = mutableSettings.asStateFlow()
@@ -88,9 +92,7 @@ internal class ModsViewModel(
 
     fun setLxMode(modId: String, mode: LxMode) = manager.setLxMode(modId, mode)
 
-    fun uninstall(modId: String) {
-        viewModelScope.launch { manager.uninstall(modId) }
-    }
+    fun uninstall(modId: String) = busy { manager.uninstall(modId) }
 
     /** 放弃对自带模组源码的修改 */
     fun restore(mod: InstalledMod) = busy {
@@ -98,13 +100,28 @@ internal class ModsViewModel(
         messageQueue.send(feedbackText(CoreCommonR.string.mod_restored, manager.find(mod.id)?.manifest?.name ?: mod.manifest.name))
     }
 
+    /** 很快换到另一个模组时，前一个的设置不能晚到后盖住后一个的 */
     fun loadSettings(modId: String) {
-        viewModelScope.launch { mutableSettings.value = manager.settings(modId) }
+        settingsJob?.cancel()
+        mutableSettings.value = emptyMap()
+        settingsOwner = modId
+        settingsJob = viewModelScope.launch {
+            val saved = manager.settings(modId)
+            // 还没读完就拨动了某一项时，以刚拨的为准
+            mutableSettings.update { saved + it }
+        }
     }
 
     fun setSetting(modId: String, key: String, value: JsonPrimitive) {
-        mutableSettings.value += key to value
-        viewModelScope.launch { manager.setSetting(modId, key, value) }
+        if (modId == settingsOwner) mutableSettings.update { it + (key to value) }
+        viewModelScope.launch {
+            try {
+                manager.setSetting(modId, key, value)
+            } catch (error: IOException) {
+                NPLogger.w("Mods", "mod setting was not saved", error)
+                messageQueue.send(modInstallFailureText(error))
+            }
+        }
     }
 
     private fun load(read: suspend () -> ModInstallPreview?) = busy {

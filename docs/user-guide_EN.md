@@ -256,10 +256,10 @@ A mod is a single `.js` file. It can add a music source, change backgrounds and 
 
 **Bundled mods**
 
-They come with the app. All of them are off by default except LX Music sources:
+They come with the app. LX Music sources and Festivals are on by default, the others are off:
 
 - **LX Music sources**: open its page to import custom source scripts for LX Music from a file or a link. Explore then gets a tab named after the script, where you can search the platforms it supports. The app ships no source scripts and recommends none
-- **Festivals**: on a festival the navigation icons change, a small ornament appears next to the Home title, and the greeting follows. To keep the look of one festival all year, choose it under Always show
+- **Festivals**: on a festival the navigation icons change, a small ornament appears next to the Home title, and the greeting follows. Ordinary days look as usual. To keep the look of one festival all year, choose it under Always show
 - **Snowfall, Aurora** and others: an effect or a different background for the player page, with sliders for amount, color and so on
 
 **Installing a mod someone else wrote**

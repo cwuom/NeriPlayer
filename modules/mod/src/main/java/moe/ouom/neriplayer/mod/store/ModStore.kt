@@ -18,16 +18,21 @@ internal class ModStore(private val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val index = File(root, "index.json")
 
-    fun loadAll(): List<InstalledMod> {
+    fun loadAll(): List<InstalledMod> = try {
+        readAll()
+    } catch (error: IOException) {
+        NPLogger.e(TAG, "mod index could not be read", error)
+        emptyList()
+    }
+
+    /** 读不出来时抛出，不能当成“一个模组都没有” */
+    fun readAll(): List<InstalledMod> {
         if (!index.exists()) return emptyList()
         return try {
             json.decodeFromString<List<InstalledMod>>(index.readText())
         } catch (error: SerializationException) {
             NPLogger.e(TAG, "mod index is unreadable, keeping a copy and starting empty", error)
             index.copyTo(File(root, "index.broken.json"), overwrite = true)
-            emptyList()
-        } catch (error: IOException) {
-            NPLogger.e(TAG, "mod index could not be read", error)
             emptyList()
         }
     }
@@ -37,14 +42,20 @@ internal class ModStore(private val root: File) {
         index.writeTextAtomically(json.encodeToString(mods))
     }
 
+    /** 上一份先留着：脚本和索引是两个文件，两次写入之间断电时，索引里记的还是上一份 */
     fun writeScript(id: String, script: String) {
-        File(directory(id).apply { mkdirs() }, SCRIPT).writeTextAtomically(script)
+        val target = File(directory(id).apply { mkdirs() }, SCRIPT)
+        if (target.exists()) target.copyTo(File(directory(id), PREVIOUS_SCRIPT), overwrite = true)
+        target.writeTextAtomically(script)
     }
 
     fun readScript(id: String): String = File(directory(id), SCRIPT).readText()
 
+    fun readPreviousScript(id: String): String? = File(directory(id), PREVIOUS_SCRIPT).takeIf(File::exists)?.readText()
+
     fun deleteScript(id: String) {
         File(directory(id), SCRIPT).delete()
+        File(directory(id), PREVIOUS_SCRIPT).delete()
     }
 
     /** 上次同步自带模组时的安装包和语言，没变就不用再读一遍 */
@@ -84,6 +95,7 @@ internal class ModStore(private val root: File) {
     private companion object {
         const val TAG = "ModStore"
         const val SCRIPT = "mod.js"
+        const val PREVIOUS_SCRIPT = "mod.previous.js"
         const val STAMP = "bundle.txt"
         val safeName = Regex("[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
     }

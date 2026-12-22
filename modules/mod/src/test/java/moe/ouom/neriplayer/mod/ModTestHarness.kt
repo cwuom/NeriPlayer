@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.mod
 
 import java.io.File
+import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +45,7 @@ internal object HostEngine {
 }
 
 internal class FakeServices : ModHostServices {
-    val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val calls = CopyOnWriteArrayList<String>()
 
     override suspend fun currentTrack(): JsonElement = buildJsonObject { put("title", "Song") }
     override suspend fun play() { calls += "play" }
@@ -57,8 +59,12 @@ internal class FakeServices : ModHostServices {
 internal class MemoryVault : ModSessionVault {
     val sessions = ConcurrentHashMap<String, String>()
 
+    @Volatile
+    var full = false
+
     override fun read(modId: String): String? = sessions[modId]
     override fun write(modId: String, session: String?) {
+        if (full) throw IOException("no space left")
         if (session == null) sessions.remove(modId) else sessions[modId] = session
     }
 }
@@ -67,6 +73,10 @@ internal class MemoryVault : ModSessionVault {
 internal class InProcessConnector : SandboxConnector {
     val connections = AtomicInteger()
     val closed = AtomicInteger()
+    private val opened = CopyOnWriteArrayList<Sandbox>()
+
+    /** 每次启动交给隔离单元的回信口，用来模拟迟到的消息 */
+    val outboxes = CopyOnWriteArrayList<IsolateOutbox>()
 
     @Volatile
     var died: () -> Unit = {}
@@ -79,6 +89,7 @@ internal class InProcessConnector : SandboxConnector {
             private val watchdog = TurnWatchdog(60_000L, System::currentTimeMillis) {}
 
             override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                outboxes += inbox
                 val isolate = ModIsolate(boot, inbox, watchdog, { NativeScriptEngine(it) }, turnBudgetMillis = 500L)
                 isolates.put(modId, isolate)?.stop()
                 isolate.start()
@@ -97,14 +108,18 @@ internal class InProcessConnector : SandboxConnector {
                 isolates.values.forEach(ModIsolate::stop)
                 isolates.clear()
             }
-        }
+        }.also(opened::add)
     }
+
+    /** 引擎是本机内存，用例结束后要还回去 */
+    fun closeAll() = opened.forEach(Sandbox::close)
 }
 
 internal class ModTestHarness(
     private val directory: File,
     private val bundle: BundledMods = NoBundle,
-    private val httpClient: OkHttpClient = OkHttpClient()
+    private val httpClient: OkHttpClient = OkHttpClient(),
+    private val tunnelled: Boolean = false
 ) : AutoCloseable {
     val services = FakeServices()
     val vault = MemoryVault()
@@ -132,7 +147,8 @@ internal class ModTestHarness(
             bundle = bundle,
             connector = connector,
             now = clock::get,
-            clock = { Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC) }
+            clock = { Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC) },
+            tunnelled = { tunnelled }
         )
     ).apply { load() }
 
@@ -151,7 +167,10 @@ internal class ModTestHarness(
         }
     }
 
-    override fun close() = scope.cancel()
+    override fun close() {
+        scope.cancel()
+        connector.closeAll()
+    }
 
     companion object {
         val NoBundle = BundledMods("none", emptyList()) { error("nothing is bundled") }

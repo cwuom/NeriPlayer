@@ -46,7 +46,7 @@ class ModSongRefTest {
 
     @Test
     fun streamDescribesItsOrigin() {
-        val info = ModStream("https://a", quality = "high", sourceName = "Demo", cacheKey = "k").audioInfo()
+        val info = ModStream("https://a", quality = "high", sourceName = "Demo", cacheKey = "k", origin = "com.example.demo").audioInfo()
         assertEquals(PlaybackAudioSource.MOD, info.source)
         assertTrue(info.source.hasFixedQuality)
         assertEquals("high", info.qualityKey)

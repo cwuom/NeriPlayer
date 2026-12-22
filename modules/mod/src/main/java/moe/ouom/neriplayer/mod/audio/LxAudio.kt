@@ -87,7 +87,7 @@ internal class LxAudio(
         try {
             val answer = manager.call(attempt.mod.id, "lx.request", question(attempt, song, id), ModPermission.Source, ATTEMPT_TIMEOUT_MILLIS)
             slow.answered(attempt.key)
-            return streams.read(attempt.mod, answer, attempt.quality) { cacheKey(attempt, song, it) }
+            return streams.read(attempt.mod, answer, attempt.quality, attempt.platform.id) { cacheKey(attempt, song, it) }
         } catch (cancelled: CancellationException) {
             noticeSlow(attempt, started)
             throw cancelled

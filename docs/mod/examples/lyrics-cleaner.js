@@ -31,7 +31,11 @@ neri.hook('lyrics.load', ({ lyric }) => {
   const words = String(neri.settings.get('mask') ?? '').split(/\s+/).filter(Boolean).map(escape)
   if (words.length > 0) {
     const pattern = new RegExp(words.join('|'), 'gi')
-    lines = lines.map((line) => line.replace(pattern, '♪'))
+    lines = lines.map((line) => {
+      // 时间标签里也有数字，只换后面的歌词
+      const time = TIME.exec(line)?.[0] ?? ''
+      return time + line.slice(time.length).replace(pattern, '♪')
+    })
   }
   const result = lines.join('\n')
   return result === lyric ? undefined : result

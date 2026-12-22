@@ -302,7 +302,7 @@ Result Engine::finishTurn(JSValue value) {
     }
     Result failure;
     if (!drainJobs(failure)) return failure;
-    reportUnhandledRejections();
+    if (reportUnhandledRejections() && exceededLimits(failure)) return failure;
     return result;
 }
 
@@ -324,8 +324,8 @@ bool Engine::drainJobs(Result& failure) {
     return true;
 }
 
-void Engine::reportUnhandledRejections() {
-    if (rejections_.empty()) return;
+bool Engine::reportUnhandledRejections() {
+    if (rejections_.empty()) return false;
     std::vector<Rejection> pending;
     pending.swap(rejections_);
     for (auto& rejection : pending) {
@@ -342,6 +342,7 @@ void Engine::reportUnhandledRejections() {
         }
         JS_FreeValue(context_, text);
     }
+    return true;
 }
 
 std::string Engine::describe(JSValueConst value) {
@@ -374,15 +375,22 @@ Result Engine::takeException() {
     result.outcome = Outcome::kScriptError;
     if (!turnExpired()) result.error = describe(exception);
     JS_FreeValue(context_, exception);
-    // describe 会执行脚本自定义的 toString，预算可能就是在那里耗尽的，所以取完描述再判断
+    exceededLimits(result);
+    return result;
+}
+
+/** describe 会执行脚本自定义的 toString，预算可能就是在那里耗尽的，所以取完描述才判断 */
+bool Engine::exceededLimits(Result& result) const {
     if (turnExpired()) {
         result.outcome = Outcome::kInterrupted;
         result.error = kBudgetExceeded;
     } else if (heap_->exhausted) {
         result.outcome = Outcome::kOutOfMemory;
         result.error = kOutOfMemoryMessage;
+    } else {
+        return false;
     }
-    return result;
+    return true;
 }
 
 void Engine::collectGarbage() {

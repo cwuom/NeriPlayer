@@ -50,6 +50,8 @@ internal class ModEditorViewModel(
 
     /** 界面重建时从这里取回还没保存的内容 */
     var draft: String? = null
+    private var edits = 0
+    private var savingEdits = 0
 
     private val messageQueue = Channel<UiText>(Channel.BUFFERED)
 
@@ -74,6 +76,7 @@ internal class ModEditorViewModel(
     }
 
     fun edited() {
+        edits++
         mutableDirty.value = true
         mutableNotice.value = null
     }
@@ -88,6 +91,7 @@ internal class ModEditorViewModel(
 
     fun save(source: String) = run {
         val editing = mutableSession.value ?: return@run
+        savingEdits = edits
         try {
             val preview = withContext(Dispatchers.Default) {
                 if (editing.modId == null) manager.inspect(source) else manager.inspectEdit(editing.modId, source)
@@ -119,7 +123,11 @@ internal class ModEditorViewModel(
             return
         }
         mutableSession.value = ModEditorSession(mod.id, mod.manifest.name, preview.script)
-        mutableDirty.value = false
+        // 保存要几秒，期间又改过的话那些改动还没有存下
+        if (edits == savingEdits) {
+            mutableDirty.value = false
+            draft = null
+        }
         val failure = manager.logs.of(mod.id).firstOrNull { it.sequence > seen && it.level == 'e' }?.message
         mutableNotice.value = when {
             failure != null -> ModEditorNotice(

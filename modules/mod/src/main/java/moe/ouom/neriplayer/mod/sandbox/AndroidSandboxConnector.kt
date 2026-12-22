@@ -17,13 +17,13 @@ internal class AndroidSandboxConnector(private val context: Context) : SandboxCo
         val connected = CompletableDeferred<IModSandbox>()
         val died = AtomicBoolean(false)
         val connection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName, service: IBinder) {
-                connected.complete(IModSandbox.Stub.asInterface(service))
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                if (service == null) lost() else connected.complete(IModSandbox.Stub.asInterface(service))
             }
 
-            override fun onServiceDisconnected(name: ComponentName) = lost()
-            override fun onBindingDied(name: ComponentName) = lost()
-            override fun onNullBinding(name: ComponentName) = lost()
+            override fun onServiceDisconnected(name: ComponentName?) = lost()
+            override fun onBindingDied(name: ComponentName?) = lost()
+            override fun onNullBinding(name: ComponentName?) = lost()
 
             private fun lost() {
                 connected.completeExceptionally(IOException("mod sandbox died"))

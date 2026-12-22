@@ -45,7 +45,8 @@ class ModNetworkTest {
             .cookieJar(leakyCookies)
             .addInterceptor { it.proceed(it.request().newBuilder().header("Authorization", "app-secret").build()) }
             .dns { host -> if (host == "rebind.example.com") listOf(InetAddress.getByName("127.0.0.1")) else Dns.SYSTEM.lookup(host) }
-            .build()
+            .build(),
+        LocalConnections { false }
     )
 
     @Before
@@ -98,9 +99,9 @@ class ModNetworkTest {
         assertEquals(0, server.requestCount)
     }
 
-    /** 代理软件给域名分配的虚拟地址可能落在任何私有网段，证书已经证明对方身份时不能误拦 */
+    /** 开着 VPN 时，代理软件给域名分配的虚拟地址可能落在任何私有网段，证书已经证明对方身份时不能误拦 */
     @Test
-    fun verifiedCertificateProvesTheHostIsNotALocalDevice() {
+    fun verifiedCertificateCountsOnlyWhileAVpnMayHandOutFakeAddresses() {
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("rebind.example.com").build()
         val serverSide = HandshakeCertificates.Builder().heldCertificate(certificate).build()
         val trusting = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
@@ -110,13 +111,44 @@ class ModNetworkTest {
             secure.start()
             secure.enqueue(MockResponse.Builder().body("ok").build())
             val message = buildJsonObject { put("url", "https://rebind.example.com:${secure.port}/") }
-            val unknownIssuer = ModHttp(client.build())
+            val unknownIssuer = ModHttp(client.build(), LocalConnections { true })
             assertThrows(SSLHandshakeException::class.java) {
                 runBlocking { unknownIssuer.fetch(scope("*", local = false), message) }
             }
-            val verified = ModHttp(client.sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build())
+            val trusted = client.sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
+            val verified = ModHttp(trusted, LocalConnections { true })
             val response = runBlocking { verified.fetch(scope("*", local = false), message).jsonObject }
             assertEquals("ok", response["body"].text())
+            // 家里的设备也可以有合法证书
+            val error = assertThrows(ModDeniedException::class.java) {
+                runBlocking { ModHttp(trusted, LocalConnections { false }).fetch(scope("*", local = false), message) }
+            }
+            assertEquals(ModPermission.LocalNetwork, error.permission)
+            assertEquals("nothing was sent to it", 1, secure.requestCount)
+        }
+    }
+
+    @Test
+    fun encryptedFormIsNeverResentInTheClear() {
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+        val serverSide = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val trusting = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        val client = OkHttpClient.Builder().sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
+        MockWebServer().use { secure ->
+            secure.useHttps(serverSide.sslSocketFactory())
+            secure.start()
+            val plain = "http://localhost:${server.port}/login"
+            fun send(code: Int) = runBlocking {
+                secure.enqueue(MockResponse.Builder().code(code).addHeader("Location", plain).build())
+                ModHttp(client, LocalConnections { false }).fetch(scope("*"), buildJsonObject {
+                    put("url", "https://localhost:${secure.port}/login"); put("method", "POST"); put("body", "password=1")
+                })
+            }
+            for (code in listOf(307, 308)) assertThrows(java.io.IOException::class.java) { send(code) }
+            assertEquals(0, server.requestCount)
+            server.enqueue(MockResponse.Builder().body("moved").build())
+            assertEquals("moved", send(302).jsonObject["body"].text())
+            assertEquals("GET" to 0, server.takeRequest().let { it.method to (it.body?.size ?: 0) })
         }
     }
 
@@ -208,14 +240,17 @@ class ModNetworkTest {
     /** 一个音源的请求几乎都发给同一台服务器，几个没有回音的不能把后面的堵住 */
     @Test
     fun silentRequestsDoNotBlockOthersToTheSameServer() = runBlocking {
+        val waiting = java.util.concurrent.CountDownLatch(8)
         server.dispatcher = object : mockwebserver3.Dispatcher() {
             override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse =
-                if (request.url.encodedPath == "/slow") MockResponse.Builder().headersDelay(20, java.util.concurrent.TimeUnit.SECONDS).build()
-                else MockResponse.Builder().body("ok").build()
+                if (request.url.encodedPath == "/slow") {
+                    waiting.countDown()
+                    MockResponse.Builder().headersDelay(20, java.util.concurrent.TimeUnit.SECONDS).build()
+                } else MockResponse.Builder().body("ok").build()
         }
         val base = "http://localhost:${server.port}"
         val slow = List(8) { launch(kotlinx.coroutines.Dispatchers.IO) { http.fetch(scope("*"), buildJsonObject { put("url", "$base/slow") }) } }
-        kotlinx.coroutines.delay(300)
+        assertTrue(waiting.await(10, java.util.concurrent.TimeUnit.SECONDS))
         val answer = kotlinx.coroutines.withTimeout(5_000) { http.fetch(scope("*"), buildJsonObject { put("url", "$base/fast") }) }
         assertEquals("ok", answer.jsonObject["body"].text())
         slow.forEach { it.cancel() }
@@ -267,7 +302,7 @@ class ModNetworkTest {
 
     @Test
     fun fakeIpRangeIsNotTreatedAsLocal() {
-        assertFalse(LocalAddress.isLocal(InetAddress.getByName("198.18.0.12")))
+        for (address in listOf("198.18.0.12", "fc00::12")) assertFalse(address, LocalAddress.isLocal(InetAddress.getByName(address)))
         for (address in listOf("10.0.0.1", "172.16.3.4", "192.168.1.1", "169.254.1.1", "100.100.1.1", "fd00::1", "fe80::1", "::ffff:192.168.1.1")) {
             assertTrue(address, LocalAddress.isLocal(InetAddress.getByName(address)))
         }

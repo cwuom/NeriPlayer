@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.mod
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -51,7 +54,7 @@ class ModManagerTest {
         harness.install(neri("neri.ui.effect('snow', { shader: 's' })", "permission ui.effect"))
         harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
         val effect = manager.appearance.value.layers.single()
-        manager.beginEffectTrial(effect)
+        assertTrue(manager.beginEffectTrial(effect))
         // 没有收尾就重新创建，等于应用在试运行期间退出
         val next = harness.create()
         assertEquals(1, next.mods.value.size)
@@ -155,6 +158,102 @@ class ModManagerTest {
         val mod = harness.install(neri("throw new Error('no luck')"))
         assertTrue(mod.contributions.hooks.isEmpty())
         assertTrue("no luck" in harness.log(ID))
+        assertEquals("the switch must not claim it is running", ModHalt.Faulty, mod.halt)
+        assertTrue("no luck" in mod.haltMessage)
+        assertNull("a corrected version starts clean", harness.install(neri("")).halt)
+    }
+
+    private val answers = "neri.menu({ id: 'who', title: 'Who', onClick: () => '%s' })"
+
+    private suspend fun who(manager: ModManager = this.manager) =
+        manager.call(ID, "menu.who", buildJsonObject { put("song", JsonNull) }, ModPermission.Menu).text()
+
+    @Test
+    fun updateThatCannotBeSavedLeavesTheOldVersionInPlace() = runBlocking {
+        harness.install(neri(answers.format("old"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val saved = index.readText()
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        assertThrows(IOException::class.java) { runBlocking { harness.install(neri(answers.format("new"), "permission ui.menu")) } }
+        assertEquals("old", who())
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertEquals("the script on disk still matches", "old", who(harness.create()))
+    }
+
+    @Test
+    fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
+        harness.install(neri(answers.format("old"), "permission ui.menu"))
+        harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
+        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, neri(answers.format("new"), "permission ui.menu"))
+        assertEquals("old", who(harness.create()))
+    }
+
+    @Test
+    fun permissionTakenBackWhileAnUpdateLoadsStaysBack() = runBlocking {
+        harness.install(neri("", "permission storage", "permission ui.menu"))
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        assertFalse(preview.needsConsent)
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val updated = manager.install(preview, preview.manifest.requestedPermissions)
+        assertFalse(updated.isGranted(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Menu))
+    }
+
+    @Test
+    fun settingsChangedTogetherAreAllKept() = runBlocking {
+        val keys = List(20) { "s$it" }
+        harness.install(neri("", *keys.map { """setting {"key":"$it","type":"switch","title":"$it"}""" }.toTypedArray()))
+        keys.map { key -> launch(Dispatchers.Default) { manager.setSetting(ID, key, JsonPrimitive(true)) } }.joinAll()
+        assertEquals(keys.toSet(), harness.create().settings(ID).filterValues { it == JsonPrimitive(true) }.keys)
+    }
+
+    @Test
+    fun modTurnedOffWhileAnotherAnswersIsNotAsked() = runBlocking {
+        val body = "neri.hook('lyrics.load', async (data) => { console.log('asked'); if (data.wait) await new Promise((done) => setTimeout(done, 400)); return data })"
+        val second = "com.example.zebra"
+        harness.install(neri(body, "permission lyrics.modify"))
+        harness.install(neri(body, "permission lyrics.modify").replace(ID, second))
+        val answer = async { transform(buildJsonObject { put("wait", true) }, 5_000) }
+        harness.waitFor("the first mod") { listOf(ID, second).any { "asked" in harness.log(it) } }
+        val later = if ("asked" in harness.log(ID)) second else ID
+        manager.setEnabled(later, false)
+        answer.await()
+        assertFalse("asked" in harness.log(later))
+    }
+
+    @Test
+    fun lateMessagesOfAnEndedRunAreIgnored() = runBlocking {
+        harness.install(neri("neri.menu({ id: 'a', title: 'A', onClick() {} })", "permission ui.menu"))
+        val ended = harness.connector.outboxes.last()
+        harness.install(neri("neri.menu({ id: 'b', title: 'B', onClick() {} })", "permission ui.menu"))
+        val before = manager.find(ID)?.contributions
+        ended.message("contribute", """{"menu":[{"id":"late","title":"Late"}]}""")
+        assertEquals(before, manager.find(ID)?.contributions)
+        assertEquals("b", before?.menu?.single()?.id)
+    }
+
+    @Test
+    fun changingTheLanguageRestartsWhatIsRunning() = runBlocking {
+        harness.install(neri("neri.menu({ id: 'a', title: neri.app.language, onClick() {} })", "permission ui.menu"))
+        assertEquals("zh", manager.find(ID)?.contributions?.menu?.single()?.title)
+        harness.language = "en"
+        manager.refreshLanguage()
+        harness.waitFor("the new title") { manager.find(ID)?.contributions?.menu?.single()?.title == "en" }
+    }
+
+    @Test
+    fun accountIsKeptWhenTheSessionCannotBeDeleted() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        harness.vault.write(ID, "{}")
+        harness.vault.full = true
+        assertThrows(IOException::class.java) { runBlocking { manager.logout(ID) } }
+        assertThrows(IOException::class.java) { runBlocking { manager.uninstall(ID) } }
+        assertEquals("the user can try again", ID, manager.find(ID)?.id)
+        harness.vault.full = false
+        manager.uninstall(ID)
+        assertNull(manager.find(ID))
     }
 
     @Test

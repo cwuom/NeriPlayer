@@ -34,18 +34,24 @@ internal class EffectLedger(private val file: File) {
         return interrupted
     }
 
+    /** 返回 false 表示这一笔没能写进磁盘。那样崩溃以后就查不出是谁，这次不要显示它 */
     @Synchronized
-    fun begin(key: String) {
-        if (key !in record.passed) change(record.copy(trials = record.trials + key))
+    fun begin(key: String): Boolean {
+        val before = record
+        if (key in before.passed || change(before.copy(trials = before.trials + key))) return true
+        record = before
+        return false
     }
 
     @Synchronized
-    fun finish(key: String, passed: Boolean) =
+    fun finish(key: String, passed: Boolean) {
         change(record.copy(trials = record.trials - key, passed = if (passed) record.passed + key else record.passed))
+    }
 
     @Synchronized
-    fun stop(key: String) =
+    fun stop(key: String) {
         change(record.copy(trials = record.trials - key, passed = record.passed - key, stopped = record.stopped + key))
+    }
 
     /** 用户重新打开或更新模组时，之前停掉的效果都再给一次机会 */
     @Synchronized
@@ -54,20 +60,20 @@ internal class EffectLedger(private val file: File) {
         change(Record(record.passed.others(), record.stopped.others(), record.trials.others()))
     }
 
-    private fun change(next: Record) {
-        if (next == record) return
+    private fun change(next: Record): Boolean {
+        if (next == record) return true
         record = next
         mutableStopped.value = next.stopped
-        save()
+        return save()
     }
 
-    private fun save() {
-        try {
-            file.parentFile?.mkdirs()
-            file.writeTextAtomically(json.encodeToString(record))
-        } catch (error: IOException) {
-            NPLogger.w(TAG, "effect trial record could not be saved", error)
-        }
+    private fun save(): Boolean = try {
+        file.parentFile?.mkdirs()
+        file.writeTextAtomically(json.encodeToString(record))
+        true
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "effect trial record could not be saved", error)
+        false
     }
 
     private fun read(): Record = try {

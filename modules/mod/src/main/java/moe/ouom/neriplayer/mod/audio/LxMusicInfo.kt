@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.audio
 
+import java.util.Locale
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -60,6 +61,6 @@ internal object LxMusicInfo {
 
     fun interval(durationMs: Long): String {
         val seconds = (durationMs / 1000).coerceAtLeast(0)
-        return "%02d:%02d".format(seconds / 60, seconds % 60)
+        return "%02d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
     }
 }

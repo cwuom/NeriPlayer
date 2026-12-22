@@ -15,7 +15,8 @@
 // 所以要保留的内容必须放进 neri.storage，不能只放在变量里。
 
 const MAX_SONGS = 2000
-const keyOf = (song) => `${song.source}:${song.id}`
+// 哔哩哔哩一个视频有好几个分 P 时编号相同，partId 不同
+const keyOf = (song) => [song.source, song.id, song.partId].filter((part) => part !== undefined).join(':')
 
 /** 快速切歌时上一次写入可能还没结束，排成一队避免互相覆盖 */
 let queue = Promise.resolve()

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.lyrics.api.codec.decodeKugouKrcDownloadPayload
 import moe.ouom.neriplayer.platform.lyrics.api.codec.decodeKugouLyricDownload
+import moe.ouom.neriplayer.platform.lyrics.api.codec.isKugouSearchAnswer
 import moe.ouom.neriplayer.platform.lyrics.api.codec.parseKugouLyricCandidates
 import moe.ouom.neriplayer.platform.lyrics.api.codec.parseKugouSearchResults
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricCandidate
@@ -38,6 +39,7 @@ class KugouLyricsClient(private val okHttpClient: OkHttpClient) {
     suspend fun searchPage(keyword: String, page: Int): List<KugouSongSearchResult> = withContext(Dispatchers.IO) {
         val body = executeString(searchUrl(keyword, page, PAGE_SIZE)) ?: throw IOException("Kugou search is unavailable")
         try {
+            if (!isKugouSearchAnswer(body)) throw IOException("Kugou search was refused")
             parseKugouSearchResults(body)
         } catch (error: JSONException) {
             throw IOException("Kugou search returned an unreadable answer", error)

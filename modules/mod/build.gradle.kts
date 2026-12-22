@@ -28,7 +28,6 @@ val hostEngineDirectory = layout.buildDirectory.dir("host-engine")
 val buildHostScriptEngine = tasks.register<Exec>("buildHostScriptEngine") {
     inputs.dir(layout.projectDirectory.dir("src/main/cpp"))
     outputs.dir(hostEngineDirectory)
-    isIgnoreExitValue = true
     environment("JAVA_HOME", System.getProperty("java.home"))
     commandLine(
         "python3", "-B", rootProject.file("tools_pub/mod/build_host_engine.py"),
@@ -40,7 +39,9 @@ tasks.withType<Test>().configureEach {
     dependsOn(buildHostScriptEngine)
     inputs.dir(hostEngineDirectory)
     systemProperty("neri.mod.hostEngineDirectory", hostEngineDirectory.get().asFile.absolutePath)
-    systemProperty("neri.mod.assets", layout.projectDirectory.dir("src/main/assets/mod").asFile.absolutePath)
+    val runtimeScripts = layout.projectDirectory.dir("src/main/assets/mod")
+    inputs.dir(runtimeScripts).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("neri.mod.assets", runtimeScripts.asFile.absolutePath)
     // 示例模组和类型声明就是对外承诺的写法，每次改动都要能原样跑通
     val documentation = rootProject.layout.projectDirectory.dir("docs/mod")
     inputs.dir(documentation).withPathSensitivity(PathSensitivity.RELATIVE)

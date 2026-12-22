@@ -229,6 +229,11 @@ fun HyperBackground(
         }
     }
 
+    /** 提色失败时保留上一组颜色, 避免切歌瞬间退回默认背景; 认作这张封面的颜色以后, 模组的调整才会继续生效 */
+    fun keepPalette(requestIdentity: String) {
+        if (requestIdentity == latestCoverRequestIdentity) targetShaderPaletteIdentity = requestIdentity
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(coverRequestIdentity) {
         val requestIdentity = coverRequestIdentity
@@ -256,7 +261,11 @@ fun HyperBackground(
                 )
                 .build()
             val result = withContext(Dispatchers.IO) { loader.execute(req) }
-            val bmp = (result as? SuccessResult)?.drawable?.toBitmap() ?: return@LaunchedEffect
+            val bmp = (result as? SuccessResult)?.drawable?.toBitmap()
+            if (bmp == null) {
+                keepPalette(requestIdentity)
+                return@LaunchedEffect
+            }
             val palette = withContext(Dispatchers.Default) {
                 Palette.from(bmp)
                     .clearFilters() // 保留更真实的颜色
@@ -276,7 +285,7 @@ fun HyperBackground(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            // 提色失败时保留上一组颜色, 避免切歌瞬间退回默认背景
+            keepPalette(requestIdentity)
         }
     }
 

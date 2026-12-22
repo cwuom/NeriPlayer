@@ -70,7 +70,7 @@ private fun ModIdentity(mod: InstalledMod, state: ModsPageState) = Column(Modifi
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        MiuixSettingsSwitch(checked = mod.running, onCheckedChange = { state.viewModel.setEnabled(mod.id, it) })
+        MiuixSettingsSwitch(checked = mod.switchedOn, onCheckedChange = { state.viewModel.setEnabled(mod.id, it) })
     }
     if (mod.manifest.description.isNotBlank()) Text(
         mod.manifest.description, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium,

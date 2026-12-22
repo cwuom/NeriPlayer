@@ -10,6 +10,9 @@ import moe.ouom.neriplayer.lyrics.parser.hasEditableLyricWordTiming
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 被限流时回的也是合法 JSON，只是没有结果列表，不能当成“没有搜到” */
+internal fun isKugouSearchAnswer(body: String): Boolean = JSONObject(body).optJSONObject("data")?.optJSONArray("info") != null
+
 internal fun parseKugouSearchResults(body: String): List<KugouSongSearchResult> {
     val root = JSONObject(body)
     val items = root.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()

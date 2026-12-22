@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.LxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
-import moe.ouom.neriplayer.mod.audio.ModStreamHeaders
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.readModTemplate
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
@@ -27,13 +27,13 @@ import okhttp3.OkHttpClient
 /**
  * 应用里唯一的一套模组系统
  *
- * [headers] 要装进共用的网络客户端，早于其他部分创建，所以由外部传入
+ * [media] 要装进共用的网络客户端，早于其他部分创建，所以由外部传入
  */
 class AppMods(
     private val context: Context,
     private val scope: CoroutineScope,
     platforms: LxPlatforms,
-    headers: ModStreamHeaders
+    media: ModMedia
 ) {
     private val httpClient = OkHttpClient.Builder().dns(NetworkDns).proxySelector(DynamicProxySelector).build()
     val scripts = ModScriptLoader(context, httpClient)
@@ -45,10 +45,11 @@ class AppMods(
             language = { appLanguageTag(context) },
             services = PlayerModServices,
             vault = EncryptedModSessionVault(context),
-            httpClient = httpClient
+            httpClient = httpClient,
+            tunnelled = { isVpnActive(context) }
         )
     )
-    val audio = ModAudio(manager, platforms, headers)
+    val audio = ModAudio(manager, platforms, media)
     val catalog = ModCatalog(manager, platforms)
 
     /** 新建模组时用的起点，与文档里的安全模板相同。读安装包，需在后台线程调用 */

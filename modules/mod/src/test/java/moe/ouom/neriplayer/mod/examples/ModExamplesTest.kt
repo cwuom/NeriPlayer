@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
 import moe.ouom.neriplayer.mod.HostEngine
@@ -14,7 +15,7 @@ import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModSongs
-import moe.ouom.neriplayer.mod.audio.ModStreamHeaders
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -53,7 +54,7 @@ class ModExamplesTest {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
         catalog = ModCatalog(manager, FakeLxPlatforms())
-        audio = ModAudio(manager, FakeLxPlatforms(), ModStreamHeaders(), harness.clock::get)
+        audio = ModAudio(manager, FakeLxPlatforms(), ModMedia(), harness.clock::get)
     }
 
     @After
@@ -146,8 +147,11 @@ class ModExamplesTest {
         )
         manager.setSetting(mod.id, "credits", JsonPrimitive(false))
         assertNull(audio.changeLyrics(song, ModLyricKind.Original, lyric))
-        manager.setSetting(mod.id, "mask", JsonPrimitive("小黄花 (x"))
-        assertTrue(audio.changeLyrics(song, ModLyricKind.Original, lyric).orEmpty().contains("故事的♪"))
+        manager.setSetting(mod.id, "mask", JsonPrimitive("小黄花 29 (x"))
+        assertTrue(
+            "numbers in the time tags stay",
+            audio.changeLyrics(song, ModLyricKind.Original, lyric).orEmpty().contains("[00:29.00]故事的♪")
+        )
         assertNoErrors(mod.id)
     }
 
@@ -173,6 +177,13 @@ class ModExamplesTest {
         }
         val stored = File(folder.root, "${mod.id}/data.json")
         harness.waitFor("five plays") { stored.exists() && "186016\",5]" in stored.readText() }
+        for (part in listOf("1", "2")) manager.hooks.emit(ModHook.TrackChanged) {
+            buildJsonObject {
+                putJsonObject("song") { put("source", "bilibili"); put("id", "9"); put("partId", part); put("title", "P$part") }
+                put("playing", true); put("positionMs", 0)
+            }
+        }
+        harness.waitFor("each part on its own") { listOf("9:1\",1]", "9:2\",1]").all { it in stored.readText() } }
         click(mod.id, "count")
         assertEquals("toast:听歌次数:《晴天》听过 5 次", harness.services.calls.last())
         assertNoErrors(mod.id)

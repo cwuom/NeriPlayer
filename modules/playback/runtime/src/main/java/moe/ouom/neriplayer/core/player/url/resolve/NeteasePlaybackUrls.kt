@@ -130,6 +130,7 @@ internal class NeteasePlaybackUrls(
                 }
             }
 
+            val askedMods = allowAutoBiliFallback && mods.canRescue(song)
             var searchedAutoBiliSource = false
             if (previewFallback != null ||
                 lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
@@ -149,7 +150,10 @@ internal class NeteasePlaybackUrls(
                 return@withContext SongUrlResult.RequiresLogin
             }
 
-            finishNeteaseFailure(lastFailureReason, suppressError, sideEffects, retryFollows, searchedAutoBiliSource)
+            finishNeteaseFailure(
+                lastFailureReason, suppressError, sideEffects, retryFollows,
+                searchedAlternates = searchedAutoBiliSource || askedMods
+            )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             NPLogger.e("NERI-PlayerManager", "Failed to get Netease url: id=${song.id}, song=${song.name}", e)
@@ -219,11 +223,11 @@ internal class NeteasePlaybackUrls(
         suppressError: Boolean,
         sideEffects: RefreshResolverSideEffects,
         retryFollows: (SongUrlFailureKind) -> Boolean,
-        searchedAutoBiliSource: Boolean = false
+        searchedAlternates: Boolean = false
     ): SongUrlResult {
         val serverKind = neteaseFailureKind(lastFailureReason)
-        // 网易云的拒绝是确定的，但 B 站换源靠搜索和网络，没找到可能只是一时失败，给换源留一次机会
-        val kind = if (serverKind == SongUrlFailureKind.DEFINITIVE && searchedAutoBiliSource) {
+        // 网易云的拒绝是确定的，但模组和 B 站换源靠搜索和网络，没找到可能只是一时失败，给换源留一次机会
+        val kind = if (serverKind == SongUrlFailureKind.DEFINITIVE && searchedAlternates) {
             SongUrlFailureKind.UNCONFIRMED
         } else {
             serverKind
@@ -231,7 +235,7 @@ internal class NeteasePlaybackUrls(
         val retrying = retryFollows(kind)
         NPLogger.w(
             "NERI-PlayerManager",
-            "网易云取流失败: reason=$lastFailureReason, kind=$kind, retrying=$retrying, searchedAutoBili=$searchedAutoBiliSource"
+            "网易云取流失败: reason=$lastFailureReason, kind=$kind, retrying=$retrying, searchedAlternates=$searchedAlternates"
         )
         if (!suppressError && !retrying) {
             reportNeteaseResolutionFailure(lastFailureReason, sideEffects)

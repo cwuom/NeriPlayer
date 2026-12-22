@@ -66,9 +66,11 @@ neri.menu({
     if (!neri.settings.get('enabled')) return
     const count = await optional(async () => {
       const saved = (await neri.storage.get('songs')) ?? []
-      const others = saved.filter((item) => item.id !== song.id || item.source !== song.source)
+      // 哔哩哔哩一个视频有好几个分 P 时编号相同，partId 不同
+      const others = saved.filter((item) =>
+        item.id !== song.id || item.source !== song.source || item.partId !== song.partId)
       // 只存需要的字段，并限制数量，存储空间一共 1 MB
-      const next = [{ id: song.id, source: song.source, title: text(song.title) }, ...others].slice(0, 100)
+      const next = [{ id: song.id, source: song.source, partId: song.partId, title: text(song.title) }, ...others].slice(0, 100)
       await neri.storage.set('songs', next)
       return next.length
     }, 0)

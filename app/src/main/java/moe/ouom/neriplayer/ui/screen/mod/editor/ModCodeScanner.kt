@@ -180,7 +180,7 @@ internal class ModCodeScanner(private val text: String) {
     private fun Int.orEnd(): Int = if (this < 0) text.length else this
 
     private companion object {
-        val HEADER_TAG = Regex("""^\s*\*?\s*(@[\w.:-]+)""", RegexOption.MULTILINE)
+        val HEADER_TAG = Regex("""^[ \t]*\*?[ \t]*(@[\w.:-]+)""", RegexOption.MULTILINE)
         val KEYWORDS = setOf(
             "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "export",
             "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new", "null", "of", "return",

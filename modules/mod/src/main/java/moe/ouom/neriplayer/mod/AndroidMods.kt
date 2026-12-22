@@ -15,7 +15,9 @@ class ModHost(
     val services: ModHostServices,
     val vault: ModSessionVault,
     /** 只借用代理和 DNS 配置，Cookie 与拦截器会被去掉 */
-    val httpClient: OkHttpClient
+    val httpClient: OkHttpClient,
+    /** 当前网络是否经过 VPN，只在模组连到局域网地址时才会问 */
+    val tunnelled: () -> Boolean = { false }
 )
 
 private fun modsDirectory(context: Context) = File(context.filesDir, "mods")
@@ -25,9 +27,9 @@ fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(
 
 internal fun disableAllMods(directory: File): Int {
     val store = ModStore(directory)
-    val mods = store.loadAll()
+    val mods = store.readAll()
     val enabled = mods.count { it.enabled }
-    if (enabled > 0) store.saveAll(mods.map { it.copy(enabled = false) })
+    if (enabled > 0) store.saveAll(mods.map { it.copy(enabled = false, defaulted = true) })
     return enabled
 }
 
@@ -53,6 +55,7 @@ fun createModManager(context: Context, scope: CoroutineScope, host: ModHost): Mo
         readRuntimeScript = { name -> readAsset(context, name) },
         bundle = BundledMods(installStamp(context)) { id -> readAsset(context, "bundled/$id.js") },
         connector = AndroidSandboxConnector(context),
-        now = System::currentTimeMillis
+        now = System::currentTimeMillis,
+        tunnelled = host.tunnelled
     )
 )

@@ -58,7 +58,7 @@ The comment block at the very top of the file is the manifest. From this comment
 | `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. Without it, the first character of the name is shown |
 | `@color` | No | The icon color, written as `#RRGGBB`. Only the hue is used. The app picks the lightness to suit the light or dark theme |
 
-**Multiple languages.** Add `:language` to any tag and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), and falls back to the one without a language. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
+**Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), and falls back to the one without a language. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
 
 **How to write hosts.**
 
@@ -279,7 +279,7 @@ login: {
 
 The app encrypts and stores the `session` returned by `submit`. Get it back later with `await neri.account.session()`, which is `null` when the user is not signed in. If sign-in fails, throw an error. The text of the error is shown to the user.
 
-A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. See [webdav.js](./examples/webdav.js) for how this is written.
+A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](./examples/webdav.js) for how this is written.
 
 ## 7. Events and playback control
 

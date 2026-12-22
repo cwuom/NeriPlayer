@@ -44,6 +44,9 @@ internal class ModPlaybackUrls(
         return SongUrlResult.Failure
     }
 
+    /** 平台放不了时会不会去问模组。问过但没拿到可能只是一时失败，还值得再试 */
+    fun canRescue(song: SongItem): Boolean = provider()?.canReplace(song, unavailable = true) == true
+
     /** 没有模组能换源时只做一次内存判断。换到的地址用独立缓存键，不会和平台自己的音频混在一起 */
     suspend fun replacement(song: SongItem, unavailable: Boolean): SongUrlResult.Success? {
         val mods = provider()?.takeIf { it.canReplace(song, unavailable) } ?: return null
@@ -59,6 +62,7 @@ internal class ModPlaybackUrls(
             candidateUrls = stream.candidateUrls,
             durationMs = stream.durationMs,
             mimeType = stream.mimeType,
+            representationIdentity = "mod:${stream.origin}",
             audioInfo = info.copy(qualityLabel = qualityLabelForNetease(stream.quality) { events.getLocalizedString(it) })
         )
     }

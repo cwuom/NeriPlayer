@@ -18,7 +18,8 @@ import moe.ouom.neriplayer.mod.ui.OwnedIcon
 
 /** 效果的试运行、通过与停用都汇报到这里 */
 internal interface ModEffectWatch {
-    suspend fun begin(effect: OwnedEffect)
+    /** 返回 false 时没能记下这次试运行，不要显示 */
+    suspend fun begin(effect: OwnedEffect): Boolean
     fun finish(effect: OwnedEffect, passed: Boolean)
     fun stop(effect: OwnedEffect, reason: String)
 }

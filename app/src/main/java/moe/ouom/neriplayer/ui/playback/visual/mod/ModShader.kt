@@ -147,8 +147,9 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(effect.key, watch, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            watch.begin(effect)
+            // 记录可能已经写进磁盘、页面却在这时离开，所以从这里起就要保证收尾
             try {
+                if (!watch.begin(effect)) return@repeatOnLifecycle
                 val active = shader ?: withContext(Dispatchers.Default) { ModShader(effect.effect) }
                 shader = active
                 active.animate(patience) { watch.finish(effect, passed = true) }

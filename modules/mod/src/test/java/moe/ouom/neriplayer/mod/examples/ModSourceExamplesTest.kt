@@ -17,7 +17,7 @@ import moe.ouom.neriplayer.mod.audio.LxSongId
 import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
-import moe.ouom.neriplayer.mod.audio.ModStreamHeaders
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
@@ -40,7 +40,7 @@ class ModSourceExamplesTest {
     private lateinit var harness: ModTestHarness
     private lateinit var catalog: ModCatalog
     private lateinit var audio: ModAudio
-    private val headers = ModStreamHeaders()
+    private val media = ModMedia()
     private val server = MockWebServer()
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val host get() = "localhost:${server.port}"
@@ -52,7 +52,7 @@ class ModSourceExamplesTest {
         harness = ModTestHarness(folder.root)
         val platforms = FakeLxPlatforms().apply { found[LxPlatform.QQMusic] = LxSongId("mid") }
         catalog = ModCatalog(harness.manager, platforms)
-        audio = ModAudio(harness.manager, platforms, headers, harness.clock::get)
+        audio = ModAudio(harness.manager, platforms, media, harness.clock::get)
     }
 
     @After
@@ -177,7 +177,7 @@ class ModSourceExamplesTest {
         }
         val mod = harness.install(File(System.getProperty("neri.mod.docs"), "examples/webdav.js").readText())
         assertTrue(mod.manifest.networkHosts.isEmpty())
-        val form = mapOf("server" to "$host/music", "user" to "u", "password" to "p")
+        val form = mapOf("server" to "http://$host/music", "user" to "u", "password" to "p")
         assertThrows(IOException::class.java) { runBlocking { harness.manager.login(mod.id, form, emptyList()) } }
         assertTrue("the host is unreachable until the user enters it", requests.isEmpty())
         assertThrows(IOException::class.java) {
@@ -192,7 +192,7 @@ class ModSourceExamplesTest {
         assertEquals("周杰伦" to "晴天", own.artist to own.name)
         assertEquals("晴天", catalog.search(mod.id, "周 晴", 1).songs.firstOrNull()?.name ?: catalog.search(mod.id, "晴天", 1).songs.single().name)
         val stream = audio.resolve(own, "exhigh")
-        OkHttpClient.Builder().addInterceptor(headers).build()
+        OkHttpClient.Builder().addInterceptor(media).addNetworkInterceptor(media.connections).build()
             .newCall(Request.Builder().url(stream.url).build()).execute().close()
         assertEquals("Basic dTpw", requests.last().headers["Authorization"])
 

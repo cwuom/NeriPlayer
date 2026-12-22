@@ -328,7 +328,8 @@ internal class SongUrlResolver(
             initialListenTogetherFallback != null ||
             suppressListenTogetherResolverErrors
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
-        val result = if (prefetchConfirmedFailure) {
+        // 模组的歌重跑一遍只查内存，这样提示说的是模组的问题，不是网易云的
+        val result = if (prefetchConfirmedFailure && !song.isModSong()) {
             netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
         } else retrySongUrlResolution(
             retryCount = retryBudget.maxRetries,

@@ -122,7 +122,7 @@ internal fun ModListRow(mod: InstalledMod, onEnabledChange: (Boolean) -> Unit, o
         }
     },
     onClick = onOpen
-) { MiuixSettingsSwitch(checked = mod.running, onCheckedChange = onEnabledChange) }
+) { MiuixSettingsSwitch(checked = mod.switchedOn, onCheckedChange = onEnabledChange) }
 
 @Composable
 private fun ModCapabilityIcons(mod: InstalledMod) {

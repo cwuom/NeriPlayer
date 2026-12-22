@@ -45,9 +45,12 @@ class ModHooks internal constructor(
         if (!isActive(hook)) return
         val payload = value()
         for (modId in subscribers[hook].orEmpty()) {
-            scope.launch { guarded(modId, hook) { runtime.emit(modId, hook.id, payload) } }
+            scope.launch { if (subscribes(modId, hook)) guarded(modId, hook) { runtime.emit(modId, hook.id, payload) } }
         }
     }
+
+    /** 等前一个模组回答的工夫，用户可能已经关掉了后一个或收回了它的权限，轮到它时要重新看一眼 */
+    private fun subscribes(modId: String, hook: ModHook): Boolean = subscribers[hook]?.contains(modId) == true
 
     /**
      * 依次交给每个订阅者，单个模组失败或超时只跳过它自己
@@ -63,6 +66,7 @@ class ModHooks internal constructor(
         if (!isActive(hook)) return value
         var current = value
         for (modId in subscribers[hook].orEmpty()) {
+            if (!subscribes(modId, hook)) continue
             val next = guarded(modId, hook) { runtime.invoke(modId, hook.id, current, timeoutMillis) }
             if (next != null && next != JsonNull) current = merge(current, next)
         }
@@ -78,6 +82,7 @@ class ModHooks internal constructor(
     ): T? {
         if (!isActive(hook)) return null
         for (modId in subscribers[hook].orEmpty()) {
+            if (!subscribes(modId, hook)) continue
             guarded(modId, hook) {
                 val answer = runtime.invoke(modId, hook.id, value, timeoutMillis)
                 if (answer == JsonNull) null else read(modId, answer)

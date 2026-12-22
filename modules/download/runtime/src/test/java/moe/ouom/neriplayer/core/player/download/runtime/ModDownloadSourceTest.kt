@@ -27,7 +27,7 @@ class ModDownloadSourceTest {
 
         override suspend fun lyrics(song: SongItem): ModLyrics? = null
         override suspend fun changeLyrics(song: SongItem, kind: ModLyricKind, text: String): String? = null
-        private fun stream(url: String) = ModStream(url, quality = "exhigh", sourceName = "m", cacheKey = "k")
+        private fun stream(url: String) = ModStream(url, candidateUrls = listOf("$url/spare"), quality = "exhigh", sourceName = "m", cacheKey = "k", origin = "com.example.demo")
     }
 
     private fun url(mods: ModAudioProvider?, resolve: suspend () -> ResolvedDownloadSource?) =
@@ -51,7 +51,9 @@ class ModDownloadSourceTest {
 
     @Test
     fun songOfAMissingModFailsForGood() {
-        assertEquals("https://own", runBlocking { resolveModSong(song, "exhigh", Mods()) }.url)
+        val own = runBlocking { resolveModSong(song, "exhigh", Mods()) }
+        assertEquals("https://own", own.url)
+        assertEquals(listOf("https://own/spare"), own.candidateUrls)
         assertThrows(DownloadSourceUnavailableException::class.java) {
             runBlocking { resolveModSong(song, "exhigh", mods = null) }
         }

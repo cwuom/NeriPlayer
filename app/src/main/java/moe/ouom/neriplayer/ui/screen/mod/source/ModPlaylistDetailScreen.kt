@@ -34,7 +34,8 @@ internal fun ModPlaylistDetailScreen(
             loading = state.loading,
             error = state.error?.asString(),
             onRetry = vm::retry,
-            onLoadMore = if (state.hasMore) vm::loadMore else null
+            onLoadMore = if (state.hasMore) vm::loadMore else null,
+            onRefresh = vm::refresh
         ),
         onBack, onSongClick, offlineMode
     )

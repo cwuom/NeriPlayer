@@ -10,6 +10,7 @@ import kotlinx.coroutines.runInterruptible
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.network.http.awaitResponse
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,11 +27,9 @@ class ModScriptLoader(private val context: Context, client: OkHttpClient) {
 
     suspend fun fromUrl(address: String): String {
         val url = address.trim().toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw InsecureAddressException()
-        return runInterruptible(Dispatchers.IO) {
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                response.body.byteStream().use(::readScript)
-            }
+        return client.newCall(Request.Builder().url(url).build()).awaitResponse { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            response.body.byteStream().use(::readScript)
         }
     }
 

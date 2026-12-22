@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -25,6 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
@@ -36,6 +39,7 @@ import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.runtime.ModFaultPolicy
 import moe.ouom.neriplayer.mod.runtime.ModHooks
 import moe.ouom.neriplayer.mod.runtime.ModLogs
@@ -60,6 +64,8 @@ import okhttp3.OkHttpClient
 /** 模组登录会话的加密存储，由宿主提供 */
 interface ModSessionVault {
     fun read(modId: String): String?
+
+    /** 没能写进磁盘时抛出 IOException。退出登录要等它确认，不能只是界面上看起来退出了 */
     fun write(modId: String, session: String?)
 }
 
@@ -75,7 +81,8 @@ class ModEnvironment internal constructor(
     val bundle: BundledMods,
     internal val connector: SandboxConnector,
     val now: () -> Long,
-    val clock: () -> Clock = Clock::systemDefaultZone
+    val clock: () -> Clock = Clock::systemDefaultZone,
+    val tunnelled: () -> Boolean = { false }
 )
 
 /** 模组系统对应用其余部分的唯一门面 */
@@ -96,7 +103,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val runtime = ModRuntime(
         scope = scope,
         connector = environment.connector,
-        broker = ModBroker(registry::find, environment.services, ModHttp(environment.httpClient), data),
+        broker = ModBroker(
+            registry::find, environment.services,
+            ModHttp(environment.httpClient, LocalConnections(environment.tunnelled)), data
+        ),
         events = RuntimeEvents(),
         loadBoot = ::loadBoot,
         idleMillis = ::idleMillis,
@@ -106,6 +116,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     val hooks: ModHooks = ModHooks(scope, runtime, logs)
 
     private val effects = EffectLedger(File(environment.directory, "effects.json"))
+    private val settingWrites = Mutex()
     private val loaded = CompletableDeferred<Unit>()
     private val today = MutableStateFlow("")
 
@@ -133,7 +144,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 名称、说明和设置项的文字跟着界面语言走。语言没变时只比较一次字符串 */
     suspend fun refreshLanguage() {
         awaitLoaded()
-        withContext(Dispatchers.IO) { syncScripts() }.forEach { activate(it) }
+        withContext(Dispatchers.IO) { syncScripts() }.forEach {
+            // 语言只在启动时交给脚本，已经在运行的要重来一次，菜单标题才会跟着换
+            runtime.stop(it, "language changed")
+            activate(it)
+        }
     }
 
     /** 界面回到前台和过零点时调用，按日期生效的外观随之切换 */
@@ -148,20 +163,23 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val stamp = "${environment.bundle.stamp}/$language"
         if (syncedStamp == stamp) return emptyList()
         val before = registry.mods.value
+        // 菜单标题这类内容由脚本自己按语言给出，清单没变也要重新运行
+        val relocalized = syncedStamp?.substringAfterLast('/') != language
         for (mod in before) {
             if (mod.bundled && !mod.edited) {
                 if (mod.id !in environment.bundle.ids) registry.remove(mod.id)
                 continue
             }
-            val manifest = readManifest(mod.id, language, mod.manifest.name) { store.readScript(mod.id) } ?: continue
+            val manifest = readManifest(mod.id, language, mod.manifest.name) { readScript(mod) } ?: continue
             registry.change(mod.id) { it.copy(manifest = manifest) }
         }
         environment.bundle.ids.forEach { syncBundled(it, language) }
         store.bundleStamp = stamp
         syncedStamp = stamp
-        return before.filter { old ->
-            val current = registry.find(old.id)
-            current?.running == true && (current.manifest != old.manifest || current.sha256 != old.sha256)
+        val known = before.associateBy(InstalledMod::id)
+        return registry.mods.value.filter { mod ->
+            val old = known[mod.id]
+            mod.running && (relocalized || old?.running != true || mod.manifest != old.manifest || mod.sha256 != old.sha256)
         }.map(InstalledMod::id)
     }
 
@@ -169,10 +187,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val previous = registry.find(id)
         if (previous?.edited == true) return
         val manifest = readManifest(id, language) { environment.bundle.read(id) } ?: return
+        val turnOn = id == BundledMods.FESTIVAL && previous?.defaulted != true
         registry.put(
-            (previous ?: InstalledMod(manifest, "", enabled = id == BundledMods.LX_HOST, bundled = true)).copy(
+            (previous ?: InstalledMod(manifest, "", bundled = true)).copy(
                 manifest = manifest,
                 sha256 = ModManifestParser.sha256Hex(environment.bundle.read(id)),
+                enabled = turnOn || (previous?.enabled ?: (id == BundledMods.LX_HOST)),
+                defaulted = turnOn || previous?.defaulted == true,
                 // 自带模组新增的权限不需要再问，用户自己关掉的保持关着
                 grants = previous?.grants.orEmpty() + (manifest.permissions - previous?.manifest?.permissions.orEmpty().toSet())
             )
@@ -201,8 +222,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 图标画不出来时用回应用自己的，原因写进这个模组的日志 */
     fun reportIcon(modId: String, slot: String, reason: String) = logs.append(modId, 'e', "icon $slot is not usable: $reason")
 
-    /** 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查 */
-    suspend fun beginEffectTrial(effect: OwnedEffect) = withContext(Dispatchers.IO) { effects.begin(effect.key) }
+    /** 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。返回 false 时没有记上，不要画 */
+    suspend fun beginEffectTrial(effect: OwnedEffect): Boolean = withContext(Dispatchers.IO) { effects.begin(effect.key) }
 
     /** [passed] 为 false 表示界面提前离开，还没有结论 */
     fun finishEffectTrial(effect: OwnedEffect, passed: Boolean) {
@@ -254,10 +275,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 磁盘上的脚本与安装时核对过的不一致就拒绝运行 */
     private fun readScript(mod: InstalledMod): String {
-        val script = if (mod.bundled && !mod.edited) environment.bundle.read(mod.id) else store.readScript(mod.id)
-        if (ModManifestParser.sha256Hex(script) != mod.sha256) throw IOException("script does not match its installed digest")
-        return script
+        fun matches(script: String) = ModManifestParser.sha256Hex(script) == mod.sha256
+        if (mod.bundled && !mod.edited) return environment.bundle.read(mod.id).takeIf(::matches) ?: throw mismatch()
+        return store.readScript(mod.id).takeIf(::matches)
+            ?: store.readPreviousScript(mod.id)?.takeIf(::matches)
+            ?: throw mismatch()
     }
+
+    private fun mismatch() = IOException("script does not match its installed digest")
 
     /**
      * 写入脚本并试运行一次，拿到它声明的接入点。[grants] 是用户在确认页勾选的权限
@@ -265,19 +290,29 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
      * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因
      */
     suspend fun install(preview: ModInstallPreview, grants: Set<ModPermission>): InstalledMod {
-        val previous = registry.find(preview.manifest.id)
-        runtime.stop(preview.manifest.id, "updating")
-        withContext(Dispatchers.IO) {
-            store.writeScript(preview.manifest.id, preview.script)
-            effects.forget(preview.manifest.id)
+        val mod = runtime.replace(preview.manifest.id) { withContext(Dispatchers.IO) { commit(preview, grants) } }
+        faults.reset(mod.id)
+        // 导入洛雪脚本就是想用它，总开关关着的话一起打开
+        if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
+            setEnabled(BundledMods.LX_HOST, true)
         }
-        faults.reset(preview.manifest.id)
+        if (mod.enabled) tryOut(mod.id)
+        return registry.find(mod.id) ?: mod
+    }
+
+    /** 脚本和索引都写进磁盘才算数，写不进去时恢复成原来的样子 */
+    private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>): InstalledMod {
+        val previous = registry.find(preview.manifest.id)
+        // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
+        val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
+        store.writeScript(preview.manifest.id, preview.script)
+        effects.forget(preview.manifest.id)
         val mod = InstalledMod(
             manifest = preview.manifest,
             sha256 = preview.sha256,
             // 更新一个关着的模组不应该顺手把它打开
             enabled = previous?.enabled ?: true,
-            grants = grants.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id),
+            grants = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id),
             serverHosts = previous?.serverHosts.orEmpty(),
             accountName = previous?.accountName,
             lxMode = previous?.lxMode ?: LxMode.Fallback,
@@ -287,12 +322,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             activatedAt = previous?.activatedAt ?: environment.now()
         )
         registry.put(mod)
-        // 导入洛雪脚本就是想用它，总开关关着的话一起打开
-        if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
-            setEnabled(BundledMods.LX_HOST, true)
+        try {
+            registry.save()
+        } catch (error: IOException) {
+            if (previous != null) registry.put(previous) else registry.remove(mod.id)
+            throw error
         }
-        if (mod.enabled) activate(mod.id)
-        return registry.find(mod.id) ?: mod
+        return mod
     }
 
     suspend fun setEnabled(modId: String, enabled: Boolean) {
@@ -302,7 +338,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         registry.change(modId) {
             it.copy(enabled = enabled, halt = null, haltMessage = "", activatedAt = if (enabled) activatedAt else it.activatedAt)
         }
-        if (enabled) activate(modId) else managedBy(modId).forEach { runtime.stop(it, "disabled") }
+        if (enabled) tryOut(modId) else managedBy(modId).forEach { runtime.stop(it, "disabled") }
     }
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
@@ -321,10 +357,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return
         runtime.stop(modId, "uninstalled")
+        // 先删登录信息，删不掉就不卸载，不然再也没有地方能清掉它
+        withContext(Dispatchers.IO) { environment.vault.write(modId, null) }
         registry.remove(modId)
         logs.clear(modId)
         withContext(Dispatchers.IO) {
-            environment.vault.write(modId, null)
             store.delete(modId)
             effects.forget(modId)
         }
@@ -335,11 +372,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     suspend fun setSetting(modId: String, key: String, value: JsonPrimitive) {
-        val values = withContext(Dispatchers.IO) {
-            (settingValues(modId) + (key to value)).also { store.writeObject(modId, ModFile.Settings, it) }
+        // 接连改两项时两次读改写会同时进行，不排队就会丢掉其中一项
+        settingWrites.withLock {
+            withContext(Dispatchers.IO) { store.writeObject(modId, ModFile.Settings, settingValues(modId) + (key to value)) }
         }
         // 设置可能影响背景、文字这类静态内容，订阅了变化的模组需要跑一次才能重新声明
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: return
+        val values = withContext(Dispatchers.IO) { settingValues(modId) }
         if (SETTINGS_CHANGED in mod.contributions.events) {
             runCatchingMod(modId) { runtime.emit(modId, SETTINGS_CHANGED, JsonObject(values)) }
         } else {
@@ -377,6 +416,18 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         runCatchingMod(modId) { call(modId, "source.logout", JsonNull, ModPermission.Account, LOGOUT_TIMEOUT_MILLIS) }
         withContext(Dispatchers.IO) { environment.vault.write(modId, null) }
         registry.change(modId) { it.copy(accountName = null, serverHosts = emptyList()) }
+    }
+
+    /** 用户刚装上或刚打开时运行一次。脚本一启动就报错的话直接停用，界面上能看到原因 */
+    private suspend fun tryOut(modId: String) {
+        if (modId == BundledMods.LX_HOST) return
+        try {
+            runtime.start(modId)
+        } catch (failure: ModCallException) {
+            registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = failure.message.orEmpty().take(MAX_HALT_CHARS)) }
+        } catch (error: IOException) {
+            logs.append(modId, 'e', error.message ?: "failed")
+        }
     }
 
     private suspend fun activate(modId: String) {

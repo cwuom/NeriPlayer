@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.store
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -54,6 +55,16 @@ class EffectLedgerTest {
         ledger.forget("a.a")
         assertEquals(setOf("a.ab/snow/1"), ledger.stopped.value)
         assertEquals(setOf("a.ab/snow/1"), reopen().first.stopped.value)
+    }
+
+    @Test
+    fun trialThatCannotBeRecordedDoesNotStart() {
+        val (ledger, _) = reopen()
+        assertTrue(ledger.begin("a.a/snow/1"))
+        file.delete()
+        assertTrue(File(file, "blocked").mkdirs())
+        assertFalse(ledger.begin("a.a/rain/1"))
+        assertFalse("a second attempt is not waved through", ledger.begin("a.a/rain/1"))
     }
 
     @Test

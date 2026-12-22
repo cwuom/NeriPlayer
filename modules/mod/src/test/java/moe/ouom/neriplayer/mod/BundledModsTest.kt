@@ -4,8 +4,13 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -51,12 +56,13 @@ class BundledModsTest {
     }
 
     @Test
-    fun onlyTheSourceHostIsOnAtFirstAndEveryModCanBeTurnedOn() = runBlocking {
+    fun onlyTheSourceHostAndFestivalsAreOnAtFirstAndEveryModCanBeTurnedOn() = runBlocking {
         val harness = open()
         val manager = harness.manager
         assertEquals(BundledMods.IDS, manager.mods.value.map { it.id })
-        assertEquals(listOf(BundledMods.LX_HOST), manager.mods.value.filter { it.enabled }.map { it.id })
-        assertEquals("nothing runs until it is asked to", 0, harness.connector.connections.get())
+        assertEquals(listOf(BundledMods.LX_HOST, FESTIVAL), manager.mods.value.filter { it.enabled }.map { it.id })
+        harness.waitFor("festivals to describe themselves") { manager.find(FESTIVAL)?.contributions?.ui?.schedule?.isNotEmpty() == true }
+        assertTrue("an ordinary day looks as usual", manager.appearance.value.icons.isEmpty())
         for (id in BundledMods.IDS - BundledMods.LX_HOST) {
             manager.setEnabled(id, true)
             val ui = checkNotNull(manager.find(id)).contributions.ui
@@ -64,6 +70,30 @@ class BundledModsTest {
         }
         manager.uninstall("neri.snow")
         assertNotNull("bundled mods can only be turned off", manager.find("neri.snow"))
+    }
+
+    /** 早先装上时它是关着的，更新后打开一次；用户再关掉就不再动它 */
+    @Test
+    fun festivalsAreTurnedOnOnceAndThenLeftToTheUser() = runBlocking {
+        val index = folder.root.resolve("index.json")
+        val first = open()
+        first.waitFor("the index") { index.exists() && FESTIVAL in index.readText() }
+        first.close()
+        val old = Json.parseToJsonElement(index.readText()).jsonArray.map { mod ->
+            JsonObject(mod.jsonObject - "defaulted" - "enabled")
+        }
+        index.writeText(JsonArray(old).toString())
+
+        val updated = open(stamp = "2")
+        assertEquals(true, updated.manager.find(FESTIVAL)?.enabled)
+        assertEquals("other choices are kept", false, updated.manager.find(BundledMods.LX_HOST)?.enabled)
+        updated.manager.setEnabled(FESTIVAL, false)
+        updated.waitFor("the index") {
+            Json.parseToJsonElement(index.readText()).jsonArray.map { it.jsonObject }
+                .any { it["defaulted"] == JsonPrimitive(true) && it["enabled"] != JsonPrimitive(true) }
+        }
+        updated.close()
+        assertEquals(false, open(stamp = "3").manager.find(FESTIVAL)?.enabled)
     }
 
     @Test

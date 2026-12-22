@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
-import java.net.Proxy
 import java.nio.charset.Charset
 import java.util.Base64
 import java.util.concurrent.TimeUnit
@@ -14,7 +13,6 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.network.http.awaitResponse
-import okhttp3.Connection
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl
@@ -77,7 +75,7 @@ internal class NetworkScope(val rules: List<NetworkRule>, val localAllowed: Bool
  * 使用单独的客户端：没有 Cookie、没有平台鉴权拦截器，应用自己的登录信息不会被带出去。
  * 重定向由这里逐跳核对，防止白名单里的主机把请求转去别处
  */
-internal class ModHttp(baseClient: OkHttpClient) {
+internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalConnections) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     private val client = baseClient.newBuilder()
@@ -191,29 +189,26 @@ internal class ModHttp(baseClient: OkHttpClient) {
         if (response.code !in REDIRECT_CODES) return null
         val target = response.header("Location")?.let(request.url::resolve) ?: return null
         val builder = request.newBuilder().url(target)
-        if (response.code !in BODY_KEEPING_CODES && request.method != "HEAD") builder.method("GET", null)
+        if (response.code in BODY_KEEPING_CODES) requireEncryptedBody(request, target)
+        else if (request.method != "HEAD") builder.method("GET", null)
         // 换了主机就不再带上原来的凭据，和浏览器一致
         if (!isSameServer(target, request.url)) builder.removeHeader("Authorization").removeHeader("Cookie")
         return builder.build()
     }
 
-    private fun isSameServer(first: HttpUrl, second: HttpUrl) = first.host == second.host && first.port == second.port
-
-    /** 域名解析到哪里只有连上才知道，在发出请求内容之前核对真实地址，DNS 重绑定也绕不过去 */
-    private fun rejectLocalConnection(chain: Interceptor.Chain): Response {
-        val scope = checkNotNull(chain.request().tag(NetworkScope::class.java)) { "missing network scope" }
-        val connection = checkNotNull(chain.connection())
-        if (!scope.localAllowed && reachesLocalDevice(connection)) throw scope.localDenied(chain.request().url.host)
-        return chain.proceed(chain.request())
+    /** 加密发出去的登录表单，不能因为一次跳转就明文再发一遍 */
+    private fun requireEncryptedBody(request: Request, target: HttpUrl) {
+        if (request.body != null && request.url.isHttps && !target.isHttps) throw IOException("redirect would resend the body without encryption")
     }
 
-    private fun reachesLocalDevice(connection: Connection): Boolean {
-        // 代理软件会把公网域名解析成任意私有网段的虚拟地址。https 的证书已经证明对方就是这个域名，
-        // 局域网设备拿不出这样的证书，所以这里不再看地址；直接写地址的请求在前面已经拦下
-        if (connection.handshake() != null) return false
-        val route = connection.route()
-        // 走代理时套接字连的是代理本身（往往就在本机），此时只能依赖前面对主机名的检查
-        return route.proxy.type() == Proxy.Type.DIRECT && LocalAddress.isLocal(route.socketAddress.address)
+    private fun isSameServer(first: HttpUrl, second: HttpUrl) =
+        first.scheme == second.scheme && first.host == second.host && first.port == second.port
+
+    /** 在发出请求内容之前核对真实地址 */
+    private fun rejectLocalConnection(chain: Interceptor.Chain): Response {
+        val scope = checkNotNull(chain.request().tag(NetworkScope::class.java)) { "missing network scope" }
+        if (!scope.localAllowed && connections.isLocal(checkNotNull(chain.connection()))) throw scope.localDenied(chain.request().url.host)
+        return chain.proceed(chain.request())
     }
 
     private companion object {

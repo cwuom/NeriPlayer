@@ -18,7 +18,9 @@ class ModFormRulesTest {
     @Test
     fun serverAddressAllowsOnlyThatHostAndPort() {
         assertEquals("192.168.1.10:5005", modServerHost(" http://192.168.1.10:5005/music "))
-        assertEquals("nas.local:80", modServerHost("nas.local/dav"))
+        assertEquals("a password must not travel in the clear by accident", "nas.local:443", modServerHost("nas.local/dav"))
+        assertEquals("the mod gets the address that was allowed", "https://nas.local/dav", modServerAddress(" nas.local/dav "))
+        assertEquals("http://nas.local", modServerAddress("http://nas.local"))
         assertEquals("cloud.example.com:443", modServerHost("https://cloud.example.com"))
         val rule = checkNotNull(NetworkRule.parse(checkNotNull(modServerHost("https://cloud.example.com"))))
         assertTrue(rule.matches("cloud.example.com", 443))

@@ -56,13 +56,14 @@ object ModManifestParser {
         val tags = readTags(opening, language)
         val api = tags.value("neri")
         if (api != null) return parseNeri(tags, api, language)
-        return parseLx(findNamed(text, tags, language), knownName.ifEmpty { LX_DEFAULT_NAME + sha256Hex(script).take(LX_DEFAULT_NAME_CHARS) })
+        val named = findNamed(text, readTags(opening, ""))
+        return parseLx(named, knownName.ifEmpty { LX_DEFAULT_NAME + sha256Hex(script).take(LX_DEFAULT_NAME_CHARS) }, language)
     }
 
     /** 有人在脚本前面垫一段兼容代码，写着名字的那段注释就不在开头了 */
-    private fun findNamed(text: String, opening: List<Pair<String, String>>, language: String): List<Pair<String, String>> {
+    private fun findNamed(text: String, opening: List<Pair<String, String>>): List<Pair<String, String>> {
         if (opening.value("name") != null) return opening
-        return comments(text).map { readTags(it, language) }.firstOrNull { it.value("name") != null } ?: opening
+        return comments(text).map { readTags(it, "") }.firstOrNull { it.value("name") != null } ?: opening
     }
 
     /** 逐段向后找，只扫一遍。换成正则的话，写了很多开头却没有结尾的文件能让它一直回头重找 */
@@ -133,15 +134,17 @@ object ModManifestParser {
         tags.value("icon").orEmpty().takeIf { it.length <= MAX_ICON_CHARS }.orEmpty()
 
     /** 洛雪脚本没有权限声明，按协议它必须能访问任意地址，安装时如实告诉用户 */
-    private fun parseLx(tags: List<Pair<String, String>>, defaultName: String): ModManifest {
-        val name = (tags.value("name") ?: defaultName).take(MAX_LX_NAME_CHARS)
-        val author = tags.field("author")
+    private fun parseLx(original: List<Pair<String, String>>, defaultName: String, language: String): ModManifest {
+        // 标识由原本的名字和作者算出，不能随界面语言变化
+        val name = (original.value("name") ?: defaultName).take(MAX_LX_NAME_CHARS)
+        val author = original.field("author")
+        val tags = localize(original, language)
         return ModManifest(
             id = "lx." + sha256Hex("$name\n$author").take(LX_ID_CHARS),
             kind = ModKind.Lx,
-            name = name,
+            name = tags.value("name")?.take(MAX_LX_NAME_CHARS) ?: name,
             version = tags.field("version"),
-            author = author,
+            author = tags.field("author"),
             description = tags.field("description"),
             homepage = tags.httpUrl("homepage"),
             permissions = listOf(ModPermission.Network.id, ModPermission.Source.id),
@@ -172,10 +175,12 @@ object ModManifestParser {
         return settings
     }
 
-    /** 把当前语言的写法提到最前面，后面按名字取值时自然先取到它 */
+    /** 把当前语言的写法提到最前面，后面按名字取值时自然先取到它。权限和主机不分语言，不然换个语言就多出没问过用户的权限 */
     private fun localize(tags: List<Pair<String, String>>, language: String): List<Pair<String, String>> {
         val translated = suffixes(language).flatMap { suffix ->
-            tags.mapNotNull { (name, value) -> if (name.endsWith(suffix)) name.removeSuffix(suffix) to value else null }
+            tags.mapNotNull { (name, value) ->
+                if (name.endsWith(suffix)) (name.removeSuffix(suffix) to value).takeIf { it.first in TRANSLATED } else null
+            }
         }
         return translated + tags
     }
@@ -196,9 +201,15 @@ object ModManifestParser {
         if (!settingKey.matches(setting.key) || setting.title.isBlank()) return false
         return when (setting.type) {
             ModSettingType.Select -> setting.options.isNotEmpty()
-            ModSettingType.Slider -> setting.min < setting.max && setting.step >= 0.0
+            ModSettingType.Slider -> isSliderRange(setting)
             ModSettingType.Switch, ModSettingType.Text -> true
         }
+    }
+
+    /** 界面上的滑块用单精度，两端在那里要仍然是两个不同的有限数 */
+    private fun isSliderRange(setting: ModSetting): Boolean {
+        val numbers = listOf(setting.min, setting.max, setting.step).map(Double::toFloat)
+        return numbers.all(Float::isFinite) && numbers[0] < numbers[1] && setting.step >= 0.0
     }
 
     private fun List<Pair<String, String>>.value(name: String): String? =
@@ -213,6 +224,7 @@ object ModManifestParser {
         .digest(text.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
+    private val TRANSLATED = setOf("name", "description", "author", "homepage")
     private const val ID_CHARS = 64
     private val whitespace = Regex("\\s+")
 }

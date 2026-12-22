@@ -28,7 +28,16 @@ internal suspend fun List<LyricEntry>.changedByMods(
     kind: ModLyricKind
 ): List<LyricEntry> {
     if (mods == null || !mods.changesLyrics) return this
-    val text = toEditableLyricsText()
+    val text = toOneFormatText()
     val changed = mods.changeLyrics(song, kind, text)
     return if (changed == null || changed == text) this else parseNeteaseLyricsAuto(changed)
+}
+
+/** 解析器只要看到一行逐字歌词就按逐字格式读，普通时间标签的行会被丢掉，所以整首写成同一种格式 */
+private fun List<LyricEntry>.toOneFormatText(): String {
+    if (none { !it.words.isNullOrEmpty() }) return toEditableLyricsText()
+    return joinToString("\n") { line ->
+        if (line.words.isNullOrEmpty()) "[${line.startTimeMs},${(line.endTimeMs - line.startTimeMs).coerceAtLeast(0L)}]${line.text}"
+        else listOf(line).toEditableLyricsText()
+    }
 }

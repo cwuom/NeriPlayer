@@ -79,6 +79,7 @@ class KugouLyricsClientHttpTest {
         """.trimIndent()
         replies += 200 to "<html>"
         replies += 503 to "busy"
+        replies += 200 to """{"status":0,"errcode":20028,"error":"too many requests"}"""
         val kugou = KugouLyricsClient(client)
 
         val (song, bare) = kugou.searchPage("晴天", page = 2)
@@ -91,7 +92,7 @@ class KugouLyricsClientHttpTest {
             song
         )
         assertEquals(listOf(null, null, null), listOf(bare.audioId, bare.albumId, bare.coverUrl))
-        repeat(2) { assertThrows(IOException::class.java) { runBlocking { kugou.searchPage("晴天", page = 1) } } }
+        repeat(3) { assertThrows(IOException::class.java) { runBlocking { kugou.searchPage("晴天", page = 1) } } }
     }
 
     @Test

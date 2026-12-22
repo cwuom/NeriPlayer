@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,6 +27,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.manifest.ModLoginField
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountCardSurface
@@ -62,6 +65,8 @@ internal fun ModAccountRow(
     mod: InstalledMod, leading: @Composable () -> Unit, onLogin: () -> Unit,
     vm: ModLoginViewModel = viewModel { ModLoginViewModel() }
 ) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val account = mod.accountName
     val allowed = mod.isGranted(ModPermission.Account)
     ModRow(
@@ -75,7 +80,7 @@ internal fun ModAccountRow(
     ) {
         if (account == null) MiuixSettingsButton(onClick = onLogin, enabled = allowed) {
             Text(stringResource(CoreCommonR.string.mod_login))
-        } else MiuixSettingsOutlinedButton(onClick = { vm.logout(mod.id) }) {
+        } else MiuixSettingsOutlinedButton(onClick = { vm.logout(mod.id) { AppFeedback.show(context, it.resolve(resources)) } }) {
             Text(stringResource(CoreCommonR.string.mod_logout))
         }
     }

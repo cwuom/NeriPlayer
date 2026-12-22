@@ -35,7 +35,9 @@ class ModAudioTest {
     private lateinit var harness: ModTestHarness
     private lateinit var audio: ModAudio
     private lateinit var catalog: ModCatalog
-    private val headers = ModStreamHeaders()
+    private val media = ModMedia()
+    private val client = OkHttpClient.Builder().addInterceptor(media).addNetworkInterceptor(media.connections)
+        .addInterceptor { it.proceed(it.request().newBuilder().header("Cookie", "app-secret").build()) }.build()
     private val netease = SongItem(186016, "晴天", "周杰伦", "Netease叶惠美", 18905, 269_000, "https://p1.music.126.net/a.jpg")
 
     @Before
@@ -43,7 +45,7 @@ class ModAudioTest {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
         val platforms = FakeLxPlatforms()
-        audio = ModAudio(harness.manager, platforms, headers, harness.clock::get)
+        audio = ModAudio(harness.manager, platforms, media, harness.clock::get)
         catalog = ModCatalog(harness.manager, platforms)
     }
 
@@ -84,7 +86,8 @@ class ModAudioTest {
         val song = page.songs.first()
         assertEquals("a / b", song.artist)
         assertEquals(1000L, song.durationMs)
-        assertEquals("https://img.example.com/1.jpg", song.coverUrl)
+        assertEquals("https://img.example.com/1.jpg#neri-mod=$ID", song.coverUrl)
+        assertEquals("mods and servers see the plain address", "https://img.example.com/1.jpg", ModSongs.describe(song)["coverUrl"].text())
         assertNull("covers obey the host list too", page.songs[1].coverUrl)
         assertEquals(ModSongRef(ID, "7"), ModSongRef.from(song))
 
@@ -131,7 +134,6 @@ class ModAudioTest {
             )
             val song = SongItem(1, "n", "a", "b", 0, 0, null, ModSongRef(ID, "1").mediaUri)
             audio.resolve(song, "standard")
-            val client = OkHttpClient.Builder().addInterceptor(headers).build()
             for (path in listOf("/a.mp3", "/b.mp3")) {
                 client.newCall(Request.Builder().url(server.url(path)).build()).execute().close()
             }
@@ -139,7 +141,55 @@ class ModAudioTest {
             assertEquals("https://r", first["Referer"])
             assertNull(first["Range"])
             assertNull(first["X-Bad"])
-            assertNull(server.takeRequest().headers["Referer"])
+            assertNull("platform cookies stay in the app", first["Cookie"])
+            val other = server.takeRequest().headers
+            assertNull(other["Referer"])
+            assertEquals("requests of the app itself are left alone", "app-secret", other["Cookie"])
+        }
+    }
+
+    private fun load(url: String) = client.newCall(Request.Builder().url(url).build()).execute().use { it.code }
+
+    @Test
+    fun mediaStaysInsideTheReachOfItsMod() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val song = SongItem(1, "n", "a", "b", 0, 0, null, ModSongRef(ID, "1").mediaUri)
+            suspend fun play(vararg permissions: String): String {
+                val script = "neri.source({ name: 'D', url: async () => 'http://localhost:${server.port}/a.mp3' })"
+                harness.install(neri(script, "permission source", *permissions))
+                return audio.resolve(song, "standard").url
+            }
+            fun redirectTo(host: String) =
+                server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "http://$host:${server.port}/b.mp3").build())
+
+            val url = play("permission network localhost:${server.port}", "permission network.lan")
+            redirectTo("127.0.0.1")
+            assertThrows("the target is not in the list", IOException::class.java) { load(url) }
+            assertEquals(1, server.requestCount)
+            assertTrue("127.0.0.1" in harness.log(ID))
+
+            play("permission network localhost:${server.port} 127.0.0.1:${server.port}", "permission network.lan")
+            redirectTo("127.0.0.1")
+            server.enqueue(MockResponse())
+            assertEquals(200, load(url))
+            assertEquals(3, server.requestCount)
+
+            harness.manager.setGranted(ID, ModPermission.LocalNetwork, false)
+            assertThrows("the permission was taken back", IOException::class.java) { load(url) }
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test
+    fun coversAreCheckedEvenAfterARestart() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse())
+            val cover = ModMedia.markCover("http://localhost:${server.port}/a.jpg", ID)
+            assertThrows("the mod is gone and the address is at home", IOException::class.java) { load(cover) }
+            assertEquals(0, server.requestCount)
+            assertEquals(200, load(cover.substringBefore('#')))
         }
     }
 

@@ -161,6 +161,7 @@ internal class AudioDownloadAttempts(
                 errorCode = "DOWNLOAD_SOURCE_MISSING"
             )
         }
+        state.activeSource = resolved
         state.forceRefreshYouTubeSource = false
         if (isYouTubeMusic) {
             state.activeYouTubeSourceUrl = resolved.url

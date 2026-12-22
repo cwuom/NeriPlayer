@@ -31,7 +31,6 @@ object ModSongs {
     const val SOURCE_SERVER = "server"
     const val SOURCE_LOCAL = "local"
     private const val MAX_TEXT_CHARS = 512
-    private const val MAX_ID_CHARS = 4096
     private const val MAX_DURATION_MILLIS = 7.0 * 24 * 60 * 60 * 1000
     private val localSchemes = listOf("content://", "file://", "android.resource://", "/")
 
@@ -89,12 +88,12 @@ object ModSongs {
     private fun publicCover(url: String?): String? = url?.takeIf {
         val host = it.toHttpUrlOrNull()?.host ?: return@takeIf false
         host != ServerSongRef.RESOURCE_HOST
-    }
+    }?.let(ModMedia::withoutFragment)
 
     /** 模组返回的一首歌；缺少编号或标题时返回 null */
     internal fun read(mod: InstalledMod, value: JsonElement): SongItem? {
         val song = value as? JsonObject ?: return null
-        val id = song.text("id")?.takeIf { it.isNotEmpty() && it.length <= MAX_ID_CHARS } ?: return null
+        val id = song.text("id")?.takeIf(ModSongRef::isUsableId) ?: return null
         val title = song.text("title")?.takeIf(String::isNotBlank) ?: return null
         val ref = ModSongRef(mod.id, id)
         return SongItem(
@@ -120,7 +119,7 @@ object ModSongs {
 
     /** 封面由应用去下载，地址同样能把信息带出去，所以和联网请求用同一份主机名单 */
     internal fun cover(mod: InstalledMod, value: JsonObject): String? =
-        value.text("coverUrl")?.takeIf { ModStreams.isAllowed(mod, it) }
+        value.text("coverUrl")?.takeIf { ModStreams.isAllowed(mod, it) }?.let { ModMedia.markCover(it, mod.id) }
 
     internal fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 

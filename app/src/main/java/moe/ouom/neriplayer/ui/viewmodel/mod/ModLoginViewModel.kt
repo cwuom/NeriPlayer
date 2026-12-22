@@ -24,9 +24,10 @@ internal class ModLoginViewModel(private val manager: ModManager = AppContainer.
     val state = mutableState.asStateFlow()
 
     fun login(mod: InstalledMod, values: Map<String, String>, onDone: () -> Unit) {
-        val servers = mod.contributions.source?.login?.fields.orEmpty()
+        val addresses = mod.contributions.source?.login?.fields.orEmpty()
             .filter { it.type == ModLoginField.TYPE_SERVER }
-            .map { modServerHost(values[it.key].orEmpty()) }
+            .associate { it.key to modServerAddress(values[it.key].orEmpty()) }
+        val servers = addresses.values.map(::modServerHost)
         if (null in servers) {
             mutableState.value = State(error = feedbackText(CoreCommonR.string.mod_login_bad_server))
             return
@@ -34,7 +35,7 @@ internal class ModLoginViewModel(private val manager: ModManager = AppContainer.
         mutableState.value = State(busy = true)
         viewModelScope.launch {
             mutableState.value = try {
-                manager.login(mod.id, values, servers.filterNotNull())
+                manager.login(mod.id, values + addresses, servers.filterNotNull())
                 onDone()
                 State()
             } catch (error: IOException) {
@@ -43,8 +44,14 @@ internal class ModLoginViewModel(private val manager: ModManager = AppContainer.
         }
     }
 
-    fun logout(modId: String) {
-        viewModelScope.launch { manager.logout(modId) }
+    fun logout(modId: String, onFailed: (UiText) -> Unit) {
+        viewModelScope.launch {
+            try {
+                manager.logout(modId)
+            } catch (error: IOException) {
+                onFailed(modFailureText(error, CoreCommonR.string.mod_load_failed))
+            }
+        }
     }
 
     fun reset() {
@@ -52,9 +59,12 @@ internal class ModLoginViewModel(private val manager: ModManager = AppContainer.
     }
 }
 
+/** 没写协议时按 https 处理。模组拿到的和放行的必须是同一个地址，账号密码也不能悄悄走明文 */
+internal fun modServerAddress(input: String): String =
+    input.trim().let { if (it.isEmpty() || "://" in it) it else "https://$it" }
+
 /** 用户填的服务器地址换成一条只放行该主机和端口的规则，写错时返回 null */
 internal fun modServerHost(address: String): String? {
-    val text = address.trim()
-    val url = (if ("://" in text) text else "http://$text").toHttpUrlOrNull() ?: return null
+    val url = modServerAddress(address).toHttpUrlOrNull() ?: return null
     return "${url.host}:${url.port}".takeIf { NetworkRule.parse(it) != null }
 }
