@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -97,6 +99,30 @@ class PlaybackStateWriterTest {
         assertEquals(PlaybackQueuePersistTarget.NONE, writer.write(snapshot(queue, 2_000L), room, legacy))
         assertEquals(listOf("replace", "update"), room.operations)
         assertEquals(2_000L, room.state?.positionMs)
+    }
+
+    @Test
+    fun `moving through a shuffled queue updates the restore position without rewriting the queue`() = runTest {
+        val writer = PlaybackStateWriter()
+        val room = MemoryRoomStore()
+        val legacy = legacyStore()
+        val songs = List(3) { SongItem(it + 1L, "Song $it", "Artist", "Album", 1L, 180_000L, null) }
+        val restore = listOf(songs[2], songs[0], songs[1])
+        val store = PlayerQueueStateStore(AppQueueSongIdentity)
+        store.publish(songs, 0)
+        fun shuffled(index: Int): PlaybackStatePersistenceSnapshot {
+            store.select(index)
+            val playback = PersistedPlaybackState(index, shuffleEnabled = true)
+            return PlaybackStatePersistenceSnapshot(store.sessionSnapshot().queue, playback, restore, 0)
+        }
+
+        writer.write(shuffled(0), room, legacy)
+        assertEquals(1, room.state?.shuffleRestoreIndex)
+        writer.write(shuffled(1), room, legacy)
+        assertEquals(2, room.state?.shuffleRestoreIndex)
+        writer.write(shuffled(2), room, legacy)
+        assertEquals(0, room.state?.shuffleRestoreIndex)
+        assertEquals(listOf("replace", "update", "update"), room.operations)
     }
 
     @Test
@@ -253,10 +279,10 @@ class PlaybackStateWriterTest {
             this.state = state
         }
 
-        override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long) {
+        override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             operations.add("update")
             if (failUpdate) throw IOException("Room progress update unavailable")
-            this.state = checkNotNull(this.state).withPlaybackState(state)
+            this.state = checkNotNull(this.state).withPlaybackState(state).copy(shuffleRestoreIndex = shuffleRestoreIndex)
         }
 
         override suspend fun clear(now: Long) {

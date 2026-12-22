@@ -44,7 +44,7 @@ class PlaybackQueuePersistenceTest {
             override suspend fun replaceSnapshot(state: PersistedState, now: Long): Unit =
                 throw cancellation
 
-            override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long): Unit =
+            override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long): Unit =
                 throw cancellation
 
             override suspend fun clear(now: Long): Unit = throw cancellation
@@ -60,6 +60,7 @@ class PlaybackQueuePersistenceTest {
                 legacyStore = PlaybackQueueLegacyStore(stateFile, playbackFile, Gson()),
                 queueState = queue,
                 playbackState = PersistedPlaybackState(index = -1),
+                shuffleRestoreIndex = null,
                 shouldWriteQueueState = writeQueue,
                 shouldWritePlaybackState = true,
                 onRoomFailure = failures::add

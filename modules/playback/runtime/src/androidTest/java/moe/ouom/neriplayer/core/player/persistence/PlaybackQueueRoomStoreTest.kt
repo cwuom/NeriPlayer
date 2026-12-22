@@ -60,7 +60,7 @@ class PlaybackQueueRoomStoreTest {
     }
 
     @Test
-    fun playbackOnlyUpdatePreservesShuffleRestoreIndex() = runTest {
+    fun playbackOnlyUpdateMovesShuffleRestoreIndex() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(
             context,
@@ -87,10 +87,11 @@ class PlaybackQueueRoomStoreTest {
                     shouldResumePlayback = true,
                     shuffleEnabled = true
                 ),
+                shuffleRestoreIndex = 5,
                 now = 20L
             )
 
-            assertEquals(3, database.playbackQueueDao().getState()?.shuffleRestoreIndex)
+            assertEquals(5, database.playbackQueueDao().getState()?.shuffleRestoreIndex)
             assertEquals(7_000L, store.readIfRoomPrimary()?.positionMs)
         } finally {
             database.close()
@@ -163,6 +164,7 @@ class PlaybackQueueRoomStoreTest {
                 legacyStore = legacyStore,
                 queueState = state,
                 playbackState = playbackState,
+                shuffleRestoreIndex = null,
                 shouldWriteQueueState = true,
                 shouldWritePlaybackState = true
             )
@@ -341,6 +343,7 @@ class PlaybackQueueRoomStoreTest {
                         legacyStore = legacyStore,
                         queueState = rewrittenState,
                         playbackState = PersistedPlaybackState(index = 0, positionMs = 2_000L),
+                        shuffleRestoreIndex = null,
                         shouldWriteQueueState = true,
                         shouldWritePlaybackState = true
                     )
@@ -386,6 +389,7 @@ class PlaybackQueueRoomStoreTest {
                     index = 0
                 ),
                 playbackState = PersistedPlaybackState(index = 0),
+                shuffleRestoreIndex = null,
                 shouldWriteQueueState = false,
                 shouldWritePlaybackState = false
             )
@@ -424,7 +428,7 @@ class PlaybackQueueRoomStoreTest {
             throw IOException("forced Room snapshot failure")
         }
 
-        override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long) {
+        override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             throw IOException("forced Room playback failure")
         }
 
@@ -452,7 +456,7 @@ class PlaybackQueueRoomStoreTest {
             replaceCalls += 1
         }
 
-        override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long) {
+        override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             updateCalls += 1
         }
 
@@ -477,9 +481,9 @@ class PlaybackQueueRoomStoreTest {
             store.replaceSnapshot(state, now)
         }
 
-        override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long) {
+        override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             if (failRoomWrites) throw IOException("forced Room playback failure")
-            store.updatePlaybackState(state, now)
+            store.updatePlaybackState(state, shuffleRestoreIndex, now)
         }
 
         override suspend fun clear(now: Long) {

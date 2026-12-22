@@ -86,7 +86,7 @@ class PlaybackQueueRoomStoreRobolectricTest {
             shuffleRestorePlaylist = listOf(scanned.toPersistedSongItem()), shuffleRestoreIndex = 0
         ), now = 21L)
         store.updatePlaybackState(PersistedPlaybackState(index = 0, positionMs = 1_500L,
-            shouldResumePlayback = true, shuffleEnabled = true), now = 22L)
+            shouldResumePlayback = true, shuffleEnabled = true), shuffleRestoreIndex = 0, now = 22L)
 
         val restored = requireNotNull(store.readIfRoomPrimary())
 
@@ -112,7 +112,7 @@ class PlaybackQueueRoomStoreRobolectricTest {
     }
 
     @Test
-    fun `playback updates keep the shuffle restore index only while shuffle stays on`() = runBlocking {
+    fun `playback updates store the shuffle restore index only while shuffle stays on`() = runBlocking {
         store.replaceSnapshot(
             PersistedState(
                 playlist = listOf(song(1L, null)),
@@ -124,12 +124,12 @@ class PlaybackQueueRoomStoreRobolectricTest {
             now = 30L
         )
 
-        store.updatePlaybackState(PersistedPlaybackState(index = 0, positionMs = 500L, shuffleEnabled = true), now = 31L)
+        store.updatePlaybackState(PersistedPlaybackState(index = 0, positionMs = 500L, shuffleEnabled = true), shuffleRestoreIndex = 2, now = 31L)
         val stillShuffled = store.readIfRoomPrimary()
-        store.updatePlaybackState(PersistedPlaybackState(index = 0, shuffleEnabled = false), now = 32L)
+        store.updatePlaybackState(PersistedPlaybackState(index = 0, shuffleEnabled = false), shuffleRestoreIndex = 2, now = 32L)
         val unshuffled = store.readIfRoomPrimary()
 
-        assertEquals(0, stillShuffled?.shuffleRestoreIndex)
+        assertEquals(2, stillShuffled?.shuffleRestoreIndex)
         assertEquals(500L, stillShuffled?.positionMs)
         assertNull(unshuffled?.shuffleRestoreIndex)
         assertNull(unshuffled?.shuffleRestorePlaylist)
@@ -137,7 +137,7 @@ class PlaybackQueueRoomStoreRobolectricTest {
 
     @Test
     fun `playback update on an empty store creates a fresh state`() = runBlocking {
-        store.updatePlaybackState(PersistedPlaybackState(index = 3, shuffleEnabled = true), now = 40L)
+        store.updatePlaybackState(PersistedPlaybackState(index = 3, shuffleEnabled = true), shuffleRestoreIndex = null, now = 40L)
 
         val state = store.readIfRoomPrimary()
 

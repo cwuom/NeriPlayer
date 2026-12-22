@@ -78,7 +78,7 @@ class PlaybackStatePersistenceSnapshotTest {
     }
 
     @Test
-    fun `changed restore fallback and changed playlist storage both require replacement`() {
+    fun `moving the restore position updates one row while copied playlist storage requires replacement`() {
         val queue = PlayerQueueSnapshot.from(listOf(song(1L)), -1)
         val playback = PersistedPlaybackState(-1, shuffleEnabled = true)
         val previous = PlaybackStatePersistenceSnapshot(queue, playback, listOf(song(1L)), 0)
@@ -87,7 +87,7 @@ class PlaybackStatePersistenceSnapshotTest {
             PlayerQueueSnapshot.from(queue.playlist, -1), playback, listOf(song(1L)), 0
         )
 
-        assertEquals(PlaybackStateWrite.REPLACE_QUEUE, fallbackChanged.writeAfter(previous))
+        assertEquals(PlaybackStateWrite.UPDATE_PLAYBACK, fallbackChanged.writeAfter(previous))
         assertEquals(PlaybackStateWrite.REPLACE_QUEUE, copiedQueue.writeAfter(previous))
     }
 
