@@ -60,21 +60,11 @@ class SettingsDownloadSectionTest {
             composeRule.setContent {
                 MaterialTheme {
                     Column {
-                        SettingsDownloadQualityFollowPlaybackCard(
-                            highlightTargetId = null,
-                            highlightPulse = 0,
-                            onHighlightFinished = null
-                        )
+                        SettingsDownloadQualityContent()
                         MiuixSettingsSectionCard(
                             modifier = Modifier.testTag(DOWNLOAD_MANAGEMENT_CARD_TEST_TAG)
                         ) {
-                            SettingsDownloadSection(
-                                expanded = true,
-                                arrowRotation = 0f,
-                                onExpandedChange = {},
-                                showHeader = false,
-                                onNavigateToDownloadManager = {}
-                            )
+                            SettingsDownloadTasksContent(onNavigateToDownloadManager = {})
                         }
                     }
                 }
@@ -132,11 +122,7 @@ class SettingsDownloadSectionTest {
             }
             composeRule.setContent {
                 MaterialTheme {
-                    SettingsDownloadQualityFollowPlaybackCard(
-                        highlightTargetId = null,
-                        highlightPulse = 0,
-                        onHighlightFinished = null
-                    )
+                    SettingsDownloadQualityContent()
                 }
             }
 

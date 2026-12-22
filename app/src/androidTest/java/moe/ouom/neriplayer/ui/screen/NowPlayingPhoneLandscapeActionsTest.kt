@@ -98,7 +98,7 @@ class NowPlayingPhoneLandscapeActionsTest {
             action.assertIsDisplayed().performTouchInput { click(center) }
         }
         composeRule.runOnIdle {
-            assertEquals(listOf("queue", "timer", "volume", "add", "share"), clickedActions)
+            assertEquals(listOf("queue", "volume", "lyrics", "add", "share"), clickedActions)
         }
     }
 
@@ -112,7 +112,8 @@ class NowPlayingPhoneLandscapeActionsTest {
             onVolume = { clickedActions += "volume" },
             onShare = { clickedActions += "share" },
             onHiddenKaraokePanel = {},
-            onAddToPlaylist = { clickedActions += "add" }
+            onAddToPlaylist = { clickedActions += "add" },
+            onLyrics = { clickedActions += "lyrics" }
         )
         composeRule.setContent {
             MaterialTheme {

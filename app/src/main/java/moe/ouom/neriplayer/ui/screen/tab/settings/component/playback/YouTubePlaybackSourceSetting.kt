@@ -26,10 +26,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
 internal fun YouTubePlaybackSourceSetting(
-    repository: SettingsRepository,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    repository: SettingsRepository
 ) {
     val scope = rememberCoroutineScope()
     val source by repository.youtubePlaybackSourceFlow.collectAsState(
@@ -47,9 +44,6 @@ internal fun YouTubePlaybackSourceSetting(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showDialog = true }
     )
 

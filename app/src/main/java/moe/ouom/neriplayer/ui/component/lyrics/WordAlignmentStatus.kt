@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -300,7 +301,7 @@ private fun ProgressLine(progress: Float) {
         return
     }
     // 一次算 16 秒的音频，进度是一格一格到的，中间用动画补上
-    val shown by animateFloatAsState(progress, label = "wordAlignmentProgress")
+    val shown by animateFloatAsState(progress, spring(), label = "wordAlignmentProgress")
     LinearProgressIndicator(
         progress = { shown }, modifier = modifier, trackColor = track, gapSize = 0.dp, drawStopIndicator = {}
     )

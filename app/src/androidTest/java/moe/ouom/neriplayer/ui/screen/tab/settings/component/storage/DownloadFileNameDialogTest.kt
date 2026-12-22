@@ -31,7 +31,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPLATE
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
-import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,58 +73,19 @@ class DownloadFileNameDialogTest {
                     animateColors = false
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        SettingsStorageCacheSection(
-                            expanded = true,
-                            arrowRotation = 0f,
-                            onExpandedChange = {},
-                            showHeader = false,
-                            currentDownloadDirectorySummary = "",
-                            isCustomDownloadDirectory = false,
-                            downloadDirectoryChangeEnabled = true,
-                            onPickDownloadDirectory = {},
-                            onResetDownloadDirectory = {},
-                            downloadFileNameTemplate = currentTemplate,
-                            onDownloadFileNameTemplateChange = {
+                        DownloadFileNameSetting(
+                            savedTemplate = currentTemplate,
+                            onTemplateChange = {
                                 currentTemplate = it
                                 savedTemplates += it
-                            },
-                            maxCacheSizeBytes = 0L,
-                            onMaxCacheSizeBytesChange = {},
-                            onOpenStorageDetails = {},
-                            storageDetails = StorageUsageSummary.Empty,
-                            showClearCacheDialog = false,
-                            onShowClearCacheDialogChange = {},
-                            clearAudioCache = false,
-                            onClearAudioCacheChange = {},
-                            clearImageCache = false,
-                            onClearImageCacheChange = {},
-                            clearSharedMediaCache = false,
-                            onClearSharedMediaCacheChange = {},
-                            clearLyricsCache = false,
-                            onClearLyricsCacheChange = {},
-                            clearNeteasePlaylistCache = false,
-                            onClearNeteasePlaylistCacheChange = {},
-                            clearBiliFavoriteCache = false,
-                            onClearBiliFavoriteCacheChange = {},
-                            clearBiliArchiveCache = false,
-                            onClearBiliArchiveCacheChange = {},
-                            clearYoutubePlaylistCache = false,
-                            onClearYoutubePlaylistCacheChange = {},
-                            clearServerBrowseCache = false,
-                            onClearServerBrowseCacheChange = {},
-                            clearLogFiles = false,
-                            onClearLogFilesChange = {},
-                            clearCrashLogs = false,
-                            onClearCrashLogsChange = {},
-                            onClearCacheClick = {},
-                            cardIndex = 1
+                            }
                         )
                     }
                 }
             }
         }
         settle()
-        composeRule.onNodeWithText(string(CoreCommonR.string.action_details)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.settings_download_file_name_format)).performClick()
         settle()
     }
 

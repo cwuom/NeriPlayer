@@ -86,7 +86,7 @@ class YouTubeMusicCreatorDetailPlaybackTest {
         assertEquals(
             UiText.Resource(
                 CoreCommonR.string.youtube_creator_items_load_failed,
-                listOf("Albums", "No playable YouTube Music items")
+                listOf("Albums", UiText.Literal("No playable YouTube Music items"))
             ),
             state.playbackQueueError
         )

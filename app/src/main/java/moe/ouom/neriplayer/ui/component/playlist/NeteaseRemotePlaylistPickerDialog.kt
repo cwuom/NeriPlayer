@@ -6,32 +6,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.rememberLazyListState
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
+import moe.ouom.neriplayer.ui.component.overlay.dialogEdgeFade
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.R as AppR
 
 /** 展示远端歌单、加载状态和可重试的访问错误。 */
 @Composable
@@ -71,45 +66,28 @@ internal fun NeteaseRemotePlaylistPickerDialog(
                     )
                 }
                 if (playlists.isNotEmpty()) {
+                    val listState = rememberLazyListState()
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 360.dp)
+                        state = listState,
+                        modifier = Modifier
+                            .heightIn(max = 384.dp)
+                            .dialogEdgeFade(
+                                hiddenAbove = { listState.canScrollBackward },
+                                hiddenBelow = { listState.canScrollForward }
+                            )
                     ) {
                         items(
                             items = playlists,
                             key = { playlist -> playlist.id }
                         ) { playlist ->
-                            Row(
+                            PlaylistChoiceRow(
+                                name = playlist.name,
+                                summary = playlistSongCount(playlist.trackCount),
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .clip(neriRoundedShape(12.dp))
-                                    .clickable(enabled = !loading) {
-                                        onPlaylistClick(playlist)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                                    contentDescription = null
-                                )
-                                Column {
-                                    Text(
-                                        text = playlist.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            AppR.plurals.local_playlist_sync_netease_track_count,
-                                            playlist.trackCount,
-                                            playlist.trackCount
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                                    .clickable(enabled = !loading) { onPlaylistClick(playlist) },
+                                inset = 0.dp
+                            ) { RemotePlaylistChoiceCover(playlist.coverUrl) }
                         }
                     }
                 }

@@ -133,7 +133,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### 🔄 Sync, stats, and backup
 
-- In Settings → Third-party Sign-in → Cross-platform sync → NetEase song favorites sync, choose where the player saves favorite NetEase songs. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
+- In Settings → Accounts → Cross-platform sync → NetEase song favorites sync, choose where the player saves favorite NetEase songs. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - After signing in, you can turn on [NetEase playlist sync](./images/netease-playlist-sync.png) separately on the same page. Using the heart on a playlist or its long-press menu saves the change locally, then adds or removes that playlist in your NetEase favorites. Existing favorites are not uploaded, and bulk removal stays local. If you are offline or sync fails, the local change is kept without automatic retries.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
@@ -149,7 +149,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
-- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → General. If this option appears on a car display, leave it off to keep vehicle controls accessible.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme & Display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 
@@ -192,7 +192,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### YouTube Music
 
-- Enable international mode in Settings → Language and content to show YouTube Music recommendations on Home. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
+- Enable international mode in Settings → Language & Content to show YouTube Music recommendations on Home. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
 - You can change the app language at any time. With international mode on, select your content language and region on the same page. Under Content & discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
 - Eligible signed-in sessions renew automatically. Account settings show the renewal status. Network settings support HTTP and SOCKS5 proxies and DNS over HTTPS (DoH).
 - Content access is subject to platform rules and account permissions.
@@ -226,7 +226,7 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 > [!WARNING]
 > Preview version with limited testing. Compatibility and stability vary by server, library, and network. Server write-back, Listen Together, and profile migration are not wired up yet.
 
-1. Under Settings → Third-party Sign-in → Music servers, enter a name, address, username, and password, then save once the connection check passes.
+1. Under Settings → Accounts → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
 3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
 4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
@@ -394,10 +394,10 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 ### Other
 
 - Long-audio position memory never overrides a start position you set, and is not itself written back to third-party platform history.
-- Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
+- Listening history sync (off by default) is turned on per platform in Settings → Accounts. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
 - When a NetEase song is played, its downloaded file or the matching file in the local music library is used before the online source, so no playback URL is requested, and the listen still counts toward that song. The local library recognizes songs by the source tag inside the file: the tag NeriPlayer writes when downloading, and the song identifier that the official NetEase client leaves in its MP3 / FLAC downloads. A matching title alone is not enough. Playing those files straight from the local library counts toward the same song too.
 - Bilibili SponsorBlock queries a public API and is disabled in Listen Together rooms.
-- Highlights and moods are looked up on NetEase Cloud Music by song ID by default. Songs from other sources are looked up only when they have been matched to a NetEase track of the same length; otherwise they are analysed on the device. On-device analysis reads only local files or fully cached audio, runs once per song, pauses in power saving mode, and skips audio longer than 15 minutes. Downloaded songs are analysed in the background while the device is charging, without using the network. With on-device analysis as the source, recognition makes no network requests at all and uses only lyrics already on the device. Results stay on the device; turn the features off or change the source in **Settings → Playback**.
+- Highlights and moods are looked up on NetEase Cloud Music by song ID by default. Songs from other sources are looked up only when they have been matched to a NetEase track of the same length; otherwise they are analysed on the device. On-device analysis reads only local files or fully cached audio, runs once per song, pauses in power saving mode, and skips audio longer than 15 minutes. Downloaded songs are analysed in the background while the device is charging, without using the network. With on-device analysis as the source, recognition makes no network requests at all and uses only lyrics already on the device. Results stay on the device; turn the features off or change the source in **Settings → AI Features**.
 
 ---
 
@@ -410,7 +410,7 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 - Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorite songs and send song changes to that account.
 - NetEase playlist sync is off by default. When enabled, it sends the playlist ID and your decision to add or remove it to the signed-in NetEase account. Configuration exports exclude this switch.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
-- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
+- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Accounts are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.
 - Access logs and risk-control policies on third-party platforms are handled under those platforms' own privacy policies.

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.animation
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import kotlin.math.max
 import kotlin.math.min
@@ -312,7 +312,7 @@ class SharedCoverFlightState {
                     true
                 } == true
                 if (!ready) return@launch
-                progress.animateTo(1f, spring(OPEN_DAMPING, OPEN_STIFFNESS, 0.001f))
+                progress.animateTo(1f, spring(OPEN_DAMPING, OPEN_STIFFNESS))
             } finally {
                 flying = false
             }
@@ -328,7 +328,7 @@ class SharedCoverFlightState {
         job = scope.launch {
             try {
                 if (progress.value < 0.5f) progress.snapTo(1f)
-                progress.animateTo(0f, spring(CLOSE_DAMPING, CLOSE_STIFFNESS, 0.001f))
+                progress.animateTo(0f, spring(CLOSE_DAMPING, CLOSE_STIFFNESS))
             } finally {
                 flying = false
             }

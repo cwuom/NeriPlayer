@@ -23,12 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
-import androidx.compose.material.icons.rounded.Search
-import moe.ouom.neriplayer.ui.component.common.NeriSearchFieldGlass
-import moe.ouom.neriplayer.ui.component.common.CleanSearchField
-import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
+import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -37,12 +32,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
@@ -64,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -134,45 +125,15 @@ internal fun LocalLibrarySearchAndSortRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = LibraryHeaderInset, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (NeriDesign.isClean) {
-            CleanSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                placeholder = stringResource(placeholderResId),
-                modifier = Modifier.weight(1f)
-            )
-        } else NeriSearchFieldGlass(
-            modifier = Modifier.weight(1f),
-            shape = neriSearchFieldShape()
-        ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(placeholderResId)) },
-            singleLine = true,
-            shape = neriSearchFieldShape(),
-
-            colors = neriSearchFieldColors(),
-            leadingIcon = {
-                Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    HapticIconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(CoreCommonR.string.action_clear)
-                        )
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+        NeriSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = stringResource(placeholderResId),
+            modifier = Modifier.weight(1f)
         )
-        }
         Box {
             HapticIconButton(onClick = { menuExpanded = true }) {
                 Icon(
@@ -220,48 +181,14 @@ internal fun LibraryInlineSearchField(
     onQueryChange: (String) -> Unit,
     placeholderResId: Int
 ) {
-    if (NeriDesign.isClean) {
-        CleanSearchField(
-            query = query,
-            onQueryChange = onQueryChange,
-            placeholder = stringResource(placeholderResId),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-        return
-    }
-    NeriSearchFieldGlass(
+    NeriSearchField(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholder = stringResource(placeholderResId),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = neriSearchFieldShape()
-    ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(placeholderResId)) },
-        singleLine = true,
-        shape = neriSearchFieldShape(),
-
-        colors = neriSearchFieldColors(),
-        leadingIcon = {
-            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                HapticIconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(CoreCommonR.string.action_clear)
-                    )
-                }
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
+            .padding(horizontal = LibraryHeaderInset, vertical = 4.dp)
     )
-    }
 }
 
 @Composable

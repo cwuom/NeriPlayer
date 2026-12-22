@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.data.auth.web.normalizeNeteaseWebLoginCookies
 import moe.ouom.neriplayer.data.auth.web.shouldAutoCompleteNeteaseWebLogin
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.feedback.showNeriViewSnackbar
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.network.security.hostMatchesAnyDomain
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
 import moe.ouom.neriplayer.util.platform.lockPortraitIfPhone
@@ -254,7 +255,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
             NPLogger.w(LOG_TAG, "Manual cookie read failed", e)
             showNeriViewSnackbar(
                 webView,
-                getString(CoreCommonR.string.snackbar_read_failed, e.message ?: e.javaClass.simpleName),
+                getString(CoreCommonR.string.snackbar_read_failed, resources.describeFailure(e)),
                 Snackbar.LENGTH_LONG
             )
         }

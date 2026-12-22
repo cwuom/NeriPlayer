@@ -87,11 +87,13 @@
                 tools:node="remove" />
         </provider>
 
-        <!-- 主界面本体，桌面入口在下方的别名里，换图标只启停别名，不影响外部打开音频和邀请链接 -->
+        <!-- 主界面本体，桌面入口在下方的别名里，换图标只启停别名，不影响外部打开音频和邀请链接。
+             relinquishTaskIdentity 让任务能改记到别的入口名下，停用旧入口时才不用重开界面 -->
         <activity
             android:name=".activity.AppHostActivity"
             android:configChanges="uiMode|locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
+            android:relinquishTaskIdentity="true"
             tools:targetApi="33">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

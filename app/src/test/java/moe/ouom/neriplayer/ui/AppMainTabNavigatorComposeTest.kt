@@ -93,7 +93,7 @@ class AppMainTabNavigatorComposeTest {
     private fun TabHost() = MaterialTheme {
         val navController = rememberNavController()
         val entry by navController.currentBackStackEntryAsState()
-        val tabs = rememberAppMainTabNavigator(navController, Destinations.Home.route, entry?.destination?.route)
+        val tabs = rememberAppMainTabNavigator(navController, Destinations.Home.route) { entry?.destination?.route }
         SideEffect { mainTabs = tabs }
         MainTabReselectEffect(tabs.reselectDispatcher.requestsFor(Destinations.Home.route)) { homeReselects++ }
         Row {
@@ -101,8 +101,8 @@ class AppMainTabNavigatorComposeTest {
                 AppNavigationRail(
                     AppBottomBarPresentation(
                         items = listOf(Destinations.Home to Icons.Outlined.Home, Destinations.Explore to Icons.Outlined.Explore),
-                        currentDestination = entry?.destination,
-                        showNowPlaying = false,
+                        currentDestination = { entry?.destination },
+                        showNowPlaying = { false },
                         offlineMode = false,
                         alwaysUseNewTabStyle = false,
                         backgroundImageUri = null

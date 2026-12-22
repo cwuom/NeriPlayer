@@ -11,7 +11,7 @@ import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSections
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomePageGroups
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomeGroups
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsPage
@@ -19,7 +19,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsPageForSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,8 +26,8 @@ class AppUpdateSettingsWiringTest {
 
     @Test
     fun `update page opens from about and returns there`() {
-        assertEquals(listOf(SettingsPage.About), SettingsHomePageGroups.last())
-        assertTrue(SettingsPage.AppUpdate !in SettingsHomePageGroups.flatten())
+        assertEquals(SettingsPage.About, SettingsHomeGroups.last().pages.last())
+        assertTrue(SettingsPage.AppUpdate !in SettingsHomeGroups.flatMap { it.pages })
         assertEquals(SettingsPage.About, SettingsPage.AppUpdate.backTargetPage())
         assertEquals(AutoSettingsSchema.appUpdate.metadata.titleRes, SettingsPage.AppUpdate.titleRes)
         assertEquals(SettingsPage.AppUpdate, settingsPageForSection(AutoSettingsSections.appUpdate))

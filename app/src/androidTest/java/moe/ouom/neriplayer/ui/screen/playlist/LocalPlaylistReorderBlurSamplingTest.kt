@@ -263,8 +263,8 @@ class LocalPlaylistReorderBlurSamplingTest {
                         AppNavigationScaffold(
                             bottomBar = AppBottomBarPresentation(
                                 items = listOf(Destinations.Home to Icons.Outlined.Home, Destinations.Library to Icons.Outlined.LibraryMusic),
-                                currentDestination = null,
-                                showNowPlaying = false,
+                                currentDestination = { null },
+                                showNowPlaying = { false },
                                 offlineMode = true,
                                 alwaysUseNewTabStyle = false,
                                 backgroundImageUri = null

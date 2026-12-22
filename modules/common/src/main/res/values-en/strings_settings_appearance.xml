@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings / Theme & Appearance -->
-    <string name="settings_theme">Theme</string>
-    <string name="settings_theme_desc">Dark mode, dynamic color, and accent colors</string>
+    <string name="settings_theme">Theme &amp; Display</string>
+    <string name="settings_theme_desc">Style, dark mode, background image and interface size</string>
     <string name="settings_theme_color">Theme Color</string>
     <string name="settings_theme_color_desc">Choose your favorite color</string>
     <string name="settings_theme_palette_hint">When dynamic color is off, this accent color is used. You can also save frequent colors to the palette.</string>

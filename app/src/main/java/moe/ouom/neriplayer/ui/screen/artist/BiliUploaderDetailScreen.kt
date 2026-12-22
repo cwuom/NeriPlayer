@@ -801,9 +801,9 @@ private fun BiliUploaderLoadMoreButton(
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.material3.TextButton(onClick = onClick, enabled = !loading) {
+        moe.ouom.neriplayer.ui.component.control.TextButton(onClick = onClick, enabled = !loading) {
             if (loading) {
-                androidx.compose.material3.CircularProgressIndicator(
+                moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp
                 )

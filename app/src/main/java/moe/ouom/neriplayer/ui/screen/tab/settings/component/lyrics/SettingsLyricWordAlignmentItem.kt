@@ -12,33 +12,29 @@ import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
-/** 自动生成逐词歌词的开关，下载、导入的进度和失败原因直接写在说明里 */
+/** 自动对齐逐字歌词的开关，下载、导入的进度和失败原因直接写在说明里 */
 @Composable
-internal fun SettingsLyricWordAlignmentItem(
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
-) {
+internal fun SettingsLyricWordAlignmentItem() {
     val controller by rememberLyricAlignController()
     val setup by produceState(LyricAlignSetup(), controller) {
         controller?.state?.collect { value = it }
     }
+    // 总控在后台建立，准备好之前点了也没有用
+    val switchable = controller != null && setup.supported
+    val status = wordAlignmentStatus(setup).let { if (controller != null) it else it.copy(actions = emptyList()) }
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.lyricSource.wordAlignmentEnabled,
-        enabled = setup.supported,
+        enabled = switchable,
         supportingContent = {
-            WordAlignmentStatusContent(wordAlignmentStatus(setup), rememberWordAlignmentActions(controller, enableOnImport = true) {})
+            WordAlignmentStatusContent(status, rememberWordAlignmentActions(controller, enableOnImport = true) {})
         },
         trailingContent = {
             MiuixSettingsSwitch(
                 checked = setup.enabled,
                 onCheckedChange = { controller?.setEnabled(it) },
-                enabled = setup.supported
+                enabled = switchable
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { controller?.setEnabled(!setup.enabled) }
     )
 }

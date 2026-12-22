@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,6 +36,7 @@ import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -118,6 +120,8 @@ class LyricShareSheetComposeTest {
                 lyrics = sheetLyrics,
                 initialLine = initialLine,
                 queue = listOf(song),
+                cardStyle = LyricCardStyle(),
+                onCardStyleChange = {},
                 onDismiss = { dismissCount++ },
                 onShowMessage = { messages += it }
             )
@@ -138,8 +142,7 @@ class LyricShareSheetComposeTest {
     private fun assertActionIconsKeepTheirSize() {
         for (labelRes in listOf(
             CoreCommonR.string.lyric_share_copy_lyrics,
-            CoreCommonR.string.lyric_share_song,
-            CoreCommonR.string.lyric_share_card
+            CoreCommonR.string.lyric_share_song
         )) {
             composeRule.onNodeWithContentDescription(
                 context.getString(labelRes),
@@ -148,6 +151,16 @@ class LyricShareSheetComposeTest {
                 .assertWidthIsEqualTo(24.dp)
                 .assertHeightIsEqualTo(24.dp)
         }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyric_card_make)).assertIsDisplayed()
+    }
+
+    private fun shareCard() {
+        val share = hasText(context.getString(CoreCommonR.string.action_share)) and hasClickAction() and isEnabled()
+        composeRule.waitUntil(timeoutMillis = 20_000L) {
+            ShadowLooper.idleMainLooper()
+            composeRule.onAllNodes(share).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(share).performClick()
     }
 
     private fun assertActionsRemainUsableWithScrollableLyrics(expectedListHeight: Dp? = null) {
@@ -216,7 +229,7 @@ class LyricShareSheetComposeTest {
         setSheet()
         composeRule.onNodeWithText(selectedTitle(1)).assertExists()
         composeRule.onNodeWithText(
-            context.getString(CoreCommonR.string.lyric_share_character_count, "Third line".length)
+            context.getString(CoreCommonR.string.lyric_share_character_count, "Third line".length), substring = true
         ).assertExists()
 
         composeRule.onNodeWithText("Fourth line").performClick()
@@ -241,6 +254,52 @@ class LyricShareSheetComposeTest {
 
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         assertEquals("Second line\nThird line", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+    }
+
+    private fun showTranslatedSheet() {
+        composeRule.setContent {
+            LyricShareSheet(
+                song = song(),
+                lyrics = lyrics,
+                initialLine = lyrics[0],
+                queue = emptyList(),
+                cardStyle = LyricCardStyle(),
+                onCardStyleChange = {},
+                onDismiss = { dismissCount++ },
+                translatedLyrics = listOf(LyricEntry(text = "第一句", startTimeMs = 0L, endTimeMs = 1_000L))
+            )
+        }
+    }
+
+    private fun copiedText(): String {
+        clickAction(CoreCommonR.string.lyric_share_copy_lyrics)
+        composeRule.waitUntil(timeoutMillis = 5_000L) { dismissCount == 1 }
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        return clipboard.primaryClip?.getItemAt(0)?.text.toString()
+    }
+
+    @Test
+    fun `translations are shown and copied with their lines`() {
+        showTranslatedSheet()
+        composeRule.onNodeWithText("第一句", substring = true, useUnmergedTree = true).assertExists()
+
+        assertEquals("First line\n第一句", copiedText())
+    }
+
+    @Test
+    fun `translations can be left out of the list and the copied text`() {
+        showTranslatedSheet()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyric_share_with_translation)).performClick()
+        composeRule.onNodeWithText("第一句", substring = true, useUnmergedTree = true).assertDoesNotExist()
+
+        assertEquals("First line", copiedText())
+    }
+
+    @Test
+    fun `lyrics without translations offer no translation switch`() {
+        setSheet()
+
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyric_share_with_translation)).assertDoesNotExist()
     }
 
     @Test
@@ -316,13 +375,16 @@ class LyricShareSheetComposeTest {
                 lyrics = longLyrics,
                 initialLine = longLyrics[0],
                 queue = listOf(currentSong),
+                cardStyle = LyricCardStyle(),
+                onCardStyleChange = {},
                 onDismiss = { dismissCount++ },
                 onShowMessage = { messages += it }
             )
         }
         composeRule.onNodeWithText(longLyrics[2].text).performTouchInput { longClick() }
 
-        clickAction(CoreCommonR.string.lyric_share_card)
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyric_card_make)).performClick()
+        shareCard()
         awaitDismissOrMessage(expectedDismissCount = 1)
 
         assertEquals(emptyList<String>(), messages)
@@ -339,7 +401,7 @@ class LyricShareSheetComposeTest {
 
         currentSong = localSong
         composeRule.waitForIdle()
-        clickAction(CoreCommonR.string.lyric_share_card)
+        shareCard()
         awaitDismissOrMessage(expectedDismissCount = 2)
 
         assertEquals(emptyList<String>(), messages)

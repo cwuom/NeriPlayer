@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 import moe.ouom.neriplayer.platform.netease.recommend.getRoamingSongs
 import moe.ouom.neriplayer.ui.viewmodel.tab.ApiCodeException
 import moe.ouom.neriplayer.ui.viewmodel.tab.parseNeteaseHomeSongs
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 private const val TAG = "NERI-Roaming"
 private const val NETEASE_CODE_REQUIRES_LOGIN = 301
@@ -95,6 +96,6 @@ internal fun neteaseRoamingFailureMessage(
         context.getString(CoreCommonR.string.roaming_failed_login)
     else -> context.getString(
         CoreCommonR.string.roaming_failed_generic,
-        error?.message ?: error?.javaClass?.simpleName.orEmpty()
+        error?.let(context.resources::describeFailure).orEmpty()
     )
 }

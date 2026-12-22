@@ -178,7 +178,7 @@ internal fun AppContentMountGate(
 
 @Composable
 internal fun AppUnderlayBackScope(
-    enabled: Boolean,
+    enabled: () -> Boolean,
     content: @Composable () -> Unit
 ) {
     val parentOwner = LocalNavigationEventDispatcherOwner.current
@@ -186,7 +186,7 @@ internal fun AppUnderlayBackScope(
         content()
         return
     }
-    val underlayOwner = rememberNavigationEventDispatcherOwner(enabled = enabled, parent = parentOwner)
+    val underlayOwner = rememberNavigationEventDispatcherOwner(enabled = enabled(), parent = parentOwner)
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underlayOwner, content = content)
 }
 
@@ -349,7 +349,9 @@ private fun NeriAppContent(
         liquidGlass = glass.controller.isLiquidGlassEnabled,
         enhancedEffects = glass.enhancedVisualEffectsActive,
         // 揭示快照完全遮住界面，颜色直接落到目标值，避免与扩散动画争抢帧
-        animateColors = themeReveal.animatesThemeColors
+        animateColors = themeReveal.animatesThemeColors,
+        // 播放页展开时主界面被完全盖住，换歌取色直接落到目标值，不再逐帧重组看不见的页面
+        colorsHidden = { nowPlaying.coversApp(sharedCoverFlight) }
     ) {
         NeriAppNavigationHost(
             prefs = prefs,

@@ -23,13 +23,14 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
  * Created: 2025/8/8
  */
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
+import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
-import moe.ouom.neriplayer.ui.component.common.NeriSearchFieldGlass
+import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,8 +82,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
@@ -93,19 +92,16 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.Checkbox
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
@@ -144,7 +140,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -171,7 +166,6 @@ import moe.ouom.neriplayer.data.search.exploreSearchHistoryRecordKeyword
 import moe.ouom.neriplayer.data.search.exploreSearchHistoryForDisplay
 import moe.ouom.neriplayer.data.search.resolveExploreSearchKeyword
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
@@ -250,6 +244,34 @@ internal fun ExploreSearchPagerEffect(
             val source = sources.getOrNull(page) ?: return@collect
             if (source != selectedSource) onSourceChange(source)
         }
+    }
+}
+
+/** 预热时页面已经搭好但还没有人看，等真正显示出来才联网取浏览内容 */
+@Composable
+internal fun ExploreBrowseEffect(
+    ready: Boolean,
+    source: SearchSource,
+    catalogKey: String,
+    accountKey: String,
+    browse: () -> Unit
+) {
+    val onScreen = rememberUpdatedState(LocalPageOnScreen.current)
+    val latestBrowse by rememberUpdatedState(browse)
+    LaunchedEffect(ready, source, catalogKey, accountKey) {
+        if (!ready) return@LaunchedEffect
+        snapshotFlow { onScreen.value }.first { it }
+        latestBrowse()
+    }
+}
+
+private fun ExploreViewModel.browseSelectedSource(catalogKey: String, accountKey: String) {
+    updateYouTubeBrowseContext(catalogKey, accountKey)
+    val state = uiState.value
+    when (state.selectedSearchSource) {
+        SearchSource.YOUTUBE_MUSIC -> if (state.ytMusicPlaylists.isEmpty() && !state.ytMusicPlaylistsLoading) loadYtMusicPlaylists()
+        SearchSource.NETEASE -> if (state.playlists.isEmpty() && !state.loading) loadHighQuality()
+        else -> Unit
     }
 }
 
@@ -413,6 +435,7 @@ fun ExploreScreen(
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
+    onOpenAccounts: () -> Unit = {},
     onNeteaseArtistClick: (NeteaseArtistSummary) -> Unit = {},
     onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     onSongPlayPreservingQueue: (SongItem) -> Unit = {},
@@ -582,16 +605,7 @@ fun ExploreScreen(
         initialValue = remember { AppContainer.youtubeAuthRepo.getAuthOnce() }
     )
     val accountKey = remember(auth) { auth.buildRefreshObserverFingerprint() }
-    LaunchedEffect(browseReady, ui.selectedSearchSource, catalogKey, accountKey) {
-        if (!browseReady) return@LaunchedEffect
-        vm.updateYouTubeBrowseContext(catalogKey, accountKey)
-        val state = vm.uiState.value
-        when (state.selectedSearchSource) {
-            SearchSource.YOUTUBE_MUSIC -> if (state.ytMusicPlaylists.isEmpty() && !state.ytMusicPlaylistsLoading) vm.loadYtMusicPlaylists()
-            SearchSource.NETEASE -> if (state.playlists.isEmpty() && !state.loading) vm.loadHighQuality()
-            else -> Unit
-        }
-    }
+    ExploreBrowseEffect(browseReady, ui.selectedSearchSource, catalogKey, accountKey) { vm.browseSelectedSource(catalogKey, accountKey) }
 
     // Tag keys for API calls
     val tagKeys = listOf(
@@ -833,48 +847,25 @@ fun ExploreScreen(
                             CoreCommonR.string.search_keyword
                         }
                     )
-                    // 两种风格都用无浮动标签的搜索胶囊, 与媒体库, 设置的搜索框同源
-                    NeriSearchFieldGlass(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = neriSearchFieldShape()
-                    ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = {
-                            onSearchQueryChange(it)
+                    NeriSearchField(
+                        query = searchQuery,
+                        onQueryChange = { onSearchQueryChange(it) },
+                        placeholder = when {
+                            ui.selectedSearchSource == SearchSource.LINK_RECOGNITION ->
+                                stringResource(CoreCommonR.string.explore_link_input_placeholder)
+                            ui.selectedSearchSource == SearchSource.NETEASE && !ui.isNeteaseLoggedIn ->
+                                stringResource(CoreCommonR.string.netease_login_required_search_placeholder)
+                            else -> searchFieldLabel
                         },
-                        placeholder = {
-                            when {
-                                ui.selectedSearchSource == SearchSource.LINK_RECOGNITION -> {
-                                    Text(stringResource(CoreCommonR.string.explore_link_input_placeholder))
-                                }
-                                ui.selectedSearchSource == SearchSource.NETEASE && !ui.isNeteaseLoggedIn -> {
-                                    Text(stringResource(CoreCommonR.string.netease_login_required_search_placeholder))
-                                }
-                                else -> Text(searchFieldLabel)
-                            }
-                        },
-                        colors = neriSearchFieldColors(),
-                        leadingIcon = { Icon(Icons.Default.Search, stringResource(CoreCommonR.string.action_search)) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                HapticIconButton(onClick = {
-                                    onSearchQueryChange("")
-                                    vm.search("")
-                                }) { Icon(Icons.Default.Clear, stringResource(CoreCommonR.string.cd_clear)) }
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            submitExploreSearch()
-                        }),
-                        singleLine = true,
-                        shape = neriSearchFieldShape(),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { searchFieldFocused = it.isFocused }
+                            .onFocusChanged { searchFieldFocused = it.hasFocus },
+                        onClear = {
+                            onSearchQueryChange("")
+                            vm.search("")
+                        },
+                        onSearch = { submitExploreSearch() }
                     )
-                    }
                     // only the search field stays pinned; everything below scrolls with the list
                     Column(Modifier.fillMaxWidth().exploreCollapsingHeader(collapsingHeader)) {
                     Spacer(Modifier.height(10.dp))
@@ -1174,8 +1165,10 @@ fun ExploreScreen(
                                 browse = YouTubeBrowseState(
                                     playlists = ui.ytMusicPlaylists,
                                     loading = ui.ytMusicPlaylistsLoading,
-                                    error = ui.ytMusicPlaylistsError?.asString()
+                                    error = ui.ytMusicPlaylistsError?.asString(),
+                                    signInHelps = ui.ytMusicSignInHelps
                                 ),
+                                onSignIn = onOpenAccounts,
                                 onRetry = vm::loadYtMusicPlaylists,
                                 onClick = onYouTubeMusicPlaylistClick,
                                 offlineMode = offlineMode,

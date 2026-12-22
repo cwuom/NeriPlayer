@@ -5,8 +5,8 @@
     <!-- Settings / Playback & Lyrics -->
     <string name="settings_haptic">Haptic Feedback</string>
     <string name="settings_haptic_desc">Vibrate on button press</string>
-    <string name="settings_audio_quality">Audio Quality</string>
-    <string name="settings_audio_quality_expand">Platform quality and mobile-data settings</string>
+    <string name="settings_audio_quality">Quality &amp; Sources</string>
+    <string name="settings_audio_quality_expand">Quality per platform, mobile data and fallback sources</string>
     <string name="settings_show_lyric_translation">Show Translation</string>
     <string name="settings_show_lyric_translation_desc">Show translated lyrics</string>
     <string name="settings_advanced_lyrics">Advanced Lyrics</string>
@@ -43,7 +43,7 @@
     <string name="settings_audio_quality_high">High</string>
     <string name="settings_audio_quality_medium">Medium</string>
     <string name="settings_audio_quality_low">Low</string>
-    <string name="settings_motion">Motion Settings</string>
+    <string name="settings_motion">Motion &amp; Material</string>
     <string name="settings_motion_general_section">Motion Controls</string>
     <string name="settings_motion_general_section_desc">Control lyric and interface motion.</string>
     <string name="settings_motion_glass_section">Advanced Blur</string>
@@ -52,7 +52,7 @@
     <string name="settings_motion_nowplaying_section_desc">Control cover blur, dynamic backgrounds, and audio response.</string>
     <string name="settings_motion_lyrics_section">Lyric Blur</string>
     <string name="settings_motion_lyrics_section_desc">Control lyric background blur strength.</string>
-    <string name="settings_motion_expand">Now Playing, lyrics, and background motion</string>
+    <string name="settings_motion_expand">Animation and glass blur</string>
     <string name="settings_lyric_api_enabled">Third-party Lyrics API Integration</string>
     <string name="settings_lyric_api_enabled_desc">Provide Lyricon and SuperLyric with the current song, playback state, position, word-level lyrics, and translations</string>
     <string name="settings_amll_lyrics_enabled">Use AMLL Database</string>

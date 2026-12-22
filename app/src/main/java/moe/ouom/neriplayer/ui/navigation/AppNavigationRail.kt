@@ -94,7 +94,7 @@ internal fun resolveAppNavigationLayoutInsets(
 @Composable
 internal fun AppAdaptiveNavigationContent(
     useNavigationRail: Boolean,
-    showNowPlaying: Boolean,
+    showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     railContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -107,35 +107,46 @@ internal fun AppAdaptiveNavigationContent(
     } else modifier
     Row(safeModifier) {
         if (useNavigationRail) {
-            // 侧栏由播放覆盖层自然盖住，避免覆盖层入场前突然消失或退出时突然出现
-            Box(
-                Modifier
-                    .width(AppNavigationRailWidth)
-                    .fillMaxHeight()
-                    .focusProperties { canFocus = !showNowPlaying }
-                    .pointerInput(showNowPlaying) {
-                        if (showNowPlaying) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                                }
-                            }
-                        }
-                    }
-                    .then(if (showNowPlaying) Modifier.clearAndSetSemantics {} else Modifier)
-            ) {
-                railContent()
-            }
+            NavigationRailSlot(showNowPlaying, railContent)
         }
         Column(
             Modifier.weight(1f).fillMaxHeight().testTag("appNavigationContent")
         ) {
             Box(Modifier.fillMaxWidth().weight(1f)) { content() }
             if (useNavigationRail) {
-                AnimatedVisibility(visible = offlineMode && !showNowPlaying) { OfflineModeBottomBanner() }
+                RailOfflineBanner { offlineMode && !showNowPlaying() }
             }
         }
     }
+}
+
+/** 侧栏由播放覆盖层自然盖住，避免覆盖层入场前突然消失或退出时突然出现 */
+@Composable
+private fun NavigationRailSlot(showNowPlaying: () -> Boolean, content: @Composable () -> Unit) {
+    val covered = showNowPlaying()
+    Box(
+        Modifier
+            .width(AppNavigationRailWidth)
+            .fillMaxHeight()
+            .focusProperties { canFocus = !covered }
+            .pointerInput(covered) {
+                if (covered) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun RailOfflineBanner(visible: () -> Boolean) {
+    AnimatedVisibility(visible = visible()) { OfflineModeBottomBanner() }
 }
 
 @Composable
@@ -154,6 +165,7 @@ internal fun AppNavigationRail(
         LocalAdvancedGlassController.current.isBaseBlurRequested
     )
     val clean = NeriDesign.isClean
+    val currentDestination = presentation.currentDestination()
     val fallbackColor = if (clean) {
         MaterialTheme.colorScheme.surfaceContainerLow.copy(
             alpha = if (LocalHasCustomBackground.current) 0.62f else 0.94f
@@ -190,7 +202,7 @@ internal fun AppNavigationRail(
                 ) {
                     presentation.items.forEach { (destination, icon) ->
                         val label = stringResource(destination.labelResId)
-                        val selected = isNeriNavigationDestinationSelected(presentation.currentDestination, destination)
+                        val selected = isNeriNavigationDestinationSelected(currentDestination, destination)
                         NavigationRailItem(
                             selected = selected,
                             onClick = {

@@ -9,6 +9,7 @@ internal enum class StartupChapter {
     Privacy,
     Connect,
     Playback,
+    Ai,
     Personalize,
     Ready
 }
@@ -22,10 +23,10 @@ internal enum class StartupStep(val chapter: StartupChapter) {
     Motion(StartupChapter.Look),
     Privacy(StartupChapter.Privacy),
     Platforms(StartupChapter.Connect),
-    PlaybackSources(StartupChapter.Connect),
     Permissions(StartupChapter.Connect),
     PlaybackControls(StartupChapter.Playback),
     Lyrics(StartupChapter.Playback),
+    Ai(StartupChapter.Ai),
     Personalize(StartupChapter.Personalize),
     BackupRestore(StartupChapter.Personalize),
     LearningGuide(StartupChapter.Ready);
@@ -51,6 +52,17 @@ internal fun startupStepsFor(tabletLandscape: Boolean): List<StartupStep> =
 /** 旋转后当前步骤可能不在新序列里, 落到它之前最近的一步, 不让用户被推着往前走 */
 internal fun resolveStartupStepInSequence(step: StartupStep, steps: List<StartupStep>): StartupStep =
     if (step in steps) step else steps.lastOrNull { it.ordinal < step.ordinal } ?: steps.first()
+
+/**
+ * 同意隐私说明之后的步骤都可以跳过，跳到完成页
+ *
+ * 还没给通知权限时先停在权限这一步，否则播放控制可能一直不出现在通知栏和锁屏上
+ */
+internal fun startupSkipTarget(current: StartupStep, needsNotificationPermission: Boolean): StartupStep? = when {
+    !current.requiresConsent || current == StartupStep.LearningGuide -> null
+    needsNotificationPermission && current.ordinal < StartupStep.Permissions.ordinal -> StartupStep.Permissions
+    else -> StartupStep.LearningGuide
+}
 
 internal data class StartupChapterSegment(
     val chapter: StartupChapter,

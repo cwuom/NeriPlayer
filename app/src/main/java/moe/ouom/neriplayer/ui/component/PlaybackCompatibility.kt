@@ -67,13 +67,6 @@ fun PlaybackSourceBadge(
 }
 
 @Composable
-fun SleepTimerDialog(
-    onDismiss: () -> Unit
-) {
-    moe.ouom.neriplayer.ui.component.playback.SleepTimerDialog(onDismiss = onDismiss)
-}
-
-@Composable
 fun WaveformSlider(
     value: Float,
     onValueChange: (Float) -> Unit,

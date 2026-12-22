@@ -285,7 +285,6 @@ class AdvancedGlassMainTabTransformRenderTest {
             density = LocalDensity.current
             selectedRoute = remember { mutableStateOf(FirstRoute) }
             transitionState = rememberMainTabLayerTransitionState(FirstRoute)
-            val owners = remember { mutableStateOf<Set<Any>>(setOf(MainTabGlassOwner(FirstRoute))) }
             val backgroundBackdrop = rememberAdvancedGlassBackdrop()
             val contentBackdrop = rememberAdvancedGlassBackdrop()
             backdrop = backgroundBackdrop
@@ -294,7 +293,7 @@ class AdvancedGlassMainTabTransformRenderTest {
                     controller = controller(quality),
                     backgroundBackdrop = backgroundBackdrop,
                     contentBackdrop = contentBackdrop,
-                    activeNavigationOwners = owners.value
+                    activeNavigationOwners = transitionState.visibleGlassOwners
                 ) {
                     val backdrops = requireNotNull(LocalAdvancedGlassBackdrops.current)
                     SideEffect { registry = backdrops.regionRegistry }
@@ -312,8 +311,7 @@ class AdvancedGlassMainTabTransformRenderTest {
                             MainTabLayerHost(
                                 selectedRoute = selectedRoute.value,
                                 transitionState = transitionState,
-                                modifier = Modifier.fillMaxSize(),
-                                onVisibleGlassOwnersChanged = { owners.value = it }
+                                modifier = Modifier.fillMaxSize()
                             ) { route ->
                                 AdvancedGlassSceneLayer(
                                     controller = controller(quality),
@@ -368,7 +366,7 @@ class AdvancedGlassMainTabTransformRenderTest {
             val regions = composeRule.runOnIdle {
                 registry.regions.toList().also { currentRegions ->
                     val scenes = transitionState.visibleScenes.joinToString { scene ->
-                        val offset = transitionState.offsetFractionFor(scene)
+                        val offset = transitionState.offsetFractionFor(scene.route)
                         "${scene.route}:${scene.phase}:token=${scene.transitionToken}:" +
                             "offset=$offset:expectedAlpha=${resolveMainTabLayerSceneTransform(offset).alpha}:" +
                             "glassGetter=${sceneOpacityGetters[scene.route]?.invoke()}"
@@ -400,7 +398,7 @@ class AdvancedGlassMainTabTransformRenderTest {
                     transitionState.visibleScenes.forEach { scene ->
                         val region = regions.single { it.navigationOwner == scene.glassOwner }
                         val expectedAlpha = resolveMainTabLayerSceneTransform(
-                            transitionState.offsetFractionFor(scene)
+                            transitionState.offsetFractionFor(scene.route)
                         ).alpha
                         assertEquals(
                             "Registered mask did not follow the real scene alpha: ${frameDiagnostics.last()}",

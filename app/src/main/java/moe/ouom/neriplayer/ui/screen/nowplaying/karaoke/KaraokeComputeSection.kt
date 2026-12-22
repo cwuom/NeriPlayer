@@ -1,12 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,13 +30,8 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).testTag("karaokeCompute"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        KaraokeComputePicker(state.settings.compute, onSelect)
+        KaraokeComputePicker(state.settings.compute, karaokeComputeNote(state), onSelect, warning = karaokeNpuIssueShown(state))
         val install = state.npu.install
-        Text(
-            text = stringResource(karaokeComputeNote(state)),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (karaokeNpuIssueShown(state)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        )
         when {
             install is KaraokeInstallState.Downloading -> KaraokeDownloadProgress(install, actions.onCancel)
             karaokeNpuIssueShown(state) -> TextButton(onClick = actions.onRetry) {
@@ -46,15 +42,30 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
     }
 }
 
+/** [note] 用一句话说清选中的是什么，光看缩写分不清该选哪个 */
 @Composable
-internal fun KaraokeComputePicker(selected: KaraokeCompute, onSelect: (KaraokeCompute) -> Unit) {
+internal fun KaraokeComputePicker(
+    selected: KaraokeCompute,
+    @StringRes note: Int,
+    onSelect: (KaraokeCompute) -> Unit,
+    warning: Boolean = false
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(CoreCommonR.string.karaoke_compute), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = stringResource(CoreCommonR.string.karaoke_compute),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         KaraokeSegmentedRow(
             labels = KaraokeCompute.entries.map { stringResource(karaokeComputeLabel(it)) },
             selectedIndex = selected.ordinal,
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
             onSelect = { index -> onSelect(KaraokeCompute.entries[index]) }
+        )
+        Text(
+            text = stringResource(note),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

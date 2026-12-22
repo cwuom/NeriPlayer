@@ -32,6 +32,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private const val HINT_VISIBLE_MILLIS = 3_600L
 private const val HINT_START_SCALE = 0.86f
@@ -58,8 +59,8 @@ internal fun KaraokeHintBubble(onFinished: () -> Unit) {
     Popup(popupPositionProvider = position) {
         AnimatedVisibility(
             visibleState = visible,
-            enter = fadeIn() + scaleIn(initialScale = HINT_START_SCALE, transformOrigin = TransformOrigin(0.5f, 1f)),
-            exit = fadeOut() + scaleOut(targetScale = HINT_START_SCALE, transformOrigin = TransformOrigin(0.5f, 1f))
+            enter = fadeIn() + scaleIn(NeriMotion.smooth(), HINT_START_SCALE, transformOrigin = TransformOrigin(0.5f, 1f)),
+            exit = fadeOut() + scaleOut(NeriMotion.smooth(), HINT_START_SCALE, transformOrigin = TransformOrigin(0.5f, 1f))
         ) {
             Surface(
                 shape = NeriDesign.tokens.controlShape,

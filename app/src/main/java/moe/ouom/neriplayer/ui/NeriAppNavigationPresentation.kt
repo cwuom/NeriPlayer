@@ -7,8 +7,10 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,15 +27,18 @@ internal data class AppNavigationVisibility(
     val owners: Set<Any>
 )
 
+/** 以 State 返回：切换页面时只有真正读取它的地方重组，而不是整个导航宿主 */
 @Composable
 internal fun rememberAppNavigationVisibility(
     navController: NavHostController,
     lifecycleOwner: LifecycleOwner
-): AppNavigationVisibility {
-    val backEntry by navController.currentBackStackEntryAsState()
-    val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
-    return remember(visibleEntries, backEntry, lifecycleOwner) {
-        resolveAppNavigationVisibility(visibleEntries, backEntry, lifecycleOwner)
+): State<AppNavigationVisibility> {
+    val backEntry = navController.currentBackStackEntryAsState()
+    val visibleEntries = navController.visibleEntries.collectAsStateWithLifecycle()
+    return remember(backEntry, visibleEntries, lifecycleOwner) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            resolveAppNavigationVisibility(visibleEntries.value, backEntry.value, lifecycleOwner)
+        }
     }
 }
 

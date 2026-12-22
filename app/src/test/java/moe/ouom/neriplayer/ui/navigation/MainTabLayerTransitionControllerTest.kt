@@ -35,7 +35,7 @@ class MainTabLayerTransitionControllerTest {
             runCurrent()
             controller.request(SETTINGS)
 
-            assertTrue(controller.beginPredictiveBack(HOME, restored = true))
+            assertTrue(controller.beginPredictiveBack(HOME))
             controller.seekPredictiveBack(0.4f)
             controller.cancelPredictiveBack()
             advanceUntilIdle()
@@ -55,7 +55,7 @@ class MainTabLayerTransitionControllerTest {
             runCurrent()
             val before = controller.visibleScenes.associate { it.route to controller.offsetFractionFor(it) }
 
-            assertTrue(controller.beginPredictiveBack(EXPLORE, restored = true))
+            assertTrue(controller.beginPredictiveBack(EXPLORE))
             controller.visibleScenes.forEach { scene ->
                 assertEquals(before.getValue(scene.route), controller.offsetFractionFor(scene), 0.001f)
             }
@@ -74,15 +74,13 @@ class MainTabLayerTransitionControllerTest {
             controller.makeReady()
             completeFirstTransitionTo(controller, SETTINGS)
 
-            assertTrue(controller.beginPredictiveBack(HOME, restored = true))
+            assertTrue(controller.beginPredictiveBack(HOME))
             controller.seekPredictiveBack(0.4f)
             val (exiting, entering) = controller.visibleScenes
 
             assertEquals(listOf(SETTINGS, HOME), controller.visibleScenes.map(MainTabLayerScene::route))
             assertEquals(0.4f, controller.offsetFractionFor(exiting), 0.001f)
             assertEquals(-0.6f, controller.offsetFractionFor(entering), 0.001f)
-            assertTrue(entering.restored)
-
             advanceUntilIdle()
 
             assertEquals(0.4f, controller.offsetFractionFor(controller.visibleScenes.first()), 0.001f)
@@ -95,7 +93,7 @@ class MainTabLayerTransitionControllerTest {
         withController { controller ->
             controller.makeReady()
             completeFirstTransitionTo(controller, SETTINGS)
-            controller.beginPredictiveBack(HOME, restored = true)
+            controller.beginPredictiveBack(HOME)
             controller.seekPredictiveBack(0.6f)
 
             controller.cancelPredictiveBack()
@@ -114,11 +112,11 @@ class MainTabLayerTransitionControllerTest {
         withController { controller ->
             controller.makeReady()
             completeFirstTransitionTo(controller, SETTINGS)
-            controller.beginPredictiveBack(HOME, restored = true)
+            controller.beginPredictiveBack(HOME)
             controller.seekPredictiveBack(0.3f)
 
             controller.commitPredictiveBack()
-            controller.request(HOME, restored = true)
+            controller.request(HOME)
 
             assertEquals(0.3f, controller.offsetFractionFor(controller.visibleScenes.first()), 0.001f)
             advanceUntilIdle()
@@ -165,11 +163,7 @@ class MainTabLayerTransitionControllerTest {
 
             assertEquals(
                 listOf(
-                    MainTabLayerScene(
-                        route = EXPLORE,
-                        phase = MainTabLayerScenePhase.Settled,
-                        restorationToken = entering.restorationToken
-                    )
+                    MainTabLayerScene(route = EXPLORE, phase = MainTabLayerScenePhase.Settled)
                 ),
                 controller.visibleScenes
             )
@@ -297,7 +291,7 @@ class MainTabLayerTransitionControllerTest {
             advanceUntilIdle()
 
             assertEquals(
-                MainTabLayerScene(EXPLORE, MainTabLayerScenePhase.Settled, restorationToken = 1L),
+                MainTabLayerScene(EXPLORE, MainTabLayerScenePhase.Settled),
                 controller.visibleScenes.single()
             )
         }
@@ -315,29 +309,6 @@ class MainTabLayerTransitionControllerTest {
                 listOf(MainTabLayerScene(HOME, MainTabLayerScenePhase.Settled)),
                 controller.visibleScenes
             )
-        }
-    }
-
-    @Test
-    fun `restored target stays flagged until its own token is consumed`() = runTest {
-        withController { controller ->
-            controller.makeReady()
-            controller.request(EXPLORE, restored = true)
-            val entering = controller.visibleScenes.last()
-
-            assertTrue(entering.restored)
-
-            controller.consumeRestoredScene(entering.restorationToken + 1)
-
-            assertTrue(controller.visibleScenes.last().restored)
-
-            controller.consumeRestoredScene(entering.restorationToken)
-
-            assertFalse(controller.visibleScenes.last().restored)
-
-            controller.consumeRestoredScene(entering.restorationToken)
-
-            assertFalse(controller.visibleScenes.last().restored)
         }
     }
 

@@ -296,7 +296,7 @@ class AppNavigationRailLayoutTest {
                             val hideNavigation = playbackRequested.value || playbackMounted.value
                             AppAdaptiveNavigationContent(
                                 useNavigationRail = useRail,
-                                showNowPlaying = hideNavigation,
+                                showNowPlaying = { hideNavigation },
                                 offlineMode = false,
                                 railContent = {
                                     if (visibilityFixture) {
@@ -304,8 +304,8 @@ class AppNavigationRailLayoutTest {
                                     } else AppNavigationRail(
                                         presentation = AppBottomBarPresentation(
                                             items = items,
-                                            currentDestination = currentDestination.value,
-                                            showNowPlaying = hideNavigation,
+                                            currentDestination = { currentDestination.value },
+                                            showNowPlaying = { hideNavigation },
                                             offlineMode = false,
                                             alwaysUseNewTabStyle = false,
                                             backgroundImageUri = null

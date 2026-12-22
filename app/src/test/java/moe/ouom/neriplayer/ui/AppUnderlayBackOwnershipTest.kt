@@ -94,7 +94,7 @@ class AppUnderlayBackOwnershipTest {
                 LocalNavigationEventDispatcherOwner provides eventOwner
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    AppUnderlayBackScope(enabled = !visible && !mounted) {
+                    AppUnderlayBackScope(enabled = { !visible && !mounted }) {
                         if (mountSettings) {
                             MainTabLayerHost(selectedRoute = "settings") {
                                 SettingsPageTransitionHost(
@@ -112,7 +112,7 @@ class AppUnderlayBackOwnershipTest {
                         }
                     }
                     AppNowPlayingOverlay(
-                        visible = visible,
+                        shown = { visible },
                         cover = NowPlayingOverlayCover(null, null, null, 0),
                         queueFlow = queue,
                         theme = NowPlayingOverlayTheme(

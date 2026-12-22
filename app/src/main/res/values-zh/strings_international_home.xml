@@ -10,4 +10,10 @@
     <string name="international_home_open_general">打开通用设置</string>
     <string name="international_home_no_category">已加载的推荐中没有此类内容。</string>
     <string name="international_home_no_history">暂无最近播放</string>
+    <string name="youtube_sign_in">登录 YouTube</string>
+    <string name="home_feed_failed_title">推荐加载失败</string>
+    <string name="home_feed_empty_title">暂无推荐</string>
+    <string name="home_feed_offline_hint">关闭离线模式后会显示在线推荐</string>
+    <string name="home_feed_disabled_hint">在通用设置中打开 YouTube 后会显示推荐</string>
+    <string name="home_feed_retry">重试</string>
 </resources>
