@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.inspection
 
 import moe.ouom.neriplayer.data.local.media.BOM_CHAR
+import moe.ouom.neriplayer.data.local.audioimport.LOCAL_AUDIO_FILE_EXTENSIONS
 import moe.ouom.neriplayer.data.local.media.MAX_MEDIASTORE_DURATION_QUERY_IDS
 import moe.ouom.neriplayer.data.local.media.NUL_CHAR
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -462,6 +463,21 @@ private fun ResolvedInspectableLocalMedia.knownSizeBytes(): Long? = queried.size
 
 private fun ResolvedInspectableLocalMedia.knownLastModifiedMs(): Long? = queried.lastModifiedMs ?: file?.lastModified()
 
+fun sidecarContentFileName(context: Context, uri: Uri): String? {
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
+    // 普通下载提供方可直接使用文件名，媒体行号和文档 ID 不能当作文件名
+    val name = when {
+        isMediaStoreUri(uri) -> queryContentInfo(context, uri).displayName
+        uri.pathSegments.firstOrNull() in setOf("tree", "document") -> null
+        else -> uri.lastPathSegment?.takeIf {
+            ':' !in it && it.substringAfterLast('.', "").lowercase() in LOCAL_AUDIO_FILE_EXTENSIONS
+        }
+    }
+    return name?.takeIf {
+        it.isNotBlank() && it != "." && it != ".." && '/' !in it && '\\' !in it && NUL_CHAR !in it
+    }
+}
+
 internal fun queryContentInfo(context: Context, uri: Uri): QueriedContentInfo {
     val resolver = context.contentResolver
     directFilePath(uri)?.let { filePath -> return directFileContentInfo(resolver, File(filePath)) }
@@ -497,18 +513,20 @@ private fun unknownContentInfo(mimeType: String?) = QueriedContentInfo(
 
 private fun queryProviderContentInfo(resolver: ContentResolver, uri: Uri): QueriedContentInfo? {
     val includeRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    return resolver.query(uri, contentInfoProjection(includeRelativePath), null, null, null)?.use { cursor ->
+    val projection = contentInfoProjection(includeRelativePath, uri.authority == MediaStore.AUTHORITY)
+    return resolver.query(uri, projection, null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath) else null
     }
 }
 
-private fun contentInfoProjection(includeRelativePath: Boolean): Array<String> = buildList {
+private fun contentInfoProjection(includeRelativePath: Boolean, mediaStore: Boolean): Array<String> = buildList {
     add(OpenableColumns.DISPLAY_NAME)
     add(OpenableColumns.SIZE)
     add(MediaStore.MediaColumns.MIME_TYPE)
     add(MediaStore.MediaColumns.DATE_MODIFIED)
     if (includeRelativePath) {
         add(MediaStore.MediaColumns.RELATIVE_PATH)
+        if (mediaStore) add(MediaStore.MediaColumns.VOLUME_NAME)
     }
     add("_data")
     add(MediaStore.Audio.Media.TITLE)
@@ -538,7 +556,8 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         title = cursor.getOptionalString(MediaStore.Audio.Media.TITLE),
         artist = cursor.getOptionalString(MediaStore.Audio.Media.ARTIST),
         album = cursor.getOptionalString(MediaStore.Audio.Media.ALBUM),
-        durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION)
+        durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION),
+        volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
     )
 }
 

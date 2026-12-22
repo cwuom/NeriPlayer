@@ -310,7 +310,8 @@ class LocalMediaCompanionTransaction(private val context: Context, private val a
         record = LocalMediaMetadataRecoveryStore.saveCompanionRecord(updated)
     }
 
-    fun commit() {
+    // 返回 false 表示内容已经提交，但仍须凭恢复日志重试删除，不能回滚或改写其它别名
+    fun commit(): Boolean {
         val current = requireNotNull(record)
         if (!current.audioUnchanged && !companionMatches(context, audioReference, current.updatedSha256)) {
             throw IOException("伴随事务音频完整性未确认")
@@ -327,9 +328,10 @@ class LocalMediaCompanionTransaction(private val context: Context, private val a
         save(committed)
         if (!finishLocalMediaCompanionDeletes(context, committed)) {
             LocalMediaMetadataRecoveryStore.releaseCompanionRecord(committed)
-            return
+            return false
         }
         LocalMediaMetadataRecoveryStore.complete(committed)
+        return true
     }
 
     fun rollback(): Boolean {
