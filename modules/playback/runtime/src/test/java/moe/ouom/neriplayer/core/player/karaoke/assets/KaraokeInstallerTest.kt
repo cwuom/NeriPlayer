@@ -192,6 +192,21 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `a zip with file names in a legacy Chinese encoding is read instead of crashing the import`() {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes, charset("GBK")).use { zip ->
+            zip.putNextEntry(ZipEntry("模型说明.txt"))
+            zip.closeEntry()
+        }
+
+        val failure = runCatching {
+            runBlocking { installer().importFiles(listOf(KaraokeImportSource { bytes.toByteArray().inputStream() })) }
+        }.exceptionOrNull()
+
+        assertTrue("$failure", failure == null || failure is KaraokeInstallException)
+    }
+
+    @Test
     fun `refreshing to a replacement that is not downloaded yet keeps the installed model`() = runBlocking {
         installer().importFiles(
             listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
