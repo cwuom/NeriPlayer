@@ -97,6 +97,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -495,7 +496,7 @@ fun LyricsEditorSheet(
         AlertDialog(
             onDismissRequest = { showLocalMetadataWriteBackConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_title)) },
-            text = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
             confirmButton = {
                 HapticTextButton(
                     onClick = {
@@ -523,7 +524,7 @@ fun LyricsEditorSheet(
         AlertDialog(
             onDismissRequest = { showEmbeddedLyricsOverwriteConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_title)) },
-            text = { Text(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_message)) },
             confirmButton = {
                 HapticTextButton(
                     onClick = {

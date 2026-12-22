@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -192,7 +193,7 @@ private fun RemoveConfirmDialog(count: Int, onConfirm: () -> Unit, onDismiss: ()
     DensityScaledAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(pluralStringResource(R.plurals.heartbeat_dislike_confirm_remove_title, count, count)) },
-        text = { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_message)) },
+        text = { DialogMessage(stringResource(R.string.heartbeat_dislike_confirm_remove_message)) },
         confirmButton = {
             DialogActionTextButton(onClick = onConfirm, destructive = true) {
                 Text(stringResource(R.string.heartbeat_dislike_confirm_remove_action))

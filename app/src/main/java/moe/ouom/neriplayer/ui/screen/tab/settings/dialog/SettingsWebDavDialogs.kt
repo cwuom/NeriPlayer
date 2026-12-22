@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.dialog
 
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.i18n.UiText
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,7 @@ internal fun SettingsWebDavDialogs(
         MiuixSettingsDialog(
             onDismissRequest = { onShowClearWebDavConfigDialogChange(false) },
             title = { Text(stringResource(CoreCommonR.string.sync_clear_config)) },
-            text = { Text(stringResource(CoreCommonR.string.webdav_clear_config_desc)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.webdav_clear_config_desc)) },
             confirmButton = {
                 MiuixSettingsTextButton(
                     destructive = true,

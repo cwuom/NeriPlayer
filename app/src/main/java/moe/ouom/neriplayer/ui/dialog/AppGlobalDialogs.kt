@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EnergySavingsLeaf
 import androidx.compose.material.icons.outlined.Settings
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.overlay.SheetActionRow
 import moe.ouom.neriplayer.ui.component.overlay.DialogCard
@@ -72,7 +73,7 @@ internal fun TrafficRiskDownloadDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.traffic_risk_download_title)) },
-        text = { Text(message) },
+        text = { DialogMessage(message) },
         confirmButton = {
             HapticTextButton(onClick = onConfirm) {
                 Text(stringResource(CoreCommonR.string.traffic_risk_download_confirm))

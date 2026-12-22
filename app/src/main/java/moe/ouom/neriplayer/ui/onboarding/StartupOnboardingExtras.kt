@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.shape.CircleShape
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -197,9 +198,7 @@ internal fun StartupPlaybackSourceContent(
             title = {
                 Text(stringResource(AppR.string.onboarding_playback_sources_confirm_title))
             },
-            text = {
-                Text(stringResource(AppR.string.onboarding_playback_sources_confirm_desc))
-            },
+            text = { DialogMessage(stringResource(AppR.string.onboarding_playback_sources_confirm_desc)) },
             confirmButton = {
                 ApplyOverlayWindowNavigationBarPolicy()
                 HapticTextButton(

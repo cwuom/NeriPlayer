@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -123,7 +124,7 @@ fun SafeModeScreen(
         AlertDialog(
             onDismissRequest = { if (!busy) showResetLoginDialog = false },
             title = { Text(stringResource(AppR.string.safe_mode_reset_login_confirm_title)) },
-            text = { Text(stringResource(AppR.string.safe_mode_reset_login_confirm_message)) },
+            text = { DialogMessage(stringResource(AppR.string.safe_mode_reset_login_confirm_message)) },
             confirmButton = {
                 DialogActionTextButton(
                     enabled = !busy,
@@ -166,7 +167,7 @@ fun SafeModeScreen(
         AlertDialog(
             onDismissRequest = { if (!busy) showResetSettingsDialog = false },
             title = { Text(stringResource(AppR.string.safe_mode_reset_settings_confirm_title)) },
-            text = { Text(stringResource(AppR.string.safe_mode_reset_settings_confirm_message)) },
+            text = { DialogMessage(stringResource(AppR.string.safe_mode_reset_settings_confirm_message)) },
             confirmButton = {
                 DialogActionTextButton(
                     enabled = !busy,

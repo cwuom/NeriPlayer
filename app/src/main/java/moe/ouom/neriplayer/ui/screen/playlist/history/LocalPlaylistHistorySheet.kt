@@ -12,6 +12,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.border
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistSegmentedToggle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
@@ -436,7 +437,7 @@ internal fun LocalPlaylistHistorySheet(
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
             title = { Text(title) },
-            text = { Text(text) },
+            text = { DialogMessage(text) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     pendingConfirm = null

@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsAccessMode
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigResult
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigStatus
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -89,7 +90,7 @@ internal fun ColorOsConfigurationContent(
         MiuixSettingsDialog(
             onDismissRequest = { if (!busy) showDiscardConfirmation = false },
             title = { Text(stringResource(CoreCommonR.string.settings_coloros_discard_confirmation_title)) },
-            text = { Text(stringResource(CoreCommonR.string.settings_coloros_discard_confirmation_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.settings_coloros_discard_confirmation_message)) },
             confirmButton = {
                 MiuixSettingsTextButton(
                     enabled = !busy,

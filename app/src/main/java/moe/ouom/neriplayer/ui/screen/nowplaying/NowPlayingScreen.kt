@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.currentNowPlayingCoverViewport
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
@@ -35,7 +36,6 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.Manifest
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -921,7 +921,7 @@ fun NowPlayingScreen(
     val currentIndexInDisplay = queueDisplayState.currentDisplayIndex
 
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = isNowPlayingLandscape(configuration.orientation, currentNowPlayingCoverViewport().windowWidth)
     val phoneLandscape = isNowPlayingPhoneLandscape(isLandscape, configuration.smallestScreenWidthDp)
     val tabletLandscape = isLandscape && !phoneLandscape
     // 平板横屏始终同时呈现封面与完整歌词，保留的手机页状态不能多消费一次返回

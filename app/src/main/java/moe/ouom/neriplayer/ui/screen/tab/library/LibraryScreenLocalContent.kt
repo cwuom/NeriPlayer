@@ -53,7 +53,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
@@ -314,64 +313,14 @@ internal fun LocalPlaylistList(
         } else {
                 if (selectionMode) {
                     item(key = "local_playlist_selection_header") {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(cardShape)
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                pluralStringResource(
-                                    AppR.plurals.common_selected_count,
-                                    selection.keys.size,
-                                    selection.keys.size
-                                )
-                            )
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent
-                        ),
-                        leadingContent = {
-                            HapticIconButton(onClick = { exitSelection() }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(CoreCommonR.string.action_exit_multi_select)
-                                )
-                            }
-                        },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                HapticTextButton(
-                                    enabled = !selection.pending,
-                                    onClick = { selectedIds = selection.toggleAll() }
-                                ) {
-                                    Text(
-                                        if (selection.allSelected) {
-                                            stringResource(CoreCommonR.string.action_deselect_all)
-                                        } else {
-                                            stringResource(CoreCommonR.string.action_select_all)
-                                        }
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                HapticTextButton(
-                                    enabled = selection.keys.isNotEmpty(),
-                                    onClick = { showDeleteSelectedConfirm = true }
-                                ) {
-                                    Text(stringResource(CoreCommonR.string.common_delete_selected))
-                                }
-                            }
-                        }
-                    )
-                }
+                LibrarySelectionHeader(
+                    selectedCount = selection.keys.size,
+                    allSelected = selection.allSelected,
+                    toggleEnabled = !selection.pending,
+                    onExit = { exitSelection() },
+                    onToggleAll = { selectedIds = selection.toggleAll() },
+                    onDeleteSelected = { showDeleteSelectedConfirm = true }
+                )
             }
         }
         if (localSearchQuery.isBlank()) {

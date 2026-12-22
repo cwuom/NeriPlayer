@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -270,7 +271,7 @@ private fun ImportLeaveDialog(onStay: () -> Unit, onLeave: () -> Unit) {
     MiuixSettingsDialog(
         onDismissRequest = onStay,
         title = { Text(stringResource(AppR.string.playlist_import_leave_title)) },
-        text = { Text(stringResource(AppR.string.playlist_import_leave_message)) },
+        text = { DialogMessage(stringResource(AppR.string.playlist_import_leave_message)) },
         confirmButton = {
             MiuixSettingsButton(onClick = onLeave) { Text(stringResource(AppR.string.playlist_import_leave_confirm)) }
         },

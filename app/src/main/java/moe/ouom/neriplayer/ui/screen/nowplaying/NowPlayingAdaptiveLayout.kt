@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import android.content.res.Configuration
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverSize
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 
 private val NowPlayingCompactLandscapeHeight = 520.dp
+private val NowPlayingLandscapeMinWidth = 480.dp
 private val NowPlayingExpandedPlayerPaneMaxWidth = 500.dp
 private val NowPlayingCompactPlayerPaneMaxWidth = 340.dp
 // 紧凑横屏给顶栏 56dp、进度和控件 112dp、两段间距 8dp 和一行歌词 32dp
@@ -74,6 +76,10 @@ internal fun hasMeasuredPortraitOverflow(maxScrollPx: Int): Boolean =
 @Composable
 internal fun rememberHasMeasuredPortraitOverflow(scroll: ScrollState): Boolean =
     remember(scroll) { derivedStateOf { hasMeasuredPortraitOverflow(scroll.maxValue) } }.value
+
+/** 小窗虽然宽大于高，窄到放不下左右两栏时仍按竖屏排 */
+internal fun isNowPlayingLandscape(orientation: Int, windowWidth: Dp): Boolean =
+    orientation == Configuration.ORIENTATION_LANDSCAPE && windowWidth >= NowPlayingLandscapeMinWidth
 
 internal fun isNowPlayingPhoneLandscape(
     isLandscape: Boolean,

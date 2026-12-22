@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -421,18 +422,22 @@ private fun EditorPanel(
                 TextButton(onClick = onCancel) {
                     Text(stringResource(CoreCommonR.string.action_cancel))
                 }
-                Box(Modifier.weight(1f))
-                OutlinedButton(onClick = onCenter) {
-                    Text(
-                        stringResource(CoreCommonR.string.settings_floating_lyrics_editor_center),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                OutlinedButton(onClick = onReset) {
-                    Text(stringResource(CoreCommonR.string.action_reset))
-                }
-                Button(onClick = onDone) {
-                    Text(stringResource(CoreCommonR.string.action_done))
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    OutlinedButton(onClick = onCenter) {
+                        Text(
+                            stringResource(CoreCommonR.string.settings_floating_lyrics_editor_center),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    OutlinedButton(onClick = onReset) {
+                        Text(stringResource(CoreCommonR.string.action_reset))
+                    }
+                    Button(onClick = onDone) {
+                        Text(stringResource(CoreCommonR.string.action_done))
+                    }
                 }
             }
         }

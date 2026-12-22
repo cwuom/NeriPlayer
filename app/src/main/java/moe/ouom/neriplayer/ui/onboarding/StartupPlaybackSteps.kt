@@ -71,6 +71,7 @@ import moe.ouom.neriplayer.data.settings.lyrics.MAX_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.data.settings.lyrics.MIN_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -219,7 +220,7 @@ internal fun StartupLyricsContent(
         AlertDialog(
             onDismissRequest = { showControlSizeWarning = false },
             title = { Text(stringResource(AppR.string.onboarding_lyrics_control_size_warning_title)) },
-            text = { Text(stringResource(AppR.string.onboarding_lyrics_control_size_warning_desc)) },
+            text = { DialogMessage(stringResource(AppR.string.onboarding_lyrics_control_size_warning_desc)) },
             confirmButton = {
                 ApplyOverlayWindowNavigationBarPolicy()
                 HapticTextButton(

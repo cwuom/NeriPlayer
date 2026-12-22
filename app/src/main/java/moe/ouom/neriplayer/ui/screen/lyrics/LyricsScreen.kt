@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -384,7 +385,8 @@ fun LyricsScreen(
                 .then(if (layout.tabletPortrait) Modifier.width(portraitWidths.header) else Modifier)
                 .fillMaxWidth(layout.contentWidthFraction)
                 .widthIn(max = 1320.dp)
-                .height(lyricsTopBarHeight)
+                // 大字号下两行字比默认高度高，顶栏跟着变高，歌手名才不会被切掉
+                .heightIn(min = lyricsTopBarHeight)
                 .then(
                     if (coverFlight != null) {
                         Modifier.nowPlayingLyricsCoverFlightRow(coverFlight)

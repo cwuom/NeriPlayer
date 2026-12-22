@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as Aler
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import moe.ouom.neriplayer.ui.component.control.Button
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -665,7 +666,7 @@ internal fun BiliVideoSkipIntervalsContent(
         AlertDialog(
             onDismissRequest = { intervalPendingDeletion = null },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { Text(deleteConfirmationText) },
+            text = { DialogMessage(deleteConfirmationText) },
             confirmButton = {
                 DialogActionTextButton(
                     onClick = {
@@ -690,7 +691,7 @@ internal fun BiliVideoSkipIntervalsContent(
         AlertDialog(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_clear)) },
-            text = { Text(clearConfirmationText) },
+            text = { DialogMessage(clearConfirmationText) },
             confirmButton = {
                 DialogActionTextButton(
                     onClick = {

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.dialog
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.asString
 import android.content.Context
 import android.content.Intent
@@ -288,7 +289,7 @@ internal fun SettingsGitHubDialogs(
         MiuixSettingsDialog(
             onDismissRequest = { onShowClearGitHubConfigDialogChange(false) },
             title = { Text(stringResource(CoreCommonR.string.sync_clear_config)) },
-            text = { Text(stringResource(CoreCommonR.string.sync_clear_config_desc)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.sync_clear_config_desc)) },
             confirmButton = {
                 MiuixSettingsTextButton(
                     destructive = true,

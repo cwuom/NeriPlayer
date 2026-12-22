@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.history
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
@@ -433,7 +434,7 @@ fun RecentScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.recent_clear)) },
-            text = { Text(stringResource(CoreCommonR.string.recent_clear_confirm)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.recent_clear_confirm)) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     repo.clear()
@@ -462,7 +463,7 @@ fun RecentScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { Text(deleteMessage) },
+            text = { DialogMessage(deleteMessage) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     if (pendingDeleteSongs.isNotEmpty()) {

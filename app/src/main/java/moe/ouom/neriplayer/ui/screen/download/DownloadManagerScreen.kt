@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.download
  */
 
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.component.common.CleanSearchField
@@ -633,7 +634,7 @@ private fun DownloadSingleDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-        text = { Text(stringResource(CoreCommonR.string.download_delete_confirm, songName)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.download_delete_confirm, songName)) },
         confirmButton = {
             DialogActionTextButton(enabled = !deletionInProgress, onClick = onConfirm) {
                 Text(stringResource(CoreCommonR.string.action_delete))

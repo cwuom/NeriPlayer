@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +84,7 @@ internal fun SettingsNeteaseAuthDialogs(
         MiuixSettingsDialog(
             onDismissRequest = onDismissConfirmDialog,
             title = { Text(stringResource(CoreCommonR.string.login_confirm_send_code)) },
-            text = { Text(stringResource(CoreCommonR.string.login_send_code_to, confirmPhoneMasked ?: "")) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.login_send_code_to, confirmPhoneMasked ?: "")) },
             confirmButton = {
                 MiuixSettingsTextButton(
                     onClick = {

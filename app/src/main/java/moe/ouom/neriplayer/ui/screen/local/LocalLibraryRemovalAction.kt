@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.local.refresh.LocalLibraryRemoval
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryRemover
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -88,7 +89,7 @@ internal fun LocalFolderRemovalDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.local_library_remove)) },
-        text = { Text(pluralStringResource(AppR.plurals.local_folder_remove_confirm, songCount, songCount, name)) },
+        text = { DialogMessage(pluralStringResource(AppR.plurals.local_folder_remove_confirm, songCount, songCount, name)) },
         confirmButton = {
             HapticTextButton(
                 onClick = {

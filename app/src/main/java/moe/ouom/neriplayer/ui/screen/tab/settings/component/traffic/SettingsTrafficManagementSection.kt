@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.model.traffic.TrafficStatsSummary
 import moe.ouom.neriplayer.data.traffic.aggregateTrafficStatsForPeriod
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.settings.AutoSettingsListItem
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.ui.screen.history.stats.StatsPeriodSelector
@@ -114,7 +115,7 @@ internal fun SettingsTrafficManagementSection() {
         MiuixSettingsDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(CoreCommonR.string.traffic_stats_clear_title)) },
-            text = { Text(stringResource(CoreCommonR.string.traffic_stats_clear_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.traffic_stats_clear_message)) },
             confirmButton = {
                 MiuixSettingsTextButton(
                     onClick = {

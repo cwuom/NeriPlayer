@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.audio
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
@@ -136,7 +137,7 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
         MiuixSettingsDialog(
             onDismissRequest = { confirmReset = null },
             title = { Text(stringResource(AppR.string.audio_effects_section_reset)) },
-            text = { Text(stringResource(AppR.string.audio_effects_section_reset_confirm, name)) },
+            text = { DialogMessage(stringResource(AppR.string.audio_effects_section_reset_confirm, name)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = {
                     editor.resetSection(target)
@@ -448,7 +449,7 @@ internal fun AudioEffectsPresetCard(
             )
         )
     }
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -494,7 +495,7 @@ internal fun AudioEffectsPresetCard(
         MiuixSettingsDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(AppR.string.audio_effects_delete_preset)) },
-            text = { Text(stringResource(AppR.string.audio_effects_delete_preset_confirm, preset.name)) },
+            text = { DialogMessage(stringResource(AppR.string.audio_effects_delete_preset_confirm, preset.name)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = {
                     editor.settings { it.deleteUserPreset(preset.id) }

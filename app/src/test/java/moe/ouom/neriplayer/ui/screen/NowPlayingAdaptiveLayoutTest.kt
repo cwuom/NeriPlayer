@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen
 
+import android.content.res.Configuration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -24,6 +25,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideControlSlot
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideControlPlacement
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideControlOffsets
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideLyricViewport
+import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasMeasuredPortraitOverflow
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingTabletPortrait
@@ -328,6 +330,13 @@ class NowPlayingAdaptiveLayoutTest {
         assertFalse(isNowPlayingPhoneLandscape(isLandscape = true, smallestScreenWidthDp = 600))
         assertFalse(isNowPlayingPhoneLandscape(isLandscape = true, smallestScreenWidthDp = 800))
         assertTrue(resolveNowPlayingWideLayoutSpec(840.dp, 560.dp, phoneLandscape = true).compactHeight)
+    }
+
+    @Test
+    fun `windows too narrow for two panes keep the portrait player`() {
+        assertTrue(isNowPlayingLandscape(Configuration.ORIENTATION_LANDSCAPE, 480.dp))
+        assertFalse(isNowPlayingLandscape(Configuration.ORIENTATION_LANDSCAPE, 479.dp))
+        assertFalse(isNowPlayingLandscape(Configuration.ORIENTATION_PORTRAIT, 900.dp))
     }
 
     @Test

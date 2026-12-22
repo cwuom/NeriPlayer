@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +43,7 @@ internal fun AppIconCropDialog(image: Bitmap, onConfirm: (IconCrop) -> Unit, onD
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AppIconCropViewport(image, state)
+                AppIconCropViewport(image, state, Modifier.weight(1f, fill = false))
                 Text(
                     text = stringResource(R.string.app_icon_crop_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -62,13 +61,12 @@ internal fun AppIconCropDialog(image: Bitmap, onConfirm: (IconCrop) -> Unit, onD
 }
 
 @Composable
-private fun AppIconCropViewport(image: Bitmap, state: AppIconCropState) {
+private fun AppIconCropViewport(image: Bitmap, state: AppIconCropState, modifier: Modifier) {
     val bitmap = remember(image) { image.asImageBitmap() }
     // 连续圆角和普通圆角都按边长取比例，画的时候再按实际尺寸生成轮廓
     val shape = appIconShape(CROP_VIEWPORT_REFERENCE)
     Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .aspectRatio(1f)
             .clipToBounds()
             .pointerInput(state) {
