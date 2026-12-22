@@ -32,7 +32,7 @@ data class PlaybackLoudnessSourceOffsets(
             PlaybackAudioSource.NETEASE -> neteaseDb
             PlaybackAudioSource.BILIBILI -> bilibiliDb
             PlaybackAudioSource.YOUTUBE_MUSIC -> youtubeMusicDb
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> localDb
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> localDb
             null -> DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB
         }
         return normalizePlaybackLoudnessSourceOffsetDb(raw)

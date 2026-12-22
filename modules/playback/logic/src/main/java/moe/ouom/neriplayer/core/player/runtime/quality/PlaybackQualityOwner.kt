@@ -40,7 +40,7 @@ class PlaybackQualityOwner(
             PlaybackAudioSource.NETEASE -> current.copy(netease = key)
             PlaybackAudioSource.YOUTUBE_MUSIC -> current.copy(youtube = key)
             PlaybackAudioSource.BILIBILI -> current.copy(bili = key)
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> current
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> current
         }
     }
 
@@ -48,14 +48,14 @@ class PlaybackQualityOwner(
         val key = optionKey.trim().lowercase()
         if (key.isBlank()) return
         val source = port.currentAudioSource() ?: return
-        if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
+        if (source.hasFixedQuality) return
         if (key == mutablePreferredKeys.value.forSource(source)) return
         NPLogger.d("NERI-PlayerManager", "quality changed by user: source=$source, quality=$key")
         scope.launch { port.persistPreferredQuality(source, key) }
     }
 
     fun scheduleRefresh(source: PlaybackAudioSource, reason: String) {
-        if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
+        if (source.hasFixedQuality) return
         NPLogger.d("NERI-PlayerManager", "schedule quality refresh: source=$source, reason=$reason")
         refreshJobs.remove(source)?.cancel()
         refreshJobs[source] = scope.launch { port.refreshCurrentSong(source, reason) }

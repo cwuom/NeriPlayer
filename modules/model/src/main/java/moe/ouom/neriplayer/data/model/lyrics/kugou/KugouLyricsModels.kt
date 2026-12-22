@@ -6,7 +6,13 @@ data class KugouSongSearchResult(
     val title: String,
     val artist: String,
     val album: String?,
-    val durationMs: Long
+    val durationMs: Long,
+    val audioId: String? = null,
+    val albumId: String? = null,
+    val coverUrl: String? = null,
+    /** 高音质是另外的文件：320k 和无损各自的 hash，没有时为空 */
+    val highQualityHash: String? = null,
+    val losslessHash: String? = null
 )
 
 data class KugouLyricCandidate(

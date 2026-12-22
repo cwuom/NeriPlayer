@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.resolve.BiliPlaybackUrls
 import moe.ouom.neriplayer.core.player.url.resolve.LocalPlaybackUrls
+import moe.ouom.neriplayer.core.player.url.resolve.ModPlaybackUrls
 import moe.ouom.neriplayer.core.player.url.resolve.NeteasePlaybackUrls
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
@@ -62,21 +63,28 @@ internal object PlayerManagerUrlWiring {
         trafficAwarePlaybackQuality: TrafficAwarePlaybackQuality,
         neteaseFallbackResolver: NeteaseFallbackResolver,
         listenTogetherStreams: ListenTogetherStreams
-    ): PlatformPlaybackUrls = PlatformPlaybackUrls(
-        netease = NeteasePlaybackUrls(
-            engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
-            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort
-        ),
-        bili = BiliPlaybackUrls(
-            engine, runtimeSession, { PlayerManager.biliClient }, { PlayerManager.biliRepo },
-            trafficAwarePlaybackQuality, nowPlaying, playbackAttempt, listenTogetherGate,
+    ): PlatformPlaybackUrls {
+        val mods = ModPlaybackUrls(
+            { PlayerDependencies.repositories.modAudio }, trafficAwarePlaybackQuality::effectiveNeteaseQuality,
             PlayerManagerPlaybackUrlEventsPort
-        ),
-        youtube = YouTubePlaybackUrls(
-            engine, { PlayerManager.youtubeMusicPlaybackRepository }, trafficAwarePlaybackQuality,
-            playbackProgressOwner, PlayerManagerPlaybackUrlEventsPort
         )
-    )
+        return PlatformPlaybackUrls(
+            netease = NeteasePlaybackUrls(
+                engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
+                neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort, mods
+            ),
+            bili = BiliPlaybackUrls(
+                engine, runtimeSession, { PlayerManager.biliClient }, { PlayerManager.biliRepo },
+                trafficAwarePlaybackQuality, nowPlaying, playbackAttempt, listenTogetherGate,
+                PlayerManagerPlaybackUrlEventsPort
+            ),
+            youtube = YouTubePlaybackUrls(
+                engine, { PlayerManager.youtubeMusicPlaybackRepository }, trafficAwarePlaybackQuality,
+                playbackProgressOwner, PlayerManagerPlaybackUrlEventsPort
+            ),
+            mods = mods
+        )
+    }
 
     fun createShareableStreams(sources: PlatformPlaybackUrls): ShareablePlaybackStreams =
         ShareablePlaybackStreams(sources.netease, sources.bili, sources.youtube)
@@ -131,7 +139,8 @@ internal object PlayerManagerUrlWiring {
             serverPlayback = serverPlayback,
             netease = sources.netease,
             bili = sources.bili,
-            youtube = sources.youtube
+            youtube = sources.youtube,
+            mods = sources.mods
         )
     }
 
@@ -246,5 +255,6 @@ internal object PlayerManagerUrlWiring {
 internal class PlatformPlaybackUrls(
     val netease: NeteasePlaybackUrls,
     val bili: BiliPlaybackUrls,
-    val youtube: YouTubePlaybackUrls
+    val youtube: YouTubePlaybackUrls,
+    val mods: ModPlaybackUrls
 )

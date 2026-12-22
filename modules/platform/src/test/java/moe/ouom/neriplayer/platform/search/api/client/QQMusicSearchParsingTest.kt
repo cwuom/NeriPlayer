@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.search.api.client
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.music.QQMusicSongKeys
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -70,6 +71,19 @@ class QQMusicSearchParsingTest {
         ).forEach { raw ->
             assertThrows(raw, QQMusicResponseException::class.java) { parseQQMusicuSearchSongs(JSONObject(raw)) }
         }
+    }
+
+    @Test
+    fun `both answer shapes keep the ids that other services ask for`() {
+        val keys = QQMusicSongKeys(97773, "file", "album")
+        val current = JSONObject(
+            """{"code":0,"req":{"code":0,"data":{"body":{"item_song":[{"id":97773,"mid":"m","name":"N","file":{"media_mid":"file"},"album":{"name":"A","mid":"album"}}]}}}}"""
+        )
+        val legacy = JSONObject(
+            """{"code":0,"data":{"song":{"list":[{"songid":97773,"songmid":"m","songname":"N","strMediaMid":"file","albummid":"album","albumname":"A"}]}}}"""
+        )
+        assertEquals(keys, parseQQMusicuSearchSongs(current).single().qqMusicKeys)
+        assertEquals(keys, parseQQMusicLegacySearchSongs(legacy).single().qqMusicKeys)
     }
 
     @Test

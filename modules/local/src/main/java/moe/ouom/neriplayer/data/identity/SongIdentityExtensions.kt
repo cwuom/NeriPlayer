@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.identity
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 /*
@@ -46,6 +47,7 @@ internal const val YOUTUBE_MUSIC_IDENTITY_ALBUM = "youtube_music"
 
 fun SongItem.identity(): SongIdentity {
     ServerSongRef.from(this)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(this)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
     normalizedSourceStableIdentity()?.let { return it }
     normalizedRemoteIdentity()?.let { return it }
     return SongIdentity(
@@ -162,6 +164,7 @@ fun SongItem.remoteSourceIdentityOrNull(): SongIdentity? =
  */
 fun SongItem.remoteDownloadIdentityOrNull(): SongIdentity? {
     ServerSongRef.from(this)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(this)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
     remoteSourceIdentityOrNull()?.let { return it }
     val sourceChannel = remoteChannelOrNull(channelId)?.let {
         normalizedChannelId(

@@ -43,7 +43,8 @@ internal class NeteasePlaybackUrls(
     private val trafficAwarePlaybackQuality: TrafficAwarePlaybackQuality,
     private val neteaseFallbackResolver: NeteaseFallbackResolver,
     private val listenTogetherStreams: ListenTogetherStreams,
-    private val events: PlaybackUrlEventsPort
+    private val events: PlaybackUrlEventsPort,
+    private val mods: ModPlaybackUrls
 ) {
     internal suspend fun getNeteaseSongUrl(
         song: SongItem,
@@ -136,6 +137,8 @@ internal class NeteasePlaybackUrls(
                 resolveNeteaseAlternateSource(song, allowLocalFallback, allowAutoBiliFallback, deferAutoBiliAlternates)
                     ?.let { return@withContext it }
                 searchedAutoBiliSource = allowAutoBiliFallback && neteaseFallbackResolver.isAutoBiliSourceEnabled()
+            } else if (allowAutoBiliFallback) {
+                mods.replacement(song, unavailable = true)?.let { return@withContext it }
             }
 
             if (allowPreviewFallback) {
@@ -179,7 +182,7 @@ internal class NeteasePlaybackUrls(
         listOf(neteaseStreamUrl(parsed.url))
     }
 
-    /** 无版权或只有试听片段时，先找本地匹配，再按设置找 B 站替代音源 */
+    /** 无版权或只有试听片段时，先找本地匹配，再问模组，最后按设置找 B 站替代音源 */
     private suspend fun resolveNeteaseAlternateSource(
         song: SongItem,
         allowLocalFallback: Boolean,
@@ -195,6 +198,7 @@ internal class NeteasePlaybackUrls(
             neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let { return it }
         }
         if (!allowAutoBiliFallback) return null
+        mods.replacement(song, unavailable = true)?.let { return it }
         return neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)
     }
 

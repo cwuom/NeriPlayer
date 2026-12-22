@@ -13,6 +13,8 @@ class KugouLyricsRepository(private val client: KugouLyricsClient) {
     suspend fun searchSongs(keyword: String, limit: Int = 8): List<KugouSongSearchResult> =
         client.searchSongs(keyword, limit)
 
+    suspend fun searchPage(keyword: String, page: Int): List<KugouSongSearchResult> = client.searchPage(keyword, page)
+
     suspend fun getBestLyrics(song: KugouSongSearchResult): String? = getBestLyricPayload(song)?.lyrics
 
     suspend fun getBestLyricPayload(song: KugouSongSearchResult): KugouLyricsPayload? = withContext(Dispatchers.IO) {

@@ -37,6 +37,17 @@ class CachedPlaybackDescriptorTest {
     }
 
     @Test
+    fun `renaming a mod keeps its cached audio and the cached name is shown`() {
+        val audioInfo = PlaybackAudioInfo(PlaybackAudioSource.MOD, qualityKey = "exhigh", mimeType = "audio/mpeg", sourceName = "星尘音乐源")
+        val stored = encodeCachedPlaybackDescriptor(cachedPlaybackDescriptorFromAudioInfo(audioInfo, 1_000L))
+        val decoded = checkNotNull(decodeCachedPlaybackDescriptor(stored))
+
+        assertEquals("星尘音乐源", decoded.toPlaybackAudioInfo { "" }?.sourceName)
+        assertTrue(decoded.matches(audioInfo.copy(sourceName = "改名"), 1_000L))
+        assertNull(decodeCachedPlaybackDescriptor(stored.replace("sourceName", "unknown"))?.sourceName)
+    }
+
+    @Test
     fun `descriptor round trip restores actual quality and mime`() {
         val audioInfo = PlaybackAudioInfo(
             source = PlaybackAudioSource.BILIBILI,

@@ -59,7 +59,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         preferWordTimed: Boolean,
         cacheGeneration: Long,
         profileRevision: Long?,
-        serverLyrics: suspend () -> List<LyricEntry>,
+        catalogLyrics: suspend () -> ServerLyricsResult,
         matchLyrics: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch>,
         reuseExpiredEntry: Boolean = false
     ): ServerLyricsResult {
@@ -72,16 +72,16 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
         }
         var serverFailure: Exception? = null
         val original = try {
-            serverLyrics()
+            catalogLyrics()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             serverFailure = error
             NPLogger.fallback(TAG, "server lyrics request failed, try online match: id=${song.id}, song=${song.name}", error)
-            emptyList()
+            ServerLyricsResult(emptyList())
         }
-        val result = if (original.any { it.text.isNotBlank() }) {
-            ServerLyricsResult(original)
+        val result = if (original.lyrics.any { it.text.isNotBlank() }) {
+            original
         } else {
             val online = match(song, preferWordTimed, matchLyrics)
             if (online?.matchedOnline != true) serverFailure?.let { throw it }
@@ -185,7 +185,7 @@ internal suspend fun resolveServerLyrics(
         preferWordTimed,
         PlayerLyricsProvider.currentLyricsCacheGeneration(),
         ref?.let { repository?.accounts?.profile(it.profileId)?.revision },
-        serverLyrics = { repository?.lyrics(song).orEmpty() },
+        catalogLyrics = { loadExternalCatalogLyrics(song) },
         matchLyrics = matcher::matchLyrics,
         reuseExpiredEntry = reuseExpiredEntry
     )

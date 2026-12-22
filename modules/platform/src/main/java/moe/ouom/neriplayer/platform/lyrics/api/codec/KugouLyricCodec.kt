@@ -27,12 +27,26 @@ internal fun parseKugouSearchResults(body: String): List<KugouSongSearchResult> 
                     title = title,
                     artist = artist,
                     album = item.optString("album_name").takeIf { it.isNotBlank() },
-                    durationMs = durationSeconds.takeIf { it > 0L }?.times(1_000L) ?: 0L
+                    durationMs = durationSeconds.takeIf { it > 0L }?.times(1_000L) ?: 0L,
+                    audioId = item.presentString("audio_id"),
+                    albumId = item.presentString("album_id"),
+                    coverUrl = item.optJSONObject("trans_param")?.presentString("union_cover")?.let(::kugouCoverUrl),
+                    highQualityHash = item.presentString("320hash"),
+                    losslessHash = item.presentString("sqhash")
                 )
             )
         }
     }
 }
+
+private fun JSONObject.presentString(name: String): String? =
+    if (isNull(name)) null else optString(name).takeIf { it.isNotBlank() && it != "0" }
+
+/** 封面地址里的尺寸由使用的人填 */
+private fun kugouCoverUrl(template: String): String =
+    template.replace("{size}", KUGOU_COVER_SIZE).replaceFirst("http://", "https://")
+
+private const val KUGOU_COVER_SIZE = "480"
 
 internal fun parseKugouLyricCandidates(body: String): List<KugouLyricCandidate> {
     val root = JSONObject(body)

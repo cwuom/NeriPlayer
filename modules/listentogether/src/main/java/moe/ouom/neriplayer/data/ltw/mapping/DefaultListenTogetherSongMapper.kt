@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.data.ltw.mapping
 
-import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 
 import android.net.Uri
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -80,7 +80,7 @@ class DefaultListenTogetherSongMapper(
     }
 
     override fun SongItem.toListenTogetherTrackOrNull(includeLocal: Boolean): ListenTogetherTrack? {
-        if (isServerSong()) return null
+        if (isExternalCatalogSong()) return null
         val channel = resolvedChannelId()
         if (channel.equals(ListenTogetherChannels.LOCAL, ignoreCase = true) && !includeLocal) {
             return null

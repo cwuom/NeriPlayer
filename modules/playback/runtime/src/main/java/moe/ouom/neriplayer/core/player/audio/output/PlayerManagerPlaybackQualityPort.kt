@@ -17,7 +17,7 @@ internal object PlayerManagerPlaybackQualityPort : PlaybackQualityPort {
         PlayerManager.currentPlaybackAudioInfoFlow.value?.source
 
     override suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String) {
-        if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
+        if (source.hasFixedQuality) return
         writerFor(source)(key)
     }
 
