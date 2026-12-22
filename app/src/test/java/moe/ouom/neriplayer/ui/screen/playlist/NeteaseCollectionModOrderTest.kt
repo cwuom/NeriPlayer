@@ -11,9 +11,15 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +31,14 @@ class NeteaseCollectionModOrderTest {
     @get:Rule val compose = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val tracks = List(3) { SongItem(it + 1L, "Track $it", "Artist", "Netease Album", 0L, 200_000L, null) }
+
+    @Before
+    fun setUp() {
+        context.applicationInfo.processName = Application.getProcessName()
+        LocalMediaHostAccess.bind(
+            downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
+        )
+    }
 
     @Test
     fun `an album is arranged by mods while its favorite keeps what the platform sent`() {
