@@ -63,24 +63,13 @@ class FavoriteAutoDownload internal constructor(
             pending.write(added.stableKeys())
             if (added.isEmpty()) return@collectLatest
             delay(ADDITION_DEBOUNCE)
-            while (!downloadSafely(added)) delay(RETRY_DELAY)
+            retryUntilQueued { download(added) }
             known = current
             pending.write(emptySet())
         }
     }
 
-    private suspend fun downloadSafely(songs: List<SongItem>): Boolean =
-        try {
-            download(songs)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            NPLogger.w(TAG, "自动下载喜欢的音乐失败，稍后重试", error)
-            false
-        }
-
     internal companion object {
-        private const val TAG = "FavoriteAutoDownload"
         val ADDITION_DEBOUNCE = 1.seconds
         val RETRY_DELAY = 30.seconds
     }
@@ -98,13 +87,22 @@ fun downloadExistingFavorites(context: Context, songs: List<SongItem>) {
         return
     }
     GlobalDownloadManager.scope.launch {
-        try {
-            AutomaticDownloadQueue.enqueue(appContext, songs)
+        retryUntilQueued { AutomaticDownloadQueue.enqueue(appContext, songs) }
+    }
+}
+
+private suspend fun retryUntilQueued(enqueue: suspend () -> Boolean) {
+    while (true) {
+        val queued = try {
+            enqueue()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w("FavoriteAutoDownload", "已有的喜欢的音乐排队失败", error)
+            NPLogger.w("FavoriteAutoDownload", "喜欢的音乐写入下载队列失败，稍后重试", error)
+            false
         }
+        if (queued) return
+        delay(FavoriteAutoDownload.RETRY_DELAY)
     }
 }
 

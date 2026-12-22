@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -140,6 +141,10 @@ class AutomaticDownloadQueueTest {
             assertEquals(false, request?.userInitiated)
             assertEquals(true, request?.requiresWifiNetwork)
         }
+        assertEquals(
+            songs.associate { it.stableKey() to DownloadStatus.WAITING_NETWORK },
+            manager.taskStore.currentTasks().associate { it.song.stableKey() to it.status }
+        )
         assertNull(manager.networkPolicy.currentInterruptionRequest)
         verifyNoInteractions(sources)
     }
@@ -158,6 +163,19 @@ class AutomaticDownloadQueueTest {
         assertEquals("QUEUED", operation.state)
         assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
         verifyNoInteractions(sources)
+    }
+
+    @Test
+    fun `songs shown as waiting start once wifi is back`() = runBlocking {
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_008L)))) }
+        verifyNoInteractions(sources)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
+
+        withTimeout(10_000L) {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_wifi_restored")
+            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+        }
     }
 
     @Test
@@ -183,6 +201,7 @@ class AutomaticDownloadQueueTest {
 
         val operation = fixture.operationDao.findAll().single()
         assertEquals(started.operationId, operation.operationId)
+        assertTrue(manager.taskStore.currentTasks().none { it.song.stableKey() == song.stableKey() })
         assertEquals(false, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
     }
 

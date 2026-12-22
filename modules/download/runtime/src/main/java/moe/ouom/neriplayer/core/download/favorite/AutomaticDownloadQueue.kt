@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HA
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -33,15 +34,16 @@ internal object AutomaticDownloadQueue {
         }
         val queued = staged?.operationIds?.size ?: 0
         NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
-        if (staged != null) start(context)
+        staged?.let { queue -> start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }) }
         return staged?.skippedSongKeys?.isEmpty() == true
     }
 
-    private fun start(context: Context) {
+    private fun start(context: Context, queued: List<SongItem>) {
         if (context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
             GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason = "automatic_download_queued")
         } else {
             // 流量下唤醒共享泵会弹出「WIFI 已断开」的确认框，用户只是点了收藏
+            GlobalDownloadManager.taskStore.ensureDownloadTasks(queued, DownloadStatus.WAITING_NETWORK)
             WifiBoundDownloadWakeWorker.scheduleAll(context)
         }
     }

@@ -59,6 +59,10 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.R as AppR
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 @Composable
 internal fun DownloadProgressEmptyContent(
@@ -587,7 +591,12 @@ private fun DownloadTaskActionButton(
 
 @Composable
 private fun DownloadTaskProgressSection(task: DownloadTask) {
-    val statusLabel = downloadTaskStatusLabelRes(task)
+    val context = LocalContext.current
+    val onMobileData = remember(context, task.status) {
+        val networkType = context.currentDownloadNetworkTypeOrNull()
+        networkType != null && networkType != TrafficNetworkType.WIFI
+    }
+    val statusLabel = downloadTaskStatusLabelRes(task, onMobileData)
     if (statusLabel == null) {
         DownloadTaskActiveProgress(task.progress)
         return
@@ -605,9 +614,9 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
 }
 
 /** null while downloading, where the label follows the live progress stage instead */
-internal fun downloadTaskStatusLabelRes(task: DownloadTask): Int? = when (task.status) {
+internal fun downloadTaskStatusLabelRes(task: DownloadTask, onMobileData: Boolean = false): Int? = when (task.status) {
     DownloadStatus.QUEUED -> queuedDownloadTaskLabelRes(task.progress)
-    DownloadStatus.WAITING_NETWORK -> waitingNetworkDownloadTaskLabelRes(task.progress)
+    DownloadStatus.WAITING_NETWORK -> waitingNetworkDownloadTaskLabelRes(task.progress, onMobileData)
     DownloadStatus.DOWNLOADING -> null
     DownloadStatus.COMPLETED -> CoreCommonR.string.download_completed
     DownloadStatus.FAILED -> downloadFailureReasonMessageRes(task) ?: CoreCommonR.string.download_failed
@@ -618,11 +627,11 @@ private fun queuedDownloadTaskLabelRes(progress: DownloadProgress?): Int =
     progress?.stage?.let(::downloadStageLabelResource)
         ?: CoreCommonR.string.download_queued_status
 
-private fun waitingNetworkDownloadTaskLabelRes(progress: DownloadProgress?): Int =
+private fun waitingNetworkDownloadTaskLabelRes(progress: DownloadProgress?, onMobileData: Boolean): Int =
     progress?.stage
         ?.takeIf { it == DownloadStage.WAITING_DELETE_CLEANUP }
         ?.let(::downloadStageLabelResource)
-        ?: CoreCommonR.string.download_waiting_network_recovery
+        ?: if (onMobileData) CoreCommonR.string.download_waiting_wifi else CoreCommonR.string.download_waiting_network_recovery
 
 @Composable
 private fun DownloadTaskActiveProgress(progress: DownloadProgress?) {
