@@ -151,7 +151,7 @@ interface DownloadOperationDao {
     /** 自动下载的歌曲只等 WIFI，不算进移动网络确认的数量 */
     @Query(
         "SELECT stable_key FROM download_operation WHERE state IN (:states) " +
-            "AND stop_requested_by_user = 0 AND instr(source_hint_json, ',\"wifiOnly\":true,') > 0"
+            "AND stop_requested_by_user = 0 AND " + DOWNLOAD_WIFI_ONLY_SQL
     )
     suspend fun findWifiOnlyStableKeys(states: List<String>): List<String>
 
@@ -336,9 +336,15 @@ interface DownloadOperationDao {
     @Query(
         "SELECT operation_id FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
             "AND (host_process_token IS NULL OR host_process_token != :processToken) " +
+            "AND (:onWifi OR operation_id = :operationId OR NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ")) " +
             "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT 1"
     )
-    suspend fun findNextUnadmittedForPump(states: List<String>, processToken: String): String?
+    suspend fun findNextUnadmittedForPump(
+        states: List<String>,
+        processToken: String,
+        operationId: String,
+        onWifi: Boolean
+    ): String?
 
     @Query(
         "UPDATE download_operation SET state = 'RETRYABLE', bytes_written = 0, total_bytes = NULL, " +
@@ -424,10 +430,12 @@ interface DownloadOperationDao {
             "next_retry_at_ms, last_error_code, stop_requested_by_user, created_at_ms, " +
             "updated_at_ms, host_process_token, host_admitted_at_ms, batch_id, batch_generation " +
             "FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
+            "AND (:onWifi OR NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ")) " +
             DOWNLOAD_QUEUE_CURSOR_SQL + "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT :limit"
     )
     suspend fun findSchedulableForPumpAfterCursorHeaders(
         states: List<String>,
+        onWifi: Boolean,
         afterQueueOrder: Int?,
         afterCreatedAtMs: Long?,
         afterOperationId: String?,

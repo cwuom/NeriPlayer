@@ -324,9 +324,11 @@ internal class DownloadNetworkPolicy(
             waitingSongs.forEach { song -> add(song.stableKey()) }
             addAll(durableSongKeys)
         }
+        // 自动下载的歌曲可能还记在用户旧批次的名单里，不能由它把整个旧批次带进确认
+        val wifiOnlySongKeys = wifiOnlySongKeys(appContext)
         val batchIdentities = captureNetworkPolicyBatchIdentities(
             context = appContext,
-            stableKeys = policyBoundSongKeys
+            stableKeys = policyBoundSongKeys - wifiOnlySongKeys
         )
         val pendingBatchSongKeys = try {
             DownloadExecutionRoomStore.findPendingStableKeysForOpenBatches(
@@ -357,7 +359,7 @@ internal class DownloadNetworkPolicy(
             policyBoundSongKeys = policyBoundSongKeys,
             affectedSongKeys = affectedSongKeys,
             batchIdentities = batchIdentities,
-            wifiOnlySongKeys = wifiOnlySongKeys(appContext)
+            wifiOnlySongKeys = wifiOnlySongKeys
         )
     }
 

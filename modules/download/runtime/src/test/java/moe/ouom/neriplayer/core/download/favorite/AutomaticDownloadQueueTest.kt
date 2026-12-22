@@ -224,6 +224,42 @@ class AutomaticDownloadQueueTest {
     }
 
     @Test
+    fun `waiting automatic songs do not hold up a download the user starts on mobile data`() = runBlocking {
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_016L)))) }
+        val automatic = fixture.operationDao.findAll().single().operationId
+        val own = request(testSong(92_017L), requiresWifiNetwork = false)
+        fixture.upsert(own, "QUEUED", queueOrder = 100)
+
+        withTimeout(10_000L) {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
+            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+        }
+
+        assertEquals("QUEUED", fixture.state(automatic))
+    }
+
+    @Test
+    fun `a song that left its batch does not ask again about mobile data the batch already has`() = runBlocking {
+        val song = testSong(92_018L)
+        val other = testSong(92_019L)
+        val batch = fixture.createBatch(listOf(song, other), networkGeneration = 0L)
+        val stopped = fixture.enqueueBatchMembers(batch, listOf(song, other)).first()
+        DownloadExecutionRoomStore.allowBatchesMobileData(
+            context, listOf(batch), expectedNetworkGeneration = 0L, networkGeneration = 0L
+        )
+        fixture.rewrite(stopped.operationId) { it.copy(state = "STOPPED", stopRequestedByUser = true) }
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+
+        try {
+            manager.requestPendingDownloadRecoveryDecisionIfNeeded(context, reason = "test_reopen")
+            delay(500.milliseconds)
+            assertNull(manager.networkPolicy.currentInterruptionRequest)
+        } finally {
+            manager.networkPolicy.dismissInterruptionRequest()
+        }
+    }
+
+    @Test
     fun `reopening the app on mobile data only asks about downloads the user started`() = runBlocking {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_013L)))) }
 
@@ -258,6 +294,8 @@ class AutomaticDownloadQueueTest {
         val request = fixture.read(fixture.operationDao.findAll().single().operationId)
         assertEquals(true, request?.userInitiated)
         assertEquals(false, request?.wifiOnly)
+        // 用户是在流量下点的，不能再被自动下载留下的 WIFI 限制拦住
+        assertEquals(false, request?.requiresWifiNetwork)
     }
 
     @Test

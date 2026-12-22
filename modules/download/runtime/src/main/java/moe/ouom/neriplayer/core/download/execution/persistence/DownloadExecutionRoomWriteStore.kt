@@ -21,6 +21,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.DownloadOperationState
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 private const val TAG = "DownloadExecutionRoomStore"
 
@@ -663,7 +665,16 @@ internal class DownloadExecutionRoomWriteStore(
                 return@withTransaction null
             }
             if (request.userInitiated) return@withTransaction request
-            val promoted = request.copy(userInitiated = true, wifiOnly = false)
+            val promoted = request.copy(
+                userInitiated = true,
+                wifiOnly = false,
+                // 自动下载的 WIFI 限制不是用户选的，接手时按这次点击所在的网络重新决定
+                requiresWifiNetwork = if (request.wifiOnly) {
+                    context.currentDownloadNetworkTypeOrNull().let { it == null || it == TrafficNetworkType.WIFI }
+                } else {
+                    request.requiresWifiNetwork
+                }
+            )
             if (
                 dao.updateRequestPayload(
                     operationId = normalizedOperationId,

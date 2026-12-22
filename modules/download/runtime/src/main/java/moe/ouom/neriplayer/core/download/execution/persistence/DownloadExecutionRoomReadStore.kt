@@ -13,7 +13,9 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.settings.download.normalized
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import org.json.JSONObject
 
 /**
@@ -458,10 +460,16 @@ internal class DownloadExecutionRoomReadStore(
     ): DownloadExecutionPumpPage {
         val boundedLimit = limit.coerceIn(1, access.PUMP_QUERY_MAX_ITEMS)
         var blockedByRetry = false
+        // 没有 WIFI 时自动下载的歌曲不参与排队，否则会一直占着队首，挡住用户点的下载
+        val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
+        var waitsForWifi = false
         val (headers, decodedRequests, nextRetryAtMs) = database.withTransaction {
             val dao = database.downloadOperationDao()
+            waitsForWifi = !onWifi && afterCursor == null &&
+                dao.findWifiOnlyStableKeys(access.PUMP_OPERATION_STATES).isNotEmpty()
             val page = dao.findSchedulableForPumpAfterCursorHeaders(
                 states = access.PUMP_OPERATION_STATES,
+                onWifi = onWifi,
                 afterQueueOrder = afterCursor?.queueOrder,
                 afterCreatedAtMs = afterCursor?.createdAtMs,
                 afterOperationId = afterCursor?.operationId,
@@ -510,7 +518,8 @@ internal class DownloadExecutionRoomReadStore(
         return DownloadExecutionPumpPage(
             requests = requests,
             nextCursor = nextCursor,
-            nextRetryAtMs = nextRetryAtMs
+            nextRetryAtMs = nextRetryAtMs,
+            waitsForWifi = waitsForWifi
         )
     }
 

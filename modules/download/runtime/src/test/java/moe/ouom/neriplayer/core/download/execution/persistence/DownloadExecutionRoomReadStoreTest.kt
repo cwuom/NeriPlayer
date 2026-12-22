@@ -120,6 +120,23 @@ class DownloadExecutionRoomReadStoreTest {
     }
 
     @Test
+    fun `without wifi automatic songs leave the queue to the other downloads`() = runTest {
+        fixture.upsert(request(testSong(1L), userInitiated = false).copy(wifiOnly = true), "QUEUED", queueOrder = 1)
+        fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2)
+
+        val page = reads.listSchedulableForPumpPage(context, null, limit = 10, database = database)
+        assertEquals(listOf("op-2"), page.requests.map { it.operationId })
+        assertTrue(page.waitsForWifi)
+
+        val token = "test"
+        val states = listOf("QUEUED")
+        val dao = fixture.operationDao
+        assertEquals("op-2", dao.findNextUnadmittedForPump(states, token, "op-2", onWifi = false))
+        assertEquals("op-1", dao.findNextUnadmittedForPump(states, token, "op-1", onWifi = false))
+        assertEquals("op-1", dao.findNextUnadmittedForPump(states, token, "op-2", onWifi = true))
+    }
+
+    @Test
     fun `pump pages drop malformed rows and give retried work recovery priority`() = runTest {
         fixture.upsert(request(testSong(1L)), "QUEUED", queueOrder = 1, createdAtMs = 1L)
         fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2, createdAtMs = 2L)

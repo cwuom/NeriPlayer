@@ -31,18 +31,21 @@ class FavoriteAutoDownload internal constructor(
     private val enabled: Flow<Boolean>,
     private val favorites: Flow<List<SongItem>>,
     private val pending: PendingFavoriteKeys,
+    private val hasLocalCopy: (SongItem) -> Boolean,
     private val download: suspend (List<SongItem>) -> Boolean
 ) {
     constructor(
         context: Context,
         scope: CoroutineScope,
         enabled: Flow<Boolean>,
-        repository: LocalPlaylistRepository
+        repository: LocalPlaylistRepository,
+        hasLocalCopy: (SongItem) -> Boolean
     ) : this(
         scope = scope,
         enabled = enabled,
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
         pending = StoredPendingFavoriteKeys(context.applicationContext),
+        hasLocalCopy = hasLocalCopy,
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )
 
@@ -64,7 +67,8 @@ class FavoriteAutoDownload internal constructor(
             pending.update { keys -> (keys intersect current) + addedKeys }
             if (added.isEmpty()) return@collectLatest
             delay(ADDITION_DEBOUNCE)
-            retryUntilQueued { download(added) }
+            val missing = added.filterNot(hasLocalCopy)
+            if (missing.isNotEmpty()) retryUntilQueued { download(missing) }
             known = current
             pending.update { keys -> keys - addedKeys }
         }
