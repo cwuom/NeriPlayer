@@ -304,7 +304,6 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `LyricShareSheet.kt` handles lyric line selection, copy, song sharing, and lyric card generation.
 - LRC / YRC / TTML parsing and translation alignment live in the `lyrics.parser` package of `modules/lyrics`.
 - Shared lyric data lives in the `lyrics` package of `:model`.
-- The old `AppleMusicLyric` name exists only as an `@Deprecated` wrapper in `ui/component/LyricsCompatibility.kt`. New code uses `SyncedLyricsView`.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 

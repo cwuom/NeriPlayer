@@ -304,7 +304,6 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `LyricShareSheet.kt` 负责歌词行选择、复制、歌曲分享和歌词卡片生成。
 - LRC / YRC / TTML 解析和翻译对齐位于 `modules/lyrics` 的 `lyrics.parser` 包。
 - 共享歌词数据位于 `:model` 的 `lyrics` 包。
-- 旧 `AppleMusicLyric` 名称只存在于 `ui/component/LyricsCompatibility.kt` 的 `@Deprecated` 包装，新代码使用 `SyncedLyricsView`。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.ui.component.common.blockUnderlyingTouches
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
