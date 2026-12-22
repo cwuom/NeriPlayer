@@ -13,7 +13,7 @@ YouTube Music, NetEase Cloud Music, Bilibili, your own music server, and the son
 Search them, save them, and play them from a single queue.
 </p>
 
-<p><strong>Free · Open source · No ads</strong></p>
+<p><strong>Free · Open source · No ads · About 17 MB</strong></p>
 
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="330" alt="Download for Android" src="https://img.shields.io/badge/Download_for_Android-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
@@ -41,6 +41,11 @@ Search them, save them, and play them from a single queue.
 <p><strong>Why is the progress bar coloured?</strong> That is mood recognition: the colours follow the mood of the song, and the hills are its high points. Tap one to jump there.</p>
 
 <table>
+<tr>
+<td width="33%" valign="top"><strong>Many sources, one queue</strong><br>Songs from online platforms, your own server, and your phone play one after another</td>
+<td width="33%" valign="top"><strong>A tidy local library</strong><br>Pick a folder and your songs are sorted by folder, artist, and album, with lyrics and covers to match</td>
+<td width="33%" valign="top"><strong>Playlists in your order</strong><br>Drag songs around, or sort in nine ways such as title and play count, and undo any mistake</td>
+</tr>
 <tr>
 <td width="33%" valign="top"><strong>Word timing</strong><br>The phone listens to the song and gives every word in ordinary lyrics its own time</td>
 <td width="33%" valign="top"><strong>Mood recognition</strong><br>Recognises 17 moods, paints them on the progress bar, and adds them to your stats</td>
@@ -85,6 +90,40 @@ The app itself is available in English and Chinese.
 
 ## What it is like to use
 
+### Songs from everywhere, side by side
+
+The songs you like are often spread over several apps. In NeriPlayer, one song can come from YouTube Music, the next from Bilibili, and the one after that from a lossless file on your phone, all in the same queue. Favorites, lyrics, sound effects, and the player are shared too, so you do not have to switch apps for one song.
+
+<img src="docs/images/readme/sources-en.svg" width="100%" alt="Illustration: songs from YouTube Music, Bilibili, NetEase Cloud Music, your music server, and files on your phone all lead into one queue" />
+
+- **Find**: pick a platform in Explore and search, or paste a link someone sent you
+- **Queue**: tap Play Next to put a song first in line, or drag songs in the queue to reorder them
+- **Mix**: one playlist of your own can hold both online songs and songs on your phone
+- **When a song will not play**: NetEase Cloud Music songs are retried at a lower quality. With Playback source fallback turned on, the app also looks for the same song on other sources
+
+### Pick a folder, and your own files are sorted
+
+No account and no connection needed. Choose a music folder or scan the whole device, and your songs are arranged by folder, artist, and album. You can search and sort each view.
+
+<img src="docs/images/readme/library-en.webp" width="100%" alt="Three library screenshots: songs on the phone by folder, by artist, and by album" />
+
+- **New songs show up by themselves**: after the first import, added, edited, and deleted files are picked up automatically
+- **Lyrics and covers in one go**: match missing lyrics and covers in bulk. They are written into the song files, so other players can show them too
+- **Fix what is wrong**: edit the title, artist, cover, and lyrics yourself
+- **Your files stay put**: removing a song from the library does not delete it from your phone
+
+### Playlists in the order you want
+
+Tap Select, hold the handle on the right of a song, and drag it where you want it. If you would rather not drag, sort by title, artist, album, duration, or date added, or by play count, listening time, or last played, in either direction. Save the result as your custom order, or import an order from a TXT or CSV file.
+
+<img src="docs/images/readme/order-en.webp" width="100%" alt="On the left, a playlist in selection mode with a drag handle beside each song. On the right, the sort options: custom order, title, artist, album, play count, and more" />
+
+You can bring playlists from elsewhere too. Paste a track list and the app looks for each song on NetEase Cloud Music and Bilibili. You can preview the matches and swap them before importing.
+
+Every change to a playlist is recorded: songs added, removed, moved, or renamed. If you delete something by accident, tap Undo, or roll the playlist back to before that step.
+
+<img src="docs/images/readme/playlists-en.webp" width="100%" alt="Three screenshots: a finished playlist import, the playlist activity list, and a playlist" />
+
 ### Word timing: the phone listens, and lyrics light up word by word
 
 Many lyrics only say when each line starts, and some have no times at all, so whole lines light up at once. NeriPlayer lets the phone listen to the song and work out when each word is sung. The lyrics then light up word by word, along with the voice.
@@ -120,13 +159,18 @@ For everyday listening there are 29 sound presets, a 10-band equalizer, and Auto
 
 <img src="docs/images/readme/sound-en.webp" width="100%" alt="On the left, the karaoke panel with vocals at 0% and music at 100%. On the right, the ten-band equalizer curve" />
 
-### Playlists you can move in, and mistakes you can undo
+### Light, smooth, and reliable
 
-Paste a track list and the app looks for each song on NetEase Cloud Music and Bilibili. You can preview the matches and swap them before importing.
+The download is about 17 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
 
-Every change to a playlist is recorded: songs added, removed, moved, or renamed. If you delete something by accident, tap Undo, or roll the playlist back to before that step.
+- **Suits different phones**: on first launch the app looks at your phone's hardware and recommends a level of motion effects. On a modest phone, Light puts smoothness and battery first. In battery saver, or when the phone gets very hot, the expensive effects switch off by themselves
+- **Big libraries open quickly**: the app shows your library as it was last time and checks it in the background. On a OnePlus 15, checking a download folder with 1,000 songs took 0.7 to 1.9 seconds
+- **Keeps playing with the screen off**: on an emulator, 20 minutes of playback with the screen off had no interruptions and used about 1.7% of one CPU core on average. Six more minutes with under 350 MB of free memory and all 4 cores busy had no dropouts either
+- **Picks up where it stopped**: interrupted downloads resume, and reopening the app returns to your last song and position. With no connection, it uses only downloaded and cached songs
+- **A way back after a crash**: the next launch opens in safe mode, where you can export your playlists and settings first
+- **Small updates**: the app downloads a patch when it can, and checks the file before installing
 
-<img src="docs/images/readme/playlists-en.webp" width="100%" alt="Three screenshots: a finished playlist import, the playlist activity list, and a playlist" />
+Test conditions and more results are in the [benchmarks](./docs/benchmarks/README_EN.md). The screen-off tests are recorded in [#714](https://github.com/cwuom/NeriPlayer/pull/714).
 
 ### Two complete looks
 
@@ -147,7 +191,7 @@ Open a room and send the invite. Everyone hears the same song at the same moment
 ### And also
 
 - **Private Radio and Heartbeat mode** keep the music going when you do not feel like choosing
-- **Downloads** let you listen offline, and interrupted ones pick up where they stopped
+- **Downloads** save songs from each platform to a folder you choose, for listening offline
 - **Sleep timer** counts down, or stops after the current song or playlist
 - **Widgets and Android Auto** let you change songs without opening the app, and control playback from the car
 - **Playback stats** show who you play most and when you listen

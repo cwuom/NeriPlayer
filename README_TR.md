@@ -13,7 +13,7 @@ YouTube Music, NetEase Cloud Music, Bilibili, kendi müzik sunucunuz ve telefonu
 Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
 </p>
 
-<p><strong>Ücretsiz · Açık kaynak · Reklamsız</strong></p>
+<p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 17 MB</strong></p>
 
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="284" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
@@ -41,6 +41,11 @@ Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
 <p><strong>İlerleme çubuğu neden renkli?</strong> Bu, ruh hâli tanımadır: renkler şarkının ruh hâline göre değişir, kabaran yerler şarkının doruk noktalarıdır. Dokununca oraya gidersiniz.</p>
 
 <table>
+<tr>
+<td width="33%" valign="top"><strong>Birçok kaynak, tek kuyruk</strong><br>Platformlardaki, kendi sunucunuzdaki ve telefonunuzdaki şarkılar art arda çalar</td>
+<td width="33%" valign="top"><strong>Düzenli yerel kütüphane</strong><br>Bir klasör seçin, şarkılar klasöre, sanatçıya ve albüme göre dizilsin, sözleri ve kapakları da eşleştirilsin</td>
+<td width="33%" valign="top"><strong>Listeler istediğiniz sırada</strong><br>Şarkıları sürükleyin veya ad, çalma sayısı gibi dokuz ölçüte göre sıralayın, hataları geri alın</td>
+</tr>
 <tr>
 <td width="33%" valign="top"><strong>Kelime zamanlaması</strong><br>Telefon şarkıyı dinler ve sıradan sözlerdeki her kelimeye kendi zamanını verir</td>
 <td width="33%" valign="top"><strong>Ruh hâli tanıma</strong><br>17 ruh hâlini tanır, ilerleme çubuğunda gösterir ve istatistiklere ekler</td>
@@ -85,6 +90,40 @@ Uygulamanın arayüzü şu anda İngilizce ve Çincedir, bu yüzden menü adlar�
 
 ## Kullanırken nasıl
 
+### Her yerdeki şarkılar yan yana
+
+Sevdiğiniz şarkılar çoğu zaman birkaç uygulamaya dağılmıştır. NeriPlayer'da bir şarkı YouTube Music'ten, sonraki Bilibili'den, ondan sonraki de telefonunuzdaki kayıpsız bir dosyadan gelebilir, hepsi aynı kuyrukta çalar. Favoriler, sözler, ses efektleri ve oynatıcı da ortaktır. Tek bir şarkı için uygulama değiştirmeniz gerekmez.
+
+<img src="docs/images/readme/sources-en.svg" width="100%" alt="Örnek çizim: YouTube Music, Bilibili, NetEase Cloud Music, kendi müzik sunucunuz ve telefonunuzdaki dosyalardan gelen şarkılar tek bir kuyrukta birleşiyor" />
+
+- **Bulun**: **Explore** bölümünde platformu seçip arayın veya size gönderilen bağlantıyı yapıştırın
+- **Sıraya koyun**: **Play Next** ile bir şarkıyı öne alın, kuyruktaki şarkıları sürükleyerek yerini değiştirin
+- **Karıştırın**: kendi oluşturduğunuz bir listede çevrimiçi şarkılar ve telefonunuzdaki şarkılar birlikte durabilir
+- **Bir şarkı çalmazsa**: NetEase Cloud Music şarkıları daha düşük kalitede yeniden denenir. **Playback source fallback** açıksa uygulama aynı şarkıyı başka kaynaklarda da arar
+
+### Bir klasör seçin, telefondaki şarkılar düzenlensin
+
+Hesap veya bağlantı gerekmez. Bir müzik klasörü seçin ya da tüm cihazı tarayın, şarkılarınız klasöre, sanatçıya ve albüme göre dizilir. Her görünümde arama ve sıralama yapabilirsiniz.
+
+<img src="docs/images/readme/library-en.webp" width="100%" alt="Kütüphaneden üç ekran: telefondaki şarkılar klasöre, sanatçıya ve albüme göre" />
+
+- **Yeni şarkılar kendiliğinden görünür**: ilk içe aktarmadan sonra eklenen, değiştirilen ve silinen dosyalar otomatik güncellenir
+- **Sözler ve kapaklar tek seferde**: eksik sözleri ve kapakları toplu olarak eşleştirin. Şarkı dosyasına yazıldıkları için başka oynatıcılarda da görünürler
+- **Yanlış bilgiyi düzeltin**: şarkı adını, sanatçıyı, kapağı ve sözleri kendiniz düzenleyebilirsiniz
+- **Dosyalarınız yerinde kalır**: bir şarkıyı kütüphaneden kaldırmak onu telefondan silmez
+
+### Çalma listeleri istediğiniz sırada
+
+**Select** düğmesine dokunun, şarkının sağındaki tutamacı basılı tutup istediğiniz yere sürükleyin. Sürüklemek istemezseniz ada, sanatçıya, albüme, süreye veya eklenme tarihine göre ya da çalma sayısına, dinleme süresine veya son çalmaya göre iki yönde de sıralayın. Sonucu özel sıranız olarak kaydedebilir, TXT veya CSV dosyasından sıra içe aktarabilirsiniz.
+
+<img src="docs/images/readme/order-en.webp" width="100%" alt="Solda seçim modunda bir liste, her şarkının yanında sürükleme tutamacı var. Sağda sıralama seçenekleri: özel sıra, ad, sanatçı, albüm, çalma sayısı ve diğerleri" />
+
+Başka yerdeki listelerinizi de taşıyabilirsiniz. Bir şarkı listesi yapıştırın, uygulama her şarkıyı NetEase Cloud Music ve Bilibili'de arasın. İçe aktarmadan önce eşleşmeleri dinleyebilir ve değiştirebilirsiniz.
+
+Listelerdeki her değişiklik kaydedilir: ekleme, silme, sıralama, yeniden adlandırma. Yanlışlıkla bir şey silerseniz **Undo** düğmesine dokunun veya listeyi o adımdan önceki hâline döndürün.
+
+<img src="docs/images/readme/playlists-en.webp" width="100%" alt="Üç ekran: tamamlanan içe aktarma, liste değişiklik kaydı ve bir çalma listesi" />
+
 ### Kelime zamanlaması: telefon dinler, sözler kelime kelime aydınlanır
 
 Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, bazılarında hiç zaman yoktur. Bu yüzden satırın tamamı birden aydınlanır. NeriPlayer'da telefon şarkıyı dinler ve her kelimenin ne zaman söylendiğini bulur. Böylece sözler sesle birlikte kelime kelime aydınlanır.
@@ -120,13 +159,18 @@ Günlük dinleme için 29 ses ön ayarı, 10 bantlı ekolayzer ve AutoEQ kulakl�
 
 <img src="docs/images/readme/sound-en.webp" width="100%" alt="Solda vokal %0 ve müzik %100 olan karaoke paneli, sağda on bantlı ekolayzer eğrisi" />
 
-### Çalma listelerinizi taşıyın, hataları geri alın
+### Hafif, akıcı ve güvenilir
 
-Bir şarkı listesi yapıştırın, uygulama her şarkıyı NetEase Cloud Music ve Bilibili'de arasın. İçe aktarmadan önce eşleşmeleri dinleyebilir ve değiştirebilirsiniz.
+İndirme boyutu yaklaşık 17 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
 
-Listelerdeki her değişiklik kaydedilir: ekleme, silme, sıralama, yeniden adlandırma. Yanlışlıkla bir şey silerseniz **Undo** düğmesine dokunun veya listeyi o adımdan önceki hâline döndürün.
+- **Farklı telefonlara uyar**: uygulama ilk açılışta telefonun donanımına bakar ve uygun hareket efektlerini önerir. Daha mütevazı telefonlarda **Light** akıcılığı ve pil ömrünü öne alır. Pil tasarrufunda veya telefon çok ısındığında ağır efektler kendiliğinden kapanır
+- **Büyük kütüphaneler bekletmez**: uygulama önce kütüphanenin son hâlini gösterir, ardından arka planda denetler. OnePlus 15'te 1.000 şarkılık bir indirme klasörünün denetimi 0,7 ile 1,9 saniye sürdü
+- **Ekran kapalıyken çalmaya devam eder**: emülatörde ekran kapalı 20 dakikalık çalma hiç kesilmedi ve ortalama bir CPU çekirdeğinin yaklaşık %1,7'sini kullandı. 350 MB'tan az boş bellekle ve 4 çekirdek tam yük altındayken 6 dakika daha çalındı, ses yine kesilmedi
+- **Kaldığı yerden sürer**: yarıda kalan indirmeler devam eder, uygulamayı yeniden açtığınızda son şarkıya ve konuma dönersiniz. Bağlantı yoksa yalnızca indirilmiş ve önbelleğe alınmış şarkılar kullanılır
+- **Çökme sonrası çıkış yolu**: sonraki açılışta güvenli mod gelir, önce listelerinizi ve ayarlarınızı dışa aktarabilirsiniz
+- **Küçük güncellemeler**: uygulama mümkünse yalnızca farkı indirir ve kurmadan önce dosyayı doğrular
 
-<img src="docs/images/readme/playlists-en.webp" width="100%" alt="Üç ekran: tamamlanan içe aktarma, liste değişiklik kaydı ve bir çalma listesi" />
+Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/README_EN.md) (İngilizce), ekran kapalı testler [#714](https://github.com/cwuom/NeriPlayer/pull/714) içinde yer alır.
 
 ### İki ayrı görünüm
 
@@ -147,7 +191,7 @@ Bir oda açın ve daveti gönderin. Herkes aynı anda aynı şarkıyı duyar, te
 ### Ve dahası
 
 - **Private Radio ve Heartbeat mode**: şarkı seçmek istemediğinizde müziği sürdürür
-- **İndirmeler**: çevrimdışı dinlersiniz, yarıda kalan indirmeler kaldığı yerden devam eder
+- **İndirmeler**: her platformdaki şarkıları seçtiğiniz klasöre kaydeder, çevrimdışı dinlersiniz
 - **Uyku zamanlayıcısı**: geri sayar veya şarkı ya da liste bitince durur
 - **Widget'lar ve Android Auto**: uygulamayı açmadan şarkı değiştirir, araçta oynatmayı yönetirsiniz
 - **Oynatma istatistikleri**: en çok kimi ve ne zaman dinlediğinizi görürsünüz

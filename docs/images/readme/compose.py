@@ -2,7 +2,7 @@
 """Compose the README pictures from the website's app screenshots.
 
 The screenshots are real app screens with demo songs and demo covers, kept in
-https://github.com/cwuom/NeriPlayer-Website under assets/img/app.
+https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here.
 
 Usage: python3 compose.py <NeriPlayer-Website/assets/img/app>
 """
@@ -12,11 +12,17 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 OUT = Path(__file__).resolve().parent
+SHOTS = OUT / "shots"
 EDGE = (128, 128, 140, 110)  # readable on GitHub's light and dark pages
 
 # Panels to cut out for the sound picture; both languages wrap text differently.
 KARAOKE = {"zh": (0.361, 0.669), "en": (0.358, 0.666)}
 EQUALIZER = {"zh": (0.218, 0.526), "en": (0.242, 0.55)}
+
+# Parts of the library and playlist screens that carry the point.
+LIBRARY = (0.13, 0.78)
+ORDER = {"zh": (0.442, 0.892), "en": (0.438, 0.888)}
+SORT = {"zh": (0.274, 0.724), "en": (0.264, 0.714)}
 
 # One lyric line for the word timing drawing: label, note, labels of the second lane, caption,
 # line start, line end, and (text, start) for every word. The Chinese times are those of the demo
@@ -32,6 +38,19 @@ TIMING = {
             ("come", 20.42), ("from", 20.86)]),
 }
 TIMING_LIT = {"zh": 4, "en": 3}
+
+# The queue drawing: sources from top to bottom as (label, colour, place in the queue), queue title,
+# demo songs in queue order, caption.
+SOURCES = {
+    "zh": ([("网易云音乐", "#f28b8b", 1), ("哔哩哔哩", "#7cc8f5", 3), ("YouTube Music", "#f5b066", 0),
+            ("自己的音乐服务器", "#b9a5f7", 4), ("手机里的文件", "#86d9a8", 2)],
+           "同一个播放队列", ["Paper Planets", "星轨", "白昼航线", "猫与汽水", "雨后电台"],
+           "示意图，歌名取自演示曲"),
+    "en": ([("YouTube Music", "#f5b066", 1), ("Bilibili", "#7cc8f5", 3), ("NetEase Cloud Music", "#f28b8b", 0),
+            ("Your music server", "#b9a5f7", 4), ("Files on your phone", "#86d9a8", 2)],
+           "One queue", ["Startrail", "Paper Planets", "Daylight Route", "Cat & Soda", "After-Rain Radio"],
+           "Illustration with demo song names"),
+}
 
 
 def rounded(image, radius):
@@ -76,18 +95,50 @@ def save(image, name):
     print(f"{path.name}: {image.width}x{image.height}, {path.stat().st_size // 1024} KB")
 
 
+def svg(name, height, body):
+    path = OUT / f"{name}.svg"
+    path.write_text("\n".join([
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 {height}" '
+        'font-family="-apple-system, \'PingFang SC\', \'Microsoft YaHei\', \'Noto Sans CJK SC\', \'Segoe UI\', sans-serif">',
+        f'<rect width="1600" height="{height}" rx="40" fill="#18181f"/>', *body, "</svg>", ""]), encoding="utf-8")
+    print(f"{path.name}: 1600x{height}, {path.stat().st_size // 1024} KB")
+
+
+def label(at, y, size, fill, body, more=""):
+    return f'<text x="{at:.0f}" y="{y}" font-size="{size}" fill="{fill}" {more}>{body}</text>'
+
+
+def sources(lang):
+    """Draw songs from every source flowing into one queue, as an SVG."""
+    places, title, songs, caption = SOURCES[lang]
+    out = [
+        '<rect x="900" y="50" width="640" height="560" rx="32" fill="#24242e"/>',
+        label(940, 112, 34, "#f2f2f7", title, 'font-weight="600"'),
+    ]
+    for index, (name, colour, place) in enumerate(places):
+        y, row_y = 98 + index * 116, 188 + place * 88
+        out.append(f'<path d="M560 {y} C 740 {y}, 740 {row_y}, 920 {row_y}" fill="none" stroke="{colour}" '
+                   'stroke-width="5" stroke-opacity="0.75"/>')
+        out.append(f'<rect x="60" y="{y - 42}" width="500" height="84" rx="24" fill="#2c2c38"/>')
+        out.append(f'<circle cx="108" cy="{y}" r="13" fill="{colour}"/>')
+        out.append(label(146, y + 12, 34, "#f2f2f7", name))
+        out.append(f'<rect x="920" y="{row_y - 36}" width="600" height="72" rx="20" fill="#33333f"/>')
+        out.append(f'<rect x="920" y="{row_y - 36}" width="10" height="72" rx="5" fill="{colour}"/>')
+        out.append(label(958, row_y + 10, 26, "#a3a3b3", str(place + 1)))
+        out.append(label(1000, row_y + 11, 32, "#f2f2f7", songs[place].replace("&", "&amp;")))
+        out.append(label(1496, row_y + 9, 22, colour, name, 'text-anchor="end"'))
+    out.append(label(60, 632, 20, "#7d7d8c", caption))
+    svg(f"sources-{lang}", 660, out)
+
+
 def timing(lang):
     """Draw how one line looks before and after word timing, as an SVG."""
     before, before_note, after, after_note, caption, space, start, end, words = TIMING[lang]
     left, right, lit = 520, 1540, TIMING_LIT[lang]
     x = lambda time: left + (time - start) / (end - start) * (right - left)
-    text = lambda at, y, size, fill, body, more="": (
-        f'<text x="{at:.0f}" y="{y}" font-size="{size}" fill="{fill}" {more}>{body}</text>')
+    text = label
     middle = 'text-anchor="middle"'
     out = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 540" '
-        'font-family="-apple-system, \'PingFang SC\', \'Microsoft YaHei\', \'Noto Sans CJK SC\', \'Segoe UI\', sans-serif">',
-        '<rect width="1600" height="540" rx="40" fill="#18181f"/>',
         text(60, 128, 36, "#f2f2f7", before, 'font-weight="600"'),
         text(60, 170, 24, "#a3a3b3", before_note),
         f'<rect x="{left}" y="84" width="{right - left}" height="96" rx="24" fill="#33333f"/>',
@@ -106,9 +157,7 @@ def timing(lang):
     head = x(words[lit][1]) - 3
     out.append(f'<rect x="{head - 3:.1f}" y="272" width="6" height="140" rx="3" fill="#ff9a62"/>')
     out.append(text(right, 500, 20, "#7d7d8c", caption, 'text-anchor="end"'))
-    path = OUT / f"word-timing-{lang}.svg"
-    path.write_text("\n".join(out + ["</svg>", ""]), encoding="utf-8")
-    print(f"{path.name}: 1600x540, {path.stat().st_size // 1024} KB")
+    svg(f"word-timing-{lang}", 540, out)
 
 
 def mood(source, lang):
@@ -126,6 +175,7 @@ def mood(source, lang):
 
 def main(source):
     for lang in ("zh", "en"):
+        sources(lang)
         timing(lang)
         mood(source, lang)
         row([
@@ -136,6 +186,15 @@ def main(source):
             shot(source, f"phone-th-clean-list-{lang}-dark-840", 330),
         ], 28, f"hero-{lang}")
         save(shot(source, f"tablet-np-{lang}-1600", 1600, radius=0.022), f"lyrics-{lang}")
+        row([
+            shot(SHOTS, f"folders-{lang}-840", 560, LIBRARY),
+            shot(SHOTS, f"artists-{lang}-840", 560, LIBRARY),
+            shot(source, f"phone-albums-{lang}-840", 560, LIBRARY),
+        ], 40, f"library-{lang}")
+        row([
+            shot(SHOTS, f"order-{lang}-840", 780, ORDER[lang], 0.05),
+            shot(SHOTS, f"sort-{lang}-840", 780, SORT[lang], 0.05),
+        ], 40, f"order-{lang}")
         row([
             shot(source, f"phone-done-{lang}-light-840", 560, (0, 0.745)),
             shot(source, f"phone-hist-open-{lang}-light-840", 560, (0.255, 1)),
