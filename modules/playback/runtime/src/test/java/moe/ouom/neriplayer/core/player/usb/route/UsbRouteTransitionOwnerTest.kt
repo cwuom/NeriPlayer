@@ -37,6 +37,32 @@ class UsbRouteTransitionOwnerTest {
     }
 
     @Test
+    fun `resume wish is taken once and only by the toggle that asked for it`() = runTest {
+        val owner = UsbRouteTransitionOwner(backgroundScope, {})
+        assertTrue(owner.beginUiToggle(false, resumePlayback = true))
+        assertFalse(owner.beginUiToggle(false))
+        assertTrue(owner.takeResumeAfterDisable())
+        assertFalse(owner.takeResumeAfterDisable())
+
+        owner.clearToggle()
+        assertTrue(owner.beginUiToggle(false))
+        assertFalse(owner.takeResumeAfterDisable())
+    }
+
+    @Test
+    fun `timed out or cancelled toggle drops the resume wish`() = runTest {
+        val owner = UsbRouteTransitionOwner(backgroundScope, {})
+        owner.beginUiToggle(false, resumePlayback = true)
+        advanceTimeBy(8_000L)
+        runCurrent()
+        assertFalse(owner.takeResumeAfterDisable())
+
+        owner.beginUiToggle(false, resumePlayback = true)
+        owner.cancelRouteJobs()
+        assertFalse(owner.takeResumeAfterDisable())
+    }
+
+    @Test
     fun `cancelled release and watchdog cannot act after route reactivation`() = runTest {
         val owner = UsbRouteTransitionOwner(backgroundScope, {})
         var releaseCompleted = false

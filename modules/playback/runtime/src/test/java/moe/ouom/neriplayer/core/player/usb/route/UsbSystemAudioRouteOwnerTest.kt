@@ -122,6 +122,61 @@ class UsbSystemAudioRouteOwnerTest {
         assertFalse(transition.systemAudioReleaseInProgress)
     }
 
+    @Test
+    fun `continue request plays only after the system sink is rebuilt and unlocked`() = runTest {
+        val port = RecordingPort()
+        val owner = createOwner(UsbRouteTransitionOwner(backgroundScope, {}), port)
+
+        owner.release(continueRequest(releasePositionMs = 42_000L))
+        runCurrent()
+        assertFalse(port.events.contains("continue:42000"))
+        advanceTimeBy(700L)
+        runCurrent()
+
+        assertTrue(port.events.indexOf("reset") < port.events.indexOf("finishToggle"))
+        assertTrue(port.events.indexOf("finishToggle") < port.events.indexOf("continue:42000"))
+    }
+
+    @Test
+    fun `continue request without media falls back to the interrupted position`() = runTest {
+        val port = RecordingPort()
+        port.current = port.current.copy(mediaItemCount = 0, hasMediaItem = false)
+        port.interruptedMs = 9_000L
+        val owner = createOwner(UsbRouteTransitionOwner(backgroundScope, {}), port)
+
+        owner.release(continueRequest(releasePositionMs = null))
+        advanceTimeBy(700L)
+        runCurrent()
+
+        assertFalse(port.events.contains("reset"))
+        assertTrue(port.events.contains("continue:9000"))
+    }
+
+    @Test
+    fun `continue request survives a native close timeout but not a newer route`() = runTest {
+        val transition = UsbRouteTransitionOwner(backgroundScope, {})
+        val port = RecordingPort()
+        port.closeInFlight = 1
+        val owner = createOwner(transition, port)
+
+        owner.release(continueRequest(releasePositionMs = 1L))
+        advanceTimeBy(4_100L)
+        runCurrent()
+        assertEquals(1, port.events.count { it == "continue:1" })
+
+        owner.release(continueRequest(releasePositionMs = 2L))
+        runCurrent()
+        transition.advanceGeneration()
+        advanceTimeBy(4_100L)
+        runCurrent()
+        assertFalse(port.events.contains("continue:2"))
+    }
+
+    private fun continueRequest(releasePositionMs: Long?) = UsbSystemAudioReleaseRequest(
+        "usb_exclusive_disabled", true, false, 0L, false,
+        releasePositionMs = releasePositionMs, resumePlayback = true
+    )
+
     private fun kotlinx.coroutines.test.TestScope.createOwner(
         transition: UsbRouteTransitionOwner,
         port: RecordingPort
@@ -145,9 +200,10 @@ class UsbSystemAudioRouteOwnerTest {
     private class RecordingPort : UsbSystemAudioRoutePort {
         var current = UsbSystemAudioSnapshot(false, true, 1, true, 0, 0L, false, false, Player.STATE_IDLE)
         var closeInFlight = 0
+        var interruptedMs: Long? = null
         val events = mutableListOf<String>()
         override fun snapshot(): UsbSystemAudioSnapshot = current
-        override fun interruptedPositionMs(): Long? = null
+        override fun interruptedPositionMs(): Long? = interruptedMs
         override fun cancelRecovery(reason: String) { events += "cancelRecovery" }
         override fun cancelSinkReconfiguration() { events += "cancelSink" }
         override fun prepareForDisable(reason: String) { events += "prepareDisable" }
@@ -165,6 +221,7 @@ class UsbSystemAudioRouteOwnerTest {
         override fun restoreTransientPlayback(reason: String) { events += "restorePlayback" }
         override fun scheduleSinkReconfiguration(reason: String) { events += "scheduleSink" }
         override fun resumeInterruptedPlayback(reason: String) { events += "resumeInterrupted" }
+        override fun continueOnSystemAudio(positionMs: Long?) { events += "continue:$positionMs" }
         override fun resetSystemAudioPlayer(mediaItemIndex: Int, positionMs: Long, resumePlayback: Boolean, reason: String): Boolean {
             events += "reset"
             return true

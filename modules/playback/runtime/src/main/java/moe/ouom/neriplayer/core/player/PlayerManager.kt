@@ -840,12 +840,13 @@ object PlayerManager {
         return true
     }
 
-    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean): Boolean {
+    /** [resumePlayback] 只对关闭生效：系统输出接管后从原位置接着播，而不是停在暂停 */
+    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean, resumePlayback: Boolean = false): Boolean {
         if (usbRouteTransitionOwner.toggleActive) {
             rejectUsbExclusiveToggleControl()
             return false
         }
-        usbRouteTransitionOwner.beginUiToggle(targetEnabled)
+        usbRouteTransitionOwner.beginUiToggle(targetEnabled, resumePlayback)
         markUsbExclusivePlaybackPreparing(true, usbRouteTransitionOwner.toggleReason)
         return true
     }

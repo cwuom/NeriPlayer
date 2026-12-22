@@ -13,7 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -131,6 +134,33 @@ class UsbPlaybackRouteOwnerTest {
         assertEquals(1L, fixture.transition.generation)
         assertTrue(fixture.native.events.contains("requested:false"))
         assertTrue(fixture.native.events.contains("stopPcm:apply_policy_disabled"))
+    }
+
+    @Test
+    fun `turning USB off to keep playing continues from the interrupted position`() = runTest {
+        val fixture = fixture()
+        fixture.initializeSystemPlayer()
+        fixture.port.current = fixture.port.current.copy(positionMs = 86L)
+        fixture.transition.beginUiToggle(false, resumePlayback = true)
+
+        fixture.owner.changeSetting(false)
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort).continueOnSystemAudio(86L)
+    }
+
+    @Test
+    fun `turning USB off from settings leaves playback paused`() = runTest {
+        val fixture = fixture()
+        fixture.initializeSystemPlayer()
+        fixture.transition.beginUiToggle(false)
+
+        fixture.owner.changeSetting(false)
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort, never()).continueOnSystemAudio(anyLong())
     }
 
     @Test
@@ -328,7 +358,7 @@ class UsbPlaybackRouteOwnerTest {
         val native = RecordingNativePort()
         return Fixture(UsbPlaybackRouteOwner(backgroundScope, transition, sink, system, port, native,
             { testScheduler.currentTime }),
-            port, transition, sink, native)
+            port, transition, sink, native, systemPort)
     }
 
     private data class Fixture(
@@ -336,8 +366,15 @@ class UsbPlaybackRouteOwnerTest {
         val port: RecordingPlaybackPort,
         val transition: UsbRouteTransitionOwner,
         val sink: UsbSinkRouteOwner,
-        val native: RecordingNativePort
-    )
+        val native: RecordingNativePort,
+        val systemPort: UsbSystemAudioRoutePort
+    ) {
+        fun initializeSystemPlayer() {
+            `when`(systemPort.snapshot()).thenReturn(
+                UsbSystemAudioSnapshot(false, true, 1, true, 0, 0L, false, false, 1)
+            )
+        }
+    }
 
     private class RecordingNativePort : UsbPlaybackNativeRoutePort {
         var pathState = UsbExclusiveAudioPathState()

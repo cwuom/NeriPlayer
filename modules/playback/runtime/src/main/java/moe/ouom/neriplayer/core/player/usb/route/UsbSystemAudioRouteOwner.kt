@@ -24,7 +24,9 @@ internal data class UsbSystemAudioReleaseRequest(
     val routeGeneration: Long,
     val playbackWasActive: Boolean,
     val releaseMediaItemIndex: Int? = null,
-    val releasePositionMs: Long? = null
+    val releasePositionMs: Long? = null,
+    /** 用户选了关闭独占并继续播放；普通的关闭开关保持暂停 */
+    val resumePlayback: Boolean = false
 )
 
 internal interface UsbSystemAudioRoutePort {
@@ -45,6 +47,7 @@ internal interface UsbSystemAudioRoutePort {
     fun restoreTransientPlayback(reason: String)
     fun scheduleSinkReconfiguration(reason: String)
     fun resumeInterruptedPlayback(reason: String)
+    fun continueOnSystemAudio(positionMs: Long?)
     fun resetSystemAudioPlayer(mediaItemIndex: Int, positionMs: Long, resumePlayback: Boolean, reason: String): Boolean
     fun clearForcedSystemFallback()
     fun clearInterruptedIntent(reason: String)
@@ -147,6 +150,7 @@ internal class UsbSystemAudioRouteOwner(
         transition.finishSystemAudioRelease()
         resetSystemAudio("native_close_timeout_idle:${request.reason}", request.routeGeneration, false,
             request.releaseMediaItemIndex, positionMs, false)
+        continuePlaybackIfRequested(request, positionMs)
     }
 
     private fun resetAfterNativeClosed(request: UsbSystemAudioReleaseRequest, positionMs: Long?) {
@@ -160,9 +164,17 @@ internal class UsbSystemAudioRouteOwner(
             return
         }
         transition.finishSystemAudioRelease()
-        NPLogger.i("NERI-UsbExclusive", "USB exclusive released; rebuild system audio without auto resume: reason=${request.reason}")
+        NPLogger.i("NERI-UsbExclusive", "USB exclusive released; rebuild system audio: reason=${request.reason} continue=${request.resumePlayback}")
         resetSystemAudio("idle:${request.reason}", request.routeGeneration, false,
             request.releaseMediaItemIndex, positionMs, false)
+        continuePlaybackIfRequested(request, positionMs)
+    }
+
+    /** 系统输出重建好、切换锁也放开之后，再按普通播放命令从原位置接着播 */
+    private fun continuePlaybackIfRequested(request: UsbSystemAudioReleaseRequest, positionMs: Long?) {
+        if (!request.resumePlayback) return
+        if (!port.snapshot().canResetAfterRelease(request.routeGeneration, transition.generation)) return
+        port.continueOnSystemAudio(positionMs)
     }
 
     fun resetSystemAudio(

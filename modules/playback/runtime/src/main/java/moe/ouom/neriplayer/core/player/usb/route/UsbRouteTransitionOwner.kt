@@ -30,6 +30,10 @@ internal class UsbRouteTransitionOwner(
     var toggleReason = ""
         private set
 
+    /** 关闭独占后要接着播；只属于当前这次切换，切换结束或超时就作废 */
+    @Volatile
+    private var resumeAfterDisable = false
+
     var recoveryAttempts = initialRecoveryAttempts
         private set
 
@@ -50,9 +54,10 @@ internal class UsbRouteTransitionOwner(
         return recoveryAttempts
     }
 
-    fun beginUiToggle(targetEnabled: Boolean): Boolean {
+    fun beginUiToggle(targetEnabled: Boolean, resumePlayback: Boolean = false): Boolean {
         if (toggleActive) return false
         toggleActive = true
+        resumeAfterDisable = resumePlayback
         toggleReason = if (targetEnabled) "usb_exclusive_enabled" else "usb_exclusive_disabled"
         scheduleToggleTimeout(
             toggleReason,
@@ -60,6 +65,12 @@ internal class UsbRouteTransitionOwner(
             "usb_toggle_ui_timeout:$toggleReason"
         )
         return true
+    }
+
+    fun takeResumeAfterDisable(): Boolean {
+        val requested = resumeAfterDisable
+        resumeAfterDisable = false
+        return requested
     }
 
     fun beginSettingToggle(hasMediaToReconfigure: Boolean, enabled: Boolean) {
@@ -94,6 +105,7 @@ internal class UsbRouteTransitionOwner(
     fun clearToggle() {
         toggleActive = false
         toggleReason = ""
+        resumeAfterDisable = false
         toggleJob?.cancel()
         toggleJob = null
     }
@@ -179,6 +191,7 @@ internal class UsbRouteTransitionOwner(
         systemAudioReleaseInProgress = false
         toggleActive = false
         toggleReason = ""
+        resumeAfterDisable = false
     }
 
     private companion object {
