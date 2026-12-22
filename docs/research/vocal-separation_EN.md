@@ -416,7 +416,7 @@ $$B\leftarrow0.95B+0.05G,\qquad Y_0=\frac{0.05G+0.95B}{\lVert0.05G+0.95B\rVert_F
 
 $$Y_{k+1}=3.4445\thinspace Y_k-4.7750\thinspace Y_kY_k^\top Y_k+2.0315\thinspace(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
 
-$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thickspace Y_5$$
+$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thinspace Y_5$$
 
 $\eta$ is the learning rate, rows and cols are the dimensions of the weight matrix, and each step also applies a weight decay of 0.01. The polynomial iteration drives the singular values towards 1. The choice of Muon rests on experiments with reduced models, in which Muon reached a validation score about 0.25 dB above the best AdamW setting after the same 1000 steps (one random seed per configuration). Each band has a set of small matrices of identical shapes; stacking them reduced the update time for 372 matrices from 311 ms to 104 ms.
 

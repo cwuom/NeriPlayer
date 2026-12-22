@@ -585,7 +585,7 @@ The ideal method reconstructs the band-limited continuous signal from the discre
 
 $$f_c = 0.48 \cdot \min\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
 
-$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thickspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
+$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thinspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
 
 Here $t$ is measured in input samples and $f_c$ in cycles per input sample; 0.48 corresponds to 96% of the lower Nyquist frequency, and $I_0$ is the modified Bessel function of order zero. $L$ is the number of taps per side, chosen to contain 32 zero crossings per side. When downsampling, $f_c$ decreases, the zero crossings move apart and the filter lengthens proportionally. The limit of 320 applies only when $f_{in}/f_{out}$ exceeds 9.6, so common conversions up to a factor of 8 are unaffected.
 

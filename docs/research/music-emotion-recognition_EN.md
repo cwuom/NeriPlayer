@@ -597,7 +597,7 @@ Without usable lyrics, seven window lengths of 14, 18, 23, 28, 34, 42 and 50 s s
 #### 4.10.5 Scoring
 
 $$\begin{aligned}
-Q=\thickspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
+Q=\thinspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
 &-4.5\ln^2(len/28)-3.9\thinspace\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
 \end{aligned} \tag{19}$$
 

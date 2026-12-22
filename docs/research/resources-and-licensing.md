@@ -59,7 +59,7 @@
 | [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler) | 播放页初版流体背景着色器的参考 | AGPL-3.0 |
 | [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core)、[accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui) | 歌词解析与显示（子模块，使用维护者的分支） | Apache-2.0 |
 | [ejs](https://github.com/yt-dlp/ejs) 及其打包的 meriyah 等库 | YouTube 播放地址求解 | Unlicense；打包的库见文件头 |
-| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
+| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件；有 SME、没有 SME2 的设备使用[加速包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip)，由 v1.5.1 修改 XNNPACK 后以 NDK r30 构建，包内附补丁（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp)（ggml Hexagon 后端） | NPU 运行库，按需下载 | MIT |
 | [fbjni](https://github.com/facebookincubator/fbjni)、[nativeloader](https://github.com/facebook/soloader) | ExecuTorch 的依赖 | Apache-2.0 |
 

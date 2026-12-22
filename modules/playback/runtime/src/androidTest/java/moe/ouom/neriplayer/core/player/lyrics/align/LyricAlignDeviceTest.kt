@@ -166,7 +166,7 @@ class LyricAlignDeviceTest {
         val parsed = parseLyricAlignManifest(File(source, LYRIC_ALIGN_MANIFEST_NAME).readText(), KaraokeRuntimeCatalog.RUNTIME_ID)
         val manifest = (parsed as LyricAlignManifestResult.Usable).manifest
         val store = KaraokeAssetStore(File(context.noBackupFilesDir, "lyric-align-e2e").apply { deleteRecursively() })
-        val runtime = checkNotNull(store.catalog.archiveFor(abi, manifest.runtimePackages))
+        val runtime = store.runtimeArchives(abi, manifest.runtimePackages).first()
         assertTrue(store.installRuntime(File(source, runtime.name), abi))
         return LyricAlignAssets(
             model = File(source, manifest.modelFor(LyricAlignTier.LIGHT).name),
