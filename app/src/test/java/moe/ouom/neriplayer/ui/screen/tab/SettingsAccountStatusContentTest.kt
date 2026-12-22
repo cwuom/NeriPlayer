@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
 import android.content.res.Resources
+import androidx.compose.runtime.mutableStateOf
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountEntryAction
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountProfilesActiveState
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountStatusText
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.hasValidSavedCookieHealth
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.hasValidYouTubeAuthHealth
@@ -28,6 +30,19 @@ class SettingsAccountStatusContentTest {
         assertFalse(shouldLoadSettingsAccountProfiles(true, false, SettingsPage.Accounts))
         assertFalse(shouldLoadSettingsAccountProfiles(true, true, SettingsPage.General))
         assertFalse(shouldLoadSettingsAccountProfiles(true, true, null))
+    }
+
+    @Test
+    fun `account profiles follow the settings tab being shown and hidden`() {
+        val visible = mutableStateOf(false)
+        val active = accountProfilesActiveState(true, { visible.value }, SettingsPage.Accounts)
+        assertFalse(active.value)
+
+        visible.value = true
+        assertTrue(active.value)
+
+        visible.value = false
+        assertFalse(active.value)
     }
 
     @Test

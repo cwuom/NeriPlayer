@@ -6,12 +6,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +29,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountAuthController
-import moe.ouom.neriplayer.ui.screen.tab.settings.auth.shouldLoadSettingsAccountProfiles
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountProfilesActiveState
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.ObserveSettingsBackupPlaylistCount
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupRemoteDialogPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupTransferController
@@ -109,6 +107,7 @@ internal fun rememberSettingsDetailPages(
     }
     val backup = rememberSettingsBackupTransferController(bindings.environment.onBeforeLanguageRestart)
     val activePage = navigation.activePage
+    val accountProfilesActive by accountProfilesActiveState(isActive, bindings.environment.settingsVisible, activePage)
     LaunchedEffect(activePage) { storage.usage.requestIfDetailsPage(activePage) }
     ObserveSettingsBackupPlaylistCount(activePage, context, backup)
     return SettingsDetailPages(
@@ -125,7 +124,7 @@ internal fun rememberSettingsDetailPages(
         ),
         navigation = navigation,
         accounts = rememberSettingsAccountAuthController { message.dialog = it },
-        accountProfilesActive = rememberAccountProfilesActive(bindings, isActive, activePage),
+        accountProfilesActive = accountProfilesActive,
         backup = backup,
         downloadDirectory = downloadDirectory,
         listenTogether = rememberSettingsListenTogetherController(
@@ -173,19 +172,6 @@ private fun rememberBackgroundImageControls(
             }
         }
     )
-}
-
-@Composable
-private fun rememberAccountProfilesActive(
-    bindings: AppSettingsHostBindings,
-    isActive: Boolean,
-    activePage: SettingsPage?
-): Boolean {
-    val settingsVisible by rememberUpdatedState(bindings.environment.settingsVisible)
-    val active by remember(isActive, activePage) {
-        derivedStateOf { shouldLoadSettingsAccountProfiles(isActive, settingsVisible(), activePage) }
-    }
-    return active
 }
 
 /** Pages that lay themselves out come from [ownLayoutPages]; every other page is its list of cards. */
