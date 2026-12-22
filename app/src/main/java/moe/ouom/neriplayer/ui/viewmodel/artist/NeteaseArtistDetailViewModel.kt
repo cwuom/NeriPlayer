@@ -201,7 +201,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 songOffset += page.sourceCount
                 _uiState.update {
                     it.copy(
-                        songs = it.songs + page.items,
+                        songs = (it.songs + page.items).distinctBy { song -> song.id },
                         songsHasMore = page.hasMore,
                         songsLoadingMore = false
                     )
@@ -231,7 +231,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 albumOffset += page.sourceCount
                 _uiState.update {
                     it.copy(
-                        albums = it.albums + page.items,
+                        albums = (it.albums + page.items).distinctBy { album -> album.id },
                         albumsHasMore = page.hasMore,
                         albumsLoadingMore = false
                     )
@@ -339,8 +339,8 @@ class NeteaseArtistDetailViewModel internal constructor(
                 header = detailHeader.copy(
                     followed = favoriteRepo.isFavorite(detailHeader.id, FAVORITE_SOURCE_NETEASE_ARTIST)
                 ),
-                songs = songsPage.items,
-                albums = albumsPage.items,
+                songs = songsPage.items.distinctBy { song -> song.id },
+                albums = albumsPage.items.distinctBy { album -> album.id },
                 songsHasMore = songsPage.hasMore,
                 albumsHasMore = albumsPage.hasMore
             ),
