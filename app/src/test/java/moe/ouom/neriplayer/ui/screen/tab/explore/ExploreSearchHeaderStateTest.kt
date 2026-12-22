@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import moe.ouom.neriplayer.ui.i18n.UiText
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -11,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -101,6 +104,20 @@ class ExploreSearchHeaderStateTest {
         composeRule.runOnIdle { content.value = SearchContent(source = SearchSource.BILIBILI) }
 
         composeRule.onNodeWithTag(HEADER_TAG).assertHeightIsEqualTo(0.dp)
+    }
+
+    @Test
+    fun headerTallerThanTheWindowStaysBelowTheSearchField() {
+        composeRule.setContent {
+            Column(Modifier.size(300.dp, 100.dp)) {
+                Box(Modifier.size(300.dp, 60.dp))
+                Box(Modifier.testTag(HEADER_TAG).exploreCollapsingHeader(rememberExploreCollapsingHeaderState())) {
+                    Box(Modifier.size(300.dp, 180.dp))
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(HEADER_TAG).assertTopPositionInRootIsEqualTo(60.dp).assertHeightIsEqualTo(40.dp)
     }
 
     private fun assertHeaderExpands(next: SearchContent, initial: SearchContent = SearchContent()) {

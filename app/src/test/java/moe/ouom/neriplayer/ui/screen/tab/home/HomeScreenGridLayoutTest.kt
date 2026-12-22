@@ -161,6 +161,26 @@ class HomeScreenGridLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "w1600dp-h900dp-mdpi")
+    fun greetingStaysUnderTheTitleInVeryWideWindows() {
+        composeRule.setContent {
+            HomeTheme(UiStyle.Material) {
+                Column {
+                    HomeTitleBar(
+                        title = "NeriPlayer",
+                        gridSpec = homeGridSpec(tabletLayout = true, clean = false),
+                        scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
+                        actions = {}
+                    )
+                }
+            }
+        }
+
+        val title = composeRule.onAllNodesWithText("NeriPlayer").fetchSemanticsNodes().maxBy { it.boundsInRoot.bottom }
+        assertEquals(title.boundsInRoot.left, composeRule.onNodeWithText(" · ", substring = true).fetchSemanticsNode().boundsInRoot.left, 1f)
+    }
+
+    @Test
     fun cleanHomeGridReachesTheScreenBottomUnderTheGestureBar() {
         val playlists = gridPlaylists(count = 12)
         val factory = homeViewModelFactory(playlists)
