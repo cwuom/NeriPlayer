@@ -27,7 +27,8 @@
     "moe/ouom/neriplayer/platform/lyrics/matching/QQMusicLyricSelection.kt",
     "moe/ouom/neriplayer/platform/lyrics/matching/LyricMatchSupplementalSignals.kt",
     "moe/ouom/neriplayer/platform/youtube/auth/web/YouTubeWebSessionAdapter.kt",
-    "moe/ouom/neriplayer/platform/youtube/api/protocol/PreparedYouTubePlayerRequest.kt"
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/PreparedYouTubePlayerRequest.kt",
+    "moe/ouom/neriplayer/platform/completion/VideoTitleReader.kt"
   ],
   "method_scopes": [
     {

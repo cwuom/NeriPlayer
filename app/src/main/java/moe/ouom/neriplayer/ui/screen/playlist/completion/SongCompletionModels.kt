@@ -1,0 +1,144 @@
+package moe.ouom.neriplayer.ui.screen.playlist.completion
+
+import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
+import moe.ouom.neriplayer.platform.completion.CompletedLyrics
+import moe.ouom.neriplayer.platform.completion.CompletedTrack
+import moe.ouom.neriplayer.platform.completion.SongCompletion
+import moe.ouom.neriplayer.platform.completion.SongCompletionLyrics
+
+enum class SongCompletionScope { BILIBILI, ALL_ONLINE }
+
+/** 一首歌可以分开勾选的几部分 */
+enum class SongCompletionPart { NAMES, COVER, LYRICS }
+
+data class SongCompletionOptions(
+    val scope: SongCompletionScope = SongCompletionScope.BILIBILI,
+    val parts: Set<SongCompletionPart> = SongCompletionPart.entries.toSet(),
+    /** 听一遍歌声，把歌词对到每个字上；要下载音频，默认不开 */
+    val timeWords: Boolean = false,
+    /** 已经有的也重新找，用来纠正补错的歌 */
+    val redo: Boolean = false
+)
+
+/** 照着歌声对歌词的结果 */
+sealed interface SongLyricTiming {
+    /** 第 [index] 份歌词对上了，[lyrics] 是带逐字时间的全文 */
+    data class Timed(
+        val index: Int,
+        val lyrics: String,
+        val translation: String?,
+        val romanization: String?,
+        val alignedLines: Int,
+        val totalLines: Int
+    ) : SongLyricTiming
+
+    /** 听过了，没有一份对得上 */
+    data object NoMatch : SongLyricTiming
+
+    /** 取不到音频，歌词没有验证过 */
+    data object Unavailable : SongLyricTiming
+}
+
+enum class SongCompletionPhase {
+    QUEUED,
+    SEARCHING,
+    LISTENING,
+
+    /** 至少找到了一部分 */
+    READY,
+
+    /** 需要的都已经有了 */
+    COMPLETE,
+    NO_MATCH,
+    SAVING,
+    SAVED,
+    FAILED
+}
+
+data class SongCompletionItem(
+    val key: String,
+    val song: SongItem,
+    val phase: SongCompletionPhase = SongCompletionPhase.QUEUED,
+    val wanted: Set<SongCompletionPart> = emptySet(),
+    val tracks: List<CompletedTrack> = emptyList(),
+    val trackIndex: Int = 0,
+    val lyrics: List<CompletedLyrics> = emptyList(),
+    val lyricIndex: Int = 0,
+    val timing: SongLyricTiming? = null,
+    /** [lyrics] 是歌曲已有的歌词，只等着对出逐字时间 */
+    val timesOwnLyrics: Boolean = false,
+    /** 换了一首歌，正在重新找它的歌词 */
+    val refreshing: Boolean = false,
+    val selected: Set<SongCompletionPart> = emptySet()
+) {
+    val track: CompletedTrack? get() = tracks.getOrNull(trackIndex)
+    val chosenLyrics: CompletedLyrics? get() = lyrics.getOrNull(lyricIndex)
+    val timed: SongLyricTiming.Timed? get() = (timing as? SongLyricTiming.Timed)?.takeIf { it.index == lyricIndex }
+
+    /** 和现在显示的一样时不算改动 */
+    val newNames: CompletedTrack?
+        get() = track?.takeIf { it.title != song.displayName() || it.artist != song.displayArtist() }
+
+    /** 曲库没给封面时用歌词那边的，但要确定是同一首 */
+    val newCoverUrl: String?
+        get() = track?.coverUrl ?: chosenLyrics?.takeIf { it.confidence != EditableLyricMatchConfidence.LOW }?.coverUrl
+
+    val newLyrics: SongCompletionLyrics?
+        get() {
+            val source = chosenLyrics ?: return null
+            val words = timed ?: return if (timesOwnLyrics) null else source.asWritten()
+            return SongCompletionLyrics(words.lyrics, words.translation, source.source, source.sourceSongId, words.romanization)
+        }
+
+    /** 找到了、可以勾选的部分 */
+    val offered: Set<SongCompletionPart>
+        get() = wanted.filterTo(LinkedHashSet()) { part ->
+            when (part) {
+                SongCompletionPart.NAMES -> newNames != null
+                SongCompletionPart.COVER -> newCoverUrl != null
+                SongCompletionPart.LYRICS -> newLyrics != null
+            }
+        }
+
+    val hasSelection: Boolean get() = selected.isNotEmpty()
+
+    fun completion() = SongCompletion(
+        title = newNames?.title.takeIf { SongCompletionPart.NAMES in selected },
+        artist = newNames?.artist.takeIf { SongCompletionPart.NAMES in selected },
+        coverUrl = newCoverUrl.takeIf { SongCompletionPart.COVER in selected },
+        lyrics = newLyrics.takeIf { SongCompletionPart.LYRICS in selected }
+    )
+}
+
+internal fun CompletedLyrics.asWritten() =
+    SongCompletionLyrics(lyrics, translatedLyrics, source, sourceSongId, romanizedLyrics)
+
+enum class SongCompletionStage { ANALYZING, REVIEW, SAVING, FINISHED }
+
+data class SongCompletionSession(
+    val id: Long,
+    val options: SongCompletionOptions,
+    val stage: SongCompletionStage,
+    val items: List<SongCompletionItem>,
+    /** 这次能不能听歌声；没装模型时勾了也不听 */
+    val listens: Boolean = false,
+    val cancelled: Boolean = false
+) {
+    // 歌单可能有几千首，界面到处要用这些数，每次更新只数一遍
+    private val phaseCounts = IntArray(SongCompletionPhase.entries.size).also { counts ->
+        items.forEach { counts[it.phase.ordinal]++ }
+    }
+    val total: Int get() = items.size
+    val selectedCount: Int = items.count { it.hasSelection }
+    val savedCount: Int get() = count(SongCompletionPhase.SAVED)
+    val failedCount: Int get() = count(SongCompletionPhase.FAILED)
+    val settledCount: Int get() = savedCount + failedCount
+    val analyzedCount: Int
+        get() = total - count(SongCompletionPhase.QUEUED) - count(SongCompletionPhase.SEARCHING) - count(SongCompletionPhase.LISTENING)
+    val busy: Boolean get() = stage == SongCompletionStage.ANALYZING || stage == SongCompletionStage.SAVING
+
+    fun count(phase: SongCompletionPhase): Int = phaseCounts[phase.ordinal]
+}

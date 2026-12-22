@@ -2,7 +2,6 @@
 <resources>
     <!-- Local Lyrics & Artwork Curation -->
     <string name="local_curation_title">词图管理</string>
-    <string name="local_curation_entry">匹配歌词与封面</string>
     <string name="local_curation_section_lyrics">歌词</string>
     <string name="local_curation_section_cover">封面</string>
     <string name="local_curation_mode_skip">跳过</string>

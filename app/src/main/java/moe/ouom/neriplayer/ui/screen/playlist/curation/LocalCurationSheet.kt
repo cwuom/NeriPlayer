@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.playlist.curation
 
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,27 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,25 +17,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import moe.ouom.neriplayer.R as AppR
 
 internal enum class LocalCurationScreen {
@@ -100,127 +71,55 @@ internal fun LocalCurationSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = ::dismissAnimated,
-        sheetState = sheetState,
-        shape = neriRoundedShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp,
-        scrimColor = Color.Black.copy(alpha = 0.46f),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
-            )
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .bottomSheetScrollGuard()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            LocalCurationHeader(
-                session = session,
-                songCount = songs.size,
-                onClose = ::dismissAnimated
-            )
-            AnimatedContent(
-                targetState = session.toScreen(),
-                transitionSpec = {
-                    (fadeIn(tween(240, delayMillis = 80, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 10 })
-                        .togetherWith(fadeOut(tween(120)))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "local-curation-stage"
-            ) { screen ->
-                when (screen) {
-                    LocalCurationScreen.CONFIGURE -> LocalCurationConfigureContent(
-                        songs = songs,
-                        options = options,
-                        onOptionsChange = { options = it },
-                        onStart = { coordinator.start(songs, options) }
+    CurationSheetFrame(sheetState, ::dismissAnimated) {
+        CurationSheetHeader(
+            title = stringResource(AppR.string.local_curation_title),
+            subtitle = localCurationHeaderSubtitle(session, songs.size),
+            onClose = ::dismissAnimated
+        )
+        AnimatedContent(
+            targetState = session.toScreen(),
+            transitionSpec = {
+                (fadeIn(tween(240, delayMillis = 80, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 10 })
+                    .togetherWith(fadeOut(tween(120)))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "local-curation-stage"
+        ) { screen ->
+            when (screen) {
+                LocalCurationScreen.CONFIGURE -> LocalCurationConfigureContent(
+                    songs = songs,
+                    options = options,
+                    onOptionsChange = { options = it },
+                    onStart = { coordinator.start(songs, options) }
+                )
+                LocalCurationScreen.ANALYZING,
+                LocalCurationScreen.APPLYING -> session?.let { current ->
+                    LocalCurationProgressContent(
+                        session = current,
+                        onStop = coordinator::cancel
                     )
-                    LocalCurationScreen.ANALYZING,
-                    LocalCurationScreen.APPLYING -> session?.let { current ->
-                        LocalCurationProgressContent(
-                            session = current,
-                            onStop = coordinator::cancel
-                        )
-                    }
-                    LocalCurationScreen.REVIEW -> session?.let { current ->
-                        LocalCurationReviewContent(
-                            session = current,
-                            onLyricSelected = coordinator::setLyricSelected,
-                            onCoverSelected = coordinator::setCoverSelected,
-                            onChooseAlternative = coordinator::chooseLyricAlternative,
-                            onSelectAll = coordinator::setAllSelected,
-                            onDiscard = coordinator::dismiss,
-                            onApply = { coordinator.apply() }
-                        )
-                    }
-                    LocalCurationScreen.FINISHED -> session?.let { current ->
-                        LocalCurationFinishedContent(
-                            session = current,
-                            onRetry = { coordinator.retryFailed() },
-                            onDone = ::dismissAnimated
-                        )
-                    }
+                }
+                LocalCurationScreen.REVIEW -> session?.let { current ->
+                    LocalCurationReviewContent(
+                        session = current,
+                        onLyricSelected = coordinator::setLyricSelected,
+                        onCoverSelected = coordinator::setCoverSelected,
+                        onChooseAlternative = coordinator::chooseLyricAlternative,
+                        onSelectAll = coordinator::setAllSelected,
+                        onDiscard = coordinator::dismiss,
+                        onApply = { coordinator.apply() }
+                    )
+                }
+                LocalCurationScreen.FINISHED -> session?.let { current ->
+                    LocalCurationFinishedContent(
+                        session = current,
+                        onRetry = { coordinator.retryFailed() },
+                        onDone = ::dismissAnimated
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun LocalCurationHeader(
-    session: LocalCurationSession?,
-    songCount: Int,
-    onClose: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(AppR.string.local_curation_title),
-                style = MaterialTheme.typography.titleLarge
-            )
-            AnimatedContent(
-                targetState = localCurationHeaderSubtitle(session, songCount),
-                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
-                label = "local-curation-subtitle"
-            ) { subtitle ->
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        HapticIconButton(onClick = onClose) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(CoreCommonR.string.cd_close))
         }
     }
 }

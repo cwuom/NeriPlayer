@@ -9,11 +9,11 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 用户选了“重新校准”的歌词，按歌词的内容记，认不出是哪首歌
+ * 用户做过同一种选择的歌词，例如选了“重新校准”的。按歌词的内容记，认不出是哪首歌
  *
- * 是用户的选择，不能放在缓存里。换回原来的就去掉；太多时先忘掉最早的
+ * 是用户的选择，不能放在缓存里。改主意就去掉；太多时先忘掉最早的
  */
-internal class RecalibratedLyrics(private val file: File, private val limit: Int = DEFAULT_LIMIT) {
+internal class MarkedLyrics(private val file: File, private val limit: Int = DEFAULT_LIMIT) {
     private val stored = MutableStateFlow(read())
 
     /** 最近选的在最后 */
@@ -31,14 +31,14 @@ internal class RecalibratedLyrics(private val file: File, private val limit: Int
         try {
             file.writeTextAtomically(fingerprints.joinToString("\n"))
         } catch (error: IOException) {
-            NPLogger.w(TAG, "recalibrated lyrics were not stored", error)
+            NPLogger.w(TAG, "lyric choices were not stored: ${file.name}", error)
         }
     }
 
     private fun read(): List<String> = try {
         if (file.isFile) file.readLines().filter(String::isNotBlank) else emptyList()
     } catch (error: IOException) {
-        NPLogger.w(TAG, "recalibrated lyrics could not be read", error)
+        NPLogger.w(TAG, "lyric choices could not be read: ${file.name}", error)
         emptyList()
     }
 

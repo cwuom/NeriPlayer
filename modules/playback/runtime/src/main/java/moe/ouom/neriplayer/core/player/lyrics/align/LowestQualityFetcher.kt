@@ -24,15 +24,15 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 
-/** 另取来的一份音频，听完关闭就删掉文件 */
-internal class FetchedAudio(val audio: TrackAudio, private val file: File) : AutoCloseable {
+/** 要听的一份音频；另取来的带着临时文件，听完关闭就删掉 */
+internal class FetchedAudio(val audio: TrackAudio, private val temporary: File? = null) : AutoCloseable {
     override fun close() {
-        file.delete()
+        temporary?.delete()
     }
 }
 
 /**
- * 把正在播放的歌另取一份最低音质，存成临时文件
+ * 把一首歌另取一份最低音质，存成临时文件
  *
  * 不进播放缓存，否则以后会用低音质播放。按流量计费的网络上不取，只等正在播放的那份缓存完整。
  * 由调用方保证同一时间只取一份
@@ -42,13 +42,13 @@ internal class LowestQualityFetcher(
     private val calls: Call.Factory,
     /** 现在的网络不按流量计费；下载途中变了也会停下 */
     private val unmetered: () -> Boolean,
-    /** 按顺序试的地址，没有合适的就为空 */
+    /** 按顺序试的地址，没有合适的就为空；playingKey 是正在播放的那份录音，不在播放时为空串 */
     private val resolve: suspend (song: SongItem, playingKey: String) -> List<String>,
     /** 播放器还没准备好时返回 null */
     private val sources: (Call.Factory) -> DataSource.Factory?
 ) {
     /** 太长、取不到或者中途断开时返回 null */
-    suspend fun fetch(song: SongItem, playingKey: String): FetchedAudio? {
+    suspend fun fetch(song: SongItem, playingKey: String = ""): FetchedAudio? {
         if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L || !unmetered()) return null
         var fetched: FetchedAudio? = null
         try {

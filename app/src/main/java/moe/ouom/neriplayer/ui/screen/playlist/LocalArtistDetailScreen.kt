@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -361,15 +362,7 @@ fun LocalArtistDetailScreen(
                                     contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                 )
                             }
-                            if (hasDownloadManagerEntry) {
-                                HapticIconButton(onClick = { showDownloadManager = true }) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
+                            PlaylistToolActions(songs, MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
                             HapticIconButton(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {

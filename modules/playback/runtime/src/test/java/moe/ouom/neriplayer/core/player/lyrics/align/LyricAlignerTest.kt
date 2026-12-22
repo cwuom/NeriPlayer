@@ -17,15 +17,9 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
-import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
-import moe.ouom.neriplayer.core.player.lyrics.align.engine.AlignableSong
-import moe.ouom.neriplayer.core.player.lyrics.align.engine.LyricAlignEngine
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
-import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
-import moe.ouom.neriplayer.lyrics.align.LyricAlignment
-import moe.ouom.neriplayer.lyrics.align.planLyricAlignment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -436,6 +430,67 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `always calibrating only moves lyrics that are evenly off`() = alignerTest { aligner ->
+        val late = worded(shiftMs = 700L)
+        val updates = collect(aligner, late)
+        aligner.followAvailability()
+        runCurrent()
+        assertEquals(listOf(LyricAlignUpdate.Idle), updates)
+
+        port.alwaysCalibrate.value = true
+        runCurrent()
+
+        val aligned = updates.last() as LyricAlignUpdate.Aligned
+        assertTrue(aligned.shiftOnly)
+        // 第四行写的时候就晚了 120，只挪偏移时照旧
+        assertEquals(listOf(1_000L, 2_000L, 3_000L, 4_120L, 5_000L), aligned.lyrics.lyrics.map { it.words?.first()?.startTimeMs })
+        assertEquals(listOf(400L, 400L), aligned.lyrics.lyrics.first().words?.map { it.endTimeMs - it.startTimeMs })
+        assertEquals(1, refreshes)
+        assertEquals(LyricOffsetUpdate.Measured(0L), measure(aligner, late).also { runCurrent() }.last())
+    }
+
+    @Test
+    fun `always calibrating replaces every word when one offset is not enough`() = alignerTest { aligner ->
+        port.alwaysCalibrate.value = true
+        val broken = worded.mapIndexed { index, entry -> if (index < 3) entry else entry.moved(4_000L) }
+
+        val aligned = aligner.align(song, broken) { 0L }.toListUntilDone().last() as LyricAlignUpdate.Aligned
+
+        assertFalse(aligned.shiftOnly)
+        assertEquals(List(5) { 1_000L + it * 1_000L }, aligned.lyrics.lyrics.map { it.words?.first()?.startTimeMs })
+    }
+
+    @Test
+    fun `always calibrating leaves words alone when most lines were not heard clearly`() = alignerTest { aligner ->
+        port.alwaysCalibrate.value = true
+        engine.trustedLines = 2
+
+        assertEquals(LyricAlignUpdate.NoMatch, aligner.align(song, worded) { 0L }.toListUntilDone().last())
+        assertEquals(LyricOffsetUpdate.Uneven, measure(aligner, worded).also { runCurrent() }.last())
+
+        // 自己点了重新校准，就按听出来的换
+        aligner.recalibrate(song, worded)
+        runCurrent()
+        assertEquals(2, (aligner.align(song, worded) { 0L }.toListUntilDone().last() as LyricAlignUpdate.Aligned).alignedLines)
+    }
+
+    @Test
+    fun `lyrics put back by the user are not calibrated again`() = alignerTest { aligner ->
+        port.alwaysCalibrate.value = true
+        val late = worded(shiftMs = 700L)
+        val updates = collect(aligner, late)
+        runCurrent()
+
+        aligner.restore(late)
+        runCurrent()
+        assertEquals(LyricAlignUpdate.Idle, updates.last())
+
+        aligner.recalibrate(song, late)
+        runCurrent()
+        assertFalse((updates.last() as LyricAlignUpdate.Aligned).shiftOnly)
+    }
+
+    @Test
     fun `the offset of the original lyrics is measured even while the feature is off`() = alignerTest { aligner ->
         port.assets.value = null
         val late = worded(shiftMs = 700L)
@@ -572,8 +627,8 @@ class LyricAlignerTest {
 
     private fun alignerTest(body: suspend TestScope.(LyricAligner) -> Unit) = runTest {
         val store = LyricAlignmentStore(File(folder.root, "alignments"))
-        val recalibrated = RecalibratedLyrics(File(folder.root, "recalibrated"))
-        body(LyricAligner(port, engine, store, recalibrated, backgroundScope, StandardTestDispatcher(testScheduler)) { refreshes++ })
+        val choices = LyricChoices(MarkedLyrics(File(folder.root, "recalibrated")), MarkedLyrics(File(folder.root, "kept")))
+        body(LyricAligner(port, engine, store, choices, backgroundScope, StandardTestDispatcher(testScheduler)) { refreshes++ })
     }
 
     private var refreshes = 0
@@ -607,6 +662,7 @@ class LyricAlignerTest {
     private inner class FakePort : LyricAlignPort {
         override val assets = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
         override val installedAssets = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
+        override val alwaysCalibrate = MutableStateFlow(false)
         override val media = MutableSharedFlow<Any?>(replay = 1).apply { tryEmit("a") }
         var playing: PlayingAudio? = PlayingAudio("a", TrackAudio.Local("file:///a"))
 
@@ -622,69 +678,5 @@ class LyricAlignerTest {
             copy.writeText("audio")
             return FetchedAudio(TrackAudio.Local("/fetched"), copy)
         }
-    }
-
-    private class FakeEngine : LyricAlignEngine {
-        val songs = ArrayList<FakeSong>()
-        val heardAudio = ArrayList<TrackAudio>()
-        val seconds = ArrayList<String?>()
-        var listened = 0
-        var busy = 0
-        var rests = 0
-        var gate = CompletableDeferred(Unit)
-        var error: Throwable? = null
-        var trusted = true
-        var alignable = true
-
-        override fun plan(entries: List<LyricEntry>, assets: LyricAlignAssets): LyricAlignPlan? =
-            planLyricAlignment(entries) { _, ends, _ -> List(ends.size) { intArrayOf(1) } }
-                .takeUnless { entries.all { entry -> entry.text == "♪" } }
-
-        override suspend fun hear(
-            audio: TrackAudio,
-            assets: LyricAlignAssets,
-            onProgress: suspend (Float) -> Unit
-        ): AlignableSong? {
-            if (busy > 0) return null.also { busy-- }
-            listened++
-            heardAudio += audio
-            seconds += assets.second?.name
-            error?.let { throw it }
-            onProgress(0.5f)
-            gate.await()
-            onProgress(1f)
-            return FakeSong(this).also(songs::add)
-        }
-
-        override fun rest() {
-            rests++
-        }
-    }
-
-    private class FakeSong(private val engine: FakeEngine) : AlignableSong {
-        var closed = false
-
-        override fun align(plan: LyricAlignPlan): LyricAlignment? {
-            check(!closed)
-            if (!engine.alignable) return null
-            val units = plan.unitEnds.size
-            val times = IntArray(units * 2) { if (it < units) 1_000 + it * 500 else 1_400 + (it - units) * 500 }
-            return plan.toAlignment(times, BooleanArray(plan.lineEnds.size) { engine.trusted }, 0)
-        }
-
-        override fun close() {
-            closed = true
-        }
-    }
-
-    private companion object {
-        fun assetsOf(model: String, second: String? = null) = LyricAlignAssets(
-            model = File("/$model.pte"),
-            pronunciation = File("/pron.bin"),
-            scores = ScoreLayout(127, voiced = true),
-            runtimeDirectory = File("/rt"),
-            abi = "arm64-v8a",
-            second = second?.let { File("/$it.pte") }
-        )
     }
 }

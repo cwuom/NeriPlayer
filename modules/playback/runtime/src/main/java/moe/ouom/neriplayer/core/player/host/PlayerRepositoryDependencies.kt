@@ -14,6 +14,8 @@ import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
 import moe.ouom.neriplayer.platform.bilibili.playback.BiliPlaybackRepository
 import moe.ouom.neriplayer.platform.bilibili.skip.BiliVideoSkipRepository
 import moe.ouom.neriplayer.platform.bilibili.skip.sponsorblock.BiliSponsorBlockRepository
+import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -44,8 +46,15 @@ interface PlayerRepositoryDependencies {
     val playbackStatsRepo: PlaybackStatsRepository
     val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository
     val trafficStatsRepo: TrafficStatsRepository
+    val onlineSongInfo: OnlineSongInfoStore? get() = null
     val sharedOkHttpClient: OkHttpClient
 }
 
 internal val settingsRepo get() = PlayerDependencies.repositories.settingsRepo
 internal val biliCookieRepo get() = PlayerDependencies.repositories.biliCookieRepo
+
+/** 平台歌单每次打开都是平台给的原始信息，播放前换上用户存过的 */
+internal fun List<SongItem>.withSavedInfo(): List<SongItem> {
+    val store = if (PlayerDependencies.isInitialized()) PlayerDependencies.repositories.onlineSongInfo else null
+    return store?.applyTo(this) ?: this
+}

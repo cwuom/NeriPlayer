@@ -93,6 +93,10 @@ class SettingsPageTest {
             settingsSearchScrollAnchor(SettingsPage.Lyrics, "setting:lyric_word_alignment_enabled").itemIndex
         )
         assertEquals(
+            2,
+            settingsSearchScrollAnchor(SettingsPage.Lyrics, "setting:lyric_word_alignment_always_calibrate").itemIndex
+        )
+        assertEquals(
             3,
             settingsSearchScrollAnchor(
                 SettingsPage.Lyrics,

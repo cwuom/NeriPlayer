@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -423,15 +424,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 tint = chrome.topBarContentColor
                             )
                         }
-                        if (hasDownloadManagerEntry) {
-                            HapticIconButton(onClick = { showDownloadManager = true }) {
-                                Icon(
-                                    Icons.Outlined.Download,
-                                    contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                    tint = chrome.topBarContentColor
-                                )
-                            }
-                        }
+                        PlaylistToolActions(visibleTracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                     },
                     windowInsets = WindowInsets.statusBars,
                     colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)

@@ -12,7 +12,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
-/** 自动生成逐词歌词的开关，下载、导入的进度和失败原因直接写在说明里 */
+/** 自动生成逐词歌词的开关，下载、导入的进度和失败原因直接写在说明里；下面是跟着它走的始终校准 */
 @Composable
 internal fun SettingsLyricWordAlignmentItem(
     highlightTargetId: String? = null,
@@ -40,5 +40,15 @@ internal fun SettingsLyricWordAlignmentItem(
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished,
         onClick = { controller?.setEnabled(!setup.enabled) }
+    )
+    val setAlways: (Boolean) -> Unit = { controller?.setAlwaysCalibrate(it) }
+    AutoSettingSpecListItem(
+        setting = AutoSettingsSchema.lyricSource.wordAlignmentAlwaysCalibrate,
+        enabled = setup.enabled,
+        trailingContent = { MiuixSettingsSwitch(checked = setup.alwaysCalibrate, onCheckedChange = setAlways, enabled = setup.enabled) },
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished,
+        onClick = { setAlways(!setup.alwaysCalibrate) }
     )
 }

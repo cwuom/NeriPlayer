@@ -99,6 +99,10 @@ fun List<LyricEntry>.toEditableLyricsText(): String {
     }
 }
 
+/** 用来存下来再读：只要有一行带逐字时间，读的时候就只认逐字格式的行，所以没有字的行也写成那种行头 */
+fun List<LyricEntry>.toStoredLyricsText(): String =
+    if (none { !it.words.isNullOrEmpty() }) toEditableLyricsText() else joinToString("\n") { it.toYrcText() }
+
 fun resolvePreferredLyricContent(
     matchedLyric: String?,
     preferredNeteaseLyric: String,
@@ -182,6 +186,7 @@ private fun LyricEntry.toYrcText(): String {
         append(",")
         append(durationMs)
         append("]")
+        if (words.isNullOrEmpty()) append(text)
         forEachTimedWord { word, start, end ->
             append("(")
             append(word.startTimeMs)

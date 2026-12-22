@@ -115,6 +115,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -508,15 +509,7 @@ fun DetailScreen(
                                     }
                                 }
 
-                                if (hasDownloadManagerEntry) {
-                                    HapticIconButton(onClick = { showDownloadManager = true }) {
-                                        Icon(
-                                            Icons.Outlined.Download,
-                                            contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                            tint = chrome.topBarContentColor
-                                        )
-                                    }
-                                }
+                                PlaylistToolActions(ui.tracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                             },
                             windowInsets = WindowInsets.statusBars,
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)

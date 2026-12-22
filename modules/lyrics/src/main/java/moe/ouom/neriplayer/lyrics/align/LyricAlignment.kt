@@ -82,9 +82,27 @@ fun applyLyricAlignment(
         placed[index]?.takeIf { it.trusted }?.let { entry.withWords(it, starts[index], lyricOffsetMs) }
             ?: moved[index].movedTo(starts[index], nextStart, lyricOffsetMs)
     }
-    val translations = assignLineRoles(entries, alignment.timed).translationOf
-    return AlignedLyrics(foldTranslations(retimed, translations), entries, retimed)
+    return alignedLyrics(entries, retimed, alignment.timed)
 }
+
+/**
+ * 整份歌词一起挪 [shiftMs]，自带的逐字时间一个都不改；[shiftMs] 来自 [measureLyricShift]
+ *
+ * [lyricOffsetMs] 的含义，以及行提前多久亮，和 [applyLyricAlignment] 一样
+ */
+fun applyLyricShift(entries: List<LyricEntry>, shiftMs: Long, lyricOffsetMs: Long): AlignedLyrics {
+    val moved = entries.map { entry -> entry.copy(words = entry.words?.map { it.movedBy(shiftMs) }) }
+    val lead = minOf(lyricOffsetMs, lyricOffsetMs + shiftMs).coerceIn(0L, MAX_LEAD_MS)
+    val starts = showTimes(entries.map { it.startTimeMs + shiftMs }, moved.map { it.words?.lastOrNull()?.endTimeMs }, lead)
+    val retimed = moved.mapIndexed { index, entry ->
+        val nextStart = starts.getOrNull(index + 1) ?: maxOf(starts[index], entry.endTimeMs + shiftMs)
+        entry.movedTo(starts[index], nextStart, lyricOffsetMs)
+    }
+    return alignedLyrics(entries, retimed, timed = true)
+}
+
+private fun alignedLyrics(entries: List<LyricEntry>, retimed: List<LyricEntry>, timed: Boolean) =
+    AlignedLyrics(foldTranslations(retimed, assignLineRoles(entries, timed).translationOf), entries, retimed)
 
 /** 行最多比人声早这么久出现 */
 private const val MAX_LEAD_MS = 1_500L

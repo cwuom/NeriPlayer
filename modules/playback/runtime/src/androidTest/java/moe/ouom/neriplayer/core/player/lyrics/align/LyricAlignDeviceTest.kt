@@ -72,7 +72,7 @@ class LyricAlignDeviceTest {
                     port,
                     OnDeviceLyricAlignEngine(context, threads),
                     LyricAlignmentStore(results),
-                    RecalibratedLyrics(File(results, "recalibrated")),
+                    LyricChoices(MarkedLyrics(File(results, "recalibrated")), MarkedLyrics(File(results, "kept"))),
                     scope,
                     Dispatchers.IO
                 )
@@ -181,6 +181,7 @@ class LyricAlignDeviceTest {
     private class FilePort(assets: LyricAlignAssets, private val audio: File) : LyricAlignPort {
         override val assets: Flow<LyricAlignAssets?> = flowOf(assets)
         override val installedAssets: Flow<LyricAlignAssets?> = this.assets
+        override val alwaysCalibrate: Flow<Boolean> = flowOf(false)
         override val media: Flow<Any?> = flowOf(audio)
 
         override suspend fun playingAudio(song: SongItem) = PlayingAudio(audio.name, TrackAudio.Local(audio.path))

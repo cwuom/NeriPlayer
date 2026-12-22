@@ -38,15 +38,17 @@ class LyricAlignController internal constructor(
     private val ioDispatcher: CoroutineDispatcher,
     private val installer: LyricAlignInstaller,
     storedEnabled: Flow<Boolean>,
-    private val saveEnabled: suspend (Boolean) -> Unit
+    private val saveEnabled: suspend (Boolean) -> Unit,
+    storedAlwaysCalibrate: Flow<Boolean>,
+    private val saveAlwaysCalibrate: suspend (Boolean) -> Unit
 ) {
     private val installed = MutableStateFlow<LyricAlignAssets?>(null)
     private val install = MutableStateFlow<KaraokeInstallState>(KaraokeInstallState.Unknown)
     private var job: Job? = null
     private val working = Mutex()
 
-    val state: StateFlow<LyricAlignSetup> = combine(storedEnabled, install) { enabled, install ->
-        LyricAlignSetup(installer.supported, enabled, install)
+    val state: StateFlow<LyricAlignSetup> = combine(storedEnabled, install, storedAlwaysCalibrate) { enabled, install, always ->
+        LyricAlignSetup(installer.supported, enabled, install, always)
     }.stateIn(scope, SharingStarted.Eagerly, LyricAlignSetup(installer.supported))
 
     private val settled = combine(state, installed) { setup, files -> setup to files }
@@ -59,6 +61,8 @@ class LyricAlignController internal constructor(
     /** 装好了就有，不管有没有开启 */
     internal val installedAssets: Flow<LyricAlignAssets?> = settled.map { (_, files) -> files }.distinctUntilChanged()
 
+    internal val alwaysCalibrate: Flow<Boolean> = settled.map { (setup, _) -> setup.alwaysCalibrate }.distinctUntilChanged()
+
     internal fun start() {
         replaceJob { settle(readInstalled()) }
     }
@@ -68,6 +72,10 @@ class LyricAlignController internal constructor(
         if (enabled && !installer.supported) return
         scope.launch { saveEnabled(enabled) }
         if (enabled) download() else cancelDownload()
+    }
+
+    fun setAlwaysCalibrate(enabled: Boolean) {
+        scope.launch { saveAlwaysCalibrate(enabled) }
     }
 
     /** 下载失败后重试，或者设置是从别的设备恢复来的，这台设备还没有下载过 */

@@ -80,6 +80,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -191,6 +192,7 @@ fun BiliPlaylistDetailScreen(
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allLocalPlaylists by repo.playlists.collectAsState(initial = emptyList())
     val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
+    val savedSongInfo by AppContainer.onlineSongInfo.changes.collectAsState()
     val playlistSource = "bili"
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -273,7 +275,8 @@ fun BiliPlaylistDetailScreen(
         query = searchQuery,
         items = ui.videos,
         tokens = { video ->
-            listOf(video.title, video.uploader, video.bvid, video.id.toString())
+            val saved = video.toSongItem()
+            listOf(video.title, video.uploader, video.bvid, video.id.toString(), saved.customName, saved.customArtist)
         },
         buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
     )
@@ -397,15 +400,7 @@ fun BiliPlaylistDetailScreen(
                                 )
                             }
 
-                            if (hasDownloadManagerEntry) {
-                                HapticIconButton(onClick = { showDownloadManager = true }) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.download_manager),
-                                        tint = chrome.topBarContentColor
-                                    )
-                                }
-                            }
+                            PlaylistToolActions(remember(ui.videos) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -614,7 +609,7 @@ fun BiliPlaylistDetailScreen(
                                     displayedVideos,
                                     key = { _, it -> it.bvid.ifBlank { it.id.toString() } }
                                 ) { index, item ->
-                                    val songItem = remember(item) { item.toSongItem() }
+                                    val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
                                     PlaylistModernListItemSurface(
                                         coverUrl = displayHeaderCoverUrl,
@@ -946,8 +941,9 @@ fun BiliPlaylistDetailScreen(
     }
 }
 
-private fun BiliVideoItem.toSongItem(): SongItem {
-    return SongItem(
+/** 补全过的视频带着换上的歌名、歌手和封面，从这里播放、下载或收藏都用它们 */
+private fun BiliVideoItem.toSongItem(): SongItem = AppContainer.onlineSongInfo.applyTo(
+    SongItem(
         id = this.id,
         name = this.title,
         artist = this.uploader,
@@ -958,4 +954,4 @@ private fun BiliVideoItem.toSongItem(): SongItem {
         channelId = "bilibili",
         audioId = this.id.toString()
     )
-}
+)

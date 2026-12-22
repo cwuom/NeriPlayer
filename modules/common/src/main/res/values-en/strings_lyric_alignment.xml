@@ -2,7 +2,10 @@
 <resources>
     <string name="settings_lyric_word_alignment">Generate Word-Timed Lyrics</string>
     <string name="settings_lyric_word_alignment_desc">Listens to the song on this device and adds the time of each word. The first use downloads a model; songs that are not cached use a little extra data</string>
+    <string name="settings_lyric_always_calibrate">Always Calibrate Word Timing</string>
+    <string name="settings_lyric_always_calibrate_desc">Lyrics that already have word timing are checked against the singing too. An even gap is fixed by moving all lines; only an uneven one replaces the time of every word</string>
     <string name="lyric_word_alignment_ready">Songs without word timing are handled as they play</string>
+    <string name="lyric_word_alignment_ready_always">Songs are calibrated as they play</string>
     <string name="lyric_word_alignment_waiting">Starts once the song has loaded</string>
     <string name="lyric_word_alignment_listening">Listening to this song %1$d%%</string>
     <string name="lyric_word_alignment_reading">Loading the song</string>
@@ -18,6 +21,7 @@
     <string name="lyric_word_alignment_recalibrate">Recalibrate to the Singing</string>
     <string name="lyric_word_alignment_restore">Use the Original</string>
     <string name="lyric_word_alignment_recalibrated">Recalibrated to the singing, %1$d of %2$d lines replaced</string>
+    <string name="lyric_word_alignment_shifted">Moved to match the singing. The word timing itself is unchanged</string>
     <string name="lyric_offset_calibrate">Calibrate</string>
     <string name="lyric_offset_calibrate_desc">Listens to the song and syncs the lyrics to the singing</string>
     <string name="lyric_offset_calibrate_model">The listening model has to be downloaded first</string>

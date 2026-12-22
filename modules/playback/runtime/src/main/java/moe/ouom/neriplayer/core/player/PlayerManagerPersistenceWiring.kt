@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyr
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongCompletionWriter
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongCustomMetadata
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongLyricPersistence
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
@@ -58,6 +59,7 @@ import moe.ouom.neriplayer.core.player.url.PlayerManagerListenTogetherStreamsPor
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 
 internal object PlayerManagerPersistenceWiring {
     fun createOutputSettingsObservers(
@@ -308,6 +310,21 @@ internal object PlayerManagerPersistenceWiring {
         localRepo = { PlayerManager.localRepo },
         downloads = { PlayerDependencies.downloads },
         port = PlayerManagerSongCustomMetadataPort
+    )
+
+    fun createSongCompletionWriter(
+        nowPlaying: NowPlayingStateOwner,
+        queueStore: PlayerQueueStateStore,
+        publication: SongMetadataPublication,
+        mutations: SongMetadataMutations
+    ): SongCompletionWriter = SongCompletionWriter(
+        nowPlaying = nowPlaying,
+        queueStore = queueStore,
+        publication = publication,
+        mutations = mutations,
+        localRepo = { PlayerManager.localRepo },
+        savedInfo = { PlayerDependencies.repositories.onlineSongInfo },
+        savedLyrics = { keys -> SecureTokenStorage(PlayerDependencies.applicationContext).getLyricOverridesForIdentityKeys(keys) {} }
     )
 
     fun createSongMetadataPublication(

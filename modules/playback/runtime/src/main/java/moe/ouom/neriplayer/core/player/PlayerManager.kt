@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.core.player
  */
 
 import moe.ouom.neriplayer.core.player.host.settingsRepo
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
 import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.LyricSettingsObservers
@@ -477,6 +478,8 @@ object PlayerManager {
     private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
     internal val localAssets get() = localAssetsOwner
     private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
+    /** 歌单批量补全歌名、封面和歌词时，保存每一首都走这里 */
+    val songCompletion = PlayerManagerPersistenceWiring.createSongCompletionWriter(nowPlaying, queueStore, metadataPublication, mutations)
     private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)
     internal val lyricPersistence get() = lyricPersistenceOwner
     private val dlnaPlaybackOwner = PlayerManagerPersistenceWiring.createDlnaPlaybackBridge(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence)
@@ -1239,7 +1242,7 @@ object PlayerManager {
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource)
+    ): Unit = playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
 
     fun playLocalPlaylist(
         playlistId: Long,

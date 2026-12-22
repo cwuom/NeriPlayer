@@ -59,6 +59,7 @@ internal class SongMetadataPublication(
         }
     }
 
+    /** [triggerSync] 表示这是用户改的：在线歌曲改过的名字和封面也从此记住，或者随着还原一起忘掉 */
     internal suspend fun updateSongInAllPlaces(
         originalSong: SongItem,
         updatedSong: SongItem,
@@ -69,6 +70,7 @@ internal class SongMetadataPublication(
             RestorableMetadataClearPolicy()
     ) {
         localRepo().recordLyricSyncState(updatedSong)
+        if (triggerSync) repositories().onlineSongInfo?.remember(updatedSong)
         NPLogger.d(
             "NERI-PlayerManager",
             "updateSongInAllPlaces: original=${originalSong.name}/${originalSong.id}, updated=${updatedSong.name}/${updatedSong.id}, hasCurrentMatch=${port.isCurrentSong(originalSong)}, stack=[${port.debugStackHint()}]"
