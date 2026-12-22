@@ -59,6 +59,8 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModBackgroundTuning
+import moe.ouom.neriplayer.ui.playback.visual.mod.currentModBackgroundTuning
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
 import kotlin.math.abs
 
@@ -168,6 +170,8 @@ fun HyperBackground(
         ).joinToString("|")
     }
     val latestCoverRequestIdentity by rememberUpdatedState(coverRequestIdentity)
+    val modTuning = currentModBackgroundTuning()
+    val latestModTuning by rememberUpdatedState(modTuning)
     val initialPalette = remember { dynamicBackgroundPaletteCache.get(coverRequestIdentity) }
 
     val painterState = remember(currentIsDark, applicationContext) {
@@ -282,7 +286,8 @@ fun HyperBackground(
         shaderInitialized,
         targetShaderPalette,
         targetShaderPaletteIdentity,
-        coverRequestIdentity
+        coverRequestIdentity,
+        modTuning
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
         val target = targetShaderPalette ?: return@LaunchedEffect
@@ -293,7 +298,7 @@ fun HyperBackground(
             painter = painter,
             view = view,
             from = activeShaderPalette,
-            to = target
+            to = target.tuned(modTuning)
         )
         activeShaderPalette = applied
     }
@@ -308,7 +313,7 @@ fun HyperBackground(
                 painter.showRuntimeShader(context, v, null, currentIsDark)
                 val restoredPalette = targetShaderPalette.takeIf {
                     targetShaderPaletteIdentity == latestCoverRequestIdentity
-                } ?: dynamicBackgroundPaletteCache.get(latestCoverRequestIdentity)
+                }?.tuned(latestModTuning) ?: dynamicBackgroundPaletteCache.get(latestCoverRequestIdentity)?.tuned(latestModTuning)
                 restoredPalette?.let { palette ->
                     painter.setColors(palette.colors)
                     painter.setLightOffset(palette.lightOffset)
@@ -322,8 +327,8 @@ fun HyperBackground(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                var startNs = 0L
                 var lastRenderedNs = 0L
+                var animatedSeconds = 0f
                 var smoothLevel = 0f
                 var smoothBeat = 0f
                 var lastRenderWidth = 0
@@ -336,10 +341,11 @@ fun HyperBackground(
                         if (!isNewAmbientFrameSlot(lastRenderedNs, t, DynamicBackgroundFrameIntervalNs)) {
                             return@withFrameNanos
                         }
+                        // 按帧累加而不是直接乘以倍速，模组改速度时画面接着走，不会跳一下
+                        if (lastRenderedNs != 0L) animatedSeconds += (t - lastRenderedNs) / 1_000_000_000f * latestModTuning.speed
                         lastRenderedNs = t
-                        if (startNs == 0L) startNs = t
-                        val seconds = ((t - startNs) / 1_000_000_000.0).toFloat()
-                        painter.setAnimTime(seconds % 62.831852f)
+                        animatedSeconds %= 62.831852f
+                        painter.setAnimTime(animatedSeconds)
 
                         val targetLevel = AudioReactive.level.value.coerceIn(0f, 1f)
                         val beatPeak = maxOf(AudioReactive.beat.value, AudioReactive.takeBeatPeak())
@@ -348,7 +354,7 @@ fun HyperBackground(
                         val beatRate = if (targetBeat > smoothBeat) 0.46f else 0.12f
                         smoothLevel += (targetLevel - smoothLevel) * levelRate
                         smoothBeat += (targetBeat - smoothBeat) * beatRate
-                        painter.setReactive(smoothLevel, smoothBeat)
+                        painter.setReactive(smoothLevel * latestModTuning.reactivity, smoothBeat * latestModTuning.reactivity)
 
                         val width = v.width
                         val height = v.height
@@ -370,6 +376,10 @@ fun HyperBackground(
         }
     }
 }
+
+private fun DynamicBackgroundShaderPalette.tuned(tuning: ModBackgroundTuning): DynamicBackgroundShaderPalette =
+    if (tuning == ModBackgroundTuning.None) this
+    else DynamicBackgroundShaderPalette(tuning.colors(colors), tuning.light(lightOffset), tuning.saturate(saturateOffset))
 
 private fun buildDynamicBackgroundShaderPalette(
     palette: Palette,

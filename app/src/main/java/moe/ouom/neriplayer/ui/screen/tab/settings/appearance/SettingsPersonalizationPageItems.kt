@@ -84,4 +84,13 @@ internal fun LazyListScope.settingsPersonalizationPageItems(
             onHighlightFinished = highlight.onFinished
         )
     }
+    item(key = "$page:card:explore") {
+        SettingsPersonalizationExploreCard(
+            scope = scope,
+            internationalEnabled = otherState.internationalizationEnabled,
+            highlightTargetId = highlight.targetId,
+            highlightPulse = highlight.pulse,
+            onHighlightFinished = highlight.onFinished
+        )
+    }
 }

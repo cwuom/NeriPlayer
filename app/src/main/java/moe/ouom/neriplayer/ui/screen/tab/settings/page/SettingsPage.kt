@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -180,6 +181,18 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.settings_heartbeat_dislike_title,
         descriptionRes = CoreCommonR.string.settings_heartbeat_dislike_desc,
         icon = Icons.Outlined.ThumbDown
+    ),
+    Mods(
+        titleRes = CoreCommonR.string.mod_page_title,
+        descriptionRes = CoreCommonR.string.mod_page_desc,
+        icon = Icons.Outlined.Extension
+    ),
+
+    /** 单个模组的权限与设置，从模组列表进入 */
+    ModDetail(
+        titleRes = CoreCommonR.string.mod_detail_title,
+        descriptionRes = CoreCommonR.string.mod_detail_desc,
+        icon = Icons.Outlined.Extension
     );
 
     constructor(section: AutoSettingsSectionEntry, fallbackIcon: ImageVector) : this(
@@ -225,7 +238,8 @@ internal val SettingsHomePageGroups: List<List<SettingsPage>> = listOf(
     ),
     listOf(
         SettingsPage.Backup,
-        SettingsPage.ListenTogether
+        SettingsPage.ListenTogether,
+        SettingsPage.Mods
     ),
     listOf(SettingsPage.About)
 )
@@ -247,5 +261,6 @@ internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.AppUpdate -> SettingsPage.About
     // 只从播放设置页的心动说明行进入，返回时回到播放设置而不是设置首页
     SettingsPage.HeartbeatDislike -> SettingsPage.Playback
+    SettingsPage.ModDetail -> SettingsPage.Mods
     else -> null
 }

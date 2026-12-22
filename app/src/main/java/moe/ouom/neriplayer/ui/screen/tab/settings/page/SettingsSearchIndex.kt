@@ -38,7 +38,7 @@ internal fun buildSettingsSearchEntries(
     internationalEnabled: Boolean = false,
     unavailableKeys: Set<String> = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = false)
 ): List<SettingsSearchEntry> {
-    val pageEntries = SettingsPage.entries.filter { it == it.destination }.map { page ->
+    val pageEntries = SettingsPage.entries.filter { it == it.destination && it != SettingsPage.ModDetail }.map { page ->
         val title = resources.safeString(page.titleRes)
         val description = resources.safeString(page.descriptionRes)
         SettingsSearchEntry(
@@ -252,6 +252,7 @@ internal fun settingsSearchScrollAnchor(
         SettingsPage.Personalization -> SettingsSearchScrollAnchor(
             itemIndex = 1 + when (targetId) {
                 PersonalizationLibraryTabOrderTarget -> 2
+                PersonalizationExploreSourceOrderTarget -> 3
                 else -> personalizationCardIndex(targetId).coerceIn(0, 1)
             }
         )
@@ -360,6 +361,7 @@ private val BackgroundImageHiddenSearchTargets = setOf(
 )
 
 private const val PersonalizationLibraryTabOrderTarget = "setting:library_tab_order"
+private const val PersonalizationExploreSourceOrderTarget = "setting:explore_source_order"
 
 private fun personalizationCardIndex(targetId: String): Int {
     return when (targetId) {

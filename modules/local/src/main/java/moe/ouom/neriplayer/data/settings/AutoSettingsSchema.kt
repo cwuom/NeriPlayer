@@ -692,6 +692,28 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_library_tab_order,
             descriptionRes = CoreCommonR.string.settings_library_tab_order_desc
         )
+
+        @AutoSetting(
+            key = "explore_source_order",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 82,
+            ui = SettingUiType.Custom
+        )
+        val exploreSourceOrder = autoSetting(
+            titleRes = CoreCommonR.string.settings_explore_source_order,
+            descriptionRes = CoreCommonR.string.settings_explore_source_order_desc
+        )
+
+        // 在探索页或媒体库里长按模组音源拖动，没有单独的设置项
+        @AutoSetting(
+            key = "mod_source_order",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 83,
+            ui = SettingUiType.None
+        )
+        val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
 
     /*

@@ -61,6 +61,8 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconImage
+import moe.ouom.neriplayer.ui.playback.visual.mod.modNavIcon
 
 internal const val DEFAULT_BOTTOM_BAR_SELECTION_ALPHA = 0.72f
 internal const val BOTTOM_BAR_FALLBACK_SCRIM_ALPHA = 0.28f
@@ -161,12 +163,13 @@ private fun MaterialTabIcon(
     selected: Boolean,
     contentDescription: String
 ) {
+    val custom = modNavIcon(destination)
     Crossfade(
         targetState = selected,
         animationSpec = tween(durationMillis = 180),
         label = "material-tab-icon"
     ) { isSelected ->
-        Icon(
+        if (custom != null) ModIconImage(custom, contentDescription, selected = isSelected) else Icon(
             imageVector = if (isSelected) cleanSelectedTabIcon(destination) ?: outlinedIcon else outlinedIcon,
             contentDescription = contentDescription
         )
@@ -188,13 +191,15 @@ internal fun CleanTabIcon(
             pop.animateTo(1f, NeriMotion.bouncy())
         }
     }
-    Icon(
+    val popping = Modifier.graphicsLayer {
+        scaleX = pop.value
+        scaleY = pop.value
+    }
+    val custom = modNavIcon(destination)
+    if (custom != null) ModIconImage(custom, contentDescription, popping, selected) else Icon(
         imageVector = if (selected) cleanSelectedTabIcon(destination) ?: outlinedIcon else outlinedIcon,
         contentDescription = contentDescription,
-        modifier = Modifier.graphicsLayer {
-            scaleX = pop.value
-            scaleY = pop.value
-        }
+        modifier = popping
     )
 }
 

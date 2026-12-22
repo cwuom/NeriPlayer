@@ -93,6 +93,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButto
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
+import moe.ouom.neriplayer.ui.screen.mod.ModOverlays
+import moe.ouom.neriplayer.ui.screen.mod.modPageItems
+import moe.ouom.neriplayer.ui.screen.mod.rememberModsPageState
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatDislikeOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.heartbeatDetailPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.rememberHeartbeatDislikePageState
@@ -310,6 +313,7 @@ internal fun SettingsScreen(
     }
     ObserveSettingsBackupPlaylistCount(activeSettingsPage, context, backupTransfer)
     val heartbeatDislikeState = rememberHeartbeatDislikePageState(activeSettingsPage)
+    val modsState = rememberModsPageState(activeSettingsPage)
     val settingsHighlightTargetId by navigation.highlightTargetState
     val settingsHighlightPulse by navigation.highlightPulseState
     val onSettingsHighlightFinished: () -> Unit = navigation::clearHighlight
@@ -359,7 +363,7 @@ internal fun SettingsScreen(
 
                     settingsStorageProcessingItem(selectedPage, downloadDirectorySettings)
 
-                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems(heartbeatDislikeState) + mapOf<SettingsPage, LazyListScope.() -> Unit>(
+                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems(heartbeatDislikeState) + modPageItems(modsState) + mapOf<SettingsPage, LazyListScope.() -> Unit>(
                         SettingsPage.General to {
                             miuixSettingsSectionCardItem("${selectedPage.name}:content") {
                                 AutoSettingsSwitchItems(
@@ -1216,7 +1220,7 @@ internal fun SettingsScreen(
                     detailListStates = navigation.detailListStates,
                     detailTopAppBarStates = navigation.detailTopAppBarStates,
                     // 名单页多选时的操作条与面板画在详情区外层，不随列表滚动
-                    overlay = { HeartbeatDislikeOverlays(heartbeatDislikeState, it == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)) }
+                    overlay = { HeartbeatDislikeOverlays(heartbeatDislikeState, it == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)); ModOverlays(modsState, it) }
                 ) {
                     settingsDetailContent(requestedDetailPage)
                 }

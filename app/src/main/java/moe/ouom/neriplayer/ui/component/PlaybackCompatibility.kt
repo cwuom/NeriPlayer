@@ -56,11 +56,13 @@ fun NeriMiniPlayer(
 @Composable
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    modName: String? = null
 ) {
     moe.ouom.neriplayer.ui.component.playback.PlaybackSourceBadge(
         source = source,
-        modifier = modifier
+        modifier = modifier,
+        modName = modName
     )
 }
 

@@ -137,7 +137,7 @@ internal fun LibraryMainTabs(
     ) {
         if (NeriDesign.isClean) {
             CleanSegmentedTabs(
-                labels = shownTabs.map { stringResource(it.labelResId) },
+                labels = shownTabs.map { libraryTabLabel(it) },
                 selectedIndex = shownSelectedIndex,
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
@@ -183,7 +183,7 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(stringResource(tab.labelResId)) }
+                                text = { Text(libraryTabLabel(tab)) }
                             )
                         }
                     }

@@ -159,6 +159,7 @@ import moe.ouom.neriplayer.ui.dialog.startupDebugBuildWarningPrompt
 import moe.ouom.neriplayer.ui.dialog.startupPreviewThemePrompt
 import moe.ouom.neriplayer.ui.dialog.StartupAppUpdatePrompt
 import moe.ouom.neriplayer.ui.NeriApp
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModContentHost
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlaySurfaceScale
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlayNavigationBarHidden
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollFactory
@@ -1112,7 +1113,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
         var appUpdatePromptAllowed by remember { mutableStateOf(false) }
-        NeriApp(
+        ModContentHost { NeriApp(
             initialThemeSnapshot = startup.theme,
             initialStartDestinationSnapshot =
                 startup.startDestination,
@@ -1145,7 +1146,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             themedOverlay = {
                 StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
             }
-        )
+        ) }
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
             !appGlobalDialogVisible
         val debugBuildWarningPending = startupDebugBuildWarningPrompt(

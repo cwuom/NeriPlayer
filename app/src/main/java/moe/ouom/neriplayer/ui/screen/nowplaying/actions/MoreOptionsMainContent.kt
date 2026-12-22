@@ -126,6 +126,7 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -259,6 +260,7 @@ internal fun MoreOptionsMainContent(
                 )
             }
         }
+        ModMenuActions(originalSong, onDismissSheet)
     }
 }
 
@@ -834,7 +836,7 @@ internal val MoreHuePurple = Color(0xFFBF5AF2)
 private val MoreHueViolet = Color(0xFF7D7AFF)
 internal val MoreHueMint = Color(0xFF00C7BE)
 private val MoreHuePink = Color(0xFFFF375F)
-private val MoreHueIndigo = Color(0xFF5E5CE6)
+internal val MoreHueIndigo = Color(0xFF5E5CE6)
 private val MoreRowShape = RoundedCornerShape(14.dp)
 private val MoreGlyphShape = RoundedCornerShape(8.dp)
 private val MoreGroupShape = RoundedCornerShape(20.dp)
@@ -863,7 +865,7 @@ private fun MoreOptionsTileGrid(content: @Composable () -> Unit) {
 
 /** 两种风格都把相关入口收进一块连续的卡片, 卡片内不画分隔线 */
 @Composable
-private fun MoreOptionsGroup(content: @Composable ColumnScope.() -> Unit) {
+internal fun MoreOptionsGroup(content: @Composable ColumnScope.() -> Unit) {
     val clean = NeriDesign.isClean
     Column(
         modifier = Modifier

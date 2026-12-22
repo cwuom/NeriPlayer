@@ -395,6 +395,13 @@ class SettingsPageTest {
             ).itemIndex
         )
         assertEquals(
+            4,
+            settingsSearchScrollAnchor(
+                page = SettingsPage.Personalization,
+                targetId = "setting:explore_source_order"
+            ).itemIndex
+        )
+        assertEquals(
             1,
             settingsSearchScrollAnchor(
                 page = SettingsPage.NowPlaying,

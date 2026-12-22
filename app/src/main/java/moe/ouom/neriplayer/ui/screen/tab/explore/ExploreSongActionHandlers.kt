@@ -36,6 +36,22 @@ internal class ExploreSongActionHandlers(
     private val snackbarHostState: SnackbarHostState,
     private val localPlaylistsReady: Boolean
 ) {
+    fun rowActions(
+        song: SongItem,
+        onClick: () -> Unit,
+        onPlayNow: (SongItem) -> Unit,
+        onPlayNext: (SongItem) -> Unit,
+        onAddToQueueEnd: (SongItem) -> Unit
+    ) = ExploreSongRowActions(
+        onClick = onClick,
+        onPlayNow = { onPlayNow(song) },
+        onPlayNext = { onPlayNext(song) },
+        onAddToQueueEnd = { onAddToQueueEnd(song) },
+        onDownload = { download(song) },
+        onToggleFavorite = { toggleFavorite(song) },
+        onCopyInfo = { copyInfo(song) }
+    )
+
     fun download(song: SongItem) {
         if (song in neteaseLibraryCopies().value) {
             scope.launch { snackbarHostState.showNeriSnackbar(resources.getString(AppR.string.local_songs_already_downloaded)) }
