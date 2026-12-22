@@ -160,6 +160,9 @@ internal fun YouTubePlaylistSearchRow(
 internal fun biliCollectionSubtitle(subtitle: String, countLabel: String): String =
     listOfNotNull(subtitle.takeIf { it.isNotBlank() }, countLabel).joinToString(" · ")
 
+internal fun modPlaylistSubtitle(countLabel: String?, description: String): String =
+    listOfNotNull(countLabel, description.ifBlank { null }).joinToString(" · ")
+
 internal fun youtubeCollectionSubtitle(
     subtitle: String,
     trackCount: Int,
@@ -233,7 +236,7 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
     val count = playlist.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
     LinkedCollectionRow(
         title = playlist.title,
-        subtitle = listOfNotNull(count, playlist.description.ifBlank { null }).joinToString(" · "),
+        subtitle = modPlaylistSubtitle(count, playlist.description),
         coverUrl = playlist.coverUrl,
         offlineMode = offlineMode,
         fallbackIcon = {
