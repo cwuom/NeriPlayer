@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.persistence.stats
 
+import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -391,6 +392,105 @@ class PlaybackStatsPendingStoreTest {
             }
         }
     }
+
+    @Test
+    fun `removing an acknowledged frame does not write the cursor again`() {
+        val directory = temporaryFolder.newFolder()
+        var cursorWrites = 0
+        FilePlaybackStatsPendingStore(directory, writeCursor = { file, text ->
+            cursorWrites++
+            file.writeTextAtomically(text)
+        }).use { store ->
+            assertNull(store.first())
+            cursorWrites = 0
+            repeat(3) { index ->
+                store.append(sample("event-$index"))
+                assertEquals("event-$index", store.first()?.eventId)
+                store.acknowledge("event-$index")
+                assertEquals(0, directory.listFiles().orEmpty().count { it.extension == "delta" })
+            }
+            assertNull(store.first())
+        }
+        assertEquals("one write per append and one per acknowledgement", 6, cursorWrites)
+        // 已删除的位置跟着后面的写入前进，重放很长的队列时不会每次从头检查
+        val cursor = JsonParser.parseString(File(directory, "cursor.json").readText()).asJsonObject
+        assertEquals(3L, cursor.get("head").asLong)
+        assertEquals(2L, cursor.get("cleaned").asLong)
+    }
+
+    @Test
+    fun `a process killed at any disk step neither loses nor repeats a confirmed event`() {
+        var step = 0
+        do {
+            val directory = temporaryFolder.newFolder()
+            val run = JournalRun(killAtStep = step++)
+            val killed = run.playUntilKilled(directory)
+            FilePlaybackStatsPendingStore(directory).use { store ->
+                while (true) {
+                    val event = store.first() ?: break
+                    assertFalse("step $step replayed ${event.eventId}", event.eventId in run.acknowledged)
+                    run.accepted += event.eventId
+                    store.acknowledge(event.eventId)
+                }
+                // 数据库按事件编号去重，中断的那次确认允许再送一次
+                assertEquals("step $step", run.accepted.toSet().sorted(), run.accepted.distinct())
+                assertTrue("step $step lost an event", run.accepted.containsAll(run.confirmed))
+                store.append(sample("later"))
+                assertEquals("later", store.first()?.eventId)
+                assertEquals(1, directory.listFiles().orEmpty().count { it.extension == "delta" })
+            }
+        } while (killed)
+        assertTrue("the scenario must cover every disk step", step > 20)
+    }
+
+    private inner class JournalRun(private val killAtStep: Int) {
+        val confirmed = mutableListOf<String>()
+        val accepted = mutableListOf<String>()
+        val acknowledged = mutableListOf<String>()
+        private var step = 0
+
+        fun playUntilKilled(directory: File): Boolean = try {
+            FilePlaybackStatsPendingStore(
+                directory,
+                writeCursor = { file, text -> killable { file.writeTextAtomically(text) } },
+                syncFrame = { file -> killable { RandomAccessFile(file, "rw").use { it.fd.sync() } } },
+                writeFrame = { file, bytes -> killable { file.writeBytes(bytes) } }
+            ).use { store ->
+                append(store, "event-1")
+                append(store, "event-2")
+                drainOne(store)
+                append(store, "event-3")
+                drainOne(store)
+                drainOne(store)
+                append(store, "event-4")
+                drainOne(store)
+            }
+            false
+        } catch (_: ProcessKilled) {
+            true
+        }
+
+        private fun append(store: FilePlaybackStatsPendingStore, id: String) {
+            store.append(sample(id))
+            confirmed += id
+        }
+
+        private fun drainOne(store: FilePlaybackStatsPendingStore) {
+            val event = requireNotNull(store.first())
+            accepted += event.eventId
+            store.acknowledge(event.eventId)
+            acknowledged += event.eventId
+        }
+
+        /** 每一步磁盘操作的前后都可能被杀 */
+        private fun killable(operation: () -> Unit) {
+            if (step++ == killAtStep) throw ProcessKilled()
+            operation()
+            if (step++ == killAtStep) throw ProcessKilled()
+        }
+    }
+
+    private class ProcessKilled : RuntimeException()
 
     @Test
     fun `more than the receipt window remains behind a database-accepted head whose disk ack fails`() = runTest {

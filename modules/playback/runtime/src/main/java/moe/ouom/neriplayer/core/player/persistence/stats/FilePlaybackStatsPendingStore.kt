@@ -76,7 +76,8 @@ internal class FilePlaybackStatsPendingStore(
             val cursor = readCursor()
             if (cursor.head == cursor.tail) throw IOException("Playback journal has no event to acknowledge")
             if (readFrame(frameFile(cursor.head)).eventId != eventId) throw IOException("Playback journal acknowledgement is out of order")
-            val advanced = cursor.copy(head = cursor.head + 1)
+            // 上一次删到哪里随这次游标一起保存，每次确认只刷一次盘
+            val advanced = cleanup(cursor).copy(head = cursor.head + 1)
             saveCursor(advanced)
             cleanup(advanced)
         }
@@ -128,6 +129,11 @@ internal class FilePlaybackStatsPendingStore(
         return cursor
     }
 
+    /**
+     * 删掉已确认的帧，删到哪里只返回不落盘，由下一次游标写入带上
+     *
+     * 没来得及记下就退出时，下次会再查一遍这些帧；它们都在 head 之前，不会被重放，也不会被当成新的尾帧
+     */
     private fun cleanup(initial: Cursor): Cursor {
         var cleaned = initial.cleaned
         while (cleaned < initial.head) {
@@ -136,9 +142,7 @@ internal class FilePlaybackStatsPendingStore(
             if (file.exists() && !file.delete()) throw IOException("Cannot remove an acknowledged playback journal frame")
             cleaned++
         }
-        return initial.copy(cleaned = cleaned).also {
-            if (cleaned != initial.cleaned) saveCursor(it)
-        }
+        return initial.copy(cleaned = cleaned)
     }
 
     private fun readFrame(file: File): PlaybackStatsSnapshot {
