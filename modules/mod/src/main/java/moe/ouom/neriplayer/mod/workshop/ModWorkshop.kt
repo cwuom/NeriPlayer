@@ -36,9 +36,16 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** AI 工具交上来、还等用户点头的模组。[base] 是它改的那一份源码的摘要，整个重写的没有 */
-class ModProposal internal constructor(val preview: ModInstallPreview, internal val base: String? = null) {
+/** 交上来的时候手机上是什么样：装着的那份源码的摘要和给了哪些权限。没有装着时 [sha256] 为空 */
+internal data class ModBase(val sha256: String?, val grants: Set<String>) {
+    constructor(installed: InstalledMod?) : this(installed?.sha256, installed?.grants.orEmpty())
+}
+
+/** AI 工具交上来、还等用户点头的模组。装上之前手机上的情况要还和 [base] 一样，不然用户同意的就不是他看到的那个改动 */
+class ModProposal internal constructor(val preview: ModInstallPreview, internal val base: ModBase) {
     val id: String get() = preview.manifest.id
+
+    /** 用户拒绝时得到空，因为别的原因没装成时抛出 [WorkshopRefusal] */
     internal val decision = CompletableDeferred<InstalledMod?>()
 }
 
@@ -119,8 +126,8 @@ class ModWorkshop(
 
     suspend fun write(script: String): WorkshopWrite = write(script, null, null)
 
-    /** [id] 和 [base] 是改的哪一个模组的哪一份源码。标识变了，或者那份源码已经不是装着的那份，都不能写进去 */
-    private suspend fun write(script: String, id: String?, base: String?): WorkshopWrite {
+    /** [id] 和 [source] 是改的哪一个模组的哪一份源码，整个重写的没有。标识变了，或者那份源码已经不是装着的那份，都不能写进去 */
+    private suspend fun write(script: String, id: String?, source: String?): WorkshopWrite {
         val problems = check(script)
         // 明知跑不起来的不去打扰用户，直接让对方改好再交
         if (problems.any { it.kind.severity == ScriptProblemKind.Severity.Error }) return WorkshopWrite(WorkshopWrite.Status.Rejected, null, problems)
@@ -128,6 +135,7 @@ class ModWorkshop(
             val preview = preview(script)
             if (id != null && preview.manifest.id != id) throw WorkshopRefusal("An edit cannot change the @id. Use mod_write to make another mod.")
             if (preview.isUnchanged) return WorkshopWrite(WorkshopWrite.Status.Unchanged, preview.installed, problems)
+            val base = ModBase(preview.installed).let { if (source == null) it else it.copy(sha256 = source) }
             if (!preview.needsConsent) return install(preview, problems, base)
             propose(preview, base)
         }
@@ -156,33 +164,32 @@ class ModWorkshop(
         throw WorkshopRefusal("The header was not accepted: ${error.message}")
     }
 
-    private suspend fun install(preview: ModInstallPreview, problems: List<ScriptProblem>, base: String?): WorkshopWrite {
+    private suspend fun install(preview: ModInstallPreview, problems: List<ScriptProblem>, base: ModBase): WorkshopWrite {
         val seen = bench.lastLine(preview.manifest.id)
-        val installed = checkNotNull(preview.installed)
-        val grants = preview.manifest.requestedPermissions.filterTo(HashSet(), installed::isGranted)
         currentCoroutineContext().ensureActive()
-        // 已经开始写就写完，停在一半会留下没有启动过的模组
+        // 已经开始写就写完，停在一半会留下没有启动过的模组。权限以写入那一刻手机上给了的为准，这里只说它想要哪些
         val mod = withContext(NonCancellable) {
-            manager.install(preview, grants) { requireShared(it, base) }.also { trials.checkLooks(it) }
+            manager.install(preview, preview.manifest.requestedPermissions) { requireCurrent(it, base.sha256) }.also { trials.checkLooks(it) }
         }
         return WorkshopWrite(WorkshopWrite.Status.Installed, mod, problems, bench.newLines(mod.id, seen))
     }
 
-    /** 写入前的最后一刻再看一次：检查语法和等用户点头的时候，用户可能收回了它，或者自己改了代码 */
-    private fun requireShared(installed: InstalledMod?, base: String?) {
+    /** 写入前的最后一刻再看一次：检查语法和等用户点头的时候，用户可能关掉了开关、收回了它，或者自己改了代码 */
+    private fun requireCurrent(installed: InstalledMod?, sha256: String?) {
+        if (!isOpen) throw closed()
         if (installed?.assisted == false) throw WorkshopRefusal("The user no longer shares this mod with AI tools.")
-        if (base != null && installed?.sha256 != base) throw WorkshopRefusal("The mod was changed in the meantime. Read its source again and repeat the edit.")
+        if (installed?.sha256 != sha256) throw WorkshopRefusal("The mod was changed in the meantime. Call mod_list, read its source again and repeat the edit.")
     }
 
     /** 同一个模组只留最新交上来的一份，前一份算作作废 */
-    private fun propose(preview: ModInstallPreview, base: String?): ModProposal {
-        mutableProposals.value.firstOrNull { it.preview.sha256 == preview.sha256 }?.let { return it }
+    private fun propose(preview: ModInstallPreview, base: ModBase): ModProposal {
+        mutableProposals.value.firstOrNull { it.preview.sha256 == preview.sha256 && it.base == base }?.let { return it }
         if (mutableProposals.value.count { it.id != preview.manifest.id } >= MAX_WAITING) throw WorkshopRefusal(
             "Too many mods are waiting for the user. Ask them to answer the requests on the phone first."
         )
         val proposal = ModProposal(preview, base)
         mutableProposals.update { waiting ->
-            waiting.filter { it.id == proposal.id }.forEach { it.decision.complete(null) }
+            waiting.filter { it.id == proposal.id }.forEach { it.decision.completeExceptionally(WorkshopRefusal("A newer version of this mod was handed in, the user only sees that one.")) }
             waiting.filter { it.id != proposal.id } + proposal
         }
         return proposal
@@ -192,11 +199,16 @@ class ModWorkshop(
     suspend fun approve(proposal: ModProposal, grants: Set<ModPermission>): InstalledMod {
         if (!remove(proposal)) throw WorkshopRefusal("The request was withdrawn.")
         val mod = try {
-            manager.install(proposal.preview, grants, assisted = true) { requireShared(it, proposal.base) }.also { trials.checkLooks(it) }
+            manager.install(proposal.preview, grants, assisted = true) {
+                requireCurrent(it, proposal.base.sha256)
+                if (ModBase(it) != proposal.base) throw WorkshopRefusal("The permissions of the mod were changed in the meantime. Write it again.")
+            }
         } catch (error: IOException) {
-            proposal.decision.complete(null)
+            val reason = error as? WorkshopRefusal ?: WorkshopRefusal("The user agreed, but the phone could not install it: ${error.message}. Call mod_list to see what is there now.")
+            proposal.decision.completeExceptionally(reason)
             throw error
         }
+        trials.checkLooks(mod)
         proposal.decision.complete(mod)
         return mod
     }
@@ -218,7 +230,7 @@ class ModWorkshop(
     fun close() {
         isOpen = false
         running.forEach(Job::cancel)
-        mutableProposals.value.forEach(::decline)
+        mutableProposals.value.forEach { if (remove(it)) it.decision.completeExceptionally(closed()) }
     }
 
     /** 工具都在这里面运行，[close] 才停得下来 */
@@ -231,11 +243,13 @@ class ModWorkshop(
             work.await()
         } catch (cancelled: CancellationException) {
             currentCoroutineContext().ensureActive()
-            throw WorkshopRefusal("The user has turned off mod development for AI tools.")
+            throw closed()
         } finally {
             running -= work
         }
     }
+
+    private fun closed() = WorkshopRefusal("The user has turned off mod development for AI tools.")
 
     private fun open(id: String): InstalledMod = manager.find(id)?.takeIf(InstalledMod::assisted) ?: throw WorkshopRefusal(
         "No mod \"$id\" is shared with AI tools. Call mod_list to see the ones that are. " +
@@ -259,11 +273,15 @@ class ModWorkshop(
 /** 把源码里的一段换成另一段。[everywhere] 为 false 时必须只出现一次，免得改错地方 */
 class TextChange(private val old: String, private val new: String, private val everywhere: Boolean) {
     internal fun apply(script: String, name: String): String {
-        val count = if (old.isEmpty()) throw WorkshopRefusal("$name must not be empty.") else script.split(old).size - 1
+        if (old.isEmpty()) throw WorkshopRefusal("$name must not be empty.")
+        val count = generateSequence(script.indexOf(old)) { script.indexOf(old, it + old.length) }.takeWhile { it >= 0 }.count()
         if (count == 0) throw WorkshopRefusal("$name was not found in the current source. Read the mod again and copy the text exactly.")
         if (count > 1 && !everywhere) throw WorkshopRefusal(
             "$name occurs $count times. Include more surrounding lines to make it unique, or set replace_all."
         )
+        // 接连几处都是全部替换时，长度会成倍地涨，要在拼出来之前就拦下
+        val length = script.length + count.toLong() * (new.length - old.length)
+        if (length > ModManifestParser.MAX_SCRIPT_CHARS) throw WorkshopRefusal("The file would become too large.")
         return script.replace(old, new)
     }
 }

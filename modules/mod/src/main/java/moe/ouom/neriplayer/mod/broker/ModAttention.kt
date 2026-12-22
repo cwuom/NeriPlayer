@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 
 /** 谁让模组运行这一次的 */
 internal enum class ModTrigger {
@@ -28,6 +29,10 @@ internal class ModAttention(private val now: () -> Long) {
         uses.compute(modId) { _, use -> Use((use?.running ?: 0) + 1, now() + KEEP_MILLIS) }
         try {
             return action()
+        } catch (left: CancellationException) {
+            // 试运行没有等到结果，后面再弹什么都不算数了
+            if (trigger == ModTrigger.Trial) uses.remove(modId)
+            throw left
         } finally {
             uses.computeIfPresent(modId) { _, use -> Use(use.running - 1, now() + KEEP_MILLIS) }
         }
@@ -52,12 +57,6 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** 用户关掉了弹窗 */
     fun end(modId: String) = uses.values.forEach { it.remove(modId) }
-
-    /** 试运行没有等到结果。返回 false 表示用户自己也正在用它，正在进行的事不能停 */
-    fun endTrial(modId: String): Boolean {
-        uses.getValue(ModTrigger.Trial).remove(modId)
-        return !isRunning(modId, ModTrigger.Tap)
-    }
 
     private companion object {
         const val KEEP_MILLIS = 60_000L

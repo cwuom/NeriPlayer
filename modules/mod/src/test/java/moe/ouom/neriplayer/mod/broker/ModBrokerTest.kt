@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -19,7 +20,6 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -201,9 +201,10 @@ class ModBrokerTest {
         attention.during(manifest.id, ModTrigger.Trial) {
             assertTrue("a tap from before is no answer to this run", "AI tool" in refusal("ui.copy", copy).orEmpty())
         }
-        assertTrue(attention.endTrial(manifest.id))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { attention.during(manifest.id, ModTrigger.Trial) { throw CancellationException("nobody waits") } }
+        }
         send("ui.copy", copy)
-        attention.during(manifest.id, ModTrigger.Tap) { assertFalse("the user is in the middle of something", attention.endTrial(manifest.id)) }
         attention.end(manifest.id)
         assertThrows(IOException::class.java) { send("ui.dialog", question) }
         Unit

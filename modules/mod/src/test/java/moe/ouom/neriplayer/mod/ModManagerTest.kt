@@ -187,10 +187,14 @@ class ModManagerTest {
 
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
-        harness.install(neri(answers.format("old"), "permission ui.menu"))
+        val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
+        harness.install(first)
+        harness.install(old)
         harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
-        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, neri(answers.format("new"), "permission ui.menu"))
-        assertEquals("old", who(harness.create()))
+        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        val restarted = harness.create()
+        assertEquals("old", who(restarted))
+        assertEquals("the version before it is still known", first, restarted.previousSource(ID))
     }
 
     @Test

@@ -66,10 +66,10 @@
   }
 
   // ---------- 事件：只通知，不能改变结果 ----------
-  const emit = (name, value) => {
-    for (const listener of [...(listeners.get(name) ?? [])]) {
-      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))
-    }
+  // 平时没有人等，试运行时要等每个监听函数都做完
+  const emit = async (name, value) => {
+    await Promise.all([...(listeners.get(name) ?? [])].map((listener) =>
+      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))))
   }
   const on = (name, listener) => {
     if (!EVENTS.includes(name)) throw new TypeError(`unknown event: ${name}`)

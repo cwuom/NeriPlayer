@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.mod.workshop
 
 import kotlin.math.roundToLong
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -38,20 +37,11 @@ class WorkshopBench internal constructor(
             "This mod has no part \"$part\". Available: ${parts(mod).joinToString().ifEmpty { "none" }}."
         )
         val seen = lastLine(id)
-        val result = try {
-            withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: abandoned(id)
-        } catch (left: CancellationException) {
-            // AI 工具断开了，没有人在等结果，弹窗也不该留在手机上
-            manager.abandonTrial(id)
-            throw left
-        }
+        // 等不到结果或者 AI 工具断开时，它开着的弹窗和请求跟着一起收走，不会留在手机上
+        val result = withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: ModTrialResult(
+            null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis
+        )
         return result to newLines(id, seen)
-    }
-
-    /** 已经告诉 AI 停下了，还开着的弹窗和请求也要一起收走 */
-    private fun abandoned(id: String): ModTrialResult {
-        manager.abandonTrial(id)
-        return ModTrialResult(null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis)
     }
 
     /** [after] 之后的日志，传 0 取全部 */
@@ -72,13 +62,17 @@ class WorkshopBench internal constructor(
     }
 
     /** 和用户在设置页里能选的一样，选不出来的值不收 */
-    suspend fun change(id: String, key: String, value: JsonElement) {
+    suspend fun change(id: String, key: String, value: JsonElement) =
+        manager.setSetting(id, key, wanted(id, key, value)) { wanted(id, key, value) }
+
+    /** 排队等着写的时候，用户可能收回了它，或者换了一版没有这一项的，所以写之前还要再问一遍 */
+    private fun wanted(id: String, key: String, value: JsonElement): JsonPrimitive {
         val settings = open(id).manifest.settings
         val setting = settings.firstOrNull { it.key == key }
             ?: throw WorkshopRefusal("There is no setting \"$key\". Available: ${settings.joinToString { it.key }.ifEmpty { "none" }}.")
         val wanted = value as? JsonPrimitive
         if (wanted == null || !accepts(setting, wanted)) throw WorkshopRefusal("\"$key\" takes ${expected(setting)}.")
-        manager.setSetting(id, key, if (setting.type == ModSettingType.Slider) onStep(setting, wanted.double) else wanted)
+        return if (setting.type == ModSettingType.Slider) onStep(setting, wanted.double) else wanted
     }
 
     /** 手机上的滑块只能停在刻度上 */
@@ -110,10 +104,14 @@ class WorkshopBench internal constructor(
     suspend fun storage(id: String): JsonObject = manager.storage(open(id).id)
 
     /** [value] 为空时删掉这一项 */
-    suspend fun store(id: String, key: String, value: JsonElement?) =
-        manager.changeStorage(open(id).id) { JsonObject(if (value == null) it - key else it + (key to value)) }
+    suspend fun store(id: String, key: String, value: JsonElement?) = changeStorage(id) { if (value == null) it - key else it + (key to value) }
 
-    suspend fun clear(id: String) = manager.changeStorage(open(id).id) { JsonObject(emptyMap()) }
+    suspend fun clear(id: String) = changeStorage(id) { emptyMap() }
+
+    private suspend fun changeStorage(id: String, change: (JsonObject) -> Map<String, JsonElement>) = manager.changeStorage(open(id).id) {
+        open(id)
+        JsonObject(change(it))
+    }
 
     // ----------
 

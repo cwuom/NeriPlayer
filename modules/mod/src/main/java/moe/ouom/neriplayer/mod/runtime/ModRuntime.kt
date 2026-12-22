@@ -98,9 +98,11 @@ internal class ModRuntime(
         withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
-    suspend fun invoke(modId: String, name: String, value: JsonElement, timeoutMillis: Long): JsonElement =
-        withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value) }
-            ?: throw IOException("no answer within ${timeoutMillis / 1000} s")
+    /** [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉 */
+    suspend fun invoke(
+        modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
+    ): JsonElement = withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests) }
+        ?: throw IOException("no answer within ${timeoutMillis / 1000} s")
 
     suspend fun emit(modId: String, name: String, value: JsonElement) = ready(modId).emit(name, value)
 
@@ -231,7 +233,7 @@ internal class ModRuntime(
             sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
         }
 
-        suspend fun invoke(name: String, value: JsonElement): JsonElement {
+        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
             val answer = CompletableDeferred<JsonElement>()
             calls[id] = answer
@@ -242,6 +244,9 @@ internal class ModRuntime(
                     put("value", value)
                 }.toString())
                 return answer.await()
+            } catch (left: CancellationException) {
+                if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
+                throw left
             } finally {
                 calls.remove(id)
                 touch()

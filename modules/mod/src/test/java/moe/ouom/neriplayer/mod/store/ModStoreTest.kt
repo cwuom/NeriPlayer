@@ -11,8 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,17 +66,28 @@ class ModStoreTest {
 
     @Test
     fun aScriptCanBePutBackWhenTheIndexWasNotSaved() {
-        val first = store.writeScript(mod.id, "one")
-        first.restore()
-        assertFalse(File(folder.root, "${mod.id}/mod.js").exists())
+        fun kept() = store.readScripts(mod.id).toList()
+        store.writeScript(mod.id, "one", installed = null).restore()
+        assertEquals(emptyList<String>(), kept())
 
-        store.writeScript(mod.id, "one")
-        store.writeScript(mod.id, "two")
-        store.writeScript(mod.id, "three").restore()
-        assertEquals("two", store.readScript(mod.id))
-        assertEquals("one", store.readPreviousScript(mod.id))
+        store.writeScript(mod.id, "one", installed = null).keep()
+        store.writeScript(mod.id, "two", installed = "one").keep()
+        store.writeScript(mod.id, "three", installed = "two").restore()
+        assertEquals(listOf("two", "one"), kept())
         store.deleteScript(mod.id)
-        assertNull(store.readPreviousScript(mod.id))
+        assertEquals(emptyList<String>(), kept())
         assertTrue(File(folder.root, mod.id).exists())
+    }
+
+    /** 写到一半断电，既不能丢掉装着的那份，也不能丢掉再往前的那份 */
+    @Test
+    fun powerLossLosesNoVersion() {
+        store.writeScript(mod.id, "one", installed = null).keep()
+        store.writeScript(mod.id, "two", installed = "one").keep()
+        store.writeScript(mod.id, "three", installed = "two")
+        assertEquals(listOf("three", "two", "one"), store.readScripts(mod.id).toList())
+        store.writeScript(mod.id, "four", installed = "two").keep()
+        assertEquals(listOf("four", "two"), store.readScripts(mod.id).toList())
+        assertEquals(listOf("two"), store.readEarlierScripts(mod.id).toList())
     }
 }

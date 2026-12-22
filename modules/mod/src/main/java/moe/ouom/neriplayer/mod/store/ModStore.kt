@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.mod.store
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -86,33 +88,48 @@ internal class ModStore(private val root: File) {
         ((record["manifest"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
 
     /**
-     * 上一份先留着：脚本和索引是两个文件，两次写入之间断电时，索引里记的还是上一份
+     * 换上新脚本。[installed] 是现在装着的那一份，没有时为空
      *
-     * 索引没写成的话要 [ReplacedScript.restore]，不然留着的“上一份”就不是上一次成功更新之前的了
+     * 脚本和索引是两个文件，两次写入之间断电时，索引里记的还是原来那份，所以它要留到索引写好以后。
+     * 写好了调用 [ReplacedScript.keep]，没写成调用 [ReplacedScript.restore]
      */
-    fun writeScript(id: String, script: String): ReplacedScript {
+    fun writeScript(id: String, script: String, installed: String?): ReplacedScript {
         val folder = directory(id).apply { mkdirs() }
-        val replaced = ReplacedScript(File(folder, SCRIPT), File(folder, PREVIOUS_SCRIPT))
-        if (replaced.script.exists()) replaced.script.copyTo(replaced.previous, overwrite = true)
-        replaced.script.writeTextAtomically(script)
+        val replaced = ReplacedScript(folder, installed)
+        if (installed != null) File(folder, REPLACED_SCRIPT).writeTextAtomically(installed)
+        File(folder, SCRIPT).writeTextAtomically(script)
         return replaced
     }
 
-    /** 记下写入之前的两份脚本 */
-    class ReplacedScript(internal val script: File, internal val previous: File) {
-        private val before = listOf(script, previous).map { file -> file to file.takeIf(File::exists)?.readText() }
+    class ReplacedScript internal constructor(private val folder: File, private val installed: String?) {
+        private val waiting = File(folder, REPLACED_SCRIPT)
 
-        fun restore() = before.forEach { (file, text) -> if (text == null) file.delete() else file.writeTextAtomically(text) }
+        /** 更新成功了，换下来的那份从这时起才算“上一版” */
+        fun keep() {
+            if (waiting.exists()) waiting.moveTo(File(folder, EARLIER_SCRIPT))
+        }
+
+        fun restore() {
+            val script = File(folder, SCRIPT)
+            if (installed == null) script.delete() else script.writeTextAtomically(installed)
+            waiting.delete()
+        }
+
+        private fun File.moveTo(target: File) {
+            Files.move(toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
-    fun readScript(id: String): String = File(directory(id), SCRIPT).readText()
+    /** 可能是装着的那一份的，要用索引里的摘要去认 */
+    fun readScripts(id: String): Sequence<String> = read(id, SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT)
 
-    fun readPreviousScript(id: String): String? = File(directory(id), PREVIOUS_SCRIPT).takeIf(File::exists)?.readText()
+    /** 可能是上一版的，新的在前面。更新到一半断过电时，第一份就是装着的 */
+    fun readEarlierScripts(id: String): Sequence<String> = read(id, REPLACED_SCRIPT, EARLIER_SCRIPT)
 
-    fun deleteScript(id: String) {
-        File(directory(id), SCRIPT).delete()
-        File(directory(id), PREVIOUS_SCRIPT).delete()
-    }
+    private fun read(id: String, vararg names: String): Sequence<String> =
+        names.asSequence().map { File(directory(id), it) }.filter(File::exists).map(File::readText)
+
+    fun deleteScript(id: String) = listOf(SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT).forEach { File(directory(id), it).delete() }
 
     /** 上次同步自带模组时的安装包和语言，没变就不用再读一遍 */
     var bundleStamp: String
@@ -151,7 +168,12 @@ internal class ModStore(private val root: File) {
     private companion object {
         const val TAG = "ModStore"
         const val SCRIPT = "mod.js"
-        const val PREVIOUS_SCRIPT = "mod.previous.js"
+
+        /** 更新到一半时，换下来的那一份 */
+        const val REPLACED_SCRIPT = "mod.replaced.js"
+
+        /** 上一次更新之前的那一份，撤销时用 */
+        const val EARLIER_SCRIPT = "mod.previous.js"
         const val STAMP = "bundle.txt"
         val safeName = Regex("[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
     }

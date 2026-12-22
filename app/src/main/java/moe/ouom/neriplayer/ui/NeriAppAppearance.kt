@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui
 
-import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,20 +9,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import kotlin.math.abs
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.mod.manifest.ModTheme
-import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
 import moe.ouom.neriplayer.ui.effect.glass.isAdvancedGlassBackendSupported
 import moe.ouom.neriplayer.ui.effect.glass.rememberAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.rememberVisualEffectsDeviceProfile
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackCoverSeed
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 import moe.ouom.neriplayer.ui.playback.visual.resolveActiveCoverSeedHex
 import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
-import kotlin.math.abs
 
 /**
  * 明暗与背景透明度先在界面上生效再异步写入；偏好读回相同值后清掉待定值，
@@ -128,7 +129,6 @@ internal fun rememberAppThemeSeed(
     visual: AppPlaybackVisual,
     dynamicColorEnabled: Boolean,
     defaultSeedHex: String,
-    modTheme: ModTheme? = null,
     peekCoverSeedHex: (String) -> String? = ::peekCachedCoverSeedHex
 ): AppThemeSeed {
     val applied = remember { AppliedCoverSeed() }
@@ -144,7 +144,7 @@ internal fun rememberAppThemeSeed(
         peekCoverSeedHex
     )
     SideEffect { applied.seedHex = themeSeed.activeCoverSeedHex }
-    return themeSeed.withMod(modTheme)
+    return themeSeed.withMod(LocalModVisuals.current?.appearance?.theme)
 }
 
 /** 模组的颜色代替用户选的那个；模组说可以跟随封面时，封面取到颜色就用封面的 */
