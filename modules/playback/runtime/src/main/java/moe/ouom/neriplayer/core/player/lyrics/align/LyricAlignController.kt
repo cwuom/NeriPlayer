@@ -42,6 +42,7 @@ class LyricAlignController internal constructor(
 ) {
     private val installed = MutableStateFlow<LyricAlignAssets?>(null)
     private val install = MutableStateFlow<KaraokeInstallState>(KaraokeInstallState.Unknown)
+    internal val downloads: Flow<KaraokeInstallState> = install
     private var job: Job? = null
     private val working = Mutex()
 
@@ -112,7 +113,7 @@ class LyricAlignController internal constructor(
     }
 
     private fun cancelDownload() {
-        if (!install.value.busy) return
+        if (!install.value.busy && install.value !is KaraokeInstallState.Failed) return
         settle(installed.value)
         // 取消时可能刚好装完，旧文件已经删掉，等它收尾以后以存下来的为准
         replaceJob { settle(readInstalled()) }

@@ -8,6 +8,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.assets.ModelDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadWorker
+import moe.ouom.neriplayer.core.player.assets.keepDownloading
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
@@ -67,9 +70,10 @@ object Karaoke {
             abi = profile.abi,
             npuArchitecture = KaraokeNpuCatalog.architectureFor(profile)
         )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         return KaraokeController(
             KaraokeEnvironment(
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                scope = scope,
                 ioDispatcher = Dispatchers.IO,
                 runtime = LiveKaraokeRuntimePort,
                 runtimeStats = KaraokeRuntimeState.stats,
@@ -82,6 +86,9 @@ object Karaoke {
                 onEnabledChanged = power::setListening,
                 onPcmDemandChanged = { PlayerManager.updateAudioOffloadPreferences("karaoke") }
             )
-        ).also(KaraokeController::start)
+        ).also { controller ->
+            controller.start()
+            scope.keepDownloading(ModelDownload.VOCAL_SEPARATION, controller.downloads, ModelDownloadWorker.work(context))
+        }
     }
 }

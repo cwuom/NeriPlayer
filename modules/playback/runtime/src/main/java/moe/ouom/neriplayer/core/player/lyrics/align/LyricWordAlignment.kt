@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.assets.ModelDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadWorker
+import moe.ouom.neriplayer.core.player.assets.keepDownloading
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
@@ -64,7 +67,10 @@ object LyricWordAlignment {
             ),
             storedEnabled = repositories.settingsRepo.settingFlow(setting),
             saveEnabled = { repositories.settingsRepo.setSetting(setting, it) }
-        ).also(LyricAlignController::start)
+        ).also { controller ->
+            controller.start()
+            scope.keepDownloading(ModelDownload.WORD_ALIGNMENT, controller.downloads, ModelDownloadWorker.work(context))
+        }
         val aligner = LyricAligner(
             port = PlayerLyricAlignPort(
                 controller = controller,

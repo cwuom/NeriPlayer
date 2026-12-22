@@ -109,4 +109,7 @@
     <string name="karaoke_model_delete">Delete model</string>
     <string name="karaoke_expand">Expand</string>
     <string name="karaoke_collapse">Collapse</string>
+    <string name="model_download_word_alignment">Downloading the word sync model</string>
+    <string name="model_download_vocal_separation">Downloading the vocal separation model</string>
+    <string name="model_download_channel">Model downloads</string>
 </resources>

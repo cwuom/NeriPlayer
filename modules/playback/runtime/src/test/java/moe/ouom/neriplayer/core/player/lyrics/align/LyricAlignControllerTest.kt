@@ -83,6 +83,16 @@ class LyricAlignControllerTest {
     }
 
     @Test
+    fun `turning it off after a failed download forgets the failure`() = controllerTest { controller ->
+        controller.setEnabled(true)
+        controller.awaitInstall { it is KaraokeInstallState.Failed }
+
+        controller.setEnabled(false)
+
+        controller.awaitInstall { it == KaraokeInstallState.NotInstalled }
+    }
+
+    @Test
     fun `importing files turns it on without any download`() = controllerTest { controller ->
         release.publish()
         release.installRuntime()

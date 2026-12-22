@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -105,6 +106,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     val state: StateFlow<KaraokeUiState> = combine(local, environment.runtimeStats, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, toUiState(local.value, KaraokeRuntimeStats()))
+
+    /** 正在下载的是 CPU 版还是 NPU 版都算；都没在下载时是 CPU 版的状态 */
+    internal val downloads: Flow<KaraokeInstallState> =
+        local.map { state -> state.npu.install.takeIf { it.busy } ?: state.install }
 
     internal fun start() {
         environment.runtime.setEvents(RuntimeEvents())
