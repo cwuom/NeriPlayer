@@ -93,7 +93,7 @@ class BackupManagerRoundTripTest {
         }
     }
 
-    @Test fun largeBackupExportsButRestoreAndPreviewUseCurrentHeapHeadroom() = runBlocking {
+    @Test fun largeBackupExportsButRestoreUsesCurrentHeapHeadroom() = runBlocking {
         var headroom = 16L * 1024
         Fixture(heapHeadroomBytes = { headroom }).let { fixture ->
             val lyrics = "lyric\n".repeat(512)
@@ -104,14 +104,11 @@ class BackupManagerRoundTripTest {
 
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
             assertEquals("Backup text budget exceeded",
-                fixture.manager.analyzeDifferences(fixture.uri).exceptionOrNull()?.message)
-            assertEquals("Backup text budget exceeded",
                 fixture.manager.importPlaylists(fixture.uri).exceptionOrNull()?.message)
             verifyNoInteractions(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
             assertTrue(fixture.cache.walkTopDown().none { it.isFile })
 
             headroom = 128L * 1024
-            assertEquals(0, fixture.manager.analyzeDifferences(fixture.uri).getOrThrow().totalMissingSongs)
             assertEquals(1, fixture.manager.importPlaylists(fixture.uri).getOrThrow().totalCount)
         }
     }
@@ -125,7 +122,6 @@ class BackupManagerRoundTripTest {
             fixture.input = fixture.output.toByteArray()
             assertTrue("Expected more than 64 MiB, got ${fixture.input.size}", fixture.input.size > 64 * 1024 * 1024)
 
-            assertEquals(0, fixture.manager.analyzeDifferences(fixture.uri).getOrThrow().totalMissingSongs)
             assertEquals(1, fixture.manager.importPlaylists(fixture.uri).getOrThrow().totalCount)
         }
     }

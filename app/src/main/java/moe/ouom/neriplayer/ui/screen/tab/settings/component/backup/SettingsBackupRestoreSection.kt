@@ -466,12 +466,6 @@ internal fun SettingsBackupRestoreSection(
                 message = progress.asString()
             )
         }
-        backupRestoreUiState.analysisProgress?.let { progress ->
-            ProgressStatusItem(
-                title = stringResource(CoreCommonR.string.sync_analysis_progress),
-                message = progress.asString()
-            )
-        }
 
         AnimatedVisibility(
             visible = backupRestoreUiState.lastExportMessage != null,
