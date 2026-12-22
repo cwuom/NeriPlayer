@@ -237,7 +237,13 @@ internal class DlnaPlaybackBridge(
                     repeatMode = nowPlaying.repeatModeSetting,
                     force = (completion == QueueTrackCompletion.WRAP)
                 ) ?: return null
-                if (step.reshuffleAtWrap) null else queueStore.snapshot().playlist.getOrNull(step.index)
+                // 随机+列表循环在队尾会重新洗牌，0 号位不固定，预排可能指错歌；
+                // 但未开启随机时下一首稳定是 0 号位，原来一并 return null 会白白丢掉 SetNextAVTransportURI 兜底。
+                if (step.reshuffleAtWrap && engine.player.shuffleModeEnabled) {
+                    null
+                } else {
+                    queueStore.snapshot().playlist.getOrNull(step.index)
+                }
             }
         }
     }
@@ -276,7 +282,13 @@ internal class DlnaPlaybackBridge(
                     force = (completion == QueueTrackCompletion.WRAP)
                 )
                 val targetSong = step?.let { queueStore.snapshot().playlist.getOrNull(it.index) }
-                if (step != null && !step.reshuffleAtWrap && targetSong?.sameIdentityAs(expectedSong) == true) {
+                // 与 peekNextAutoTrack 对齐：未开随机时队尾预排的就是 0 号位，渲染器切过去后要按 gapless 晋升，
+                // 不能再走 handleTrackEnded() 导致多跳一首。
+                val acceptedWrapPrequeue = step?.reshuffleAtWrap == true && !engine.player.shuffleModeEnabled
+                if (step != null &&
+                    (!step.reshuffleAtWrap || acceptedWrapPrequeue) &&
+                    targetSong?.sameIdentityAs(expectedSong) == true
+                ) {
                     port.markAutoTrackAdvance()
                     playbackProgressOwner.clearPendingSeekPosition()
                     queueStore.select(step.index)
