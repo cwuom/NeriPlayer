@@ -40,9 +40,9 @@ internal class TrafficAwarePlaybackQuality(
     /**
      * 除了正在用的 [selected]，缓存里还能直接拿来放的音质。
      * 流量和默认音质分开设置时，同一首歌可能只缓存了另一档：放它不花流量，不低于 [selected] 就用；
-     * [offline] 时低一些也比放不出来好
+     * 断网时低一些也比放不出来好，这时传 [lowerToo]
      */
-    fun otherPlayableQualities(source: PlaybackAudioSource, selected: String, offline: Boolean): List<String> {
+    fun otherPlayableQualities(source: PlaybackAudioSource, selected: String, lowerToo: Boolean): List<String> {
         val chosen = when (source) {
             PlaybackAudioSource.NETEASE -> chosenQualities(
                 qualityOwner.neteasePreferredQuality,
@@ -61,7 +61,7 @@ internal class TrafficAwarePlaybackQuality(
         val selectedRank = listenTogetherQualityRank(source, selected) ?: return emptyList()
         return chosen.filter { quality ->
             val rank = listenTogetherQualityRank(source, quality) ?: return@filter false
-            rank != selectedRank && (offline || rank > selectedRank)
+            rank != selectedRank && (lowerToo || rank > selectedRank)
         }
     }
 

@@ -20,22 +20,22 @@ class TrafficAwarePlaybackQualityTest {
     fun `mobile data may play what wifi cached at a higher quality`() {
         choose(default = "lossless", mobile = "standard")
 
-        assertEquals(listOf("lossless"), others(selected = "standard", offline = false))
+        assertEquals(listOf("lossless"), others(selected = "standard", lowerToo = false))
     }
 
     @Test
     fun `a lower quality copy is only good enough without a network`() {
         choose(default = "lossless", mobile = "standard")
 
-        assertTrue(others(selected = "lossless", offline = false).isEmpty())
-        assertEquals(listOf("standard"), others(selected = "lossless", offline = true))
+        assertTrue(others(selected = "lossless", lowerToo = false).isEmpty())
+        assertEquals(listOf("standard"), others(selected = "lossless", lowerToo = true))
     }
 
     @Test
     fun `following the default quality leaves nothing else to try`() {
         choose(default = "lossless", mobile = "standard", follow = true)
 
-        assertTrue(others(selected = "lossless", offline = true).isEmpty())
+        assertTrue(others(selected = "lossless", lowerToo = true).isEmpty())
     }
 
     @Test
@@ -62,6 +62,6 @@ class TrafficAwarePlaybackQualityTest {
         }
     }
 
-    private fun others(selected: String, offline: Boolean) =
-        quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, selected, offline)
+    private fun others(selected: String, lowerToo: Boolean) =
+        quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, selected, lowerToo)
 }

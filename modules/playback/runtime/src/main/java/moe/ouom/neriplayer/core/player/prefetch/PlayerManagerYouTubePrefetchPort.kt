@@ -25,7 +25,7 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
         val others = PlayerManager.trafficAwarePlaybackQuality.otherPlayableQualities(
             source = PlaybackAudioSource.YOUTUBE_MUSIC,
             selected = preferredQuality,
-            offline = false
+            lowerToo = false
         )
         return (listOf(preferredQuality) + others).map { cacheKey(videoId, it) }
     }

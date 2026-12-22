@@ -52,17 +52,21 @@ class ReusableCacheKeysTest {
     }
 
     @Test
-    fun `bilibili and youtube only vary by quality`() {
+    fun `bilibili varies by quality and youtube also finds the m4a kept by a retry`() {
         `when`(quality.otherPlayableQualities(PlaybackAudioSource.BILIBILI, "low", false)).thenReturn(listOf("hires"))
         `when`(quality.otherPlayableQualities(PlaybackAudioSource.YOUTUBE_MUSIC, "medium", false)).thenReturn(listOf("very_high"))
         val bili = song(id = 9L, album = "${SongSourceTags.BILIBILI}|42")
         val youtube = song(id = 11L).copy(channelId = ListenTogetherChannels.YOUTUBE_MUSIC, audioId = "abc-def_123")
 
         assertEquals(listOf("bili-9-42-hires"), keys(bili, "bili-9-42-low"))
-        assertEquals(listOf("ytmusic-abc-def_123-very_high"), keys(youtube, "ytmusic-abc-def_123-medium"))
+        val prefix = "ytmusic-abc-def_123"
+        assertEquals(
+            listOf("$prefix-medium-stable-m4a", "$prefix-very_high", "$prefix-very_high-stable-m4a"),
+            keys(youtube, "$prefix-medium")
+        )
     }
 
-    private fun keys(song: SongItem, primary: String) = items.reusableCacheKeys(song, primary, offline = false)
+    private fun keys(song: SongItem, primary: String) = items.reusableCacheKeys(song, primary, lowerToo = false)
 
     private fun song(id: Long, album: String = "Album") = SongItem(
         id = id,

@@ -256,7 +256,7 @@ internal class SongUrlResolver(
             if (!serverPlayback.hasUsableServerProfile(song, sideEffects)) return SongUrlResult.Failure
             return serverPlayback.resolveServerSongUrl(song, forceRefresh, sideEffects)
         }
-        return resolveRemotePlayback(
+        val resolved = resolveRemotePlayback(
             song = song,
             forceRefresh = forceRefresh,
             youtubeRecoveryStrategy = youtubeRecoveryStrategy,
@@ -270,9 +270,11 @@ internal class SongUrlResolver(
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
             isYouTubeTrack = isYouTubeTrack,
             cachedFallback = cached?.result,
-            retryBudget = retryBudget,
+            // 手里已有能放的缓存，换更好的音质只试一次，不让起播等重试
+            retryBudget = if (cached?.awaitsBetterQuality == true) SongUrlRetryBudget(maxRetries = 0) else retryBudget,
             prefetchConfirmedFailure = prefetchConfirmedFailure
         )
+        return if (cached == null) resolved else completeCache.chooseAfterResolve(cacheKey, cached, resolved)
     }
 
     private suspend fun resolveRemotePlayback(

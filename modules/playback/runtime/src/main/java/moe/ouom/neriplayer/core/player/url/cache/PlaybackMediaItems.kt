@@ -35,7 +35,7 @@ internal class PlaybackMediaItems(
     )
 
     /** [primaryKey] 没有完整缓存时，这首歌还能直接放的缓存键，先试的在前 */
-    internal fun reusableCacheKeys(song: SongItem, primaryKey: String, offline: Boolean): List<String> {
+    internal fun reusableCacheKeys(song: SongItem, primaryKey: String, lowerToo: Boolean): List<String> {
         if (song.isServerSong() || LocalSongSupport.isLocalSong(song, engine.application)) return emptyList()
         val source = platformSourceOf(song)
         val selected = when (source) {
@@ -43,24 +43,32 @@ internal class PlaybackMediaItems(
             PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
             else -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
         }
-        // 换源开关只改网易云的键名，两边存的都是同一份官方音频，开关切换后不必重新下载
-        val namespaces = if (source == PlaybackAudioSource.NETEASE) {
-            isNeteaseFallbackEnabled().let { listOf(it, !it) }
-        } else {
-            listOf(false)
-        }
-        val qualities = listOf(selected) + trafficAwarePlaybackQuality.otherPlayableQualities(source, selected, offline)
-        return qualities.flatMap { quality ->
-            namespaces.map { fallbackNamespace -> cacheKeyFor(song, quality, fallbackNamespace) }
-        }.distinct() - primaryKey
+        val qualities = listOf(selected) + trafficAwarePlaybackQuality.otherPlayableQualities(source, selected, lowerToo)
+        return qualities.flatMap { quality -> cacheKeysFor(song, source, quality) }.distinct() - primaryKey
     }
 
-    private fun cacheKeyFor(song: SongItem, quality: String, neteaseFallback: Boolean): String =
+    /** 同一首歌、同一档音质会因开关或取流方式存在不同键名下，先试现在用的那个 */
+    private fun cacheKeysFor(song: SongItem, source: PlaybackAudioSource, quality: String): List<String> = when (source) {
+        // 换源开关只改网易云的键名，两边存的都是同一份官方音频，开关切换后不必重新下载
+        PlaybackAudioSource.NETEASE -> isNeteaseFallbackEnabled().let { enabled ->
+            listOf(enabled, !enabled).map { cacheKeyFor(song, quality, neteaseFallback = it) }
+        }
+        // 出错重试时存下的是 M4A，哪台设备都能放
+        PlaybackAudioSource.YOUTUBE_MUSIC -> listOf(YOUTUBE_PLAYBACK_PREFER_M4A, true).map { cacheKeyFor(song, quality, preferM4a = it) }
+        else -> listOf(cacheKeyFor(song, quality))
+    }
+
+    private fun cacheKeyFor(
+        song: SongItem,
+        quality: String,
+        neteaseFallback: Boolean = false,
+        preferM4a: Boolean = YOUTUBE_PLAYBACK_PREFER_M4A
+    ): String =
         PlaybackMediaItemFactory.cacheKey(
             song = song,
             context = engine.application,
             youtubeQualityOverride = quality,
-            youtubePreferM4a = YOUTUBE_PLAYBACK_PREFER_M4A,
+            youtubePreferM4a = preferM4a,
             neteaseFallbackEnabled = { neteaseFallback },
             youtubeQuality = { quality },
             biliQuality = { quality },
