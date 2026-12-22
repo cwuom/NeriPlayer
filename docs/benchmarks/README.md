@@ -24,15 +24,25 @@
 
 ## 1. 人声分离
 
-MUSDB18-HQ 测试集 50 首，人声，环境 C。`nvs-p-v4` 用模拟的手机 8 位量化，窗口重叠 4%；误删一列用浮点权重测量。应用内最小重叠为 6%。
+MUSDB18-HQ 测试集 50 首，人声，环境 C。极致模型用模拟的手机 8 位量化，窗口重叠 4%；误删一列中，`nvs-p-v5` 用 8 位权重测量，其余用浮点权重，因此不能直接相减（8 位权重下 `nvs-p-v4` 为 1.11%）。应用内最小重叠为 6%。
 
 | 模型 | uSDR ↑ | cSDR ↑ | 误删 ↓ | 来源 |
 |---|---:|---:|---:|---|
+| `nvs-p-v5` | 10.90 dB | 10.77 dB | 0.98% | 公开，[逐首结果与代码](https://github.com/cwuom/neri-vocal-separation) |
 | `nvs-p-v4` | 10.80 dB | 10.64 dB | 1.04% | 公开，[发布页](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
 | 剪枝初始权重（musetric），即 `nvs-p-v1` 的权重，窗口同为 7.7 s | 10.73 dB | 10.60 dB | 1.63% | 公开，同上 |
 | `nvs-m-v1`，重叠 50%，浮点 | 7.69 dB | 7.46 dB | — | uSDR 公开，cSDR 为日志 |
 
-处理 1 秒音频所需时间和额外整机能耗（熄屏，每项两轮），`nvs-p-v4`，来源为发布页：
+`nvs-p-v5` 与 `nvs-p-v4` 的主要差别不在 SDR，而在人声下的伴奏。下表为测试集的结果，数据公开；长音两项为 47 首歌的中位数，缺失与残留为 50 首的均值。
+
+| 指标 | `nvs-p-v4` | `nvs-p-v5` |
+|---|---:|---:|
+| 被压低 3 dB 以上的乐器长音 ↓ | 15.1% | 9.0% |
+| 乐器长音的发颤 ↓ | 3.65 dB | 3.17 dB |
+| 伴奏缺失 ↓ | 3.67 dB | 2.57 dB |
+| 残留 ↓ | 1.66 dB | 1.80 dB |
+
+处理 1 秒音频所需时间和额外整机能耗（熄屏，每项两轮），`nvs-p-v4`，来源为发布页。`nvs-p-v5` 的计算图相同，没有单独测量能耗：
 
 | 设备 | CPU 1 线程 | CPU 2 线程 | NPU |
 |---|---:|---:|---:|
@@ -41,7 +51,7 @@ MUSDB18-HQ 测试集 50 首，人声，环境 C。`nvs-p-v4` 用模拟的手机 
 | A，能耗 ↓ | 0.51 J | 未测 | 0.21 J |
 | B，能耗 ↓ | 2.19 J | 1.90 J | 0.42 J |
 
-设备 A 的 NPU 时间测于优化之前，[#1027](https://github.com/cwuom/NeriPlayer/pull/1027) 优化后约为 75 ms。详见[人声分离](../research/vocal-separation.md)第 8 节。
+设备 A 的 NPU 时间测于优化之前，[#1027](https://github.com/cwuom/NeriPlayer/pull/1027) 优化后约为 75 ms。`vocal-separation-v4` 的新 NPU 内核又使每窗时间减少约 13%，CPU 的 SME 加速包使单线程时间减少约 5%（均为设备 A）。详见[人声分离](../research/vocal-separation.md)第 8 节。
 
 ## 2. 歌词对齐
 
@@ -171,7 +181,7 @@ MUSDB18-HQ 测试集 50 首，人声，环境 C。`nvs-p-v4` 用模拟的手机 
 | 存储与迁移的单元测试 | [曲库管理](../research/saf-download-storage.md)第 11 节 |
 | BeatSync 对照 | [同步播放](../research/synchronized-playback.md)第 9 节 |
 
-歌词对齐的评测脚本已经公开在 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)（Zenodo 存档 [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)），第 2 节的英文数字可以用它和公开模型重算；它的评测范围比上表少 3 首不能分发的录音，见[歌词对齐](../research/lyrics-alignment.md)第 8.4 节。人声分离的评测脚本没有公开，模型成绩只能用公开的模型文件和公开数据集自行重测。
+歌词对齐的评测脚本已经公开在 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)（Zenodo 存档 [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)），第 2 节的英文数字可以用它和公开模型重算；它的评测范围比上表少 3 首不能分发的录音，见[歌词对齐](../research/lyrics-alignment.md)第 8.4 节。人声分离的评测脚本和 `nvs-p-v5` 的逐首结果公开在 [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)（[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)）；发布页只提供手机格式的权重，用该脚本重测须先训练出 PyTorch 检查点。
 
 ## 提交新数据
 
