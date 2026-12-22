@@ -33,14 +33,8 @@ internal class AudioDownloadProgressStore(
         DownloadProgress
     >()
 
-    private val _progressFlow = MutableStateFlow<DownloadProgress?>(null)
-    val progressFlow: StateFlow<DownloadProgress?> =
-        _progressFlow.asStateFlow()
-    private val progressEventStream = DownloadProgressEventStream<
-        DownloadProgress
-    >(bufferCapacity)
-    val progressEvents: SharedFlow<DownloadProgress> =
-        progressEventStream.events
+    @Volatile
+    private var visibleProgress: DownloadProgress? = null
 
     private val _batchProgressFlow =
         MutableStateFlow<BatchDownloadProgress?>(null)
@@ -119,9 +113,8 @@ internal class AudioDownloadProgressStore(
                         stage = effectiveProgress.stage,
                         emittedAtNs = nowNs
                     )
-                // Flow 发布本身是非阻塞的，和判定一起持锁可保持同曲目事件顺序
-                _progressFlow.value = effectiveProgress
-                progressEventStream.publish(effectiveProgress)
+                // 和判定一起持锁，避免同一首歌的旧进度盖住新进度
+                visibleProgress = effectiveProgress
             }
         }
     }
@@ -192,13 +185,13 @@ internal class AudioDownloadProgressStore(
     ) {
         if (
             AudioDownloadProgressPolicy.shouldClearVisibleProgressForOwner(
-                visible = _progressFlow.value,
+                visible = visibleProgress,
                 songKey = songKey,
                 expectedAttemptId = expectedAttemptId,
                 expectedOperationId = expectedOperationId
             )
         ) {
-            _progressFlow.value = null
+            visibleProgress = null
         }
     }
 
@@ -211,10 +204,10 @@ internal class AudioDownloadProgressStore(
         }
     }
 
-    fun currentProgress(): DownloadProgress? = _progressFlow.value
+    fun currentProgress(): DownloadProgress? = visibleProgress
 
     fun clearVisibleProgress() {
-        _progressFlow.value = null
+        visibleProgress = null
     }
 
     fun clearBatchProgress() {

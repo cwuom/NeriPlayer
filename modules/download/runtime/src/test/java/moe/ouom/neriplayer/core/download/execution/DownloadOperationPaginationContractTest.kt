@@ -29,8 +29,8 @@ class DownloadOperationPaginationContractTest {
         )
         val stateReader = source.substringAfter("suspend fun listByStates(")
             .substringBefore("/**\n     * 目录切换")
-        val progressReader = source.substringAfter("suspend fun listProgressEntries(")
-            .substringBefore("/** 跨存储根读取进度检查点")
+        val progressReader = source.substringAfter("suspend fun listProgressEntriesAnyLibrary(")
+            .substringBefore("private suspend fun progressBatchStateBits(")
 
         assertTrue(stateReader.contains("afterOperationId"))
         assertTrue(stateReader.contains("nextOperationId <= afterOperationId"))

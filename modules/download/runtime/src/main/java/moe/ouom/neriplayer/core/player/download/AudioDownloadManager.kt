@@ -24,7 +24,6 @@ package moe.ouom.neriplayer.core.player.download
  */
 
 import android.content.Context
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -70,9 +69,7 @@ import moe.ouom.neriplayer.core.player.download.transfer.YOUTUBE_DOWNLOAD_PREFER
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
-import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
-import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 
 /**
  * 音频下载管理器: 解析来源 (网易云 / Bilibili) 并保存到本地目录
@@ -92,8 +89,6 @@ object AudioDownloadManager {
     internal const val COMPLETED_AUDIO_REFERENCE_MAX_ENTRIES = 512
 
     internal val progressStore = AudioDownloadProgressStore(PROGRESS_EVENT_BUFFER_CAPACITY)
-    val progressFlow: StateFlow<DownloadProgress?> = progressStore.progressFlow
-    val progressEvents: SharedFlow<DownloadProgress> = progressStore.progressEvents
     val batchProgressFlow: StateFlow<BatchDownloadProgress?> = progressStore.batchProgressFlow
 
     internal val sourceResolveSemaphore = Semaphore(SOURCE_RESOLVE_PARALLELISM)
@@ -219,8 +214,6 @@ object AudioDownloadManager {
             }
         )
     }
-
-    internal val coverCoordinator by coverCoordinatorLazy
 
     private val playbackCoordinatorLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AudioDownloadPlaybackCoordinator(
@@ -391,24 +384,6 @@ object AudioDownloadManager {
     fun peekCompletedAudioReference(song: SongItem): moe.ouom.neriplayer.core.download.StoredEntry? =
         completedAudioReferenceRegistry.peekCompletedAudioReference(song)
 
-    suspend fun downloadSong(
-        context: Context,
-        song: SongItem,
-        batchSessionId: Long? = null,
-        attemptId: Long? = null,
-        operationId: String? = null,
-        downloadAudioQuality: DownloadAudioQualitySelection? = null,
-        forceFreshTransfer: Boolean = false
-    ) = songExecution.downloadSong(
-        context = context,
-        song = song,
-        batchSessionId = batchSessionId,
-        attemptId = attemptId,
-        operationId = operationId,
-        downloadAudioQuality = downloadAudioQuality,
-        forceFreshTransfer = forceFreshTransfer
-    )
-
     /** 批量下载歌单中的所有歌曲 */
     suspend fun downloadPlaylist(
         context: Context,
@@ -431,24 +406,6 @@ object AudioDownloadManager {
         onSongCancelled = onSongCancelled,
         onSongPausedForNetworkPolicy = onSongPausedForNetworkPolicy
     )
-
-    /** 取消下载 */
-    fun cancelSongDownload(songKey: String) = cancellation.cancelSongDownload(songKey)
-
-    /** 取消下载 */
-    fun cancelDownload() = cancellation.cancelDownload()
-
-    fun pauseDownloadsForNetworkPolicy(songKeys: Collection<String>) = cancellation.pauseDownloadsForNetworkPolicy(songKeys)
-
-    /** 系统执行宿主被外部停止时保留工作文件，供后续恢复 */
-    fun pauseSongDownloadForExecutionHost(songKey: String) = cancellation.pauseSongDownloadForExecutionHost(songKey)
-
-    fun isDownloadPausedForNetworkPolicy(songKey: String): Boolean = operationRegistry.isNetworkPolicyPaused(songKey)
-
-    /** 重置取消标志 */
-    fun resetCancelFlag() = cancellation.resetCancelFlag()
-
-    fun clearNetworkPolicyPause(songKeys: Collection<String>) = operationRegistry.removeNetworkPolicyPaused(songKeys)
 
     fun getLocalPlaybackUri(context: Context, song: SongItem): String? =
         playbackCoordinator.getLocalPlaybackUri(context, song)
@@ -484,12 +441,6 @@ object AudioDownloadManager {
         context = context,
         song = song
     )
-
-    fun mayHaveIndexedLocalDownload(context: Context, song: SongItem): Boolean =
-        playbackCoordinator.mayHaveIndexedLocalDownload(context, song)
-
-    fun hasLocalDownload(context: Context, song: SongItem): Boolean =
-        playbackCoordinator.hasLocalDownload(context, song)
 
     /**
      * 只读取已驻留下载索引，供滚动列表恢复已有封面，避免触发目录扫描

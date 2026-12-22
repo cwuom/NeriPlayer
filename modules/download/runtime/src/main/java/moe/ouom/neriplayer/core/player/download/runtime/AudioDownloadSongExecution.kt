@@ -168,24 +168,4 @@ internal class AudioDownloadSongExecution(
         }
         return state.storedAudio
     }
-
-    suspend fun downloadSong(
-        context: Context,
-        song: SongItem,
-        batchSessionId: Long? = null,
-        attemptId: Long? = null,
-        operationId: String? = null,
-        downloadAudioQuality: DownloadAudioQualitySelection? = null,
-        forceFreshTransfer: Boolean = false
-    ) {
-        downloadSongOnIo(
-            context = context,
-            song = song,
-            batchSessionId = batchSessionId,
-            attemptId = attemptId,
-            operationId = operationId,
-            downloadAudioQuality = downloadAudioQuality,
-            forceFreshTransfer = forceFreshTransfer
-        )
-    }
 }

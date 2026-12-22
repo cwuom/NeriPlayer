@@ -1134,21 +1134,11 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `download song keeps transfer and core commit in named suspend stages`() {
-        val managerSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
-        ).readText()
-        val facadeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
-        ).readText()
         val attemptSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
-        val downloadSongDeclaration = managerSource.substringAfterLast("suspend fun downloadSong(").substringBefore("suspend fun downloadPlaylist(")
-        val facadeBody = methodBody(facadeSource, "downloadSong")
         val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt") + methodBody(attemptSource, "commitUnderSongLock")
 
-        assertTrue(downloadSongDeclaration.contains("songExecution.downloadSong("))
-        assertTrue(facadeBody.contains("downloadSongOnIo("))
         assertTrue(transferBody.contains("downloadPayloadForTransport("))
         assertTrue(transferBody.contains("finalizeDownloadedAudio("))
         assertFalse(transferBody.contains("ManagedDownloadStorage.saveAudioFromTemp("))
