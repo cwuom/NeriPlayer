@@ -7,9 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownloadWorker
-import moe.ouom.neriplayer.core.player.assets.keepDownloading
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
@@ -55,22 +55,23 @@ object LyricWordAlignment {
         val setting = AutoSettingsSchema.lyricSource.wordAlignmentEnabled
         val profile = readKaraokeDeviceProfile(context)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val background = BackgroundDownload(
+            ModelDownload.WORD_ALIGNMENT, ModelDownloadWorker.work(context), context::isOnUnmeteredNetwork
+        )
         val controller = LyricAlignController(
             scope = scope,
             ioDispatcher = Dispatchers.IO,
             installer = LyricAlignInstaller(
                 files = KaraokeAssetStore(File(context.noBackupFilesDir, FILES_DIRECTORY)),
                 runtimes = KaraokeAssetStore(File(context.noBackupFilesDir, RUNTIME_DIRECTORY)),
-                downloader = KaraokeDownloader(repositories.sharedOkHttpClient),
+                downloader = KaraokeDownloader(repositories.sharedOkHttpClient) { background.permitted },
                 abi = profile.abi,
                 tier = profile.lyricAlignTier()
             ),
+            background = background,
             storedEnabled = repositories.settingsRepo.settingFlow(setting),
             saveEnabled = { repositories.settingsRepo.setSetting(setting, it) }
-        ).also { controller ->
-            controller.start()
-            scope.keepDownloading(ModelDownload.WORD_ALIGNMENT, controller.downloads, ModelDownloadWorker.work(context))
-        }
+        ).also { it.start() }
         val aligner = LyricAligner(
             port = PlayerLyricAlignPort(
                 controller = controller,

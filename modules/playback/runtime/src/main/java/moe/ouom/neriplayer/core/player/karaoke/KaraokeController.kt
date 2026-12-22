@@ -15,6 +15,8 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadRequest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
@@ -53,6 +55,7 @@ internal class KaraokeEnvironment(
     val runtime: KaraokeRuntimePort,
     val runtimeStats: Flow<KaraokeRuntimeStats>,
     val installer: KaraokeInstaller,
+    val background: BackgroundDownload,
     val profile: KaraokeDeviceProfile,
     val npuGuard: KaraokeNpuGuard,
     val powerCondition: StateFlow<KaraokePowerCondition>,
@@ -107,7 +110,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     val state: StateFlow<KaraokeUiState> = combine(local, environment.runtimeStats, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, toUiState(local.value, KaraokeRuntimeStats()))
 
-    internal val downloads: Flow<KaraokeInstallState> = local.map { followedInstall(it.install, it.npu.install) }
+    /** 后台任务要跟着的那次下载；单独补下 NPU 版时，已经装好的 CPU 版不算完成 */
+    internal fun downloads(request: ModelDownloadRequest): Flow<KaraokeInstallState> =
+        local.map { if (request.npuOnly && it.install != KaraokeInstallState.Unknown) it.npu.install else it.install }
 
     internal fun start() {
         environment.runtime.setEvents(RuntimeEvents())
@@ -158,6 +163,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         } else {
             change(reason = null) { it.copy(settings = next) }
         }
+        if (modelChanged || computeChanged) dropWaitingDownload()
         if (modelChanged) scope.launch { refreshInstalled() }
         if (before.reuseResults) deleteUnwantedResults(next)
         scheduleSave(next)
@@ -194,11 +200,13 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
      * 下载选中的模型（需要时连同运行库）；thenEnable 为 true 时装好后直接开启
      * 能用 NPU 的设备只下载 NPU 版，选了 CPU 或 NPU 用不了时才下载 CPU 版
      */
-    fun install(thenEnable: Boolean) {
+    fun install(thenEnable: Boolean) = install(environment.background.newRequest(thenEnable = thenEnable))
+
+    private fun install(request: ModelDownloadRequest) {
         if (installJob?.isActive == true || !advice.supported) return
-        enableWhenInstalled = thenEnable
-        startInstall(::showInstall) {
-            showInstall(Preparing)
+        enableWhenInstalled = request.thenEnable
+        environment.background.start(request)
+        startInstall(Preparing, ::showInstall) {
             val manifest = latestManifest()
             val target = installTarget(manifest)
             val available = withContext(environment.ioDispatcher) { installer.canInstallNpu(manifest, target) }
@@ -212,19 +220,25 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     /** 已经有 CPU 版时，再下载选中模型的 NPU 版；期间继续用 CPU */
-    fun installNpu() {
+    fun installNpu() = installNpu(environment.background.newRequest(npuOnly = true))
+
+    private fun installNpu(request: ModelDownloadRequest) {
         if (installJob?.isActive == true) return
-        startInstall(::showNpuInstall) {
-            showNpuInstall(Preparing)
+        environment.background.start(request)
+        startInstall(Preparing, ::showNpuInstall) {
             val manifest = latestManifest()
             installer.installNpu(manifest, installTarget(manifest), ::showProgress)
             finishInstall(manifest, retryNpu = true)
         }
     }
 
-    /** 从断开的地方接着下，断的是单独补下的 NPU 版就还下它 */
-    internal fun resumeDownload() =
-        if (local.value.npu.install is KaraokeInstallState.Failed) installNpu() else install(thenEnable = false)
+    /** 后台任务从断开的地方接着下，还是用户当时要的那一次 */
+    internal fun download(request: ModelDownloadRequest) = if (request.npuOnly) installNpu(request) else install(request)
+
+    // 改选或删掉模型以后，还在等网络的那次下载不再是用户想要的；正在进行的由取消按钮结束
+    private fun dropWaitingDownload() {
+        if (installJob?.isActive != true) environment.background.drop()
+    }
 
     private fun showInstall(next: KaraokeInstallState) = change(reason = null) { it.copy(install = next) }
 
@@ -232,6 +246,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     fun cancelInstall() {
         enableWhenInstalled = false
+        environment.background.drop()
         val cancelled = installJob
         cancelled?.cancel()
         scope.launch {
@@ -242,12 +257,12 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         }
     }
 
-    /** 导入用户选中的文件；之前还没有可用模型时，装好后直接开启，与下载一致 */
-    internal fun importFiles(sources: List<KaraokeImportSource>) {
+    /** 导入用户选中的文件，代替还在等网络的下载；thenEnable 只在之前没有可用模型时起作用 */
+    internal fun importFiles(sources: List<KaraokeImportSource>, thenEnable: Boolean) {
         if (installJob?.isActive == true || sources.isEmpty()) return
-        enableWhenInstalled = activeModel(local.value) == null
-        startInstall(::showInstall) {
-            showInstall(KaraokeInstallState.Importing)
+        environment.background.drop()
+        enableWhenInstalled = thenEnable && activeModel(local.value) == null
+        startInstall(KaraokeInstallState.Importing, ::showInstall) {
             installer.importFiles(sources)
             withContext(environment.ioDispatcher) { installer.cachedManifest() }?.let { finishInstall(it) }
                 ?: change("imported") { it.copy(install = KaraokeInstallState.NotInstalled) }
@@ -255,17 +270,21 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     // 上一个任务取消后可能还在收尾，它用的是同一批临时文件，等它退出再开始
-    private fun startInstall(show: (KaraokeInstallState) -> Unit, block: suspend () -> Unit) {
+    private fun startInstall(first: KaraokeInstallState, show: (KaraokeInstallState) -> Unit, block: suspend () -> Unit) {
         val previous = listOfNotNull(installJob, catalogJob)
         previous.forEach { it.cancel() }
+        // 后台任务叫起下载之后马上会看状态，不能等协程真正开始才改
+        show(first)
         installJob = scope.launch {
             previous.joinAll()
+            show(first)
             runInstallStep(onFailure = { show(KaraokeInstallState.Failed(it)) }, block)
         }
     }
 
     fun deleteModel(id: String) {
         val model = local.value.manifest?.model(id) ?: return
+        if (model.tier == selectedModel(local.value)?.tier) dropWaitingDownload()
         scope.launch {
             if (activeModel(local.value)?.tier == model.tier) setEnabled(false)
             withContext(environment.ioDispatcher) { local.value.manifest?.let { installer.delete(it, model) } }

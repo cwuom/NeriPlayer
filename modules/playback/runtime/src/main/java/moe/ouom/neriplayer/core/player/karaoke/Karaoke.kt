@@ -8,9 +8,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownloadWorker
-import moe.ouom.neriplayer.core.player.assets.keepDownloading
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerMonitor
 import moe.ouom.neriplayer.core.player.karaoke.device.readFreeMemoryMb
 import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
+import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import java.io.File
 
@@ -43,10 +44,10 @@ object Karaoke {
     internal val needsPcm: Boolean
         get() = KaraokeRuntimeState.current().let { it.enabled && it.model != null }
 
-    /** 从系统文件选择器选中的文件安装 */
-    fun importFrom(context: Context, uris: List<Uri>) {
+    /** 从系统文件选择器选中的文件安装；[thenEnable] 与下载时的含义一样 */
+    fun importFrom(context: Context, uris: List<Uri>, thenEnable: Boolean) {
         val resolver = context.applicationContext.contentResolver
-        controller.importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } })
+        controller.importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } }, thenEnable)
     }
 
     @OptIn(UnstableApi::class)
@@ -64,9 +65,12 @@ object Karaoke {
             results = VocalResultCache(File(context.cacheDir, RESULTS_DIRECTORY)),
             npuGuard = npuGuard
         )
+        val background = BackgroundDownload(
+            ModelDownload.VOCAL_SEPARATION, ModelDownloadWorker.work(context), context::isOnUnmeteredNetwork
+        )
         val installer = KaraokeInstaller(
             store = KaraokeAssetStore(storage),
-            downloader = KaraokeDownloader(repositories.sharedOkHttpClient),
+            downloader = KaraokeDownloader(repositories.sharedOkHttpClient) { background.permitted },
             abi = profile.abi,
             npuArchitecture = KaraokeNpuCatalog.architectureFor(profile)
         )
@@ -78,6 +82,7 @@ object Karaoke {
                 runtime = LiveKaraokeRuntimePort,
                 runtimeStats = KaraokeRuntimeState.stats,
                 installer = installer,
+                background = background,
                 profile = profile,
                 npuGuard = npuGuard,
                 powerCondition = power.condition,
@@ -86,9 +91,6 @@ object Karaoke {
                 onEnabledChanged = power::setListening,
                 onPcmDemandChanged = { PlayerManager.updateAudioOffloadPreferences("karaoke") }
             )
-        ).also { controller ->
-            controller.start()
-            scope.keepDownloading(ModelDownload.VOCAL_SEPARATION, controller.downloads, ModelDownloadWorker.work(context))
-        }
+        ).also { it.start() }
     }
 }

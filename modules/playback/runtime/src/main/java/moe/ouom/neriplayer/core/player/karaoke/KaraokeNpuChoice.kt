@@ -57,13 +57,6 @@ internal data class KaraokeInstalledFiles(
 /** 还没装时显示将要下载的那个版本的大小 */
 internal fun KaraokeManifestModel.downloadBytes(prefersNpu: Boolean): Long = (npu?.file?.takeIf { prefersNpu } ?: file).sizeBytes
 
-/** 后台任务要跟着的那次下载：两边不会同时下载，单独补下 NPU 版时断了网，也要等它接着下 */
-internal fun followedInstall(install: KaraokeInstallState, npu: KaraokeInstallState): KaraokeInstallState = when {
-    install.busy -> install
-    npu.busy || npu is KaraokeInstallState.Failed -> npu
-    else -> install
-}
-
 internal fun KaraokeInstallState.withoutFailure(): KaraokeInstallState =
     if (this is KaraokeInstallState.Failed) KaraokeInstallState.NotInstalled else this
 

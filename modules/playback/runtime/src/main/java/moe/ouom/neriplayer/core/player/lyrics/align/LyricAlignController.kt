@@ -20,6 +20,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadRequest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
@@ -37,6 +39,7 @@ class LyricAlignController internal constructor(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val installer: LyricAlignInstaller,
+    private val background: BackgroundDownload,
     storedEnabled: Flow<Boolean>,
     private val saveEnabled: suspend (Boolean) -> Unit
 ) {
@@ -72,9 +75,12 @@ class LyricAlignController internal constructor(
     }
 
     /** 下载失败后重试，或者设置是从别的设备恢复来的，这台设备还没有下载过 */
-    fun download() {
+    fun download() = download(background.newRequest())
+
+    internal fun download(request: ModelDownloadRequest) {
         val idle = install.value == KaraokeInstallState.NotInstalled || install.value is KaraokeInstallState.Failed
         if (!idle || !installer.supported) return
+        background.start(request)
         installWith(downloading(0L, 0L)) {
             installer.install { done, total ->
                 install.update { if (it is KaraokeInstallState.Downloading) downloading(done, total) else it }
@@ -90,6 +96,7 @@ class LyricAlignController internal constructor(
     internal fun importFiles(sources: List<KaraokeImportSource>, enable: Boolean = true) {
         if (sources.isEmpty() || install.value.busy || !installer.supported) return
         if (enable) scope.launch { saveEnabled(true) }
+        background.drop()
         installWith(KaraokeInstallState.Importing) { installer.importFiles(sources) }
     }
 
@@ -113,6 +120,8 @@ class LyricAlignController internal constructor(
     }
 
     private fun cancelDownload() {
+        // 应用重启以后这里只知道没有装好，不知道后台还有任务在等网络
+        background.drop()
         if (!install.value.busy && install.value !is KaraokeInstallState.Failed) return
         settle(installed.value)
         // 取消时可能刚好装完，旧文件已经删掉，等它收尾以后以存下来的为准

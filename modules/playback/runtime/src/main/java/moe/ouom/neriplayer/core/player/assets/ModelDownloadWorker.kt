@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
@@ -19,8 +20,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.util.Collections
-import java.util.EnumSet
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,11 +34,13 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
-import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 
 private const val TAG = "ModelDownload"
 private const val MODEL_KEY = "model"
+private const val NPU_ONLY_KEY = "npu_only"
+private const val THEN_ENABLE_KEY = "then_enable"
+private const val UNMETERED_ONLY_KEY = "unmetered_only"
 private const val CHANNEL_ID = "model_download"
 private const val MAX_ATTEMPTS = 5
 private const val BACKOFF_SECONDS = 30L
@@ -54,20 +57,20 @@ class ModelDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         val model = ModelDownload.entries.firstOrNull { it.name == inputData.getString(MODEL_KEY) } ?: return Result.failure()
         if (!PlayerDependencies.isInitialized()) return Result.retry()
-        running += model
+        running[model] = id
         return try {
             follow(model).toResult()
         } finally {
-            running -= model
+            running.remove(model, id)
         }
     }
 
     private suspend fun follow(model: ModelDownload): ModelDownloadOutcome {
-        val task = withContext(Dispatchers.IO) { taskFor(model) } ?: return ModelDownloadOutcome.GIVE_UP
+        val task = withContext(Dispatchers.IO) { taskFor(model, inputData.toRequest()) } ?: return ModelDownloadOutcome.GIVE_UP
         var nextUpdate = 0L
         // 总控的方法都要在主线程调用
         return withContext(Dispatchers.Main.immediate) {
-            task.run(restarted = runAttemptCount > 0) { download ->
+            task.run { download ->
                 val now = SystemClock.elapsedRealtime()
                 if (now >= nextUpdate) {
                     nextUpdate = now + if (show(model, download)) NOTIFICATION_INTERVAL_MS else REFUSED_INTERVAL_MS
@@ -95,33 +98,49 @@ class ModelDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
 
     internal companion object {
         /** 正在跟着下载走的任务；它自己恢复的下载不用再排一个 */
-        private val running = Collections.synchronizedSet(EnumSet.noneOf(ModelDownload::class.java))
+        private val running = ConcurrentHashMap<ModelDownload, UUID>()
 
         fun work(context: Context): ModelDownloadWork = object : ModelDownloadWork {
-            override fun start(model: ModelDownload) {
-                if (model in running) return
-                val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                    .setInputData(workDataOf(MODEL_KEY to model.name))
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(context.networkToContinueOn()).build())
+            override fun start(model: ModelDownload, request: ModelDownloadRequest) {
+                if (running.containsKey(model)) return
+                val network = if (request.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+                val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                    .setInputData(request.toData(model))
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                     .build()
-                WorkManager.getInstance(context).enqueueUniqueWork(model.workName, ExistingWorkPolicy.REPLACE, request)
+                WorkManager.getInstance(context).enqueueUniqueWork(model.workName, ExistingWorkPolicy.REPLACE, work)
             }
 
             override fun cancel(model: ModelDownload) {
-                if (model !in running) WorkManager.getInstance(context).cancelUniqueWork(model.workName)
+                // 任务要过一会儿才真正退出，先划掉，用户马上重新下载时才会另排一个
+                running.remove(model)
+                WorkManager.getInstance(context).cancelUniqueWork(model.workName)
             }
         }
     }
 }
 
-/** 在 Wi-Fi 下开始的下载，断开后等到有 Wi-Fi 再继续，不改用流量 */
-private fun Context.networkToContinueOn(): NetworkType =
-    if (isOnUnmeteredNetwork()) NetworkType.UNMETERED else NetworkType.CONNECTED
+internal fun ModelDownloadRequest.toData(model: ModelDownload): Data = workDataOf(
+    MODEL_KEY to model.name,
+    NPU_ONLY_KEY to npuOnly,
+    THEN_ENABLE_KEY to thenEnable,
+    UNMETERED_ONLY_KEY to unmeteredOnly
+)
 
-private fun taskFor(model: ModelDownload): ModelDownloadTask? = when (model) {
-    ModelDownload.WORD_ALIGNMENT -> LyricWordAlignment.controllerOrNull()?.let { ModelDownloadTask(it.downloads, it::download) }
-    ModelDownload.VOCAL_SEPARATION -> Karaoke.controllerOrNull()?.let { ModelDownloadTask(it.downloads, it::resumeDownload) }
+internal fun Data.toRequest() = ModelDownloadRequest(
+    npuOnly = getBoolean(NPU_ONLY_KEY, false),
+    thenEnable = getBoolean(THEN_ENABLE_KEY, false),
+    unmeteredOnly = getBoolean(UNMETERED_ONLY_KEY, false)
+)
+
+private fun taskFor(model: ModelDownload, request: ModelDownloadRequest): ModelDownloadTask? = when (model) {
+    ModelDownload.WORD_ALIGNMENT -> LyricWordAlignment.controllerOrNull()?.let { controller ->
+        ModelDownloadTask(controller.downloads) { controller.download(request) }
+    }
+    ModelDownload.VOCAL_SEPARATION -> Karaoke.controllerOrNull()?.let { controller ->
+        ModelDownloadTask(controller.downloads(request)) { controller.download(request) }
+    }
 }
 
 private fun foregroundInfo(context: Context, model: ModelDownload, download: KaraokeInstallState.Downloading): ForegroundInfo {

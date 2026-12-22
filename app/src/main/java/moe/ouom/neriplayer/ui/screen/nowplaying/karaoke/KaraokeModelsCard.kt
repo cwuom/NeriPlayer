@@ -169,12 +169,12 @@ internal fun VocalSeparationModels(refreshesCatalog: Boolean = true) {
     }
 }
 
-/** 导入先打开系统的文件选择器；[thenEnable] 决定下载完要不要直接打开卡拉 OK */
+/** 导入先打开系统的文件选择器；[thenEnable] 决定下载或导入完要不要直接打开卡拉 OK */
 @Composable
 internal fun rememberKaraokeModelActions(controller: KaraokeController, thenEnable: () -> Boolean): KaraokeModelActions {
     val context = LocalContext.current
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) Karaoke.importFrom(context, uris)
+        if (uris.isNotEmpty()) Karaoke.importFrom(context, uris, thenEnable())
     }
     return KaraokeModelActions(
         onDownload = { controller.install(thenEnable = thenEnable()) },
