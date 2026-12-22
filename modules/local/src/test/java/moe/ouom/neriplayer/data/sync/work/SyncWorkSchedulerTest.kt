@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.sync.work
 
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
@@ -85,7 +86,7 @@ class SyncWorkSchedulerTest {
         scheduler.cancel()
         val invocations = mockingDetails(manager).invocations.toList()
         assertEquals("periodic", invocations[0].getArgument<String>(0))
-        assertEquals(ExistingPeriodicWorkPolicy.KEEP, invocations[0].getArgument<ExistingPeriodicWorkPolicy>(1))
+        assertEquals(ExistingPeriodicWorkPolicy.UPDATE, invocations[0].getArgument<ExistingPeriodicWorkPolicy>(1))
         val periodic = invocations[0].getArgument<PeriodicWorkRequest>(2)
         assertEquals(3_600_000L, periodic.workSpec.intervalDuration)
         assertEquals(900_000L, periodic.workSpec.flexDuration)
@@ -102,5 +103,17 @@ class SyncWorkSchedulerTest {
         assertEquals(androidx.work.ListenableWorker.Result.success(), SyncWorkerOutcome.SUCCESS.toWorkResult())
         assertEquals(androidx.work.ListenableWorker.Result.retry(), SyncWorkerOutcome.RETRY.toWorkResult())
         assertEquals(androidx.work.ListenableWorker.Result.failure(), SyncWorkerOutcome.FAILURE.toWorkResult())
+    }
+
+    @Test
+    fun `every sync request waits for network instead of waking up without one`() {
+        val worker = GitHubSyncWorker::class.java
+        val requests = listOf(
+            SyncWorkRequests.delayed(worker, "sync", userAction = false, delayMs = 5_000),
+            SyncWorkRequests.periodic(worker, "periodic"),
+            SyncWorkRequests.immediate(worker, "sync")
+        )
+
+        requests.forEach { assertEquals(NetworkType.CONNECTED, it.workSpec.constraints.requiredNetworkType) }
     }
 }
