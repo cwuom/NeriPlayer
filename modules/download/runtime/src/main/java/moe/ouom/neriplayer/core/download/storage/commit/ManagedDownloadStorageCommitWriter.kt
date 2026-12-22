@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
 import moe.ouom.neriplayer.core.download.storage.STREAM_COPY_BUFFER_SIZE_BYTES
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResult
@@ -557,18 +558,47 @@ internal class ManagedDownloadStorageCommitWriter(
         }
     }
 
+    /**
+     * 和 SAF 一样：调用方给出的已知目标就是这个路径时，它必须还在；不在了就不按名字新建，
+     * 交给调用方按失败处理。已知目标是别的路径（旧版本留下的 "(1)" 别名元数据等）时照旧按名字写
+     */
+    private fun requireKnownFileTarget(known: StoredEntry, target: File) {
+        val knownPath = known.localFilePath?.takeIf(String::isNotBlank)
+            ?: known.reference.takeIf { it.startsWith("/") }
+            ?: return
+        if (File(knownPath).canonicalPath != target.canonicalPath) return
+        if (!target.isFile) {
+            throw IOException("已知目标已不存在: ${known.name}")
+        }
+    }
+
     fun writeRootText(
         context: Context,
         root: ManagedDownloadRootHandle,
         displayName: String,
         content: String,
         expectedAbsent: Boolean = false,
-        knownTargetEntry: StoredEntry? = null
+        knownTargetEntry: StoredEntry? = null,
+        /** 替换前（提交锁内、新内容已落盘）读一次已有目标，返回 false 时不替换 */
+        existingContentGuard: ((java.io.InputStream) -> Boolean)? = null
     ): StoredEntry? {
+        require(existingContentGuard == null || knownTargetEntry != null && !expectedAbsent) {
+            "existingContentGuard needs a known existing target"
+        }
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
+                knownTargetEntry?.let { known -> requireKnownFileTarget(known, target) }
                 val encoded = content.toByteArray(Charsets.UTF_8)
+                if (existingContentGuard != null) {
+                    return replaceFileIfUnchanged(target, displayName, encoded, existingContentGuard)
+                }
+                if (expectedAbsent) {
+                    recoverInterruptedExclusiveCreate(target)
+                    // 调用方要求名字空着：先写好临时文件，再用硬链接发布。link 在名字已被占时失败，
+                    // 不会像 rename 那样替换掉别人刚放下的文件；不支持硬链接时也只失败，不退回替换
+                    return createFileIfAbsent(root.dir, target, displayName, encoded)
+                }
                 writeFileEntry(root = root.dir, target = target, displayName = displayName) { output ->
                     output.write(encoded)
                 }
@@ -615,10 +645,126 @@ internal class ManagedDownloadStorageCommitWriter(
                     knownExistingReference = effectiveKnownTargetReference,
                     // 外部文件管理器可能在缓存有效期内改名，失败时回退完整查找
                     fallbackOnOptimisticCommitFailure =
-                        cachedHint.fallbackOnOptimisticCommitFailure
+                        cachedHint.fallbackOnOptimisticCommitFailure,
+                    existingContentGuard = existingContentGuard
                 ) { output -> output.write(encoded) }
             }
         }
+    }
+
+    /** 普通文件目录：新内容写到同目录临时文件并落盘，持有目标锁后读一次已有目标，没被改过才替换 */
+    private fun replaceFileIfUnchanged(
+        target: File,
+        displayName: String,
+        encoded: ByteArray,
+        existingContentGuard: (java.io.InputStream) -> Boolean
+    ): StoredEntry {
+        if (target.parentFile == null) throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.replace")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.flush()
+                output.fd.sync()
+            }
+            FileStorageMutationLocks.withTargetLockBlocking(target) {
+                run {
+                    if (!target.isFile) throw IOException("文件写入目标已不存在: $displayName")
+                    if (!target.inputStream().use(existingContentGuard)) {
+                        throw moe.ouom.neriplayer.core.download.storage.backend.StorageTargetChangedException(
+                            "文件写入目标内容已变化: $displayName"
+                        )
+                    }
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                }
+            }
+        } finally {
+            temporary.delete()
+        }
+        val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
+            target = target,
+            expectedSizeBytes = encoded.size.toLong(),
+            description = displayName
+        )
+        return ManagedDownloadStoredEntryMapper.fromFile(target).copy(sizeBytes = verifiedSize)
+    }
+
+    private fun createExclusivelyAndWrite(
+        target: File,
+        displayName: String,
+        encoded: ByteArray,
+        linkError: Exception
+    ) {
+        // 正式名字先被占、内容后写：中途被杀会留下半截文件。先落盘一个标记，记下这次独占创建的文件身份，
+        // 下次恢复时凭它确认半截文件是自己的再清掉（recoverInterruptedExclusiveCreate）
+        val marker = exclusiveCreateMarker(target)
+        writeDurably(marker, exclusiveCreateMarkerText("", encoded))
+        val channel = try {
+            java.nio.channels.FileChannel.open(
+                target.toPath(),
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE
+            )
+        } catch (error: java.nio.file.FileAlreadyExistsException) {
+            marker.delete()
+            throw IOException("文件写入目标已存在: $displayName", error)
+        } catch (error: Exception) {
+            marker.delete()
+            error.addSuppressed(linkError)
+            throw IOException("无法只在名字空着时创建文件: $displayName", error)
+        }
+        try {
+            channel.use { output ->
+                writeDurably(marker, exclusiveCreateMarkerText(exclusiveCreateFileKey(target), encoded))
+                val buffer = java.nio.ByteBuffer.wrap(encoded)
+                while (buffer.hasRemaining()) output.write(buffer)
+                output.force(true)
+            }
+        } catch (error: Exception) {
+            // 没写完：按标记确认还是自己的半截文件才删，认不出就不动（标记留着下次再判断）
+            recoverInterruptedExclusiveCreate(target)
+            throw IOException("独占创建后写入失败: $displayName", error)
+        }
+        marker.delete()
+    }
+
+    private fun createFileIfAbsent(
+        root: File,
+        target: File,
+        displayName: String,
+        encoded: ByteArray
+    ): StoredEntry {
+        if (target.parentFile == null) throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.create")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.createLink(target.toPath(), temporary.toPath())
+            } catch (error: java.nio.file.FileAlreadyExistsException) {
+                throw IOException("文件写入目标已存在: $displayName", error)
+            } catch (linkError: Exception) {
+                // 有的存储（如旧机型的 sdcardfs）不支持硬链接：改用 O_EXCL 独占创建再写入，
+                // 名字已被占同样失败，不会替换已有文件
+                createExclusivelyAndWrite(target, displayName, encoded, linkError)
+            }
+        } finally {
+            temporary.delete()
+        }
+        val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
+            target = target,
+            expectedSizeBytes = encoded.size.toLong(),
+            description = displayName
+        )
+        return ManagedDownloadStoredEntryMapper.fromFile(target).copy(sizeBytes = verifiedSize)
     }
 
     private fun writeFileEntry(
@@ -1033,6 +1179,7 @@ internal class ManagedDownloadStorageCommitWriter(
         expectedAbsent: Boolean = false,
         knownExistingReference: String? = null,
         fallbackOnOptimisticCommitFailure: Boolean = false,
+        existingContentGuard: ((java.io.InputStream) -> Boolean)? = null,
         writer: suspend (java.io.OutputStream) -> Unit
     ): StoredEntry {
         val backend = moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend(
@@ -1062,6 +1209,7 @@ internal class ManagedDownloadStorageCommitWriter(
                     existingReference = StorageReference.SafRef(
                         knownExistingReference.toUri()
                     ),
+                    existingContentGuard = existingContentGuard,
                     writer = ::writeCounting
                 )
             } else {
@@ -1721,4 +1869,125 @@ internal fun resolveManagedFileSubdirectory(root: File, desiredName: String): Fi
         }
         exactDirectory
     }
+}
+
+internal fun exclusiveCreateMarker(target: File): File =
+    shortTemporaryFile(target, "npcreate")
+
+/** 同目录的隐藏文件，名字只用目标名的摘要：目标名本身就可能接近 255 字节的上限，再加后缀会写不了 */
+internal fun shortTemporaryFile(target: File, suffix: String): File {
+    val digest = sha256MigrationContent(target.name.byteInputStream()).take(SHORT_TEMPORARY_DIGEST_LENGTH)
+    return File(target.parentFile, ".np-$digest.$suffix")
+}
+
+private const val SHORT_TEMPORARY_DIGEST_LENGTH = 32
+
+private fun exclusiveCreateFileKey(target: File): String =
+    java.nio.file.Files.readAttributes(
+        target.toPath(),
+        java.nio.file.attribute.BasicFileAttributes::class.java,
+        java.nio.file.LinkOption.NOFOLLOW_LINKS
+    ).fileKey()?.toString().orEmpty()
+
+/** 标记第一行是独占创建出的文件身份（还没记下时为空），其余是这次要写入的完整内容 */
+private fun exclusiveCreateMarkerText(fileKey: String, encoded: ByteArray): String =
+    fileKey + "\n" + encoded.toString(Charsets.UTF_8)
+
+/** 先写同目录临时文件并落盘，再原子替换：被杀时旧标记或新标记总有一份完整的 */
+private fun writeDurably(file: File, text: String) {
+    val temporary = File(file.parentFile, file.name + ".tmp")
+    java.io.FileOutputStream(temporary).use { output ->
+        output.write(text.toByteArray(Charsets.UTF_8))
+        output.flush()
+        output.fd.sync()
+    }
+    java.nio.file.Files.move(
+        temporary.toPath(),
+        file.toPath(),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+    )
+}
+
+/**
+ * 不支持硬链接时的独占创建写到一半被杀，正式名字下可能留着自己的半截文件。只有同时满足才删：
+ * - 标记里记下的文件身份和它一致。还没来得及记身份就被杀时证明不了是谁的，空文件也不删；
+ * - 它的内容是这次要写入内容的真前缀（写完整的文件保留）。
+ * 其余情况一律不动那个文件，只删掉过期的标记。删掉半截文件返回 true
+ */
+internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
+    val markerPath = exclusiveCreateMarker(target).toPath()
+    val targetPath = target.toPath()
+    // 只把明确的"不存在"当作不存在；其余查询或读取失败一律保留标记和文件，下次再判断
+    val markerAttributes = readAttributesOrMissing(markerPath) ?: return false
+    if (markerAttributes === MISSING_ATTRIBUTES || !markerAttributes.isRegularFile) return false
+    val targetAttributes = readAttributesOrMissing(targetPath) ?: return false
+    if (targetAttributes === MISSING_ATTRIBUTES) {
+        deleteMarkerQuietly(markerPath)
+        return false
+    }
+    val markerText = runCatching { String(java.nio.file.Files.readAllBytes(markerPath), Charsets.UTF_8) }
+        .getOrNull() ?: return false
+    val newline = markerText.indexOf('\n')
+    if (newline < 0) {
+        deleteMarkerQuietly(markerPath)
+        return false
+    }
+    val recordedKey = markerText.substring(0, newline).trim()
+    val expected = markerText.substring(newline + 1).toByteArray(Charsets.UTF_8)
+    val sameFile = targetAttributes.isRegularFile &&
+        recordedKey.isNotEmpty() &&
+        targetAttributes.fileKey()?.toString() == recordedKey
+    val actual = if (sameFile && targetAttributes.size() < expected.size) {
+        runCatching { java.nio.file.Files.readAllBytes(targetPath) }.getOrNull() ?: return false
+    } else {
+        null
+    }
+    val partialOfOurs = actual != null &&
+        actual.size < expected.size &&
+        actual.indices.all { index -> actual[index] == expected[index] }
+    if (!partialOfOurs) {
+        deleteMarkerQuietly(markerPath)
+        return false
+    }
+    try {
+        java.nio.file.Files.delete(targetPath)
+    } catch (_: java.nio.file.NoSuchFileException) {
+        // 已经没了，同样算清理完成
+    } catch (_: Exception) {
+        return false
+    }
+    deleteMarkerQuietly(markerPath)
+    return true
+}
+
+private val MISSING_ATTRIBUTES: java.nio.file.attribute.BasicFileAttributes =
+    object : java.nio.file.attribute.BasicFileAttributes {
+        override fun lastModifiedTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun lastAccessTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun creationTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun isRegularFile() = false
+        override fun isDirectory() = false
+        override fun isSymbolicLink() = false
+        override fun isOther() = false
+        override fun size() = 0L
+        override fun fileKey(): Any? = null
+    }
+
+/** 文件不存在返回 MISSING_ATTRIBUTES；其他查询失败返回 null */
+private fun readAttributesOrMissing(path: java.nio.file.Path): java.nio.file.attribute.BasicFileAttributes? =
+    try {
+        java.nio.file.Files.readAttributes(
+            path,
+            java.nio.file.attribute.BasicFileAttributes::class.java,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS
+        )
+    } catch (_: java.nio.file.NoSuchFileException) {
+        MISSING_ATTRIBUTES
+    } catch (_: Exception) {
+        null
+    }
+
+private fun deleteMarkerQuietly(path: java.nio.file.Path) {
+    runCatching { java.nio.file.Files.deleteIfExists(path) }
 }

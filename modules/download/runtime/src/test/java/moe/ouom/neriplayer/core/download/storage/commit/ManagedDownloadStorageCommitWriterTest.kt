@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRe
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -316,6 +317,191 @@ class ManagedDownloadStorageCommitWriterTest {
                 expectedBackupName = unrelatedBackup.name
             )
         )
+    }
+
+    @Test
+    fun `an interrupted exclusive create is cleaned up only when the leftover is provably ours`() {
+        val root = tempFolder.newFolder("interrupted-create")
+        val target = File(root, "song.npmeta.json")
+        val marker = exclusiveCreateMarker(target)
+        val content = "{\"title\":\"song\"}"
+        fun key() = java.nio.file.Files.readAttributes(
+            target.toPath(),
+            java.nio.file.attribute.BasicFileAttributes::class.java
+        ).fileKey().toString()
+
+        // 身份已记下、内容写到一半：是自己的，删掉，名字空出来
+        target.writeText("{\"title\":")
+        marker.writeText(key() + "\n" + content)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(marker.exists())
+
+        // 还没记身份就被杀：空文件也可能是别的应用建的，证明不了就不删，只清掉标记
+        target.writeText("")
+        marker.writeText("\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
+        assertFalse(marker.exists())
+
+        // 已经写完整（只是标记没删掉）：保留
+        target.writeText(content)
+        marker.writeText(key() + "\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals(content, target.readText())
+        assertFalse(marker.exists())
+
+        // 同一个文件被原地写成别的内容：不是这次写入的半截，不动它
+        target.writeText("{\"other\":1}")
+        marker.writeText(key() + "\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("{\"other\":1}", target.readText())
+
+        // 还没记身份而名字下是有内容的文件：不动它
+        target.writeText("{\"title\":")
+        marker.writeText("\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
+
+        // 记下的身份对不上：不动它
+        marker.writeText("(dev=1,ino=1)\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
+    }
+
+    @Test
+    fun `temporary names stay within the file name limit for the longest legal target`() {
+        val root = tempFolder.newFolder("long-names")
+        val target = File(root, "歌".repeat(85))
+        assertEquals(255, target.name.toByteArray().size)
+        val names = listOf(
+            shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.create"),
+            shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.replace"),
+            File(exclusiveCreateMarker(target).path + ".tmp")
+        )
+        names.forEach { file ->
+            assertTrue(file.name.startsWith("."))
+            assertTrue(file.name.toByteArray().size <= 255)
+            file.writeText("x")
+        }
+        assertEquals(exclusiveCreateMarker(target), exclusiveCreateMarker(target))
+        assertFalse(exclusiveCreateMarker(target) == exclusiveCreateMarker(File(root, "other")))
+    }
+
+    @Test
+    fun `guarded file replace keeps a target that changed before the swap`() {
+        val root = tempFolder.newFolder("guarded-replace")
+        val target = File(root, "song.npmeta.json").apply { writeText("old") }
+        val known = StoredEntry(
+            name = target.name,
+            reference = target.absolutePath,
+            mediaUri = "file://${target.absolutePath}",
+            localFilePath = target.absolutePath,
+            sizeBytes = target.length(),
+            lastModifiedMs = target.lastModified()
+        )
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            try {
+                writer.writeRootText(
+                    mock(Context::class.java), fileRoot, target.name, "new",
+                    knownTargetEntry = known,
+                    existingContentGuard = { input -> input.readBytes().toString(Charsets.UTF_8) == "something else" }
+                )
+                fail("expected the changed target to stop the replace")
+            } catch (expected: java.io.IOException) {
+            }
+            assertEquals("old", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+
+            writer.writeRootText(
+                mock(Context::class.java), fileRoot, target.name, "new",
+                knownTargetEntry = known,
+                existingContentGuard = { input -> input.readBytes().toString(Charsets.UTF_8) == "old" }
+            )
+            assertEquals("new", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+        }
+    }
+
+    @Test
+    fun `file create-only write never replaces an existing file and leaves no temporary`() {
+        val root = tempFolder.newFolder("create-only")
+        val target = File(root, "song.npmeta.json")
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "first", expectedAbsent = true)
+            assertEquals("first", target.readText())
+
+            try {
+                writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "second", expectedAbsent = true)
+                fail("expected the existing file to stop the create-only write")
+            } catch (expected: java.io.IOException) {
+            }
+            assertEquals("first", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+        }
+    }
+
+    @Test
+    fun `file text write refuses to recreate a known target that vanished`() {
+        val root = tempFolder.newFolder("known-target")
+        val target = File(root, "song.npmeta.json").apply { writeText("old") }
+        val known = StoredEntry(
+            name = target.name,
+            reference = target.absolutePath,
+            mediaUri = "file://${target.absolutePath}",
+            localFilePath = target.absolutePath,
+            sizeBytes = target.length(),
+            lastModifiedMs = target.lastModified()
+        )
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "new", knownTargetEntry = known)
+            assertEquals("new", target.readText())
+
+            // 已知目标是别名文件时照旧按名字写，不能让旧版本的别名元数据写不进去
+            val alias = File(root, "song.npmeta (1).json").apply { writeText("alias") }
+            val aliasKnown = known.copy(
+                name = alias.name,
+                reference = alias.absolutePath,
+                localFilePath = alias.absolutePath
+            )
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "again", knownTargetEntry = aliasKnown)
+            assertEquals("again", target.readText())
+            assertEquals("alias", alias.readText())
+
+            target.delete()
+            val vanished = runCatching {
+                writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "bad", knownTargetEntry = known)
+            }.exceptionOrNull()
+            assertTrue(vanished is IOException)
+            assertFalse(target.exists())
+        }
     }
 
     @Test

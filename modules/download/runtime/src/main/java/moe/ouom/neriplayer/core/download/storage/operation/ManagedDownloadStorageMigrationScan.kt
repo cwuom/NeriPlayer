@@ -19,6 +19,8 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationPolicy
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationTargetIndexBuilder
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
+import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationTargetIndex
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.mergePersistedMigrationReplacementPlan
@@ -52,6 +54,39 @@ internal class ManagedDownloadStorageMigrationScan(
         discardMigrationTemporaryDirectory(context, root)
     }
 
+    /**
+     * 完整列出源目录根和封面、歌词目录里的全部文件，不按是否还关联歌曲过滤
+     *
+     * 删到一半的迁移里，歌曲音频和元数据已删而封面、歌词还在，受管过滤会漏掉它们
+     */
+    internal fun listMigrationSourceFiles(
+        context: Context,
+        root: RootHandle
+    ): List<ManagedMigrationEntry> {
+        val refresh = treeDirectories.refreshManagedMigrationEntries(context, root)
+        requireCompleteMigrationDirectoryScan(
+            root = root,
+            isComplete = refresh.isComplete
+        )
+        return migrationSourceFilesFrom(refresh)
+    }
+
+    private fun migrationSourceFilesFrom(
+        refresh: ManagedDownloadTreeDirectories.ManagedMigrationEntriesRefresh
+    ): List<ManagedMigrationEntry> {
+        return buildList {
+            refresh.rootEntries.filterNot(StoredEntry::isDirectory).forEach { entry ->
+                add(ManagedMigrationEntry(subdirectory = null, entry = entry))
+            }
+            refresh.coverEntries.filterNot(StoredEntry::isDirectory).forEach { entry ->
+                add(ManagedMigrationEntry(subdirectory = COVER_SUBDIRECTORY, entry = entry))
+            }
+            refresh.lyricEntries.filterNot(StoredEntry::isDirectory).forEach { entry ->
+                add(ManagedMigrationEntry(subdirectory = LYRIC_SUBDIRECTORY, entry = entry))
+            }
+        }
+    }
+
     internal fun collectManagedMigrationEntries(
         context: Context,
         root: RootHandle,
@@ -62,6 +97,14 @@ internal class ManagedDownloadStorageMigrationScan(
             root = root,
             isComplete = refresh.isComplete
         )
+        return managedMigrationEntriesFrom(context, refresh, allowMetadataLessAudio)
+    }
+
+    private fun managedMigrationEntriesFrom(
+        context: Context,
+        refresh: ManagedDownloadTreeDirectories.ManagedMigrationEntriesRefresh,
+        allowMetadataLessAudio: Boolean
+    ): List<ManagedMigrationEntry> {
         val rootEntries = refresh.rootEntries.filterNot(StoredEntry::isDirectory)
         val metadataEntries = rootEntries.filter { ManagedDownloadTreeNaming.isMetadataName(it.name) }
         val coverEntries = refresh.coverEntries

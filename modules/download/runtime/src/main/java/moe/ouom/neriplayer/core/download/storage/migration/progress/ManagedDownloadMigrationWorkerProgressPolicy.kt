@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration.progress
 
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
 import androidx.work.WorkInfo
@@ -144,20 +145,34 @@ fun selectMigrationProgressCheckpoint(
     checkpointIds: Iterable<String>,
     readProgress: (String) -> MigrationProgress?
 ): MigrationProgress? {
+    val candidates = checkpointIds.mapNotNull(readProgress)
+    if (candidates.isEmpty()) return null
+    // 先认最新的一轮，只合并这一轮的检查点；更早几轮只用来决定进度条的下限，
+    // 不能拿它们的阶段和计数（尤其是"已完成"）顶掉最新一轮
+    val newestPass = candidates.maxOf(MigrationProgress::cleanupPass)
     var selected: MigrationProgress? = null
-    checkpointIds.forEach { checkpointId ->
-        val candidate = readProgress(checkpointId) ?: return@forEach
+    candidates.filter { it.cleanupPass == newestPass }.forEach { candidate ->
         selected = selected?.let { floor ->
             mergeMigrationProgressFloor(floor = floor, current = candidate)
         } ?: candidate
     }
-    return selected
+    val olderShown = candidates
+        .filter { it.cleanupPass < newestPass }
+        .maxOfOrNull { older ->
+            if (older.stage == MigrationStage.FINALIZING) older.fractionFloor else older.fraction
+        }
+        ?: 0f
+    return selected?.let { newest ->
+        newest.copy(fractionFloor = maxOf(newest.fractionFloor, olderShown))
+    }
 }
 
 internal data class MigrationProgressThrottleState(
     val lastPublishedAtMs: Long = Long.MIN_VALUE,
     val lastStage: MigrationStage? = null,
-    val lastPercent: Int? = null
+    val lastPercent: Int? = null,
+    val lastCleanupStep: MigrationCleanupStep? = null,
+    val lastCleanupPass: Int = 0
 )
 
 internal fun shouldPublishMigrationProgress(
@@ -168,7 +183,10 @@ internal fun shouldPublishMigrationProgress(
     percentDelta: Int
 ): Boolean {
     val percent = (progress.fraction * 100f).toInt().coerceIn(0, 100)
-    val stageChanged = progress.stage != state.lastStage
+    // 恢复收尾的步骤切换和阶段切换一样，必须马上发布，否则保存下来的进度会跳过整个步骤
+    val stageChanged = progress.stage != state.lastStage ||
+        progress.cleanupStep != state.lastCleanupStep ||
+        progress.cleanupPass != state.lastCleanupPass
     val percentChangedEnough = state.lastPercent == null ||
         kotlin.math.abs(percent - state.lastPercent) >= percentDelta
     return state.lastPublishedAtMs == Long.MIN_VALUE ||
@@ -184,7 +202,9 @@ internal fun updateMigrationProgressThrottleState(
     return MigrationProgressThrottleState(
         lastPublishedAtMs = nowMs,
         lastStage = progress.stage,
-        lastPercent = (progress.fraction * 100f).toInt().coerceIn(0, 100)
+        lastPercent = (progress.fraction * 100f).toInt().coerceIn(0, 100),
+        lastCleanupStep = progress.cleanupStep,
+        lastCleanupPass = progress.cleanupPass
     )
 }
 

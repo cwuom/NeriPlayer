@@ -69,8 +69,23 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun verifyMigrationCleanupReceipts(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
-    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal)
+        journal: ManagedMigrationReplacementJournal,
+        rereadEveryTarget: Boolean = false,
+        onTargetChecked: (String) -> Unit = {}
+    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal, rereadEveryTarget, onTargetChecked)
+
+    /**
+     * 和 [verifyMigrationCleanupReceipts] 一样重新读取每个目标，但摘要对不上时不抛出，
+     * 而是连同刚核对过身份的当前文档一起返回，交给救援路径决定；
+     * 目标不可用、文档身份变化和读取失败照旧抛出
+     */
+    internal suspend fun collectChangedMigrationCleanupTargets(
+        context: Context,
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal,
+        onTargetChecked: (String) -> Unit = {}
+    ): List<ChangedMigrationCleanupTarget> =
+        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal, onTargetChecked)
 
     internal suspend fun buildMigrationTargetIndexFromReceipts(
         context: Context,
@@ -284,7 +299,9 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun verifyMigrationCleanupReceiptsImpl(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
+        journal: ManagedMigrationReplacementJournal,
+        rereadEveryTarget: Boolean = false,
+        onTargetChecked: (String) -> Unit = {}
     ) = coroutineScope {
         if (journal.cleanupReceipts.isEmpty()) return@coroutineScope
         val verificationLimiter = Semaphore(
@@ -306,6 +323,7 @@ internal class ManagedDownloadStorageMigrationReceipts(
                         )
                     }
                     val digest = if (
+                        !rereadEveryTarget &&
                         canReuseMigrationTargetDigest(
                             expectedSizeBytes = receipt.targetEntry.sizeBytes,
                             actualSizeBytes = target.sizeBytes,
@@ -322,9 +340,85 @@ internal class ManagedDownloadStorageMigrationReceipts(
                             "迁移清理凭据目标内容已变化: ${receipt.targetEntry.name}"
                         )
                     }
+                    onTargetChecked(receipt.targetEntry.name)
                 }
             }
         }.awaitAll()
+    }
+
+    internal suspend fun collectChangedMigrationCleanupTargetsImpl(
+        context: Context,
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal,
+        onTargetChecked: (String) -> Unit = {}
+    ): List<ChangedMigrationCleanupTarget> = coroutineScope {
+        if (journal.cleanupReceipts.isEmpty()) return@coroutineScope emptyList()
+        val verificationLimiter = Semaphore(
+            migrationRewriteParallelism(targetRoot).coerceAtLeast(1)
+        )
+        // 凭据里的文档不见了时按名字在目标目录里找：修复写入换了文档身份、还没记进凭据就被杀，
+        // 正式文件其实还在原名下。整个目录只列一次
+        val targetIndex by lazy {
+            migrationScan.buildMigrationTargetIndex(context, targetRoot, skipMetadataParsing = true)
+        }
+        journal.cleanupReceipts.map { receipt ->
+            async(Dispatchers.IO) {
+                verificationLimiter.withPermit {
+                    if (targetRoot is RootHandle.FileRoot && ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
+                        // 不支持硬链接时的独占创建写到一半被杀：先清掉自己留下的半截文件，名字空出来再按缺失处理
+                        moe.ouom.neriplayer.core.download.storage.commit.recoverInterruptedExclusiveCreate(
+                            java.io.File(targetRoot.dir, receipt.targetEntry.name)
+                        )
+                    }
+                    val target = when (
+                        val lookup = lookupMigrationTargetEntry(context, targetRoot, receipt.targetEntry)
+                    ) {
+                        is MigrationTargetLookup.Found -> lookup.entry
+                        // 只有 Provider 明确回答"不存在"的元数据目标（旧版回滚时停在改写半路，只剩备份）
+                        // 才交给修复：修复只做"名字空着才创建"的写入，内容摘要还必须等于首次校验
+                        MigrationTargetLookup.Missing ->
+                            if (ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
+                                onTargetChecked(receipt.targetEntry.name)
+                                val sameName = receipt.targetEntry.name
+                                    .takeUnless { name ->
+                                        name in targetIndex.ambiguousNamesBySubdirectory[null].orEmpty()
+                                    }
+                                    ?.let { name -> targetIndex.rootEntriesByName[name] }
+                                    ?.takeUnless(StoredEntry::isDirectory)
+                                // 原名下有唯一一份文件：内容就是首次校验的字节时只更新凭据；否则当作身份换过的目标
+                                // 交给修复，修复先按内容核对再决定。名字空着才按缺失处理
+                                val verified = sameName != null &&
+                                    readMigrationTargetDigest(context, sameName)
+                                        .equals(receipt.targetDigest, ignoreCase = true)
+                                return@withPermit ChangedMigrationCleanupTarget(
+                                    receipt,
+                                    currentTarget = sameName,
+                                    documentMissing = true,
+                                    alreadyVerified = verified
+                                )
+                            } else {
+                                throw ManagedDownloadMigrationException.transient(
+                                    "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
+                                )
+                            }
+                        // 查询失败、没有权限、改了名或变成目录都不能当作"不存在"
+                        MigrationTargetLookup.Unavailable -> throw ManagedDownloadMigrationException.transient(
+                            "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
+                        )
+                    }
+                    if (!areEquivalentMigrationTargetIdentity(receipt.targetEntry, target)) {
+                        throw ManagedDownloadMigrationException.targetChanged(
+                            "迁移清理凭据目标文档已变化: ${receipt.targetEntry.name}"
+                        )
+                    }
+                    // 救援前必须重新读取每个目标，不按大小和时间复用旧摘要
+                    val digest = readMigrationTargetDigest(context, target)
+                    onTargetChecked(receipt.targetEntry.name)
+                    ChangedMigrationCleanupTarget(receipt, currentTarget = target)
+                        .takeUnless { digest.equals(receipt.targetDigest, ignoreCase = true) }
+                }
+            }
+        }.awaitAll().filterNotNull()
     }
 
     internal suspend fun verifyCommittedMigrationReplacementJournal(
@@ -445,6 +539,16 @@ internal class ManagedDownloadStorageMigrationReceipts(
         }
     }
 }
+
+/** 救援路径看到的不一致目标：摘要对不上；currentTarget 是刚核对过文档身份的那份目标，null 表示原名下没有元数据目标 */
+internal data class ChangedMigrationCleanupTarget(
+    val receipt: ManagedMigrationCleanupReceipt,
+    val currentTarget: StoredEntry?,
+    /** 凭据里的文档已经不在，currentTarget 是按名字重新找到的文件（或名字空着） */
+    val documentMissing: Boolean = false,
+    /** 按名字找到的文件内容就是首次校验的字节：只需把新身份记进凭据，不用写 */
+    val alreadyVerified: Boolean = false
+)
 
 internal fun isRestoredMigrationReplacementTarget(
     expectedTarget: StoredEntry,
@@ -720,6 +824,37 @@ internal suspend fun statMigrationTargetEntry(
         StorageLookupResult.OutOfScope,
         is StorageLookupResult.ProviderFailure,
         is StorageLookupResult.Unsupported -> null
+    }
+}
+
+internal sealed interface MigrationTargetLookup {
+    data class Found(val entry: StoredEntry) : MigrationTargetLookup
+    /** Provider 明确回答这个文档不存在 */
+    data object Missing : MigrationTargetLookup
+    /** 查询失败、权限丢失、越界、改了名或变成目录 */
+    data object Unavailable : MigrationTargetLookup
+}
+
+/** 和 statMigrationTargetEntry 相同，但把"明确不存在"和"查不到"分开 */
+internal suspend fun lookupMigrationTargetEntry(
+    context: Context,
+    targetRoot: RootHandle,
+    expected: StoredEntry
+): MigrationTargetLookup {
+    val reference = expected.reference.trim()
+    if (!isMigrationReferenceBoundToRoot(targetRoot, reference)) return MigrationTargetLookup.Unavailable
+    val backendTarget = backendReference(context, reference) ?: return MigrationTargetLookup.Unavailable
+    return when (val result = backendTarget.backend.stat(backendTarget.reference)) {
+        is StorageLookupResult.Found -> result.value.toStoredEntryForBackend(
+            (targetRoot as? RootHandle.FileRoot)?.dir
+        ).takeUnless { entry -> entry.isDirectory || entry.name != expected.name }
+            ?.let(MigrationTargetLookup::Found)
+            ?: MigrationTargetLookup.Unavailable
+        StorageLookupResult.Missing -> MigrationTargetLookup.Missing
+        StorageLookupResult.PermissionLost,
+        StorageLookupResult.OutOfScope,
+        is StorageLookupResult.ProviderFailure,
+        is StorageLookupResult.Unsupported -> MigrationTargetLookup.Unavailable
     }
 }
 

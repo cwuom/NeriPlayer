@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.R as AppR
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 
 class SettingsDownloadDirectoryMigrationRecoveryTest {
     @Test
@@ -370,6 +371,33 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
     }
 
     @Test
+    fun `a finished move that kept changed sources tells the user`() = runTest {
+        val finished = workInfo(WorkInfo.State.SUCCEEDED)
+        val output = Data.Builder()
+            .putInt(ManagedDownloadMigrationWorker.KEY_MOVED_FILES, 5)
+            .putInt(ManagedDownloadMigrationWorker.KEY_RETAINED_SOURCE_FILES, 2)
+            .build()
+        `when`(finished.outputData).thenReturn(output)
+        val gateway = object : DownloadDirectoryMigrationRecoveryGateway {
+            override fun readSnapshot(): PersistedMigrationUiSnapshot =
+                snapshot(activeWorkId = null, state = WorkInfo.State.SUCCEEDED)
+            override fun findWorkInfo(workId: String): WorkInfo = finished
+            override suspend fun resumePersistedRequestIfNeeded(): String? = error("unexpected resume")
+            override suspend fun updateSharedProgress(operationId: String, processed: Int, total: Int) = Unit
+        }
+        val resources = mock(Resources::class.java)
+        `when`(resources.getQuantityString(AppR.plurals.settings_download_directory_migrated_retained, 5, 5, 2))
+            .thenReturn("kept 2")
+        var message: String? = null
+        val controller = controller(gateway, resources = resources, onInlineMessageChange = { message = it })
+        controller.recordActiveWorkId("finished-work")
+
+        controller.watchActiveWork()
+
+        assertEquals("kept 2", message)
+    }
+
+    @Test
     fun `finished worker waits through a transient checkpoint failure before clearing ui`() = runTest {
         var snapshotReads = 0
         val gateway = object : DownloadDirectoryMigrationRecoveryGateway {
@@ -437,12 +465,13 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
             override suspend fun updateSharedProgress(operationId: String, processed: Int, total: Int) = Unit
         },
         liveProgress: MigrationProgress? = null,
-        resources: Resources = mock(Resources::class.java)
+        resources: Resources = mock(Resources::class.java),
+        onInlineMessageChange: (String?) -> Unit = {}
     ) = DownloadDirectoryMigrationRecoveryController(
         resources = resources,
         ioDispatcher = Dispatchers.Unconfined,
         gateway = gateway,
-        onInlineMessageChange = {},
+        onInlineMessageChange = onInlineMessageChange,
         isMigratingMutableState = mutableStateOf(false),
         liveProgressState = mutableStateOf(liveProgress),
         persistedProgressMutableState = mutableStateOf<MigrationProgress?>(
