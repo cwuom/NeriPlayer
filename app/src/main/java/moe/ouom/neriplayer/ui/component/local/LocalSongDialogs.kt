@@ -37,7 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -73,6 +73,7 @@ import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 internal data class LocalSongDetailsLoadState(
     val details: LocalMediaDetails?,
@@ -116,7 +117,7 @@ fun LocalSongDetailsDialog(
                 error = loadState.error
             }
             .logFailure("LocalSongDetails") { "Read local song details failed: songId=${song.id}" }
-            .onFailure { error = UiText.Literal(it.message ?: it.javaClass.simpleName) }
+            .onFailure { error = failureReason(it) }
     }
 
     AlertDialog(

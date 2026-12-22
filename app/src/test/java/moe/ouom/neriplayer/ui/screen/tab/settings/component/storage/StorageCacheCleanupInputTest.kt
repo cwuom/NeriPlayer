@@ -59,4 +59,11 @@ class StorageCacheCleanupInputTest {
             assertEquals("must normalize $previous songs", expected, snapRetainedCacheSongs(previous.toFloat()))
         }
     }
+
+    @Test
+    fun `the selected share stays inside the bar`() {
+        assertEquals(0f, cacheShare(0L, 0L), 0f)
+        assertEquals(0.25f, cacheShare(25L, 100L), 0f)
+        assertEquals(1f, cacheShare(120L, 100L), 0f)
+    }
 }

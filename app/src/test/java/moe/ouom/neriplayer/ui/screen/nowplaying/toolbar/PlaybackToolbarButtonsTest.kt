@@ -3,12 +3,14 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 import android.app.Application
 import android.media.AudioManager
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsQuickActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.getCurrentAudioDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +40,8 @@ class PlaybackToolbarButtonsTest {
     private fun actions(
         items: List<PlaybackToolbarItem>,
         enabled: Boolean = true,
-        sleepTimerActive: () -> Boolean = { true }
+        sleepTimerActive: () -> Boolean = { true },
+        lyricsAvailable: Boolean = true
     ) = PlaybackToolbarActions(
         items, enabled, sleepTimerActive,
         onQueue = { calls += "queue" },
@@ -45,7 +49,8 @@ class PlaybackToolbarButtonsTest {
         onVolume = { calls += "volume" },
         onAddToPlaylist = { calls += "add" },
         onShare = { calls += "share" },
-        onHiddenKaraokePanel = { calls += "karaoke" }
+        onHiddenKaraokePanel = { calls += "karaoke" },
+        onLyrics = if (lyricsAvailable) ({ calls += "lyrics" }) else null
     )
 
     private fun button(item: PlaybackToolbarItem) = rule.onNodeWithContentDescription(
@@ -62,34 +67,74 @@ class PlaybackToolbarButtonsTest {
 
     @Test
     fun customizedButtonsKeepTheirOrderAndCallbacks() {
-        val items = PlaybackToolbarItem.decode("listen_together,queue,volume,share")
+        val items = PlaybackToolbarItem.decode("listen_together,queue,lyrics,volume,share")
         rule.setContent {
             Row { PlaybackToolbarButtons(actions(items), 20.dp, Color.Red, Color.Black) }
         }
         val positions = items.map { button(it).fetchSemanticsNode().boundsInRoot.left }
         assertTrue(positions.zipWithNext().all { (left, right) -> left < right })
         items.forEach { button(it).performClick() }
-        assertEquals(listOf("queue", "volume", "share"), calls)
+        assertEquals(listOf("queue", "lyrics", "volume", "share"), calls)
         standaloneListenTogether().assertDoesNotExist()
         rule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
     }
 
     @Test
     fun hiddenActionsCloseTheMenuFirstAndDoNotDuplicateExistingEntries() {
-        val visible = PlaybackToolbarItem.defaults - PlaybackToolbarItem.TIMER
+        renderHidden(PlaybackToolbarItem.defaults - PlaybackToolbarItem.LYRICS - PlaybackToolbarItem.ADD)
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.SHARE.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.QUEUE.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.LYRICS.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.ADD.titleRes)).performClick()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_running)).performClick()
+        assertEquals(listOf("dismiss", "add", "dismiss", "timer"), calls)
+    }
+
+    @Test
+    fun theTimerLeavesTheOptionsPanelOnceItIsOnTheBar() {
+        renderHidden(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER)
+        rule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_running)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theLyricsButtonIsDroppedWhereLyricsAreAlwaysOnScreen() {
+        val items = listOf(PlaybackToolbarItem.LYRICS, PlaybackToolbarItem.QUEUE)
+        val toolbar = actions(items, lyricsAvailable = false)
+        rule.setContent { Row { PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black) } }
+        button(PlaybackToolbarItem.QUEUE).assertExists()
+        button(PlaybackToolbarItem.LYRICS).assertDoesNotExist()
+        assertEquals(listOf(PlaybackToolbarItem.QUEUE), toolbar.items)
+    }
+
+    @Test
+    fun theTilesOfTheOptionsPanelShowNoTextButKeepTheirNames() {
+        val dismiss: (() -> Unit) -> Unit = { it() }
         rule.setContent {
             MaterialTheme {
-                HiddenPlaybackToolbar(actions(visible)) { after ->
-                    calls += "dismiss"
-                    after()
+                MoreOptionsQuickActions { HiddenSleepTimerAction(actions(PlaybackToolbarItem.defaults), dismiss) }
+            }
+        }
+        val name = context.getString(CoreCommonR.string.sleep_timer_running)
+        rule.onNodeWithText(name).assertDoesNotExist()
+        rule.onNodeWithContentDescription(name).assertHasClickAction().performClick()
+        assertEquals(listOf("timer"), calls)
+    }
+
+    private fun renderHidden(visible: List<PlaybackToolbarItem>) {
+        val dismiss: (() -> Unit) -> Unit = { after ->
+            calls += "dismiss"
+            after()
+        }
+        val toolbar = actions(visible)
+        rule.setContent {
+            MaterialTheme {
+                Column {
+                    HiddenSleepTimerAction(toolbar, dismiss)
+                    HiddenPlaybackToolbar(toolbar, dismiss)
                 }
             }
         }
-        rule.onNodeWithText(context.getString(PlaybackToolbarItem.SHARE.titleRes)).assertDoesNotExist()
-        rule.onNodeWithText(context.getString(PlaybackToolbarItem.QUEUE.titleRes)).assertDoesNotExist()
-        rule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_running), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText(context.getString(PlaybackToolbarItem.TIMER.titleRes)).performClick()
-        assertEquals(listOf("dismiss", "timer"), calls)
     }
 
     @Test

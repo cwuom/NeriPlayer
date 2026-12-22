@@ -56,6 +56,7 @@ fun CleanSearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    onClear: () -> Unit = { onQueryChange("") },
     onSearch: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -125,7 +126,7 @@ fun CleanSearchField(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .clickable { onQueryChange("") },
+                                .clickable(onClick = onClear),
                             contentAlignment = Alignment.Center
                         ) {
                             Box(

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_lyric_word_alignment">Generate Word-Timed Lyrics</string>
-    <string name="settings_lyric_word_alignment_desc">Listens to the song on this device and adds the time of each word. The first use downloads a model; songs that are not cached use a little extra data</string>
+    <string name="settings_lyric_word_alignment">Sync Lyrics Word by Word</string>
+    <string name="settings_lyric_word_alignment_desc">Listens to the song on this device and times the words of lyrics that only have line times. The first use downloads a model; songs that are not cached use a little extra data</string>
     <string name="lyric_word_alignment_ready">Songs without word timing are handled as they play</string>
     <string name="lyric_word_alignment_waiting">Starts once the song has loaded</string>
     <string name="lyric_word_alignment_listening">Listening to this song %1$d%%</string>

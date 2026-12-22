@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
 import moe.ouom.neriplayer.data.auth.web.shouldAutoCompleteBiliWebLogin
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.feedback.showNeriViewSnackbar
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.network.security.hostMatchesAnyDomain
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
 import moe.ouom.neriplayer.util.platform.lockPortraitIfPhone
@@ -280,7 +281,7 @@ class BiliWebLoginActivity : ComponentActivity() {
             NPLogger.w(LOG_TAG, "Manual cookie read failed", error)
             showNeriViewSnackbar(
                 webView,
-                getString(CoreCommonR.string.snackbar_read_failed, error.message ?: error.javaClass.simpleName),
+                getString(CoreCommonR.string.snackbar_read_failed, resources.describeFailure(error)),
                 Snackbar.LENGTH_LONG
             )
         }

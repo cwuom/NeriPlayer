@@ -30,7 +30,10 @@ private val PageSearchAliases = mapOf(
         "audio effects", "sound effects", "dsp", "eq", "equalizer", "preset", "speed", "pitch",
         "yinxiao", "junhengqi", "beisu", "yindiao", "音效", "均衡器", "倍速", "变速", "音调"
     ),
-    SettingsPage.Theme to listOf("theme", "dark", "light", "color", "palette", "zhuti", "yanse"),
+    SettingsPage.Theme to listOf(
+        "theme", "dark", "light", "color", "palette", "zhuti", "yanse",
+        "background", "wallpaper", "image", "beijing", "bizhi"
+    ),
     SettingsPage.Accounts to listOf(
         "account",
         "login",
@@ -47,7 +50,6 @@ private val PageSearchAliases = mapOf(
     ),
     SettingsPage.Personalization to listOf("home", "start", "startup", "keyboard", "shouye", "qidong"),
     SettingsPage.NowPlaying to listOf("now playing", "player", "cover", "badge", "controls", "immersive", "bofangye", "fengmian"),
-    SettingsPage.Background to listOf("background", "wallpaper", "image", "beijing", "bizhi"),
     SettingsPage.Language to listOf(
         "language", "locale", "language and region", "region", "country", "yuyan",
         "界面语言", "内容语言", "语言与地区", "国家", "地区"
@@ -65,16 +67,27 @@ private val PageSearchAliases = mapOf(
         "xuanfu", "weizhi", "kuandu", "duiqi", "位置", "宽度", "对齐", "横屏", "竖屏"
     ),
     SettingsPage.Motion to listOf("motion", "animation", "glass", "blur", "dynamic", "dongxiao", "mohu"),
+    SettingsPage.ThemePalette to listOf("palette", "monet", "material", "color spec", "seban", "quse", "色板", "取色"),
+    SettingsPage.LyricOffsets to listOf("lyric offset", "delay", "sync", "pianyi", "yanchi", "歌词偏移", "延迟", "对不上"),
+    SettingsPage.Ai to listOf(
+        "ai", "model", "karaoke", "vocal", "separation", "alignment", "mood", "chorus",
+        "moxing", "renshengfenli", "zhuzi", "模型", "人声分离", "卡拉 OK", "逐字", "对齐", "情绪", "副歌"
+    ),
     SettingsPage.Lyrics to listOf(
         "lyrics", "lrc", "geci", "translation", "font size",
         "lyric source", "lyrics source", "lyric provider", "word timed", "word by word",
         "kugou", "netease", "qq music", "lrclib", "ttml", "geciyuan", "zhuci"
     ),
-    SettingsPage.Network to listOf("network", "proxy", "bypass", "DoH", "DNS", "HTTP", "SOCKS5", "daili", "wangluo"),
+    SettingsPage.Network to listOf(
+        "network", "proxy", "bypass", "DoH", "DNS", "HTTP", "SOCKS5", "daili", "wangluo",
+        "traffic", "mobile", "roaming", "data", "liuliang"
+    ),
     SettingsPage.Playback to listOf("playback", "audio", "queue", "volume", "fade", "crossfade", "bofang"),
     SettingsPage.UsbExclusive to listOf("usb", "dac", "pcm", "uac", "exclusive", "bit perfect", "dizhan"),
-    SettingsPage.PlaybackSource to listOf("source", "fallback", "bili", "netease", "yinyuan", "huanyuan"),
-    SettingsPage.AudioQuality to listOf("quality", "lossless", "hires", "dolby", "bitrate", "yinzhi"),
+    SettingsPage.AudioQuality to listOf(
+        "quality", "lossless", "hires", "dolby", "bitrate", "yinzhi",
+        "source", "fallback", "bili", "netease", "yinyuan", "huanyuan"
+    ),
     SettingsPage.Storage to listOf(
         "storage",
         "cache",
@@ -93,7 +106,6 @@ private val PageSearchAliases = mapOf(
         "huancun",
         "xiangqing"
     ),
-    SettingsPage.TrafficManagement to listOf("traffic", "mobile", "roaming", "data", "liuliang"),
     SettingsPage.Downloads to listOf("download", "downloads", "threads", "parallel", "concurrency", "xiazai"),
     SettingsPage.Backup to listOf("backup", "sync", "github", "webdav", "import", "export", "beifen"),
     SettingsPage.ListenTogether to listOf("listen together", "room", "worker", "server", "yiqiting", "LAN", "Wi-Fi", "局域网", "一起听"),

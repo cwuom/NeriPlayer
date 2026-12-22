@@ -84,9 +84,6 @@ class AutoDownloadFavoritesSettingTest {
         composeRule.setContent {
             MaterialTheme {
                 AutoDownloadFavoritesSetting(
-                    highlightTargetId = null,
-                    highlightPulse = 0,
-                    onHighlightFinished = null,
                     loadExisting = {
                         onLoad()
                         existing

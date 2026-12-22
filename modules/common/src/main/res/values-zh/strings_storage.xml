@@ -69,7 +69,7 @@
     <string name="cache_clear_partial">部分缓存未能清理</string>
     <string name="cache_clear_complete">清理完成</string>
     <string name="settings_storage_cache">存储与缓存</string>
-    <string name="settings_storage_expand">缓存大小、清理与存储用量</string>
+    <string name="settings_storage_expand">缓存上限和清理</string>
     <string name="settings_cache_notice">音频缓存保存在应用数据中，由应用管理。设置为 0 MB 即停用缓存，滑到末端为无上限。修改立即生效；停用不会删除已有音频。</string>
     <string name="settings_cache_size_gb">%.1f GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -87,7 +87,6 @@
     </plurals>
     <string name="storage_details_empty">暂未发现可计量文件</string>
     <string name="storage_cleanup_title">清理缓存</string>
-    <string name="storage_cleanup_media_group">音频与封面</string>
     <string name="storage_cleanup_other_group">更多缓存</string>
     <string name="storage_cleanup_selected_size">已选约 %1$s</string>
     <string name="storage_cleanup_size_notice">实际释放空间以清理结果为准</string>
@@ -105,7 +104,6 @@
     <string name="storage_cleanup_size_unavailable">--</string>
     <string name="storage_cleanup_estimated_total">预计可清理空间</string>
     <string name="storage_cleanup_retain_count">%1$d 首</string>
-    <string name="storage_cleanup_estimate_label">预计可清理</string>
     <string name="storage_cleanup_estimating">正在计算…</string>
     <string name="storage_cleanup_occupied_size">实际占用 %1$s</string>
     <string name="storage_cleanup_estimate_unavailable">部分缓存大小暂时无法估算</string>

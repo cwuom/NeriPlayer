@@ -949,8 +949,8 @@ class LocalPlaylistHeaderScrollRegressionTest {
             backgroundImageBlur = 0f,
             effectiveBackgroundImageAlpha = 1f,
             coherentFeedbackEnabled = false,
-            currentRoute = Destinations.Library.route,
-            visibleNavigationRoutes = setOf(Destinations.Library.route),
+            currentRoute = { Destinations.Library.route },
+            visibleNavigationRoutes = { setOf(Destinations.Library.route) },
             mainTabNavigationMotion = {
                 resolveMainTabNavigationMotionState(MainTabBackgroundMotion.NONE, 0f)
             }

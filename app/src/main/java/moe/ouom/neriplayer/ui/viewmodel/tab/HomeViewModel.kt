@@ -60,12 +60,14 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
+import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.platform.youtube.auth.buildRefreshObserverFingerprint
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.neteaseRadarCacheContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.component.status.youTubeSignInHelps
 
 private const val TAG = "NERI-HomeVM"
 private const val HOME_NETEASE_SONG_LIMIT = 30
@@ -248,6 +250,7 @@ data class HomeUiState(
     val internationalHomeLayout: InternationalHomeLayout = InternationalHomeLayout(),
     val loadingMoreYouTubeHome: Boolean = false,
     val youTubeHomeLoadMoreError: UiText? = null,
+    val youTubeSignInHelps: Boolean = false,
     /** 大/小模块的顺序与隐藏设置，来自设置页。 */
     val layout: HomeLayoutState = HomeLayoutState()
 )
@@ -1030,13 +1033,14 @@ class HomeViewModel @JvmOverloads constructor(
             } catch (error: Exception) {
                 if (!isCurrentYouTubeHomePage(generation, source)) return@launch
                 NPLogger.w(TAG, "YouTube Music home failed: catalog=${source.catalogKey}, loadingMore=${cursor != null}", error)
-                val message = buildHomeErrorText(error)
+                val message = failureReason(error)
                 failedYouTubeHomeCursor = cursor
                 _uiState.update { state ->
                     state.copy(
                         ytMusicHomeShelves = state.ytMusicHomeShelves.copy(loading = false, error = message.takeIf { cursor == null }),
                         loadingMoreYouTubeHome = false,
-                        youTubeHomeLoadMoreError = message.takeIf { cursor != null }
+                        youTubeHomeLoadMoreError = message.takeIf { cursor != null },
+                        youTubeSignInHelps = youTubeSignInHelps(error, youtubeAuthRepo.getAuthOnce())
                     )
                 }
             }
@@ -1453,16 +1457,14 @@ internal fun buildHomeErrorText(error: Throwable): UiText {
     return when {
         error is IOException -> feedbackText(
             CoreCommonR.string.home_error_network,
-            error.messageOrTypeName()
+            failureReason(error)
         )
         error is ApiCodeException && error.code == 50000005 ->
             feedbackText(CoreCommonR.string.home_login_required)
         error is ApiCodeException -> feedbackText(CoreCommonR.string.error_api_code, error.code)
         else -> feedbackText(
             CoreCommonR.string.home_error_unknown,
-            error.messageOrTypeName()
+            failureReason(error)
         )
     }
 }
-
-private fun Throwable.messageOrTypeName(): String = message ?: javaClass.simpleName

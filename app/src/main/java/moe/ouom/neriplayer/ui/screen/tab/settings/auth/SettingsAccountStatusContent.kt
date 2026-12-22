@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -57,14 +59,18 @@ internal fun shouldLoadSettingsAccountProfiles(
     activePage: SettingsPage?
 ): Boolean = screenActive && settingsVisible && activePage == SettingsPage.Accounts
 
+/** Recomposes its reader only when the answer changes, not on every change of [settingsVisible]. */
+internal fun accountProfilesActiveState(
+    screenActive: Boolean,
+    settingsVisible: () -> Boolean,
+    activePage: SettingsPage?
+): State<Boolean> = derivedStateOf { shouldLoadSettingsAccountProfiles(screenActive, settingsVisible(), activePage) }
+
 @Composable
 internal fun SettingsLoginExpandedContent(
     controller: SettingsAccountAuthController,
     onOpenMusicServers: () -> Unit,
-    isActive: Boolean = true,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    isActive: Boolean = true
 ) {
     val biliVm = controller.biliVm
     val youtubeVm = controller.youtubeVm
@@ -146,18 +152,12 @@ internal fun SettingsLoginExpandedContent(
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,
-            onManageSaved = controller.actions::openPlatformSavedAuthorization,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
         SettingsPlatformSyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
-            serverConfigured = serverConfigured,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            serverConfigured = serverConfigured
         )
         SettingsMusicServerCard(onOpenMusicServers)
     }

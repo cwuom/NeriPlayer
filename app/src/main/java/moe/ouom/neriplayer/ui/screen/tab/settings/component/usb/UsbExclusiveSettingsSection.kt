@@ -246,6 +246,8 @@ private fun UsbExclusiveStatusContent(
 ) {
     val status = resolveUsbStatus(enabled, snapshot, nativeState)
     StatusBanner(status)
+    // 没开独占时这些都是空闲值，看了没有用
+    if (!enabled) return
     SettingsInfoItem(
         title = stringResource(CoreCommonR.string.settings_usb_exclusive_native_mode),
         value = snapshot.nativeExclusiveSummary

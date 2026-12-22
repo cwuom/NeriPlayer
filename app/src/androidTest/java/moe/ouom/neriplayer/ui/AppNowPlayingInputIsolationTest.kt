@@ -116,7 +116,7 @@ class AppNowPlayingInputIsolationTest {
                         )
                     }
                     AppNowPlayingOverlay(
-                        visible = playerVisible.value,
+                        shown = { playerVisible.value },
                         cover = NowPlayingOverlayCover(null, null, null, 0),
                         queueFlow = queue,
                         theme = NowPlayingOverlayTheme(

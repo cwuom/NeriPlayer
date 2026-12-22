@@ -65,10 +65,7 @@ class SettingsHomeCardLayoutTest {
                         internationalEnabled = false,
                         homeStartAvailable = true,
                         state = AppHomeCardsSettingsState(true, true, true, true, true),
-                        actions = actions,
-                        highlightTargetId = null,
-                        highlightPulse = 0,
-                        onHighlightFinished = null
+                        actions = actions
                     )
                 }
             }

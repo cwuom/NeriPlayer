@@ -1,0 +1,104 @@
+package moe.ouom.neriplayer.ui.screen.tab.settings.cards
+
+import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
+import moe.ouom.neriplayer.ksp.annotations.SettingUiType
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsDetailPages
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.rememberSettingsNavigationState
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.cards
+import moe.ouom.neriplayer.ui.screen.tab.settings.rememberSettingsDetailPages
+import moe.ouom.neriplayer.ui.screen.tab.settings.rememberTestSettingsBindings
+import moe.ouom.neriplayer.ui.theme.NeriTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Draws the real pages and looks for every setting a card claims to hold. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w400dp-h6000dp")
+class SettingsCardRowsTest {
+    @get:Rule(order = 0)
+    val app = SettingsAppRule()
+
+    @get:Rule(order = 1)
+    val composeRule = createComposeRule()
+
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private var page by mutableStateOf(SettingsPage.General)
+
+    @Test
+    fun everySettingIsDrawnOnThePageItsCardBelongsTo() {
+        composeRule.setContent {
+            NeriTheme(
+                followSystemDark = false, forceDark = false, dynamicColor = false,
+                seedColorHex = "885522", animateColors = false
+            ) {
+                val pages = rememberPages()
+                LazyColumn(Modifier.fillMaxSize()) { settingsCards(page, pages.cards) }
+            }
+        }
+
+        val missing = SettingsCardContents.keys.map(SettingsCard::page).distinct().flatMap { shown ->
+            composeRule.runOnIdle { page = shown }
+            composeRule.waitForIdle()
+            shown.cards.flatMap(::rowTitles).filterNot { (_, title) ->
+                composeRule.onAllNodes(hasText(title), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }.map { (key, title) -> "$shown: $key ($title)" }
+        }
+
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    private fun rowTitles(card: SettingsCard): List<Pair<String, String>> {
+        val keys = card.targets.filter { it.startsWith("setting:") }.map { it.removePrefix("setting:") }
+        return AutoSettingsMetadata.settings
+            .filter { it.keyName in keys && it.keyName !in ShownOnlyWhenRelevant }
+            .filter { it.ui != SettingUiType.None && it.titleRes != 0 }
+            .map { it.keyName to application.getString(it.titleRes) }
+    }
+
+    @Composable
+    private fun rememberPages(): SettingsDetailPages {
+        val navigation = rememberSettingsNavigationState(
+            listState = rememberLazyListState(),
+            dynamicColor = false,
+            mobileDataFollowDefaultAudioQuality = false,
+            backgroundImageUri = null,
+            internationalEnabled = false
+        )
+        val bindings = rememberTestSettingsBindings()
+        return rememberSettingsDetailPages(bindings, navigation, isActive = false, onOpenDownloadManager = {})
+    }
+
+    private companion object {
+        val ShownOnlyWhenRelevant = setOf(
+            // Follow the default quality until the user picks one for mobile data.
+            "mobile_data_netease_audio_quality", "mobile_data_youtube_audio_quality", "mobile_data_bili_audio_quality",
+            // Behind the Bilibili subtitles group, which starts folded.
+            "bili_cc_subtitle_lyrics_enabled", "bili_cc_subtitle_language", "bili_cc_subtitle_ai_only_enabled",
+            // Need a background picture first.
+            "background_image_blur", "background_image_alpha",
+            // Only on the devices that have the feature.
+            "status_bar_lyrics_enabled", "hide_tablet_navigation_bar",
+            // Drawn by their own rows under another title.
+            "usb_exclusive_playback", "floating_lyrics_enabled"
+        )
+    }
+}

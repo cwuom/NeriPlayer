@@ -306,6 +306,12 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Shared lyric data lives in the `lyrics` package of `:model`.
 - The old `AppleMusicLyric` name exists only as an `@Deprecated` wrapper in `ui/component/LyricsCompatibility.kt`. New code uses `SyncedLyricsView`.
 
+**`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
+
+- Basic controls: buttons, switches, sliders, check marks, chips, text fields, progress and pull-to-refresh. Names and parameters match Material 3. The Material You style passes straight through to the stock control, and the clean style draws and animates its own.
+- Screens import controls from this package, never the same-named control from `androidx.compose.material3`, or Material looks leak into the clean style. `StyleAwareControlUsageTest` rejects such imports.
+- Use `ui/component/common/NeriSearchField.kt` for search fields and `NeriSegmentedTabs.kt` for equal-width choices.
+
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/playback/`**
 
 - `NeriMiniPlayer.kt` handles the bottom Mini Player, play / pause, and horizontal swipe to change tracks.

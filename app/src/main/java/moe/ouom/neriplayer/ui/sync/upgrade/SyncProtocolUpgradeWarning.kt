@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.sync.upgrade
 
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,7 +28,7 @@ internal fun SyncProtocolUpgradeWarning(
 ) {
     if (state.approved != false || state.challenge == null) return
     val orange = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFB74D) else Color(0xFF934600)
-    Surface(
+    ClickableSurface(
         onClick = onConfirm,
         enabled = !state.isSaving,
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),

@@ -1,10 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.edit
 
+import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,15 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import moe.ouom.neriplayer.ui.component.control.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -171,25 +169,11 @@ internal fun EditSongSearchPlatforms(
     onSelect: (MusicPlatform) -> Unit
 ) {
     if (NeriDesign.isClean) {
-        Row(
-            Modifier.fillMaxWidth().selectableGroup().clip(NeriDesign.tokens.controlShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            MusicPlatform.entries.forEachIndexed { index, platform ->
-                val isSelected = selected.ordinal == index
-                Tab(
-                    selected = isSelected,
-                    onClick = { onSelect(platform) },
-                    modifier = Modifier.weight(1f).clip(NeriDesign.tokens.chipShape).background(
-                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    ),
-                    selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(stringResource(musicPlatformLabelResource(platform))) }
-                )
-            }
-        }
+        CleanSegmentedTabs(
+            labels = MusicPlatform.entries.map { stringResource(musicPlatformLabelResource(it)) },
+            selectedIndex = selected.ordinal,
+            onSelected = { onSelect(MusicPlatform.entries[it]) }
+        )
         return
     }
     PrimaryTabRow(

@@ -66,10 +66,7 @@ private data class LiveUpdateSystemProbe(
 
 @Composable
 internal fun LiveUpdateLyricsSetting(
-    repository: AutoSettingsRepository,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
+    repository: AutoSettingsRepository
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,9 +114,6 @@ internal fun LiveUpdateLyricsSetting(
         trailingContent = {
             MiuixSettingsSwitch(checked = enabled, enabled = toggleable, onCheckedChange = setEnabled)
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = {
             if (enabled && status.actionable) openLiveUpdateSystemSettings(context, status) else setEnabled(!enabled)
         },

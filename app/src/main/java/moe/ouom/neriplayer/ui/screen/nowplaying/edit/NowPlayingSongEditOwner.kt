@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.lyrics.parser.resolveLyricsEditorSeed
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal class NowPlayingSongEditOwner(
@@ -722,7 +723,7 @@ internal class NowPlayingSongEditOwner(
         scope.launch {
             snackbarHostState.showNeriSnackbar(
                 message = if (error == null) resources.getString(message)
-                    else resources.getString(message, error.message.orEmpty()),
+                    else resources.getString(message, resources.describeFailure(error)),
                 withDismissAction = true,
                 duration = SnackbarDuration.Long
             )

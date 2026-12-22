@@ -79,6 +79,11 @@ internal fun isNowPlayingUnderlayCovered(
     !linked &&
     morphProgress == 1f
 
+/** 盖住之后换色直接到位，底下看不见的页面不用逐帧重组；还在展开、拖动或返回时底下露着，照常过渡 */
+internal fun AppNowPlayingState.coversApp(flight: SharedCoverFlightState): Boolean =
+    show && !backRevealing.value && flight.dragOpenProgress == null && !flight.linked &&
+        (flight.nowPlayingMorphProgressState?.value ?: 1f) == 1f
+
 internal fun Modifier.drawNowPlayingUnderlay(
     flight: SharedCoverFlightState,
     playbackVisible: () -> Boolean,
@@ -145,11 +150,12 @@ internal fun Modifier.nowPlayingBackdropRecede(flight: SharedCoverFlightState): 
 /** Window and player side effects that follow the Now Playing overlay visibility. */
 @Composable
 internal fun NowPlayingPresentationEffects(
-    showNowPlaying: Boolean,
+    nowPlayingShown: () -> Boolean,
     lifecycleResumed: Boolean,
     audioReactiveEnabled: Boolean,
     keepScreenOn: Boolean
 ) {
+    val showNowPlaying = nowPlayingShown()
     DisposableEffect(showNowPlaying, audioReactiveEnabled, lifecycleResumed) {
         AudioReactive.setEnabled(showNowPlaying && audioReactiveEnabled && lifecycleResumed)
         onDispose { AudioReactive.setEnabled(false) }

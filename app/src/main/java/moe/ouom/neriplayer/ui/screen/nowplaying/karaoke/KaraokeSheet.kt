@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -43,7 +41,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeController
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_UNITY
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
@@ -57,25 +54,14 @@ import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
-private val AnyFile = arrayOf("*/*")
 
 /** 卡拉 OK 的调节面板：总开关、两路响度、占用调控和模型管理 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) Karaoke.importFrom(context, uris)
-    }
     // 打开面板时顺便看看有没有新模型；已有清单时连不上网也不提示
     LaunchedEffect(Unit) { controller.refreshCatalog() }
-    val actions = KaraokeModelActions(
-        onDownload = { controller.install(thenEnable = !state.ready) },
-        onCancel = controller::cancelInstall,
-        onImport = { importer.launch(AnyFile) },
-        onSelect = { id -> controller.updateSettings { it.copy(preferredModelId = id) } },
-        onDelete = controller::deleteModel
-    )
+    val actions = rememberKaraokeModelActions(controller, thenEnable = { !state.ready })
     val npuActions = KaraokeNpuActions(controller::installNpu, controller::cancelInstall, controller::retryNpu)
     DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,

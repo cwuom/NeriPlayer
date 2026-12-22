@@ -1,26 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.miuix
 
 import moe.ouom.neriplayer.ui.component.common.NeriSwitch
-import moe.ouom.neriplayer.ui.theme.NeriMotion
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Error
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -28,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -38,40 +24,31 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldColors
-import androidx.compose.material3.TextFieldDefaults
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.OutlinedTextField
+import moe.ouom.neriplayer.ui.component.control.RadioButton
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.material3.Slider
+import moe.ouom.neriplayer.ui.component.control.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import moe.ouom.neriplayer.ui.component.common.NeriSegmentedTabs
+import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Shape
@@ -83,20 +60,10 @@ import moe.ouom.neriplayer.ui.component.overlay.useCompactAlertLayout
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import moe.ouom.neriplayer.ui.theme.neriOutlinedButtonBorder
 
 private val MiuixControlShape = RoundedCornerShape(16.dp)
 private val MiuixDialogShape = RoundedCornerShape(28.dp)
-private val MiuixInnerShape = RoundedCornerShape(12.dp)
-private val CleanFieldShape = RoundedCornerShape(16.dp)
 
 private val buttonShape: Shape
     @Composable get() = if (NeriDesign.isClean) CircleShape else MiuixControlShape
@@ -110,7 +77,8 @@ internal fun MiuixSettingsDialog(
     icon: @Composable (() -> Unit)? = null,
     title: @Composable (() -> Unit)? = null,
     text: @Composable (() -> Unit)? = null,
-    properties: DialogProperties? = null
+    properties: DialogProperties? = null,
+    neutralButton: @Composable (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -125,7 +93,8 @@ internal fun MiuixSettingsDialog(
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         tonalElevation = 0.dp,
-        properties = properties
+        properties = properties,
+        neutralButton = neutralButton
     )
 }
 
@@ -185,6 +154,7 @@ internal fun MiuixSettingsTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     text: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -196,7 +166,8 @@ internal fun MiuixSettingsTextButton(
         modifier = modifier.dialogSlotButtonSize(40.dp),
         enabled = enabled,
         shape = buttonShape,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        destructive = destructive
     ) {
         text()
     }
@@ -219,29 +190,6 @@ internal fun MiuixSettingsTextField(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null
 ) {
-    if (NeriDesign.isClean) {
-        val interactionSource = remember { MutableInteractionSource() }
-        TextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier.fillMaxWidth().cleanFieldFocusRing(interactionSource),
-            enabled = enabled,
-            label = label,
-            placeholder = placeholder,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
-            singleLine = singleLine,
-            minLines = minLines,
-            maxLines = maxLines,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation,
-            interactionSource = interactionSource,
-            shape = CleanFieldShape,
-            colors = cleanTextFieldColors()
-        )
-        return
-    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -257,7 +205,7 @@ internal fun MiuixSettingsTextField(
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
-        shape = MiuixControlShape
+        shape = neriInputFieldShape()
     )
 }
 
@@ -276,27 +224,6 @@ internal fun MiuixSettingsTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
-    if (NeriDesign.isClean) {
-        val interactionSource = remember { MutableInteractionSource() }
-        TextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier.fillMaxWidth().cleanFieldFocusRing(interactionSource),
-            enabled = enabled,
-            label = label,
-            placeholder = placeholder,
-            singleLine = singleLine,
-            minLines = minLines,
-            maxLines = maxLines,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            visualTransformation = visualTransformation,
-            interactionSource = interactionSource,
-            shape = CleanFieldShape,
-            colors = cleanTextFieldColors()
-        )
-        return
-    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -310,39 +237,8 @@ internal fun MiuixSettingsTextField(
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
-        shape = MiuixControlShape
+        shape = neriInputFieldShape()
     )
-}
-
-/**
- * Clean fields are filled with the label kept inside, so no outline notch ever cuts a dark
- * gap into the fill; focus is shown by a soft accent ring instead of an indicator line.
- */
-@Composable
-private fun cleanTextFieldColors(): TextFieldColors {
-    val colors = MaterialTheme.colorScheme
-    val fill = colors.onSurface.copy(alpha = 0.06f)
-    return TextFieldDefaults.colors(
-        focusedContainerColor = fill,
-        unfocusedContainerColor = fill,
-        disabledContainerColor = colors.onSurface.copy(alpha = 0.03f),
-        errorContainerColor = fill,
-        focusedIndicatorColor = Color.Transparent,
-        unfocusedIndicatorColor = Color.Transparent,
-        disabledIndicatorColor = Color.Transparent,
-        errorIndicatorColor = Color.Transparent
-    )
-}
-
-@Composable
-private fun Modifier.cleanFieldFocusRing(interactionSource: MutableInteractionSource): Modifier {
-    val focused by interactionSource.collectIsFocusedAsState()
-    val ring by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.Transparent,
-        animationSpec = NeriMotion.smooth(),
-        label = "clean_field_ring"
-    )
-    return border(1.dp, ring, CleanFieldShape)
 }
 
 @Composable
@@ -435,10 +331,6 @@ internal fun MiuixSettingsSlider(
     showTicks: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null
 ) {
-    if (NeriDesign.isClean) {
-        CleanSettingsSlider(value, onValueChange, modifier, enabled, valueRange, steps, showTicks, onValueChangeFinished)
-        return
-    }
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -446,9 +338,10 @@ internal fun MiuixSettingsSlider(
         enabled = enabled,
         valueRange = valueRange,
         steps = steps,
+        showTicks = showTicks,
         onValueChangeFinished = onValueChangeFinished,
         colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.onPrimary,
+            thumbColor = MaterialTheme.colorScheme.primary,
             activeTrackColor = MaterialTheme.colorScheme.primary,
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             activeTickColor = if (showTicks) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f) else Color.Transparent,
@@ -459,94 +352,6 @@ internal fun MiuixSettingsSlider(
     )
 }
 
-private val CleanSliderTrackHeight = 6.dp
-private val CleanSliderThumbSize = 24.dp
-
-/**
- * Native-style slider: a round white knob over a soft capsule track. The expressive Material
- * bar thumb reads as a stray divider at either end of the range, so clean pages avoid it.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CleanSettingsSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    showTicks: Boolean,
-    onValueChangeFinished: (() -> Unit)?
-) {
-    val colors = MaterialTheme.colorScheme
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsDraggedAsState()
-    val knobScale by animateFloatAsState(
-        targetValue = if (pressed) 1.12f else 1f,
-        animationSpec = NeriMotion.snappy(),
-        label = "clean_slider_knob"
-    )
-    val active = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.28f)
-    val inactive = colors.onSurface.copy(alpha = if (colors.surface.luminance() < 0.5f) 0.16f else 0.10f)
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled,
-        onValueChangeFinished = onValueChangeFinished,
-        interactionSource = interactionSource,
-        steps = steps,
-        valueRange = valueRange,
-        thumb = {
-            Box(
-                Modifier
-                    .size(CleanSliderThumbSize)
-                    .graphicsLayer {
-                        scaleX = knobScale
-                        scaleY = knobScale
-                    }
-                    .shadow(3.dp, CircleShape, clip = false)
-                    .background(if (enabled) Color.White else Color(0xFFD8D8DC), CircleShape)
-            )
-        },
-        track = { state ->
-            val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
-            val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
-            Canvas(
-                Modifier
-                    .fillMaxWidth()
-                    .height(CleanSliderTrackHeight)
-            ) {
-                val radius = CornerRadius(size.height / 2f)
-                drawRoundRect(inactive, cornerRadius = radius)
-                if (fraction > 0f) {
-                    val activeWidth = maxOf(size.height, size.width * fraction).coerceAtMost(size.width)
-                    drawRoundRect(
-                        color = active,
-                        topLeft = Offset(if (isRtl) size.width - activeWidth else 0f, 0f),
-                        size = Size(activeWidth, size.height),
-                        cornerRadius = radius
-                    )
-                }
-                if (showTicks && state.steps > 0) {
-                    val dot = size.height * 0.18f
-                    for (index in 1..state.steps) {
-                        val tickFraction = index.toFloat() / (state.steps + 1)
-                        val x = size.width * if (isRtl) 1f - tickFraction else tickFraction
-                        val onActive = tickFraction <= fraction
-                        drawCircle(
-                            color = if (onActive) colors.onPrimary.copy(alpha = 0.6f) else colors.onSurfaceVariant.copy(alpha = 0.5f),
-                            radius = dot,
-                            center = Offset(x, size.height / 2f)
-                        )
-                    }
-                }
-            }
-        }
-    )
-}
-
 @Composable
 internal fun MiuixSettingsSegmentedTabs(
     labels: List<String>,
@@ -554,71 +359,7 @@ internal fun MiuixSettingsSegmentedTabs(
     onSelectedIndexChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (labels.isEmpty()) {
-        return
-    }
-    val context = LocalContext.current
-    val safeSelectedIndex = selectedIndex.coerceIn(labels.indices)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MiuixControlShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .height(48.dp)
-            .padding(4.dp)
-    ) {
-        val tabWidth = maxWidth / labels.size.toFloat()
-        val indicatorOffset by animateDpAsState(
-            targetValue = tabWidth * safeSelectedIndex.toFloat(),
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            label = "miuix_segmented_tab_indicator"
-        )
-
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
-                .fillMaxHeight()
-                .fillMaxWidth(1f / labels.size)
-                .clip(MiuixInnerShape)
-                .background(MaterialTheme.colorScheme.primary)
-        )
-
-        Row(
-            modifier = Modifier.matchParentSize(),
-            horizontalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            labels.forEachIndexed { index, label ->
-                val selected = index == safeSelectedIndex
-                val contentColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    label = "miuix_segmented_tab_content"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(MiuixInnerShape)
-                        .clickable {
-                            if (!selected) {
-                                context.performHapticFeedback()
-                                onSelectedIndexChange(index)
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        Text(text = label, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-    }
+    NeriSegmentedTabs(labels, selectedIndex, onSelectedIndexChange, modifier)
 }
 
 @Composable
@@ -667,53 +408,7 @@ internal fun MiuixSettingsChoiceRow(
                 )
             }
         }
-        if (NeriDesign.isClean) {
-            MiuixChoiceIndicator(selected = selected, enabled = enabled)
-        } else {
-            RadioButton(selected = selected, onClick = null, enabled = enabled)
-        }
-    }
-}
-
-/** Check badge whose fill cross-fades and whose tick springs in, so a new pick never pops. */
-@Composable
-private fun MiuixChoiceIndicator(selected: Boolean, enabled: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    val fill by animateColorAsState(
-        targetValue = when {
-            selected && enabled -> colors.primary
-            selected -> colors.surfaceVariant
-            else -> colors.surfaceContainerHighest
-        },
-        animationSpec = NeriMotion.smooth(),
-        label = "miuix_choice_fill"
-    )
-    val tick by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = if (selected) NeriMotion.bouncy() else NeriMotion.snappy(),
-        label = "miuix_choice_tick"
-    )
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(fill),
-        contentAlignment = Alignment.Center
-    ) {
-        if (tick > 0.01f) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = colors.onPrimary,
-                modifier = Modifier
-                    .size(18.dp)
-                    .graphicsLayer {
-                        alpha = tick.coerceIn(0f, 1f)
-                        scaleX = 0.4f + 0.6f * tick
-                        scaleY = 0.4f + 0.6f * tick
-                    }
-            )
-        }
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
     }
 }
 
@@ -727,7 +422,8 @@ internal fun MiuixSettingsCheckbox(
     Checkbox(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = modifier.size(40.dp),
+        // 整行可点时标记只是装饰，不占多余的位置
+        modifier = if (onCheckedChange == null) modifier else modifier.size(40.dp),
         enabled = enabled,
         colors = CheckboxDefaults.colors(
             checkedColor = MaterialTheme.colorScheme.primary,

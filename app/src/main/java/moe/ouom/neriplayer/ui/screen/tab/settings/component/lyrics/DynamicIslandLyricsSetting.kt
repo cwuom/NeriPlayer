@@ -19,10 +19,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
 internal fun DynamicIslandLyricsSetting(
-    repository: SettingsRepository,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    repository: SettingsRepository
 ) {
     val scope = rememberCoroutineScope()
     val setting = AutoSettingsSchema.lyrics.dynamicIslandLyricsEnabled
@@ -54,9 +51,6 @@ internal fun DynamicIslandLyricsSetting(
                 onCheckedChange = { requestEnabledState(it) }
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { requestEnabledState(!enabled) }
     )
 

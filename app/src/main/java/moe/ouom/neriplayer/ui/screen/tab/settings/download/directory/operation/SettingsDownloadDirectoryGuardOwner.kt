@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingBusyException
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 internal enum class DirectoryChangeBlockReason {
     NONE,
@@ -99,8 +100,10 @@ internal fun downloadDirectoryPreparationErrorMessage(resources: Resources, erro
     if (error is ManagedLibraryProcessingBusyException) {
         return resources.getString(CoreCommonR.string.managed_library_processing_subtitle)
     }
-    val detail = error.message?.takeIf(String::isNotBlank) ?: error::class.java.simpleName
-    return resources.getString(CoreCommonR.string.settings_download_directory_pick_failed, detail)
+    return resources.getString(
+        CoreCommonR.string.settings_download_directory_pick_failed,
+        resources.describeFailure(error)
+    )
 }
 
 internal class DownloadDirectoryPreparationErrorPresenter(

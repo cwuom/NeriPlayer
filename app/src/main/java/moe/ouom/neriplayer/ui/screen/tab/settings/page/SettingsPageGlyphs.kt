@@ -4,13 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.SpeakerNotes
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Usb
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -68,15 +68,17 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.Playback -> SettingsPageGlyph(Icons.Rounded.PlayCircle, Red)
     SettingsPage.AudioQuality -> SettingsPageGlyph(Icons.Rounded.HighQuality, Orange)
     SettingsPage.AudioEffects -> SettingsPageGlyph(Icons.Rounded.GraphicEq, Pink)
-    SettingsPage.PlaybackSource -> SettingsPageGlyph(Icons.AutoMirrored.Rounded.AltRoute, Teal)
+    SettingsPage.PlaybackSource -> SettingsPageGlyph(Icons.Rounded.HighQuality, Orange)
     SettingsPage.HeartbeatDislike -> SettingsPageGlyph(Icons.Rounded.ThumbDown, Pink)
     SettingsPage.UsbExclusive -> SettingsPageGlyph(Icons.Rounded.Usb, Green)
     SettingsPage.Theme -> SettingsPageGlyph(Icons.Rounded.Palette, Purple)
+    SettingsPage.ThemePalette, SettingsPage.Background -> SettingsPageGlyph(Icons.Rounded.ColorLens, Purple)
     SettingsPage.NowPlaying -> SettingsPageGlyph(Icons.Rounded.Album, Pink)
-    SettingsPage.Background -> SettingsPageGlyph(Icons.Rounded.Wallpaper, Cyan)
     SettingsPage.Personalization -> SettingsPageGlyph(Icons.Rounded.Home, Blue)
     SettingsPage.Motion -> SettingsPageGlyph(Icons.Rounded.AutoAwesome, Orange)
     SettingsPage.Lyrics -> SettingsPageGlyph(Icons.Rounded.Lyrics, Violet)
+    SettingsPage.LyricOffsets -> SettingsPageGlyph(Icons.Rounded.Timer, Violet)
+    SettingsPage.Ai -> SettingsPageGlyph(Icons.Rounded.Memory, Teal)
     SettingsPage.ExternalLyrics -> SettingsPageGlyph(Icons.AutoMirrored.Rounded.SpeakerNotes, Mint)
     SettingsPage.FloatingLyricsStyle -> SettingsPageGlyph(Icons.Rounded.TextFields, Mint)
     SettingsPage.FloatingLyricsPosition -> SettingsPageGlyph(Icons.Rounded.OpenWith, Mint)
@@ -84,8 +86,7 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.Downloads -> SettingsPageGlyph(Icons.Rounded.Download, Green)
     SettingsPage.Storage,
     SettingsPage.StorageCacheDetails -> SettingsPageGlyph(Icons.Rounded.Storage, Slate)
-    SettingsPage.Network -> SettingsPageGlyph(Icons.Rounded.Wifi, Blue)
-    SettingsPage.TrafficManagement -> SettingsPageGlyph(Icons.Rounded.DataUsage, Green)
+    SettingsPage.Network, SettingsPage.TrafficManagement -> SettingsPageGlyph(Icons.Rounded.Wifi, Blue)
     SettingsPage.Backup -> SettingsPageGlyph(Icons.Rounded.CloudSync, Blue)
     SettingsPage.ListenTogether -> SettingsPageGlyph(Icons.Rounded.Headphones, Pink)
     SettingsPage.AppUpdate -> SettingsPageGlyph(Icons.Rounded.SystemUpdate, Green)

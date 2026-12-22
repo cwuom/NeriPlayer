@@ -2,8 +2,8 @@ package moe.ouom.neriplayer.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.reflect.KClass
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 
 /**
@@ -128,12 +129,40 @@ object NeriMotion {
     const val BouncyDamping = 0.7f
     const val BouncyStiffness = 460f
 
-    fun <T> smooth(visibilityThreshold: T? = null): SpringSpec<T> =
+    /**
+     * Compose ends a Float spring once it is within 0.01 of the target and jumps the rest. On the
+     * scale or progress of something card-sized that last hundredth is several px in one frame, a
+     * visible twitch right when the motion should come to rest. Springs built here run on until the
+     * remainder is far below a px. Everything that is not a Float already stops at a px or less.
+     */
+    const val FloatRestThreshold = 0.0005f
+
+    /** Drop-in for Compose's own `spring`; the app never imports that one directly. */
+    inline fun <reified T : Any> spring(
+        dampingRatio: Float = Spring.DampingRatioNoBouncy,
+        stiffness: Float = Spring.StiffnessMedium,
+        visibilityThreshold: T? = null
+    ): SpringSpec<T> = restingSpring(dampingRatio, stiffness, visibilityThreshold, T::class)
+
+    inline fun <reified T : Any> smooth(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(SmoothDamping, SmoothStiffness, visibilityThreshold)
 
-    fun <T> snappy(visibilityThreshold: T? = null): SpringSpec<T> =
+    inline fun <reified T : Any> snappy(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(SnappyDamping, SnappyStiffness, visibilityThreshold)
 
-    fun <T> bouncy(visibilityThreshold: T? = null): SpringSpec<T> =
+    inline fun <reified T : Any> bouncy(visibilityThreshold: T? = null): SpringSpec<T> =
         spring(BouncyDamping, BouncyStiffness, visibilityThreshold)
+
+    @PublishedApi
+    internal fun <T : Any> restingSpring(
+        dampingRatio: Float,
+        stiffness: Float,
+        visibilityThreshold: T?,
+        type: KClass<T>
+    ): SpringSpec<T> {
+        // 像素、颜色等类型的默认阈值已经小到看不见，只有 Float 不知道自己会被放大多少倍
+        @Suppress("UNCHECKED_CAST")
+        val rest = visibilityThreshold ?: if (type == Float::class) FloatRestThreshold as T else null
+        return SpringSpec(dampingRatio, stiffness, rest)
+    }
 }

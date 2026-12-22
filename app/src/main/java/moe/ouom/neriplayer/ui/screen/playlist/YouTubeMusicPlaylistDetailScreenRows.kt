@@ -41,7 +41,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -183,7 +183,7 @@ private fun YouTubeMusicSongRowLeading(
         contentAlignment = Alignment.Center
     ) {
         if (selectionMode) {
-            androidx.compose.material3.Checkbox(
+            moe.ouom.neriplayer.ui.component.control.Checkbox(
                 checked = selected,
                 onCheckedChange = { onToggleSelect() }
             )

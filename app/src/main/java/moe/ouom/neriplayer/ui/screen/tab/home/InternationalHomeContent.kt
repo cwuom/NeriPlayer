@@ -10,9 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import moe.ouom.neriplayer.ui.component.control.FilterChip
+import moe.ouom.neriplayer.ui.component.status.ContentStatePanel
+import moe.ouom.neriplayer.ui.component.status.PanelAction
+import moe.ouom.neriplayer.ui.component.status.YouTubeFeedFailurePanel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,14 +33,19 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.i18n.asString
 
+internal class InternationalHomeActions(
+    val onRetry: () -> Unit,
+    val onRetryContinuation: () -> Unit,
+    val onEnableYouTube: () -> Unit,
+    val onSignIn: () -> Unit
+)
+
 internal fun LazyGridScope.addInternationalHome(
     env: HomeMajorSectionEnv,
     shelves: List<InternationalHomeShelf>,
     recommendations: InternationalHomeFeed,
     onSelectKind: (InternationalHomeKind?) -> Unit,
-    onRetry: () -> Unit,
-    onRetryContinuation: () -> Unit,
-    onEnableYouTube: () -> Unit
+    actions: InternationalHomeActions
 ) {
     val ui = env.ui
     val sections = ui.internationalHomeLayout.visibleSections
@@ -47,22 +59,11 @@ internal fun LazyGridScope.addInternationalHome(
         }
         if (!accessible || shelves.isEmpty()) {
             if (section != firstOnlineSection) continue
-            fullRow(env.registerKey("international:status")) {
-                when {
-                    !env.showOnlineFeeds -> Text(stringResource(R.string.international_home_offline))
-                    !ui.youtubeHomeEnabled -> HomeFeedMessage(stringResource(R.string.international_home_disabled),
-                        R.string.international_home_open_general, onEnableYouTube)
-                    feed.loading || ui.loadingMoreYouTubeHome -> SectionLoadingState(env.loadingText)
-                    ui.youTubeHomeLoadMoreError != null -> HomeFeedMessage(ui.youTubeHomeLoadMoreError.asString(),
-                        CommonR.string.action_retry, onRetryContinuation)
-                    feed.error != null -> HomeFeedMessage(feed.error.asString(), CommonR.string.action_retry, onRetry)
-                    else -> Text(stringResource(R.string.youtube_home_no_items))
-                }
-            }
+            fullRow(env.registerKey("international:status")) { InternationalHomeStatus(env, actions) }
             continue
         }
         if (section == firstOnlineSection && feed.error != null) fullRow(env.registerKey("international:refresh-error")) {
-            HomeFeedMessage(feed.error.asString(), CommonR.string.action_retry, onRetry)
+            HomeFeedMessage(feed.error.asString(), actions.onRetry)
         }
         when (section) {
             InternationalHomeSectionIds.SPOTLIGHT -> {
@@ -101,7 +102,7 @@ internal fun LazyGridScope.addInternationalHome(
     }
     if (accessible && firstOnlineSection != null && shelves.isNotEmpty() && ui.youTubeHomeLoadMoreError != null) {
         fullRow(env.registerKey("international:continuation-error")) {
-            HomeFeedMessage(ui.youTubeHomeLoadMoreError.asString(), CommonR.string.action_retry, onRetryContinuation)
+            HomeFeedMessage(ui.youTubeHomeLoadMoreError.asString(), actions.onRetryContinuation)
         }
     }
     if (!env.showContinue && firstOnlineSection == null) fullRow(env.registerKey("international:no-history")) {
@@ -113,11 +114,45 @@ private fun LazyGridScope.fullRow(key: String, content: @Composable () -> Unit) 
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 }
 
+/** 整个推荐区都没有内容时：说明原因，并给出能走下去的一步 */
 @Composable
-private fun HomeFeedMessage(message: String, @StringRes action: Int, onClick: () -> Unit) {
+private fun InternationalHomeStatus(env: HomeMajorSectionEnv, actions: InternationalHomeActions) {
+    val ui = env.ui
+    val feed = ui.ytMusicHomeShelves
+    val failure = ui.youTubeHomeLoadMoreError ?: feed.error
+    when {
+        !env.showOnlineFeeds -> ContentStatePanel(
+            icon = Icons.Outlined.CloudOff,
+            title = stringResource(R.string.international_home_offline),
+            message = stringResource(R.string.home_feed_offline_hint)
+        )
+        !ui.youtubeHomeEnabled -> ContentStatePanel(
+            icon = Icons.Outlined.VisibilityOff,
+            title = stringResource(R.string.international_home_disabled),
+            message = stringResource(R.string.home_feed_disabled_hint),
+            primary = PanelAction(stringResource(R.string.international_home_open_general), actions.onEnableYouTube)
+        )
+        feed.loading || ui.loadingMoreYouTubeHome -> SectionLoadingState(env.loadingText)
+        failure != null -> YouTubeFeedFailurePanel(
+            reason = failure.asString(),
+            signInHelps = ui.youTubeSignInHelps,
+            onSignIn = actions.onSignIn,
+            onRetry = if (ui.youTubeHomeLoadMoreError != null) actions.onRetryContinuation else actions.onRetry
+        )
+        else -> ContentStatePanel(
+            icon = Icons.Outlined.LibraryMusic,
+            title = stringResource(R.string.home_feed_empty_title),
+            message = stringResource(R.string.youtube_home_no_items),
+            secondary = PanelAction(stringResource(R.string.home_feed_retry), actions.onRetry)
+        )
+    }
+}
+
+@Composable
+private fun HomeFeedMessage(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        HapticTextButton(onClick = onClick) { Text(stringResource(action)) }
+        HapticTextButton(onClick = onRetry) { Text(stringResource(R.string.home_feed_retry)) }
     }
 }
 

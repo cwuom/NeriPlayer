@@ -24,6 +24,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.espresso.Espresso.pressBack
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
@@ -44,6 +46,11 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreen
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,8 +67,23 @@ class NowPlayingTabletHighDensityLayoutTest {
     private var logicalWindow = DpSize.Unspecified
     private var backCallbacks = 0
 
+    private var savedToolbar: List<PlaybackToolbarItem>? = null
+
     @Before
-    fun setUp() = assumeComposeHostAvailable()
+    fun setUp() {
+        assumeComposeHostAvailable()
+        val settings = SettingsRepository(composeRule.activity.applicationContext)
+        runBlocking {
+            savedToolbar = settings.nowPlayingToolbarItemsFlow.first()
+            settings.setNowPlayingToolbarItems(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER)
+        }
+    }
+
+    @After
+    fun restoreToolbar() {
+        val saved = savedToolbar ?: return
+        runBlocking { SettingsRepository(composeRule.activity.applicationContext).setNowPlayingToolbarItems(saved) }
+    }
 
     @Test
     fun tabletBoundaryCapsRestoredTwoTimesAndKeepsPlaybackAndToolbarActionsReachable() =
@@ -112,11 +134,13 @@ class NowPlayingTabletHighDensityLayoutTest {
             }
             capture("tablet-${width}x$height-scale-$expectedScale-font-$fontScale")
 
-            // 只打开并关闭本地对话框，不触发播放、队列或设置写入
+            // 只打开并关闭定时器面板，不触发播放、队列或设置写入
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
             composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_close))
-                .assertIsDisplayed().performTouchInput { click() }
+            pressBack()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
+            }
             val back = button(CoreCommonR.string.action_back)
             assertFullyVisible(back, viewport)
             back.performTouchInput { click() }

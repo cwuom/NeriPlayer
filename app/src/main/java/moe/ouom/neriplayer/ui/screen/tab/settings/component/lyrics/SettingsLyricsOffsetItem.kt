@@ -15,7 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,10 +63,7 @@ internal fun LyricsOffsetSliderListItem(
     description: String,
     offsetMs: Long,
     defaultOffsetMs: Long,
-    onOffsetChange: (Long) -> Unit,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    onOffsetChange: (Long) -> Unit
 ) {
     var pendingOffset by remember(offsetMs) { mutableLongStateOf(offsetMs) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +77,7 @@ internal fun LyricsOffsetSliderListItem(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(shape)
             .background(if (NeriDesign.isClean) colors.surfaceContainer else colors.surfaceContainerLow)
-            .settingsHighlightTarget(targetId, highlightTargetId, highlightPulse, onHighlightFinished)
+            .settingsHighlightTarget(targetId)
             .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -26,9 +26,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
 internal fun AutoDownloadFavoritesSetting(
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
     loadExisting: suspend (Context) -> List<SongItem> = ::loadFavoritesToDownload,
     download: (Context, List<SongItem>) -> Unit = ::downloadExistingFavorites
 ) {
@@ -42,9 +39,6 @@ internal fun AutoDownloadFavoritesSetting(
 
     AutoSettingSpecSwitchItem(
         setting = AutoSettingsSchema.download.autoDownloadFavoritesEnabled,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         afterCheckedChange = { enabled -> checkExisting = enabled }
     )
     if (existing.isNotEmpty()) {

@@ -24,13 +24,11 @@ package moe.ouom.neriplayer.ui.component.settings
  */
 
 
-import moe.ouom.neriplayer.ui.settings.SettingRowIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.*
-import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +38,12 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.locale.getDisplayName
+import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.settings.SettingRowIcon
 
 private val LanguageSettingItemShape = RoundedCornerShape(18.dp)
 
@@ -72,6 +73,7 @@ fun LanguageSettingItem(
                 contentDescription = null
             )
         },
+        trailingContent = { SettingChevron() },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
     )
 

@@ -52,6 +52,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 class BiliQrLoginActivity : ComponentActivity() {
 
@@ -293,7 +294,7 @@ class BiliQrLoginActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) { qrClient.createSession() }
             }.getOrElse { error ->
                 setLoadingState(false)
-                setErrorStatus(getString(AppR.string.bili_qr_login_failed, error.readableMessage()))
+                setErrorStatus(getString(AppR.string.bili_qr_login_failed, resources.describeFailure(error)))
                 NPLogger.w(LOG_TAG, "Create QR login session failed", error)
                 return@launch
             }
@@ -316,7 +317,7 @@ class BiliQrLoginActivity : ComponentActivity() {
             val check = runCatching {
                 withContext(Dispatchers.IO) { qrClient.checkLogin(session) }
             }.getOrElse { error ->
-                setErrorStatus(getString(AppR.string.bili_qr_login_failed, error.readableMessage()))
+                setErrorStatus(getString(AppR.string.bili_qr_login_failed, resources.describeFailure(error)))
                 NPLogger.w(LOG_TAG, "Check QR login failed", error)
                 return
             }
@@ -413,10 +414,6 @@ class BiliQrLoginActivity : ComponentActivity() {
         return createBitmap(sizePx, sizePx).apply {
             setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
         }
-    }
-
-    private fun Throwable.readableMessage(): String {
-        return message ?: javaClass.simpleName
     }
 
     private fun LinearLayout.addVerticalSpace(heightDp: Int) {
