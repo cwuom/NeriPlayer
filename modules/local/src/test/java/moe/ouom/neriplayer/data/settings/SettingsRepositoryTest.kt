@@ -126,14 +126,14 @@ class SettingsRepositoryTest {
     fun toolbarDefaultsAndSavedOrderSurviveReloadAndInvalidIds() {
         withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
             val repository = SettingsRepository(context)
-            val defaults = listOf("queue", "volume", "karaoke", "lyrics", "add")
+            val defaults = listOf("queue", "karaoke", "volume", "lyrics", "add")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
             val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
             repository.setNowPlayingToolbarItems(custom)
             assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
             val storage = AutoSettingsRepository(context)
             assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
-            storage.setNowPlayingToolbarItems("unknown,share,share,queue,volume,karaoke,lyrics,add,listen_together")
+            storage.setNowPlayingToolbarItems("unknown,share,share,queue,karaoke,volume,lyrics,add,listen_together")
             assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
             storage.setNowPlayingToolbarItems("unknown")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })

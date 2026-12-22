@@ -51,7 +51,7 @@ class PlaybackToolbarEditorTest {
 
     @Test
     fun editorShowsOnePlaybackDeviceAndHidesTheCandidatesOnceEveryActionIsShown() {
-        render(PlaybackToolbarItem.decode("listen_together,queue,volume,karaoke,lyrics,add,timer"))
+        render(PlaybackToolbarItem.decode("listen_together,queue,karaoke,volume,lyrics,add,timer"))
         val share = PlaybackToolbarItem.SHARE
         val output = PlaybackToolbarItem.OUTPUT
         rule.onNodeWithText(context.getString(CoreCommonR.string.listen_together_title)).assertDoesNotExist()
@@ -68,6 +68,7 @@ class PlaybackToolbarEditorTest {
 
     @Test
     fun theDefaultBarOffersTheTimerAsAnExtra() {
+        assertEquals(listOf("queue", "karaoke", "volume", "lyrics", "add"), PlaybackToolbarItem.defaults.map { it.id })
         render()
         remove(PlaybackToolbarItem.LYRICS).assertExists()
         remove(PlaybackToolbarItem.TIMER).assertDoesNotExist()

@@ -11,7 +11,7 @@ enum class PlaybackToolbarItem(val id: String) {
     LYRICS("lyrics");
 
     companion object {
-        val defaults = listOf(QUEUE, OUTPUT, KARAOKE, LYRICS, ADD)
+        val defaults = listOf(QUEUE, KARAOKE, OUTPUT, LYRICS, ADD)
         private val byId = entries.associateBy { it.id }
 
         private const val LEGACY_LISTEN_TOGETHER_ID = "listen_together"
