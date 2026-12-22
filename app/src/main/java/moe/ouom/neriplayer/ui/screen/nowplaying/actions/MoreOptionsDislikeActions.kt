@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
+import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.core.di.AppContainer
