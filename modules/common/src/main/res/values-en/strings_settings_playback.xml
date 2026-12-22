@@ -52,7 +52,7 @@
     <string name="settings_motion_nowplaying_section_desc">Control cover blur, dynamic backgrounds, and audio response.</string>
     <string name="settings_motion_lyrics_section">Lyric Blur</string>
     <string name="settings_motion_lyrics_section_desc">Control lyric background blur strength.</string>
-    <string name="settings_motion_expand">Animation, press feedback and glass blur</string>
+    <string name="settings_motion_expand">Animation and glass blur</string>
     <string name="settings_lyric_api_enabled">Third-party Lyrics API Integration</string>
     <string name="settings_lyric_api_enabled_desc">Provide Lyricon and SuperLyric with the current song, playback state, position, word-level lyrics, and translations</string>
     <string name="settings_amll_lyrics_enabled">Use AMLL Database</string>
