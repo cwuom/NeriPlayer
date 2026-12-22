@@ -4,7 +4,7 @@
 
 > Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments. The article on library management was added on 2026-12-22; the migration code it describes is in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072).
 
-These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [project README](../../README_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
+These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [user guide](../user-guide_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
 
 ## Documents
 
@@ -88,6 +88,38 @@ Example:
 cwuom and NeriPlayer contributors. "On-device word-level lyric alignment."
 NeriPlayer research documents, commit <hash>, 2026.
 https://github.com/cwuom/NeriPlayer/blob/<hash>/docs/research/lyrics-alignment_EN.md
+```
+
+BibTeX entries:
+
+```bibtex
+@software{neri_lyric_alignment_2026,
+  author    = {cwuom},
+  title     = {Neri Lyric Alignment: On-Device Word-Level Lyrics-to-Audio Alignment for Mandarin, Cantonese, Japanese and English},
+  version   = {3.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25461416},
+  url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neri_vocal_separation_2026,
+  author    = {cwuom},
+  title     = {Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment},
+  version   = {5.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25507511},
+  url       = {https://doi.org/10.5281/zenodo.25507511}
+}
+
+@software{neriplayer_2026,
+  author  = {cwuom and {NeriPlayer contributors}},
+  title   = {NeriPlayer: a native Android audio player with on-device music analysis},
+  version = {3a1efb048.12210310},
+  year    = {2026},
+  url     = {https://github.com/cwuom/NeriPlayer}
+}
 ```
 
 ## Licence
