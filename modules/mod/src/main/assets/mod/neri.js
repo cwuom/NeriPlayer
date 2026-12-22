@@ -11,8 +11,14 @@
   delete globalThis.__neri_core
   const { boot, bytes, handlers } = core
 
-  const EVENTS = ['player.track', 'player.state', 'player.finished', 'settings.changed']
-  const HOOKS = ['playback.resolve', 'lyrics.load', 'search.results']
+  const EVENTS = [
+    'player.track', 'player.state', 'player.finished', 'player.completed', 'queue.changed', 'lyrics.line', 'lyrics.word',
+    'audio.analysis', 'library.changed', 'download.finished', 'settings.changed',
+  ]
+  const HOOKS = [
+    'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
+    'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
+  ]
   const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore']
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
@@ -71,12 +77,31 @@
       Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))
     }
   }
+
+  // 应用在换行、暂停、拖动和变速时各送来一次当前这一行。换行才通知 lyrics.line，逐字的时刻从这里开始数
+  let shownLine = null
+  const enterLine = ({ sentAt, ...line }) => {
+    const key = `${line.song.source}|${line.song.id}|${line.index}`
+    if (key !== shownLine) emit('lyrics.line', line)
+    shownLine = key
+  }
+  let pendingWords = []
+  const singWords = ({ sentAt, song, index: lineIndex, text: line, words, playing, positionMs, speed }) => {
+    pendingWords.forEach(clearTimeout)
+    pendingWords = []
+    if (!playing) return
+    const position = positionMs + (Date.now() - sentAt) * speed
+    pendingWords = words.map((word, index) => ({ ...word, index, line, lineIndex, song })).filter((word) => word.endMs > position)
+      .map((word) => setTimeout(() => emit('lyrics.word', word), Math.max(0, (word.startMs - position) / speed)))
+  }
+  const receivers = { 'lyrics.line': enterLine, 'lyrics.word': singWords }
+
   const on = (name, listener) => {
     if (!EVENTS.includes(name)) throw new TypeError(`unknown event: ${name}`)
     requireFunction(listener, 'listener')
     if (!listeners.has(name)) {
       listeners.set(name, new Set())
-      if (!handlers.has(name)) handlers.set(name, (value) => emit(name, value))
+      if (!handlers.has(name)) handlers.set(name, receivers[name] ?? ((value) => emit(name, value)))
     }
     listeners.get(name).add(listener)
     publish()

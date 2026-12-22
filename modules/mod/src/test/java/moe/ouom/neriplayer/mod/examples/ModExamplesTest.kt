@@ -13,9 +13,10 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
-import moe.ouom.neriplayer.mod.audio.ModCatalog
-import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -28,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -44,7 +46,7 @@ class ModExamplesTest {
     val folder = TemporaryFolder()
 
     private lateinit var harness: ModTestHarness
-    private lateinit var catalog: ModCatalog
+    private lateinit var lists: ModLists
     private lateinit var audio: ModAudio
     private val manager get() = harness.manager
     private val song = SongItem(186016, "晴天", "周杰伦", "Netease叶惠美", 18905, 269_000, null)
@@ -53,7 +55,7 @@ class ModExamplesTest {
     fun setUp() {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
-        catalog = ModCatalog(manager, FakeLxPlatforms())
+        lists = ModLists(manager)
         audio = ModAudio(manager, FakeLxPlatforms(), ModMedia(), harness.clock::get)
     }
 
@@ -162,10 +164,40 @@ class ModExamplesTest {
         val songs = listOf(
             song, song.copy(id = 1, name = "晴天 (翻唱)"), song.copy(id = 2, durationMs = 20_000), song.copy(id = 3, durationMs = 0)
         )
-        assertEquals(listOf(186016L, 3L), catalog.adjustSearch("netease", "晴天", songs).map(SongItem::id))
-        assertEquals(listOf(186016L, 1L, 3L), catalog.adjustSearch("netease", "晴天 翻唱", songs).map(SongItem::id))
+        assertEquals(listOf(186016L, 3L), lists.search("netease", "晴天", songs).map(SongItem::id))
+        assertEquals(listOf(186016L, 1L, 3L), lists.search("netease", "晴天 翻唱", songs).map(SongItem::id))
         val hidden = listOf(songs[1])
-        assertEquals("an empty page would look broken", hidden, catalog.adjustSearch("netease", "晴天", hidden))
+        assertEquals("an empty page would look broken", hidden, lists.search("netease", "晴天", hidden))
+    }
+
+    @Test
+    fun smartQueueSkipsAndSpreadsArtists() = runBlocking {
+        val mod = install("smart-queue.js")
+        val playback = ModPlayback(manager)
+        assertTrue(playback.mayPlay(song) && playback.mayPlay(song.copy(durationMs = 0)))
+        assertFalse(playback.mayPlay(song.copy(name = "晴天 (伴奏)")) || playback.mayPlay(song.copy(durationMs = 20_000)))
+
+        val queue = List(12) { song.copy(id = 1L + it, name = "歌 $it", artist = if (it < 6) "甲" else "乙") } + song.copy(id = 99, name = "铃声")
+        val arranged = playback.arrange(queue, 3)
+        assertEquals("the tapped song stays in front", queue[3], arranged.first())
+        assertEquals(queue.take(12).toSet(), arranged.toSet())
+        assertTrue("no long runs of one artist", arranged.map(SongItem::artist).zipWithNext().zipWithNext().none { (a, b) -> a.first == a.second && b.first == b.second })
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun cleanNamesOnlyTouchesWhatIsShown() = runBlocking {
+        val mod = install("clean-names.js")
+        val video = song.copy(name = "晴天 (Official Video) [4K]", artist = "周杰伦 - Topic")
+        val shown = ModPlayback(manager).details(video)
+        assertEquals("晴天" to "周杰伦", shown.name to shown.artist)
+        assertEquals("a bracket without those words stays", "晴天 (Live)", ModPlayback(manager).details(song.copy(name = "晴天 (Live)")).name)
+        assertEquals("(Official Video)", ModPlayback(manager).details(song.copy(name = "(Official Video)")).name)
+
+        assertEquals(listOf("晴天"), lists.playlist("netease", "1", "歌单", listOf(video)).map(SongItem::name))
+        val own = listOf(video)
+        assertSame(own, lists.playlist("local", "1", "歌单", own))
+        assertNoErrors(mod.id)
     }
 
     @Test
@@ -275,7 +307,8 @@ class ModExamplesTest {
             ModPermission.Network to "neri.http.fetch", ModPermission.LocalNetwork to "'server'",
             ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
             ModPermission.Account to "login:", ModPermission.PlayerRead to "player.",
-            ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "'playback.resolve'",
+            ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
+            ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",

@@ -5,7 +5,11 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
-class ModHostServices(val player: ModPlayer, val library: ModLibrary, val screen: ModScreen)
+class ModHostServices(val player: ModPlayer, val library: ModLibrary, val screen: ModScreen) {
+    /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
+    internal suspend fun everySong(): List<SongItem> =
+        player.queue().songs + library.playlists().flatMap { library.songs(it.id).orEmpty() }
+}
 
 /** [id] 是交给模组的名字 */
 enum class ModRepeat(val id: String) {

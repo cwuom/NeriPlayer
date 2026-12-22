@@ -19,6 +19,9 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     PlaybackModify("playback.modify", ModPermissionRisk.High),
     LyricsModify("lyrics.modify", ModPermissionRisk.Low),
     SearchModify("search.modify", ModPermissionRisk.Medium),
+    ListsModify("lists.modify", ModPermissionRisk.Medium),
+    MetadataModify("metadata.modify", ModPermissionRisk.Medium),
+    Downloads("downloads", ModPermissionRisk.Medium),
     LibraryRead("library.read", ModPermissionRisk.Medium),
     LibraryWrite("library.write", ModPermissionRisk.High),
     Menu("ui.menu", ModPermissionRisk.Low),
@@ -45,8 +48,25 @@ enum class ModHook(val id: String, val permission: ModPermission) {
     TrackFinished("player.finished", ModPermission.PlayerRead),
     ResolvePlayback("playback.resolve", ModPermission.PlaybackModify),
     LoadLyrics("lyrics.load", ModPermission.LyricsModify),
-    SearchResults("search.results", ModPermission.SearchModify);
+    SearchResults("search.results", ModPermission.SearchModify),
+    TrackCompleted("player.completed", ModPermission.PlayerRead),
+    QueueChanged("queue.changed", ModPermission.PlayerRead),
+    LyricLine("lyrics.line", ModPermission.PlayerRead),
+    LyricWord("lyrics.word", ModPermission.PlayerRead),
+    AudioAnalysis("audio.analysis", ModPermission.PlayerRead),
+    LibraryChanged("library.changed", ModPermission.LibraryRead),
+    DownloadFinished("download.finished", ModPermission.Downloads),
+    BeforePlay("player.beforePlay", ModPermission.PlaybackModify),
+    BeforeNext("player.beforeNext", ModPermission.PlaybackModify),
+    ArrangeQueue("queue.transform", ModPermission.PlaybackModify),
+    LoadPlaylist("playlist.load", ModPermission.ListsModify),
+    Recommendations("recommend.results", ModPermission.ListsModify),
+    LoadCover("cover.load", ModPermission.MetadataModify),
+    LoadMetadata("metadata.load", ModPermission.MetadataModify),
+    SearchQuery("search.query", ModPermission.SearchModify),
+    BeforeDownload("download.before", ModPermission.Downloads);
 
+    /** 位掩码是 32 位的，钩子多到放不下时要换成 Long */
     val bit: Int get() = 1 shl ordinal
 
     companion object {

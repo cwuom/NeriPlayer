@@ -467,6 +467,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
     }
 
+    /** 模组交回来的歌对应到应用里真正的那几首，认不出来的不在结果里 */
+    internal suspend fun songsOf(modId: String, values: List<JsonElement>): List<SongItem> =
+        registry.find(modId)?.let { book.find(it, values, environment.services::everySong) }.orEmpty()
+
     /** 单独通知一个模组，不等它处理完 */
     suspend fun notify(modId: String, hook: ModHook, value: JsonElement) {
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")

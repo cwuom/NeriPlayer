@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 播放器和歌单。歌曲一律经过 [book]，模组拿不到也编不出本地路径 */
-internal class SongOperations(services: ModHostServices, private val book: ModSongBook) {
+internal class SongOperations(private val services: ModHostServices, private val book: ModSongBook) {
     private val player = services.player
     private val library = services.library
 
@@ -123,9 +123,8 @@ internal class SongOperations(services: ModHostServices, private val book: ModSo
         return find(mod, values).ifEmpty { throw IOException(UNKNOWN_SONG) }
     }
 
-    private suspend fun find(mod: InstalledMod, values: List<JsonElement>): List<SongItem> = book.find(mod, values) {
-        player.queue().songs + library.playlists().flatMap { library.songs(it.id).orEmpty() }
-    }
+    private suspend fun find(mod: InstalledMod, values: List<JsonElement>): List<SongItem> =
+        book.find(mod, values, services::everySong)
 
     private fun ModLibraryPlaylist.describe() = buildJsonObject {
         put("id", id.toString())

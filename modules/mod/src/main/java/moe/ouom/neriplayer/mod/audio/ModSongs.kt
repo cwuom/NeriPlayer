@@ -126,15 +126,19 @@ object ModSongs {
             artist = artists(song["artist"]).take(MAX_TEXT_CHARS),
             album = song.text("album").orEmpty().take(MAX_TEXT_CHARS),
             durationMs = durationMillis(song),
-            coverUrl = platformCover(platform, song) ?: cover(mod, song)
+            coverUrl = platformCover(platform.covers, song) ?: cover(mod, song)
         )
     }
 
     /** 平台自己的图片服务器收不到任何对模组有用的信息，不必写进联网名单 */
-    private fun platformCover(platform: Platform, song: JsonObject): String? = song.text("coverUrl")?.takeIf { url ->
+    private fun platformCover(hosts: List<String>, song: JsonObject): String? = song.text("coverUrl")?.takeIf { url ->
         val host = url.toHttpUrlOrNull()?.host.orEmpty()
-        platform.covers.any { host.endsWith(it) }
+        hosts.any { host.endsWith(it) }
     }
+
+    /** 给应用里已有的歌换封面，内置平台的图片和自己联网名单里的地址都可以 */
+    internal fun usableCover(mod: InstalledMod, value: JsonObject): String? =
+        platformCover(platforms.flatMap(Platform::covers), value) ?: cover(mod, value)
 
     private class Platform(val source: String, val channel: String, val id: Regex, val covers: List<String>)
 

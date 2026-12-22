@@ -55,30 +55,41 @@ class ModHooks internal constructor(
     /**
      * 依次交给每个订阅者，单个模组失败或超时只跳过它自己
      *
-     * [merge] 把模组的回答并进当前值，回答的形状不对时原样返回当前值
+     * [question] 把当前值写成交给模组的样子，[read] 把回答并进当前值，回答的形状不对时原样返回当前值
      */
+    suspend fun <T : Any> fold(
+        hook: ModHook,
+        start: T,
+        timeoutMillis: Long,
+        question: (T) -> JsonElement,
+        read: suspend (modId: String, current: T, answer: JsonElement) -> T
+    ): T {
+        if (!isActive(hook)) return start
+        var current = start
+        for (modId in subscribers[hook].orEmpty()) {
+            if (!subscribes(modId, hook)) continue
+            val before = current
+            current = guarded(modId, hook) {
+                val answer = runtime.invoke(modId, hook.id, question(before), timeoutMillis)
+                if (answer == JsonNull) before else read(modId, before, answer)
+            } ?: before
+        }
+        return current
+    }
+
     suspend fun transform(
         hook: ModHook,
         value: JsonElement,
         timeoutMillis: Long,
         merge: (current: JsonElement, answer: JsonElement) -> JsonElement
-    ): JsonElement {
-        if (!isActive(hook)) return value
-        var current = value
-        for (modId in subscribers[hook].orEmpty()) {
-            if (!subscribes(modId, hook)) continue
-            val next = guarded(modId, hook) { runtime.invoke(modId, hook.id, current, timeoutMillis) }
-            if (next != null && next != JsonNull) current = merge(current, next)
-        }
-        return current
-    }
+    ): JsonElement = fold(hook, value, timeoutMillis, { it }) { _, current, answer -> merge(current, answer) }
 
     /** 逐个询问，返回第一个能用的答案。[read] 抛出 IOException 表示这个答案不可用，继续问下一个 */
     suspend fun <T : Any> firstAnswer(
         hook: ModHook,
         value: JsonElement,
         timeoutMillis: Long,
-        read: (modId: String, answer: JsonElement) -> T?
+        read: suspend (modId: String, answer: JsonElement) -> T?
     ): T? {
         if (!isActive(hook)) return null
         for (modId in subscribers[hook].orEmpty()) {
