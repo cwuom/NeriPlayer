@@ -1,0 +1,236 @@
+package moe.ouom.neriplayer.mod.examples
+
+import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModLyricKind
+import moe.ouom.neriplayer.mod.HostEngine
+import moe.ouom.neriplayer.mod.ModTestHarness
+import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
+import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.audio.ModStreamHeaders
+import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.ui.ShaderUniforms
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * 文档里的示例模组原样跑一遍
+ *
+ * 社区会照着这些写法开发。这里失败说明应用的改动会弄坏已经发布的模组，应当改应用而不是改示例
+ */
+class ModExamplesTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var harness: ModTestHarness
+    private lateinit var catalog: ModCatalog
+    private lateinit var audio: ModAudio
+    private val manager get() = harness.manager
+    private val song = SongItem(186016, "晴天", "周杰伦", "Netease叶惠美", 18905, 269_000, null)
+
+    @Before
+    fun setUp() {
+        HostEngine.require()
+        harness = ModTestHarness(folder.root)
+        catalog = ModCatalog(manager, FakeLxPlatforms())
+        audio = ModAudio(manager, FakeLxPlatforms(), ModStreamHeaders(), harness.clock::get)
+    }
+
+    @After
+    fun tearDown() {
+        if (::harness.isInitialized) harness.close()
+    }
+
+    private fun assertNoErrors(modId: String) {
+        val errors = manager.logs.of(modId).filter { it.level == 'e' || it.level == 'w' }
+        assertTrue("$modId: ${errors.joinToString { it.message }}", errors.isEmpty())
+    }
+
+    private suspend fun click(modId: String, item: String, song: SongItem = this.song) =
+        catalog.runMenuItem(modId, item, song)
+
+    private suspend fun install(name: String, change: (String) -> String = { it }): InstalledMod =
+        harness.install(change(example(name))).also {
+            assertNull("$name: ${it.haltMessage}", it.halt)
+            assertNoErrors(it.id)
+        }
+
+    @Test
+    fun everyExampleInstallsAndUsesThePermissionsItAsksFor() = runBlocking {
+        val files = checkNotNull(examples.listFiles()).filter { it.extension == "js" }
+        assertTrue("examples are missing in $examples", files.size >= 13)
+        for (file in files) {
+            val mod = install(file.name)
+            val script = example(file.name).substringAfter("*/")
+            if (mod.manifest.kind == ModKind.Lx) continue
+            mod.manifest.requestedPermissions.forEach { permission ->
+                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission) in script)
+            }
+            mod.manifest.settings.forEach { setting ->
+                assertTrue("${file.name} never reads ${setting.key}", "settings.get('${setting.key}')" in script)
+                if (setting.type == ModSettingType.Select) {
+                    assertTrue(setting.options.any { it.value == setting.default?.content })
+                }
+            }
+            val ui = mod.contributions.ui
+            val shaders = ui.effects.values + listOfNotNull(ui.background?.shader?.let { ModEffect(it, uniforms = ui.background?.uniforms) })
+            shaders.forEach { effect ->
+                assertEquals(file.name, effect.uniforms.orEmpty().keys, ShaderUniforms(effect.shader).values(effect.uniforms).keys)
+            }
+        }
+        val ids = files.map { ModManifestParser.parse(it.readText()).id }
+        assertEquals("every example needs its own id", ids.size, ids.toSet().size)
+        for (document in listOf("README.md", "README_EN.md")) {
+            val listed = File(documentation, document).readText()
+            files.forEach { assertTrue("${it.name} is missing in $document", "examples/${it.name}" in listed) }
+        }
+    }
+
+    @Test
+    fun templateRemembersSongsAndSurvivesMissingPermissions() = runBlocking {
+        val mod = install("safe-template.js")
+        click(mod.id, "remember")
+        click(mod.id, "remember")
+        click(mod.id, "remember", song.copy(id = 2, name = "Two"))
+        assertEquals(listOf("toast:安全模板:已记住 1 首歌", "toast:安全模板:已记住 1 首歌", "toast:安全模板:已记住 2 首歌"), harness.services.calls.toList())
+        manager.setGranted(mod.id, ModPermission.Storage, false)
+        click(mod.id, "remember")
+        assertEquals("toast:安全模板:已记住 0 首歌", harness.services.calls.last())
+        manager.setSetting(mod.id, "enabled", JsonPrimitive(false))
+        harness.waitFor("the switch") { runBlocking { manager.settings(mod.id) }["enabled"] == JsonPrimitive(false) }
+    }
+
+    @Test
+    fun birthdayDecoratesOnlyTheChosenDay() = runBlocking {
+        val mod = install("birthday.js")
+        manager.setSetting(mod.id, "month", JsonPrimitive(3))
+        manager.setSetting(mod.id, "day", JsonPrimitive(21))
+        manager.setSetting(mod.id, "name", JsonPrimitive("Neri"))
+        harness.waitFor("the new date") {
+            manager.find(mod.id)?.contributions?.ui?.schedule?.singleOrNull()?.let { it.isActive("2026-03-21") && "Neri" in it.texts.toString() } == true
+        }
+        assertTrue("an ordinary day", manager.appearance.value.icons.isEmpty())
+        harness.today = LocalDate.parse("2026-03-21")
+        manager.refreshToday()
+        harness.waitFor("the cake") { manager.appearance.value.icons.keys == setOf("nav.home", "home.title") }
+        assertEquals("Neri，生日快乐", manager.appearance.value.texts("zh-CN")["home_greeting_noon"])
+    }
+
+    @Test
+    fun lyricsCleanerRemovesOnlyTheCreditsAtTheTop() = runBlocking {
+        val mod = install("lyrics-cleaner.js")
+        val lyric = "[ti:晴天]\n[00:00.00]作词 : 周杰伦\n[00:01.00]编曲：周杰伦\n[00:29.00]故事的小黄花\n[01:00.00]制作人: 不是名单"
+        assertEquals(
+            "[ti:晴天]\n[00:29.00]故事的小黄花\n[01:00.00]制作人: 不是名单",
+            audio.changeLyrics(song, ModLyricKind.Original, lyric)
+        )
+        manager.setSetting(mod.id, "credits", JsonPrimitive(false))
+        assertNull(audio.changeLyrics(song, ModLyricKind.Original, lyric))
+        manager.setSetting(mod.id, "mask", JsonPrimitive("小黄花 (x"))
+        assertTrue(audio.changeLyrics(song, ModLyricKind.Original, lyric).orEmpty().contains("故事的♪"))
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun searchFilterHidesCoversUnlessAsked() = runBlocking {
+        install("search-filter.js")
+        val songs = listOf(
+            song, song.copy(id = 1, name = "晴天 (翻唱)"), song.copy(id = 2, durationMs = 20_000), song.copy(id = 3, durationMs = 0)
+        )
+        assertEquals(listOf(186016L, 3L), catalog.adjustSearch("netease", "晴天", songs).map(SongItem::id))
+        assertEquals(listOf(186016L, 1L, 3L), catalog.adjustSearch("netease", "晴天 翻唱", songs).map(SongItem::id))
+        val hidden = listOf(songs[1])
+        assertEquals("an empty page would look broken", hidden, catalog.adjustSearch("netease", "晴天", hidden))
+    }
+
+    @Test
+    fun playCounterCountsQuickSkipsWithoutLosingAny() = runBlocking {
+        val mod = install("play-counter.js")
+        repeat(5) {
+            manager.hooks.emit(ModHook.TrackChanged) {
+                buildJsonObject { put("song", ModSongs.describe(song)); put("playing", true); put("positionMs", 0) }
+            }
+        }
+        val stored = File(folder.root, "${mod.id}/data.json")
+        harness.waitFor("five plays") { stored.exists() && "186016\",5]" in stored.readText() }
+        click(mod.id, "count")
+        assertEquals("toast:听歌次数:《晴天》听过 5 次", harness.services.calls.last())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun settingsReshapeTheLookWithoutReinstalling() = runBlocking {
+        val tuner = install("background-tuner.js")
+        assertNull(manager.appearance.value.background?.background?.colors)
+        manager.setSetting(tuner.id, "palette", JsonPrimitive("ocean"))
+        manager.setSetting(tuner.id, "speed", JsonPrimitive(2.5))
+        harness.waitFor("the new background") {
+            manager.appearance.value.background?.background.let { it?.speed == 2.5f && it.colors?.size == 4 }
+        }
+        val snow = install("snow-effect.js")
+        manager.setSetting(snow.id, "alpha", JsonPrimitive(0.3))
+        harness.waitFor("the new opacity") { manager.appearance.value.layers.singleOrNull()?.effect?.alpha == 0.3f }
+        install("cover-ripple.js")
+        harness.waitFor("the ripple") { manager.appearance.value.cover?.id == "ripple" }
+        install("custom-text.js")
+        harness.waitFor("the new text") { manager.appearance.value.texts("zh-CN")["library_title"] == "我的收藏" }
+        assertEquals("My shelf", manager.appearance.value.texts("en")["library_title"])
+        manager.setEnabled(tuner.id, false)
+        val aurora = install("aurora-background.js")
+        harness.waitFor("the aurora") { manager.appearance.value.background?.modId == aurora.id }
+        assertEquals(ModEffect.SLOT_BACKGROUND, manager.appearance.value.background?.shader?.effect?.slot)
+        assertFalse(manager.appearance.value.texts.isEmpty())
+    }
+
+    @Test
+    fun coldStartShowsEverythingBeforeAnyScriptRuns() = runBlocking {
+        listOf("platform-source.js", "background-tuner.js", "snow-effect.js", "custom-text.js", "safe-template.js").forEach { install(it) }
+        val index = File(folder.root, "index.json")
+        harness.waitFor("the saved state") { "记住这首歌" in index.readText() }
+        val started = harness.connector.connections.get()
+        val next = harness.create()
+        harness.waitFor("the saved look") { next.appearance.value.layers.isNotEmpty() }
+        assertEquals("示例平台", next.find("com.example.platform")?.contributions?.source?.name)
+        assertEquals("记住这首歌", next.find("com.example.safe-template")?.contributions?.menu?.single()?.title)
+        assertEquals("no script may run just because the app started", started, harness.connector.connections.get())
+    }
+
+    private companion object {
+        val documentation = File(System.getProperty("neri.mod.docs"))
+        val examples = File(documentation, "examples")
+
+        fun example(name: String): String = File(examples, name).readText()
+
+        val usage = mapOf(
+            ModPermission.Network to "neri.http.fetch", ModPermission.LocalNetwork to "'server'",
+            ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
+            ModPermission.Account to "login:", ModPermission.PlayerRead to "'player.track'",
+            ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "'playback.resolve'",
+            ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
+            ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
+            ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",
+            // 图标和文字也可以只写在 schedule 里
+            ModPermission.Icon to "icons:", ModPermission.Text to "text"
+        )
+    }
+}

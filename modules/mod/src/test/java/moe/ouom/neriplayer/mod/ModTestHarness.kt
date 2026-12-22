@@ -1,0 +1,174 @@
+package moe.ouom.neriplayer.mod
+
+import java.io.File
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
+import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
+import moe.ouom.neriplayer.mod.sandbox.ModIsolate
+import moe.ouom.neriplayer.mod.sandbox.Sandbox
+import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
+import moe.ouom.neriplayer.mod.sandbox.TurnWatchdog
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.OkHttpClient
+import org.junit.Assume.assumeTrue
+
+/** 找到 buildHostScriptEngine 编出来的库；没有 CMake 的机器上跳过需要真引擎的用例 */
+internal object HostEngine {
+    private val library: File? = System.getProperty("neri.mod.hostEngineDirectory")?.let(::File)
+        ?.listFiles { file -> file.extension in setOf("so", "dylib", "dll") }?.firstOrNull()
+
+    fun require() {
+        assumeTrue("host script engine is not available", library != null)
+        NativeScriptEngine.loadLibrary = { System.load(checkNotNull(library).absolutePath) }
+    }
+
+    fun runtimeScript(name: String): String = File(System.getProperty("neri.mod.assets"), name).readText()
+}
+
+internal class FakeServices : ModHostServices {
+    val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    override suspend fun currentTrack(): JsonElement = buildJsonObject { put("title", "Song") }
+    override suspend fun play() { calls += "play" }
+    override suspend fun pause() { calls += "pause" }
+    override suspend fun next() { calls += "next" }
+    override suspend fun previous() { calls += "previous" }
+    override suspend fun seekTo(positionMs: Long) { calls += "seek:$positionMs" }
+    override fun showToast(modName: String, message: String) { calls += "toast:$modName:$message" }
+}
+
+internal class MemoryVault : ModSessionVault {
+    val sessions = ConcurrentHashMap<String, String>()
+
+    override fun read(modId: String): String? = sessions[modId]
+    override fun write(modId: String, session: String?) {
+        if (session == null) sessions.remove(modId) else sessions[modId] = session
+    }
+}
+
+/** 与 ModSandboxService 相同的隔离单元，只是没有跨进程这一步 */
+internal class InProcessConnector : SandboxConnector {
+    val connections = AtomicInteger()
+    val closed = AtomicInteger()
+
+    @Volatile
+    var died: () -> Unit = {}
+
+    override suspend fun connect(onDied: () -> Unit): Sandbox {
+        connections.incrementAndGet()
+        died = onDied
+        return object : Sandbox {
+            private val isolates = ConcurrentHashMap<String, ModIsolate>()
+            private val watchdog = TurnWatchdog(60_000L, System::currentTimeMillis) {}
+
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                val isolate = ModIsolate(boot, inbox, watchdog, { NativeScriptEngine(it) }, turnBudgetMillis = 500L)
+                isolates.put(modId, isolate)?.stop()
+                isolate.start()
+            }
+
+            override fun deliver(modId: String, type: String, payload: String?) {
+                isolates[modId]?.deliver(type, payload)
+            }
+
+            override fun stop(modId: String) {
+                isolates.remove(modId)?.stop()
+            }
+
+            override fun close() {
+                closed.incrementAndGet()
+                isolates.values.forEach(ModIsolate::stop)
+                isolates.clear()
+            }
+        }
+    }
+}
+
+internal class ModTestHarness(
+    private val directory: File,
+    private val bundle: BundledMods = NoBundle,
+    private val httpClient: OkHttpClient = OkHttpClient()
+) : AutoCloseable {
+    val services = FakeServices()
+    val vault = MemoryVault()
+    val connector = InProcessConnector()
+    val clock = AtomicLong(1_000_000L)
+
+    @Volatile
+    var language = "zh"
+
+    @Volatile
+    var today: LocalDate = LocalDate.of(2026, 3, 20)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val manager = create()
+
+    fun create() = ModManager(
+        ModEnvironment(
+            directory = directory,
+            scope = scope,
+            httpClient = httpClient,
+            services = services,
+            vault = vault,
+            appVersion = "test",
+            language = { language },
+            readRuntimeScript = HostEngine::runtimeScript,
+            bundle = bundle,
+            connector = connector,
+            now = clock::get,
+            clock = { Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC) }
+        )
+    ).apply { load() }
+
+    suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod {
+        val preview = manager.inspect(script)
+        return manager.install(preview, grants ?: preview.manifest.requestedPermissions)
+    }
+
+    fun log(modId: String): String = manager.logs.of(modId).joinToString("\n") { it.message }
+
+    suspend fun waitFor(what: String, condition: () -> Boolean) {
+        try {
+            withTimeout(10_000) { while (!condition()) delay(5) }
+        } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("timed out waiting for $what", error)
+        }
+    }
+
+    override fun close() = scope.cancel()
+
+    companion object {
+        val NoBundle = BundledMods("none", emptyList()) { error("nothing is bundled") }
+
+        /** 随应用附带的真实文件 */
+        fun assets(stamp: String = "1") = BundledMods(stamp) { HostEngine.runtimeScript("bundled/$it.js") }
+
+        const val ID = "com.example.test"
+
+        fun neri(body: String, vararg tags: String): String = buildString {
+            appendLine("/**")
+            appendLine(" * @neri 1")
+            appendLine(" * @id $ID")
+            appendLine(" * @name Test")
+            tags.forEach { appendLine(" * @$it") }
+            appendLine(" */")
+            append(body)
+        }
+    }
+}

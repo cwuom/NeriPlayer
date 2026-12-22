@@ -1,0 +1,95 @@
+package moe.ouom.neriplayer.mod.runtime
+
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.store.InstalledMod
+
+/**
+ * 应用侧的钩子入口
+ *
+ * 播放链路会频繁经过这里，所以先查一个位掩码：没有模组订阅时只有一次 volatile 读，
+ * 不构造参数，也不切线程
+ */
+class ModHooks internal constructor(
+    private val scope: CoroutineScope,
+    private val runtime: ModRuntime,
+    private val logs: ModLogs
+) {
+    @Volatile
+    private var mask = 0
+
+    @Volatile
+    private var subscribers: Map<ModHook, List<String>> = emptyMap()
+
+    internal fun update(mods: List<InstalledMod>) {
+        val table = HashMap<ModHook, MutableList<String>>()
+        for (mod in mods) {
+            if (!mod.running) continue
+            for (name in mod.contributions.events + mod.contributions.hooks) {
+                val hook = ModHook.find(name) ?: continue
+                if (mod.isGranted(hook.permission)) table.getOrPut(hook) { ArrayList() }.add(mod.id)
+            }
+        }
+        subscribers = table
+        mask = table.keys.fold(0) { bits, hook -> bits or hook.bit }
+    }
+
+    fun isActive(hook: ModHook): Boolean = mask and hook.bit != 0
+
+    /** 通知，不等待结果 */
+    fun emit(hook: ModHook, value: () -> JsonElement) {
+        if (!isActive(hook)) return
+        val payload = value()
+        for (modId in subscribers[hook].orEmpty()) {
+            scope.launch { guarded(modId, hook) { runtime.emit(modId, hook.id, payload) } }
+        }
+    }
+
+    /**
+     * 依次交给每个订阅者，单个模组失败或超时只跳过它自己
+     *
+     * [merge] 把模组的回答并进当前值，回答的形状不对时原样返回当前值
+     */
+    suspend fun transform(
+        hook: ModHook,
+        value: JsonElement,
+        timeoutMillis: Long,
+        merge: (current: JsonElement, answer: JsonElement) -> JsonElement
+    ): JsonElement {
+        if (!isActive(hook)) return value
+        var current = value
+        for (modId in subscribers[hook].orEmpty()) {
+            val next = guarded(modId, hook) { runtime.invoke(modId, hook.id, current, timeoutMillis) }
+            if (next != null && next != JsonNull) current = merge(current, next)
+        }
+        return current
+    }
+
+    /** 逐个询问，返回第一个能用的答案。[read] 抛出 IOException 表示这个答案不可用，继续问下一个 */
+    suspend fun <T : Any> firstAnswer(
+        hook: ModHook,
+        value: JsonElement,
+        timeoutMillis: Long,
+        read: (modId: String, answer: JsonElement) -> T?
+    ): T? {
+        if (!isActive(hook)) return null
+        for (modId in subscribers[hook].orEmpty()) {
+            guarded(modId, hook) {
+                val answer = runtime.invoke(modId, hook.id, value, timeoutMillis)
+                if (answer == JsonNull) null else read(modId, answer)
+            }?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun <T> guarded(modId: String, hook: ModHook, call: suspend () -> T): T? = try {
+        call()
+    } catch (error: IOException) {
+        logs.append(modId, 'w', "${hook.id} failed: ${error.message}")
+        null
+    }
+}
