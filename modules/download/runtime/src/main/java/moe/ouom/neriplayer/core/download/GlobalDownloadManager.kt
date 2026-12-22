@@ -806,8 +806,8 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
-    fun startBatchDownload(context: Context, songs: List<SongItem>) {
-        runtimeWiring.downloadBatchStartup.startBatchDownload(context, songs, skipTrafficRiskPrompt = false)
+    fun startBatchDownload(context: Context, songs: List<SongItem>, wifiOnly: Boolean = false) {
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, songs, skipTrafficRiskPrompt = wifiOnly, deferForNetworkPolicy = wifiOnly, wifiOnly = wifiOnly)
     }
 
     fun confirmTrafficRiskDownload(

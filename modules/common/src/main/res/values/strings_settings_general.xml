@@ -341,6 +341,14 @@
     <string name="settings_download_file_name_format_preview_title">文件名预览</string>
     <string name="settings_download_file_name_format_supported" formatted="false">支持占位符：%artist% 、%title% 、%album% 、%source% 、%id% 、%audioId% 、%subAudioId%</string>
     <string name="settings_download_file_name_format_preview">预览：%1$s</string>
+    <string name="settings_auto_download_favorites">自动下载喜欢的音乐</string>
+    <string name="settings_auto_download_favorites_desc">新加入「我喜欢的音乐」的歌曲会在 WIFI 下自动下载</string>
+    <string name="settings_auto_download_favorites_existing_title">下载已有的歌曲</string>
+    <plurals name="settings_auto_download_favorites_existing_message">
+        <item quantity="other">「我喜欢的音乐」里还有 %1$d 首歌曲没有下载，要在 WIFI 下一起下载吗？</item>
+    </plurals>
+    <string name="settings_auto_download_favorites_existing_confirm">全部下载</string>
+    <string name="settings_auto_download_favorites_existing_skip">只下载新加入的</string>
     <string name="settings_download_metadata_post_processing">元信息后处理</string>
     <string name="settings_download_metadata_post_processing_desc">写入标签、歌词和封面；关闭后仍可管理</string>
     <string name="settings_standardized_lyric_embedding">标准化歌词嵌入</string>

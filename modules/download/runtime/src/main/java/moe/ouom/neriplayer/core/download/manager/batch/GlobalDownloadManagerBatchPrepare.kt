@@ -56,8 +56,12 @@ private class BatchDownloadStartupSelection(
     val skipTrafficRiskPrompt: Boolean,
     val cleanupBeforeStart: Boolean,
     val deferForNetworkPolicy: Boolean,
-    val userInitiated: Boolean
+    val userInitiated: Boolean,
+    private val wifiOnly: Boolean
 ) {
+    fun requiresWifiNetwork(networkType: TrafficNetworkType?): Boolean =
+        wifiOnly || !userInitiated || networkType == null || networkType == TrafficNetworkType.WIFI
+
     fun logStartupPhase(phase: String, count: Int) {
         val elapsedMs = elapsedMillisSince(startupStartedAtNs).coerceAtLeast(0L)
         NPLogger.d(
@@ -120,7 +124,8 @@ internal class DownloadBatchStartup(
         deferForNetworkPolicy: Boolean = false,
         userInitiated: Boolean = true,
         requestedAdmissionTicket: Long? = null,
-        awaitAdmissionWhenUnavailable: Boolean = true
+        awaitAdmissionWhenUnavailable: Boolean = true,
+        wifiOnly: Boolean = false
     ): Job? {
         if (songs.isEmpty()) return null
 
@@ -145,7 +150,8 @@ internal class DownloadBatchStartup(
             skipTrafficRiskPrompt = skipTrafficRiskPrompt,
             cleanupBeforeStart = cleanupBeforeStart,
             deferForNetworkPolicy = deferForNetworkPolicy,
-            userInitiated = userInitiated
+            userInitiated = userInitiated,
+            wifiOnly = wifiOnly
         )
         selection.logStartupPhase("requested", requestedSongs.size)
         // 在等待其它批次准备前固定票据，避免旧请求跨过一次清空后获取新代次
@@ -202,8 +208,7 @@ internal class DownloadBatchStartup(
                 userInitiated = selection.userInitiated,
                 admissionTicket = capturedAdmissionTicket,
                 batchPresentationId = selection.batchPresentationId,
-                requiresWifiNetworkOverride = !selection.userInitiated ||
-                    networkType == null || networkType == TrafficNetworkType.WIFI
+                requiresWifiNetworkOverride = selection.requiresWifiNetwork(networkType)
             )
             if (!deferred) {
                 if (selection.batchPresentationId != 0L) {
@@ -343,8 +348,7 @@ internal class DownloadBatchStartup(
             return
         }
         // 准备期间切到移动网络时，仍保留本次准入的 WIFI 限制
-        preflight.requiresWifiNetwork = !selection.userInitiated ||
-            networkType == null || networkType == TrafficNetworkType.WIFI
+        preflight.requiresWifiNetwork = selection.requiresWifiNetwork(networkType)
         // 显式恢复可能释放旧 owner，必须在新批次归属查询前完成
         if (selection.userInitiated && !cancellationRecovery.clearSongCancellationForFreshStart(
                 context = selection.appContext,
