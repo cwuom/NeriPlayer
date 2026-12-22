@@ -45,8 +45,9 @@
     <string name="onboarding_backup_restore_hint">GitHub and WebDAV are optional services. Configure automatic sync for each one separately while keeping control of your data.</string>
     <string name="onboarding_theme_mode_title">Theme Mode</string>
     <string name="onboarding_personalize_title">Adjust the interface</string>
-    <string name="onboarding_personalize_desc">Tune UI scale, theme, and wallpaper while this setup page reflects the result.</string>
+    <string name="onboarding_personalize_desc">Choose the theme, app icon, UI scale and wallpaper. You see the result right away.</string>
     <string name="onboarding_ui_scale_hint">Preview is about %1$d%% right now. Drag to see the change.</string>
+    <string name="onboarding_app_icon_hint">Tap one to change it on the home screen, splash screen, notifications and widgets</string>
     <string name="onboarding_background_hint">After you choose an image, its background, blur, and opacity apply across this setup page immediately.</string>
     <string name="onboarding_background_select">Choose background</string>
     <string name="onboarding_background_change">Change background</string>

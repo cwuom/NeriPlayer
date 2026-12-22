@@ -45,8 +45,9 @@
     <string name="onboarding_backup_restore_hint">GitHub 和 WebDAV 都是可选服务；配置完成后可以分别控制自动同步，数据仍由你自己掌控</string>
     <string name="onboarding_theme_mode_title">主题模式</string>
     <string name="onboarding_personalize_title">调整界面</string>
-    <string name="onboarding_personalize_desc">调整 UI 大小、主题和背景图，当前引导页会同步展示效果</string>
+    <string name="onboarding_personalize_desc">选好主题、应用图标、界面大小和背景图，效果马上就能看到</string>
     <string name="onboarding_ui_scale_hint">当前预览约 %1$d%%，拖动就能看效果</string>
+    <string name="onboarding_app_icon_hint">桌面、启动页、通知和小组件会一起更换，点一下就生效</string>
     <string name="onboarding_background_hint">选图后，背景、模糊和透明度会立刻应用到整个引导页</string>
     <string name="onboarding_background_select">选背景图</string>
     <string name="onboarding_background_change">换背景图</string>

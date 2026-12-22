@@ -159,6 +159,24 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
     }
 }
 
+/** 点哪个就立刻换成哪个，没有预览和确认；引导页用 */
+@Composable
+internal fun AppIconQuickPicker() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = rememberAppIconSelection()
+    val pickImage = rememberCustomIconPicker(onStaged = { image -> scope.launch { applyCustomIcon(context, image) } })
+    AppIconGrid(
+        current = current,
+        custom = customIconDraft(current, staged = null),
+        draft = current,
+        onSelectPreset = { AppIconStore.selectPreset(context, it) },
+        // 已经在用自选图片时再点一次就是想换一张
+        onSelectCustom = { if (current.useCustomImage) pickImage() else scope.launch { applyCustomIcon(context, staged = null) } },
+        onPickImage = pickImage
+    )
+}
+
 /** [staged] 为空时重新启用之前的图片 */
 private suspend fun applyCustomIcon(context: Context, staged: File?): Boolean =
     reportImageFailure(context, R.string.app_icon_save_failed) {
@@ -252,7 +270,7 @@ private fun AppIconTile(
                 AppIconImage(icon = rememberAppIcon(selection), size = 56.dp, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
             } else {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(neriRoundedShape(14.dp)).background(colors.surfaceContainerHigh),
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(neriRoundedShape(14.dp)).background(colors.onSurface.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
