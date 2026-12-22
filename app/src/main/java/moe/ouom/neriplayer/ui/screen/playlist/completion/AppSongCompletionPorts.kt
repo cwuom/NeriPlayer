@@ -71,7 +71,7 @@ internal class AppSongCompletionPorts(private val context: Context) : SongComple
         ).forSaving(candidates)
     }
 
-    override suspend fun save(song: SongItem, completion: SongCompletion) = PlayerManager.songCompletion.complete(song, completion)
+    override suspend fun save(songs: List<Pair<SongItem, SongCompletion>>): List<Boolean> = PlayerManager.songCompletion.complete(songs)
 
     override fun notifyFinished(saved: Int, failed: Int) {
         if (saved == 0 && failed == 0) return

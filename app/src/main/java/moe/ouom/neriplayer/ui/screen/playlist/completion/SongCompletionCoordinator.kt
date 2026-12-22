@@ -66,7 +66,7 @@ class SongCompletionCoordinator(
         return true
     }
 
-    /** 找歌时停下会留着已经找到的；保存时停下会等手上这首存完 */
+    /** 找歌时停下会留着已经找到的；保存时停下会等手上这一批存完 */
     fun cancel() {
         if (mutableSession.value?.busy == true) activeJob?.cancel()
     }
@@ -174,19 +174,19 @@ class SongCompletionCoordinator(
                     launch {
                         val item = queued.copy(song = songs.getOrElse(index) { queued.song })
                         val found = searches.pass {
-                            begin(session.id, item.key, SongCompletionPhase.SEARCHING)
+                            begin(session.id, listOf(item.key), SongCompletionPhase.SEARCHING)
                             analyzer.search(item, session.options, listens)
                         }
                         if (!analyzer.needsListening(found, listens)) {
                             val settled = analyzer.listen(found, listens)
-                            update(session.id, item.key) { settled }
+                            update(session.id, setOf(item.key)) { settled }
                             return@launch
                         }
-                        update(session.id, item.key) { found.copy(phase = SongCompletionPhase.WAITING) }
+                        update(session.id, setOf(item.key)) { found.copy(phase = SongCompletionPhase.WAITING) }
                         ears.pass {
-                            begin(session.id, item.key, SongCompletionPhase.LISTENING)
+                            begin(session.id, listOf(item.key), SongCompletionPhase.LISTENING)
                             val heard = analyzer.listen(found, listens)
-                            update(session.id, item.key) { heard }
+                            update(session.id, setOf(item.key)) { heard }
                         }
                     }
                 }
@@ -211,24 +211,35 @@ class SongCompletionCoordinator(
         NPLogger.i(TAG, "analysis finished: session=$sessionId, cancelled=$cancelled, phases=$phases")
     }
 
-    /** 每首都要改歌单和同步记录，本来就只能一首一首来 */
+    /** 歌单和同步记录每写一次都要过一遍全部内容，凑成一批一起写才快；分批是为了随时能停下 */
     private suspend fun saveAll(sessionId: Long, items: List<SongCompletionItem>) {
         try {
-            for (item in items) {
+            for (batch in items.chunked(SAVE_BATCH)) {
                 currentCoroutineContext().ensureActive()
-                begin(sessionId, item.key, SongCompletionPhase.SAVING)
-                val saved = withContext(NonCancellable) {
-                    runCatchingNonCancellation { ports.save(item.song, item.completion()) }
-                        .onFailure { NPLogger.w(TAG, "song could not be saved", it) }
-                        .isSuccess
+                begin(sessionId, batch.map { it.key }, SongCompletionPhase.SAVING)
+                val saved = withContext(NonCancellable) { store(batch) }
+                update(sessionId, batch.mapTo(HashSet()) { it.key }) {
+                    it.copy(phase = if (it.key in saved) SongCompletionPhase.SAVED else SongCompletionPhase.FAILED)
                 }
-                update(sessionId, item.key) { it.copy(phase = if (saved) SongCompletionPhase.SAVED else SongCompletionPhase.FAILED) }
             }
         } catch (cancellation: CancellationException) {
             finishSaving(sessionId, cancelled = true)
             throw cancellation
         }
         finishSaving(sessionId, cancelled = false)
+    }
+
+    /** 返回存好的；一首都没存成时再挨个试，免得一首有问题的歌拖累整批 */
+    private suspend fun store(batch: List<SongCompletionItem>): Set<String> {
+        val saved = attempt(batch)
+        return if (saved.isEmpty() && batch.size > 1) batch.flatMapTo(HashSet()) { attempt(listOf(it)) } else saved
+    }
+
+    private suspend fun attempt(batch: List<SongCompletionItem>): Set<String> {
+        val stored = runCatchingNonCancellation { ports.save(batch.map { it.song to it.completion() }) }
+            .onFailure { NPLogger.w(TAG, "songs could not be saved: count=${batch.size}", it) }
+            .getOrDefault(emptyList())
+        return batch.filterIndexedTo(ArrayList()) { index, _ -> stored.getOrElse(index) { false } }.mapTo(HashSet()) { it.key }
     }
 
     private fun finishSaving(sessionId: Long, cancelled: Boolean) {
@@ -244,24 +255,26 @@ class SongCompletionCoordinator(
     private fun review(key: String, sessionId: Long? = null, change: (SongCompletionItem) -> SongCompletionItem) {
         mutableSession.update { current ->
             if (current?.stage != SongCompletionStage.REVIEW || sessionId != null && current.id != sessionId) return@update current
-            current.changing(key) { if (it.reviewable) change(it) else it }
+            current.changing(setOf(key)) { if (it.reviewable) change(it) else it }
         }
     }
 
-    /** 轮到这首歌了，排到最前面 */
-    private fun begin(sessionId: Long, key: String, phase: SongCompletionPhase) = mutableSession.update { current ->
+    /** 轮到这些歌了，排到最前面 */
+    private fun begin(sessionId: Long, keys: List<String>, phase: SongCompletionPhase) = mutableSession.update { current ->
         if (current?.id != sessionId) return@update current
-        current.changing(key) { it.copy(phase = phase) }.copy(recent = listOf(key) + (current.recent - key))
+        current.changing(keys.toHashSet()) { it.copy(phase = phase) }.copy(recent = keys + (current.recent - keys.toHashSet()))
     }
 
-    private fun update(sessionId: Long, key: String, change: (SongCompletionItem) -> SongCompletionItem) {
-        mutableSession.update { current -> if (current?.id == sessionId) current.changing(key, change) else current }
+    private fun update(sessionId: Long, keys: Set<String>, change: (SongCompletionItem) -> SongCompletionItem) {
+        mutableSession.update { current -> if (current?.id == sessionId) current.changing(keys, change) else current }
     }
 
-    private fun SongCompletionSession.changing(key: String, change: (SongCompletionItem) -> SongCompletionItem) =
-        copy(items = items.map { if (it.key == key) change(it) else it })
+    private fun SongCompletionSession.changing(keys: Set<String>, change: (SongCompletionItem) -> SongCompletionItem) =
+        copy(items = items.map { if (it.key in keys) change(it) else it })
 
-    private companion object {
-        const val TAG = "SongCompletion"
+    internal companion object {
+        /** 一起写进存储的歌数 */
+        const val SAVE_BATCH = 25
+        private const val TAG = "SongCompletion"
     }
 }

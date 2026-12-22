@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.completion.SongCompletionPart.COVE
 import moe.ouom.neriplayer.ui.screen.playlist.completion.SongCompletionPart.LYRICS
 import moe.ouom.neriplayer.ui.screen.playlist.completion.SongCompletionPart.NAMES
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -170,6 +171,28 @@ class SongCompletionPolicyTest {
         assertEquals(1, session.workingCount)
         assertEquals(4 to 5, session.copy(stage = SongCompletionStage.ANALYZING).let { it.doneCount to it.stepTotal })
         assertEquals(0f, session.copy(items = emptyList()).progress)
+    }
+
+    @Test
+    fun `an old cover steps aside when there is no new one`() {
+        val layers = CoverLayers().apply { show("old") }
+        assertFalse(layers.isLeaving(layers.shown.single()))
+        layers.show("new")
+        assertFalse("the new one covers it", layers.isLeaving(layers.shown.first()))
+        layers.show(null)
+        assertEquals(listOf(true, false), layers.shown.map(layers::isLeaving))
+    }
+
+    @Test
+    fun `trying the failed songs again starts counting from zero`() {
+        val saved = feed(SongCompletionPhase.SAVED, SongCompletionPhase.SAVED, SongCompletionPhase.SAVED)
+        val again = found(null).copy(key = "again", phase = SongCompletionPhase.SAVING, selected = setOf(COVER))
+        val session = SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.SAVING, saved + again)
+        assertEquals(0 to 1, session.doneCount to session.stepTotal)
+
+        val finished = session.copy(items = saved + again.copy(phase = SongCompletionPhase.SAVED))
+        assertEquals(1f, finished.progress)
+        assertEquals("the result counts both rounds", 4, finished.savedCount)
     }
 
     @Test

@@ -82,7 +82,7 @@ internal fun SongCompletionSheet(
 internal fun ColumnScope.SongCompletionPanel(songs: List<SongItem>, coordinator: SongCompletionCoordinator, onClose: () -> Unit) {
     val session by coordinator.session.collectAsStateWithLifecycle()
     // 退回选项页时会话已经清空，正在离开的那一步还要照着它画完
-    val latest = remember { LatestSession() }
+    val latest = remember { mutableStateOf(session) }
     session?.let { latest.value = it }
     var options by remember(session == null) { mutableStateOf(coordinator.lastOptions().fitting(songs)) }
     CurationSheetHeader(
@@ -107,8 +107,6 @@ internal fun ColumnScope.SongCompletionPanel(songs: List<SongItem>, coordinator:
         onDone = onClose
     )
 }
-
-private class LatestSession(var value: SongCompletionSession? = null)
 
 /** 往后走时新的一步从右边来，退回去时从左边来；高度跟着弹性变化 */
 private fun AnimatedContentTransitionScope<SongCompletionStage?>.completionStep(): ContentTransform {

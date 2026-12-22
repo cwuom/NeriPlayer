@@ -29,6 +29,13 @@ private val leadingNumber = Regex(
     """^\s*(?:(?:p|track|no\.?)\s*\d{1,3}|第\s*\d{1,4}\s*[首期集]|0\d{1,2}|\d{1,3}(?=\s*[.、_)]))[\s\-_.、:)]*(?=[^\d\s])""",
     RegexOption.IGNORE_CASE
 )
+
+/** 「01 - 女王蜂」：没有点号、顿号时，开头的数字也可能就是歌名 */
+private val unmarkedNumber = Regex("""^\s*(0\d{1,2})(?=[\s\-])""")
+
+/** [plainVideoTitle] 当成曲目编号去掉了，但拿不准的数字 */
+internal fun uncertainNumber(title: String): String? = unmarkedNumber.find(Normalizer.normalize(title, Normalizer.Form.NFKC))?.groupValues?.get(1)
+
 private val fileExtension = Regex("""\.(?:flac|mp3|wav|ape|m4a|mp4|aac|ogg)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 
 /** 花体字母、全角符号、逐字空开、曲目编号和文件后缀都先统一成平常的写法 */

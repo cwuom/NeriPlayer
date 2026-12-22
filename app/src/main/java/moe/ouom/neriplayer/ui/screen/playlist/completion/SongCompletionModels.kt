@@ -160,7 +160,9 @@ data class SongCompletionSession(
     val selectedCount: Int = items.count { it.hasSelection }
     val savedCount: Int get() = count(SongCompletionPhase.SAVED)
     val failedCount: Int get() = count(SongCompletionPhase.FAILED)
-    val settledCount: Int get() = savedCount + failedCount
+
+    /** 重试时以前存好的歌还在列表里，但不算在这一轮 */
+    val savedThisRound: Int = items.count { it.phase == SongCompletionPhase.SAVED && it.hasSelection }
     val analyzedCount: Int
         get() = total - count(SongCompletionPhase.QUEUED) - count(SongCompletionPhase.WAITING) - workingCount
 
@@ -169,7 +171,7 @@ data class SongCompletionSession(
     val busy: Boolean get() = stage == SongCompletionStage.ANALYZING || stage == SongCompletionStage.SAVING
 
     /** 这一步做完了多少，一共多少 */
-    val doneCount: Int get() = if (stage == SongCompletionStage.SAVING) settledCount else analyzedCount
+    val doneCount: Int get() = if (stage == SongCompletionStage.SAVING) savedThisRound + failedCount else analyzedCount
     val stepTotal: Int get() = if (stage == SongCompletionStage.SAVING) selectedCount else total
     val progress: Float get() = if (stepTotal > 0) doneCount.toFloat() / stepTotal else 0f
 

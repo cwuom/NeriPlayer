@@ -66,11 +66,12 @@ internal class SyncLyricOverrideStore(
     private fun notificationMarker(): String =
         "${files.marker(KEY_LYRIC_OVERRIDES).orEmpty()}|${files.marker(KEY_LEGACY_LYRIC_RECOVERY).orEmpty()}"
 
-    fun recordLyricOverride(song: SyncSong) {
+    /** 每次都要整份读出来合并再写回，歌多时很慢，所以能一起记的要一起给 */
+    fun recordLyricOverrides(songs: List<SyncSong>) {
         synchronized(syncMutationLock) {
             val stored = readCurrentOverrides()
             val current = SyncSongLyricMergePolicy.mergeOverrides(stored)
-            val merged = SyncSongLyricMergePolicy.mergeOverrides(current + song)
+            val merged = SyncSongLyricMergePolicy.mergeOverrides(current + songs)
             // commit 失败也会更新偏好内存，等值重试仍需确认落盘
             check(files.commitEdit {
                 if (merged != stored) {

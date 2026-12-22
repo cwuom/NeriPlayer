@@ -39,7 +39,7 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
 
 /** 只留最上面的一张和它盖住的那一张；[turn] 让换回来的封面也重新盖一次 */
-private class CoverLayers {
+internal class CoverLayers {
     data class Layer(val cover: String?, val turn: Int)
 
     var shown: List<Layer> = emptyList()
@@ -49,6 +49,9 @@ private class CoverLayers {
         val top = shown.lastOrNull()
         if (top == null || top.cover != cover) shown = listOfNotNull(top, Layer(cover, (top?.turn ?: 0) + 1))
     }
+
+    /** 换成没有封面时没有东西盖上来，旧的要自己退掉 */
+    fun isLeaving(layer: Layer): Boolean = !layer.cover.isNullOrBlank() && shown.last().cover.isNullOrBlank()
 }
 
 /** 有 [replacement] 就显示它，否则显示 [current]；换的时候旧封面垫在下面，新的加载好了才盖上来，中间不会露出空白 */
@@ -72,8 +75,9 @@ internal fun CompletionCover(current: String?, replacement: String?, size: Dp, m
         val covering = layers.shown.size > 1
         layers.shown.forEach { layer ->
             key(layer) {
+                val leaving = layers.isLeaving(layer)
                 val arrival = remember { Animatable(if (covering) 0f else 1f) }
-                LaunchedEffect(Unit) { arrival.animateTo(1f, NeriMotion.smooth()) }
+                LaunchedEffect(leaving) { arrival.animateTo(if (leaving) 0f else 1f, NeriMotion.smooth()) }
                 CoverImage(
                     layer.cover,
                     Modifier

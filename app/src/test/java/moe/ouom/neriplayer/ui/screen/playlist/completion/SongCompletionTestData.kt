@@ -46,6 +46,10 @@ internal class FakePorts(
     val listened = mutableListOf<Long>()
     val written = mutableListOf<Pair<Long, SongCompletion>>()
     val failing = mutableSetOf<Long>()
+
+    /** 和它一起存的都会存不成 */
+    val breaking = mutableSetOf<Long>()
+    val batches = mutableListOf<Int>()
     var finished: Pair<Int, Int>? = null
     var options: SongCompletionOptions? = null
 
@@ -78,10 +82,13 @@ internal class FakePorts(
         return timing(candidates)
     }
 
-    override suspend fun save(song: SongItem, completion: SongCompletion) {
+    override suspend fun save(songs: List<Pair<SongItem, SongCompletion>>): List<Boolean> {
         gate?.await()
-        check(song.id !in failing) { "disk full" }
-        written += song.id to completion
+        batches += songs.size
+        check(songs.none { it.first.id in breaking }) { "disk full" }
+        return songs.map { (song, completion) ->
+            (song.id !in failing).also { stored -> if (stored) written += song.id to completion }
+        }
     }
 
     override fun notifyFinished(saved: Int, failed: Int) {

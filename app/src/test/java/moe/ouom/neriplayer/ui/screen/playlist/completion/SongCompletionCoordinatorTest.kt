@@ -163,7 +163,7 @@ class SongCompletionCoordinatorTest {
         ports.gate = CompletableDeferred()
         coordinator.save()
         runCurrent()
-        assertEquals("saving starts a new order", listOf(coordinator.item(1).key), coordinator.session.value?.recent)
+        assertEquals("saving starts a new order", (1L..3L).map { coordinator.item(it).key }, coordinator.session.value?.recent)
         assertEquals(SongCompletionFilter.READY, coordinator.session.value?.filter)
         ports.gate!!.complete(Unit)
         advanceUntilIdle()
@@ -307,10 +307,24 @@ class SongCompletionCoordinatorTest {
     }
 
     @Test
-    fun `stopping while saving finishes the song in hand`() = runTest {
+    fun `songs are saved in batches and one bad song does not take the others with it`() = runTest {
+        val ports = FakePorts().apply { breaking += 2L }
+        val coordinator = coordinator(ports)
+        coordinator.start((1L..SongCompletionCoordinator.SAVE_BATCH + 2L).map { video(it) }, SongCompletionOptions())
+        advanceUntilIdle()
+        coordinator.save()
+        advanceUntilIdle()
+
+        assertEquals("the bad batch is tried one by one", listOf(25) + List(25) { 1 } + 2, ports.batches)
+        assertEquals(SongCompletionPhase.FAILED, coordinator.item(2).phase)
+        assertEquals(26 to 1, ports.finished)
+    }
+
+    @Test
+    fun `stopping while saving finishes the songs in hand`() = runTest {
         val ports = FakePorts()
         val coordinator = coordinator(ports)
-        coordinator.start(listOf(video(1), video(2)), SongCompletionOptions())
+        coordinator.start((1L..SongCompletionCoordinator.SAVE_BATCH + 1L).map { video(it) }, SongCompletionOptions())
         advanceUntilIdle()
         val gate = CompletableDeferred<Unit>().also { ports.gate = it }
         coordinator.save()
@@ -319,7 +333,7 @@ class SongCompletionCoordinatorTest {
         gate.complete(Unit)
         advanceUntilIdle()
 
-        assertEquals(listOf(1L), ports.written.map { it.first })
+        assertEquals((1L..SongCompletionCoordinator.SAVE_BATCH).toList(), ports.written.map { it.first })
         assertEquals(SongCompletionStage.FINISHED, coordinator.session.value?.stage)
         assertTrue(coordinator.session.value!!.cancelled)
     }

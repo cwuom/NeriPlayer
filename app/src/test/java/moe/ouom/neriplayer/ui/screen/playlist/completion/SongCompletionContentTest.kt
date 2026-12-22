@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import org.junit.Assert.assertEquals
@@ -112,6 +113,42 @@ class SongCompletionContentTest {
         composeRule.onNodeWithText(text(CoreCommonR.string.action_select_all)).performClick()
         composeRule.onNodeWithText(text(CoreCommonR.string.action_deselect_all)).performClick()
         saveButton(0).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the open page follows changes that stay in the same step`() {
+        val hearing = CompletableDeferred<Unit>()
+        val ports = FakePorts(listens = true, timing = { SongLyricTiming.NoMatch }).apply {
+            options = SongCompletionOptions(timeWords = true)
+            this.hearing = hearing
+        }
+        val coordinator = show(ports, listOf(video(1, "原来的标题")))
+        startButton(1).performClick()
+        composeRule.onNodeWithText(text(R.string.song_completion_phase_listening)).assertIsDisplayed()
+        composeRule.runOnIdle { coordinator.setParallelism(3) }
+        composeRule.onNodeWithText(text(R.string.song_completion_parallelism, 3)).assertIsDisplayed()
+
+        hearing.complete(Unit)
+        composeRule.onNodeWithText("晴天").assertIsDisplayed()
+        composeRule.runOnIdle { coordinator.setAllSelected(false) }
+        composeRule.onNodeWithText("原来的标题").assertIsDisplayed()
+    }
+
+    @Test
+    fun `saving shows a song the way it will be stored`() {
+        val ports = FakePorts()
+        val coordinator = show(ports, listOf(video(1, "只要歌词"), video(2, "都要")))
+        startButton(2).performClick()
+        composeRule.runOnIdle {
+            coordinator.setSelected(video(1).stableKey(), SongCompletionPart.NAMES, false)
+            coordinator.setSelected(video(1).stableKey(), SongCompletionPart.COVER, false)
+        }
+        ports.gate = CompletableDeferred()
+        saveButton(2).performClick()
+
+        composeRule.onNodeWithText("只要歌词").assertIsDisplayed()
+        composeRule.onNodeWithText("晴天 - 周杰伦").assertIsDisplayed()
+        ports.gate?.complete(Unit)
     }
 
     @Test

@@ -18,7 +18,9 @@ interface SongCompletionPorts {
     suspend fun findTracks(query: SongCompletionQuery): List<CompletedTrack>
     suspend fun findLyrics(query: SongCompletionQuery, track: CompletedTrack, preferWordTimed: Boolean): List<CompletedLyrics>
     suspend fun timeLyrics(song: SongItem, candidates: List<CompletedLyrics>): SongLyricTiming
-    suspend fun save(song: SongItem, completion: SongCompletion)
+
+    /** 一批一起存，按顺序返回每一首有没有存好 */
+    suspend fun save(songs: List<Pair<SongItem, SongCompletion>>): List<Boolean>
     fun notifyFinished(saved: Int, failed: Int)
     fun loadOptions(): SongCompletionOptions?
     fun saveOptions(options: SongCompletionOptions)

@@ -32,7 +32,9 @@ class SongTrackSearchTest {
         song("海阔天空 (现场)", "Beyond", "5:50"),
         song("成都", "赵雷", "5:28"),
         song("成都 (伴奏)", "赵雷", "5:28"),
-        song("周杰伦", "Jay", "4:29")
+        song("周杰伦", "Jay", "4:29"),
+        song("01", "女王蜂", "3:12"),
+        song("火炎", "女王蜂", "3:40")
     )
 
     private fun engine(keyword: String): List<SongSearchInfo> {
@@ -73,6 +75,14 @@ class SongTrackSearchTest {
 
         assertEquals("遇见/孙燕姿/$HIGH", found.first().label())
         assertTrue(searches.indexOf("遇见 孙燕姿") in 1..5)
+    }
+
+    @Test
+    fun `a number in front can be the name of the song`() {
+        assertEquals("01/女王蜂/$HIGH", find("01 - 女王蜂", 192).first().label())
+        assertEquals("01/女王蜂/$HIGH", find("【MV】01 女王蜂", 192).first().label())
+        assertEquals("晴天/周杰伦/$HIGH", find("01 - 晴天 周杰伦", 269).first().label())
+        assertEquals(1, searches.size)
     }
 
     @Test

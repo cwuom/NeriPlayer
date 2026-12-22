@@ -3,10 +3,13 @@ package moe.ouom.neriplayer.data.local.playlist
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.playlist.editing.SongPositions
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport() {
@@ -89,6 +92,43 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         assertEquals("new tag", updated.name)
         assertEquals("original", updated.matchedLyric)
         assertEquals(false, updated.lyricSyncEdited)
+    }
+
+    @Test
+    fun `songs edited together are stored once in every playlist that has them`() = runTest {
+        val storage = storageWith(playlist(1L, "Road trip", 11L, 12L), playlist(2L, "Gym", 12L, 21L), playlist(3L, "Sleep", 31L))
+        val repository = repository(storage)
+        val before = repository.playlists.value.associateBy { it.id }
+        val (first, second) = playlist(repository, 1L).songs
+        val commits = storage.commitCount
+
+        val elsewhere = remoteNeteaseSong(id = 99L)
+        repository.updateSongsMetadata(
+            listOf(first to first.copy(customName = "one"), elsewhere to elsewhere.copy(customName = "none"), second to second.copy(customName = "two")),
+            triggerSync = true
+        )
+
+        assertEquals(commits + 1, storage.commitCount)
+        val reopened = repository(storage)
+        assertEquals(listOf("one", "two"), playlist(reopened, 1L).songs.map { it.customName })
+        assertEquals(listOf("two", null), playlist(reopened, 2L).songs.map { it.customName })
+        assertTrue(playlist(repository, 1L).modifiedAt > before.getValue(1L).modifiedAt)
+        assertEquals(before[3L], playlist(repository, 3L))
+
+        repository.updateSongsMetadata(listOf(elsewhere to elsewhere.copy(customName = "still none")), triggerSync = true)
+        assertEquals("nothing to store", commits + 1, storage.commitCount)
+    }
+
+    @Test
+    fun `a local file is found under its other name and a repeated song keeps its first place`() {
+        val file = File(tempFolder.root, "song-1.mp3").absolutePath
+        val songs = listOf(remoteNeteaseSong(id = 11L), localSong(1), remoteNeteaseSong(id = 11L))
+        val positions = SongPositions(songs)
+
+        assertEquals(0, positions.of(songs[2]))
+        assertEquals(1, positions.of(localSong(1).copy(id = 500L, mediaUri = "file://$file")))
+        assertNull(positions.of(remoteNeteaseSong(id = 12L)))
+        assertNull(positions.of(localSong(2)))
     }
 
     private fun storageWith(vararg playlists: LocalPlaylist) =

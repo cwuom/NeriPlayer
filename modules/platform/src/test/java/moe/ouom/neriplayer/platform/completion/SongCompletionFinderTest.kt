@@ -90,6 +90,18 @@ class SongCompletionFinderTest {
     }
 
     @Test
+    fun `the people who made the song are not part of its lyrics`() {
+        val credits = "[00:00.00]作词：方文山\n[00:01.00]录音工程：杨瑞代（Alfa Studio）\n[00:02.00]混音工程：杨大纬（杨大纬录音工作室）\n"
+        val found = match("a", credits + "[00:20.00]故事的小黄花\n[00:24.00]你说：再见")
+        sources.lyrics = { listOf(found.copy(candidate = found.candidate.copy(translatedLyrics = credits + "[00:20.00]The little yellow flower"))) }
+
+        val lyrics = lyrics(video("周杰伦《晴天》"), CompletedTrack("晴天", "周杰伦", null, 269_000L)).single()
+
+        assertEquals("[00:20.00]故事的小黄花\n[00:24.00]你说：再见", lyrics.lyrics)
+        assertEquals("[00:20.00]The little yellow flower", lyrics.translatedLyrics)
+    }
+
+    @Test
     fun `a video with an intro falls back to the length of the song`() {
         val track = CompletedTrack("晴天", "周杰伦", null, 269_000L)
         sources.lyrics = { if (it.durationMs == 269_000L) listOf(match("a", "[00:01.00]故事的小黄花")) else emptyList() }

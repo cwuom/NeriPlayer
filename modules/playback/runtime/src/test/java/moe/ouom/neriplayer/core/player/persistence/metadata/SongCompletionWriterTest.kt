@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.persistence.metadata
 
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +17,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.platform.completion.SongCompletion
 import moe.ouom.neriplayer.platform.completion.SongCompletionLyrics
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,28 +40,30 @@ class SongCompletionWriterTest {
     private var saved: OnlineSongInfoStore? = null
     private var overrides = emptyList<SyncSong>()
     private var kept = mutableListOf<SongItem>()
-    private var stored = true
+    private val notStored = mutableSetOf<Long>()
+    private val lyricLookups = mutableListOf<Int>()
     private val writer = SongCompletionWriter(
         nowPlaying, queue,
         publication = mock(SongMetadataPublication::class.java, Answer { call ->
-            if (call.method.name.startsWith("updateSongInAllPlaces")) {
-                assertTrue("the change has to reach the other devices", call.getArgument(2))
-                published += call.getArgument<SongItem>(0) to call.getArgument<SongItem>(1)
-                stored
+            if (call.method.name.startsWith("updateSongsInAllPlaces")) {
+                assertTrue("the change has to reach the other devices", call.getArgument(1))
+                val changes = call.getArgument<List<Pair<SongItem, SongItem>>>(0)
+                published += changes
+                changes.map { it.first.id !in notStored }
             } else Answers.RETURNS_DEFAULTS.answer(call)
         }),
         mutations = SongMetadataMutations(),
         localRepo = {
             mock(LocalPlaylistRepository::class.java, Answer { call ->
                 when (call.method.name) {
-                    "nextUserLyricSyncRevision" -> 42L
+                    "nextUserLyricSyncRevisions" -> call.getArgument<List<SongItem>>(0).map { 35L + it.id }
                     "getPlaylists" -> MutableStateFlow(listOf(LocalPlaylist(id = 1L, name = "收藏", songs = kept)))
                     else -> Answers.RETURNS_DEFAULTS.answer(call)
                 }
             })
         },
         savedInfo = { saved },
-        savedLyrics = { keys -> overrides.also { assertEquals(1, keys.size) } }
+        savedLyrics = { keys -> overrides.also { lyricLookups += keys.size } }
     )
     private val lyrics = SongCompletionLyrics("[00:01.00]故事", "[00:01.00]Story", EditableLyricMatchSource.QQ_MUSIC, "42")
 
@@ -111,9 +112,32 @@ class SongCompletionWriterTest {
     }
 
     @Test
-    fun `a song that could not be stored is reported`() {
-        stored = false
-        assertThrows(IOException::class.java) { runBlocking { writer.complete(listed, SongCompletion(title = "晴天")) } }
+    fun `a song that could not be stored is reported`() = runBlocking {
+        notStored += listed.id
+        assertFalse(writer.complete(listed, SongCompletion(title = "晴天")))
+    }
+
+    @Test
+    fun `songs saved together each keep their own state`() = runBlocking {
+        val second = listed.copy(id = 8L, audioId = "8", album = "Bilibili|BV8")
+        val third = listed.copy(id = 9L, audioId = "9", album = "Bilibili|BV9")
+        saved = store(second.copy(customName = "七里香"))
+        kept += third.copy(customName = "本地歌单里改的")
+        notStored += second.id
+
+        val stored = writer.complete(
+            listOf(
+                listed to SongCompletion(title = "晴天"),
+                second to SongCompletion(lyrics = lyrics),
+                third to SongCompletion(lyrics = lyrics)
+            )
+        )
+
+        assertEquals(listOf(true, false, true), stored)
+        assertEquals(listOf(listed, second, third), published.map { it.first })
+        assertEquals(listOf("晴天", "七里香", "本地歌单里改的"), published.map { it.second.customName })
+        assertEquals("only new lyrics move the revision", listOf(0L, 43L, 44L), published.map { it.second.lyricSyncRevision })
+        assertEquals("one lookup for the songs that are only on the platform", listOf(2), lyricLookups)
     }
 
     @Test
@@ -130,6 +154,8 @@ class SongCompletionWriterTest {
         val song = writer.withSaved(listOf(listed)).single()
         assertEquals("晴天" to "[00:01.00]故事", song.customName to song.matchedLyric)
     }
+
+    private suspend fun SongCompletionWriter.complete(song: SongItem, completion: SongCompletion) = complete(listOf(song to completion)).single()
 
     private suspend fun store(song: SongItem) =
         OnlineSongInfoStore(File(folder.root, "info.jsonl"), CoroutineScope(Dispatchers.IO)).also { it.remember(song) }

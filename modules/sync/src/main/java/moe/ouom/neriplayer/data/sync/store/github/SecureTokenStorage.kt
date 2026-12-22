@@ -238,7 +238,9 @@ class SecureTokenStorage internal constructor(
     val lyricOverridesVersion: StateFlow<Long>
         get() = lyricOverrides.version
 
-    fun recordLyricOverride(song: SyncSong) = lyricOverrides.recordLyricOverride(song)
+    fun recordLyricOverride(song: SyncSong) = recordLyricOverrides(listOf(song))
+
+    fun recordLyricOverrides(songs: List<SyncSong>) = lyricOverrides.recordLyricOverrides(songs)
 
     fun setLyricOverridesIfMutationVersion(expected: Long, overrides: List<SyncSong>): Boolean =
         lyricOverrides.setLyricOverridesIfMutationVersion(expected, overrides)

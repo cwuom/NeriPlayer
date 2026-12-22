@@ -47,7 +47,9 @@ private class QuotedText(val text: String, val before: String, val after: String
 internal class VideoTitleReading(
     /** 统一过写法的标题 */
     val text: String,
-    private val uploader: String
+    private val uploader: String,
+    /** 开头的数字，多半是曲目编号，也可能就是歌名 */
+    private val number: String? = null
 ) {
     private val quoted = quotedIn(text)
     private val body = quotedText.replace(text, " | ")
@@ -70,7 +72,7 @@ internal class VideoTitleReading(
     val loose: List<String> = looseQueries().asQueries()
 
     private val normalized = " ${normalizeImportText(text)} "
-    private val segments = (quoted.texts() + parts + notes + titles).keys()
+    private val segments = (quoted.texts() + parts + notes + titles + listOfNotNull(number)).keys()
     private val noteWords = notes.words().keys()
     private val anchors = anchors()
     private val joined = joinMark.split(text).map { it.key() }
@@ -101,14 +103,14 @@ internal class VideoTitleReading(
 
     /** 已经从曲库认出标题里的 [singer] 是歌手，剩下的几段挨个和 TA 一起搜 */
     fun withSinger(singer: String): List<String> =
-        titles.map { it.replace(singer, " ", ignoreCase = true) }.tidied().map { query(it, singer) }.asQueries()
+        (titles + listOfNotNull(number)).map { it.replace(singer, " ", ignoreCase = true) }.tidied().map { query(it, singer) }.asQueries()
 
     /** 歌名应该就在这几段里：有书名号的只看书名号，没有的才看其余各段 */
     private fun anchors(): Set<String> = quoted.filter { it.isSurelyTitle }.texts().ifEmpty { titles }
         .flatMap { listOf(it) + it.split(joinMark) + bracketNote.replace(it, " | ").pieces() }.keys()
 
     private fun looseQueries(): List<String> = titles.take(1).map { query(it, uploader) } + quotedTitles.drop(1) + tidyParts + words +
-        (parts + notes).joinToString(" ")
+        (parts + notes).joinToString(" ") + listOfNotNull(number?.let { query(it, titles.firstOrNull().orEmpty()) })
 
     /** 「歌手 - 歌名」已经写全了的话，书名号以外的引号里多半是歌词 */
     private fun quotedTitles(): List<String> {
@@ -151,7 +153,7 @@ internal class VideoTitleReading(
     }
 }
 
-internal fun readVideoTitle(title: String, uploader: String): VideoTitleReading = VideoTitleReading(plainVideoTitle(title), uploader)
+internal fun readVideoTitle(title: String, uploader: String): VideoTitleReading = VideoTitleReading(plainVideoTitle(title), uploader, uncertainNumber(title))
 
 private fun quotedIn(text: String): List<QuotedText> = quotedText.findAll(text)
     .map { QuotedText(it.inner().trim(), text.substring(0, it.range.first), text.substring(it.range.last + 1), it.value.startsWith('《')) }

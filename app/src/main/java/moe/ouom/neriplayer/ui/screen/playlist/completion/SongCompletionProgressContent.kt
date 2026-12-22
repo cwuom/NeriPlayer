@@ -86,7 +86,7 @@ internal fun SongCompletionProgressContent(session: SongCompletionSession, savin
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProgressCard(session, saving, coordinator::setParallelism)
         if (!saving) SongCompletionFilters(session, coordinator::show)
-        LiveList(shown, filter, rows = session.stepTotal.coerceAtMost(LIVE_ROWS))
+        LiveList(shown, filter, saving, rows = session.stepTotal.coerceAtMost(LIVE_ROWS))
     }
 }
 
@@ -122,7 +122,7 @@ private fun OutcomeBar(session: SongCompletionSession, saving: Boolean) {
     val colors = MaterialTheme.colorScheme
     val total = session.stepTotal.coerceAtLeast(1).toFloat()
     val segments = if (saving) listOf(
-        session.savedCount to colors.primary, session.failedCount to colors.error, session.workingCount to colors.primary.copy(alpha = 0.3f)
+        session.savedThisRound to colors.primary, session.failedCount to colors.error, session.workingCount to colors.primary.copy(alpha = 0.3f)
     ) else listOf(
         session.count(SongCompletionPhase.READY) to colors.primary,
         session.count(SongCompletionPhase.COMPLETE) to colors.tertiary,
@@ -156,7 +156,7 @@ private fun OutcomeBar(session: SongCompletionSession, saving: Boolean) {
  * 高度固定，歌进进出出、换着分类看时面板不会跟着跳
  */
 @Composable
-private fun ColumnScope.LiveList(items: List<SongCompletionItem>, filter: SongCompletionFilter, rows: Int) {
+private fun ColumnScope.LiveList(items: List<SongCompletionItem>, filter: SongCompletionFilter, saving: Boolean, rows: Int) {
     val state = rememberLazyListState()
     // 列表默认跟着原来的第一行走：停在顶上时新来的会被挡住，往下翻时那一行一动就跟着跳
     SideEffect { if (!state.isScrollInProgress) state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) }
@@ -171,7 +171,8 @@ private fun ColumnScope.LiveList(items: List<SongCompletionItem>, filter: SongCo
             items(items, key = SongCompletionItem::key) { item ->
                 SongCompletionActivityRow(
                     item,
-                    Modifier.animateItem(
+                    parts = if (saving) item.selected else item.wanted,
+                    modifier = Modifier.animateItem(
                         fadeInSpec = tween(260),
                         placementSpec = NeriMotion.smooth(IntOffset.VisibilityThreshold),
                         fadeOutSpec = tween(160)
@@ -227,7 +228,7 @@ private fun ColumnScope.FailedSongs(failed: List<SongCompletionItem>) {
             .heightIn(max = 220.dp)
             .weight(1f, fill = false)
     ) {
-        items(failed, key = SongCompletionItem::key) { SongCompletionActivityRow(it) }
+        items(failed, key = SongCompletionItem::key) { SongCompletionActivityRow(it, parts = it.selected) }
     }
 }
 
@@ -255,12 +256,12 @@ private fun Outcome(text: String, color: Color) {
     }
 }
 
-/** 找到的那一刻，视频标题换成歌名，截图换成专辑封面 */
+/** 找到的那一刻，视频标题换成歌名，截图换成专辑封面；只换 [parts] 里有的，保存时显示的就是存进去的样子 */
 @Composable
-private fun SongCompletionActivityRow(item: SongCompletionItem, modifier: Modifier = Modifier) {
+private fun SongCompletionActivityRow(item: SongCompletionItem, parts: Set<SongCompletionPart>, modifier: Modifier = Modifier) {
     val found = item.phase == SongCompletionPhase.READY || item.phase == SongCompletionPhase.SAVING || item.phase == SongCompletionPhase.SAVED
-    val names = item.newNames?.takeIf { found && SongCompletionPart.NAMES in item.wanted }
-    val cover = item.newCoverUrl?.takeIf { found && SongCompletionPart.COVER in item.wanted }
+    val names = item.newNames?.takeIf { found && SongCompletionPart.NAMES in parts }
+    val cover = item.newCoverUrl?.takeIf { found && SongCompletionPart.COVER in parts }
     Row(
         modifier = modifier
             .fillMaxWidth()

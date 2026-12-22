@@ -29,6 +29,25 @@ import org.junit.rules.TemporaryFolder
 class SyncLyricOverrideStorageTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test
+    fun `lyrics edited together are committed once and an older edit does not win`() {
+        val prefs = MemorySyncPreferences()
+        val store = SecureTokenStorage(prefs.preferences, temporary.newFolder())
+        store.recordLyricOverride(edited())
+        val version = store.getSyncMutationVersion()
+
+        store.recordLyricOverrides(
+            listOf(
+                edited().copy(id = 901L, matchedLyric = "first"),
+                edited().copy(id = 902L, matchedLyric = "second"),
+                edited().copy(matchedLyric = "older", lyricSyncRevision = 1L)
+            )
+        )
+
+        assertEquals(setOf("custom", "first", "second"), store.getLyricOverrides().map { it.matchedLyric }.toSet())
+        assertEquals(version + 1, store.getSyncMutationVersion())
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `subscription started during an outage receives confirmed lyrics after recovery`() = runTest {
