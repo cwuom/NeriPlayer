@@ -302,24 +302,32 @@ private fun DesignerActions(
 
     fun export(use: suspend (Bitmap) -> Unit) {
         if (assets == null || preview == null || design.busy) return
+        val style = design.style
         design.busy = true
         design.notice = null
         scope.launch {
             val long = preview.width.toFloat() / preview.height < LongExportRatio
-            val card = drawCard(content, design.style, assets, if (long) LongExportWidth else ExportWidth)
-            runCatching { use(requireNotNull(card) { "lyric card was not rendered" }.bitmap) }
-                .logFailure("LyricCard") { "Export lyric card failed: theme=${design.style.theme.id}" }
-                .onFailure { design.notice = resources.getString(CoreCommonR.string.lyric_share_card_failed) }
+            val card = drawCard(content, style, assets, if (long) LongExportWidth else ExportWidth)
+            if (card?.cut == true) {
+                // 刚改完样式时预览还是上一张，放不放得下要看真正导出的这一张
+                design.notice = resources.getString(CoreCommonR.string.lyric_card_too_long)
+            } else {
+                runCatching { use(requireNotNull(card) { "lyric card was not rendered" }.bitmap) }
+                    .logFailure("LyricCard") { "Export lyric card failed: theme=${style.theme.id}" }
+                    .onFailure { design.notice = resources.getString(CoreCommonR.string.lyric_share_card_failed) }
+            }
             design.busy = false
         }
     }
-    fun save() = export { card ->
+    fun save() {
         val current = design.style to design.picture
-        saveBitmapToPictures(context, card, listOf(content.title, content.artist).filter(String::isNotBlank).joinToString(" - "))
-            .onSuccess { design.savedStyle = current }
-            .onFailure {
-                design.notice = resources.getString(CoreCommonR.string.lyric_card_save_failed, resources.describeFailure(it))
-            }
+        export { card ->
+            saveBitmapToPictures(context, card, listOf(content.title, content.artist).filter(String::isNotBlank).joinToString(" - "))
+                .onSuccess { design.savedStyle = current }
+                .onFailure {
+                    design.notice = resources.getString(CoreCommonR.string.lyric_card_save_failed, resources.describeFailure(it))
+                }
+        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) save() else design.notice = resources.getString(CoreCommonR.string.lyric_card_save_permission)

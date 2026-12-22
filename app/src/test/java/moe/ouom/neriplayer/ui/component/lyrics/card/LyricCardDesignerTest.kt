@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -18,12 +19,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardAlign
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardRatio
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,9 +47,11 @@ class LyricCardDesignerTest {
     private var backs = 0
     private var open by mutableStateOf(true)
 
+    private fun content(lines: Int) = LyricCardContent("Song", "Artist", List(lines) { LyricCardLine("A line", "一句") })
+
     private fun show(twoPane: Boolean = false, failShare: Boolean = false, lines: Int = 1) = composeRule.setContent {
         if (open) LyricCardDesigner(
-            content = LyricCardContent("Song", "Artist", List(lines) { LyricCardLine("A line", "一句") }),
+            content = content(lines),
             coverUrl = null,
             initialStyle = stored,
             maxHeight = 720.dp,
@@ -175,6 +180,38 @@ class LyricCardDesignerTest {
 
         button(CoreCommonR.string.action_share).assertDoesNotExist()
         button(CoreCommonR.string.lyric_card_save).assertDoesNotExist()
+    }
+
+    private fun click(id: Int) = requireNotNull(
+        composeRule.onNodeWithText(text(id)).fetchSemanticsNode().config[SemanticsActions.OnClick].action
+    )
+
+    @Test
+    fun `a picture that no longer fits after the last change is not handed over`() {
+        val bare = LyricCardAssets(null, null)
+        val plain = LyricCardStyle(showTranslation = false)
+        val lines = (20..400 step 10).first { lines ->
+            renderLyricCard(content(lines), plain.copy(showTranslation = true), bare, 36).cut
+        }
+        assertFalse(renderLyricCard(content(lines), plain, bare, 36).cut)
+        stored = plain
+        show(lines = lines)
+        awaitButton(CoreCommonR.string.action_share)
+
+        // 两下点在同一帧里：分享时预览和按钮都还停在放得下的那一版
+        val translate = click(CoreCommonR.string.lyric_card_show_translation)
+        val share = click(CoreCommonR.string.action_share)
+        composeRule.runOnUiThread {
+            translate()
+            share()
+        }
+
+        awaitText(CoreCommonR.string.lyric_card_too_long)
+        // 图片排队画，轮到这一张时前面要导出的已经画完
+        runBlocking { drawCard(content(1), plain, bare, 36) }
+        ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Bitmap>(), shared)
     }
 
     @Test
