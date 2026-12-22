@@ -1791,10 +1791,10 @@ fun NowPlayingScreen(
                             NowPlayingQueueSheet(
                                 displayedQueueItems = displayedQueueItems,
                                 currentIndexInDisplay = currentIndexInDisplay,
-                                offlineMode = offlineMode,
-                                allowQueueReorder = playbackProgressSeekEnabled,
+                                offlineMode = offlineMode, allowQueueReorder = playbackProgressSeekEnabled,
                                 onDismissRequest = { showQueueSheet = false },
-                                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
+                                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                                exportFeedback = QueueExportFeedback(screenScope, snackbarHostState)
                             )
                         }
 
