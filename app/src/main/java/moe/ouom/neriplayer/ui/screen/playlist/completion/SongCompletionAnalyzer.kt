@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.playlist.completion
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import moe.ouom.neriplayer.platform.completion.CompletedLyrics
 import moe.ouom.neriplayer.platform.completion.CompletedTrack
 import moe.ouom.neriplayer.platform.completion.SongCompletion
@@ -35,8 +36,7 @@ internal class SongCompletionAnalyzer(private val ports: SongCompletionPorts) {
         val wanted = if (own == null) missing else missing + SongCompletionPart.LYRICS
         if (wanted.isEmpty()) return item.copy(phase = SongCompletionPhase.COMPLETE)
         val tracks = if (missing.isEmpty()) emptyList() else attempt("tracks") { ports.findTracks(completionQuery(item.song, options.redo)) }
-        val found = item.copy(wanted = wanted, tracks = tracks)
-        return if (own != null) found.copy(lyrics = listOf(own), timesOwnLyrics = true) else found.withLyrics(options, listens)
+        return item.copy(wanted = wanted, tracks = tracks, lyrics = listOfNotNull(own), timesOwnLyrics = own != null).withLyrics(options, listens)
     }
 
     /** 没有歌词可对的不用听，直接有结果 */
@@ -52,15 +52,15 @@ internal class SongCompletionAnalyzer(private val ports: SongCompletionPorts) {
         return item.copy(timing = timing, lyricIndex = (timing as? SongLyricTiming.Timed)?.index ?: 0).settled()
     }
 
+    /** 换了一首以后重新找；已有的歌词听过一遍就够了 */
     suspend fun lyricsFor(item: SongCompletionItem, options: SongCompletionOptions, listens: Boolean): SongCompletionItem =
-        listen(item.withLyrics(options, listens), listens)
+        item.withLyrics(options, listens).let { if (it.timesOwnLyrics) it else listen(it, listens) }
 
-    /** 歌词那边也能给封面，所以曲库没有封面时，只要封面也得找 */
     private suspend fun SongCompletionItem.withLyrics(options: SongCompletionOptions, listens: Boolean): SongCompletionItem {
         val track = track ?: return this
-        val needed = SongCompletionPart.LYRICS in wanted || SongCompletionPart.COVER in wanted && track.coverUrl == null
-        if (!needed) return this
-        return copy(lyrics = attempt("lyrics") { ports.findLyrics(completionQuery(song, options.redo), track, preferWordTimed = listens) })
+        if (!looksUpLyrics) return this
+        val found = attempt("lyrics") { ports.findLyrics(completionQuery(song, options.redo), track, preferWordTimed = listens) }
+        return if (timesOwnLyrics) copy(coverSource = found.firstOrNull(CompletedLyrics::givesCover)) else copy(lyrics = found)
     }
 
     private suspend fun <T> attempt(what: String, find: suspend () -> List<T>): List<T> = runCatchingNonCancellation { find() }
@@ -71,3 +71,5 @@ internal class SongCompletionAnalyzer(private val ports: SongCompletionPorts) {
         const val TAG = "SongCompletion"
     }
 }
+
+private fun CompletedLyrics.givesCover() = coverUrl != null && confidence != EditableLyricMatchConfidence.LOW

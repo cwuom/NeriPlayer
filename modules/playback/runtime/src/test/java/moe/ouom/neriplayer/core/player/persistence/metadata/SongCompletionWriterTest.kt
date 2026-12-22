@@ -8,6 +8,8 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongItem
@@ -109,6 +111,29 @@ class SongCompletionWriterTest {
         kept += listed.copy(customName = "本地歌单里改的")
         writer.complete(reviewed, SongCompletion(coverUrl = "https://album/cover.jpg"))
         assertEquals("本地歌单里改的", published.last().second.customName)
+    }
+
+    @Test
+    fun `a downloaded copy in the queue does not swallow what is saved for the online song`() = runBlocking {
+        val file = listed.copy(
+            name = "晴天", mediaUri = "file:///music/7.m4a", localFilePath = "/music/7.m4a", localFileName = "7.m4a",
+            channelId = "local", sourceStableKey = listed.stableKey()
+        )
+        assertEquals("both are the same song", listed.identity(), file.identity())
+        queue.publish(listOf(file), 0)
+        val info = store(listed.copy(customArtist = "周杰伦")).also { saved = it }
+
+        assertTrue(writer.complete(listed, SongCompletion(title = "晴天", coverUrl = "https://album/cover.jpg")))
+
+        val queued = published.single().second
+        assertEquals("the queue keeps playing the file", "/music/7.m4a", queued.localFilePath)
+        assertEquals("other playlists still have the video title", "晴天", queued.customName)
+        val online = info.applyTo(listed)
+        assertEquals(listOf("晴天", "周杰伦", "https://album/cover.jpg"), listOf(online.customName, online.customArtist, online.customCoverUrl))
+        assertEquals(null, online.localFilePath)
+
+        assertTrue(writer.complete(listed, SongCompletion(lyrics = lyrics)))
+        assertEquals("adding lyrics keeps the saved name", "晴天", info.applyTo(listed).customName)
     }
 
     @Test

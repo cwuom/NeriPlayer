@@ -200,6 +200,36 @@ class SongCompletionCoordinatorTest {
     }
 
     @Test
+    fun `timing the lyrics a song already has still looks for its missing cover`() = runTest {
+        val covers = mapOf("晴天" to "https://l.test/a.jpg", "七里香" to "https://l.test/b.jpg")
+        val ports = FakePorts(
+            tracks = { listOf(track(coverUrl = null), track("七里香", coverUrl = null)) },
+            lyrics = {
+                listOf(
+                    lyrics("[00:01.00]wrong", EditableLyricMatchConfidence.LOW, coverUrl = "https://l.test/wrong.jpg"),
+                    lyrics("[00:01.00]other", coverUrl = covers[it.title])
+                )
+            },
+            timing = { SongLyricTiming.Timed(0, "[1000,500](1000,500,0)mine", null, null, 1, 1) }, listens = true
+        )
+        val song = cloudSong(1, coverUrl = null).copy(matchedLyric = "[00:01.00]mine")
+        val coordinator = coordinator(ports)
+        coordinator.start(listOf(song), SongCompletionOptions(scope = SongCompletionScope.ALL_ONLINE, timeWords = true))
+        advanceUntilIdle()
+
+        assertEquals(setOf(COVER, LYRICS), coordinator.item(1).selected)
+        assertEquals("https://l.test/a.jpg", coordinator.item(1).completion().coverUrl)
+        assertEquals("[1000,500](1000,500,0)mine", coordinator.item(1).completion().lyrics?.text)
+
+        coordinator.chooseTrack(coordinator.item(1).key, 1)
+        assertNull("the cover belonged to the other song", coordinator.item(1).newCoverUrl)
+        advanceUntilIdle()
+        assertEquals("https://l.test/b.jpg", coordinator.item(1).completion().coverUrl)
+        assertEquals("[1000,500](1000,500,0)mine", coordinator.item(1).completion().lyrics?.text)
+        assertEquals("the lyrics are the same, so once is enough", listOf(1L), ports.listened)
+    }
+
+    @Test
     fun `choosing another song also replaces its lyrics`() = runTest {
         val ports = FakePorts(tracks = { listOf(track(confidence = EditableLyricMatchConfidence.MEDIUM), track("七里香", EditableLyricMatchConfidence.LOW)) })
         val coordinator = coordinator(ports)

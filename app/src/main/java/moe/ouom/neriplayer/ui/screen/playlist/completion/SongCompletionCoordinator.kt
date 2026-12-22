@@ -116,8 +116,8 @@ class SongCompletionCoordinator(
                 lyrics = if (item.timesOwnLyrics) item.lyrics else emptyList(),
                 lyricIndex = if (item.timesOwnLyrics) item.lyricIndex else 0,
                 timing = item.timing.takeIf { item.timesOwnLyrics },
-                refreshing = !item.timesOwnLyrics
-            ).let { it.copy(selected = it.offered).readyIfOffered() }.also { changed = it }
+                coverSource = null
+            ).let { it.copy(refreshing = it.looksUpLyrics) }.let { it.copy(selected = it.offered).readyIfOffered() }.also { changed = it }
         }
         val waiting = changed?.takeIf { it.refreshing } ?: return
         scope.launch {
@@ -125,7 +125,9 @@ class SongCompletionCoordinator(
             // 等的时候可能又换了一首，或者改过勾选，只补上歌词
             review(key, current.id) { item ->
                 if (!item.refreshing || item.trackIndex != index) return@review item
-                val filled = item.copy(lyrics = found.lyrics, lyricIndex = found.lyricIndex, timing = found.timing, refreshing = false)
+                val filled = item.copy(
+                    lyrics = found.lyrics, lyricIndex = found.lyricIndex, timing = found.timing, coverSource = found.coverSource, refreshing = false
+                )
                 filled.copy(selected = item.selected + filled.confidentParts().intersect(filled.offered - item.offered)).readyIfOffered()
             }
         }

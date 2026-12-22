@@ -72,6 +72,10 @@ private fun SongItem.ownLyrics(lyrics: String) = CompletedLyrics(
     romanizedLyrics = matchedRomanizedLyric
 )
 
+/** 歌词那边也能给封面，所以曲库没有封面时，只要封面也得找 */
+internal val SongCompletionItem.looksUpLyrics: Boolean
+    get() = SongCompletionPart.LYRICS in wanted && !timesOwnLyrics || SongCompletionPart.COVER in wanted && track?.coverUrl == null
+
 /** 有把握的部分直接勾上，其余留给用户核对 */
 internal fun SongCompletionItem.confidentParts(): Set<SongCompletionPart> = offered.filterTo(LinkedHashSet()) { isConfident(it) }
 
@@ -84,7 +88,7 @@ private fun SongCompletionItem.isConfident(part: SongCompletionPart): Boolean = 
 private val SongCompletionItem.sameSong: Boolean get() = track?.confidence == EditableLyricMatchConfidence.HIGH
 
 private val SongCompletionItem.hasConfidentCover: Boolean
-    get() = track?.coverUrl != null || chosenLyrics?.confidence == EditableLyricMatchConfidence.HIGH
+    get() = track?.coverUrl != null || coverLyrics?.confidence == EditableLyricMatchConfidence.HIGH
 
 /** 和歌声对上了就是最可靠的证据；听过却对不上的，来源再像也不要 */
 private fun SongCompletionItem.hasConfidentLyrics(): Boolean = when {

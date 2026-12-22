@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -146,7 +147,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val hasRequestedPlaylistState = ui.playlist?.browseId == playlist.browseId
-    val visibleTracks = if (hasRequestedPlaylistState) ui.tracks else emptyList()
+    val visibleTracks = rememberWithSavedInfo(if (hasRequestedPlaylistState) ui.tracks else emptyList())
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
     val requestedError = ui.error.takeIf { hasRequestedPlaylistState }

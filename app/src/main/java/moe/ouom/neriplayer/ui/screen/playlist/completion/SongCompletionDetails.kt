@@ -70,7 +70,7 @@ private data class ShownLyrics(val lyrics: String?, val note: String?, val isPro
 private fun LyricPreview(item: SongCompletionItem) {
     val timed = item.timed
     val shown = when {
-        item.refreshing -> ShownLyrics(null, stringResource(AppR.string.song_completion_refreshing), isProblem = false)
+        item.refreshing && !item.timesOwnLyrics -> ShownLyrics(null, stringResource(AppR.string.song_completion_refreshing), isProblem = false)
         timed != null -> ShownLyrics(
             timed.lyrics, stringResource(AppR.string.song_completion_timed, timed.alignedLines, timed.totalLines), isProblem = false
         )

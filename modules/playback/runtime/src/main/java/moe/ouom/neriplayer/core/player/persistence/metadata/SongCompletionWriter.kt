@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.persistence.playbackLyricIdentityKeys
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongIdentity
@@ -42,13 +43,35 @@ class SongCompletionWriter internal constructor(
         val current = latest(songs.map { it.first })
         val timed = songs.indices.filter { songs[it].second.lyrics != null }
         val revisions = if (timed.isEmpty()) emptyMap() else timed.zip(localRepo().nextUserLyricSyncRevisions(timed.map(current::get))).toMap()
-        publication.updateSongsInAllPlaces(
+        val stored = publication.updateSongsInAllPlaces(
             changes = songs.mapIndexed { index, (song, completion) ->
-                song to current[index].completedBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
+                song to current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
             },
             triggerSync = true,
             fastLocalUsageSync = true
         )
+        stored.zip(rememberDownloaded(songs, current)) { all, online -> all && online }
+    }
+
+    /**
+     * 手上那份是下载好的文件时，文件里的歌名可能本来就对，同一首在别的歌单里却还是视频标题，
+     * 所以勾选的部分总是明着写上
+     */
+    private fun SongItem.filledBy(completion: SongCompletion, revision: Long): SongItem {
+        val filled = completedBy(completion, revision)
+        return if (!isLocalSong()) filled else filled.copy(
+            customName = completion.title ?: filled.customName,
+            customArtist = completion.artist ?: filled.customArtist,
+            customCoverUrl = completion.coverUrl ?: filled.customCoverUrl
+        )
+    }
+
+    /** 下载好的文件由歌单和文件标签管，平台歌单里的这一首要另外记，否则下次打开还是原来的样子；不用另外记的算存好 */
+    private suspend fun rememberDownloaded(songs: List<Pair<SongItem, SongCompletion>>, current: List<SongItem>): List<Boolean> {
+        val info = savedInfo()?.loaded()
+        return songs.zip(current) { (song, completion), kept ->
+            info == null || !kept.isLocalSong() || info.remember(info.refresh(song).completedBy(completion, song.lyricSyncRevision))
+        }
     }
 
     /** 只补歌词时，以前改过的名字也要带上，否则会被当成还原 */

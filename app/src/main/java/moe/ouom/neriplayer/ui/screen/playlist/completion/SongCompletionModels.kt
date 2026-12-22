@@ -85,6 +85,8 @@ data class SongCompletionItem(
     val timing: SongLyricTiming? = null,
     /** [lyrics] 是歌曲已有的歌词，只等着对出逐字时间 */
     val timesOwnLyrics: Boolean = false,
+    /** 对着已有的歌词听时，为了封面另外找来的那一份，它的歌词不用 */
+    val coverSource: CompletedLyrics? = null,
     /** 换了一首歌，正在重新找它的歌词 */
     val refreshing: Boolean = false,
     val selected: Set<SongCompletionPart> = emptySet()
@@ -97,9 +99,12 @@ data class SongCompletionItem(
     val newNames: CompletedTrack?
         get() = track?.takeIf { it.title != song.displayName() || it.artist != song.displayArtist() }
 
-    /** 曲库没给封面时用歌词那边的，但要确定是同一首 */
-    val newCoverUrl: String?
-        get() = track?.coverUrl ?: chosenLyrics?.takeIf { it.confidence != EditableLyricMatchConfidence.LOW }?.coverUrl
+    /** 能给封面的那份歌词，要确定是同一首 */
+    val coverLyrics: CompletedLyrics?
+        get() = (if (timesOwnLyrics) coverSource else chosenLyrics)?.takeIf { it.confidence != EditableLyricMatchConfidence.LOW }
+
+    /** 曲库没给封面时用歌词那边的 */
+    val newCoverUrl: String? get() = track?.coverUrl ?: coverLyrics?.coverUrl
 
     val newLyrics: SongCompletionLyrics?
         get() {
