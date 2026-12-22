@@ -26,7 +26,7 @@ class SettingsPageTest {
             unavailableKeys = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true)
         )
         val control = entries.single { it.targetId == target }
-        assertEquals(SettingsPage.General, control.page)
+        assertEquals(SettingsPage.Theme, control.page)
         for (query in listOf("导航栏", "navigation bar")) {
             assertTrue(control in searchSettingsEntries(entries, query, limit = 8))
         }
@@ -59,11 +59,11 @@ class SettingsPageTest {
     }
 
     @Test
-    fun settingsHomePageGroupsDoNotCaptureNullDuringEnumInitialization() {
+    fun settingsHomeGroupsDoNotCaptureNullDuringEnumInitialization() {
         @Suppress("UNCHECKED_CAST")
-        val groups = SettingsHomePageGroups as List<List<SettingsPage?>>
+        val pages = SettingsHomeGroups.map { it.pages as List<SettingsPage?> }
 
-        groups.flatten().forEach { page ->
+        pages.flatten().forEach { page ->
             assertNotNull(page)
         }
     }
@@ -80,7 +80,7 @@ class SettingsPageTest {
     fun usbExclusiveIsATopLevelPageInThePlaybackGroup() {
         assertEquals(null, SettingsPage.UsbExclusive.backTargetPage())
         assertEquals(null, SettingsPage.Playback.backTargetPage())
-        assertTrue(SettingsHomePageGroups.first { SettingsPage.Playback in it }.contains(SettingsPage.UsbExclusive))
+        assertTrue(SettingsHomeGroups.first { SettingsPage.Playback in it.pages }.pages.contains(SettingsPage.UsbExclusive))
     }
     @Test
     fun displaySectionSettingsOpenPersonalizationPage() {
@@ -90,25 +90,12 @@ class SettingsPageTest {
     @Test
     fun lyricSourceSettingsOpenPreferenceCardWithinLyricsPage() {
         assertEquals(SettingsPage.Lyrics, settingsPageForSection(AutoSettingsSections.lyricSource))
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(SettingsPage.Lyrics, "setting:prefer_word_timed_lyrics").itemIndex
+        assertCard(
+            SettingsCard.LyricsSource,
+            "setting:prefer_word_timed_lyrics", "setting:default_lyric_source", "setting:amll_lyrics_enabled"
         )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(SettingsPage.Lyrics, "setting:default_lyric_source").itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(SettingsPage.Lyrics, "setting:lyric_word_alignment_enabled").itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                SettingsPage.Lyrics,
-                "setting:cloud_music_lyric_default_offset_ms"
-            ).itemIndex
-        )
+        assertCard(SettingsCard.AiWordAlignment, "setting:lyric_word_alignment_enabled")
+        assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")
     }
     @Test
     fun lyricAppearanceSettingsOpenLyricsPage() {
@@ -132,7 +119,7 @@ class SettingsPageTest {
     fun floatingLyricsDetailPagesAreNestedUnderExternalLyrics() {
         listOf(SettingsPage.FloatingLyricsStyle, SettingsPage.FloatingLyricsPosition).forEach { page ->
             assertEquals(SettingsPage.ExternalLyrics, page.backTargetPage())
-            assertTrue(SettingsHomePageGroups.none { page in it })
+            assertTrue(SettingsHomeGroups.none { page in it.pages })
         }
         val floatingSwitch = AutoSettingsMetadata.settings.first { it.keyName == "floating_lyrics_enabled" }
         assertEquals(SettingsPage.ExternalLyrics, floatingSwitch.settingsPage())
@@ -141,7 +128,7 @@ class SettingsPageTest {
 
     @Test
     fun accountsPageIsPinnedAsTheFirstHomeItem() {
-        assertEquals(SettingsPage.Accounts, SettingsHomePageGroups.first().first())
+        assertEquals(SettingsPage.Accounts, SettingsHomeGroups.first().pages.first())
     }
 
     @Test
@@ -154,15 +141,14 @@ class SettingsPageTest {
 
     @Test
     fun appearancePagesStayInOneHomeGroup() {
-        val visualGroup = SettingsHomePageGroups.first {
-            SettingsPage.Theme in it
-        }
+        val visualGroup = SettingsHomeGroups.first {
+            SettingsPage.Theme in it.pages
+        }.pages
 
         assertEquals(
             listOf(
                 SettingsPage.Theme,
                 SettingsPage.NowPlaying,
-                SettingsPage.Background,
                 SettingsPage.Personalization,
                 SettingsPage.Motion
             ),
@@ -191,7 +177,7 @@ class SettingsPageTest {
     }
 
     @Test
-    fun neteaseSourceFallbackSettingsOpenPlaybackSourcePage() {
+    fun neteaseSourceFallbackSettingsOpenAudioQualityPage() {
         val autoSourceSwitch = AutoSettingsMetadata.settings.first {
             it.keyName == "netease_auto_source_switch"
         }
@@ -199,8 +185,8 @@ class SettingsPageTest {
             it.keyName == "netease_local_source_fallback"
         }
 
-        assertEquals(SettingsPage.PlaybackSource, autoSourceSwitch.settingsPage())
-        assertEquals(SettingsPage.PlaybackSource, localSourceFallback.settingsPage())
+        assertEquals(SettingsPage.AudioQuality, autoSourceSwitch.settingsPage())
+        assertEquals(SettingsPage.AudioQuality, localSourceFallback.settingsPage())
     }
 
     @Test
@@ -238,7 +224,7 @@ class SettingsPageTest {
         assertEquals(SettingsPage.ExternalLyrics, dynamicIslandLyrics.settingsPage())
         assertEquals("setting:dynamic_island_lyrics_enabled", dynamicIslandLyrics.searchTargetId())
         val offset = AutoSettingsMetadata.settings.first { it.keyName == "kugou_lyric_default_offset_ms" }
-        assertEquals(SettingsPage.Lyrics, offset.settingsPage())
+        assertEquals(SettingsPage.LyricOffsets, offset.settingsPage())
     }
     @Test
     fun dynamicColorOnlyRedirectsHiddenThemeColorHighlight() {
@@ -273,42 +259,13 @@ class SettingsPageTest {
     }
 
     @Test
-    fun themeSearchUsesSeparateColorCardAnchors() {
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Theme,
-                targetId = "setting:ui_style"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Theme,
-                targetId = "manual:theme_mode"
-            ).itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Theme,
-                targetId = "setting:dynamic_color"
-            ).itemIndex
-        )
-        assertEquals(
-            4,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Theme,
-                targetId = "manual:theme_palette_style"
-            ).itemIndex
-        )
-        assertEquals(
-            5,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Theme,
-                targetId = "manual:theme_color_spec"
-            ).itemIndex
-        )
+    fun themeSearchFindsTheCardOfEachColorSetting() {
+        assertCard(SettingsCard.ThemeStyle, "setting:ui_style")
+        assertCard(SettingsCard.ThemeMode, "manual:theme_mode")
+        assertCard(SettingsCard.ThemeColor, "setting:dynamic_color", "manual:theme_seed_color")
+        assertCard(SettingsCard.PaletteStyle, "manual:theme_palette_style")
+        assertCard(SettingsCard.PaletteSpec, "manual:theme_color_spec")
+        assertEquals(SettingsPage.Theme, SettingsPage.ThemePalette.backTargetPage())
     }
 
     @Test
@@ -372,81 +329,28 @@ class SettingsPageTest {
     }
 
     @Test
-    fun personalizationSearchUsesTheMatchingCardAnchor() {
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Personalization,
-                targetId = "setting:default_start_destination"
-            ).itemIndex
+    fun homeAndNowPlayingSearchFindTheMatchingCard() {
+        assertCard(SettingsCard.HomeStart, "setting:default_start_destination")
+        assertCard(SettingsCard.HomeSections, "setting:home_card_radar")
+        assertCard(SettingsCard.HomeLibrary, "setting:library_tab_order")
+        assertCard(SettingsCard.NowPlayingProgress, "setting:nowplaying_progress_show_audio_spec")
+        assertCard(SettingsCard.NowPlayingCover, "setting:nowplaying_song_title_marquee_enabled")
+        assertCard(
+            SettingsCard.NowPlayingControls,
+            "setting:nowplaying_toolbar_items", "setting:nowplaying_toolbar_dock_enabled", "setting:lyrics_control_size"
         )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Personalization,
-                targetId = "setting:home_card_radar"
-            ).itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Personalization,
-                targetId = "setting:library_tab_order"
-            ).itemIndex
-        )
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.NowPlaying,
-                targetId = "setting:nowplaying_progress_show_audio_spec"
-            ).itemIndex
-        )
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.NowPlaying,
-                targetId = "setting:nowplaying_song_title_marquee_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.NowPlaying,
-                targetId = "setting:nowplaying_toolbar_items"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.NowPlaying,
-                targetId = "setting:nowplaying_toolbar_dock_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.NowPlaying,
-                targetId = "setting:lyrics_control_size"
-            ).itemIndex
-        )
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Background,
-                targetId = "setting:background_image_uri"
-            ).itemIndex
-        )
+        assertCard(SettingsCard.ThemeBackground, "setting:background_image_uri")
         val marquee = AutoSettingsMetadata.settings.first { it.keyName == "nowplaying_song_title_marquee_enabled" }
         assertEquals(SettingsPage.NowPlaying, marquee.settingsPage())
         val background = AutoSettingsMetadata.settings.first { it.keyName == "background_image_uri" }
-        assertEquals(SettingsPage.Background, background.settingsPage())
+        assertEquals(SettingsPage.Theme, background.settingsPage())
     }
     @Test
     fun lyricsSearchUsesAppearanceCardAnchor() {
         listOf(
             "setting:show_lyric_translation",
             "setting:lyric_translation_use_phonetic",
-            "setting:lyric_font_scale",
+            "setting:nowplaying_cover_lyric_font_scale",
             "setting:lyrics_page_lyric_font_scale",
             "setting:lyrics_page_translation_font_scale"
         ).forEach { targetId ->
@@ -460,14 +364,8 @@ class SettingsPageTest {
         }
     }
     @Test
-    fun generalSearchUsesDefaultAnchorForUiScale() {
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.General,
-                targetId = "setting:ui_density_scale"
-            ).itemIndex
-        )
+    fun uiScaleSitsWithTheOtherDisplaySettings() {
+        assertCard(SettingsCard.ThemeDisplay, "setting:ui_density_scale", "setting:prefer_high_refresh_rate")
     }
 
     @Test
@@ -753,88 +651,23 @@ class SettingsPageTest {
     }
 
     @Test
-    fun motionSearchUsesTheMatchingCardAnchor() {
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Motion,
-                targetId = "setting:advanced_lyrics_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Motion,
-                targetId = "setting:enhanced_advanced_blur_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Motion,
-                targetId = "setting:nowplaying_dynamic_background_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            4,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Motion,
-                targetId = "setting:lyric_blur_enabled"
-            ).itemIndex
-        )
+    fun effectSettingsLiveWithThePageTheyChange() {
+        assertCard(SettingsCard.MotionGlass, "setting:enhanced_advanced_blur_enabled", "setting:advanced_blur_enabled")
+        assertCard(SettingsCard.MotionGeneral, "setting:predictive_back_preview_enabled")
+        assertCard(SettingsCard.NowPlayingBackground, "setting:nowplaying_dynamic_background_enabled")
+        assertCard(SettingsCard.LyricsAppearance, "setting:advanced_lyrics_enabled", "setting:lyric_blur_enabled")
     }
 
     @Test
-    fun playbackLyricsAndStorageSearchUseMatchingCardAnchors() {
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Playback,
-                targetId = "setting:playback_volume_normalization_enabled"
-            ).itemIndex
+    fun playbackAndExternalLyricsSearchFindTheMatchingCard() {
+        assertCard(SettingsCard.PlaybackOutput, "setting:playback_volume_normalization_enabled")
+        assertCard(
+            SettingsCard.PlaybackTransitions, "setting:playback_fade_in", "setting:playback_crossfade_next"
         )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Playback,
-                targetId = "setting:playback_fade_in"
-            ).itemIndex
-        )
-        assertEquals(
-            4,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Playback,
-                targetId = "setting:playback_crossfade_next"
-            ).itemIndex
-        )
-        assertEquals(
-            1,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.ExternalLyrics,
-                targetId = "setting:floating_lyrics_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            2,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.ExternalLyrics,
-                targetId = "setting:status_bar_lyrics_enabled"
-            ).itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Lyrics,
-                targetId = "setting:cloud_music_lyric_default_offset_ms"
-            ).itemIndex
-        )
-        assertEquals(
-            3,
-            settingsSearchScrollAnchor(
-                page = SettingsPage.Lyrics,
-                targetId = "setting:amll_ttml_lyric_default_offset_ms"
-            ).itemIndex
-        )
+        assertCard(SettingsCard.ExternalFloating, "setting:floating_lyrics_enabled")
+        assertCard(SettingsCard.ExternalSystem, "setting:status_bar_lyrics_enabled")
+        assertCard(SettingsCard.ExternalDevices, "setting:external_bluetooth_lyrics_enabled")
+        assertCard(SettingsCard.LyricSourceOffsets, "setting:amll_ttml_lyric_default_offset_ms")
     }
     @Test
     fun independentSliderSettingsKeepTheirOwnHighlightTargets() {
@@ -847,7 +680,7 @@ class SettingsPageTest {
     }
 
     @Test
-    fun storageOwnedDownloadSettingsOpenStoragePage() {
+    fun folderAndFileNameSettingsOpenTheDownloadsPage() {
         fun settingOf(keyName: String) = AutoSettingsMetadata.settings.first { it.keyName == keyName }
 
         fun pageOf(keyName: String): SettingsPage {
@@ -858,8 +691,8 @@ class SettingsPageTest {
         assertEquals(AutoSettingsSections.storage, settingOf("download_directory_uri").section)
         assertEquals(AutoSettingsSections.storage, settingOf("download_file_name_template").section)
         assertEquals(AutoSettingsSections.download, settingOf("download_parallelism").section)
-        assertEquals(SettingsPage.Storage, pageOf("download_directory_uri"))
-        assertEquals(SettingsPage.Storage, pageOf("download_file_name_template"))
+        assertEquals(SettingsPage.Downloads, pageOf("download_directory_uri"))
+        assertEquals(SettingsPage.Downloads, pageOf("download_file_name_template"))
         assertEquals(SettingsPage.Downloads, pageOf("download_parallelism"))
         assertEquals(SettingsPage.Downloads, pageOf("download_metadata_post_processing_enabled"))
     }
@@ -924,6 +757,13 @@ class SettingsPageTest {
         val results = searchSettingsEntries(entries, "github")
 
         assertEquals(listOf("page:About"), results.map { it.id })
+    }
+
+    /** The card a search result opens, and the position the page scrolls to for it. */
+    private fun assertCard(card: SettingsCard, vararg targets: String) = targets.forEach { target ->
+        assertEquals(target, card, settingsCardOf(target))
+        val anchor = settingsSearchScrollAnchor(card.page, target)
+        assertEquals(target, 1 + card.page.cards.indexOf(card), anchor.itemIndex)
     }
 
     private fun settingsStringResources(): Resources {

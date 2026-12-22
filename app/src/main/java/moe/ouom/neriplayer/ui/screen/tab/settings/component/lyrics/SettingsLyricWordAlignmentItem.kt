@@ -12,13 +12,9 @@ import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
-/** 自动生成逐词歌词的开关，下载、导入的进度和失败原因直接写在说明里 */
+/** 自动对齐逐字歌词的开关，下载、导入的进度和失败原因直接写在说明里 */
 @Composable
-internal fun SettingsLyricWordAlignmentItem(
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
-) {
+internal fun SettingsLyricWordAlignmentItem() {
     val controller by rememberLyricAlignController()
     val setup by produceState(LyricAlignSetup(), controller) {
         controller?.state?.collect { value = it }
@@ -36,9 +32,6 @@ internal fun SettingsLyricWordAlignmentItem(
                 enabled = setup.supported
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { controller?.setEnabled(!setup.enabled) }
     )
 }

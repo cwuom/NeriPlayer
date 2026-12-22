@@ -17,33 +17,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CoroutineScope
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.destination
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsSearchEntry
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.buildSettingsSearchEntries
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.resolveSettingsSearchHighlightTarget
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.searchSettingsEntries
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsSearchEntry
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.buildSettingsSearchEntries
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.destination
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.resolveSettingsSearchHighlightTarget
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.searchSettingsEntries
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
 import moe.ouom.neriplayer.ui.settings.rememberUnavailableSettingKeys
-import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
-import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
+import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
+import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 
 internal fun initialSettingsPage(splitLayout: Boolean): SettingsPage? =
     if (splitLayout) SettingsPage.General else null
@@ -216,10 +213,7 @@ internal class SettingsNavigationState(
         )
     }
 
-    suspend fun completePendingNavigation(
-        pending: PendingSettingsSearchNavigation,
-        density: Density
-    ) {
+    suspend fun completePendingNavigation(pending: PendingSettingsSearchNavigation) {
         clearHighlight()
         val detailListState = detailListStates.getValue(pending.page)
         val anchor = settingsSearchScrollAnchor(pending.page, pending.targetId)
@@ -228,10 +222,9 @@ internal class SettingsNavigationState(
         withFrameNanos { }
         snapshotFlow { detailListState.layoutInfo.totalItemsCount }
             .first { it > itemIndex }
-        val scrollOffset = with(density) { anchor.scrollOffset.toPx().roundToInt() }
-        detailListState.scrollToItem(itemIndex, scrollOffset)
+        detailListState.scrollToItem(itemIndex)
         withFrameNanos { }
-        detailListState.scrollToItem(itemIndex, scrollOffset)
+        detailListState.scrollToItem(itemIndex)
         highlightTargetState.value = pending.targetId
         highlightPulseState.intValue = pending.requestId
         pendingNavigationState.value = null
@@ -261,25 +254,23 @@ private fun ObserveSettingsSearchScroll(
 @Composable
 private fun CompletePendingSettingsNavigation(
     pending: PendingSettingsSearchNavigation?,
-    navigation: SettingsNavigationState,
-    density: Density
+    navigation: SettingsNavigationState
 ) {
     if (pending != null) {
         CompletePendingSettingsNavigationEffect(
-            PendingSettingsNavigationAction(pending, navigation, density)
+            PendingSettingsNavigationAction(pending, navigation)
         )
     }
 }
 
 private class PendingSettingsNavigationAction(
     val pending: PendingSettingsSearchNavigation,
-    private val navigation: SettingsNavigationState,
-    private val density: Density
+    private val navigation: SettingsNavigationState
 ) {
     val effect: suspend CoroutineScope.() -> Unit = { execute() }
 
     suspend fun execute() {
-        navigation.completePendingNavigation(pending, density)
+        navigation.completePendingNavigation(pending)
     }
 }
 
@@ -313,7 +304,6 @@ internal fun rememberSettingsNavigationState(
     val searchRequestIdState = rememberSaveable { mutableIntStateOf(0) }
     val pendingNavigationState = remember { mutableStateOf<PendingSettingsSearchNavigation?>(null) }
     val searchResultsState = rememberSettingsSearchResults(searchQueryState, internationalEnabled)
-    val density = LocalDensity.current
     val navigation = SettingsNavigationState(
         splitLayout = splitLayout,
         activePageState = activePageState,
@@ -340,7 +330,7 @@ internal fun rememberSettingsNavigationState(
     val eligiblePendingNavigation = pendingSettingsNavigationForPage(
         navigation.activePage, pendingNavigationState.value
     )
-    CompletePendingSettingsNavigation(eligiblePendingNavigation, navigation, density)
+    CompletePendingSettingsNavigation(eligiblePendingNavigation, navigation)
     return navigation
 }
 

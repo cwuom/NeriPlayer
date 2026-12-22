@@ -47,17 +47,11 @@ import sh.calvin.reorderable.ReorderableItem
 @Composable
 internal fun PlaybackToolbarSetting(
     repository: SettingsRepository,
-    scope: CoroutineScope,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    scope: CoroutineScope
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     AutoSettingsListItem(
         setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.NOWPLAYING_TOOLBAR_ITEMS),
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { open = true }
     )
     if (open) {

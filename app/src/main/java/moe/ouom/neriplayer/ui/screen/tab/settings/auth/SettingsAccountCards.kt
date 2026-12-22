@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,12 +70,10 @@ internal fun SettingsAccountCardsContent(
     onLogin: (SettingsAccountPlatform) -> Unit,
     onManageSaved: (SettingsAccountPlatform) -> Unit,
     modifier: Modifier = Modifier,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     suppressInactiveNavigationSurface: Boolean = false,
     fallbackColor: Color? = null
 ) {
+    val highlight = LocalSettingsHighlight.current
     Column(
         modifier = modifier.fillMaxWidth().testTag("settingsAccountCards"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -84,7 +83,7 @@ internal fun SettingsAccountCardsContent(
                 account = account,
                 onLogin = { onLogin(account.platform) },
                 onManageSaved = { onManageSaved(account.platform) },
-                targetId = if (index == 0 && highlightTargetId == "page:Accounts") {
+                targetId = if (index == 0 && highlight.targetId == "page:Accounts") {
                     "page:Accounts"
                 } else when (account.platform) {
                     SettingsAccountPlatform.Netease -> "manual:netease_login"
@@ -92,9 +91,6 @@ internal fun SettingsAccountCardsContent(
                     SettingsAccountPlatform.YouTube -> "manual:youtube_login"
                     SettingsAccountPlatform.QqMusic -> null
                 },
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished,
                 suppressInactiveNavigationSurface = suppressInactiveNavigationSurface,
                 fallbackColor = fallbackColor
             )
@@ -108,16 +104,13 @@ private fun SettingsAccountCard(
     onLogin: () -> Unit,
     onManageSaved: () -> Unit,
     targetId: String?,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
     suppressInactiveNavigationSurface: Boolean,
     fallbackColor: Color?
 ) {
     val supported = account.platform != SettingsAccountPlatform.QqMusic
     val key = account.platform.key
     val highlightModifier = if (targetId != null) {
-        Modifier.settingsHighlightTarget(targetId, highlightTargetId, highlightPulse, onHighlightFinished)
+        Modifier.settingsHighlightTarget(targetId)
     } else Modifier
     SettingsAccountCardSurface(
         modifier = Modifier.testTag("settingsAccountCard:$key"),

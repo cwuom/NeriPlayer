@@ -69,7 +69,7 @@
     <string name="cache_clear_partial">Some caches could not be cleared</string>
     <string name="cache_clear_complete">Cache cleared</string>
     <string name="settings_storage_cache">Storage &amp; Cache</string>
-    <string name="settings_storage_expand">Cache size, cleanup, and storage use</string>
+    <string name="settings_storage_expand">Cache limit and cleanup</string>
     <string name="settings_cache_notice">Audio is kept in app storage and managed by the app. Set 0 MB to disable caching, or move the slider to the end for unlimited. Changes apply immediately; disabling keeps existing audio.</string>
     <string name="settings_cache_size_gb">%.1f GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>

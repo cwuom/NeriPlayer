@@ -30,10 +30,7 @@ internal fun channelChangeNeedsWarning(current: AppUpdateChannel, requested: App
 @Composable
 internal fun AppUpdateChannelSetting(
     channel: AppUpdateChannel,
-    onChannelChange: (AppUpdateChannel) -> Unit,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    onChannelChange: (AppUpdateChannel) -> Unit
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var pendingPreview by rememberSaveable { mutableStateOf<AppUpdateChannel?>(null) }
@@ -48,9 +45,6 @@ internal fun AppUpdateChannelSetting(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { picking = true }
     )
 

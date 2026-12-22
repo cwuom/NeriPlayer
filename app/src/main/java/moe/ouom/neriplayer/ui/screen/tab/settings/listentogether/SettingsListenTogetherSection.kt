@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.listentogether
 
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -32,20 +33,19 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickabl
 @Composable
 internal fun SettingsListenTogetherSection(
     controller: SettingsListenTogetherController,
-    modifier: Modifier = Modifier,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0
+    modifier: Modifier = Modifier
 ) {
     val lanManager = remember { AppContainer.lanListenTogether }
     val cloudManager = remember { AppContainer.listenTogetherSessionManager }
     val lanState by lanManager.state.collectAsStateWithLifecycle()
     val cloudState by cloudManager.sessionState.collectAsStateWithLifecycle()
+    val highlight = LocalSettingsHighlight.current
     ListenTogetherTabs(
         lanActive = lanState.active,
         cloudRoomId = cloudState.roomId,
         modifier = modifier,
-        requestedTab = listenTogetherTabForSearchTarget(highlightTargetId),
-        requestId = highlightPulse,
+        requestedTab = listenTogetherTabForSearchTarget(highlight.targetId),
+        requestId = highlight.pulse,
         cloudContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SettingsListenTogetherJoinItem(controller)

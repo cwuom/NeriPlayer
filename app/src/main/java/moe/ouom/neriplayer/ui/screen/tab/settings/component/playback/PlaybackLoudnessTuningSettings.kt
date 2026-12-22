@@ -58,10 +58,7 @@ private fun Modifier.loudnessTuningEnabled(enabled: Boolean): Modifier =
 @Composable
 internal fun PlaybackLoudnessMaxBoostSetting(
     repository: AutoSettingsRepository,
-    enabled: Boolean,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    enabled: Boolean
 ) {
     val scope = rememberCoroutineScope()
     val selectedDb by repository.playbackLoudnessMaxBoostDbFlow.collectAsState(
@@ -74,9 +71,6 @@ internal fun PlaybackLoudnessMaxBoostSetting(
         modifier = Modifier.loudnessTuningEnabled(enabled),
         enabled = enabled,
         trailingContent = { Text(maxBoostLabel(selectedDb, markDefault = false)) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showDialog = true }
     )
 
@@ -131,10 +125,7 @@ private class SourceOffsetRow(
 @Composable
 internal fun PlaybackLoudnessSourceOffsetsSetting(
     repository: AutoSettingsRepository,
-    enabled: Boolean,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    enabled: Boolean
 ) {
     val scope = rememberCoroutineScope()
     val default = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB
@@ -171,12 +162,7 @@ internal fun PlaybackLoudnessSourceOffsetsSetting(
     ListItem(
         modifier = Modifier
             .loudnessTuningEnabled(enabled)
-            .settingsHighlightTarget(
-                targetId = PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            .settingsHighlightTarget(PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID)
             .settingsItemClickable(enabled = enabled, onClick = { showDialog = true }),
         leadingContent = {
             Icon(

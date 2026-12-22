@@ -61,10 +61,7 @@ internal fun shouldLoadSettingsAccountProfiles(
 internal fun SettingsLoginExpandedContent(
     controller: SettingsAccountAuthController,
     onOpenMusicServers: () -> Unit,
-    isActive: Boolean = true,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    isActive: Boolean = true
 ) {
     val biliVm = controller.biliVm
     val youtubeVm = controller.youtubeVm
@@ -146,18 +143,12 @@ internal fun SettingsLoginExpandedContent(
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,
-            onManageSaved = controller.actions::openPlatformSavedAuthorization,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
         SettingsPlatformSyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
-            serverConfigured = serverConfigured,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            serverConfigured = serverConfigured
         )
         SettingsMusicServerCard(onOpenMusicServers)
     }

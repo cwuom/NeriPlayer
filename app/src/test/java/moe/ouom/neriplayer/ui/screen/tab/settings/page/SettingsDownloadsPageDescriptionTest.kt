@@ -7,6 +7,7 @@ import java.util.Locale
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,31 +18,29 @@ import org.robolectric.annotation.Config
 class SettingsDownloadsPageDescriptionTest {
 
     @Test
-    fun downloadDirectoryAndFileNameSettingsLiveOnStoragePage() {
+    fun downloadDirectoryAndFileNameSettingsLiveOnDownloadsPage() {
         listOf(
             "download_directory_uri",
-            "download_directory_label",
             "download_file_name_template"
         ).forEach { key ->
             val setting = AutoSettingsMetadata.settings.first { it.keyName == key }
-            assertEquals(key, SettingsPage.Storage, setting.settingsPage())
+            assertEquals(key, SettingsPage.Downloads, setting.settingsPage())
         }
     }
 
-    // #725：下载目录与文件名格式在存储页，下载管理的副标题不能再把它们列为入口内容
+    // #725：副标题说的内容必须就在那一页；下载目录与文件名在下载页，存储页不能再提
     @Test
-    fun downloadsPageDescriptionDoesNotAdvertiseStorageOwnedOptions() {
-        val storageOnlyTerms = mapOf(
-            Locale.SIMPLIFIED_CHINESE to listOf("目录", "文件名", "保存格式"),
-            Locale.ENGLISH to listOf("location", "directory", "folder", "file name", "file format")
+    fun onlyTheDownloadsPageAdvertisesWhereDownloadsAreSaved() {
+        val savingTerms = mapOf(
+            Locale.SIMPLIFIED_CHINESE to listOf("保存位置", "文件名"),
+            Locale.ENGLISH to listOf("folder", "file name")
         )
-        storageOnlyTerms.forEach { (locale, terms) ->
-            val description = localizedString(locale, SettingsPage.Downloads.descriptionRes)
+        savingTerms.forEach { (locale, terms) ->
+            val downloads = localizedString(locale, SettingsPage.Downloads.descriptionRes)
+            val storage = localizedString(locale, SettingsPage.Storage.descriptionRes)
             terms.forEach { term ->
-                assertFalse(
-                    "$locale description \"$description\" mentions \"$term\"",
-                    description.contains(term, ignoreCase = true)
-                )
+                assertTrue("$locale \"$downloads\" leaves out \"$term\"", downloads.contains(term, ignoreCase = true))
+                assertFalse("$locale \"$storage\" mentions \"$term\"", storage.contains(term, ignoreCase = true))
             }
         }
     }
