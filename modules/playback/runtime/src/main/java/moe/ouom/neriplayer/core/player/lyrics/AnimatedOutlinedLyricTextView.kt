@@ -237,12 +237,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
     }
 
     val lineSpacingAdjustmentPx: Float
-        get() {
-            // 缩小行距时只压缩字体行高超出字号的部分，避免直接压缩整行高度。
-            val metrics = lyricFontMetrics()
-            val naturalSpacing = (metrics.descent - metrics.ascent - fillPaint.textSize).coerceAtLeast(0f)
-            return naturalSpacing * (lineSpacingScale - DEFAULT_LYRIC_LINE_SPACING_SCALE)
-        }
+        get() = resolveFloatingLyricsLineSpacingPx(lyricFontMetrics(), fillPaint.textSize, lineSpacingScale)
 
     fun setPlaybackActive(active: Boolean) {
         if (playbackActive == active) {

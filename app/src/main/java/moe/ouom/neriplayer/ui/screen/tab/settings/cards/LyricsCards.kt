@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.LyricBlurSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.LyricFontScaleSettings
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.LyricLineSpacingSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingPageLinkRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.XiaomiSuperIslandLyricsSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsFloatingLyricsSection
@@ -64,6 +65,10 @@ private fun AppearanceCard(context: SettingsCardContext) {
         onEnabledChange = actions.onLyricBlurEnabledChange,
         amount = presentation.lyricBlurAmount,
         onAmountChange = actions.onLyricBlurAmountChange
+    )
+    LyricLineSpacingSetting(
+        scale = presentation.lyricLineSpacingScale,
+        onScaleChange = actions.onLyricLineSpacingScaleChange
     )
     LyricFontScaleSettings(
         scales = presentation.lyricFontScales,

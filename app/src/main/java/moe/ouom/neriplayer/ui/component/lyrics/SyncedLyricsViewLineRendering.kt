@@ -476,7 +476,9 @@ private fun LyricTranslationText(
                 textAlign = TextAlign.Center,
                 lineHeight = resolveLyricLineHeight(
                     fontSize,
-                    LYRIC_TRANSLATION_LINE_HEIGHT_MULTIPLIER
+                    spacedLyricLineHeight(
+                        LYRIC_TRANSLATION_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current
+                    )
                 )
             ),
             maxLines = Int.MAX_VALUE,
@@ -726,7 +728,9 @@ fun SyncedLyricsActiveLine(
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
         letterSpacing = 0.sp,  // 禁用字符间距调整，确保测量和渲染一致
-        lineHeight = resolveLyricLineHeight(fontSize, LYRIC_LINE_HEIGHT_MULTIPLIER)
+        lineHeight = resolveLyricLineHeight(
+            fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, LocalLyricLineSpacingScale.current)
+        )
     )
 
     val effectiveFadeWidth = if (line.words.isNullOrEmpty()) fadeWidth else 0.dp

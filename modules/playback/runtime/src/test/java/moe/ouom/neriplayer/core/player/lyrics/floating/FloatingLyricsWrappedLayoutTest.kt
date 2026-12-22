@@ -96,6 +96,23 @@ class FloatingLyricsWrappedLayoutTest {
         bitmap.recycle()
     }
 
+    @Test
+    fun `a finished reveal keeps the descenders of tightened rows`() {
+        val layout = FloatingLyricsWrappedLayout("gypsy jogging\nquaggy puppy", 400, paint, 0.5f, -8f)
+        fun render(clipped: Boolean): Bitmap {
+            val bitmap = Bitmap.createBitmap(400, layout.heightPx + 24, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            if (clipped) layout.clipReveal(canvas, 1f, 1f)
+            layout.draw(canvas, paint)
+            return bitmap
+        }
+        val whole = render(clipped = false)
+        val revealed = render(clipped = true)
+        assertTrue("a revealed line must look the same as one drawn without the reveal", whole.sameAs(revealed))
+        whole.recycle()
+        revealed.recycle()
+    }
+
     private fun platformLayout(wrapped: FloatingLyricsWrappedLayout): Layout =
         FloatingLyricsWrappedLayout::class.java.getDeclaredField("layout")
             .apply { isAccessible = true }.get(wrapped) as Layout

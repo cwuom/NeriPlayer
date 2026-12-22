@@ -408,7 +408,8 @@ fun SyncedLyricsView(
         contentAlignment = Alignment.Center
     ) {
         val density = LocalDensity.current
-        val effectiveCenterPadding = centerPadding * LocalLyricLineSpacingScale.current
+        val lineSpacingScale = LocalLyricLineSpacingScale.current
+        val effectiveCenterPadding = centerPadding * lineSpacingScale
         val centerPad = density.syncedLyricCenterPadding(maxHeight, effectiveCenterPadding, fontSize)
         val maxTextWidth = (maxWidth - 48.dp).coerceAtLeast(0.dp)
         val embeddedOverflowPadding = resolveEmbeddedLyricHorizontalOverflowPadding(
@@ -567,8 +568,7 @@ fun SyncedLyricsView(
                         textAlign = TextAlign.Center,
                         shadow = shadowEffect,
                         lineHeight = resolveLyricLineHeight(
-                            fontSize,
-                            LYRIC_LINE_HEIGHT_MULTIPLIER
+                            fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, lineSpacingScale)
                         )
                     )
 

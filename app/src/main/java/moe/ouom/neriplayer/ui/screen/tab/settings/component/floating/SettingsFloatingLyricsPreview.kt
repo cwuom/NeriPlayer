@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.floating
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -22,7 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +49,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.lyrics.resolveFloatingLyricsEffectAlpha
+import moe.ouom.neriplayer.core.player.lyrics.resolveFloatingLyricsLineSpacingPx
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_TRANSLATION_STYLE_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_LONG_LINE_WRAP
@@ -179,7 +183,7 @@ internal fun FloatingLyricsLines(
     val alignment = preferences.toPreviewAlignment()
     val upcomingAlpha = preferences.lyricAlpha * FLOATING_LYRICS_PREVIEW_ALPHA_SCALE
     val lineSpacingScale = preferences.lineSpacingScale
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy((2f * lineSpacingScale).dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // 行序、字重和滚动规则与悬浮窗一致：当前句加粗可滚动，后续句同字号淡化且不滚动
         FloatingPreviewText(
             text = stringResource(CoreCommonR.string.settings_floating_lyrics_preview_line),
@@ -274,10 +278,14 @@ private fun FloatingPreviewText(
     bold: Boolean,
     scrolls: Boolean
 ) {
-    val effectWidthPx = with(LocalDensity.current) { effectWidthDp.dp.toPx() }
+    val density = LocalDensity.current
+    val effectWidthPx = with(density) { effectWidthDp.dp.toPx() }
+    val lineSpacingPx = remember(density, fontSizeSp, bold, lineSpacingScale) {
+        floatingPreviewLineSpacingPx(with(density) { fontSizeSp.sp.toPx() }, bold, lineSpacingScale)
+    }
     val maxLines = if (wrapLines) 3 else 1
-    val lineSpacing = 4f * if (wrapLines) lineSpacingScale else DEFAULT_LYRIC_LINE_SPACING_SCALE
-    val lineHeight = (fontSizeSp + lineSpacing).sp
+    val wrapSpacingPx = if (wrapLines) lineSpacingPx else 0f
+    val lineHeight = with(density) { ((fontSizeSp + 4f).sp.toPx() + wrapSpacingPx).toSp() }
     val baseStyle = MaterialTheme.typography.bodyLarge.copy(
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
     )
@@ -319,12 +327,31 @@ private fun FloatingPreviewText(
             }
         )
     }
-    if (wrapLines) {
-        Box(modifier = Modifier.fillMaxWidth()) { layers(Modifier.fillMaxWidth()) }
-    } else {
-        SingleLinePreview(alignmentFactor = alignment.factor, scrolls = scrolls) { layers(Modifier) }
+    // 第一行上方没有别的行，间距只加在后面几行的上方
+    Box(Modifier.previewLineSpacing(gapAbovePx = if (bold) 0f else lineSpacingPx, wrapSpacingPx = wrapSpacingPx)) {
+        if (wrapLines) {
+            Box(modifier = Modifier.fillMaxWidth()) { layers(Modifier.fillMaxWidth()) }
+        } else {
+            SingleLinePreview(alignmentFactor = alignment.factor, scrolls = scrolls) { layers(Modifier) }
+        }
     }
 }
+
+private fun floatingPreviewLineSpacingPx(fontSizePx: Float, bold: Boolean, lineSpacingScale: Float): Float {
+    val paint = Paint().apply {
+        textSize = fontSizePx
+        typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+    }
+    return resolveFloatingLyricsLineSpacingPx(paint.fontMetrics, fontSizePx, lineSpacingScale)
+}
+
+/** 每一行的行高都带着一份折行间距，首尾要退掉，这样单行高度和悬浮窗一样不随行距变化 */
+private fun Modifier.previewLineSpacing(gapAbovePx: Float, wrapSpacingPx: Float): Modifier =
+    layout { measurable, constraints ->
+        val block = measurable.measure(constraints)
+        val height = (block.height + gapAbovePx - wrapSpacingPx).roundToInt().coerceAtLeast(0)
+        layout(block.width, height) { block.place(0, (gapAbovePx - wrapSpacingPx / 2f).roundToInt()) }
+    }
 
 /** 单行：放得下按对齐方式摆放；放不下时当前句横向滚动，后续句从起点裁切 */
 @Composable

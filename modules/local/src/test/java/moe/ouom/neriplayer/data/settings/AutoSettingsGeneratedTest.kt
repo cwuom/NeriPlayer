@@ -781,7 +781,7 @@ class AutoSettingsGeneratedTest {
             "nowplaying_cover_translation_font_scale" to AutoSettingIcon.Translate,
             "lyrics_page_lyric_font_scale" to AutoSettingIcon.FormatSize,
             "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate,
-            "lyric_line_spacing_scale" to AutoSettingIcon.FormatSize
+            "lyric_line_spacing_scale" to AutoSettingIcon.FormatLineSpacing
         )
 
         expectedIcons.forEach { (key, icon) ->

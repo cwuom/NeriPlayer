@@ -18,7 +18,7 @@ internal class FloatingLyricsWrappedLayout(
     widthPx: Int,
     sourcePaint: Paint,
     alignmentFactor: Float,
-    lineSpacingAdjustmentPx: Float = 0f
+    private val lineSpacingAdjustmentPx: Float = 0f
 ) {
     private val paint = TextPaint(sourcePaint)
     private val revealPath = Path()
@@ -39,6 +39,8 @@ internal class FloatingLyricsWrappedLayout(
 
     fun clipReveal(canvas: Canvas, progress: Float, effectExtentPx: Float) {
         revealPath.rewind()
+        // 收紧行距后 getLineBottom 会落在字形底部以上，补回这一段才不会切掉 g、y 的下半截
+        val tightenedPx = (-lineSpacingAdjustmentPx).coerceAtLeast(0f)
         for (line in 0 until layout.lineCount) {
             val fraction = (progress * layout.lineCount - line).coerceIn(0f, 1f)
             if (fraction <= 0f) break
@@ -49,7 +51,7 @@ internal class FloatingLyricsWrappedLayout(
                 if (isRtl) right - (right - left) * fraction - effectExtentPx else left - effectExtentPx,
                 layout.getLineTop(line).toFloat() - effectExtentPx,
                 if (isRtl) right + effectExtentPx else left + (right - left) * fraction + effectExtentPx,
-                layout.getLineBottom(line).toFloat() + effectExtentPx,
+                layout.getLineBottom(line).toFloat() + tightenedPx + effectExtentPx,
                 Path.Direction.CW
             )
         }

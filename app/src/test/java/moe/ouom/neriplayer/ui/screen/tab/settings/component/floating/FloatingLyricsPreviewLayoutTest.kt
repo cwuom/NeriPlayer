@@ -129,6 +129,36 @@ class FloatingLyricsPreviewLayoutTest {
         }
     }
 
+    @Test
+    fun `line spacing moves rows apart but keeps the height of a sentence that fits on one row`() {
+        val preferences = mutableStateOf(FloatingLyricsPreferences(
+            fontSizeSp = 12f, showTranslation = false, sentenceCount = 1, longLineMode = FLOATING_LYRICS_LONG_LINE_WRAP
+        ))
+        val width = mutableStateOf(360.dp)
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(width.value).testTag("lines")) { FloatingLyricsLines(preferences.value) }
+            }
+        }
+        fun heightAt(scale: Float): Float {
+            composeRule.runOnIdle { preferences.value = preferences.value.copy(lineSpacingScale = scale) }
+            composeRule.waitForIdle()
+            return composeRule.onNodeWithTag("lines").fetchSemanticsNode().boundsInRoot.height
+        }
+
+        val oneRow = listOf(0.5f, 1f, 2f).map(::heightAt)
+        assertEquals(oneRow[1], oneRow[0], 1f)
+        assertEquals(oneRow[1], oneRow[2], 1f)
+
+        composeRule.runOnIdle {
+            width.value = 80.dp
+            preferences.value = preferences.value.copy(fontSizeSp = 24f)
+        }
+        val wrapped = listOf(0.5f, 1f, 2f).map(::heightAt)
+        assertTrue("tighter rows: $wrapped", wrapped[0] < wrapped[1])
+        assertTrue("wider rows: $wrapped", wrapped[2] > wrapped[1])
+    }
+
     private fun showPreview() = mutableStateOf(FloatingLyricsPreferences(
         fontSizeSp = 32f,
         maxWidthDp = 80f,

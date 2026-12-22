@@ -916,7 +916,7 @@ object AutoSettingsSchema {
         val lyricLineSpacingScale = autoSetting(
             titleRes = CoreCommonR.string.settings_lyrics_line_spacing,
             descriptionRes = CoreCommonR.string.settings_lyrics_line_spacing_desc,
-            icon = AutoSettingIcon.FormatSize
+            icon = AutoSettingIcon.FormatLineSpacing
         )
 
         @AutoSetting(

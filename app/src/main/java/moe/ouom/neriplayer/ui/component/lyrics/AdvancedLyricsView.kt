@@ -117,12 +117,13 @@ fun AdvancedLyricsView(
     val translationTextStyle = remember(
         baseTranslationTextStyle,
         baseFontSizeSp,
-        translationFontScale
+        translationFontScale,
+        lineSpacingScale
     ) {
         val translationFontSize = scaledLyricFontSize(baseFontSizeSp * 0.70f, translationFontScale).sp
         baseTranslationTextStyle.copy(
             fontSize = translationFontSize,
-            lineHeight = (translationFontSize.value * 1.12f).sp
+            lineHeight = (translationFontSize.value * spacedLyricLineHeight(1.12f, lineSpacingScale)).sp
         )
     }
     val blurDelta = (lyricBlurAmount * 0.45f).coerceIn(0f, 4f)

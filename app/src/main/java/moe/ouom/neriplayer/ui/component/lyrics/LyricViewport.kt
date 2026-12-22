@@ -9,6 +9,10 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING
 
 internal val LocalLyricLineSpacingScale = compositionLocalOf { DEFAULT_LYRIC_LINE_SPACING_SCALE }
 
+// 只缩放行高超出字号的部分：折行之间的空白跟着行距变，字号和单行高度不变
+internal fun spacedLyricLineHeight(multiplier: Float, lineSpacingScale: Float): Float =
+    1f + (multiplier - 1f) * lineSpacingScale
+
 // 空间不足时先让出上一行的区域，再收窄当前行两侧的垂直留白
 internal fun fitFocusedLyricOffset(
     preferred: Dp,
