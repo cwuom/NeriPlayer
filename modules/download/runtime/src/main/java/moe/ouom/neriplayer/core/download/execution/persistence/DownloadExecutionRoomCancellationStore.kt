@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.withTransaction
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.recovery.CLEARED_ARTIFACT_RECOVERY_STOP_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -12,6 +14,9 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
+
+/** 一个批次可能有几千首歌，每次只清几个，不长时间占着数据库 */
+private const val FINISHED_BATCH_PRUNE_LIMIT = 4
 
 /**
  * 固化下载取消快照和终态清理的 Room 边界
@@ -479,7 +484,30 @@ internal class DownloadExecutionRoomCancellationStore(
             cutoffMs = cutoffMs,
             limit = limit
         )
-        return access.deleteOperationsWithAdmissions(database, ids)
+        val deleted = access.deleteOperationsWithAdmissions(database, ids)
+        pruneFinishedBatches(database, cutoffMs)
+        return deleted
+    }
+
+    /**
+     * 批次要等它的任务记录都清掉以后才轮到，所以排在任务之后。
+     * 只是顺手清理旧记录：失败了下次再清，不能让刚下完的歌被当成失败重下
+     */
+    private suspend fun pruneFinishedBatches(database: NeriUserDataDatabase, cutoffMs: Long) {
+        try {
+            database.withTransaction {
+                val batches = database.downloadBatchDao()
+                val finished = batches.findFinishedBatchIdsBefore(cutoffMs, FINISHED_BATCH_PRUNE_LIMIT)
+                if (finished.isNotEmpty()) {
+                    batches.deleteMembers(finished)
+                    batches.deleteBatches(finished)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NPLogger.w("NERI-Downloader", "old download batches could not be pruned; retrying after the next download", error)
+        }
     }
 
     suspend fun findOperationIdForSong(

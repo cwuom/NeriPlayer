@@ -17,6 +17,34 @@ interface DownloadBatchDao {
     @Query("SELECT MAX(generation) FROM download_batch")
     suspend fun findMaxGeneration(): Long?
 
+    /**
+     * 每首都下载成功、任务记录也已清掉的旧批次；最新一批留着，新批次要接着它编号
+     *
+     * 有取消或失败成员的批次不在内：磁盘上残留的下载要靠这些记录判断不能再恢复
+     */
+    @Query(
+        "SELECT b.batch_id FROM download_batch b " +
+            "WHERE b.state_bits & ${DownloadBatchState.COMPLETED} != 0 " +
+            "AND b.state_bits & ${DownloadBatchState.OPEN} = 0 " +
+            "AND b.state_bits & ${DownloadBatchState.CLEARING} = 0 " +
+            "AND b.updated_at_ms < :cutoffMs " +
+            "AND b.generation < (SELECT MAX(generation) FROM download_batch) " +
+            "AND NOT EXISTS (SELECT 1 FROM download_operation o WHERE o.batch_id = b.batch_id) " +
+            "AND NOT EXISTS (SELECT 1 FROM download_batch_member m WHERE m.batch_id = b.batch_id " +
+            "AND m.terminal_bits != ${moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal.COMPLETED}) " +
+            "AND NOT EXISTS (SELECT 1 FROM download_batch_member m " +
+            "JOIN download_operation o ON o.operation_id = m.operation_id " +
+            "WHERE m.batch_id = b.batch_id) " +
+            "ORDER BY b.generation ASC LIMIT :limit"
+    )
+    suspend fun findFinishedBatchIdsBefore(cutoffMs: Long, limit: Int): List<String>
+
+    @Query("DELETE FROM download_batch_member WHERE batch_id IN (:batchIds)")
+    suspend fun deleteMembers(batchIds: List<String>): Int
+
+    @Query("DELETE FROM download_batch WHERE batch_id IN (:batchIds)")
+    suspend fun deleteBatches(batchIds: List<String>): Int
+
     @Query("SELECT * FROM download_batch WHERE batch_id = :batchId AND generation = :generation LIMIT 1") suspend fun findBatch(batchId: String, generation: Long): DownloadBatchEntity?
 
     @Query("SELECT * FROM download_batch WHERE batch_id = :batchId LIMIT 1")
