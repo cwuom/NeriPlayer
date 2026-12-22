@@ -31,22 +31,6 @@ class DownloadModelsTest {
     }
 
     @Test
-    fun `batch percentage prefers the aggregate fraction`() {
-        assertEquals(0, BatchDownloadProgress(0, 0, "", null, aggregateProgressFraction = 0.5f).percentage)
-        assertEquals(50, BatchDownloadProgress(4, 1, "song", null, aggregateProgressFraction = 0.5f).percentage)
-        assertEquals(99, BatchDownloadProgress(4, 3, "song", null, aggregateProgressFraction = 1.5f).percentage)
-        assertEquals(100, BatchDownloadProgress(4, 4, "song", null, aggregateProgressFraction = 0.2f).percentage)
-    }
-
-    @Test
-    fun `batch percentage without an aggregate adds the current song share`() {
-        assertEquals(37, BatchDownloadProgress(4, 1, "song", progress(50L, 100L)).percentage)
-        assertEquals(25, BatchDownloadProgress(4, 1, "song", progress(50L, 0L)).percentage)
-        assertEquals(25, BatchDownloadProgress(4, 1, "song", null).percentage)
-        assertEquals(100, BatchDownloadProgress(4, 4, "song", null).percentage)
-    }
-
-    @Test
     fun `manager entry stays reachable for pending, active or failed work`() {
         assertFalse(DownloadTaskSummary().hasDownloadManagerEntry)
         assertTrue(DownloadTaskSummary(pendingTaskCount = 1).hasDownloadManagerEntry)

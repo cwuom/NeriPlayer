@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.download.progress
 
-import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 
@@ -82,31 +81,6 @@ class AudioDownloadProgressStoreTest {
         // 旧 owner 清理不能误删替代 operation 的可见进度
         assertEquals(replacement, store.currentProgress())
     }
-
-    @Test
-    fun `finishing the visible batch restores progress from an older active batch`() {
-        val store = AudioDownloadProgressStore(bufferCapacity = 2)
-        val olderSession = store.startBatchSession()
-        val olderProgress = batchProgress("older")
-        store.updateBatchProgressForSession(olderSession, olderProgress)
-        val newerSession = store.startBatchSession()
-        val newerProgress = batchProgress("newer")
-        store.updateBatchProgressForSession(newerSession, newerProgress)
-
-        assertEquals(newerProgress, store.batchProgressFlow.value)
-
-        store.finishBatchSession(newerSession)
-
-        assertEquals(olderProgress, store.batchProgressFlow.value)
-    }
-
-    private fun batchProgress(currentSong: String) =
-        BatchDownloadProgress(
-            totalSongs = 2,
-            completedSongs = 0,
-            currentSong = currentSong,
-            currentProgress = null
-        )
 
     private fun progress(
         operationId: String = "operation",

@@ -23,16 +23,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE)
 class BatchDownloadExecutionHostCharacterizationTest {
     @Test
-    fun `batch production path does not bypass the OS execution host`() {
-        val source = batchDownloadManagerSource()
-
-        assertFalse(
-            "batch path still calls the legacy playlist transfer loop",
-            source.contains("AudioDownloadManager.batchCoordinator.downloadPlaylist")
-        )
-    }
-
-    @Test
     fun `batch reuses the durable queue operation instead of creating a second identity`() {
         val source = batchDownloadManagerSource()
         val preparationBody = methodBody(source, "prepareBatchDownloadTasks")

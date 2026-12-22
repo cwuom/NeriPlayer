@@ -133,13 +133,3 @@ internal class DownloadParallelismController(
         }
     }
 }
-
-internal fun resolveBatchDownloadWorkerCountImpl(
-    songCount: Int,
-    requestedParallelism: Int
-): Int {
-    if (songCount <= 0) {
-        return 0
-    }
-    return normalizeDownloadParallelism(requestedParallelism).coerceAtMost(songCount)
-}

@@ -449,10 +449,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         val pauseSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt"
         ).readText()
-        val batchSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
-                "AudioDownloadBatchCoordinator.kt"
-        ).readText()
         val hlsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/" +
                 "AudioDownloadHlsTransfer.kt"
@@ -461,8 +457,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         val preparationSource = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptPreparation.kt").readText() + projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt").readText()
 
         assertFalse(pauseBody.contains("cancelled.value = true"))
-        assertFalse(pauseBody.contains("invalidateBatchSession()"))
-        assertFalse(pauseBody.contains("progressStore.clearBatchProgress()"))
         assertTrue(pauseBody.contains("activeOperationIdsForSong"))
         assertTrue(pauseBody.contains("operationRegistry.revokeReference"))
         assertTrue(pauseSource.contains("clearVisibleProgressForSong(songKey)"))
@@ -471,8 +465,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         assertTrue(hlsSource.contains("stage = \"hls_resume_reset\""))
         assertTrue(hlsSource.contains("stage = \"hls_open_working_file\""))
         assertFalse(hlsSource.contains("clearHlsResumeState(destFile)\n\n        NPLogger.d"))
-        assertTrue(batchSource.contains("onSongPausedForNetworkPolicy"))
-        assertTrue(batchSource.contains("queuedCompletion == null && !pausedForNetworkPolicy"))
     }
 
     @Test

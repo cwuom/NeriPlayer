@@ -1,12 +1,10 @@
 package moe.ouom.neriplayer.core.player.download.progress
 
-import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioDownloadProgressStoreOwnershipTest {
@@ -126,34 +124,6 @@ class AudioDownloadProgressStoreOwnershipTest {
         assertEquals(setOf("a", "b", "c", "d"), snapshotKeys(store))
     }
 
-    @Test
-    fun `batch sessions stay current until finished or invalidated`() {
-        val store = AudioDownloadProgressStore(bufferCapacity = 2)
-        assertTrue(store.isBatchSessionCurrent(null))
-
-        val older = store.startBatchSession()
-        val newer = store.startBatchSession()
-        store.updateBatchProgressForSession(older, batchProgress("older"))
-        assertNull(store.batchProgressFlow.value)
-
-        store.finishBatchSession(older)
-        assertFalse(store.isBatchSessionCurrent(older))
-        assertTrue(store.isBatchSessionCurrent(newer))
-        assertNull(store.batchProgressFlow.value)
-
-        store.updateBatchProgressForSession(newer, batchProgress("newer"))
-        assertEquals(batchProgress("newer"), store.batchProgressFlow.value)
-        store.finishBatchSession(newer)
-        assertFalse(store.isBatchSessionCurrent(newer))
-        assertNull(store.batchProgressFlow.value)
-
-        val invalidated = store.startBatchSession()
-        store.invalidateBatchSession()
-        store.updateBatchProgressForSession(invalidated, batchProgress("late"))
-        assertFalse(store.isBatchSessionCurrent(invalidated))
-        assertNull(store.batchProgressFlow.value)
-    }
-
     private fun firstSnapshotKeys(progress: DownloadProgress): Set<String> {
         val store = AudioDownloadProgressStore(bufferCapacity = 2)
         store.publish(progress, nowNs = 0L)
@@ -165,13 +135,6 @@ class AudioDownloadProgressStoreOwnershipTest {
 
     private fun snapshot(store: AudioDownloadProgressStore, operationId: String): DownloadProgress =
         store.latestProgressByOperation.value.getValue(operationId)
-
-    private fun batchProgress(currentSong: String) = BatchDownloadProgress(
-        totalSongs = 2,
-        completedSongs = 0,
-        currentSong = currentSong,
-        currentProgress = null
-    )
 
     private fun progress(
         songKey: String = "song",

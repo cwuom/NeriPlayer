@@ -24,7 +24,6 @@ package moe.ouom.neriplayer.core.player.download
  */
 
 import android.content.Context
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.network.DownloadNetworkPolicyTracker
@@ -32,7 +31,6 @@ import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistr
 import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
 import moe.ouom.neriplayer.core.download.resource.permit.DownloadTransferPermitRegistry
 import moe.ouom.neriplayer.core.download.resource.watchdog.DownloadTransferWatchdog
-import moe.ouom.neriplayer.core.player.download.batch.AudioDownloadBatchCoordinator
 import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordinator
 import moe.ouom.neriplayer.core.player.download.cover.COVER_DOWNLOAD_MAX_ATTEMPTS
 import moe.ouom.neriplayer.core.player.download.cover.COVER_DOWNLOAD_RETRY_DELAY_MS
@@ -42,7 +40,6 @@ import moe.ouom.neriplayer.core.player.download.network.DownloadNetworkRecoveryM
 import moe.ouom.neriplayer.core.player.download.network.DownloadParallelismController
 import moe.ouom.neriplayer.core.player.download.network.DownloadRetrySignal
 import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
-import moe.ouom.neriplayer.core.player.download.network.resolveBatchDownloadWorkerCountImpl
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferenceRegistry
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferences
 import moe.ouom.neriplayer.core.player.download.playback.AudioDownloadPlaybackCoordinator
@@ -68,7 +65,6 @@ import moe.ouom.neriplayer.core.player.download.transfer.MAX_HLS_SEGMENT_BYTES
 import moe.ouom.neriplayer.core.player.download.transfer.YOUTUBE_DOWNLOAD_PREFERRED_CHUNK_SIZE_BYTES
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
 import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
 
 /**
@@ -81,7 +77,6 @@ object AudioDownloadManager {
     const val DEFAULT_MAX_CONCURRENT_DOWNLOADS = DEFAULT_DOWNLOAD_PARALLELISM
     internal const val SOURCE_RESOLVE_PARALLELISM = 10
     internal const val CORE_COMMIT_PARALLELISM = 2
-    internal const val BATCH_COMPLETION_CALLBACK_PARALLELISM = 2
     internal const val PROGRESS_EVENT_BUFFER_CAPACITY = 64
 
     /** core 提交和目录索引发布之间允许播放入口复用已校验引用的最长时间 */
@@ -89,7 +84,6 @@ object AudioDownloadManager {
     internal const val COMPLETED_AUDIO_REFERENCE_MAX_ENTRIES = 512
 
     internal val progressStore = AudioDownloadProgressStore(PROGRESS_EVENT_BUFFER_CAPACITY)
-    val batchProgressFlow: StateFlow<BatchDownloadProgress?> = progressStore.batchProgressFlow
 
     internal val sourceResolveSemaphore = Semaphore(SOURCE_RESOLVE_PARALLELISM)
     internal val coreCommitSemaphore = Semaphore(CORE_COMMIT_PARALLELISM)
@@ -226,68 +220,6 @@ object AudioDownloadManager {
 
     internal val playbackCoordinator by playbackCoordinatorLazy
 
-    internal val batchCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        AudioDownloadBatchCoordinator(
-            latestProgressByOperation = progressStore.latestProgressByOperation,
-            latestProgressEvents = progressStore.latestProgressEvents,
-            maxCompletionCallbacks = BATCH_COMPLETION_CALLBACK_PARALLELISM,
-            hooks = object : AudioDownloadBatchCoordinator.Hooks {
-                override fun startBatchSession(): Long =
-                    progressStore.startBatchSession()
-
-                override fun isBatchSessionCurrent(batchSessionId: Long?): Boolean =
-                    progressStore.isBatchSessionCurrent(batchSessionId)
-
-                override fun finishBatchSession(batchSessionId: Long) {
-                    progressStore.finishBatchSession(batchSessionId)
-                }
-
-                override fun updateBatchProgressForSession(
-                    batchSessionId: Long,
-                    progress: BatchDownloadProgress?
-                ) {
-                    progressStore.updateBatchProgressForSession(
-                        batchSessionId,
-                        progress
-                    )
-                }
-
-                override fun isAllDownloadsCancelled(): Boolean = cancellation.isAllDownloadsCancelled()
-
-                override fun resetCancelFlag() {
-                    cancellation.resetCancelFlag()
-                }
-
-                override fun resolveWorkerCount(
-                    songCount: Int,
-                    requestedParallelism: Int
-                ): Int = resolveBatchDownloadWorkerCountImpl(
-                    songCount = songCount,
-                    requestedParallelism = requestedParallelism
-                )
-
-                override fun shouldPreserveArtifactsForNetworkPolicy(
-                    songKey: String
-                ): Boolean = operationRegistry.isNetworkPolicyPaused(songKey)
-
-                override suspend fun downloadSong(
-                    context: Context,
-                    song: SongItem,
-                    batchSessionId: Long,
-                    attemptId: Long?
-                ) {
-                    songExecution.downloadSongOnIo(
-                        context = context,
-                        song = song,
-                        batchSessionId = batchSessionId,
-                        attemptId = attemptId
-                    )
-                }
-            },
-            tag = AUDIO_DOWNLOAD_TAG
-        )
-    }
-
     internal val preparation = AudioDownloadAttemptPreparation(
         cancellation = cancellation,
         progressPublisher = progressPublisher,
@@ -383,29 +315,6 @@ object AudioDownloadManager {
     /** 允许播放列表使用提交时刚写入的 URI, 即使稳定身份字段尚未同步 */
     fun peekCompletedAudioReference(song: SongItem): moe.ouom.neriplayer.core.download.StoredEntry? =
         completedAudioReferenceRegistry.peekCompletedAudioReference(song)
-
-    /** 批量下载歌单中的所有歌曲 */
-    suspend fun downloadPlaylist(
-        context: Context,
-        songs: List<SongItem>,
-        maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
-        songAttemptIds: Map<String, Long> = emptyMap(),
-        onSongStarted: suspend (SongItem) -> Unit = {},
-        onSongCompleted: suspend (SongItem) -> Unit = {},
-        onSongFailed: suspend (SongItem, Throwable) -> Unit = { _, _ -> },
-        onSongCancelled: suspend (SongItem) -> Unit = {},
-        onSongPausedForNetworkPolicy: suspend (SongItem) -> Unit = {}
-    ) = batchCoordinator.downloadPlaylist(
-        context = context,
-        songs = songs,
-        maxConcurrentDownloads = maxConcurrentDownloads,
-        songAttemptIds = songAttemptIds,
-        onSongStarted = onSongStarted,
-        onSongCompleted = onSongCompleted,
-        onSongFailed = onSongFailed,
-        onSongCancelled = onSongCancelled,
-        onSongPausedForNetworkPolicy = onSongPausedForNetworkPolicy
-    )
 
     fun getLocalPlaybackUri(context: Context, song: SongItem): String? =
         playbackCoordinator.getLocalPlaybackUri(context, song)

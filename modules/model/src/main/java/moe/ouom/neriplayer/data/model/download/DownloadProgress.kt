@@ -38,34 +38,3 @@ data class DownloadProgress(
             else -> ((bytesRead * 100) / totalBytes).toInt().coerceIn(0, 99)
         }
 }
-
-data class BatchDownloadProgress(
-    val totalSongs: Int,
-    val completedSongs: Int,
-    val currentSong: String,
-    val currentProgress: DownloadProgress?,
-    val currentSongIndex: Int = 0,
-    val aggregateProgressFraction: Float? = null
-) {
-    val percentage: Int get() = if (totalSongs > 0) {
-        aggregateProgressFraction?.let { progressFraction ->
-            if (completedSongs >= totalSongs) {
-                100
-            } else {
-                (progressFraction.coerceIn(0f, 1f) * 100f).toInt().coerceIn(0, 99)
-            }
-        } ?: run {
-            val baseProgress = (completedSongs * 100.0 / totalSongs)
-            val currentSongProgress = currentProgress?.let { progress ->
-                if (progress.totalBytes > 0) {
-                    (progress.bytesRead.toDouble() / progress.totalBytes) / totalSongs
-                } else 0.0
-            } ?: 0.0
-            if (completedSongs >= totalSongs) {
-                100
-            } else {
-                (baseProgress + currentSongProgress * 100).toInt().coerceIn(0, 99)
-            }
-        }
-    } else 0
-}
