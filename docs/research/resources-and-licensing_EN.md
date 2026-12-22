@@ -43,6 +43,8 @@ The alternative licence does not cover `third_party/`, model files, the pronunci
 
 The data preparation, training, evaluation and export code of lyric alignment is published separately as [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) under GPL-3.0; version 3.0.0 is archived on Zenodo ([doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)). It contains no training data, separated vocals or checkpoints. As it states, models trained with these recipes are likewise bound by the training data and are CC BY-NC-SA 4.0, not for commercial use; its `THIRD_PARTY.md` lists the licence of every source.
 
+The corresponding code of vocal separation is published as [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) under GPL-3.0; version 5.0.0 is archived on Zenodo ([doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)). It contains the training, evaluation and export code of `nvs-p-v5`, the NPU graph and kernel, the SME packing function, per-song results and training lists. It contains no audio, weights or checkpoints; its `THIRD_PARTY.md` lists the third-party sources.
+
 ### 2.3 Imported or adapted third-party code
 
 | Source | Used for | Licence |
@@ -134,7 +136,7 @@ Screenshots in [`docs/images/`](../images/) may show cover art, artist photos an
 
 - The text, tables, figures, formulas, pseudocode and aggregate numbers in `docs/research/` and `docs/benchmarks/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): they may be copied, adapted and used commercially, provided cwuom and NeriPlayer are credited, the original and the licence are linked, and changes are indicated. For the form of attribution see [how to cite](./README_EN.md#how-to-cite).
 - Exceptions: code snippets and commands quoted directly from the repository source keep the source licence (GPL-3.0, or the alternative licence of the own native code); third-party numbers, figures, datasets and names quoted in the text belong to their owners and are not licensed under CC BY 4.0. The rest of the repository remains GPL-3.0.
-- The training, evaluation and export scripts of lyric alignment are public ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)), together with a digest of its experiments. The training scripts of vocal separation, the original experiment logs of both model projects, the development logs and intermediate results are not public as of 2026-12-21; of the numbers marked "experiment log E××", only those in the lyric alignment digest can be compared with a public source.
+- The training, evaluation and export scripts of lyric alignment and vocal separation are public ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)), together with digests of their experiments. The original experiment logs of both model projects, the development logs and the remaining intermediate results are not public as of 2026-12-22; of the numbers marked "experiment log E××", only those in the public digests can be compared with a public source.
 - Songs from the author's personal library that were used for evaluation cannot be redistributed. Only aggregate numbers are published, without titles.
 - Lyrics, audio and cover art come from the platforms or from users' local files. The repository does not provide them and grants no rights in them.
 

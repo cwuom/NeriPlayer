@@ -68,18 +68,19 @@ The research-relevant parts of NeriPlayer are described in separate technical do
 | Document | Content |
 | :--- | :--- |
 | [On-device word-level lyric alignment](./docs/research/lyrics-alignment_EN.md) | Word-level alignment of known lyrics to audio in Mandarin, Cantonese, Japanese and English; two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. Training and evaluation code is public, see [Zenodo](https://doi.org/10.5281/zenodo.25461416) |
-| [On-device real-time vocal separation](./docs/research/vocal-separation_EN.md) | The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference and measured energy |
+| [On-device real-time vocal separation](./docs/research/vocal-separation_EN.md) | The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference and measured energy. Training and evaluation code is public, see [Zenodo](https://doi.org/10.5281/zenodo.25507511) |
 | [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
 | [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
 | [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
 | [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
 | [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
+| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
 | [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
 | [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
 
 Readers interested in the models may start with lyric alignment and vocal separation; readers interested in audio and systems work may start with USB exclusive output and audio DSP.
 
-**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root ("Cite this repository" on GitHub generates APA and BibTeX). For the lyric alignment method or models, also cite the code archive: cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416). When citing specific numbers, give the document name and the commit.
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root ("Cite this repository" on GitHub generates APA and BibTeX). For the lyric alignment method or models, also cite the code archive: cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416). For the vocal separation method or models, cite cwuom, *Neri Vocal Separation*, version 5.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511). When citing specific numbers, give the document name and the commit.
 
 ```bibtex
 @software{neri_lyric_alignment_2026,
@@ -90,6 +91,16 @@ Readers interested in the models may start with lyric alignment and vocal separa
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25461416},
   url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neri_vocal_separation_2026,
+  author    = {cwuom},
+  title     = {Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment},
+  version   = {5.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25507511},
+  url       = {https://doi.org/10.5281/zenodo.25507511}
 }
 
 @software{neriplayer_2026,

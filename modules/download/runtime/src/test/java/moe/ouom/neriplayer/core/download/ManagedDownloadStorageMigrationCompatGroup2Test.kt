@@ -663,7 +663,8 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                         references,
                         _,
                         onDeleteStarted,
-                        onDeleteFinished ->
+                        onDeleteFinished,
+                        _ ->
                     assertEquals(
                         MigrationStage.CLEANING_UP,
                         progressUpdates.last().stage
@@ -736,7 +737,7 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
                 },
                 writeRootText = { _, _, _, _ -> null },
                 deleteReference = { _, _, _ -> StorageMutationResult.Deleted },
-                deleteReferences = { _, _, _, _, _ -> throw cancellation },
+                deleteReferences = { _, _, _, _, _, _ -> throw cancellation },
                 rewriteMetadataReferences = { raw, _ -> raw }
             )
 

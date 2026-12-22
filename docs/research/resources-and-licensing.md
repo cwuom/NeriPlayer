@@ -43,6 +43,8 @@
 
 歌词对齐的数据准备、训练、评测和导出代码单独发布在 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，采用 GPL-3.0，版本 3.0.0 存档于 Zenodo（[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)）。仓库不含训练数据、分出的人声和检查点。按其说明，用这些配方训练出的模型同样受训练数据约束，为 CC BY-NC-SA 4.0，不可商用；该仓库的 `THIRD_PARTY.md` 列出每份资料的许可。
 
+人声分离的对应代码发布在 [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，采用 GPL-3.0，版本 5.0.0 存档于 Zenodo（[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)），包括 `nvs-p-v5` 的训练、评测和导出代码、NPU 计算图与内核、SME 打包函数，以及逐首结果和训练清单。其中不含音频、权重和检查点；第三方来源见该仓库的 `THIRD_PARTY.md`。
+
 ### 2.3 引入或改写的第三方代码
 
 | 来源 | 用途 | 许可 |
@@ -134,7 +136,7 @@
 
 - `docs/research/` 和 `docs/benchmarks/` 中的文字、表格、图、公式、伪代码和汇总数字采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)：可以复制、改写和用于商业用途，须署名 cwuom 与 NeriPlayer，附上原文和许可的链接，并说明是否改动过。署名写法见[索引页](./README.md#引用方式)。
 - 例外：直接摘自仓库源码的代码片段和命令，仍按源码的许可（GPL-3.0，或自有 native 代码的替代授权）；文中引用的第三方数字、图表、数据集和名称归各自权利人，不随 CC BY 4.0 授权。仓库其余部分仍为 GPL-3.0。
-- 歌词对齐的训练、评测和导出脚本已经公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)），实验另有公开摘要。人声分离的训练脚本、两项模型工作的原始实验日志、开发日志和中间结果截至 2026-12-21 未公开；文档中标注“实验日志 E××”的数字，只有写进歌词对齐摘要的那部分可以对照。
+- 歌词对齐与人声分离的训练、评测和导出脚本已经公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)、[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)），实验另有公开摘要。两项模型工作的原始实验日志、开发日志和其余中间结果截至 2026-12-22 未公开；文档中标注“实验日志 E××”的数字，只有写进公开摘要的那部分可以对照。
 - 评测用到的作者个人曲库中的歌曲不能再分发，只公布汇总数字，不公布曲名。
 - 歌词文本、音频和封面来自各平台或用户本地文件，仓库不提供，也不授予任何权利。
 

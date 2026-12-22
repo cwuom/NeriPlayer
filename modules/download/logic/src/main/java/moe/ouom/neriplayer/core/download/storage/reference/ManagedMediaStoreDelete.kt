@@ -48,6 +48,51 @@ object ManagedMediaStoreDelete {
         return confirmed
     }
 
+    /** 只读：把 SAF 文档对应到媒体库里的行，对应不上（未索引、非系统存储、系统太旧）返回 null */
+    fun mapDocument(context: Context, document: Uri): Target? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return prepare(context, document)
+    }
+
+    /**
+     * 一次 Provider 调用删掉一批文件，每个文件都带上"名字、目录、大小、修改时间仍和预期一样"的条件，
+     * 由媒体库在删除时自己比较；对不上的那个不删。返回删除后确认已经不在的文档
+     */
+    fun deleteUnchanged(context: Context, expected: List<ExpectedTarget>): Set<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || expected.isEmpty()) return emptySet()
+        val operations = expected.mapTo(ArrayList(expected.size)) { item ->
+            ContentProviderOperation.newDelete(item.target.media)
+                .withSelection(
+                    "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=? AND " +
+                        "${MediaStore.MediaColumns.SIZE}=? AND ${MediaStore.MediaColumns.DATE_MODIFIED}=?",
+                    arrayOf(
+                        item.target.name,
+                        item.target.relativePath,
+                        item.sizeBytes.toString(),
+                        (item.lastModifiedMs / 1000L).toString()
+                    )
+                )
+                .withExceptionAllowed(true)
+                .build()
+        }
+        val startedAt = System.nanoTime()
+        var deletedAt = startedAt
+        val confirmed = deleteAndConfirmDocuments(
+            targets = expected,
+            delete = {
+                try {
+                    context.contentResolver.applyBatch(MediaStore.AUTHORITY, operations)
+                } finally {
+                    deletedAt = System.nanoTime()
+                }
+            },
+            inspect = { item -> ManagedDownloadReferenceIo.inspect(context, item.target.document) }
+        ).mapTo(linkedSetOf()) { it.target.document }
+        NPLogger.d("ManagedMediaStoreDelete", "guarded requested=${expected.size}, confirmed=${confirmed.size}, " +
+            "deleteMs=${(deletedAt - startedAt) / 1_000_000}, confirmMs=${(System.nanoTime() - deletedAt) / 1_000_000}")
+        return confirmed
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun prepare(context: Context, document: Uri): Target? {
         if (document.authority != "com.android.externalstorage.documents") return null
@@ -96,6 +141,8 @@ object ManagedMediaStoreDelete {
     }
 
     data class Target(val document: Uri, val media: Uri, val name: String, val relativePath: String)
+
+    data class ExpectedTarget(val target: Target, val sizeBytes: Long, val lastModifiedMs: Long)
 }
 
 fun <T> deleteAndConfirmDocuments(

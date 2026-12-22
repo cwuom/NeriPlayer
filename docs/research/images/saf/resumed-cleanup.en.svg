@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 964" width="1080" height="964" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>Resumed cleanup, after a kill during source deletion</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="963" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">Resumed cleanup, after a kill during source deletion</text>
+<polygon points="90.0,121.0 103.0,92.0 577.0,92.0 590.0,121.0 577.0,150.0 103.0,150.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="340.0" y="116.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Is the journal PLANNED or TARGETS_VERIFIED, with the original</text>
+<text x="340.0" y="136.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">plan, no replacements and a cleanup receipt for every source?</text>
+<rect x="670.0" y="62.0" width="360.0" height="118.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="850.0" y="86.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Use the full migration path; stop</text>
+<text x="850.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">and wait for the user if a kept list</text>
+<text x="850.0" y="126.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">or the content check flag exists</text>
+<text x="850.0" y="146.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Folder cannot be listed: keep</text>
+<text x="850.0" y="166.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">the journal and retry later</text>
+<polygon points="90.0,251.0 103.0,222.0 577.0,222.0 590.0,251.0 577.0,280.0 103.0,280.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="340.0" y="246.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">List the source twice. Do all remaining files match the plan?</text>
+<text x="340.0" y="266.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">name, folder, size, time; except those on the kept list</text>
+<rect x="90.0" y="322.0" width="500.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="340.0" y="346.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Read every target again, compute</text>
+<text x="340.0" y="366.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">SHA-256 and compare with its receipt</text>
+<rect x="25.0" y="462.0" width="200.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="125.0" y="486.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Equal: passed</text>
+<rect x="255.0" y="432.0" width="230.0" height="98.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="370.0" y="456.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">New identifier, found by</text>
+<text x="370.0" y="476.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">name and equal: set the</text>
+<text x="370.0" y="496.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">content check flag, then</text>
+<text x="370.0" y="516.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">update the receipt</text>
+<polygon points="510.0,481.0 523.0,422.0 747.0,422.0 760.0,481.0 747.0,540.0 523.0,540.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="635.0" y="446.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Metadata missing (set the</text>
+<text x="635.0" y="466.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">content check flag first)</text>
+<text x="635.0" y="486.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">or different only in one</text>
+<text x="635.0" y="506.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">time field, and its source</text>
+<text x="635.0" y="526.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">still exists: repair</text>
+<rect x="785.0" y="442.0" width="270.0" height="78.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="920.0" y="466.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Any other difference, missing</text>
+<text x="920.0" y="486.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">audio, cover or lyrics, or a failed</text>
+<text x="920.0" y="506.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">query: stop, delete no source</text>
+<rect x="470.0" y="582.0" width="330.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="635.0" y="606.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Recompute from the source metadata;</text>
+<text x="635.0" y="626.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">written only if the digest equals the receipt</text>
+<rect x="90.0" y="682.0" width="500.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="340.0" y="706.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Once every target has passed, write the journal</text>
+<text x="340.0" y="726.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">again to confirm ownership of this migration</text>
+<rect x="90.0" y="782.0" width="500.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="340.0" y="806.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Check and delete the remaining sources in batches (Section 6.6)</text>
+<text x="340.0" y="826.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">changed files go on the kept list and stay where they are</text>
+<rect x="90.0" y="882.0" width="500.0" height="58.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="340.0" y="906.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">No failed deletion: journal</text>
+<text x="340.0" y="926.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">DIRECTORY_COMMITTED and switch folders</text>
+<polyline points="590.0,121.0 670.0,121.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="618.4" y="100.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="630.0" y="113.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">No</text>
+<polyline points="340.0,150.0 340.0,222.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="344.0" y="176.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="348.0" y="189.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="590.0,251.0 850.0,251.0 850.0,180.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="708.4" y="230.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="720.0" y="243.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">No</text>
+<polyline points="340.0,280.0 340.0,322.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="344.0" y="291.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="348.0" y="304.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="340.0,380.0 340.0,402.0 125.0,402.0 125.0,462.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,380.0 340.0,402.0 370.0,402.0 370.0,432.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,380.0 340.0,402.0 635.0,402.0 635.0,422.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,380.0 340.0,402.0 920.0,402.0 920.0,442.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="635.0,540.0 635.0,582.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="125.0,500.0 125.0,682.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="370.0,530.0 370.0,682.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="635.0,640.0 635.0,711.0 590.0,711.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="624.9" y="690.0" width="140.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="695.0" y="703.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">All targets read again</text>
+<polyline points="340.0,740.0 340.0,782.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,840.0 340.0,882.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+</svg>

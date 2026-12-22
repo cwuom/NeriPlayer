@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 354" width="1080" height="354" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>替换写入的每一步之后，用户目录里有什么</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="353" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">替换写入的每一步之后，用户目录里有什么</text>
+<text x="238.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">开始前</text>
+<text x="414.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">写好 T</text>
+<polyline points="313.0,73.0 337.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="590.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">E 改名为 B</text>
+<polyline points="489.0,73.0 513.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="766.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">T 改名为 x</text>
+<polyline points="665.0,73.0 689.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="942.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">删除 B</text>
+<polyline points="841.0,73.0 865.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="136.0" y="120.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">名字 x</text>
+<rect x="158.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="238.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">旧内容</text>
+<rect x="334.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="414.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">旧内容</text>
+<rect x="510.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#dc3c3d" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="590.0" y="120.0" font-size="14" fill="#b42324" text-anchor="middle" font-weight="600">名字空缺</text>
+<rect x="686.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="766.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">新内容</text>
+<rect x="862.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="942.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">新内容</text>
+<text x="136.0" y="176.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">备份 B</text>
+<rect x="158.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="334.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="510.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="590.0" y="176.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">旧内容</text>
+<rect x="686.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="766.0" y="176.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">旧内容</text>
+<rect x="862.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="136.0" y="232.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">临时文件 T</text>
+<rect x="158.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="334.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="414.0" y="232.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">新内容</text>
+<rect x="510.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="590.0" y="232.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">新内容</text>
+<rect x="686.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="862.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="136.0" y="290.0" font-size="14" fill="#191919" text-anchor="end" font-weight="600">被杀后</text>
+<text x="238.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">无需处理</text>
+<text x="414.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">启动时按日志删除 T</text>
+<text x="590.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">启动时删除 T；下次</text>
+<text x="590.0" y="308.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">按名字写 x 时，把唯</text>
+<text x="590.0" y="326.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">一可恢复的 B 改回 x</text>
+<text x="766.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">下次按名字写 x 时删</text>
+<text x="766.0" y="308.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">除 B（受保护的除外）</text>
+<text x="942.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">无需处理</text>
+</svg>

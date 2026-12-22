@@ -428,12 +428,22 @@ internal class DownloadDirectoryMigrationRecoveryController(
         val cleanupFailedFiles = workInfo.outputData.getInt(
             ManagedDownloadMigrationWorker.KEY_CLEANUP_FAILED_FILES, 0
         )
+        val retainedFiles = workInfo.outputData.getInt(
+            ManagedDownloadMigrationWorker.KEY_RETAINED_SOURCE_FILES, 0
+        )
         return if (cleanupFailedFiles > 0) {
             resources.getQuantityString(
                 AppR.plurals.settings_download_directory_migrated_partial,
                 movedFiles,
                 movedFiles,
                 cleanupFailedFiles
+            )
+        } else if (retainedFiles > 0) {
+            resources.getQuantityString(
+                AppR.plurals.settings_download_directory_migrated_retained,
+                movedFiles,
+                movedFiles,
+                retainedFiles
             )
         } else {
             resources.getQuantityString(AppR.plurals.settings_download_directory_migrated, movedFiles, movedFiles)

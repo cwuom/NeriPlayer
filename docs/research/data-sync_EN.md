@@ -234,7 +234,7 @@ Merging $n_l$ and $n_r$ songs uses hash lookups and a union-find structure with 
 
 The figures below were derived from the rules above with a script; they are not measurements and can be verified by hand. At the checkpoint the playlist contains X, Y and Z, with times added 300, 200 and 100 and tokens A1, A2 and A3. All times are fictitious integers.
 
-Device A, while offline, removes Y (time 1100, recording $D=\{A2\}$) and then adds W (time 1200, token A4). Device B, while offline, reorders the playlist to Z, X, Y (time 1300, times added rewritten to 1300, 1299 and 1298) and then adds V (time 1400, token B1).
+Device A, while offline, removes Y (time 1100, recording $D=\lbrace A2\rbrace$) and then adds W (time 1200, token A4). Device B, while offline, reorders the playlist to Z, X, Y (time 1300, times added rewritten to 1300, 1299 and 1298) and then adds V (time 1400, token B1).
 
 A synchronises first; since the remote has not changed, A publishes directly. When B synchronises, both sides have changed, and B's modification time of 1400 is the newer one, so B's side takes precedence.
 
@@ -246,7 +246,7 @@ A synchronises first; since the remote has not changed, A publishes directly. Wh
 
 A's removal and addition and B's reordering and addition are all preserved. Exchanging the order in which the two devices synchronise yields the same result, because the newer side is determined by modification time and not by which side is local.
 
-For concurrent deletion and re-addition of a single song, suppose A deletes Y and records $\{A2\}$, while B deletes Y and adds it back, so that its token becomes B2. The merge yields $\{B2\}\setminus\{A2\}=\{B2\}$, and Y is retained. Had B not modified Y, the result would be $\{A2\}\setminus\{A2\}=\varnothing$, and Y would be deleted.
+For concurrent deletion and re-addition of a single song, suppose A deletes Y and records $\lbrace A2\rbrace$, while B deletes Y and adds it back, so that its token becomes B2. The merge yields $\lbrace B2\rbrace\setminus\lbrace A2\rbrace=\lbrace B2\rbrace$, and Y is retained. Had B not modified Y, the result would be $\lbrace A2\rbrace\setminus\lbrace A2\rbrace=\varnothing$, and Y would be deleted.
 
 ### 4.3 Order and song metadata
 
@@ -422,7 +422,7 @@ This report does not claim convergence of the system as a whole. The following w
 
 Numbering begins at 3. The code defines no formats named V1 or V2; the upgrade logic groups all single-file formats as the legacy payload, with protocol number 0. The current program reads every format in the table but writes only V5. Single files are recognised by their leading bytes: `1F 8B` denotes GZIP, `{` denotes JSON, and any other content is decoded as Base64. An earlier Protobuf layout used a different field numbering, for which the decoder keeps a separate structure. The implementation is in [`SyncDataSerializer.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/codec/SyncDataSerializer.kt).
 
-V3 cuts the record stream into blocks of 64 KiB to 1 MiB at content-defined positions. A rolling value is updated for each byte as $h\leftarrow 2h+G[x]$, where $G$ is a fixed table of 256 entries, and a block ends as soon as it is at least 64 KiB long and the low 18 bits of $h$ are zero. For data that behaves randomly, a cut point occurs on average 256 KiB after the minimum length; taking the 1 MiB cap into account, the expected block length is $64+256\,(1-e^{-960/256})\approx 314$ KiB (calculated). When content is inserted in the middle of the stream, the subsequent cut points realign, so the hashes of later blocks are unchanged. With fixed-length blocks, a single insertion would alter every subsequent block.
+V3 cuts the record stream into blocks of 64 KiB to 1 MiB at content-defined positions. A rolling value is updated for each byte as $h\leftarrow 2h+G[x]$, where $G$ is a fixed table of 256 entries, and a block ends as soon as it is at least 64 KiB long and the low 18 bits of $h$ are zero. For data that behaves randomly, a cut point occurs on average 256 KiB after the minimum length; taking the 1 MiB cap into account, the expected block length is $64+256\thinspace(1-e^{-960/256})\approx 314$ KiB (calculated). When content is inserted in the middle of the stream, the subsequent cut points realign, so the hashes of later blocks are unchanged. With fixed-length blocks, a single insertion would alter every subsequent block.
 
 ### 5.2 Objects, Merkle trees and the manifest
 
@@ -545,7 +545,7 @@ The patch comprises 425 bytes, about 0.07% of the uncompressed record stream. Ea
 
 Let the compressed base occupy $B$ bytes, let each edit enlarge the patch by about $c$ bytes, and let the base be rewritten once the patch reaches the limit $P$. One cycle then comprises $n=P/c$ edits, uploading the base once and patches of sizes $c,2c,\dots,nc$. The average upload per edit is approximately
 
-$$U(P)=\frac{B+c\,n(n+1)/2}{n}\approx\frac{cB}{P}+\frac{P}{2}$$
+$$U(P)=\frac{B+c\thinspace n(n+1)/2}{n}\approx\frac{cB}{P}+\frac{P}{2}$$
 
 The first term is the amortised cost of the base, which decreases as $P$ grows; the second is the cost of repeatedly uploading the patch, which increases with $P$. Setting the derivative to zero gives $P^\ast=\sqrt{2cB}$. The code in [`SyncArchiveV5Remote.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/archive/v5/SyncArchiveV5Remote.kt) uses
 

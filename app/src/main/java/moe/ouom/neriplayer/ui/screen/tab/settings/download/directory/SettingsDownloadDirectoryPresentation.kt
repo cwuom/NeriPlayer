@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal fun managedLibraryProcessingTitleId(reason: ManagedLibraryProcessingReason?): Int = when (reason) {
@@ -40,16 +41,32 @@ internal fun managedLibraryProcessingTitleId(reason: ManagedLibraryProcessingRea
 
 internal fun managedLibraryProcessingStageId(
     stage: MigrationStage?,
-    phase: ManagedLibraryProcessingPhase?
-): Int = if (stage == null) managedLibraryProcessingPhaseId(phase) else migrationStageLabelId(stage)
+    phase: ManagedLibraryProcessingPhase?,
+    cleanupStep: MigrationCleanupStep? = null
+): Int = if (stage == null) managedLibraryProcessingPhaseId(phase) else migrationStageLabelId(stage, cleanupStep)
 
-internal fun migrationStageLabelId(stage: MigrationStage): Int = when (stage) {
+internal fun migrationStageLabelId(
+    stage: MigrationStage,
+    cleanupStep: MigrationCleanupStep? = null
+): Int = when (stage) {
     MigrationStage.PREPARING -> CoreCommonR.string.settings_download_directory_migrating_stage_preparing
     MigrationStage.COPYING -> CoreCommonR.string.settings_download_directory_migrating_stage_copying
     MigrationStage.REWRITING_METADATA -> CoreCommonR.string.settings_download_directory_migrating_stage_rewriting
     MigrationStage.VERIFYING -> CoreCommonR.string.settings_download_directory_migrating_stage_verifying
-    MigrationStage.CLEANING_UP -> CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
+    MigrationStage.CLEANING_UP -> migrationCleanupStepLabelId(cleanupStep)
     MigrationStage.FINALIZING -> CoreCommonR.string.settings_download_directory_migrating
+}
+
+/** 删源途中被杀后接着收尾的几个步骤各有自己的说明；普通清理没有步骤 */
+internal fun migrationCleanupStepLabelId(step: MigrationCleanupStep?): Int = when (step) {
+    MigrationCleanupStep.CHECKING_TARGETS ->
+        CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_checking
+    MigrationCleanupStep.REPAIRING_METADATA ->
+        CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_repairing
+    MigrationCleanupStep.RECHECKING_TARGETS ->
+        CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_rechecking
+    MigrationCleanupStep.DELETING_SOURCES,
+    null -> CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
 }
 
 private fun managedLibraryProcessingPhaseId(phase: ManagedLibraryProcessingPhase?): Int = when (phase) {
@@ -102,7 +119,11 @@ internal fun managedLibraryProcessingCardPresentation(
     return ManagedLibraryProcessingCardPresentation(
         titleId = managedLibraryProcessingTitleId(state.reason),
         descriptionId = managedLibraryProcessingDescriptionId(waitingForRetry),
-        stageId = managedLibraryProcessingStageId(migrationProgress?.stage, state.phase),
+        stageId = managedLibraryProcessingStageId(
+            migrationProgress?.stage,
+            state.phase,
+            migrationProgress?.cleanupStep
+        ),
         count = count,
         fraction = managedLibraryProcessingFraction(migrationProgress, count),
         waitingForRetry = waitingForRetry,
@@ -395,9 +416,12 @@ private fun copiedMigrationBytes(
     )
 }
 
-internal fun downloadDirectoryMigrationStageId(stage: MigrationStage?): Int =
+internal fun downloadDirectoryMigrationStageId(
+    stage: MigrationStage?,
+    cleanupStep: MigrationCleanupStep? = null
+): Int =
     if (stage == null) CoreCommonR.string.settings_download_directory_migrating_desc
-    else migrationStageLabelId(stage)
+    else migrationStageLabelId(stage, cleanupStep)
 
 @Composable
 private fun DownloadDirectoryMigrationDialog(controller: DownloadDirectorySettingsController) {
@@ -413,6 +437,7 @@ private fun DownloadDirectoryMigrationDialog(controller: DownloadDirectorySettin
 
 internal data class DownloadDirectoryMigrationDialogPresentation(
     val stage: MigrationStage?,
+    val stageId: Int,
     val fraction: Float,
     val progress: MigrationProgress?,
     val currentFileName: String?
@@ -422,6 +447,7 @@ internal fun downloadDirectoryMigrationDialogPresentation(
     progress: MigrationProgress?
 ): DownloadDirectoryMigrationDialogPresentation = DownloadDirectoryMigrationDialogPresentation(
     stage = progress?.stage,
+    stageId = downloadDirectoryMigrationStageId(progress?.stage, progress?.cleanupStep),
     fraction = progress?.fraction?.coerceIn(0f, 1f) ?: 0f,
     progress = progress,
     currentFileName = progress?.currentFileName
@@ -430,7 +456,7 @@ internal fun downloadDirectoryMigrationDialogPresentation(
 @Composable
 private fun DownloadDirectoryMigrationDialogContent(presentation: DownloadDirectoryMigrationDialogPresentation) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DownloadDirectoryMigrationStageLine(presentation.stage)
+        DownloadDirectoryMigrationStageLine(presentation.stageId)
         DownloadDirectoryMigrationProgressBar(presentation.fraction)
         DownloadDirectoryMigrationFileCount(presentation.progress)
         DownloadDirectoryMigrationByteCount(presentation.progress)
@@ -439,10 +465,10 @@ private fun DownloadDirectoryMigrationDialogContent(presentation: DownloadDirect
 }
 
 @Composable
-private fun DownloadDirectoryMigrationStageLine(stage: MigrationStage?) {
+private fun DownloadDirectoryMigrationStageLine(stageId: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         CircularProgressIndicator(modifier = Modifier.size(24.dp))
-        Text(stringResource(downloadDirectoryMigrationStageId(stage)))
+        Text(stringResource(stageId))
     }
 }
 

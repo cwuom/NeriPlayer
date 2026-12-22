@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 636" width="1080" height="636" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>一首歌从下载到出现在用户目录</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="635" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">一首歌从下载到出现在用户目录</text>
+<line x1="365" y1="56" x2="365" y2="586" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="715" y1="56" x2="715" y2="586" stroke="#e7e7e7" stroke-width="1"/>
+<text x="190.0" y="66.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">应用私有暂存区</text>
+<text x="190.0" y="85.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">files/download_staging/</text>
+<text x="540.0" y="66.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">用户目录的临时区</text>
+<text x="540.0" y="85.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">.tmp/</text>
+<text x="890.0" y="66.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">用户目录的正式位置</text>
+<text x="890.0" y="85.0" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">/, Covers/, Lyrics/</text>
+<rect x="40.0" y="104.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="190.0" y="128.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">下载并校验</text>
+<rect x="390.0" y="104.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="540.0" y="128.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">1　写待定元数据，读回确认</text>
+<rect x="40.0" y="174.0" width="300.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="190.0" y="198.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">暂存的音频</text>
+<rect x="390.0" y="174.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="540.0" y="198.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">2　写入音频，名字以 .pending 结尾</text>
+<rect x="390.0" y="244.0" width="300.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="540.0" y="268.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">3　数据库标记“音频已提交”</text>
+<rect x="390.0" y="314.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="540.0" y="338.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">5　写音频内嵌标签</text>
+<rect x="740.0" y="314.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="890.0" y="338.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">4　并行写封面和歌词</text>
+<rect x="390.0" y="384.0" width="300.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="540.0" y="408.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">7　先存凭据：来源、</text>
+<text x="540.0" y="428.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">目标、归属、SHA-256</text>
+<rect x="740.0" y="394.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="890.0" y="418.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">6　写带完成标志的元数据</text>
+<rect x="740.0" y="474.0" width="300.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="890.0" y="498.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">7　复制成正式名字，核对 SHA-256</text>
+<rect x="740.0" y="544.0" width="300.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="890.0" y="568.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">更新台账，清理临时文件</text>
+<polyline points="190.0,142.0 190.0,174.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,123.0 390.0,123.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="340.0,193.0 390.0,193.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="540.0,142.0 540.0,174.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="540.0,212.0 540.0,244.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="690.0,263.0 890.0,263.0 890.0,314.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="740.0,333.0 690.0,333.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="690.0,341.0 715.0,341.0 715.0,405.0 740.0,405.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="740.0,423.0 690.0,423.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="540.0,442.0 540.0,493.0 740.0,493.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="890.0,512.0 890.0,544.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="24.0" y="608.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">第 7 步复制期间，其他应用会短暂看到正式名字下尚未写完的文件；本应用凭“发布未完成”标志不把它当作歌曲。</text>
+</svg>

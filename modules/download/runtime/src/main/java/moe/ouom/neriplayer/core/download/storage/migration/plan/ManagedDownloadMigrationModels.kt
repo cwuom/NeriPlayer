@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressTracker
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedMigrationProgressEntry
 import java.io.IOException
@@ -160,7 +161,17 @@ data class ManagedMigrationReplacementJournal(
     val deletedSourceAudioCount: Int = 0,
     /** 区分完整空源扫描和旧版本的未知数量 */
     val sourceEntriesComplete: Boolean =
-        sourceEntryCount > 0 || sourceEntries.isNotEmpty() || deletedSourceAudioCount > 0
+        sourceEntryCount > 0 || sourceEntries.isNotEmpty() || deletedSourceAudioCount > 0,
+    /**
+     * 恢复收尾在删除前发现复制后被别的应用改过、决定留在旧目录的源引用。先落盘再删别的源文件，
+     * 之后的重试不再把它们当作"和计划不一致"交回完整恢复，也不再删除它们
+     */
+    val retainedSourceReferences: Set<String> = emptySet(),
+    /**
+     * 恢复收尾要按源文件重建缺失的目标前置位并先落盘。之后每次删源前都逐个核对剩余源文件的内容摘要，
+     * 重启后也一样：重建以后就不能再靠"目标缺失时整批停下"保护被改过内容的源文件
+     */
+    val sourceContentCheckRequired: Boolean = false
 ) {
     /**
      * v1 日志没有记录完整源集合，不能用之后可能不完整的 Provider 扫描推断数量
@@ -215,7 +226,11 @@ internal data class CopiedMigrationEntry(
     /** 当前进程刚完成原子写入，可在本轮校验复用摘要，重启后仍会重新读取目标 */
     val targetContentMatchesSource: Boolean = false,
     /** 进程停止期间，复用凭据的目标文件可能已经发生变化 */
-    val reusedFromReceipt: Boolean = false
+    val reusedFromReceipt: Boolean = false,
+    /** 本轮新建的元数据已经按改写后的最终内容写成，改写阶段用完整引用表核对一致后跳过 */
+    val metadataFinalized: Boolean = false,
+    /** 写成最终内容时读到的源元数据，只在本进程内用于核对，不进凭据 */
+    val finalizedFromSourceText: String? = null
 ) {
     fun toCopyReceipt(): ManagedMigrationCopyReceipt {
         return ManagedMigrationCopyReceipt(
@@ -310,7 +325,9 @@ internal data class ManagedMigrationVerificationResult(
 
 internal data class ManagedMigrationCleanupResult(
     val failedFiles: Int,
-    val retryableFailedFiles: Int
+    val retryableFailedFiles: Int,
+    /** 删除前发现复制后被别的应用改过、因此留在旧目录没删的源文件数；不算失败 */
+    val sourceChangedFiles: Int = 0
 )
 
 internal fun resolveMinimumMigrationAudioCount(
@@ -426,6 +443,14 @@ internal class ManagedMigrationProgressReporter(
 
     fun finishCleanup(fileName: String?) {
         delegate.finishCleanup(fileName)
+    }
+
+    fun startCleanupStep(step: MigrationCleanupStep, totalEntries: Int) {
+        delegate.startCleanupStep(step, totalEntries)
+    }
+
+    fun advanceCleanupStep(fileName: String?) {
+        delegate.advanceCleanupStep(fileName)
     }
 
     fun finishAll() {

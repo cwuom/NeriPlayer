@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
+import moe.ouom.neriplayer.core.download.storage.facade.previouslyCommittedMigrationResult
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
@@ -26,6 +27,25 @@ class ManagedDownloadMigrationRecoveryGuardTest {
                 cleanupReceipts = listOf(cleanupReceipt(" content://source/b "), cleanupReceipt(""), cleanupReceipt("content://source/a"))
             )
         )
+    }
+
+    @Test
+    fun `a restart after the commit still reports the sources kept in the old folder`() {
+        val result = previouslyCommittedMigrationResult(
+            ManagedMigrationReplacementJournal(
+                workId = "work",
+                fromDirectoryUri = "content://p/tree/old",
+                toDirectoryUri = "content://p/tree/new",
+                backupNamespace = "ns",
+                phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
+                replacements = emptyList(),
+                cleanupComplete = true,
+                retainedSourceReferences = setOf("content://p/tree/old/document/a")
+            )
+        )
+        assertEquals(1, result.retainedSourceFiles)
+        assertTrue(result.canSwitchDirectory)
+        assertFalse(result.canReleasePreviousPermission)
     }
 
     @Test

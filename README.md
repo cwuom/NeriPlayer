@@ -68,18 +68,19 @@ NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，
 | 文档 | 内容 |
 | :--- | :--- |
 | [端侧逐字歌词对齐](./docs/research/lyrics-alignment.md) | 已有歌词与音频的逐字（逐词）对齐，支持普通话、粤语、日语和英语；两个 1.84 M 参数的声学模型直接处理混音，整首动态规划与逐行可信度判断。训练与评测代码已公开，见 [Zenodo](https://doi.org/10.5281/zenodo.25461416) |
-| [端侧实时人声分离](./docs/research/vocal-separation.md) | 卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测 |
+| [端侧实时人声分离](./docs/research/vocal-separation.md) | 卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。训练与评测代码已公开，见 [Zenodo](https://doi.org/10.5281/zenodo.25507511) |
 | [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
 | [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
 | [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
 | [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
 | [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
 | [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
 | [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
 
 关注模型的读者可从歌词对齐和人声分离读起；关注音频与系统实现的读者可从 USB 独占输出和音频 DSP 读起。
 
-**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)（GitHub 页面右侧的 “Cite this repository” 可生成 APA 与 BibTeX）。引用歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)。引用具体数字时，请写明文档名和提交号。
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)（GitHub 页面右侧的 “Cite this repository” 可生成 APA 与 BibTeX）。引用歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)。引用人声分离的方法或模型，请同时引用 cwuom, *Neri Vocal Separation*, version 5.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)。引用具体数字时，请写明文档名和提交号。
 
 ```bibtex
 @software{neri_lyric_alignment_2026,
@@ -90,6 +91,16 @@ NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25461416},
   url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neri_vocal_separation_2026,
+  author    = {cwuom},
+  title     = {Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment},
+  version   = {5.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25507511},
+  url       = {https://doi.org/10.5281/zenodo.25507511}
 }
 
 @software{neriplayer_2026,

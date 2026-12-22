@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigration
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationTargetIndex
 import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResult
 import android.content.Context
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -104,7 +105,9 @@ private data class WrittenMigrationEntry(
     val result: StoredWriteResult,
     val sourceDigest: String?,
     val verifiedTargetDigest: String? = null,
-    val reusedFromReceipt: Boolean = false
+    val reusedFromReceipt: Boolean = false,
+    val metadataFinalized: Boolean = false,
+    val finalizedFromSourceText: String? = null
 )
 
 internal class ManagedDownloadMigrationCopyWorker(
@@ -175,7 +178,8 @@ internal class ManagedDownloadMigrationCopyWorker(
         targetIndex: ManagedMigrationTargetIndex,
         namePlan: ManagedMigrationNamePlan,
         progressTracker: ManagedMigrationProgressReporter? = null,
-        resumeReceipt: ManagedMigrationCopyReceipt? = null
+        resumeReceipt: ManagedMigrationCopyReceipt? = null,
+        finalMetadataContent: ((String) -> String)? = null
     ): ManagedMigrationCopyResult {
         val coroutineContext = currentCoroutineContext()
         val copiedEntry = try {
@@ -188,7 +192,8 @@ internal class ManagedDownloadMigrationCopyWorker(
                     namePlan = namePlan,
                     progressTracker = progressTracker,
                     coroutineContext = coroutineContext,
-                    resumeReceipt = resumeReceipt
+                    resumeReceipt = resumeReceipt,
+                    finalMetadataContent = finalMetadataContent
                 )
             }
         } catch (error: CancellationException) {
@@ -227,7 +232,9 @@ internal class ManagedDownloadMigrationCopyWorker(
                 replacementBackup = copiedEntry.result.replacementBackup,
                 sourceAuthoritative = copiedEntry.result.sourceAuthoritative,
                 targetContentMatchesSource = copiedEntry.result.targetContentMatchesSource,
-                reusedFromReceipt = copiedEntry.reusedFromReceipt
+                reusedFromReceipt = copiedEntry.reusedFromReceipt,
+                metadataFinalized = copiedEntry.metadataFinalized,
+                finalizedFromSourceText = copiedEntry.finalizedFromSourceText
             ),
             sourceReference = migrationEntry.entry.reference
         )
@@ -241,7 +248,8 @@ internal class ManagedDownloadMigrationCopyWorker(
         namePlan: ManagedMigrationNamePlan,
         progressTracker: ManagedMigrationProgressReporter?,
         coroutineContext: CoroutineContext,
-        resumeReceipt: ManagedMigrationCopyReceipt?
+        resumeReceipt: ManagedMigrationCopyReceipt?,
+        finalMetadataContent: ((String) -> String)? = null
     ): WrittenMigrationEntry {
         coroutineContext.ensureActive()
         progressTracker?.startCopy(migrationEntry)
@@ -287,179 +295,26 @@ internal class ManagedDownloadMigrationCopyWorker(
                     reusedFromReceipt = true
                 )
             }
-            val interruptedReplacement = replacementPlan?.let { plan ->
-                val backupEntry = targetIndex.entryFor(
-                    migrationEntry.subdirectory,
-                    plan.backupName
+            val alreadyInTarget = if (replacementPlan != null) {
+                recoverInterruptedReplacement(
+                    context, migrationEntry, targetIndex, replacementPlan, receiptTarget, progressTracker
                 )
-                val currentTarget = receiptTarget
-                if (backupEntry == null || currentTarget == null) {
-                    null
-                } else {
-                    if (!sameMigrationReplacementBackupIdentity(
-                            expectedTarget = plan.targetEntry,
-                            actualBackup = backupEntry,
-                            expectedBackupName = plan.backupName
-                        )
-                    ) {
-                        throw ManagedDownloadMigrationException.targetChanged(
-                            "迁移替换备份身份无法确认: ${plan.backupName}"
-                        )
-                    }
-                    val sourceDigest = readSourceOrThrow(
-                        context = context,
-                        entry = migrationEntry.entry,
-                        operation = "无法读取源文件以恢复未落盘的迁移替换"
-                    ) { input ->
-                        sha256MigrationContent(input)
-                    }
-                    val targetDigest = entryReader.readOrThrow(
-                        context = context,
-                        entry = currentTarget,
-                        operation = "无法读取迁移替换目标以恢复未落盘状态"
-                    ) { input ->
-                        sha256MigrationContent(input)
-                    }
-                    if (sourceDigest != targetDigest) {
-                        throw ManagedDownloadMigrationException.targetChanged(
-                            "迁移替换目标内容无法确认，保留外部文件: " +
-                                migrationEntry.entry.name
-                        )
-                    }
-                    progressTracker?.onCopyProgress(
-                        migrationEntry,
-                        migrationEntry.entry.sizeBytes.coerceAtLeast(0L)
-                    )
-                    WrittenMigrationEntry(
-                        result = StoredWriteResult(
-                            entry = currentTarget,
-                            createdNew = false,
-                            replacementBackup = backupEntry,
-                            sourceAuthoritative = true
-                        ),
-                        sourceDigest = sourceDigest,
-                        verifiedTargetDigest = targetDigest,
-                        reusedFromReceipt = true
-                    )
-                }
-            }
-            val reusedEntry = if (replacementPlan == null) {
-                namePlan.reusedTargetFor(migrationEntry.toRef())?.let { existingEntry ->
-                if (!ManagedDownloadTreeNaming.isMetadataName(migrationEntry.entry.name)) {
-                    val logicalBytes = migrationEntry.entry.sizeBytes.coerceAtLeast(0L)
-                    val sourceLogicalBytes = logicalBytes / 2L + logicalBytes % 2L
-                    val targetLogicalBytes = logicalBytes - sourceLogicalBytes
-                    val sourceDigest = readSourceOrThrow(
-                        context = context,
-                        entry = migrationEntry.entry,
-                        operation = "无法读取源文件以验证迁移复用"
-                    ) { input ->
-                            sha256MigrationContent(input) { hashedBytes ->
-                                coroutineContext.ensureActive()
-                                progressTracker?.onCopyProgress(
-                                    migrationEntry,
-                                    scaledMigrationHashProgress(
-                                        hashedBytes = hashedBytes,
-                                        expectedBytes = migrationEntry.entry.sizeBytes,
-                                        logicalOffset = 0L,
-                                        logicalSpan = sourceLogicalBytes
-                                    )
-                                )
-                            }
-                        }
-                    progressTracker?.onCopyProgress(migrationEntry, sourceLogicalBytes)
-                    val targetExpectedBytes = existingEntry.sizeBytes
-                        .takeIf { sizeBytes -> sizeBytes > 0L }
-                        ?: migrationEntry.entry.sizeBytes
-                    val targetDigest = entryReader.readOrThrow(
-                        context = context,
-                        entry = existingEntry,
-                        operation = "无法读取目标文件以验证迁移复用"
-                    ) { input ->
-                            sha256MigrationContent(input) { hashedBytes ->
-                                coroutineContext.ensureActive()
-                                progressTracker?.onCopyProgress(
-                                    migrationEntry,
-                                    scaledMigrationHashProgress(
-                                        hashedBytes = hashedBytes,
-                                        expectedBytes = targetExpectedBytes,
-                                        logicalOffset = sourceLogicalBytes,
-                                        logicalSpan = targetLogicalBytes
-                                    )
-                                )
-                            }
-                        }
-                    progressTracker?.onCopyProgress(migrationEntry, logicalBytes)
-                    if (sourceDigest != targetDigest) {
-                        throw ManagedDownloadMigrationException.permanent(
-                            "same stableKey has different audio bytes: " +
-                                "source=${migrationEntry.entry.name} target=${existingEntry.name}"
-                        )
-                    }
-                    return@let WrittenMigrationEntry(
-                        result = StoredWriteResult(
-                            entry = existingEntry,
-                            createdNew = false
-                        ),
-                        sourceDigest = sourceDigest
-                    )
-                }
-                WrittenMigrationEntry(
-                    result = StoredWriteResult(
-                        entry = existingEntry,
-                        createdNew = false
-                    ),
-                    sourceDigest = null
-                )
-                }
             } else {
-                null
+                namePlan.reusedTargetFor(migrationEntry.toRef())?.let { existingEntry ->
+                    reuseExistingTarget(context, migrationEntry, existingEntry, progressTracker, coroutineContext)
+                }
             }
-            interruptedReplacement ?: reusedEntry ?: readSourceOrThrow(
+            alreadyInTarget ?: copySourceToTarget(
                 context = context,
-                entry = migrationEntry.entry,
-                operation = "无法读取源下载文件"
-            ) { input ->
-                val sourceDigest = MessageDigest.getInstance("SHA-256")
-                val digestingInput = DigestInputStream(input, sourceDigest)
-                val writeResult = if (migrationEntry.subdirectory == null) {
-                    writeRoot(
-                        context = context,
-                        targetRoot = targetRoot,
-                        migrationEntry = migrationEntry,
-                        targetIndex = targetIndex,
-                        namePlan = namePlan,
-                        replacementPlan = replacementPlan,
-                        input = digestingInput,
-                        onProgress = { copiedBytes ->
-                            coroutineContext.ensureActive()
-                            progressTracker?.onCopyProgress(migrationEntry, copiedBytes)
-                        }
-                    )
-                } else {
-                    writeSubdirectory(
-                        context = context,
-                        targetRoot = targetRoot,
-                        migrationEntry = migrationEntry,
-                        targetIndex = targetIndex,
-                        namePlan = namePlan,
-                        replacementPlan = replacementPlan,
-                        input = digestingInput,
-                        onProgress = { copiedBytes ->
-                            coroutineContext.ensureActive()
-                            progressTracker?.onCopyProgress(migrationEntry, copiedBytes)
-                        }
-                    )
-                }
-                if (!writeResult.createdNew) {
-                    drainInput(digestingInput, coroutineContext)
-                }
-                coroutineContext.ensureActive()
-                WrittenMigrationEntry(
-                    result = writeResult,
-                    sourceDigest = digestHex(sourceDigest)
-                )
-            }
+                targetRoot = targetRoot,
+                migrationEntry = migrationEntry,
+                targetIndex = targetIndex,
+                namePlan = namePlan,
+                replacementPlan = replacementPlan,
+                progressTracker = progressTracker,
+                coroutineContext = coroutineContext,
+                finalMetadataContent = finalMetadataContent
+            )
         } catch (error: ManagedMigrationSourceDeletedException) {
             // 用户在预扫描后删除源文件时，该条目已完成处理，不应让进度停住
             progressTracker?.completeCopy(migrationEntry)
@@ -469,6 +324,222 @@ internal class ManagedDownloadMigrationCopyWorker(
             throw error
         }.also {
             progressTracker?.completeCopy(migrationEntry)
+        }
+    }
+
+    /** 上次替换做到一半：备份和目标都在，且目标内容就是源文件时，直接接着用 */
+    private suspend fun recoverInterruptedReplacement(
+        context: Context,
+        migrationEntry: ManagedMigrationEntry,
+        targetIndex: ManagedMigrationTargetIndex,
+        plan: ManagedMigrationReplacementPlan,
+        receiptTarget: StoredEntry?,
+        progressTracker: ManagedMigrationProgressReporter?
+    ): WrittenMigrationEntry? {
+        val backupEntry = targetIndex.entryFor(
+            migrationEntry.subdirectory,
+            plan.backupName
+        )
+        val currentTarget = receiptTarget
+        return if (backupEntry == null || currentTarget == null) {
+            null
+        } else {
+            if (!sameMigrationReplacementBackupIdentity(
+                    expectedTarget = plan.targetEntry,
+                    actualBackup = backupEntry,
+                    expectedBackupName = plan.backupName
+                )
+            ) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "迁移替换备份身份无法确认: ${plan.backupName}"
+                )
+            }
+            val sourceDigest = readSourceOrThrow(
+                context = context,
+                entry = migrationEntry.entry,
+                operation = "无法读取源文件以恢复未落盘的迁移替换"
+            ) { input ->
+                sha256MigrationContent(input)
+            }
+            val targetDigest = entryReader.readOrThrow(
+                context = context,
+                entry = currentTarget,
+                operation = "无法读取迁移替换目标以恢复未落盘状态"
+            ) { input ->
+                sha256MigrationContent(input)
+            }
+            if (sourceDigest != targetDigest) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "迁移替换目标内容无法确认，保留外部文件: " +
+                        migrationEntry.entry.name
+                )
+            }
+            progressTracker?.onCopyProgress(
+                migrationEntry,
+                migrationEntry.entry.sizeBytes.coerceAtLeast(0L)
+            )
+            WrittenMigrationEntry(
+                result = StoredWriteResult(
+                    entry = currentTarget,
+                    createdNew = false,
+                    replacementBackup = backupEntry,
+                    sourceAuthoritative = true
+                ),
+                sourceDigest = sourceDigest,
+                verifiedTargetDigest = targetDigest,
+                reusedFromReceipt = true
+            )
+        }
+    }
+
+    /** 目标目录里已有同一首歌的文件：内容一致才复用，不重新写 */
+    private suspend fun reuseExistingTarget(
+        context: Context,
+        migrationEntry: ManagedMigrationEntry,
+        existingEntry: StoredEntry,
+        progressTracker: ManagedMigrationProgressReporter?,
+        coroutineContext: CoroutineContext
+    ): WrittenMigrationEntry {
+        if (!ManagedDownloadTreeNaming.isMetadataName(migrationEntry.entry.name)) {
+            val logicalBytes = migrationEntry.entry.sizeBytes.coerceAtLeast(0L)
+            val sourceLogicalBytes = logicalBytes / 2L + logicalBytes % 2L
+            val targetLogicalBytes = logicalBytes - sourceLogicalBytes
+            val sourceDigest = readSourceOrThrow(
+                context = context,
+                entry = migrationEntry.entry,
+                operation = "无法读取源文件以验证迁移复用"
+            ) { input ->
+                    sha256MigrationContent(input) { hashedBytes ->
+                        coroutineContext.ensureActive()
+                        progressTracker?.onCopyProgress(
+                            migrationEntry,
+                            scaledMigrationHashProgress(
+                                hashedBytes = hashedBytes,
+                                expectedBytes = migrationEntry.entry.sizeBytes,
+                                logicalOffset = 0L,
+                                logicalSpan = sourceLogicalBytes
+                            )
+                        )
+                    }
+                }
+            progressTracker?.onCopyProgress(migrationEntry, sourceLogicalBytes)
+            val targetExpectedBytes = existingEntry.sizeBytes
+                .takeIf { sizeBytes -> sizeBytes > 0L }
+                ?: migrationEntry.entry.sizeBytes
+            val targetDigest = entryReader.readOrThrow(
+                context = context,
+                entry = existingEntry,
+                operation = "无法读取目标文件以验证迁移复用"
+            ) { input ->
+                    sha256MigrationContent(input) { hashedBytes ->
+                        coroutineContext.ensureActive()
+                        progressTracker?.onCopyProgress(
+                            migrationEntry,
+                            scaledMigrationHashProgress(
+                                hashedBytes = hashedBytes,
+                                expectedBytes = targetExpectedBytes,
+                                logicalOffset = sourceLogicalBytes,
+                                logicalSpan = targetLogicalBytes
+                            )
+                        )
+                    }
+                }
+            progressTracker?.onCopyProgress(migrationEntry, logicalBytes)
+            if (sourceDigest != targetDigest) {
+                throw ManagedDownloadMigrationException.permanent(
+                    "same stableKey has different audio bytes: " +
+                        "source=${migrationEntry.entry.name} target=${existingEntry.name}"
+                )
+            }
+            return WrittenMigrationEntry(
+                result = StoredWriteResult(
+                    entry = existingEntry,
+                    createdNew = false
+                ),
+                sourceDigest = sourceDigest
+            )
+        }
+        return WrittenMigrationEntry(
+            result = StoredWriteResult(
+                entry = existingEntry,
+                createdNew = false
+            ),
+            sourceDigest = null
+        )
+    }
+
+    private suspend fun copySourceToTarget(
+        context: Context,
+        targetRoot: ManagedDownloadRootHandle,
+        migrationEntry: ManagedMigrationEntry,
+        targetIndex: ManagedMigrationTargetIndex,
+        namePlan: ManagedMigrationNamePlan,
+        replacementPlan: ManagedMigrationReplacementPlan?,
+        progressTracker: ManagedMigrationProgressReporter?,
+        coroutineContext: CoroutineContext,
+        finalMetadataContent: ((String) -> String)?
+    ): WrittenMigrationEntry {
+        return readSourceOrThrow(
+            context = context,
+            entry = migrationEntry.entry,
+            operation = "无法读取源下载文件"
+        ) { input ->
+            val sourceDigest = MessageDigest.getInstance("SHA-256")
+            val sourceInput = DigestInputStream(input, sourceDigest)
+            // 新建的元数据直接写改写后的最终内容，省掉改写阶段的整份替换
+            val finalMetadataSourceText = finalMetadataContent
+                ?.takeIf {
+                    replacementPlan == null &&
+                        ManagedDownloadTreeNaming.isMetadataName(migrationEntry.entry.name)
+                }
+                ?.let { sourceInput.readBytes().toString(Charsets.UTF_8) }
+            val finalMetadataBytes = finalMetadataSourceText?.let { sourceText ->
+                finalMetadataContent?.invoke(sourceText)?.toByteArray(Charsets.UTF_8)
+            }
+            val digestingInput = finalMetadataBytes?.let(::ByteArrayInputStream) ?: sourceInput
+            val writeResult = if (migrationEntry.subdirectory == null) {
+                writeRoot(
+                    context = context,
+                    targetRoot = targetRoot,
+                    migrationEntry = migrationEntry,
+                    targetIndex = targetIndex,
+                    namePlan = namePlan,
+                    replacementPlan = replacementPlan,
+                    input = digestingInput,
+                    onProgress = { copiedBytes ->
+                        coroutineContext.ensureActive()
+                        progressTracker?.onCopyProgress(migrationEntry, copiedBytes)
+                    }
+                )
+            } else {
+                writeSubdirectory(
+                    context = context,
+                    targetRoot = targetRoot,
+                    migrationEntry = migrationEntry,
+                    targetIndex = targetIndex,
+                    namePlan = namePlan,
+                    replacementPlan = replacementPlan,
+                    input = digestingInput,
+                    onProgress = { copiedBytes ->
+                        coroutineContext.ensureActive()
+                        progressTracker?.onCopyProgress(migrationEntry, copiedBytes)
+                    }
+                )
+            }
+            if (!writeResult.createdNew) {
+                drainInput(sourceInput, coroutineContext)
+            }
+            coroutineContext.ensureActive()
+            val metadataFinalized = finalMetadataBytes != null && writeResult.createdNew
+            WrittenMigrationEntry(
+                result = writeResult,
+                sourceDigest = digestHex(sourceDigest),
+                verifiedTargetDigest = finalMetadataBytes
+                    ?.takeIf { metadataFinalized }
+                    ?.let { bytes -> sha256MigrationContent(ByteArrayInputStream(bytes)) },
+                metadataFinalized = metadataFinalized,
+                finalizedFromSourceText = finalMetadataSourceText?.takeIf { metadataFinalized }
+            )
         }
     }
 
