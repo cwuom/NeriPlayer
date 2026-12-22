@@ -221,12 +221,13 @@ class AppNavigationScaffoldImeLayoutTest {
                             .imePadding(), contentAlignment = Alignment.Center) {
                             // 限定为平板窄窗口的底栏分支，真实键盘和系统 inset 仍来自宿主
                             Box(Modifier.fillMaxHeight().widthIn(max = 600.dp).fillMaxWidth().testTag(HostTag)) {
+                                val home = remember { NavDestination("fixture").apply { route = Destinations.Home.route } }
                                 AppNavigationScaffold(
                                     bottomBar = AppBottomBarPresentation(
                                         listOf(Destinations.Home to Icons.Outlined.Home,
                                             Destinations.Library to Icons.Outlined.LibraryMusic),
-                                        NavDestination("fixture").apply { route = Destinations.Home.route },
-                                        false, false, true, null
+                                        { home },
+                                        { false }, false, true, null
                                     ),
                                     miniPlayer = AppMiniPlayerPresentation(
                                         SongItem(17L, SongTitle, "Fixture artist", "", 0L, 120_000L, null),

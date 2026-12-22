@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
 
 internal fun initialSettingsPage(splitLayout: Boolean): SettingsPage? =
     if (splitLayout) SettingsPage.General else null
@@ -341,4 +342,16 @@ internal fun rememberSettingsNavigationState(
     )
     CompletePendingSettingsNavigation(eligiblePendingNavigation, navigation, density)
     return navigation
+}
+
+/** 单独成一个组合范围：设置页是否可见随标签切换变化，不该让整个设置页重组 */
+@Composable
+internal fun SettingsHomeShortcutEffect(
+    navigation: SettingsNavigationState,
+    environment: AppSettingsHostEnvironment
+) {
+    val visible = environment.settingsVisible()
+    LaunchedEffect(visible, environment.requestedPage) {
+        navigation.consumeHomeShortcut(visible, environment.requestedPage, environment.onPageRequestConsumed)
+    }
 }

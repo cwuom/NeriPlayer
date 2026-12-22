@@ -532,7 +532,7 @@ internal fun StartupNowPlayingPreviewHost(
     val songKey = song?.playbackVisualKey()
     LaunchedEffect(visible) { if (visible) source.setPlaying(true) }
     AppNowPlayingOverlay(
-        visible = visible,
+        shown = { visible },
         cover = NowPlayingOverlayCover(
             url = cover?.uri,
             songKey = songKey,

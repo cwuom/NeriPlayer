@@ -7,12 +7,14 @@ import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.CoroutineScope
@@ -112,13 +114,10 @@ internal fun NeriAppNavigationHost(
     val navHostStartDestination = routes.graphRoot
     val currentDefaultStartDestination = routes.preferred
     val navController = rememberNavController()
+    // 切换标签页和打开播放页时本函数不应重组，路由和播放页开合只传读取方式，由用到它的地方去读
     val navigationVisibility = rememberAppNavigationVisibility(navController, lifecycleOwner)
-    val currentRoute = navigationVisibility.currentRoute
-    val mainTabNavigationMotion = rememberMainTabNavigationMotion(
-        currentRoute = currentRoute,
-        visibleRoutes = navigationVisibility.routes,
-        coherentFeedbackEnabled = coherentFeedbackEnabled
-    )
+    val currentRoute = remember(navigationVisibility) { { navigationVisibility.value.currentRoute } }
+    val mainTabNavigationMotion = rememberMainTabNavigationMotion(navigationVisibility, coherentFeedbackEnabled)
     val mainTabDetailContentHeightPx = remember {
         mutableIntStateOf(0)
     }
@@ -134,14 +133,12 @@ internal fun NeriAppNavigationHost(
         )
     }
     val mainTabs = rememberAppMainTabNavigator(navController, navHostStartDestination, currentRoute)
-    val activeAdvancedGlassOwners: Set<Any> = remember(
-        navigationVisibility.owners,
-        mainTabs.visibleGlassOwners,
-        mainTabs.selectedRoute
-    ) {
-        navigationVisibility.owners +
-            mainTabs.visibleGlassOwners +
+    val activeAdvancedGlassOwners = remember(navigationVisibility, mainTabs) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            navigationVisibility.value.owners +
+                mainTabs.transitionState.visibleGlassOwners +
                 MainTabGlassOwner(mainTabs.selectedRoute)
+        }
     }
     AppLauncherShortcutEffect(
         launcherShortcutRequest = launcherShortcutRequest,
@@ -157,7 +154,7 @@ internal fun NeriAppNavigationHost(
         AppDetailNavigator(navController, nowPlaying)
     }
     LyricsAlbumReturnEffect(currentRoute, nowPlaying)
-    PageTraceEffect(currentRoute, mainTabs.selectedRoute, nowPlaying.show, offlineMode)
+    PageTraceEffect(currentRoute, mainTabs, nowPlaying, offlineMode)
     val bottomBarItems = remember(showHomeTab, prefs.devModeEnabled) {
         appMainTabItems(showHomeTab, prefs.devModeEnabled)
     }
@@ -166,16 +163,26 @@ internal fun NeriAppNavigationHost(
     val homeHostRuntimeState = rememberHomeHostRuntimeState()
     val homeSettingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
-    val navigationSceneRenderer = AppNavigationSceneRenderer(
-        advancedGlassController = sceneTheme.glass.controller,
-        backgroundImageUri = prefs.backgroundImageUri,
-        backgroundImageBlur = prefs.backgroundImageBlur,
-        effectiveBackgroundImageAlpha = sceneTheme.effectiveBackgroundImageAlpha,
-        coherentFeedbackEnabled = coherentFeedbackEnabled,
-        currentRoute = currentRoute,
-        visibleNavigationRoutes = navigationVisibility.routes,
-        mainTabNavigationMotion = mainTabNavigationMotion
-    )
+    val navigationSceneRenderer = remember(
+        sceneTheme.glass.controller,
+        prefs.backgroundImageUri,
+        prefs.backgroundImageBlur,
+        sceneTheme.effectiveBackgroundImageAlpha,
+        coherentFeedbackEnabled,
+        navigationVisibility,
+        mainTabNavigationMotion
+    ) {
+        AppNavigationSceneRenderer(
+            advancedGlassController = sceneTheme.glass.controller,
+            backgroundImageUri = prefs.backgroundImageUri,
+            backgroundImageBlur = prefs.backgroundImageBlur,
+            effectiveBackgroundImageAlpha = sceneTheme.effectiveBackgroundImageAlpha,
+            coherentFeedbackEnabled = coherentFeedbackEnabled,
+            currentRoute = currentRoute,
+            visibleNavigationRoutes = { navigationVisibility.value.routes },
+            mainTabNavigationMotion = mainTabNavigationMotion
+        )
+    }
 
     val backgroundMode = resolveNowPlayingBackgroundMode(
         prefs.nowPlayingDynamicBackgroundEnabled,
@@ -184,7 +191,7 @@ internal fun NeriAppNavigationHost(
     )
 
     NowPlayingPresentationEffects(
-        showNowPlaying = nowPlaying.show,
+        nowPlayingShown = { nowPlaying.show },
         lifecycleResumed = lifecycleResumed,
         audioReactiveEnabled = backgroundMode.audioReactive,
         keepScreenOn = prefs.nowPlayingKeepScreenOn
@@ -259,9 +266,17 @@ internal fun NeriAppNavigationHost(
 
 /** 路由是不带参数的模板，按顺序记下来就能还原用户走到问题现场的路径 */
 @Composable
-private fun PageTraceEffect(currentRoute: String?, mainTab: String, nowPlayingShown: Boolean, offlineMode: Boolean) {
-    LaunchedEffect(currentRoute, mainTab, nowPlayingShown, offlineMode) {
-        NPLogger.d("NERI-App", "Page shown: route=$currentRoute, tab=$mainTab, nowPlaying=$nowPlayingShown, offline=$offlineMode")
+private fun PageTraceEffect(
+    currentRoute: () -> String?,
+    mainTabs: AppMainTabNavigator,
+    nowPlaying: AppNowPlayingState,
+    offlineMode: Boolean
+) {
+    val route = currentRoute()
+    val mainTab = mainTabs.selectedRoute
+    val nowPlayingShown = nowPlaying.show
+    LaunchedEffect(route, mainTab, nowPlayingShown, offlineMode) {
+        NPLogger.d("NERI-App", "Page shown: route=$route, tab=$mainTab, nowPlaying=$nowPlayingShown, offline=$offlineMode")
     }
 }
 

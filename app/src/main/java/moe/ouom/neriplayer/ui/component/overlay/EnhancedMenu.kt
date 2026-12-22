@@ -61,6 +61,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private val MenuCornerRadius = 22.dp
@@ -103,6 +104,7 @@ internal fun EnhancedDropdownMenu(
     frosted: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (!LocalPageOnScreen.current) return
     val visibleState = remember { MutableTransitionState(false) }
     visibleState.targetState = expanded
     if (!visibleState.currentState && !visibleState.targetState) return

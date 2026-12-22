@@ -145,11 +145,12 @@ internal fun Modifier.nowPlayingBackdropRecede(flight: SharedCoverFlightState): 
 /** Window and player side effects that follow the Now Playing overlay visibility. */
 @Composable
 internal fun NowPlayingPresentationEffects(
-    showNowPlaying: Boolean,
+    nowPlayingShown: () -> Boolean,
     lifecycleResumed: Boolean,
     audioReactiveEnabled: Boolean,
     keepScreenOn: Boolean
 ) {
+    val showNowPlaying = nowPlayingShown()
     DisposableEffect(showNowPlaying, audioReactiveEnabled, lifecycleResumed) {
         AudioReactive.setEnabled(showNowPlaying && audioReactiveEnabled && lifecycleResumed)
         onDispose { AudioReactive.setEnabled(false) }

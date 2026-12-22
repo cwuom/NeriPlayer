@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -43,6 +44,8 @@ private val CleanBarWidth = 240.dp
 private val CleanBarHeight = 4.dp
 private const val SpinnerTurnMs = 900
 private const val SpinnerSweep = 300f
+/** Matches the Material ring, so swapping it out while its page is hidden never moves the layout. */
+private val MaterialSpinnerSize = 40.dp
 private const val BarCycleMs = 1500
 private const val ProgressTrackAlpha = 0.10f
 
@@ -53,6 +56,10 @@ internal fun CircularProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     strokeWidth: Dp = Dp.Unspecified
 ) {
+    if (!LocalPageOnScreen.current) {
+        Spacer(modifier.size(if (NeriDesign.isClean) CleanSpinnerSize else MaterialSpinnerSize))
+        return
+    }
     if (!NeriDesign.isClean) {
         MaterialCircularProgressIndicator(
             modifier = modifier,
@@ -145,6 +152,10 @@ internal fun LinearProgressIndicator(
     trackColor: Color = Color.Unspecified,
     strokeCap: StrokeCap = ProgressIndicatorDefaults.LinearStrokeCap
 ) {
+    if (!LocalPageOnScreen.current) {
+        Spacer(modifier.size(CleanBarWidth, CleanBarHeight))
+        return
+    }
     if (!NeriDesign.isClean) {
         MaterialLinearProgressIndicator(
             modifier = modifier,

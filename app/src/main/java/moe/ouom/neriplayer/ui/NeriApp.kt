@@ -177,7 +177,7 @@ internal fun AppContentMountGate(
 
 @Composable
 internal fun AppUnderlayBackScope(
-    enabled: Boolean,
+    enabled: () -> Boolean,
     content: @Composable () -> Unit
 ) {
     val parentOwner = LocalNavigationEventDispatcherOwner.current
@@ -185,7 +185,7 @@ internal fun AppUnderlayBackScope(
         content()
         return
     }
-    val underlayOwner = rememberNavigationEventDispatcherOwner(enabled = enabled, parent = parentOwner)
+    val underlayOwner = rememberNavigationEventDispatcherOwner(enabled = enabled(), parent = parentOwner)
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides underlayOwner, content = content)
 }
 

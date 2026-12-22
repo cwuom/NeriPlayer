@@ -167,7 +167,7 @@ internal fun AppMainTabRoute(
                 requestedPage = homeSettingsPage.value,
                 onPageRequestConsumed = { homeSettingsPage.value = null },
                 onReturnFromHomeShortcut = { navigateToMainTab(if (showHomeTab) Destinations.Home.route else Destinations.Explore.route) },
-                settingsVisible = isAppSettingsVisible(mainTabs.selectedRoute, nowPlaying.show)
+                settingsVisible = { isAppSettingsVisible(mainTabs.selectedRoute, nowPlaying.show) }
             ),
             onBackgroundImageAlphaPreview = onBackgroundImageAlphaPreview,
             snackbarHostState = snackbarHostState,

@@ -28,7 +28,7 @@ internal class AppSettingsHostEnvironment(
     val requestedPage: SettingsPage? = null,
     val onPageRequestConsumed: () -> Unit = {},
     val onReturnFromHomeShortcut: () -> Unit = {},
-    val settingsVisible: Boolean = true
+    val settingsVisible: () -> Boolean = { true }
 )
 
 internal class AppSettingsHostBindings(

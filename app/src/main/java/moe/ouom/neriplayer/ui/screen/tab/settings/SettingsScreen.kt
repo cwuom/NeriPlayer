@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -154,6 +156,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageScaffold
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.rememberSettingsNavigationState
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsHomeShortcutEffect
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.settingsHomePageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.shouldShowSettingsDetailHeader
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -292,14 +295,13 @@ internal fun SettingsScreen(
         internationalEnabled = otherState.internationalizationEnabled,
         reselectRequests = reselectRequests
     )
-    LaunchedEffect(environment.settingsVisible, environment.requestedPage) {
-        navigation.consumeHomeShortcut(environment.settingsVisible, environment.requestedPage, environment.onPageRequestConsumed)
-    }
+    SettingsHomeShortcutEffect(navigation, environment)
     val isSettingsSplitLayout = navigation.splitLayout
     val activeSettingsPage = navigation.activePage
-    val accountProfilesActive = shouldLoadSettingsAccountProfiles(
-        isActive, environment.settingsVisible, activeSettingsPage
-    )
+    val settingsVisible by rememberUpdatedState(environment.settingsVisible)
+    val accountProfilesActive by remember(isActive, activeSettingsPage) {
+        derivedStateOf { shouldLoadSettingsAccountProfiles(isActive, settingsVisible(), activeSettingsPage) }
+    }
     val storageDetailsController = rememberSettingsStorageDetailsController(context)
     var isClearingStorageCache by remember { mutableStateOf(false) }
     LaunchedEffect(storageSelection.showClearCacheDialog) {

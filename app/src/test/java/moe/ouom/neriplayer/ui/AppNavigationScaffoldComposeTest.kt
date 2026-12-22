@@ -305,8 +305,8 @@ class AppNavigationScaffoldComposeTest {
                         bottomBar = AppBottomBarPresentation(
                             items = listOf(Destinations.Home to Icons.Outlined.Home,
                                 Destinations.Library to Icons.Outlined.LibraryMusic),
-                            currentDestination = null,
-                            showNowPlaying = playbackVisible,
+                            currentDestination = { null },
+                            showNowPlaying = { playbackVisible },
                             offlineMode = false,
                             alwaysUseNewTabStyle = false,
                             backgroundImageUri = null

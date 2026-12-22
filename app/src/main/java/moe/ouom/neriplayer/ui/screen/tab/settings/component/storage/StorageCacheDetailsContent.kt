@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.ouom.neriplayer.common.format.formatFileSize
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 
 @Composable
 internal fun StorageCacheDetailsContent(
@@ -227,6 +228,10 @@ private fun StorageScanCard() {
 
 @Composable
 private fun StorageScanGlyph() {
+    if (!LocalPageOnScreen.current) {
+        Spacer(Modifier.size(96.dp))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "storage_scan")
     val rotation by transition.animateFloat(
         initialValue = 0f,

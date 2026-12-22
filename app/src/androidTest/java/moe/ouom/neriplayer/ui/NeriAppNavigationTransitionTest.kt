@@ -198,7 +198,7 @@ class NeriAppNavigationTransitionTest {
                 val scenes = transitionState.visibleScenes
                 val diagnostics = scenes.joinToString { scene ->
                     "${scene.route}:${scene.phase}:token=${scene.transitionToken}:" +
-                        "offset=${transitionState.offsetFractionFor(scene)}"
+                        "offset=${transitionState.offsetFractionFor(scene.route)}"
                 }
                 assertTrue("Phone Tab controller did not settle on $target after " +
                     "${composeRule.mainClock.currentTime - requestTime}ms: $diagnostics",
