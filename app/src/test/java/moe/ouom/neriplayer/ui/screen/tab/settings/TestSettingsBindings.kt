@@ -8,7 +8,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
@@ -38,18 +43,32 @@ import org.junit.rules.ExternalResource
 class SettingsAppRule : ExternalResource() {
     private var previous: NeriUserDataDatabase? = null
     private var own: NeriUserDataDatabase? = null
+    private var earlierSaves = emptySet<Job>()
 
     override fun before() {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
         own = database
         previous = NeriUserDataDatabase.replaceForTest(database)
+        earlierSaves = ManagedDownloadStorage.snapshotJobsForTest()
         if (!AppContainer.isInitialized()) AppContainer.initialize(application)
     }
 
     override fun after() {
+        dropDelayedSaves()
         NeriUserDataDatabase.replaceForTest(previous)
         own?.close()
+    }
+
+    /** The settings look at the download folder and save what they found a second later, into whatever database is there. */
+    private fun dropDelayedSaves() = runBlocking {
+        val saves = ManagedDownloadStorage.snapshotJobsForTest() - earlierSaves
+        ManagedDownloadStorage.invalidateSnapshotForTest()
+        withTimeout(SAVE_TIMEOUT_MS) { saves.forEach { it.cancelAndJoin() } }
+    }
+
+    private companion object {
+        const val SAVE_TIMEOUT_MS = 5_000L
     }
 }
 
