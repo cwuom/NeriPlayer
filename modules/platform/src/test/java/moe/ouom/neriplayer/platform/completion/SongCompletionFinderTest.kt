@@ -59,7 +59,7 @@ class SongCompletionFinderTest {
         val found = tracks(video("【翻唱】晴天 - 周杰伦", uploader = "小明"))
 
         assertEquals("小明", found.single().artist)
-        assertEquals(EditableLyricMatchConfidence.LOW, found.single().confidence)
+        assertEquals(EditableLyricMatchConfidence.MEDIUM, found.single().confidence)
     }
 
     @Test

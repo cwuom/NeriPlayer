@@ -1,22 +1,12 @@
 package moe.ouom.neriplayer.platform.completion
 
-import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
-import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.enrich.normalizeImportLyricText
-import moe.ouom.neriplayer.platform.playlistimport.match.IMPORT_MIN_CANDIDATE_SCORE
-import moe.ouom.neriplayer.platform.playlistimport.match.IMPORT_SCORE_HIGH
-import moe.ouom.neriplayer.platform.playlistimport.match.IMPORT_SCORE_MEDIUM
-import moe.ouom.neriplayer.platform.playlistimport.match.compact
-import moe.ouom.neriplayer.platform.playlistimport.match.importTitleCore
-import moe.ouom.neriplayer.platform.playlistimport.match.normalizeImportText
-import moe.ouom.neriplayer.platform.playlistimport.match.scoreImportBiliVideo
-import moe.ouom.neriplayer.platform.playlistimport.text.parseFlexibleDurationMs
 
 /** 补全歌曲信息要用到的外部查询 */
 interface SongCompletionSources {
@@ -71,14 +61,7 @@ class SongCompletionFinder(private val sources: SongCompletionSources) {
     /** 按把握从大到小；第一个是推荐的 */
     suspend fun findTracks(query: SongCompletionQuery): List<CompletedTrack> {
         if (!query.isVideo) return listOf(CompletedTrack(query.title, query.artist, coverUrl = null, query.durationMs))
-        val reading = readVideoTitle(query.title, query.artist)
-        val found = LinkedHashMap<String, SongSearchInfo>()
-        for (keyword in reading.queries) {
-            sources.search(keyword).forEach { found.putIfAbsent("${it.source}:${it.id}", it) }
-            val best = rankTracks(query, reading, found.values).firstOrNull()
-            if (best?.confidence == EditableLyricMatchConfidence.HIGH) break
-        }
-        return rankTracks(query, reading, found.values)
+        return SongTrackSearch(sources, query).run()
     }
 
     /**
@@ -131,51 +114,3 @@ private val lyricSources = setOf(
     EditableLyricMatchSource.LRCLIB
 )
 private const val MAX_LYRICS = 4
-private const val MAX_TRACKS = 4
-
-/** 歌名在标题里单独成段时优先，避免「爱」这种短歌名从别的词里冒出来 */
-private const val NAMED_SEGMENT_BONUS = 8
-private const val SHORT_TITLE_LENGTH = 2
-
-private class RankedTrack(val info: SongSearchInfo, val score: Int, val named: Boolean) {
-    val durationMs = parseFlexibleDurationMs(info.duration)
-    val rank: Int get() = score + if (named) NAMED_SEGMENT_BONUS else 0
-    val identity = normalizeImportText("${info.songName} ${info.singer}").compact()
-}
-
-private fun rankTracks(query: SongCompletionQuery, reading: VideoTitleReading, found: Collection<SongSearchInfo>): List<CompletedTrack> {
-    val ranked = found.map { rankTrack(query, reading, it) }
-        .filter { it.score >= IMPORT_MIN_CANDIDATE_SCORE }
-        .sortedWith(compareByDescending<RankedTrack> { it.rank }.thenByDescending { it.info.songName.length })
-    val sung = isCoverVideo(query.title)
-    return ranked.groupBy { it.identity }.values.take(MAX_TRACKS).map { same ->
-        val best = same.first()
-        val original = best.info.singer.trim()
-        CompletedTrack(
-            title = best.info.songName.trim(),
-            artist = if (sung && !isCoverVideo(best.info.songName)) query.artist else original,
-            // 两边是同一首时，一边没给封面就用另一边的
-            coverUrl = same.firstNotNullOfOrNull { it.info.coverUrl?.takeIf(String::isNotBlank) },
-            durationMs = best.durationMs,
-            confidence = when {
-                best.score >= IMPORT_SCORE_HIGH -> EditableLyricMatchConfidence.HIGH
-                best.score >= IMPORT_SCORE_MEDIUM -> EditableLyricMatchConfidence.MEDIUM
-                else -> EditableLyricMatchConfidence.LOW
-            }
-        )
-    }
-}
-
-/** 反过来看：把曲库的歌当成要找的，给这个视频打分。标题里写没写歌名、歌手，版本和时长一起算 */
-private fun rankTrack(query: SongCompletionQuery, reading: VideoTitleReading, info: SongSearchInfo): RankedTrack {
-    val entry = PlaylistImportEntry(info.songName, info.singer, durationMs = parseFlexibleDurationMs(info.duration))
-    val scored = scoreImportBiliVideo(entry, query.asVideo())
-    val named = reading.names(info.songName)
-    val accidental = !named && importTitleCore(info.songName).compact().length <= SHORT_TITLE_LENGTH
-    return RankedTrack(info, if (accidental) minOf(scored.score, IMPORT_SCORE_MEDIUM - 1) else scored.score, named)
-}
-
-private fun SongCompletionQuery.asVideo() = SearchVideoItem(
-    aid = 0L, bvid = "", titleHtml = title, titlePlain = title, author = artist, mid = 0L,
-    coverUrl = "", durationSec = (durationMs / 1_000L).toInt(), play = null, pubdate = null
-)
