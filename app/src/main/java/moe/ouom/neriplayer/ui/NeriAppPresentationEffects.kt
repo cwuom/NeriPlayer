@@ -79,6 +79,11 @@ internal fun isNowPlayingUnderlayCovered(
     !linked &&
     morphProgress == 1f
 
+/** 盖住之后换色直接到位，底下看不见的页面不用逐帧重组；还在展开、拖动或返回时底下露着，照常过渡 */
+internal fun AppNowPlayingState.coversApp(flight: SharedCoverFlightState): Boolean =
+    show && !backRevealing.value && flight.dragOpenProgress == null && !flight.linked &&
+        (flight.nowPlayingMorphProgressState?.value ?: 1f) == 1f
+
 internal fun Modifier.drawNowPlayingUnderlay(
     flight: SharedCoverFlightState,
     playbackVisible: () -> Boolean,

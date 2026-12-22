@@ -8,6 +8,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -21,6 +22,9 @@ import moe.ouom.neriplayer.ui.animation.awaitQuietMainThread
 import moe.ouom.neriplayer.ui.animation.resumeInSlices
 
 private const val PREWARM_START_DELAY_MS = 1_200L
+
+/** 系统报过内存吃紧之后，隔这么久才看一次有没有缓过来 */
+private const val MEMORY_CHECK_INTERVAL_MS = 30_000L
 
 /**
  * 离开的标签页怎么处理。默认离开即销毁；[keepsHiddenPages] 保留组合只停摆放和绘制，
@@ -76,6 +80,7 @@ internal class MainTabPagePool(private val content: @Composable (MainTabPage) ->
     private val everComposed = mutableSetOf<String>()
     private var appearance: Any? = null
     private var constraints: Constraints? = null
+    private var memoryTight = false
 
     /** 测量读取它，丢弃隐藏页面后重新测量才会真正释放对应的子组合 */
     var generation by mutableIntStateOf(0)
@@ -117,6 +122,19 @@ internal class MainTabPagePool(private val content: @Composable (MainTabPage) ->
         generation++
     }
 
+    /** 腾出来的内存要留给系统，[awaitMemory] 确认缓过来之前不再预先搭页面 */
+    fun releaseForMemory(visibleRoutes: List<String>) {
+        memoryTight = true
+        dropHidden(visibleRoutes)
+    }
+
+    suspend fun awaitMemory(isLow: () -> Boolean) {
+        while (memoryTight) {
+            delay(MEMORY_CHECK_INTERVAL_MS)
+            memoryTight = isLow()
+        }
+    }
+
     /** 分片搭好一页并先量一遍；每一片都先等 [awaitTurn]，中途用户切过去就停手 */
     suspend fun prewarm(route: String, awaitTurn: suspend () -> Unit) {
         awaitTurn()
@@ -156,17 +174,21 @@ internal fun MainTabPrewarmEffect(
     isQuiet: () -> Boolean
 ) {
     val quiet by rememberUpdatedState(isQuiet)
+    val context = LocalContext.current.applicationContext
+    val memoryIsLow = remember(context) { systemMemoryCheck(context) }
     LaunchedEffect(pool, retention, pool.generation) {
         if (!retention.keepsHiddenPages) return@LaunchedEffect
         delay(PREWARM_START_DELAY_MS)
         // 丢弃后的旧子组合要等一次测量才释放，新的不能抢在它前面占用同一个槽位
         withFrameNanos { }
-        retention.prewarmRoutes.forEach { route ->
-            pool.prewarm(route) { awaitQuietMainThread(quiet) }
+        val awaitTurn: suspend () -> Unit = {
+            pool.awaitMemory(memoryIsLow)
+            awaitQuietMainThread(quiet)
         }
+        retention.prewarmRoutes.forEach { route -> pool.prewarm(route, awaitTurn) }
         CatchUpDelaysMs.forEach { wait ->
             delay(wait)
-            pool.catchUp { awaitQuietMainThread(quiet) }
+            pool.catchUp(awaitTurn)
         }
     }
 }
@@ -176,7 +198,7 @@ internal fun MainTabMemoryPressureEffect(pool: MainTabPagePool, visibleRoutes: (
     val context = LocalContext.current.applicationContext
     val latestVisibleRoutes by rememberUpdatedState(visibleRoutes)
     DisposableEffect(pool, context) {
-        val callbacks = MainTabMemoryCallbacks { pool.dropHidden(latestVisibleRoutes()) }
+        val callbacks = MainTabMemoryCallbacks { pool.releaseForMemory(latestVisibleRoutes()) }
         context.registerComponentCallbacks(callbacks)
         onDispose { context.unregisterComponentCallbacks(callbacks) }
     }

@@ -28,8 +28,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.component.common.NeriSearchField
@@ -260,6 +263,34 @@ internal fun ExploreSearchPagerEffect(
             val source = sources.getOrNull(page) ?: return@collect
             if (source != selectedSource) onSourceChange(source)
         }
+    }
+}
+
+/** 预热时页面已经搭好但还没有人看，等真正显示出来才联网取浏览内容 */
+@Composable
+internal fun ExploreBrowseEffect(
+    ready: Boolean,
+    source: SearchSource,
+    catalogKey: String,
+    accountKey: String,
+    browse: () -> Unit
+) {
+    val onScreen = rememberUpdatedState(LocalPageOnScreen.current)
+    val latestBrowse by rememberUpdatedState(browse)
+    LaunchedEffect(ready, source, catalogKey, accountKey) {
+        if (!ready) return@LaunchedEffect
+        snapshotFlow { onScreen.value }.first { it }
+        latestBrowse()
+    }
+}
+
+private fun ExploreViewModel.browseSelectedSource(catalogKey: String, accountKey: String) {
+    updateYouTubeBrowseContext(catalogKey, accountKey)
+    val state = uiState.value
+    when (state.selectedSearchSource) {
+        SearchSource.YOUTUBE_MUSIC -> if (state.ytMusicPlaylists.isEmpty() && !state.ytMusicPlaylistsLoading) loadYtMusicPlaylists()
+        SearchSource.NETEASE -> if (state.playlists.isEmpty() && !state.loading) loadHighQuality()
+        else -> Unit
     }
 }
 
@@ -603,16 +634,7 @@ fun ExploreScreen(
         initialValue = remember { AppContainer.youtubeAuthRepo.getAuthOnce() }
     )
     val accountKey = remember(auth) { auth.buildRefreshObserverFingerprint() }
-    LaunchedEffect(browseReady, ui.selectedSearchSource, catalogKey, accountKey) {
-        if (!browseReady) return@LaunchedEffect
-        vm.updateYouTubeBrowseContext(catalogKey, accountKey)
-        val state = vm.uiState.value
-        when (state.selectedSearchSource) {
-            SearchSource.YOUTUBE_MUSIC -> if (state.ytMusicPlaylists.isEmpty() && !state.ytMusicPlaylistsLoading) vm.loadYtMusicPlaylists()
-            SearchSource.NETEASE -> if (state.playlists.isEmpty() && !state.loading) vm.loadHighQuality()
-            else -> Unit
-        }
-    }
+    ExploreBrowseEffect(browseReady, ui.selectedSearchSource, catalogKey, accountKey) { vm.browseSelectedSource(catalogKey, accountKey) }
 
     // Tag keys for API calls
     val tagKeys = listOf(
