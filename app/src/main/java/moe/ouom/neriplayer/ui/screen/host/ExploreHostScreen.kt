@@ -254,12 +254,7 @@ internal fun ExploreHostScreen(
     LaunchedEffect(selected, pendingGridRestoreIndex) {
         val restoreIndex = pendingGridRestoreIndex ?: return@LaunchedEffect
         if (selected != null) return@LaunchedEffect
-        gridState.restoreHostScrollPosition(
-            HostScrollPosition(
-                index = restoreIndex,
-                offset = pendingGridRestoreOffset
-            )
-        )
+        gridState.restoreHostScrollPosition(HostScrollPosition(restoreIndex, pendingGridRestoreOffset))
         if (!pendingTopAppBarHeightOffset.isNaN()) {
             topAppBarState.heightOffset = pendingTopAppBarHeightOffset
         }

@@ -16,7 +16,6 @@
     "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreGlassPillSurface.kt",
     "moe/ouom/neriplayer/ui/navigation/MainTabNavigationMotion.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsPlaybackControlLayout.kt",
-    "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContent.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContentHome.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherController.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherDialogs.kt",
