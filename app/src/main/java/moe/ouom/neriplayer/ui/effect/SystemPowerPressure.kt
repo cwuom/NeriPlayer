@@ -9,6 +9,7 @@ import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,9 +30,12 @@ internal data class SystemPowerPressure(
         get() = powerSaveMode || thermalThrottling
 }
 
+internal val LocalSystemPowerPressure = compositionLocalOf<SystemPowerPressure?> { null }
+
 /** 省电模式和温控都会在使用中变化, 这里持续观察而不是进入页面时读一次 */
 @Composable
 internal fun rememberSystemPowerPressure(): SystemPowerPressure {
+    LocalSystemPowerPressure.current?.let { return it }
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val powerManager = remember(appContext) { appContext.getSystemService(PowerManager::class.java) }

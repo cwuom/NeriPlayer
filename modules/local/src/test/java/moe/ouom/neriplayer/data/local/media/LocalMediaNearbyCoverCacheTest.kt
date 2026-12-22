@@ -9,6 +9,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileFilter
+import java.io.FilenameFilter
 
 class LocalMediaNearbyCoverCacheTest {
     private val media = LocalMediaTestGraph()
@@ -30,6 +32,48 @@ class LocalMediaNearbyCoverCacheTest {
     fun `files without a folder have no nearby cover`() {
         assertNull(media.fileCoverLookup.findNearbyCover(null))
         assertNull(media.fileCoverLookup.findNearbyCover(File("song.flac")))
+    }
+
+    @Test
+    fun `cover indexing skips music metadata and only rechecks matching images`() {
+        val root = tempFolder.newFolder("album")
+        val audio = object : File(root, "song.flac") {
+            override fun isDirectory(): Boolean = error("unnecessary directory query for $name")
+            override fun isFile(): Boolean = error("unnecessary file query for $name")
+        }
+        var otherChecks = 0
+        val other = object : File(root, "other.png") {
+            override fun isFile(): Boolean {
+                otherChecks++
+                return true
+            }
+        }
+        val cover = File(root, "song-Ff09 (2).JpG").apply { writeText("specific") }
+        val entries = listOf(audio, other, cover)
+        val directory = object : File(root.path) {
+            override fun listFiles(filter: FileFilter?) =
+                entries.filter { filter == null || filter.accept(it) }.toTypedArray()
+            override fun listFiles(filter: FilenameFilter?) =
+                entries.filter { filter == null || filter.accept(this, it.name) }.toTypedArray()
+        }
+
+        assertEquals(cover, media.fileCoverLookup.findCoverSidecarInDirectory(directory, "song"))
+        assertNull(media.fileCoverLookup.findCoverSidecarInDirectory(directory, "missing"))
+        assertEquals(1, otherChecks)
+    }
+
+    @Test
+    fun `mixed case cover folders keep numbered artwork and skip directories named like images`() {
+        val root = tempFolder.newFolder("album")
+        File(root, "song.jpg").mkdir()
+        File(root, "cover.jpg").writeText("fallback")
+        val covers = File(root, "cOvErS").apply { mkdir() }
+        val numbered = File(covers, "SONG (3).WeBp").apply { writeText("numbered") }
+        val audio = File(root, "song.flac")
+
+        assertEquals(numbered.canonicalFile, media.fileCoverLookup.findNearbyCover(audio)?.canonicalFile)
+        assertEquals(listOf(covers), media.directoryIndex.directoryFileIndex(root).directories)
+        assertEquals(listOf(File(root, "cover.jpg")), media.directoryIndex.directoryFileIndex(root).files)
     }
 
     @Test

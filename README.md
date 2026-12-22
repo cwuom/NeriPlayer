@@ -68,18 +68,19 @@ NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，
 | 文档 | 内容 |
 | :--- | :--- |
 | [端侧逐字歌词对齐](./docs/research/lyrics-alignment.md) | 已有歌词与音频的逐字（逐词）对齐，支持普通话、粤语、日语和英语；两个 1.84 M 参数的声学模型直接处理混音，整首动态规划与逐行可信度判断。训练与评测代码已公开，见 [Zenodo](https://doi.org/10.5281/zenodo.25461416) |
-| [端侧实时人声分离](./docs/research/vocal-separation.md) | 卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测 |
+| [端侧实时人声分离](./docs/research/vocal-separation.md) | 卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。训练与评测代码已公开，见 [Zenodo](https://doi.org/10.5281/zenodo.25507511) |
 | [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
 | [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
 | [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
 | [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
 | [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
 | [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
 | [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
 
 关注模型的读者可从歌词对齐和人声分离读起；关注音频与系统实现的读者可从 USB 独占输出和音频 DSP 读起。
 
-**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)（GitHub 页面右侧的 “Cite this repository” 可生成 APA 与 BibTeX）。引用歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)。引用具体数字时，请写明文档名和提交号。
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)（GitHub 页面右侧的 “Cite this repository” 可生成 APA 与 BibTeX）。引用歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)。引用人声分离的方法或模型，请同时引用 cwuom, *Neri Vocal Separation*, version 5.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)。引用具体数字时，请写明文档名和提交号。
 
 ```bibtex
 @software{neri_lyric_alignment_2026,
@@ -90,6 +91,16 @@ NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25461416},
   url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neri_vocal_separation_2026,
+  author    = {cwuom},
+  title     = {Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment},
+  version   = {5.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25507511},
+  url       = {https://doi.org/10.5281/zenodo.25507511}
 }
 
 @software{neriplayer_2026,
@@ -182,7 +193,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **播放兜底**：网易云音乐不可播时先降音质；开启兜底后按歌名、歌手与时长匹配 Bilibili 候选，连续失败自动跳过。
 - **YouTube Music 兼容**：保留并轮换有效身份 Cookie；缓存的 `player.js` 或播放候选失效时回退到 EJS / HLS。
 - **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、逐曲响度均衡（记忆每首歌的响度，支持 ReplayGain 标签与分源偏移）与 32-bit 高解析输出，关闭后完全旁路。
-- **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) 下载模型与运行库（标准模型约 30 MB，极致模型约 110 MB，也可从文件导入），之后离线可用，音频不会上传。
+- **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) 下载模型与运行库（标准模型约 30 MB，极致模型约 110 MB，也可从文件导入），之后离线可用，音频不会上传。
 - **USB 独占**支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，可单独关闭插入响应。比特完美模式优先匹配解码后的 PCM 格式并绕过软件音量和音效。设置页显示格式转换和采样率回读情况，无法验证端到端的每个样本。
 - **DLNA / UPnP 投送**：在播放页输出设备面板扫描或手动添加局域网渲染器，支持无损 FLAC 直传、WAV 兼容后备与在线音源自适应直传。
 - **后台播放**：切到其他应用或从最近任务划掉后，音乐通过媒体前台服务继续播放。
@@ -211,6 +222,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **链接识别**：粘贴含标题或短链接的分享文案，即可识别网易云音乐、Bilibili 与 YouTube Music 内容。
 - **导入与批量词图**：支持分享导入与文件夹扫描，可为本地歌曲一键批量匹配并嵌入歌词与封面。
 - **本地歌手与歌单**：按展示艺术家聚合，支持排序、整体插入与删除撤销。
+- 歌单按专辑或专辑曲序排序时，和本地专辑页一样，会忽略 `Netease`、`网易云-`、`QQ-` 等来源前缀，保留歌曲的原始专辑信息。
 - **歌曲百科**：曲风、语种、BPM、创作团队、评论预览、相似歌曲与相关歌单。
 
 ### ⬇️ 下载、缓存与存储
@@ -224,7 +236,8 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 
 ### 🔄 同步、统计与备份
 
-- 在「设置 → 第三方平台登录 → 跨平台同步 → 网易云收藏同步」可为网易云曲目选择仅本地、仅网易云或两边同步。两边同步首次合并已有收藏，之后同步新增和取消收藏。回到应用时会刷新，也可在该设置中手动同步。
+- 在「设置 → 第三方平台登录 → 跨平台同步 → 网易云歌曲收藏同步」可为网易云曲目选择仅本地、仅网易云或两边同步。两边同步首次合并已有收藏，之后同步新增和取消收藏。回到应用时会刷新，也可在该设置中手动同步。
+- 登录后可在同一页单独开启「[网易云歌单收藏同步](docs/images/netease-playlist-sync.png)」。在歌单详情页点红心或长按歌单卡片收藏、取消收藏时，应用会先保存到本地，再更新网易云。开启时不会补传已有收藏，批量删除仅影响本地。离线或同步失败时保留本地更改，不自动重试。
 - **GitHub / WebDAV 同步**：歌单、收藏、最近播放、删除记录与播放统计保存在你自己的远端。
 - **播放统计**：查看曲目、艺人和专辑排行，以及收听天数、星期分布和小时分布。可按日、周、月、年或自选日期回看。开启同步后，已记录的小时收听时长可在其他设备上查看，每段收听的具体起止时间保留在录制设备上。
 - **音乐情绪**支持一首歌有多种情绪。本地分析结合声音和歌词，识别中、日、英、韩语中的常见情绪表达。没有歌词时，歌名只作辅助。播放统计按收听时长汇总情绪、曲风与标签，点选某种情绪可查看对应歌曲。
@@ -475,7 +488,7 @@ NeriPlayer 可把本地元数据同步到**你自己的** GitHub 仓库或 WebDA
 
 - 开启 32-bit 高解析输出后，响度均衡、声道平衡、音频可视化与应用内倍速会被旁路，需要这些功能时请关闭该开关。
 - 卡拉 OK 需要 arm64 处理器和约 3 GB 以上内存，支持 44.1 / 48 / 88.2 / 96 / 176.4 / 192 kHz 的单声道或立体声，其他格式播放原声；伴奏中可能残留少量人声，效果因歌曲而异。
-- 不支持 LSE 的旧款 ARM64 设备更新后，请在卡拉 OK 或自动生成逐词歌词中点一次下载，补齐两者共用的[兼容运行库](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)（约 2.8 MB）。已安装的同版模型会保留。离线导入时，请将兼容运行库和卡拉 OK 模型文件或歌词离线包一起选中。
+- 不支持 LSE 的旧款 ARM64 设备更新后，请在卡拉 OK 或自动生成逐词歌词中点一次下载，补齐两者共用的[兼容运行库](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)（约 2.8 MB）。已安装的同版模型会保留。离线导入时，请将兼容运行库和卡拉 OK 模型文件或歌词离线包一起选中。
 - 自动生成逐词歌词需要 64 位处理器，只处理 15 分钟以内的歌。没缓存完的在线歌曲会另外加载一份最低音质来听，听完就删，按流量计费的网络上不加载，等这首歌缓存完整；音乐服务器的歌和一起听转来的音频要等缓存完整。粤语歌词按普通话读音对齐，准确度会低一些。对不上的行保持整行显示。
 - DLNA / UPnP 投送需手机与渲染器处于同一局域网且允许组播或直连访问；投送期间由远端设备解码，本机 DSP 音效、卡拉 OK 与倍速不作用于远端输出。
 
@@ -519,6 +532,7 @@ NeriPlayer 可把本地元数据同步到**你自己的** GitHub 仓库或 WebDA
 - 缓存、下载文件、本地歌单、历史记录、播放统计、设置与授权信息保存在设备本地。
 - 开启 GitHub 或 WebDAV 同步后，歌单、收藏、历史和播放统计等元数据会写入你配置的远端。
 - 选择仅网易云或两边同步后，应用会读取已登录网易云账号的收藏，并向该账号提交网易云曲目的收藏和取消收藏操作。
+- 网易云歌单收藏同步默认关闭。开启后，应用会向当前登录的网易云账号提交歌单编号及收藏或取消收藏操作。该开关不随配置导出。
 - 音频缓存、下载文件、Cookie 与播放 Token 不会上传给开发者。
 - 默认不向第三方平台回写播放历史和统计；只有你在“设置 → 第三方平台登录”开启播放记录同步后，才会以你的账号把歌曲 / 视频编号、收听时长和播放进度发送给网易云音乐或 Bilibili；网易云还会登记一个以本机名称命名的播放设备（系统设置里的设备名称，没有时用厂商和型号），设备 ID 由登录态和该名称生成，不读取手机硬件标识。
 - 配置导出默认不含登录态；选择包含时会携带授权与同步凭据，请设置密码并妥善保管。
@@ -562,7 +576,7 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型
 - 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
-- 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)
+- 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)
 - 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer)、Free Music Archive 的音乐以及 RWC、CSD、Common Voice 粤语等数据训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成，全部来源见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)；权重采用 CC BY-NC-SA 4.0，不可商用
 
 ### 网络、一起听与同步

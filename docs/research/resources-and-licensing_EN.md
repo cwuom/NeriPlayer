@@ -13,7 +13,8 @@ The `LICENSE` in the repository root is GPL-3.0, but its scope does not extend t
 | Kotlin / Java application code and build scripts | cwuom and the contributors, except third-party files | GPL-3.0 | Yes, under GPL-3.0 |
 | Own native code (alignment, separation pre/post-processing, DSP, USB) | cwuom, and contributors who explicitly agreed to dual licensing | GPL-3.0, or an alternative licence with an attribution condition | Yes, under the licence you choose |
 | Standard separation model `nvs-m-v1` | cwuom (trained it) | Non-commercial use only; the release page carries no separate licence file | No |
-| Ultra separation model `nvs-p-v4` | Upstream authors and cwuom | Labelled Apache-2.0; trained with MUSDB18-HQ, and the release notes limit it to non-commercial use | No |
+| Ultra separation model `nvs-p-v5` | Upstream authors and cwuom, bound by the terms of the training data | CC BY-NC-SA 4.0 | No |
+| Previous Ultra model `nvs-p-v4` | Upstream authors and cwuom | Labelled Apache-2.0; trained with MUSDB18-HQ, and the release notes limit it to non-commercial use | No |
 | Earlier Ultra model `nvs-p-v1` | Upstream authors; NeriPlayer only converted and quantized it | Apache-2.0 | Yes, under Apache-2.0 |
 | Lyric alignment models `nla-t-v3` and `nla-c-v3`, and the older `nla-t-v1` and `nla-t-v2` | cwuom (trained them), bound by the terms of the training data | CC BY-NC-SA 4.0 | No |
 | Pronunciation table `nla-pron-v3`, and the older `nla-pron-v1` | The dictionary authors | MIT, BSD-style, BSD-3-Clause; `v3` adds BSD-2-Clause and CC BY 4.0 | Yes, keeping the notices and credits |
@@ -42,6 +43,8 @@ The alternative licence does not cover `third_party/`, model files, the pronunci
 
 The data preparation, training, evaluation and export code of lyric alignment is published separately as [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) under GPL-3.0; version 3.0.0 is archived on Zenodo ([doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)). It contains no training data, separated vocals or checkpoints. As it states, models trained with these recipes are likewise bound by the training data and are CC BY-NC-SA 4.0, not for commercial use; its `THIRD_PARTY.md` lists the licence of every source.
 
+The corresponding code of vocal separation is published as [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) under GPL-3.0; version 5.0.0 is archived on Zenodo ([doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)). It contains the training, evaluation and export code of `nvs-p-v5`, the NPU graph and kernel, the SME packing function, per-song results and training lists. It contains no audio, weights or checkpoints; its `THIRD_PARTY.md` lists the third-party sources.
+
 ### 2.3 Imported or adapted third-party code
 
 | Source | Used for | Licence |
@@ -56,7 +59,7 @@ The data preparation, training, evaluation and export code of lyric alignment is
 | [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler) | Reference for the first fluid background shader of the player page | AGPL-3.0 |
 | [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core), [accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui) | Lyric parsing and display (submodules, from the maintainer's forks) | Apache-2.0 |
 | [ejs](https://github.com/yt-dlp/ejs) and the libraries it bundles, such as meriyah | Solving YouTube playback addresses | Unlicense; see the file header for the bundled libraries |
-| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | Model inference; the native library is downloaded on demand. The default package contains the unmodified Maven Central binaries; ARM64 devices without LSE use a [compatibility package](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) whose `libexecutorch.so` is built from v1.5.1 with the upstream fix [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) using NDK r28c, with SME and SME2 disabled; build scripts and licences are included ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052)) | BSD-3-Clause |
+| [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | Model inference; the native library is downloaded on demand. The default package contains the unmodified Maven Central binaries; ARM64 devices without LSE use a [compatibility package](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) whose `libexecutorch.so` is built from v1.5.1 with the upstream fix [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) using NDK r28c, with SME and SME2 disabled; build scripts and licences are included; devices with SME and without SME2 use an [accelerated package](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip) built from v1.5.1 with a modified XNNPACK and NDK r30, with the patch included ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052)) | BSD-3-Clause |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) (ggml Hexagon backend) | NPU runtime, downloaded on demand | MIT |
 | [fbjni](https://github.com/facebookincubator/fbjni), [nativeloader](https://github.com/facebook/soloader) | Dependencies of ExecuTorch | Apache-2.0 |
 
@@ -84,17 +87,18 @@ Models are not included in the APK; the app downloads them on demand or the user
 
 | File | Release page | Origin | Training data | Conditions |
 |---|---|---|---|---|
-| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), reused in v2 and v3 | Trained from scratch with Mel-Band RoFormer Duality as teacher | 10,756 FMA tracks whose licences allow commercial use and derivatives, 646 hours | Non-commercial use only |
+| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), reused in v2 to v4 | Trained from scratch with Mel-Band RoFormer Duality as teacher | 10,756 FMA tracks whose licences allow commercial use and derivatives, 646 hours | Non-commercial use only |
 | `nvs-p-v1.pte` | [`vocal-separation-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) | Equivalent rewrite of the pruned musetric model, no further training | As upstream; earlier upstream models do not document their data | Apache-2.0 |
 | `nvs-p-v4.pte`, `nvs-p-v4-f16.gguf` | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) | Fine-tuned from the model above, then averaged half and half with the original weights | The same FMA tracks (CC0, public domain, CC BY, CC BY-SA) and the training part of MUSDB18-HQ | NOTICE says Apache-2.0 and, because of MUSDB18-HQ, non-commercial use only |
+| `nvs-p-v5.pte`, `nvs-p-v5-f16.gguf` | [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) | Fine-tuned again from the pruned musetric model; no weights of `nvs-p-v4` were used | 8,014 FMA tracks under CC0 / public domain / CC BY, the training part of MUSDB18-HQ, GTSinger, M4Singer | CC BY-NC-SA 4.0 |
 | `nla-t-v1.pte`, `nla-t-v2.pte` | [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) | Trained by this project; targets for real songs were generated with ZIPA | GTSinger, M4Singer and 8,289 FMA tracks under CC0 / public domain / CC BY | CC BY-NC-SA 4.0 |
 | `nla-pron-v1.bin` | Same | Compiled from existing dictionaries | pypinyin, pinyin-data, CMUdict, UniDic | The licence of each source |
 | `nla-t-v3.pte` | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) | Same weights as `nla-t-v2`; the exported file has one more output column, whether someone is singing | Same as `nla-t-v2` | CC BY-NC-SA 4.0 |
 | `nla-c-v3.pte` | Same | Checks the first model; same architecture and size, trained further from it | Everything used for the first model, plus RWC Popular Music, the singing databases of 御丹宮くるみ and おふとんP, Common Voice Cantonese, 張悅楷講古, words.hk Cantonese speech, the English part of CSD, 722 songs generated with ACE-Step 1.5, 88 tracks from the training part of MUSDB18 with their lyrics annotations, and the English part of the Lem singing corpus | CC BY-NC-SA 4.0 |
 | `nla-pron-v3.bin` | Same | Compiled from existing dictionaries | The sources of `nla-pron-v1`, plus ToJyutping and the word list of rime-cantonese | The licence of each source |
-| `nvs-npu-2-v*.zip` | `vocal-separation-v3` | Built from llama.cpp source (commit `3c7ab9a`) with changes, using the compiler of Qualcomm's Hexagon SDK 6.7 | — | MIT for the llama.cpp part; the SDK tools are subject to Qualcomm's terms |
+| `nvs-npu-2-v*.zip`, `nvs-npu-3-v*.zip` | `vocal-separation-v3`, `vocal-separation-v4` | Built from llama.cpp source (commit `3c7ab9a`) with changes, using the compiler of Qualcomm's Hexagon SDK 6.7 | — | MIT for the llama.cpp part; the SDK tools are subject to Qualcomm's terms |
 
-The FMA tracks behind both kinds of models are credited one by one in files on the release pages: `nvs-p-v4-training-data.csv`, `nla-t-v2-training-data.csv` and `nla-v3-training-data.csv`. The last one also lists the MUSDB18 tracks used. The full credits of the alignment models are in the [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt) of version 3.
+The FMA tracks behind both kinds of models are credited one by one in files on the release pages: `nvs-p-v4-training-data.csv`, `nvs-p-v5-training-data.csv`, `nla-t-v2-training-data.csv` and `nla-v3-training-data.csv`. The last one also lists the MUSDB18 tracks used. The full credits of the alignment models are in the [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt) of version 3.
 
 ### 4.2 Datasets and teacher models
 
@@ -103,7 +107,7 @@ The FMA tracks behind both kinds of models are credited one by one in files on t
 | [FMA](https://github.com/mdeff/fma) | Training audio for separation and alignment | Differs per track; only the categories listed above were used |
 | [MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) | The training part for fine-tuning the Ultra model, the test part for evaluation only | Non-commercial use |
 | [MUSDB18](https://doi.org/10.5281/zenodo.1117372) and its [lyrics annotations](https://zenodo.org/records/3989267) | 88 tracks of the training part for `nla-c-v3`, the test part for evaluating the aligner | Audio for non-commercial and educational use; annotations CC BY-NC-SA 4.0, for research |
-| [GTSinger](https://github.com/AaronZ345/GTSinger), [M4Singer](https://github.com/M4Singer/M4Singer) | Training the aligner | CC BY-NC-SA 4.0, with additional terms of use |
+| [GTSinger](https://github.com/AaronZ345/GTSinger), [M4Singer](https://github.com/M4Singer/M4Singer) | Training the aligner; fine-tuning the Ultra model `nvs-p-v5` | CC BY-NC-SA 4.0, with additional terms of use |
 | [RWC Popular Music](https://zenodo.org/records/18656623) and its [annotations](https://github.com/rwc-music/rwc-annotations-archive) | Training `nla-c-v3`; 20 of the 100 songs were held out for evaluation only | CC BY-NC 4.0 |
 | [御丹宮くるみ歌声データベース](https://onikuru.info/db-download/), [DB制作:おふとんP](https://sites.google.com/view/oftn-utagoedb/) | Training `nla-c-v3`, Japanese | Their own terms of use; see their pages |
 | [Common Voice](https://commonvoice.mozilla.org/) Cantonese, [張悅楷講古語音數據集](https://huggingface.co/datasets/CanCLID/zoengjyutgaai) | Training `nla-c-v3`; the Cantonese speech was changed in pitch and length to resemble singing | CC0 1.0 |
@@ -113,6 +117,7 @@ The FMA tracks behind both kinds of models are credited one by one in files on t
 | [Lem the Shapeshifter singing corpus](https://huggingface.co/datasets/wik-wav/lem-singing-corpus) | English part, for training `nla-c-v3` | CC BY 4.0 |
 | [JamendoLyrics](https://huggingface.co/datasets/jamendolyrics/jamendolyrics) | Evaluating the aligner | See the dataset page; licences differ per song |
 | [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) | Teacher for separation; also used to separate the vocals of the songs used to train alignment | Apache-2.0; its training data is not documented publicly |
+| BS-RoFormer ViperX 1297 (from the [UVR](https://github.com/Anjok07/ultimatevocalremovergui) model list) | Second separation teacher for `nvs-p-v5` | Its download page has no licence for this file and its training data is not documented; the weights are not published by this project |
 | [ZIPA](https://github.com/lingjzhu/zipa) | Teacher for alignment | CC BY 4.0 (the version used) |
 
 ### 4.3 Limits of the provenance
@@ -131,7 +136,7 @@ Screenshots in [`docs/images/`](../images/) may show cover art, artist photos an
 
 - The text, tables, figures, formulas, pseudocode and aggregate numbers in `docs/research/` and `docs/benchmarks/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): they may be copied, adapted and used commercially, provided cwuom and NeriPlayer are credited, the original and the licence are linked, and changes are indicated. For the form of attribution see [how to cite](./README_EN.md#how-to-cite).
 - Exceptions: code snippets and commands quoted directly from the repository source keep the source licence (GPL-3.0, or the alternative licence of the own native code); third-party numbers, figures, datasets and names quoted in the text belong to their owners and are not licensed under CC BY 4.0. The rest of the repository remains GPL-3.0.
-- The training, evaluation and export scripts of lyric alignment are public ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)), together with a digest of its experiments. The training scripts of vocal separation, the original experiment logs of both model projects, the development logs and intermediate results are not public as of 2026-12-21; of the numbers marked "experiment log E××", only those in the lyric alignment digest can be compared with a public source.
+- The training, evaluation and export scripts of lyric alignment and vocal separation are public ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)), together with digests of their experiments. The original experiment logs of both model projects, the development logs and the remaining intermediate results are not public as of 2026-12-22; of the numbers marked "experiment log E××", only those in the public digests can be compared with a public source.
 - Songs from the author's personal library that were used for evaluation cannot be redistributed. Only aggregate numbers are published, without titles.
 - Lyrics, audio and cover art come from the platforms or from users' local files. The repository does not provide them and grants no rights in them.
 
@@ -142,6 +147,6 @@ Screenshots in [`docs/images/`](../images/) may show cover art, artist photos an
 | Cite a method or result | [`CITATION.cff`](../../CITATION.cff) and the matching research document; for the Ultra model also cite its upstream |
 | Use code in a GPL-3.0 project | GPL-3.0 and the third-party notices in file headers |
 | Use native code in a closed-source project | Scope and attribution condition of the [alternative native licence](../../modules/native/src/main/cpp/README.md); libusb separately follows the LGPL |
-| Use a model in a commercial product | Not possible with `nla-t-*`, `nla-c-v3` and `nvs-p-v4`; `nvs-m-v1` is likewise for non-commercial use only |
+| Use a model in a commercial product | Not possible with `nla-t-*`, `nla-c-v3`, `nvs-p-v4` and `nvs-p-v5`; `nvs-m-v1` is likewise for non-commercial use only |
 | Reproduce the training | Obtain the data from the original sources and accept their terms |
 | Publish a modified app | Keep the notices, provide the source, and change the name and icon |

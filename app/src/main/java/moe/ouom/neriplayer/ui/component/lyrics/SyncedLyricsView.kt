@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
+import moe.ouom.neriplayer.ui.component.common.LazyListItemKeys
 
 private const val LYRIC_TIME_SMOOTHING_DURATION_MS = 96
 private const val LYRIC_TIME_SMOOTHING_MAX_DELTA_MS = 180L
@@ -311,8 +312,11 @@ fun SyncedLyricsView(
         }
     }
     val displayLyrics = display.lyrics
-    val lyricScrollSessionKey = remember(playbackSessionKey, lyrics) {
-        resolveLyricScrollSessionKey(playbackSessionKey, lyrics)
+    val lyricScrollSessionKey = resolveLyricScrollSessionKey(playbackSessionKey, lyrics)
+    val itemKeys = remember(lyricScrollSessionKey) {
+        LazyListItemKeys<LyricEntry, Pair<Any, String>> { index, line ->
+            lyricScrollSessionKey to lyricListItemKey(index, line)
+        }
     }
 
     // 播放位置每个 tick 都在变，只让当前行索引和激活行读取它；
@@ -425,12 +429,7 @@ fun SyncedLyricsView(
                 .fillMaxSize()
                 .verticalEdgeFade(fadeHeight = edgeFadeHeight)
         ) {
-            itemsIndexed(
-                items = displayLyrics,
-                key = { index, line ->
-                    lyricScrollSessionKey to lyricListItemKey(index, line)
-                }
-            ) { index, line ->
+            itemsIndexed(items = displayLyrics, key = itemKeys) { index, line ->
                 val sourceLine = lyrics[display.sourceIndices[index]]
                 Column(
                     modifier = Modifier

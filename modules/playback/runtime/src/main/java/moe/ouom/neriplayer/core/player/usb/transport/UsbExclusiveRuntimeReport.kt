@@ -34,7 +34,8 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
         failClosed("duplicate_key:${fields.duplicateKey}")
     }
 
-    fun field(key: String): String? = fields.valueAfter(key) ?: valueAfter(key)
+    // 报告已按完整键名扫描过，缺少可选字段时无需逐个构造正则再查找
+    fun field(key: String): String? = fields.valueAfter(key)
 
     fun intField(key: String, required: Boolean = false): Int? {
         val raw = field(key)

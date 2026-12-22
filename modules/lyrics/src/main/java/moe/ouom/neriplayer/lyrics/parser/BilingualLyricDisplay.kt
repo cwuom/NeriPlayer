@@ -3,9 +3,6 @@ package moe.ouom.neriplayer.lyrics.parser
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 
 private const val BilingualDisplayTimestampToleranceMs = 50L
-private val BilingualDisplayLetterRegex = Regex("""\p{L}""")
-private val BilingualDisplayLatinRegex = Regex("""\p{sc=Latin}""")
-private val BilingualDisplayHanRegex = Regex("""\p{sc=Han}""")
 private val BilingualDisplayOpeningPunctuationRegex = Regex("""[\p{Ps}\p{Pi}]""")
 private val BilingualDisplayFinalPunctuationRegex = Regex("""\p{Pf}""")
 private val BilingualDisplayWordApostropheRegex = Regex("""\p{sc=Latin}[‘’]\p{sc=Latin}""")
@@ -86,8 +83,8 @@ private fun List<LyricEntry>.mergedTranslationsForDisplay(): String? {
 
 private fun String.singleBilingualScript(): BilingualScript? {
     var script: BilingualScript? = null
-    for (letter in BilingualDisplayLetterRegex.findAll(this)) {
-        val nextScript = letter.value.bilingualScript() ?: return null
+    forEachLetter { _, nextScript ->
+        if (nextScript == null) return null
         if (script != null && script != nextScript) return null
         script = nextScript
     }
@@ -104,11 +101,11 @@ private fun String.splitBilingualSentence(): String {
     if (contains('\n')) return this
     var script: BilingualScript? = null
     var boundary = -1
-    for (letter in BilingualDisplayLetterRegex.findAll(this)) {
-        val nextScript = letter.value.bilingualScript() ?: return this
+    forEachLetter { index, nextScript ->
+        if (nextScript == null) return this
         if (script != null && script != nextScript) {
             if (boundary >= 0) return this
-            boundary = letter.range.first
+            boundary = index
         }
         script = nextScript
     }
@@ -157,8 +154,19 @@ private fun String.isLatinWordApostrophe(index: Int): Boolean =
 private fun Char.canOpenQuote(): Boolean =
     this in "«»‹›" || !BilingualDisplayFinalPunctuationRegex.matches(toString())
 
-private fun String.bilingualScript(): BilingualScript? = when {
-    BilingualDisplayLatinRegex.matches(this) -> BilingualScript.Latin
-    BilingualDisplayHanRegex.matches(this) -> BilingualScript.Han
-    else -> null
+// 按码点扫描，保留原串的 UTF-16 下标，避免给每个字分配正则匹配结果和子串
+private inline fun String.forEachLetter(visit: (Int, BilingualScript?) -> Unit) {
+    var index = 0
+    while (index < length) {
+        val codePoint = codePointAt(index)
+        if (Character.isLetter(codePoint)) {
+            val script = when (Character.UnicodeScript.of(codePoint)) {
+                Character.UnicodeScript.LATIN -> BilingualScript.Latin
+                Character.UnicodeScript.HAN -> BilingualScript.Han
+                else -> null
+            }
+            visit(index, script)
+        }
+        index += Character.charCount(codePoint)
+    }
 }

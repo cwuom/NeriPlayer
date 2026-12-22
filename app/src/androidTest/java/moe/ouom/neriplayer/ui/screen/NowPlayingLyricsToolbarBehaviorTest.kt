@@ -188,7 +188,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
         val actions = PlaybackToolbarActions(
             items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.QUEUE),
             enabled = true,
-            sleepTimerActive = true,
+            sleepTimerActive = { true },
             onQueue = {}, onSleepTimer = { timerRequests++ }, onVolume = {},
             onAddToPlaylist = {}, onShare = {}, onHiddenKaraokePanel = {}
         )

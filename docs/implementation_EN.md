@@ -272,7 +272,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Separation slides over windows of about 6 seconds, works ahead of playback, and keeps the vocals. When it falls behind, the original plays without interruption.
 - Sources at 88.2 kHz and above are downsampled before separation. The accompaniment is the original samples minus the vocals, so high-frequency content is kept.
 - The manifest, model, and inference runtime are downloaded from a GitHub Release or imported from files. The runtime's SHA-256 is pinned in the app, and it is loaded only after it passes the check.
-- Karaoke and lyric alignment share one runtime. If ARM64 CPU features are unavailable, lack `atomics`, or list `sme2` without `sme`, both use the separate `arm64-v8a-baseline` package from `vocal-separation-v3` and reuse the same models. For offline import on those devices, select the [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) alongside the karaoke files or the lyric timing offline pack.
+- Karaoke and lyric alignment share one runtime. If ARM64 CPU features are unavailable, lack `atomics`, or list `sme2` without `sme`, both use the separate `arm64-v8a-baseline` package from `vocal-separation-v4` and reuse the same models. If every core has `atomics` and `sme` and none has `sme2`, the `arm64-v8a-sme` package is preferred; an installed original package keeps working and is replaced with the next model download or import. If the accelerated package cannot be downloaded or fails verification, the installed original stays in use, or the original is installed instead. If its files are changed later, they are deleted before loading and the original is used. If intact files cannot be loaded, the device stops choosing that accelerated build; after an app restart it uses the original, which is downloaded if it is not installed. For offline import on those devices, select the [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) alongside the karaoke files or the lyric timing offline pack.
 - The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
 
 ### USB exclusive playback
@@ -471,6 +471,9 @@ Recovery and cancellation:
 - The download directory index keeps a snapshot cache and sidecar references, reducing SAF directory walks.
 - An empty directory read does not clear an existing index.
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
+- Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
+- When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.
 

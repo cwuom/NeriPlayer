@@ -26,10 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -198,8 +198,10 @@ class NowPlayingCoverParentTargetTest {
         assertFalse(flight.shouldDraw)
         assertTrue(flight.hidesEndpoints)
         assertRect(before.bounds, requireNotNull(parent.targetFrameIn(host)).bounds)
-        val actualWindowSlot = Rect(slot.positionInWindow(),
-            Size(slot.size.width.toFloat(), slot.size.height.toFloat()))
+        // 图片保持大封面测量尺寸，交接时要核对图层变换后的实际窗口边界
+        val actualWindowSlot = slot.boundsInWindow(clipBounds = false)
+        assertTrue(slot.size.width > actualWindowSlot.width)
+        assertRect(visible.translate(host.positionInWindow()), actualWindowSlot)
         val materialFrame = requireNotNull(parent.currentFrame())
         assertRect(actualWindowSlot, materialFrame.bounds, 1f)
         assertEquals(before.cornerPx, materialFrame.cornerPx, 0.01f)

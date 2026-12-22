@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
+import moe.ouom.neriplayer.core.download.storage.backend.hasUnresolvedSafReplacement
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceExpectation
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceContentCheck
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceGuard
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceRetentionFailure
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MIGRATION_SOURCE_CHANGED_OPERATION
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
 import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
@@ -44,6 +50,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -54,6 +61,22 @@ import java.util.Locale
 import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val SLOW_METADATA_REWRITE_IO_LOG_MS = 1_000L
+
+/** 旧版本恢复失败时唯一会改写的字段，修复只容忍这一项不同 */
+private const val REPAIRABLE_METADATA_FIELD = "sourceModifiedAtMs"
+
+private const val REPAIR_LOG_INTERVAL = 100
+
+/**
+ * 清理凭据对不上的元数据目标：copied.copiedEntry 是刚核对过文档身份的当前目标，
+ * originalTargetDigest 是首次校验通过时记下的摘要
+ */
+internal data class ManagedMetadataRepairCandidate(
+    val copied: CopiedMigrationEntry,
+    val originalTargetDigest: String,
+    /** 原名下没有目标（只剩备份或完全不见）：没有可比较的现有内容，按名字重写 */
+    val targetMissing: Boolean = false
+)
 
 internal data class ManagedMigrationTargetLayoutEntry(
     val subdirectory: String?,
@@ -172,6 +195,35 @@ internal class ManagedDownloadMigrationFinalizer(
     ) -> StoredEntry? = { context, root, name, content, _ ->
         writeRootText(context, root, name, content)
     },
+    /**
+     * 替换已知目标，但在写入器的提交锁内、新内容已落盘、替换之前把已有目标交给 guard 再判断一次；
+     * guard 返回 false 时不替换、抛出异常。没有接上这个写入器时一律失败，不退回普通写入
+     */
+    private val replaceRootTextIfUnchanged: (
+        Context,
+        ManagedDownloadRootHandle,
+        String,
+        String,
+        StoredEntry,
+        (java.io.InputStream) -> Boolean
+    ) -> StoredEntry? = { _, _, name, _, _, _ ->
+        throw java.io.IOException("没有可用的带核对替换写入: $name")
+    },
+    /** 只在名字空着时创建：名字已被占（哪怕是刚出现的）就失败，绝不替换已有文档 */
+    private val createRootTextIfAbsent: (
+        Context,
+        ManagedDownloadRootHandle,
+        String,
+        String
+    ) -> StoredEntry? = { _, _, name, _ ->
+        throw java.io.IOException("没有可用的仅创建写入: $name")
+    },
+    /** 重建缺失的正式文件前保护同名旧备份；做不到（列不全、落盘失败）返回 false，不创建 */
+    private val protectBackupsBeforeCreate: (
+        Context,
+        ManagedDownloadRootHandle,
+        String
+    ) -> Boolean = { _, _, _ -> true },
     private val restoreLastModified: (
         Context,
         StoredEntry,
@@ -195,13 +247,15 @@ internal class ManagedDownloadMigrationFinalizer(
         Collection<TrustedManagedRef>,
         ManagedDownloadRootHandle,
         (TrustedManagedRef) -> Unit,
-        (TrustedManagedRef) -> Unit
+        (TrustedManagedRef) -> Unit,
+        MigrationSourceGuard?
     ) -> Map<TrustedManagedRef, StorageMutationResult> = {
             context,
             references,
             root,
             onDeleteStarted,
-            onDeleteFinished ->
+            onDeleteFinished,
+            _ ->
         references.associateWith { reference ->
             onDeleteStarted(reference)
             try {
@@ -217,6 +271,196 @@ internal class ManagedDownloadMigrationFinalizer(
         CopiedMigrationEntry
     ) -> Boolean = { _, _, copied -> copied.replacementBackup == null }
 ) {
+    /**
+     * 按已复制的音频、封面、歌词算出元数据的最终内容，复制阶段据此把新建的元数据一次写成
+     *
+     * 和改写阶段用同一套引用替换和时间补全；元数据之间互不引用，所以只需要非元数据条目的映射
+     */
+    fun finalMetadataRenderer(
+        copiedAssets: List<CopiedMigrationEntry>
+    ): (ManagedMigrationEntry, String) -> String {
+        val referenceMap = copiedAssets.migrationReferenceMap()
+        val sortedReferenceReplacements = prepareManagedMetadataReferenceReplacements(referenceMap)
+        return { sourceEntry, sourceMetadata ->
+            enrichMigratedMetadataTemporalFields(
+                metadata = rewriteMetadataReferencesPrepared(
+                    sourceMetadata,
+                    referenceMap,
+                    sortedReferenceReplacements
+                ),
+                sourceEntry = sourceEntry
+            )
+        }
+    }
+
+    /**
+     * 旧版本恢复失败时会按另一套时间补全重写目标元数据，内容只差 sourceModifiedAtMs，
+     * 和目录清理凭据的摘要对不上，迁移就永远停在删除源文件的半路。
+     *
+     * 源元数据还在时，按源文件和完整引用表重新算出目标内容，必须同时满足：
+     * - 算出的字节摘要等于清理凭据里首次校验通过的摘要（恢复的就是当初校验过的那份目标）；
+     * - 当前目标除 sourceModifiedAtMs（必须是正整数）外与算出的内容完全一致，不覆盖其他任何改动。
+     * 全部候选核对通过后才开始写，并且只写入刚核对过身份的那份文档，不按名称另找。
+     * 任何一项对不上都抛出 targetChanged，不写任何东西
+     */
+    suspend fun repairChangedMetadataTargets(
+        context: Context,
+        targetRoot: ManagedDownloadRootHandle,
+        assetCopies: List<CopiedMigrationEntry>,
+        candidates: List<ManagedMetadataRepairCandidate>,
+        onTargetWritten: (CopiedMigrationEntry) -> Unit = {},
+        onTargetRepaired: (String) -> Unit = {}
+    ): List<CopiedMigrationEntry> = coroutineScope {
+        if (candidates.isEmpty()) return@coroutineScope emptyList()
+        val render = finalMetadataRenderer(assetCopies)
+        val limiter = Semaphore(rewriteParallelism(targetRoot).coerceAtLeast(1))
+        // 先并行核对全部候选，任何一份对不上都在写入前整体停下
+        val repairs = candidates.map { candidate ->
+            async(Dispatchers.IO) {
+                limiter.withPermit {
+                    val copied = candidate.copied
+                    require(ManagedDownloadTreeNaming.isMetadataName(copied.original.entry.name)) {
+                        "只能修复元数据目标: ${copied.original.entry.name}"
+                    }
+                    val sourceText = readRepairText(context, copied.original.entry.reference, copied)
+                    val expected = try {
+                        render(copied.original, sourceText)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: org.json.JSONException) {
+                        throw ManagedDownloadMigrationException.targetChanged(
+                            "待修复的源元数据无法解析: ${copied.original.entry.name}",
+                            error
+                        )
+                    }
+                    val expectedDigest = sha256MigrationContent(
+                        ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
+                    )
+                    if (!expectedDigest.equals(candidate.originalTargetDigest, ignoreCase = true)) {
+                        throw ManagedDownloadMigrationException.targetChanged(
+                            "修复内容与首次校验通过的目标不一致: ${copied.copiedEntry.name}"
+                        )
+                    }
+                    if (!candidate.targetMissing) {
+                        val targetText = readRepairText(context, copied.copiedEntry.reference, copied)
+                        if (!differsOnlyInRepairableField(expected, targetText)) {
+                            throw ManagedDownloadMigrationException.targetChanged(
+                                "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
+                            )
+                        }
+                    }
+                    Triple(candidate, expected, expectedDigest)
+                }
+            }
+        }.awaitAll()
+        // 每份目标互不相关，和普通改写一样并行写入；任何一份失败都会取消其余，
+        // 已写好的目标就是首次校验的字节，下次恢复时不再算作不一致
+        val written = java.util.concurrent.atomic.AtomicInteger()
+        repairs.map { (candidate, expected, expectedDigest) ->
+            val copied = candidate.copied
+            async(Dispatchers.IO) {
+                limiter.withPermit {
+                    val rewritten = try {
+                        if (candidate.targetMissing) {
+                            // 目标不见了：只在名字空着时创建，别的应用刚好放了同名文件就停下，不覆盖它。
+                            // 同名旧备份先保护起来，创建出正式文件后它们也不会被当垃圾删掉
+                            if (!protectBackupsBeforeCreate(context, targetRoot, copied.copiedEntry.name)) {
+                                throw java.io.IOException("无法确认同名旧备份已受保护: ${copied.copiedEntry.name}")
+                            }
+                            createRootTextIfAbsent(context, targetRoot, copied.copiedEntry.name, expected)
+                        } else {
+                            // 预检和写入之间可能等了别的候选：写入前再读一次目标，用户刚改过就停下，不覆盖
+                            val currentText = readRepairText(context, copied.copiedEntry.reference, copied)
+                            if (!differsOnlyInRepairableField(expected, currentText)) {
+                                throw ManagedDownloadMigrationException.targetChanged(
+                                    "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
+                                )
+                            }
+                            // 写入器在提交锁内、替换前再读一次：上面这次读取之后被改过也不会被覆盖
+                            replaceRootTextIfUnchanged(
+                                context,
+                                targetRoot,
+                                copied.copiedEntry.name,
+                                expected,
+                                copied.copiedEntry
+                            ) { input ->
+                                differsOnlyInRepairableField(
+                                    expected,
+                                    input.readBytes().toString(Charsets.UTF_8)
+                                )
+                            }
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: ManagedDownloadMigrationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        throw ManagedDownloadMigrationException.transient(
+                            "修复迁移目标元数据暂时失败: ${copied.copiedEntry.name}",
+                            error
+                        )
+                    } ?: throw ManagedDownloadMigrationException.transient(
+                        "修复迁移目标元数据暂时失败: ${copied.copiedEntry.name}"
+                    )
+                    try {
+                        restoreLastModified(context, rewritten, copied.original.entry.lastModifiedMs)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        throw ManagedDownloadMigrationException.transient(
+                            "恢复修复后元数据时间暂时失败: ${rewritten.name}",
+                            error
+                        )
+                    }
+                    val repaired = copied.copy(copiedEntry = rewritten, verifiedTargetDigest = expectedDigest)
+                    onTargetWritten(repaired)
+                    onTargetRepaired(copied.copiedEntry.name)
+                    val done = written.incrementAndGet()
+                    if (done % REPAIR_LOG_INTERVAL == 0 || done == repairs.size) {
+                        NPLogger.i(tag, "迁移目标元数据修复进度: $done / ${repairs.size}")
+                    }
+                    repaired
+                }
+            }
+        }.awaitAll()
+    }
+
+    private fun differsOnlyInRepairableField(expected: String, target: String): Boolean {
+        return try {
+            val expectedJson = JSONObject(expected)
+            val targetJson = JSONObject(target)
+            if (targetJson.has(REPAIRABLE_METADATA_FIELD)) {
+                val value = targetJson.get(REPAIRABLE_METADATA_FIELD)
+                val valid = (value is Int || value is Long) && (value as Number).toLong() > 0L
+                if (!valid) return false
+            }
+            expectedJson.remove(REPAIRABLE_METADATA_FIELD)
+            targetJson.remove(REPAIRABLE_METADATA_FIELD)
+            areEquivalentJsonValues(expectedJson, targetJson)
+        } catch (error: org.json.JSONException) {
+            false
+        }
+    }
+
+    private fun readRepairText(
+        context: Context,
+        reference: String,
+        copied: CopiedMigrationEntry
+    ): String {
+        return try {
+            readText(context, reference)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            throw ManagedDownloadMigrationException.transient(
+                "读取待修复元数据暂时失败: ${copied.copiedEntry.name}",
+                error
+            )
+        } ?: throw ManagedDownloadMigrationException.transient(
+            "读取待修复元数据暂时失败: ${copied.copiedEntry.name}"
+        )
+    }
+
     suspend fun rewriteMigratedMetadataReferences(
         context: Context,
         targetRoot: ManagedDownloadRootHandle,
@@ -580,7 +824,11 @@ internal class ManagedDownloadMigrationFinalizer(
         copiedEntries: List<CopiedMigrationEntry>,
         sourceRoot: ManagedDownloadRootHandle,
         targetsAlreadyVerified: Boolean = false,
-        progressTracker: ManagedMigrationProgressReporter? = null
+        progressTracker: ManagedMigrationProgressReporter? = null,
+        requireUnchangedSources: Boolean = false,
+        onSourcesRetained: suspend (Set<String>) -> Unit = {},
+        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)? = null,
+        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)? = null
     ): ManagedMigrationCleanupResult = coroutineScope {
         if (copiedEntries.isEmpty()) {
             return@coroutineScope ManagedMigrationCleanupResult(
@@ -639,12 +887,7 @@ internal class ManagedDownloadMigrationFinalizer(
         }
         fun finishCleanup(index: Int) {
             synchronized(progressLock) {
-                if (startedIndices.add(index)) {
-                    progressTracker?.startCleanup(
-                        copiedEntries.size,
-                        copiedEntries[index].original.entry.name
-                    )
-                }
+                startCleanup(index)
                 if (finishedIndices.add(index)) {
                     progressTracker?.finishCleanup(
                         copiedEntries[index].original.entry.name
@@ -663,21 +906,79 @@ internal class ManagedDownloadMigrationFinalizer(
             emptyMap()
         } else {
             try {
+                val sourceGuard = if (requireUnchangedSources) {
+                    buildSourceGuard(
+                        copies = deletionReferencesByIndex.associate { (index, reference) ->
+                            reference.externalReference to copiedEntries[index]
+                        },
+                        onSourcesRetained = onSourcesRetained,
+                        checkSourceContent = checkSourceContent,
+                        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck
+                    )
+                } else {
+                    null
+                }
                 deleteReferences(
                     context,
                     deletionReferences,
                     sourceRoot,
                     ::startReference,
-                    ::finishReference
+                    ::finishReference,
+                    sourceGuard
                 )
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: MigrationSourceRetentionFailure) {
+                throw error.cause ?: error
             } catch (error: Exception) {
                 val result = error.toStorageMutationResult().also { NPLogger.w(tag, "迁移后批量删除源文件失败: count=${deletionReferences.size}", error) }
                 deletionReferences.associateWith { result }
             }
         }
         copiedEntries.indices.forEach(::finishCleanup)
+        summarizeCleanup(copiedEntries, verifiedIndices, deletionResults)
+    }
+
+    /**
+     * 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
+     * 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
+     */
+    private fun buildSourceGuard(
+        copies: Map<String, CopiedMigrationEntry>,
+        onSourcesRetained: suspend (Set<String>) -> Unit,
+        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)?,
+        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)?
+    ): MigrationSourceGuard = MigrationSourceGuard(
+        expectations = copies.mapValues { (_, copy) ->
+            val source = copy.original.entry
+            MigrationSourceExpectation(
+                name = source.name,
+                sizeBytes = source.sizeBytes,
+                lastModifiedMs = source.lastModifiedMs
+            )
+        },
+        onSourcesRetained = onSourcesRetained,
+        contentCheck = checkSourceContent?.let { check ->
+            val contentCheck: suspend (String) -> MigrationSourceContentCheck = { reference ->
+                copies[reference]?.let { copy -> check(copy) }
+                    ?: MigrationSourceContentCheck.UNVERIFIED
+            }
+            contentCheck
+        },
+        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck?.let { check ->
+            val targetCheck: suspend (String) -> Boolean = { reference ->
+                // 没做过内容核对时没有可比较的依据，一律算作不能确认
+                copies[reference]?.takeIf { checkSourceContent != null }?.let { copy -> check(copy) } ?: false
+            }
+            targetCheck
+        }
+    )
+
+    private fun summarizeCleanup(
+        copiedEntries: List<CopiedMigrationEntry>,
+        verifiedIndices: Set<Int>,
+        deletionResults: Map<TrustedManagedRef, StorageMutationResult>
+    ): ManagedMigrationCleanupResult {
         val cleanupOutcomes = copiedEntries.mapIndexed { index, migrationEntry ->
             val verified = index in verifiedIndices
             if (!verified) {
@@ -686,6 +987,10 @@ internal class ManagedDownloadMigrationFinalizer(
                 val reference = migrationEntry.original.entry.toTrustedManagedRef()
                 val result = reference?.let(deletionResults::get)
                     ?: StorageMutationResult.OutOfScope
+                if (result.isSourceChangedAfterCopy()) {
+                    // 复制后被别的应用改过的源文件故意留在旧目录，不算清理失败
+                    return@mapIndexed CleanupOutcome(failed = false, retryable = false)
+                }
                 if (!result.isCleanupConfirmed()) {
                     NPLogger.w(
                         tag,
@@ -701,11 +1006,12 @@ internal class ManagedDownloadMigrationFinalizer(
                 )
             }
         }
-        ManagedMigrationCleanupResult(
+        return ManagedMigrationCleanupResult(
             failedFiles = cleanupOutcomes.count(CleanupOutcome::failed),
             retryableFailedFiles = cleanupOutcomes.count { outcome ->
                 outcome.failed && outcome.retryable
-            }
+            },
+            sourceChangedFiles = deletionResults.values.count { result -> result.isSourceChangedAfterCopy() }
         )
     }
 
@@ -744,6 +1050,9 @@ internal class ManagedDownloadMigrationFinalizer(
                     readText(context, copied.original.entry.reference)
                 }
                     ?: throw IllegalStateException("无法读取源 metadata: ${copied.original.entry.name}")
+                if (isAlreadyFinalMetadata(copied, sourceMetadata, referenceMap, sortedReferenceReplacements)) {
+                    return MetadataRewriteOutcome(copied = copied, failed = false)
+                }
                 val targetMetadata = if (sourceAuthoritativeCopy) {
                     null
                 } else {
@@ -792,19 +1101,7 @@ internal class ManagedDownloadMigrationFinalizer(
             ) {
                 return MetadataRewriteOutcome(copied = copied, failed = false)
             }
-            if (
-                (
-                    copied.reusedFromReceipt ||
-                        !copied.createdNew && !copied.sourceAuthoritative
-                    ) &&
-                rewriteInput.targetMetadata != rewriteInput.sourceMetadata
-            ) {
-                NPLogger.d(
-                    tag,
-                    "迁移 metadata 冲突以源文件为准: " +
-                        "${copied.copiedEntry.reference}, reused=${copied.reusedFromReceipt}"
-                )
-            }
+            logSourceWinsMetadataConflict(copied, rewriteInput)
             val rewrittenEntry = try {
                 measureMetadataRewriteIo(stage = "write_target", copied = copied) {
                     writeRootTextWithKnownEntry(
@@ -826,7 +1123,7 @@ internal class ManagedDownloadMigrationFinalizer(
                         "${copied.copiedEntry.reference}, ${error.message}", error
                 )
                 return MetadataRewriteOutcome(
-                    copied = copied,
+                    copied = copied.withoutRollbackIfUnresolved(error),
                     failed = true,
                     error = retryableMigrationIoFailure(
                         message = "迁移后 metadata 回写暂时失败: ${copied.copiedEntry.name}",
@@ -871,6 +1168,66 @@ internal class ManagedDownloadMigrationFinalizer(
             progressTracker?.finishRewrite(copied.copiedEntry.name)
         }
     }
+
+    /**
+     * 复制阶段只用音频、封面和歌词的引用写成最终内容；这里用完整引用表再算一遍，
+     * 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同。
+     * 源文件也要还是写成时读到的那份：复制之后被别的应用改过，就按现在的内容重写，
+     * 不然收尾会删掉改过的源文件，而目标里还是旧内容
+     */
+    private fun isAlreadyFinalMetadata(
+        copied: CopiedMigrationEntry,
+        currentSource: String,
+        referenceMap: Map<String, String>,
+        sortedReferenceReplacements: List<ManagedMetadataReferenceReplacement>
+    ): Boolean {
+        val finalizedSource = copied.finalizedFromSourceText
+        if (finalizedSource != null && finalizedSource != currentSource) {
+            NPLogger.w(tag, "源元数据在复制后变化，按现在的内容重写: ${copied.copiedEntry.name}")
+            return false
+        }
+        if (copied.metadataFinalized && finalizedSource != null && copied.verifiedTargetDigest != null) {
+            val expected = enrichMigratedMetadataTemporalFields(
+                metadata = rewriteMetadataReferencesPrepared(
+                    finalizedSource,
+                    referenceMap,
+                    sortedReferenceReplacements
+                ),
+                sourceEntry = copied.original
+            )
+            val expectedDigest = sha256MigrationContent(
+                ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
+            )
+            if (expectedDigest == copied.verifiedTargetDigest) {
+                return true
+            }
+            NPLogger.w(
+                tag,
+                "迁移元数据一次写成的内容与完整改写不一致，改用整份改写: ${copied.copiedEntry.name}"
+            )
+        }
+        return false
+    }
+
+    private fun logSourceWinsMetadataConflict(copied: CopiedMigrationEntry, rewriteInput: MetadataRewriteInput) {
+        if (
+            (
+                copied.reusedFromReceipt ||
+                    !copied.createdNew && !copied.sourceAuthoritative
+                ) &&
+            rewriteInput.targetMetadata != rewriteInput.sourceMetadata
+        ) {
+            NPLogger.d(
+                tag,
+                "迁移 metadata 冲突以源文件为准: " +
+                    "${copied.copiedEntry.reference}, reused=${copied.reusedFromReceipt}"
+            )
+        }
+    }
+
+    /** 写入层没能证明目标名下的文档是自己的：回滚时不能再按目标引用删除它 */
+    private fun CopiedMigrationEntry.withoutRollbackIfUnresolved(error: Throwable): CopiedMigrationEntry =
+        if (error.hasUnresolvedSafReplacement()) copy(createdNew = false, replacementBackup = null) else this
 
     private data class MetadataRewriteInput(
         val sourceMetadata: String,
@@ -1435,3 +1792,6 @@ internal class ManagedDownloadMigrationFinalizer(
         private const val HASH_BUFFER_SIZE_BYTES = 64 * 1024
     }
 }
+
+private fun StorageMutationResult.isSourceChangedAfterCopy(): Boolean =
+    this is StorageMutationResult.Unsupported && operation == MIGRATION_SOURCE_CHANGED_OPERATION

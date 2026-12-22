@@ -166,6 +166,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        viewModelScope.launch {
+            AppContainer.neteasePlaylistFavoriteSync.subscriptionChanges.collect {
+                if (_uiState.value.neteaseLoggedIn) {
+                    neteaseRefreshOwner.cancel()
+                    refreshNeteaseLibrary()
+                }
+            }
+        }
+
         // YouTube Music
         viewModelScope.launch {
             libraryYouTubeCatalog(

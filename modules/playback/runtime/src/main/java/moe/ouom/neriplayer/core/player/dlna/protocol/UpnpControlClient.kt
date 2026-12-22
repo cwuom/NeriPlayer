@@ -25,7 +25,9 @@ class UpnpControlClient(
     data class PositionInfo(
         val positionMs: Long,
         val durationMs: Long,
-        val trackUri: String = ""
+        val trackUri: String = "",
+        // RelTime 是否真的由渲染器上报；NOT_IMPLEMENTED/NONE/缺字段时 positionMs 只是 0 占位，不能当作真实采样
+        val positionReported: Boolean = true
     )
 
     data class GenaSubscription(
@@ -118,12 +120,13 @@ class UpnpControlClient(
             action = "GetPositionInfo",
             bodyXml = "<InstanceID>0</InstanceID>"
         ).map { values ->
-            val relMs = values["RelTime"]?.let(UpnpXmlParser::parseUpnpTimeToMs) ?: 0L
+            val relMs = values["RelTime"]?.let(UpnpXmlParser::parseUpnpTimeToMs)
             val durMs = values["TrackDuration"]?.let(UpnpXmlParser::parseUpnpTimeToMs) ?: 0L
             PositionInfo(
-                positionMs = relMs,
+                positionMs = relMs ?: 0L,
                 durationMs = durMs,
-                trackUri = values["TrackURI"].orEmpty()
+                trackUri = values["TrackURI"].orEmpty(),
+                positionReported = relMs != null
             )
         }
 

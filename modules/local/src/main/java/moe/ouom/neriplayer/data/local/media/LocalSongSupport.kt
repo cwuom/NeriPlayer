@@ -72,7 +72,7 @@ object LocalSongSupport {
     private fun isUnaddressedLegacySong(mediaUri: String?, albumId: Long?): Boolean =
         mediaUri.isNullOrBlank() && albumId == 0L
 
-    private fun isKnownLocalAlbum(album: String?, localAlbumNames: Set<String>): Boolean {
+    internal fun isKnownLocalAlbum(album: String?, localAlbumNames: Set<String>): Boolean {
         if (album.isNullOrBlank()) return false
         return album == LOCAL_ALBUM_IDENTITY || localAlbumNames.any { it.equals(album, ignoreCase = true) }
     }

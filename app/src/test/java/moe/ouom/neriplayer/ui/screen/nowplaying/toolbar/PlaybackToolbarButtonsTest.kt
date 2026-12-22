@@ -5,6 +5,7 @@ import android.media.AudioManager
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -32,8 +33,12 @@ class PlaybackToolbarButtonsTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val calls = mutableListOf<String>()
 
-    private fun actions(items: List<PlaybackToolbarItem>, enabled: Boolean = true) = PlaybackToolbarActions(
-        items, enabled, sleepTimerActive = true,
+    private fun actions(
+        items: List<PlaybackToolbarItem>,
+        enabled: Boolean = true,
+        sleepTimerActive: () -> Boolean = { true }
+    ) = PlaybackToolbarActions(
+        items, enabled, sleepTimerActive,
         onQueue = { calls += "queue" },
         onSleepTimer = { calls += "timer" },
         onVolume = { calls += "volume" },
@@ -84,6 +89,17 @@ class PlaybackToolbarButtonsTest {
         button(PlaybackToolbarItem.QUEUE).assertDoesNotExist()
         rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running)).performClick()
         assertEquals(listOf("dismiss", "timer"), calls)
+    }
+
+    @Test
+    fun theTimerButtonFollowsTheTimerWithoutNewActions() {
+        val running = mutableStateOf(false)
+        val timer = PlaybackToolbarItem.TIMER
+        val toolbar = actions(listOf(timer), sleepTimerActive = { running.value })
+        rule.setContent { Row { PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black) } }
+        rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_short)).assertExists()
+        running.value = true
+        rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running)).assertExists()
     }
 
     @Test

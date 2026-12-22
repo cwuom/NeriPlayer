@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 372" width="1080" height="372" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>What the user&#x27;s folder holds after each step of a replacement</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="371" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">What the user&#x27;s folder holds after each step of a replacement</text>
+<text x="238.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">Before</text>
+<text x="414.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">T written</text>
+<polyline points="313.0,73.0 337.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="590.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">E renamed to B</text>
+<polyline points="489.0,73.0 513.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="766.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">T renamed to x</text>
+<polyline points="665.0,73.0 689.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="942.0" y="78.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">B deleted</text>
+<polyline points="841.0,73.0 865.0,73.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="136.0" y="120.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">Name x</text>
+<rect x="158.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="238.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Old content</text>
+<rect x="334.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="414.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Old content</text>
+<rect x="510.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#dc3c3d" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="590.0" y="120.0" font-size="14" fill="#b42324" text-anchor="middle" font-weight="600">Name missing</text>
+<rect x="686.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="766.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">New content</text>
+<rect x="862.0" y="92.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="942.0" y="120.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">New content</text>
+<text x="136.0" y="176.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">Backup B</text>
+<rect x="158.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="334.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="510.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="590.0" y="176.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Old content</text>
+<rect x="686.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#eef1f5" stroke="#9aa5b1" stroke-width="1.3"/>
+<text x="766.0" y="176.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Old content</text>
+<rect x="862.0" y="148.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="136.0" y="232.0" font-size="14" fill="#191919" text-anchor="end" font-weight="400">Temporary T</text>
+<rect x="158.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="334.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="414.0" y="232.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">New content</text>
+<rect x="510.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#e4f0fd" stroke="#257de0" stroke-width="1.3"/>
+<text x="590.0" y="232.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">New content</text>
+<rect x="686.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="862.0" y="204.0" width="160.0" height="46.0" rx="6" fill="#ffffff" stroke="#e7e7e7" stroke-width="1.3" stroke-dasharray="4 4"/>
+<text x="136.0" y="290.0" font-size="14" fill="#191919" text-anchor="end" font-weight="600">After a kill</text>
+<text x="238.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">Nothing to do</text>
+<text x="414.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">T is removed at start,</text>
+<text x="414.0" y="308.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">using the journal</text>
+<text x="590.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">T is removed at start;</text>
+<text x="590.0" y="308.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">the next write to x by</text>
+<text x="590.0" y="326.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">name renames B back</text>
+<text x="590.0" y="344.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">if it is the only backup</text>
+<text x="766.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">The next write to x</text>
+<text x="766.0" y="308.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">by name deletes B,</text>
+<text x="766.0" y="326.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">unless it is protected</text>
+<text x="942.0" y="290.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">Nothing to do</text>
+</svg>

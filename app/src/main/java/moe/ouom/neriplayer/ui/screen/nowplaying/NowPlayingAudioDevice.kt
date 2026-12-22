@@ -10,6 +10,9 @@ import androidx.compose.material.icons.filled.SpeakerGroup
 import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
 
 internal class NowPlayingAudioDeviceOwner(
     private val audioManager: AudioManager,
@@ -44,23 +48,46 @@ internal class NowPlayingAudioDeviceOwner(
     }
 }
 
+internal data class NowPlayingAudioOutput(
+    val device: Pair<String, ImageVector>,
+    val isCastingActive: Boolean
+)
+
+internal val LocalNowPlayingAudioDevice = compositionLocalOf<NowPlayingAudioOutput?> { null }
+
 @Composable
-fun rememberAudioDeviceInfo(): Pair<String, ImageVector> {
+fun rememberAudioDeviceInfo(): Pair<String, ImageVector> = rememberNowPlayingAudioOutput().device
+
+@Composable
+internal fun rememberNowPlayingAudioOutput(): NowPlayingAudioOutput {
+    LocalNowPlayingAudioDevice.current?.let { return it }
     val context = LocalContext.current
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val owner = remember(context, audioManager) { NowPlayingAudioDeviceOwner(audioManager, context) }
-    val castState by moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
+    val castState = moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
         .collectAsStateWithLifecycle()
     DisposableEffect(owner) {
         owner.register()
         onDispose(owner::unregister)
     }
-    return resolveDisplayedAudioDeviceInfo(owner.deviceInfo, castState)
+    return rememberDisplayedAudioDeviceInfo(owner.deviceInfo, castState)
 }
+
+@Composable
+internal fun rememberDisplayedAudioDeviceInfo(
+    localDeviceInfo: Pair<String, ImageVector>,
+    castState: State<DlnaCastState>
+): NowPlayingAudioOutput = remember(localDeviceInfo, castState) {
+    // 投屏进度和音量频繁刷新，只有输出设备和连接状态才影响工具栏
+    derivedStateOf {
+        val cast = castState.value
+        NowPlayingAudioOutput(resolveDisplayedAudioDeviceInfo(localDeviceInfo, cast), cast.isCastingActive)
+    }
+}.value
 
 internal fun resolveDisplayedAudioDeviceInfo(
     localDeviceInfo: Pair<String, ImageVector>,
-    castState: moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+    castState: DlnaCastState
 ): Pair<String, ImageVector> {
     val activeDlnaDevice = castState.activeDevice
     if (castState.isCastingActive && activeDlnaDevice != null) {

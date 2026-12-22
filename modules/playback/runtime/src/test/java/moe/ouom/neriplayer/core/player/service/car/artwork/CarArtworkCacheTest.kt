@@ -16,6 +16,18 @@ class CarArtworkCacheTest {
     val temporary = TemporaryFolder()
 
     @Test
+    fun `existing artwork URIs remain valid for unicode song keys and absent sources`() {
+        assertEquals(
+            "2e5f1b62b61707b1a4faa7d66da14fd3d2da136646eb63cab6dbe34a624f15da",
+            carArtworkKey("歌曲:001", "https://example.test/cover.png")
+        )
+        assertEquals(
+            "f683d57b81aae549e7590dbf04835b25515c264b3ee60abb50967a33798e29ee",
+            carArtworkKey("歌曲:001", null)
+        )
+    }
+
+    @Test
     fun `opaque key preserves identity and versions the cover source`() {
         val first = carArtworkKey("song:a", "https://cover/a?token=private")
         assertTrue(first.matches(Regex("[0-9a-f]{64}")))

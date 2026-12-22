@@ -81,7 +81,7 @@ internal class DlnaCastController(
         PlayerManagerDlnaSessionHostPort
     )
     private val monitor: DlnaTransportMonitor = DlnaTransportMonitor(
-        session, progress, tracks, controlClient, mediaServer, { lockController },
+        session, progress, seek, tracks, controlClient, mediaServer, { lockController },
         DlnaRendererDisconnectPort(::handleRendererUnreachable)
     )
 

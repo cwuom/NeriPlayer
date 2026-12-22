@@ -106,7 +106,7 @@ class NowPlayingPhoneLandscapeActionsTest {
         val actions = PlaybackToolbarActions(
             items = PlaybackToolbarItem.defaults + PlaybackToolbarItem.SHARE,
             enabled = true,
-            sleepTimerActive = false,
+            sleepTimerActive = { false },
             onQueue = { clickedActions += "queue" },
             onSleepTimer = { clickedActions += "timer" },
             onVolume = { clickedActions += "volume" },

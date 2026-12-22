@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1156" width="1080" height="1156" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>Writing one file through SAF: content b becomes x in folder P</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="1155" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">Writing one file through SAF: content b becomes x in folder P</text>
+<rect x="24.0" y="217.0" width="1046.0" height="824.0" rx="8" fill="#fafafa" stroke="#c2c2c2" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="36.0" y="234.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="600">Commit lock held</text>
+<rect x="270.0" y="62.0" width="400.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="86.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Create temporary file T and record</text>
+<text x="470.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">it in the temporary-file journal</text>
+<rect x="745.0" y="62.0" width="290.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="890.0" y="86.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Journal cannot be</text>
+<text x="890.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">written: delete T and fail</text>
+<rect x="270.0" y="158.0" width="400.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="182.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Write b into T and close it</text>
+<rect x="270.0" y="234.0" width="400.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="258.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Take the commit lock (P, x);</text>
+<text x="470.0" y="278.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">confirm T still exists and is a file</text>
+<rect x="270.0" y="330.0" width="400.0" height="118.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="354.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Find the old file E</text>
+<text x="470.0" y="374.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Document known: query by</text>
+<text x="470.0" y="394.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">identifier, name must still be x</text>
+<text x="470.0" y="414.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Create only: treated as absent</text>
+<text x="470.0" y="434.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Otherwise: settle leftover backups, then list the folder</text>
+<polygon points="270.0,505.0 283.0,486.0 657.0,486.0 670.0,505.0 657.0,524.0 283.0,524.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="470.0" y="510.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">If a content guard was given, does E match it?</text>
+<rect x="745.0" y="486.0" width="290.0" height="38.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="890.0" y="510.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">No match: stop and leave E alone</text>
+<polygon points="270.0,581.0 283.0,562.0 657.0,562.0 670.0,581.0 657.0,600.0 283.0,600.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="470.0" y="586.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Does the provider support renaming?</text>
+<polygon points="745.0,581.0 758.0,562.0 1022.0,562.0 1035.0,581.0 1022.0,600.0 758.0,600.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="890.0" y="586.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Does E exist?</text>
+<polygon points="270.0,677.0 283.0,658.0 657.0,658.0 670.0,677.0 657.0,696.0 283.0,696.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="470.0" y="682.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Does E exist?</text>
+<rect x="735.0" y="638.0" width="160.0" height="78.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="815.0" y="662.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Create x, copy</text>
+<text x="815.0" y="682.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">from T, confirm</text>
+<text x="815.0" y="702.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">the name, delete T</text>
+<rect x="915.0" y="638.0" width="150.0" height="78.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="990.0" y="662.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Report</text>
+<text x="990.0" y="682.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">unsupported,</text>
+<text x="990.0" y="702.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">leave E</text>
+<rect x="45.0" y="754.0" width="260.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="175.0" y="778.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Rename E to backup B</text>
+<text x="175.0" y="798.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">and confirm the name</text>
+<rect x="335.0" y="754.0" width="270.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="778.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Rename T to x and query</text>
+<text x="470.0" y="798.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">the returned identifier</text>
+<polygon points="270.0,899.0 283.0,880.0 657.0,880.0 670.0,899.0 657.0,918.0 283.0,918.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="470.0" y="904.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Is the name exactly x?</text>
+<rect x="55.0" y="850.0" width="190.0" height="98.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="150.0" y="874.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Roll back (Section 5.5)</text>
+<text x="150.0" y="894.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Create only: delete</text>
+<text x="150.0" y="914.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">just the document</text>
+<text x="150.0" y="934.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">obtained here</text>
+<rect x="270.0" y="986.0" width="400.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="470.0" y="1010.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Delete backup B if there is one, and confirm</text>
+<rect x="270.0" y="1062.0" width="400.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="470.0" y="1086.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Release the lock, remove T from the journal, done</text>
+<polyline points="670.0,91.0 745.0,91.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="470.0,120.0 470.0,158.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="470.0,196.0 470.0,234.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="470.0,292.0 470.0,330.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="470.0,448.0 470.0,486.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="670.0,505.0 745.0,505.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="695.9" y="484.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="707.5" y="497.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">No</text>
+<polyline points="470.0,524.0 470.0,562.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="474.0" y="533.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="478.0" y="546.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="670.0,581.0 745.0,581.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="695.9" y="560.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="707.5" y="573.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">No</text>
+<polyline points="470.0,600.0 470.0,658.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="474.0" y="619.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="478.0" y="632.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="815.0,600.0 815.0,638.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="819.0" y="609.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="823.0" y="622.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">No</text>
+<polyline points="990.0,600.0 990.0,638.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="994.0" y="609.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="998.0" y="622.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="270.0,677.0 175.0,677.0 175.0,754.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="207.4" y="656.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="222.5" y="669.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">Yes</text>
+<polyline points="470.0,696.0 470.0,754.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="474.0" y="715.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="478.0" y="728.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">No</text>
+<polyline points="305.0,783.0 335.0,783.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="470.0,812.0 470.0,880.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="270.0,899.0 245.0,899.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="245.9" y="878.0" width="23.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="257.5" y="891.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">No</text>
+<polyline points="470.0,918.0 470.0,986.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="474.0" y="942.0" width="30.2" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="478.0" y="955.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Yes</text>
+<polyline points="470.0,1024.0 470.0,1062.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="815.0,716.0 815.0,1081.0 670.0,1081.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="24.0" y="1128.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">On failure or cancellation the journal is reconciled; a file is deleted only if it can be confirmed to be T.</text>
+</svg>

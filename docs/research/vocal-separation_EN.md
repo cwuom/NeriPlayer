@@ -2,29 +2,30 @@
 
 # Real-Time On-Device Vocal Separation: Models, Streaming Scheduler and Measurements for Karaoke Mode
 
-> **Summary** The system separates the song being played into vocals and accompaniment on the phone, so that karaoke mode can set the two volumes independently without audio leaving the device. Exploiting the player's read-ahead, it performs offline inference on fixed windows with crossfading; the model estimates only a complex vocal mask, and the accompaniment is the original signal minus the vocal estimate. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB for the Standard model `nvs-m-v1` (12% overlap) and 10.80 dB for the Ultra model `nvs-p-v4` (8-bit, 4% overlap); on a OnePlus 15 the Ultra model requires 0.51 J (one CPU thread) and 0.21 J (NPU) of additional energy per second of audio. Its quality is below that of several published models with fewer parameters, and speed and energy were measured on two flagship phones only; for mid-range phones there is a single user report (Dimensity 8100, standard model: about 8 s for the first start, then streaming inference without stutter).
+> **Summary** The system separates the song being played into vocals and accompaniment on the phone, so that karaoke mode can set the two volumes independently without audio leaving the device. Exploiting the player's read-ahead, it performs offline inference on fixed windows with crossfading; the model estimates only a complex vocal mask, and the accompaniment is the original signal minus the vocal estimate. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB for the Standard model `nvs-m-v1` (12% overlap) and 10.90 dB for the Ultra model `nvs-p-v5` (8-bit, 4% overlap). `nvs-p-v5` has the same structure, size and amount of computation as its predecessor `nvs-p-v4` and mainly improves the accompaniment under the vocals: held notes weakened by 3 dB or more fall from 15.1% to 9.0% (median over 47 test songs), at the cost of about 3 dB more leftover energy above 2 kHz. On a OnePlus 15 the Ultra model requires 0.51 J (one CPU thread) and 0.21 J (NPU) of additional energy per second of audio. Its quality is below that of several published models with fewer parameters, and speed and energy were measured on two flagship phones only; for mid-range phones there is a single user report (Dimensity 8100, standard model: about 8 s for the first start, then streaming inference without stutter).
 
 | Item | Content |
 |---|---|
-| Document version | 1.0, 2026-12-21 |
+| Document version | 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
-| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
+| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
+| Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
 | Main code | [`vocalsep/`](../../modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
-| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1` and `nvs-p-v4`, NPU runtime `nvs-npu-2`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build and ARM64 compatibility package); code as of master `24621b0b3` |
+| Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1`, `nvs-p-v4` and `nvs-p-v5`, NPU runtimes `nvs-npu-2` and `nvs-npu-3`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build, ARM64 compatibility package and SME package); app code as of master `24621b0b3`. The change that makes the app use `nvs-p-v5` and the new runtimes is [#1071](https://github.com/cwuom/NeriPlayer/pull/1071) (not merged as of 2026-12-22) |
 
 ## 1. Abstract
 
-This document describes the on-device vocal separation system used by the karaoke mode of NeriPlayer. The system separates the song being played into vocals and accompaniment on the phone; the two parts have independent volumes, and no audio leaves the device. Because the player can read ahead, the system does not use a causal model. It performs offline inference on fixed windows of about 6 s or 7.7 s and crossfades adjacent windows. The model estimates only the vocals; the accompaniment is the original signal minus the vocal estimate. Two models are provided. The Standard model, `nvs-m-v1`, has 6.61 million parameters, was designed in this project and was trained from scratch on targets generated by a teacher model. The Ultra model, `nvs-p-v4`, has about 105 million parameters and was obtained from a public pruned model through an equivalent rewrite of its computation graph and fine-tuning. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (12% overlap) and 10.80 dB (8-bit, 4% overlap), respectively. On a OnePlus 15, the Ultra model takes 237 ms and 0.51 J of additional energy per second of audio on one CPU thread, and 0.21 J of additional energy on the NPU. The document reports the method, the data, the measurements and the experiments that did not succeed.
+This document describes the on-device vocal separation system used by the karaoke mode of NeriPlayer. The system separates the song being played into vocals and accompaniment on the phone; the two parts have independent volumes, and no audio leaves the device. Because the player can read ahead, the system does not use a causal model. It performs offline inference on fixed windows of about 6 s or 7.7 s and crossfades adjacent windows. The model estimates only the vocals; the accompaniment is the original signal minus the vocal estimate. Two models are provided. The Standard model, `nvs-m-v1`, has 6.61 million parameters, was designed in this project and was trained from scratch on targets generated by a teacher model. The Ultra model has about 105 million parameters and was obtained from a public pruned model through an equivalent rewrite of its computation graph and fine-tuning; the current version is `nvs-p-v5`, the previous one `nvs-p-v4`. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB for the Standard model (12% overlap) and 10.90 dB for `nvs-p-v5` (8-bit, 4% overlap), against 10.80 dB for `nvs-p-v4`. The improvement of `nvs-p-v5` lies less in SDR than in the accompaniment under the vocals: where the accompaniment is too soft, the mean error falls from 3.67 dB to 2.57 dB, with an improvement in all 50 songs; in return, the leftover energy increases somewhat (Section 8.6). On a OnePlus 15, the Ultra model takes 237 ms and 0.51 J of additional energy per second of audio on one CPU thread, and 0.21 J of additional energy on the NPU. The document reports the method, the data, the measurements and the experiments that did not succeed.
 
 The division between work done in this project and work adopted from others is given in the following table.
 
 | Done in this project | Adopted from others |
 |---|---|
 | Network configuration, loss combination, training and export of the Standard model | Band splitting, U-Net, RoPE attention, dual-path time and band Transformers, knowledge distillation |
-| Equivalent rewrite of the Ultra graph, change to a 768-frame window, fine-tuning, mining of false-removal segments, weight averaging, 8-bit export | Network structure, pruning and initial weights of the Ultra model (musetric), its teacher Mel-Band RoFormer Duality, and the earlier upstream models |
+| Equivalent rewrite of the Ultra graph, change to a 768-frame window, fine-tuning, mining of false-removal segments, weight averaging, 8-bit export; for `nvs-p-v5`, labels from two teachers, partial and level losses, and training in stages | Network structure, pruning and initial weights of the Ultra model (musetric), its teacher Mel-Band RoFormer Duality, the second teacher BS-RoFormer ViperX 1297, and the earlier upstream models |
 | STFT / iSTFT in C++, scaling of the spectrogram layout for 48 kHz, streaming scheduler, result cache, thermal control and automatic fallback | Cooley–Tukey FFT, overlap-add, Kaiser-windowed sinc resampling |
-| Expressing the Ultra model as a ggml graph and reducing its scratch memory | ExecuTorch, XNNPACK, and the ggml Hexagon backend of llama.cpp |
+| Expressing the Ultra model as a ggml graph and reducing its scratch memory; a Hexagon kernel for small attention problems; an SME version of the XNNPACK quantisation and packing step | ExecuTorch, XNNPACK, and the ggml Hexagon backend of llama.cpp |
 
 A systematic prior-art search was not carried out. A few simple searches found no paper that combines deployment on phones, RoFormer, pruning and energy measurements, which does not establish that none exists. The system is not ahead in quality either: several published models with fewer parameters report higher scores (Section 8.2).
 
@@ -41,6 +42,8 @@ A systematic prior-art search was not carried out. A few simple searches found n
 | GMAC/s | Multiply-accumulate operations required per second of audio, in billions |
 | Look-ahead | Length of audio that the player reads before it is heard |
 | Vocal reserve | Vocals that have been computed but not yet played |
+| Flutter | Rapid changes in the level of a held instrument note while someone sings, defined in Section 7.2 |
+| Dry vocals | Vocals recorded alone in a studio, without accompaniment or reverberation |
 | Step | Distance between the starts of two adjacent windows, equal to the window length minus the overlap |
 | Leakage | Vocals output by the model while no one sings, expressed as a power ratio to the accompaniment |
 | SME | Arm Scalable Matrix Extension, present only in some recent flagship chips |
@@ -115,7 +118,7 @@ Worked example (not a measurement): music at −18 dBFS has $r=0.1259$ and a gai
 
 The network operates on the short-time Fourier transform (STFT): the waveform is divided into short overlapping frames, each frame is multiplied by a window function that tapers to zero at both ends, and a Fourier transform yields a complex time-frequency table. The periodic Hann window is used:
 
-$$w[n]=0.5-0.5\cos\frac{2\pi n}{N},\qquad 0\le n<N$$
+$$w[n]=0.5-0.5\cos\frac{2\pi n}{N},\qquad 0\le n\lt N$$
 
 $N$ is the FFT length and $H$ the distance between adjacent frames (the hop), both in samples. A window has $T$ frames and $L=(T-1)H$ samples. Frames are centred, so $N/2$ samples are added at both ends by reflection, and frame $t$ starts at $tH$ in the padded signal. The tensor passed to the network is
 
@@ -125,9 +128,9 @@ The four planes are left real, right real, left imaginary and right imaginary, s
 
 In synthesis each frame is inverse-transformed, multiplied by the same window, overlap-added, and divided by the sum of squared windows:
 
-$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\,\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
+$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\thinspace\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
 
-If the network leaves the input unchanged ($\hat V=X$), then $\hat v_t[m]=w[m]\,x[m+tH]\,g$, the numerator equals $g\,x[n]\sum_t w^2[n-tH]$, and division by the denominator yields exactly $x[n]$. Perfect reconstruction therefore has a single condition: the denominator must be bounded away from zero throughout the window. For a Hann window the denominator equals $\frac{3N}{8H}$ exactly when $N/H$ is an integer of at least 3; it ripples slightly when $N/H$ is not an integer, and its minimum falls to 0.5 at $H=N/2$. The code requires $H\le N/2$ to keep the denominator at or above 0.5. The denominators of the four layouts, computed by a script, are listed below (calculated values).
+If the network leaves the input unchanged ($\hat V=X$), then $\hat v_t[m]=w[m]\thinspace x[m+tH]\thinspace g$, the numerator equals $g\thinspace x[n]\sum_t w^2[n-tH]$, and division by the denominator yields exactly $x[n]$. Perfect reconstruction therefore has a single condition: the denominator must be bounded away from zero throughout the window. For a Hann window the denominator equals $\frac{3N}{8H}$ exactly when $N/H$ is an integer of at least 3; it ripples slightly when $N/H$ is not an integer, and its minimum falls to 0.5 at $H=N/2$. The code requires $H\le N/2$ to keep the denominator at or above 0.5. The denominators of the four layouts, computed by a script, are listed below (calculated values).
 
 | Layout | $N$ / $H$ | $N/H$ | Denominator, window interior | Denominator, minimum at the window ends |
 |---|---:|---:|---:|---:|
@@ -175,7 +178,7 @@ The model has learned the frequency represented by each bin and the time interva
 
 Preserving the bin spacing requires $N'=\frac{48000}{44100}N$. For 2048 points the ideal value is 2229.1, which has no small factors and would make the FFT slow. The app therefore uses
 
-$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\!\left(\frac{48000}{44100}H\right)$$
+$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\left(\frac{48000}{44100}H\right)$$
 
 The ratios $35/32$ and $48/44.1$ differ by only 0.49%, and $35\cdot2^k$ requires only additional radix-5 and radix-7 stages in the FFT.
 
@@ -216,7 +219,7 @@ The Standard model is a band-split U-Net on the complex spectrogram with a dual-
    | 1504 | 16,193 Hz | 64 | 8 |
    | 2048 | 22,050 Hz | 136 | 4 |
 
-2. Encoder and decoder. Each has two levels with 2 convolution blocks per level; the width grows from 64 to 128 and is 192 in the bottleneck. A block computes $x+\mathrm{PW}_2(\mathrm{GELU}(\mathrm{PW}_1(\mathrm{BN}(\mathrm{DW}_{3\times3}(x)))))$, where DW is a depthwise convolution and PW a $1\times1$ convolution, with an expansion factor of 3. The first downsampling halves both the band and the time dimension; the second only increases the number of channels. Skip connections are concatenated and fused by a $1\times1$ convolution.
+2. Encoder and decoder. Each has two levels with 2 convolution blocks per level; the width grows from 64 to 128 and is 192 in the bottleneck. A block computes $x+\mathrm{PW_2}(\mathrm{GELU}(\mathrm{PW_1}(\mathrm{BN}(\mathrm{DW_{3\times3}}(x)))))$, where DW is a depthwise convolution and PW a $1\times1$ convolution, with an expansion factor of 3. The first downsampling halves both the band and the time dimension; the second only increases the number of channels. Skip connections are concatenated and fused by a $1\times1$ convolution.
 3. Bottleneck. Five dual-path Transformer layers operate on a grid of 42 bands by 128 frames. Each layer applies self-attention first along time and then along bands, with 4 heads of 48 dimensions, a feed-forward expansion of 3 and a RoPE base of 10000.
 4. Mask head. A two-layer perceptron per band outputs the complex mask $M$. Its hidden width is 4 times the input width of the band, limited to the range 64 to 192. The mask is multiplied with the input inside the graph: $\hat V=M\odot X$.
 
@@ -242,7 +245,7 @@ The following table gives the tensor shapes, parameter counts and computational 
 
 The training loss is computed on waveforms after loudness normalisation:
 
-$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\{4096,2048,1024,512,256\}}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
+$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\lbrace4096,2048,1024,512,256\rbrace}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
 
 $\hat v$ and $v$ are the estimated and target vocals, $S_W$ is the normalised complex STFT with window $W$ and hop $W/4$, and each norm is the mean absolute value over all elements. The waveform term constrains the signal as a whole, while the five window lengths address pitch (long windows) and onsets (short windows). Because complex values are compared, phase errors are also penalised. The weight of 10 and the five window lengths were not compared with alternative values.
 
@@ -264,11 +267,11 @@ The validation set has 397 windows from 175 songs. Its median rose from 3.69 dB 
 
 The sampling scheme had a larger effect than learning rate or batch size. FMA contains a large share of instrumental music. With sampling by track duration, only 45% of samples contained vocals, and in only 32% were the vocals within 10 dB of the mix. The model can then reach a low loss by driving its output towards zero, and the validation SDR was only 0.20 dB after 2000 steps. Weighting by seconds of singing raised the two shares to 86% and 63%, and the same 2000 steps gave 3.75 dB. Section 9.1 gives the full comparison.
 
-### 5.4 Ultra model `nvs-p-v4`
+### 5.4 Ultra models `nvs-p-v4` and `nvs-p-v5`
 
 #### Lineage
 
-The network of the Ultra model was neither designed nor pruned in this project. Its lineage is shown below.
+The network of the Ultra model was neither designed nor pruned in this project. Its lineage is shown below. `nvs-p-v4` and `nvs-p-v5` use the same network and differ only in their weights. This section first describes the network and the fine-tuning of `nvs-p-v4`; the training of `nvs-p-v5` starts at "aim of the new training".
 
 ```mermaid
 flowchart TD
@@ -280,6 +283,7 @@ flowchart TD
     M --> AVG[average of every parameter]
     FT --> AVG
     AVG -->|768 frames, 8-bit| P4[nvs-p-v4]
+    M -->|retrained, 768 frames, 8-bit| P5[nvs-p-v5]
 ```
 
 #### Network structure
@@ -394,7 +398,7 @@ With the same weights and only the window length changed, the 14 validation song
 
 Residual is lowest at 768 frames. At 1024 frames the SDR is only 0.05 dB higher, while playback must wait a further 2.5 s before starting and more memory is required, so 768 frames were chosen. The cost is that 7.67 s of input must be collected after starting or seeking, and that one window on one thread takes 1819 ms instead of 1157 ms. Section 8.1 gives the confirmation on the test set.
 
-#### Three-stage fine-tuning
+#### `nvs-p-v4`: three-stage fine-tuning
 
 Fine-tuning used the teacher-labelled FMA tracks and the training part of MUSDB18-HQ. The base loss is the same as for the Standard model, the window is 768 frames, gradients are accumulated over 4 windows per update, and training uses bfloat16 mixed precision. Real stems are sampled with 25 times the weight, and the remixing probability is 60%. Remixed samples draw their accompaniment only from tracks without any vocals or from real stems, because the accompaniment obtained as "mix minus teacher vocals" still contains residual. In 30% of the batches a 2058-point FFT simulates the bin error of about 0.5% in the 48 kHz layout.
 
@@ -410,17 +414,17 @@ Two-dimensional weights are optimised with Muon [12] and all other parameters wi
 
 $$B\leftarrow0.95B+0.05G,\qquad Y_0=\frac{0.05G+0.95B}{\lVert0.05G+0.95B\rVert_F}$$
 
-$$Y_{k+1}=3.4445\,Y_k-4.7750\,Y_kY_k^\top Y_k+2.0315\,(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
+$$Y_{k+1}=3.4445\thinspace Y_k-4.7750\thinspace Y_kY_k^\top Y_k+2.0315\thinspace(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
 
-$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\;Y_5$$
+$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thinspace Y_5$$
 
 $\eta$ is the learning rate, rows and cols are the dimensions of the weight matrix, and each step also applies a weight decay of 0.01. The polynomial iteration drives the singular values towards 1. The choice of Muon rests on experiments with reduced models, in which Muon reached a validation score about 0.25 dB above the best AdamW setting after the same 1000 steps (one random seed per configuration). Each band has a set of small matrices of identical shapes; stacking them reduced the update time for 372 matrices from 311 ms to 104 ms.
 
-#### Silence penalty
+#### `nvs-p-v4`: silence penalty
 
 A false removal often lasts only a few seconds, and the L1 loss is nearly insensitive to it. The silence penalty applies only to cells of 0.25 s in which the true vocals are at least 60 dB below the accompaniment:
 
-$$L_{sil}=\frac{1}{45\,|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\!\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
+$$L_{sil}=\frac{1}{45\thinspace|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
 
 $C$ is the set of all cells, $C_{quiet}$ the subset that meets the condition and has accompaniment power above $10^{-6}$, and $P_{\hat v}$ and $P_a$ are the mean powers of the estimated vocals and the true accompaniment. The bracketed term is 0 for zero output and about 45 when the output is as loud as the accompaniment; division by 45 maps it to the range 0 to 1. The total loss is $L+\lambda L_{sil}$, with $\lambda=0.05$ in stage 2 and 0.1 in stage 3.
 
@@ -437,7 +441,7 @@ The values for a single cell show the effect of a decibel-domain penalty (worked
 
 Once the output has been reduced from 0 dB to −20 dB, the L1 term retains only a tenth of its value and further reduction yields almost nothing, whereas the decibel penalty retains more than half and continues to drive the output down. The floor at −45 dB prevents the model from spending capacity on output that is already inaudible.
 
-#### Mining of false-removal segments
+#### `nvs-p-v4`: mining of false-removal segments
 
 The silence penalty alone was insufficient: it reduced false removal on the validation songs from 2.12% to 1.21%, still above the limit of 0.61%. Passages that provoke false removal are rare in the training set, and with ordinary sampling 2000 steps contain only about 200 s of such material (an estimate). The stage 2 model was therefore used to locate these passages, which were then sampled more often. The mining procedure is as follows.
 
@@ -454,11 +458,11 @@ sampling in stage 3: draw a song with records uniformly, then a passage from tha
 
 In total, 125,420 s of audio were processed in 24 minutes, yielding 1694 s from 155 songs; 1184 s of these were above −20 dB and 424 s above −10 dB. Drawing the song before the position prevents a few severely affected songs from dominating the samples. Vocals are mixed into 40% of the samples so that the model does not learn to suppress its output whenever a particular instrument is present.
 
-#### Weight averaging
+#### `nvs-p-v4`: weight averaging
 
 The fine-tuned model has less false removal and more complete vocals, but slightly more residual (1.676 dB against a limit of 1.589 dB). The final weights are the parameter-wise average of the original and the fine-tuned weights:
 
-$$\theta=0.5\,\theta_{base}+0.5\,\theta_{ft}$$
+$$\theta=0.5\thinspace\theta_{base}+0.5\thinspace\theta_{ft}$$
 
 This is valid because fine-tuning started from the same weights with small steps, so interpolated points between the two remain usable models. The mixing ratio was selected on the 14 validation songs only:
 
@@ -472,6 +476,129 @@ This is valid because fine-tuning started from the same weights with small steps
 
 The average has a higher uSDR than either end point, consistent with the observation reported for model soups [13]. The same averaging did not work for the stage 1 weights: false removal rose monotonically with the share, at 1.11%, 1.72%, 1.82% and 2.12% for 30%, 50%, 70% and 100%, and no share returned to 0.61%.
 
+#### `nvs-p-v5`: aim of the new training
+
+`nvs-p-v4` has two audible faults. While someone sings, held notes of piano, guitar and strings become weaker and fluctuate rapidly (called flutter below), and on sibilants the treble of the accompaniment becomes dull. `nvs-p-v5` was trained again to address both. Training starts from the public weights of musetric and uses no weights of `nvs-p-v4`. Network structure, number of parameters, amount of computation, window length and file sizes are unchanged, so speed and energy are expected to equal those of `nvs-p-v4` (the two sets of weights were not timed against each other). Training code, track lists, logs of every stage and raw results are public in [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) [21]; the figures of this section and of Section 8.6 can be found there.
+
+The accompaniment is the song minus the vocal estimate. With vocals $v$ and accompaniment $a$:
+
+$$\hat a=x-\hat v=a+(v-\hat v)$$
+
+The whole error of the vocal estimate appears in the accompaniment with the opposite sign and the same absolute size, while the voice that could have masked it is gone. The error takes two forms: the output is louder than the true accompaniment (excess energy, mostly vocals that were not removed) or softer (missing energy, mostly instruments removed along with the vocals). A level tells which of the two occurred, not why. If $R=\hat A-A$ is the error of the accompaniment in one frequency bin, then
+
+$$|\hat A|^2-|A|^2=2\thinspace\mathrm{Re}(R\overline A)+|R|^2$$
+
+Residual vocals in opposite phase to the instrument also lower the level (as long as $|R|<2|A|$), and residual vocals in phase can hide a loss.
+
+SDR barely reflects the loss of held notes. Worked example: a piano partial 20 dB below the voice has 1% of its power. At a vocal SDR of 11 dB the error energy is already 7.9% of the vocals. If the partial disappears completely whenever there are vocals, the error rises only to 8.9% and SDR falls by about 0.5 dB; an intermittent loss costs far less. Section 8.6 therefore measures the two kinds of error separately and counts held notes on their own.
+
+Compared with the training of `nvs-p-v4`, five things changed: labels from two teachers; dry studio vocals with exact answers; a pair of penalties for lost partials and excess energy; a loss that acts only on the worst 5% of level errors; and a final stage on real songs that trains only the output heads below 2 kHz.
+
+#### `nvs-p-v5`: data and the two teachers
+
+![Training audio by source, duration and licence, and the distribution of vocal level per second](./images/vocal/data.en.png)
+
+*Figure: (a) training audio by source and licence. (b) Cumulative distribution of the vocal level per second; for FMA the level is that of the first teacher. About half of all FMA seconds have no vocals, whereas the dry recordings almost always do.*
+
+| Source | Amount used for training | Answer | Licence |
+|---|---|---|---|
+| FMA [14] without ShareAlike tracks | 8,014 tracks, 481 h | Estimated by the teachers | CC0, public domain, CC BY |
+| GTSinger [18], M4Singer [19] | 1,706 recordings, 64 h | Exact: dry vocals mixed with an accompaniment without vocals | CC BY-NC-SA 4.0 |
+| MUSDB18-HQ [15], training part | 86 songs, 5.3 h | Exact: real stems | Non-commercial |
+
+The first teacher is Duality [9], which rarely takes an instrument for a voice but is less accurate. The second is BS-RoFormer ViperX 1297 [20]. Its mean vocal SDR on the 14 validation songs is 0.55 dB higher, but it removes instruments in 3.4% of the time without vocals (Duality: 1.6%). Their complex spectra are merged by frequency and then faded by level:
+
+$$\hat V=w(f)\thinspace V_{1297}+\bigl(1-w(f)\bigr)V_{Duality},\qquad w(f)=\tfrac12+\tfrac12\thinspace\mathrm{clip}\left(\frac{f-4000}{3000},0,1\right)$$
+
+Below 4 kHz this is the mean of the two, above 7 kHz only 1297 is used, and the transition is linear; at 5.5 kHz, for example, $w=0.75$. The result is then checked in cells of 0.25 s: if the vocals of either teacher are more than 50 dB below the mix, the cell is silenced; within 35 dB it is left as it is; in between the gain is linear. One cell of margin is kept on each side so that the beginnings and ends of words are not cut. As soon as one teacher considers a passage to be without vocals, the label is silent, and instruments that 1297 removed by mistake do not enter the answer.
+
+Teachers make the same kinds of mistakes that the student should unlearn. The penalties for lost partials and excess energy described below are therefore computed only on samples with exact answers (stems and dry vocals). The effect of this choice alone was not tested in a controlled experiment.
+
+The licences of GTSinger and M4Singer contain a ShareAlike clause. To avoid one set of weights being bound by two different ShareAlike licences, another 2,742 FMA training tracks under CC BY-SA are dropped whenever the list is read. This is a precaution and not legal advice.
+
+#### `nvs-p-v5`: loss functions
+
+All signals are first brought to the same loudness per window. $A$ and $\hat A$ are the complex spectra of the true and the estimated accompaniment. The main loss is still the L1 error of the waveform plus ten times the multi-resolution spectral L1 error (five window lengths, 4096 to 256 points). The other terms are as follows.
+
+##### (1) Lost partials
+
+Only bins within 30 dB of the loudest bin of the frame count. The loss measures the share of the partial that is gone in the direction of its true phase:
+
+$$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole}=\mathrm{mean}\thinspace\min\bigl(\max(\ell-0.15,\thinspace0),\ 1.5\bigr)$$
+
+It is relative to the partial itself, so a soft piano note has the same weight as a loud one. Worked example: if a partial with $|A|=1$ loses 40%, then $\ell=0.4$ and the loss is 0.25. If the model also leaves some vocals at a right angle to $A$, so that $|\hat A|$ is 1 again, the level looks correct but $\ell$ is still 0.4. Conversely, residual vocals in phase lower $\ell$, so it is not strictly the share of the instrument that was removed.
+
+##### (2) Excess energy
+
+With $L_{hole}$ alone, the model learns to remove less of everything. Its counterpart penalises an accompaniment that is too loud:
+
+$$L_{spill}\propto\sum\max\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\right)$$
+
+Here $f$ is the power 50 dB below the loudest bin of the frame. Added to both numerator and denominator, it reduces the influence of very soft bins. An excess of less than 3 dB is not penalised.
+
+##### (3) Worst level errors
+
+The form of this loss was selected by a comparison. The language model GPT-6.3 Astra scored 33 short excerpts, each in five or six versions, without knowing the version, and the scores were compared with six measures. The best agreement was found for the level error of the worst 5% of cells, a cell being one third of an octave by 23 ms: after subtracting the mean of each excerpt, the Spearman correlation is −0.74 [−0.79, −0.68], against only −0.30 [−0.45, −0.13] for the total error (95% intervals from resampling the excerpts). This evidence has two weaknesses: the scores come from a model and not from people, and two of the versions had already been trained on the measure, which was not checked on a separate set of excerpts. Training optimises the measure directly:
+
+$$L_{dip}=\underset{\text{worst five percent}}{\mathrm{mean}}\left|10\log_{10}\frac{\hat E+f}{E+f}\right|$$
+
+$E$ and $\hat E$ are the energies in a cell, and $f$ is the power 60 dB below the loudest moment of the window. Worked example: a cell that loses half of its energy has an error of about 3 dB, one that keeps a quarter about 6 dB, regardless of how loud the cell is. A cell 40 dB below the loudest moment, however, is capped at about 20 dB even if it disappears completely, and one 60 dB below at 3 dB, so nearly inaudible cells do not fill the 5%.
+
+##### (4) Other terms and gradient balancing
+
+There are also a compressed-magnitude loss for quiet places, a penalty in dB for output where nobody sings (the silence penalty above), a pre-emphasised loss for sibilants, and, only in the stage `e38_adv`, a discriminator with four window lengths that sees only the accompaniment.
+
+The gradients of these losses differ by orders of magnitude. In the first attempt the penalties together had 17 times the gradient of the main loss, and the total error was hardly trained. In the later stages the gradient of every additional loss is therefore scaled, per window, to a fixed multiple of the gradient of the main loss:
+
+```text
+est  = model(mix)                          # one window
+g    = gradient of main loss at est
+push = g
+for each extra loss L with share w:        # 0.5 pre-emphasis, 0.5 penalties, 1.0 worst level errors
+    h    = gradient of L at est
+    push = push + h * (w * |g| / max(|h|, 1e-12))
+backpropagate push through the model
+```
+
+$|\cdot|$ is the Euclidean norm over all samples of one window, and the scale is treated as a constant in the backward pass. The two penalties, the loss for quiet places and the penalty for output without vocals share one gradient with a total of 0.5. The multiples apply at the output of the model and change on the way to the weights: in a later experiment, 20% at the output became only about 9% at the masks.
+
+##### (5) Real songs, answered only where both teachers agree
+
+Mixes assembled from stems lack the difficulties of real songs, such as shared reverberation, mastering and doubled vocals. In the last stage 40% of the windows come from real FMA songs. The teacher answers them during training but is trusted only where both teachers agree. With $T$ and $D$ the vocal spectra of 1297 and Duality, $C$ that of the model at the start of the stage, and sums over a neighbourhood of 3 bins × 5 frames:
+
+$$w=\max\left(0,\ 1-10\thinspace\frac{\sum|T-D|^2}{\sum|T|^2+\sum|D|^2}\right)\ (100\ \mathrm{Hz}\text{–}2\ \mathrm{kHz}),\qquad w=0\ \text{at other frequencies}$$
+
+The answer is $wT+(1-w)C$. Worked example with $T=1$ and equal phase: $D=0.9$ gives $w=0.94$, $D=0.7$ gives $w=0.40$ and $D=0.5$ gives $w=0$. The more the teachers disagree, the closer the answer is to the previous output of the model, that is, "leave it unchanged"; where both are close to silence, a small constant in the denominator makes $w=1$ and the answer is silence. The mean trust between 100 Hz and 2 kHz was 0.35. This stage trains only the 24 output heads whose bands end below 2 kHz and leaves all other weights unchanged, so the output above 2 kHz is the same as after the previous stage.
+
+#### `nvs-p-v5`: training stages and weight arithmetic
+
+![Training stages of nvs-p-v5: blue is gradient training, dashed boxes are weight arithmetic](./images/vocal/lineage.en.png)
+
+*Figure: how the weights were made; arrows pass on weights. `mean70`, `mhh`, `d80c` and `no23c` are weight arithmetic without training.*
+
+| Stage | Content | Steps | Time |
+|---|---|---:|---:|
+| `ab6_new` | From the public model, with labels from both teachers | 1500 | 0.40 h |
+| `ab6_dry` | The same, with dry vocals in 25% of the samples | 1500 | 0.64 h |
+| `ab6_local` | The same, plus an error loss relative to the local level of the accompaniment | 1500 | 0.63 h |
+| `mean70` | Public model + 0.7 × the mean change of these three runs | — | — |
+| `e38_adv` | Penalties for lost partials and excess energy, and a discriminator; dry vocals in 50% of the samples | 1500 | 1.60 h |
+| `e43_gap` | 2,000 windows, selected from 9,577, on which the error of 1297 is at least 2 dB lower; the output of that teacher is the answer | 750 | 0.99 h |
+| `mhh` | `mean70` + 0.5 × the change of `e38_adv` + 0.5 × the change of `e43_gap` | — | — |
+| `e45c_dip` | These 2,000 windows plus 400 without vocals, with the true vocals as the answer and $L_{dip}$ added | 600 | 0.31 h |
+| `d80c` | `mean70` + 0.8 × the change from `mean70` to `e45c_dip` | — | — |
+| `e46c_l0` | 4,800 new windows generated during training | 600 | 0.31 h |
+| `no23c` | Same as `e46c_l0`, with layers 2 and 3 reset to the weights of `mean70` | — | — |
+| `e60c`, i.e. `nvs-p-v5` | Only the output heads below 2 kHz, 40% real songs | 1200 | 0.65 h |
+
+All training runs together took 5.5 h on one RTX 5070 Ti, or about 8 h including mining, weight arithmetic and validation (the latter is an estimate). Every step accumulates 4 or 8 windows. Two-dimensional weights use Muon with a learning rate of $1\times10^{-4}$ and the rest AdamW with $1\times10^{-5}$; `e60c` doubles both. The letter c marks stages that were trained again without ShareAlike tracks.
+
+With $\theta_0$ and $\theta_1$ the weights before and after a stage, weight arithmetic keeps $\theta_0+c(\theta_1-\theta_0)$ with $0\le c<1$. It shrinks the whole change evenly and does not select its useful part. In the experiments of this project a smaller step often recovered SDR while keeping most of the improvement in level errors. For `d80c`, the first version of the stage (before ShareAlike tracks were removed) gained 0.075 dB of validation SDR by keeping 80% of the change and retained 87% of the improvement in level errors. All factors were selected on the same 14 validation songs. Layers 2 and 3 are reset because an experiment that added the change of one group of layers at a time showed that these two introduced leaked phrases without a gain in other measures.
+
+![Validation curves of the first four runs and level errors of the later ones](./images/vocal/training.en.png)
+
+*Figure: (a–c) validation during the first four runs: vocal SDR on windows of the 14 validation songs, missing accompaniment, and the share of false removal in 618 s without vocals. `e38_adv` gives up SDR for a more complete accompaniment; its change is halved in `mhh`. (d) The loss for the worst level errors on the training windows of the later stages; `e60c` includes real songs, so its values are not directly comparable with the other two.*
+
 ### 5.5 8-bit quantisation
 
 The floating-point file of the Ultra model is about 421 MB, almost all of it linear-layer weights. Quantisation stores each weight in 1 byte, which reduces the file to 109.2 MB and allows the multiplications to use the phone's integer matrix instructions. Linear layers use 8-bit weights, symmetric per row, with dynamic 8-bit activations. All other operations (matrix products in attention, softmax, normalisation, complex multiplication) remain in floating point.
@@ -482,7 +609,7 @@ $$s_w=\frac{\max_j|w_j|}{127},\qquad q_j=\mathrm{clip}\bigl(\mathrm{round}(w_j/s
 
 The range of the activations is not known in advance and is therefore computed for every frame during inference; $x$ denotes the input vector of the frame:
 
-$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\!\left(-128-\frac{l}{s_x}\right)$$
+$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\left(-128-\frac{l}{s_x}\right)$$
 
 $$q=\mathrm{clip}\bigl(\mathrm{round}(x/s_x)+z,-128,127\bigr)$$
 
@@ -492,8 +619,8 @@ Dynamic quantisation needs no calibration data, but every layer must first scan 
 
 | Model | Runtime | Weight format | File | Reason |
 |---|---|---|---:|---|
-| `nvs-p-v4`, CPU | ExecuTorch | 8-bit, dynamic 8-bit activations | 109.2 MB | Almost no change in quality, see Section 8.1 |
-| `nvs-p-v4`, NPU | ggml | 16-bit floating point | 210.4 MB | 8-bit was not faster and had a much larger error |
+| `nvs-p-v4`, `nvs-p-v5`, CPU | ExecuTorch | 8-bit, dynamic 8-bit activations | 109.2 MB | Almost no change in quality, see Section 8.1 |
+| `nvs-p-v4`, `nvs-p-v5`, NPU | ggml | 16-bit floating point | 210.4 MB | 8-bit was not faster and had a much larger error |
 | `nvs-m-v1` | ExecuTorch | 32-bit floating point | 26.6 MB | The file is already small; no 8-bit comparison was made |
 
 On the NPU, a window took 719 ms in 8-bit and 726 ms in 16-bit, whereas the difference from the reference output changed from −52.2 dB to −17.0 dB, so 16-bit is used. The 8-bit format here is that of ggml, which differs from the quantisation of the CPU version, and no conclusion about the error of the CPU version follows from it.
@@ -506,7 +633,7 @@ The scheduler must satisfy several competing requirements: playback must not sto
 
 For a window of length $W$, the step $S$ follows from the overlap ratio $o$:
 
-$$S=\mathrm{clip}\!\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
+$$S=\mathrm{clip}\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
 
 Near the ends of a window the model has less context and its output is less accurate, so joining windows end to end would produce discontinuities at the seams. Adjacent windows therefore overlap by $n=W-S$ frames and are crossfaded with linear weights. Frame $i$ of the overlap (counted from 0) in the later window has the weight
 
@@ -593,7 +720,7 @@ $$y=g_v\hat v+g_a(x-\hat v)=g_a x+(g_v-g_a)\hat v$$
 
 so only the vocals need to be stored. Values of $y$ beyond 0.9 are soft-clipped to avoid hard clipping when a gain exceeds 1:
 
-$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\,\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
+$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\thinspace\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
 
 The curve meets the identity line at 0.9 with continuous slope and never exceeds 1. Worked example: for a sample with $x=0.5$ and $\hat v=0.3$, vocals at 0 and accompaniment at 1 give 0.2, and vocals at 0.3 give 0.29; a value of 0.95 becomes 0.933 and 1.3 becomes 0.98. If the two volumes are equal and not above 1, no clipping is applied. For 32-bit integer input, scaling uses double precision to preserve the low-order bits.
 
@@ -790,11 +917,17 @@ runtime for arm64-v8a:
 x86_64 -> the archive named in the manifest (unchanged)
 ```
 
-The compatibility package is therefore selected in three cases: the CPU features cannot be read; any core does not report `atomics`; or a core reports `sme2` without `sme`. The last case occurs on some virtual CPUs, where the SME2 kernels of XNNPACK can trap, which is why the compatibility build disables SME and SME2. Phones with actual SME report both `sme` and `sme2` and continue to use the stock runtime.
+The compatibility package is therefore selected in three cases: the CPU features cannot be read; any core does not report `atomics`; or a core reports `sme2` without `sme`. The last case occurs on some virtual CPUs, where the SME2 kernels of XNNPACK can trap, which is why the compatibility build disables SME and SME2. Phones with SME all report `sme`, do not fall under these cases and use the stock runtime under this rule. The OnePlus 15, which has SME but not SME2, additionally has a dedicated faster package, described below.
 
 The archive hash and the SHA-256 of its `libexecutorch.so` are pinned in the app, and the runtime is stored in a separate directory, so a stock runtime installed before the upgrade cannot satisfy the installation check for the compatibility package. The existing release files and manifests are unchanged, because older and newer app versions share the same manifest; the name, size and hash of the compatibility package are built into the app. On an affected device, pressing "Download" once after the app update fetches the compatibility package, and the installed Standard and Ultra weights continue to be used. For offline installation, the compatibility package must be selected together with the model files (or the lyric-alignment offline pack).
 
 All verification in #1052 was performed on emulators; no physical phone was tested. In the QEMU Cortex-A53 environment described above, both published models completed `forward` and `destroy` with the compatibility library, all 2,097,152 output values of the Standard model and all 3,145,728 of the Ultra model were finite and included nonzero values, and both lyric-alignment models also passed. Automatic selection and rejection of the old package were verified on a full-system Cortex-A53 Android emulator, and on a separate ARM64 Android emulator both tiers completed the 14 s PCM separation and mixing test with 1, 2 and 4 threads. An upgrade test using the production installer downloaded the package from GitHub and reused both installed weights. Emulator timings do not establish whether the device in the report (vivo Y50) reaches real time, and the speed of the compatibility runtime on physical processors without LSE has not been measured.
+
+#### SME package
+
+As Section 5.5 notes, quantisation and packing take about one fifth of the single-thread time of the Ultra model. On a OnePlus 15 the stock XNNPACK performs this step in a plain NEON function of KleidiAI, which takes 16.7% of the single-thread CPU time. The archive `nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip` (2,331,003 bytes), added in [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4), replaces it with a version that uses SME1 instructions only and processes several rows at a time on the matrix unit; without SME, or if the block shape does not fit, the original function still runs. The packing function itself is 1.5 to 1.8 times faster and its output is byte-identical to that of the original. Section 8.6 gives the effect on the whole model.
+
+The package is meant for chips that report `sme` but not `sme2` and has been tested only on a OnePlus 15. The selection in the app is added by [#1071](https://github.com/cwuom/NeriPlayer/pull/1071), which had not been merged as of 2026-12-22: the rule above first decides whether the compatibility package is needed; of the remaining devices, those on which every core has `sme` and none has `sme2` use the SME package, and all others the stock runtime. If the SME package is not available, an installed stock runtime remains usable.
 
 #### NPU: ggml Hexagon
 
@@ -825,7 +958,21 @@ The table was measured in continuous runs without a wake lock; under playback co
 | SM8750 | v79 | No |
 | SM8850 | v81 | Yes, OnePlus 15 |
 
-`vocal-separation-v3` also contains `nvs-npu-2-v85.zip`, but no chip in the app's list maps to v85, so this file is never used. The NPU requires Android 12 or later and arm64. A vendor driver can terminate the entire app in a way that no exception handler can catch, so a counter is written to storage before each attempt and cleared after the first window completes. After 2 consecutive unfinished attempts, the app stops trying automatically until the user requests it. Every native library is checked against a SHA-256 pinned in the app before it is loaded.
+`vocal-separation-v3` also contains `nvs-npu-2-v85.zip`, but no chip in the app's list maps to v85, so this file is never used; `vocal-separation-v4` no longer contains it. The NPU requires Android 12 or later and arm64. A vendor driver can terminate the entire app in a way that no exception handler can catch, so a counter is written to storage before each attempt and cleared after the first window completes. After 2 consecutive unfinished attempts, the app stops trying automatically until the user requests it. Every native library is checked against a SHA-256 pinned in the app before it is loaded.
+
+##### New kernel for small attention problems (`nvs-npu-3`)
+
+Each call of band attention consists of 384 very small problems (48 time steps × 8 heads), each with only 52 queries and 52 keys. In the existing implementation, the matrix-unit path handles them one after another in a single thread, and the vector path copies the keys and values again for every query row, so most of the time is spent moving data. In the new kernel each thread takes one complete problem, loads it into on-chip memory once, computes it, writes it back and prefetches the next. Operator time per window on a OnePlus 15 is as follows (`nvs-p-v2` weights, same structure).
+
+| Operator | Number of keys | Before | After |
+|---|---:|---:|---:|
+| Band attention | 52 | 108.1 ms | 54.6 ms |
+| Local time attention | 128 | 61.9 ms | 61.7 ms (not changed) |
+| Other attention | 192, 384 | 45.4 ms | 44.9 ms (not changed) |
+| All other operators | — | 288.6 ms | 282.8 ms |
+| Total | | 504 ms | 444 ms |
+
+The new kernel is used only for up to 64 keys. With 128 keys it is slower (57.3 ms against 42.9 ms), so the other attention operators keep the existing path. The difference from PyTorch is unchanged (about 50 dB on random input). In `vocal-separation-v4` only the v81 package contains the new kernel. The packages for v73, v75 and v79 are named `nvs-npu-3` but still hold the files of `nvs-npu-2`, because the new version has not been checked on these chips. The switch in the app is also part of [#1071](https://github.com/cwuom/NeriPlayer/pull/1071).
 
 ### 5.9 Downloads, processor choice and fallback
 
@@ -865,16 +1012,19 @@ After a downgrade to an older app version with only the NPU version installed, t
 
 | Data | Amount | Use | Licence |
 |---|---|---|---|
-| FMA [14], labelled by the teacher | Training: 10,756 tracks, 646.3 h; validation: 204 tracks | Training and validation of both models | Per track: CC0, public domain, CC BY or CC BY-SA |
-| MUSDB18-HQ [15], training part | 86 songs for training, 14 for validation | Fine-tuning of the Ultra model only | Non-commercial |
+| FMA [14], labelled by the teacher | Training: 10,756 tracks, 646.3 h; validation: 204 tracks | Training and validation of the Standard model and `nvs-p-v4`; `nvs-p-v5` uses only 8,014 of the tracks (CC0, public domain, CC BY) | Per track: CC0, public domain, CC BY or CC BY-SA |
+| GTSinger [18], M4Singer [19], dry vocals | Training: 1,706 recordings, 64 h; 205 recordings of 4 further singers held out | `nvs-p-v5` only | CC BY-NC-SA 4.0, with additional terms of use |
+| MUSDB18-HQ [15], training part | 86 songs for training, 14 for validation | Fine-tuning of the Ultra model only (both versions) | Non-commercial |
 | MUSDB18-HQ, test part | 50 songs | Evaluation only | Non-commercial |
 | Held-out FMA instrumentals | 77 tracks, 15,645 s | False-removal test, never used in training | As FMA |
 
 Of the 106,574 FMA tracks, 11,154 carry licences that permit commercial use and adaptation: 6,960 CC BY, 2,802 CC BY-SA, 1,014 CC0 and 378 in the public domain. After excluding tracks longer than 20 min, 11,011 were downloaded. The teacher labelled 10,960 of them successfully, 658.5 h in total, of which 169.5 h contain vocals.
 
+For `nvs-p-v5`, both teachers also labelled the vocals of 1,457 excerpts of 31 s, and 1,070 and 2,236 accompaniment excerpts were selected that both judged to be without vocals. The lists contain no audio and are public with the code in `repro/lists`.
+
 ### 6.1 Teacher labels
 
-Little public music is available with real stems, whereas much openly licensed music is available without them. Teacher labelling separates the latter with a large model and uses its vocal output as the training target. The teacher is Mel-Band RoFormer Duality; it labelled with 25% overlap in 14.8 h, about 44.5 times real time, and 51 tracks failed. The choice of 25% over 50% overlap is based on a comparison on the MUSDB18-HQ test set: the mean fell from 11.894 dB to 11.861 dB while the speed rose from 30.8 to 41.8 times real time.
+Little public music is available with real stems, whereas much openly licensed music is available without them. Teacher labelling separates the latter with a large model and uses its vocal output as the training target. The teacher is Mel-Band RoFormer Duality, the only teacher of the Standard model and `nvs-p-v4`; `nvs-p-v5` adds a second one (Section 5.4). Duality labelled with 25% overlap in 14.8 h, about 44.5 times real time, and 51 tracks failed. The choice of 25% over 50% overlap is based on a comparison on the MUSDB18-HQ test set: the mean fell from 11.894 dB to 11.861 dB while the speed rose from 30.8 to 41.8 times real time.
 
 In the labels, vocals account for only 25.7% of the total duration, and 55% of the tracks contain at least 5 s of vocals. These two proportions directly determined the sampling scheme of Section 5.3.
 
@@ -882,6 +1032,7 @@ Teacher labels are not real stems. Their accompaniment is the mix minus the teac
 
 ### 6.2 Licensing consequences
 
+- The weights of `nvs-p-v5` are under CC BY-NC-SA 4.0 and may not be used commercially. The training data include GTSinger and M4Singer (CC BY-NC-SA 4.0) and MUSDB18-HQ (non-commercial); of FMA, only tracks under CC0, public domain and CC BY are kept. The lineage and the attribution of every track are given in `nvs-p-v5-NOTICE.txt` and `nvs-p-v5-training-data.csv` on the release page of `vocal-separation-v4`. The download page of the second teacher, ViperX 1297, states no licence and its training data are not documented; its weights are not distributed by this project, but the legal status of this step cannot be confirmed.
 - `nvs-p-v4` was trained with MUSDB18-HQ, and the release notes restrict it to non-commercial use. The modifications are marked as Apache-2.0. The lineage and the attribution of every track are given in `nvs-p-v4-NOTICE.txt` and `nvs-p-v4-training-data.csv` on the release page.
 - `nvs-p-v1` was not trained further and is distributed under Apache-2.0.
 - `nvs-m-v1` was not trained with MUSDB18-HQ; it is for non-commercial use only (the release page carries no separate licence file).
@@ -917,7 +1068,7 @@ $$\mathrm{uSDR}=10\log_{10}\frac{\sum_n v[n]^2}{\sum_n(v[n]-\hat v[n])^2}$$
 
 - Residual / missing (dB, lower is better). Metrics defined in this project. The estimated and the true accompaniment are analysed with a 4096-point STFT and a hop of 1024, combined into 512 mel bands from 60 to 16,000 Hz, and converted to $E=20\log_{10}(\mathrm{mel}+10^{-3})$. Only frames with vocals are counted, and only cells in which the larger of the two values exceeds −35 dB. With $\delta=\hat E-E$:
 
-$$\text{residual}=\mathrm{mean}\{\delta:\delta>0\},\qquad \text{missing}=\mathrm{mean}\{-\delta:\delta<0\}$$
+$$\text{residual}=\mathrm{mean}\lbrace\delta:\delta>0\rbrace,\qquad \text{missing}=\mathrm{mean}\lbrace-\delta:\delta<0\rbrace$$
 
   Each average covers only cells with an error of the corresponding sign, so many small errors can improve the value. For example, errors of 3, 3 and 3 dB give a residual of 3; adding three cells with errors of 1 dB lowers it to 2.
 
@@ -931,13 +1082,21 @@ $$\text{false removal}=\frac{\text{seconds without vocals in which }10\log_{10}(
 
 - Additional energy (J per second of audio). With the screen off, the charger disconnected and a wake lock held, whole-device power is computed from the battery current; standby power is subtracted and the result is divided by the seconds of audio processed. Two rounds per entry.
 
+Section 8.6 also uses the following metrics; the public code is authoritative for their exact definition ([`nvs/evaluation.py`](https://github.com/cwuom/neri-vocal-separation/blob/main/nvs/evaluation.py), [`nvs/notes.py`](https://github.com/cwuom/neri-vocal-separation/blob/main/nvs/notes.py)).
+
+- Weakened held notes (%, lower is better). Cells are selected from the true accompaniment only. A cell is one frequency bin (21.5 Hz) by 20 frames (200 ms) between 108 and 1787 Hz. It must be at least 6 dB above the median of the four bins on either side, have a standard deviation over its frames of at most 2 dB, and lie within 40 dB of the loudest cell of its 10 s block. A cell counts as overlapped by vocals if the vocals in it are above −10 dB relative to the accompaniment, and as weakened if the output is at least 3 dB below the truth. One note usually yields several cells; cells are counted, not notes.
+- Flutter (dB, lower is better). Standard deviation, over the 20 frames of such a cell, of the level difference between output and truth; the 90th percentile per song. The true accompaniment scores 0.
+- Excess energy (dB relative to the vocals, lower is better). $\sum\max(|\hat A|^2-|A|^2,0)/\sum|V|^2$ over the bins in which the vocals are at least 10 dB louder than the accompaniment and within 50 dB of their loudest bin. It is not the same metric as "residual" above, which averages decibels per cell.
+- Treble loss and treble added (dB, lower is better). Energy between 6 and 16 kHz, only in frames in which the vocals are louder there than the accompaniment and within 30 dB of their own maximum; the mean of the negative and of the positive part of the level error. These frames are mostly sibilants.
+- Local error (dB, lower is better). Ratio of error energy to accompaniment energy in every 0.25 s with vocals; the 95th percentile.
+
 The 95% confidence intervals of paired differences are obtained from 4000 bootstrap resamples over songs: 50 songs are drawn with replacement from the 50, the mean difference is computed, and the 2.5% and 97.5% quantiles over all repetitions are taken. The interval reflects the variation caused by a different selection of songs, not the variation caused by retraining with another random seed.
 
 ### 7.3 Selection and test data
 
-Weights, window length and the mixing ratio were selected on the FMA validation set and the 14 official validation songs of MUSDB18-HQ; the 50 test songs were used only for reporting. There was one exception: an early round of fine-tuning on teacher labels was checked on the test set to assess its direction quickly, after which settings were chosen on validation songs only. Several successive versions of the Ultra model were reported on the test set, and the 14 validation songs were used repeatedly, so very small differences should not be interpreted as progress.
+Weights, window length and the mixing ratio were selected on the FMA validation set and the 14 official validation songs of MUSDB18-HQ; the 50 test songs were used only for reporting. There was one exception: an early round of fine-tuning on teacher labels was checked on the test set to assess its direction quickly, after which settings were chosen on validation songs only. The stages and factors of `nvs-p-v5` were selected on the 14 validation songs and 61 development excerpts, 28 of them from the validation songs and 33 mixed from dry vocals of held-out singers and held-out FMA accompaniments; its test scores were used only for reporting. Several successive versions of the Ultra model were reported on the test set, and the 14 validation songs were used repeatedly, so very small differences should not be interpreted as progress.
 
-New Ultra weights had to satisfy all conditions defined in advance. The limits are the scores of the original weights, so the new weights must not be worse on any of them:
+`nvs-p-v4` had to satisfy all conditions defined in advance before it replaced the original weights. The limits are the scores of the original weights, so the new weights must not be worse on any of them:
 
 | Metric | Material | Limit |
 |---|---|---:|
@@ -971,6 +1130,8 @@ The JVM tests replace the model with fake separators and real time with a fake c
 
 ### 8.1 Quality of the released models
 
+This section covers the Standard model and `nvs-p-v4`; Section 8.6 compares `nvs-p-v5` with `nvs-p-v4` song by song.
+
 The SDR of the Standard model on the 50 test songs of MUSDB18-HQ is given below (floating point, in dB, from the v1 release page).
 
 | Overlap | Vocals, mean | Vocals, median | Accompaniment, mean | Accompaniment, median |
@@ -980,7 +1141,7 @@ The SDR of the Standard model on the 50 test songs of MUSDB18-HQ is given below 
 
 The cSDR at 50% overlap is 7.46 dB (experiment log E18, not public). Raising the overlap from 12% to 50% gains only about 0.05 dB at about three quarters more computation, so everyday settings use a low overlap.
 
-The results of the Ultra model on the same test set are given below (8-bit, 7.7 s window, 4% overlap). "Original weights" denotes the weights of `nvs-p-v1` run with a 7.7 s window. Values are from the v3 release page; intervals are from experiment log E29 (not public).
+The results of `nvs-p-v4` on the same test set are given below (8-bit, 7.7 s window, 4% overlap). "Original weights" denotes the weights of `nvs-p-v1` run with a 7.7 s window. Values are from the v3 release page; intervals are from experiment log E29 (not public).
 
 | Metric | Original weights | `nvs-p-v4` | Mean per-song difference [95% interval] | Songs improved |
 |---|---:|---:|---|---:|
@@ -1005,13 +1166,14 @@ The effect of quantisation is small. With the same weights and a 7.7 s window, `
 
 ### 8.2 Comparison with other models
 
-Except for the two rows measured in this project, the table lists vocal cSDR on MUSDB18 as published in the respective papers; this project did not re-measure those models. Several models with fewer parameters score higher.
+Except for the three rows measured in this project, the table lists vocal cSDR on MUSDB18 as published in the respective papers; this project did not re-measure those models. Several models with fewer parameters score higher.
 
 | Model | Parameters | Extra training data | Vocal cSDR |
 |---|---:|---|---:|
 | Mel-RoFormer, small configuration, 24 kHz mono [4] | 9.1 M | MoisesDB | 11.01 |
 | Moises-Light [7] | 5 M | None | 10.92 |
 | SCNet-large [5] | 42 M (shared by 4 stems) | None | 10.86 |
+| `nvs-p-v5` (measured here, 8-bit) | about 105 M | Yes | 10.77 |
 | `nvs-p-v4` (measured here, 8-bit) | about 105 M | Yes | 10.64 |
 | DTTNet [6] | 5 M | None | 10.12 |
 | SCNet [5] | 10 M (shared by 4 stems) | None | 9.89 |
@@ -1091,9 +1253,141 @@ Converted with the battery capacity, one hour of continuous use on the Xiaomi 14
 
 In earlier power-rail measurements on the OnePlus 15, 1 thread used about 549 mJ per second of audio and 2 threads about 657 mJ, which is the basis for the default of 1 thread on flagship chips with SME. The Xiaomi 14 Pro shows the opposite behaviour and uses less energy with 2 threads. One possible explanation is that, without SME, a single thread keeps one core at a high clock for longer; this has not been verified with frequency data.
 
+### 8.6 `nvs-p-v5` compared with `nvs-p-v4`
+
+The data of this section are the raw results published with the Zenodo archive [21], and the figures were redrawn from them. The song is the statistical unit: each metric is first reduced to one number per song, the difference between the two models is taken per song, and the median of these differences is reported. The 95% intervals come from resampling the songs 20,000 times, and $p$ is an exact two-sided Wilcoxon signed-rank test without correction for multiple comparisons in the tables. The intervals describe the variation from another selection of songs; they do not cover retraining or the choices made during development. The metrics are defined in Section 7.2.
+
+#### Test songs
+
+The 50 test songs of MUSDB18-HQ, whole songs, 8-bit, 4% window overlap. The model columns are means, for cSDR medians.
+
+| Metric | `nvs-p-v4` | `nvs-p-v5` | Median difference per song [95% interval] | Improved songs | $p$ |
+|---|---:|---:|---|---:|---:|
+| Missing (dB) ↓ | 3.671 | 2.565 | −1.06 [−1.19, −0.93] | 50 | 1.8 × 10⁻¹⁵ |
+| Treble loss under vocal treble (dB) ↓ | 6.261 | 2.415 | −3.72 [−4.36, −3.31] | 49, 1 equal | 3.6 × 10⁻¹⁵ |
+| Vocal uSDR (dB) ↑ | 10.802 | 10.903 | +0.064 [0.029, 0.099] | 38 | 2.5 × 10⁻⁶ |
+| Vocal cSDR (dB) ↑ | 10.637 | 10.770 | +0.049 [0.019, 0.102] | 36, 2 equal | 0.0003 |
+| Local error, worst 5% (dB) ↓ | −9.625 | −9.784 | −0.066 [−0.144, −0.00002] | 32 | 0.0007 |
+| **Residual (added energy, dB) ↓** | 1.655 | 1.803 | **+0.154 [0.135, 0.181]** | **3** | 6.6 × 10⁻¹² |
+| **Treble added under vocal treble (dB) ↓** | 0.640 | 0.702 | **+0.041 [0.026, 0.050]** | **8** | 5 × 10⁻⁷ |
+
+| All 3,067 s without vocals | `nvs-p-v4` | `nvs-p-v5` |
+|---|---:|---:|
+| False removal | 34 s (1.11%) | 30 s (0.98%) |
+| Obvious false removal | 15 s (0.49%) | 16 s (0.52%) |
+
+![Difference per song on the 50 test songs](./images/vocal/test-songs.en.png)
+
+*Figure: `nvs-p-v5` minus `nvs-p-v4` for each test song, sorted. Blue dots are improvements, red crosses are losses; the line and band are the median and its 95% interval. The p values in the figure are Holm-corrected over the four panels.*
+
+The direction of the change is clear. Where the accompaniment is too soft, it is now 2.57 dB too soft on average instead of 3.67 dB, with an improvement in all 50 songs. In return, the added energy grows slightly in 47 songs, by about 0.15 dB. SDR rises in most songs, but by little. False removal without vocals is rare in both versions, 4 s less by the loose criterion and 1 s more by the strict one, which cannot be regarded as a change. The 1.11% of `nvs-p-v4` differs from the 1.04% in Section 8.1 because 8-bit weights are used here and floating-point weights there.
+
+#### Held notes under the vocals
+
+This metric corresponds directly to the complaint that held notes become weaker and flutter. The cells are selected from the true accompaniment only, so both models are judged on the same cells. Besides the 61 excerpts used during development, it was measured on the whole test songs, which were never used for tuning; 47 of them have at least 20 cells overlapped by vocals. The table gives medians over these 47 songs. "Public model" is the starting point of the training.
+
+| Metric | Public model | `nvs-p-v4` | `nvs-p-v5` | Duality | 1297 | v5 − v4, median difference per song [95% interval] | Better / equal / worse |
+|---|---:|---:|---:|---:|---:|---|---|
+| Weakened cells, overlapped by vocals (%) ↓ | 16.6 | 15.1 | 9.0 | 12.9 | 7.1 | −5.00 points [−5.97, −3.81] | 45 / 1 / 1 |
+| Flutter, overlapped by vocals (dB) ↓ | 3.82 | 3.65 | 3.17 | 3.07 | 2.27 | −0.40 [−0.48, −0.32] | 47 / 0 / 0 |
+| Weakened cells, vocals at least 30 dB softer (%) ↓ | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0 | 4 / 41 / 2 |
+| **Excess energy, 100–2000 Hz (relative to vocals, dB) ↓** | −23.7 | −23.4 | −22.2 | −25.8 | −23.2 | **+1.50 [1.01, 1.75]** | **5 / 0 / 42** |
+| **Excess energy, 2–4 kHz (relative to vocals, dB) ↓** | −22.4 | −22.0 | −19.5 | −25.0 | −22.3 | **+2.67 [2.40, 2.96]** | **1 / 0 / 46** |
+| **Excess energy, 4–10 kHz (relative to vocals, dB) ↓** | −22.9 | −22.5 | −19.4 | −27.6 | −22.6 | **+3.29 [2.87, 3.59]** | **0 / 0 / 47** |
+
+![Weakened held notes, flutter and a comparison of five models on 47 test songs](./images/vocal/sustained-notes-test.en.png)
+
+*Figure: (a) share of weakened held-note cells per test song. (b) Flutter, songs in the same order as in (a). (c) Distribution for five models; large markers are medians and bars their 95% intervals.*
+
+Of every 100 held-note cells overlapped by vocals, about 9 are now weakened by 3 dB or more, down from about 15. In terms of medians, `nvs-p-v5` closes about three quarters of the gap between `nvs-p-v4` and the teacher 1297 for weakened cells, but only about one third for flutter. Where the vocals are at least 30 dB softer than the accompaniment, no model weakens held notes to any extent, so the problem coincides with the vocals.
+
+The cost is equally consistent. In bins dominated by vocals, the excess energy between 2 and 10 kHz is about 3 dB higher than in `nvs-p-v4` and higher than in either teacher, 19 to 22 dB below the vocals. Excess energy does not distinguish residual vocals from other added sound, and whether it is audible was not tested.
+
+"Missing" is an average over the cells that are too soft, and these cells differ between the two models. As a check, missing energy was also measured on a fixed set of bins: all bins between 100 Hz and 16 kHz in which the vocals are above −10 dB relative to the accompaniment. Its share of the accompaniment energy there falls from 30.6% to 25.9%, with an improvement in 47 songs, which agrees with the other result.
+
+#### Dependence on the level of the vocals
+
+![Weakened held notes and flutter against the ratio of vocals to accompaniment](./images/vocal/ratio-response.en.png)
+
+*Figure: the 61 development excerpts. (a, b) Share of weakened cells and mean flutter against the vocal-to-accompaniment ratio in the cell; bands are 95% intervals. (c) Cumulative distribution of the level error over all overlapped cells.*
+
+| Vocals relative to the accompaniment in the cell | `nvs-p-v4` | `nvs-p-v5` | Teacher 1297 |
+|---|---:|---:|---:|
+| −10 to −5 dB | 2.9% | 2.3% | 0.9% |
+| 0 to 5 dB | 15.9% | 10.4% | 3.0% |
+| 10 to 15 dB | 43.1% | 30.9% | 21.5% |
+| 20 to 25 dB | 56.3% | 45.0% | 29.7% |
+
+Where the vocals are at least 15 dB softer than the instrument, fewer than 1% of the cells are weakened on average. The louder the vocals, the higher the share, for all three models. The error is also clearly one-sided: of all 5,083 overlapped cells, 39.6% are at least 1 dB too soft in `nvs-p-v4` and only 3.1% at least 1 dB too loud; for `nvs-p-v5` the shares are 31.4% and 4.7%, for the teacher 22.2% and 4.1%.
+
+#### Contribution of each stage
+
+Measurements after every stage on the 14 validation songs are given below. "Leaked half seconds" counts half-second cells in which residual vocals raise the accompaniment by more than 0.9 dB, summed over four window positions, out of about 40,000 cells.
+
+| Stage | Weakened (%) | Missing (dB) | Treble loss (dB) | Residual (dB) | Excess, < 2 kHz (dB) | Excess, 2–4 kHz (dB) | Excess, > 4 kHz (dB) | Leaked half seconds | Vocal uSDR (dB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Public model | 16.0 | 4.37 | 6.78 | 1.59 | −24.9 | −22.9 | −26.0 | 357 | 11.34 |
+| `mean70` | 13.2 | 4.02 | 6.16 | 1.52 | −24.6 | −23.8 | −24.7 | 274 | 11.52 |
+| `mhh` | 7.7 | 3.71 | 5.74 | 1.62 | −22.7 | −20.8 | −23.3 | 353 | 11.47 |
+| `e45c_dip` | 6.8 | 2.63 | 2.06 | 1.84 | −22.1 | −18.8 | −19.5 | 624 | 11.46 |
+| `d80c` | 7.7 | 2.86 | 2.89 | 1.75 | −22.8 | −19.7 | −20.9 | 508 | 11.53 |
+| `e46c_l0` | 6.4 | 2.68 | 2.07 | 1.79 | −22.9 | −20.1 | −19.5 | 306 | 11.58 |
+| `no23c` | 6.8 | 2.77 | 2.44 | 1.74 | −22.9 | −20.4 | −20.5 | 299 | 11.60 |
+| **`e60c`**, i.e. `nvs-p-v5` | 7.9 | 2.88 | 2.44 | 1.68 | −23.4 | −20.4 | −20.5 | 295 | 11.63 |
+| `nvs-p-v4` | 14.2 | 4.17 | 6.51 | 1.58 | −24.9 | −24.2 | −25.5 | 365 | 11.47 |
+
+![Changes on the 14 validation songs after each stage](./images/vocal/stages.en.png)
+
+*Figure: the blue line leads to the release, squares are steps of weight arithmetic only, and grey dots are runs that enter the main line only through an average. Lower left is better in (a) and (b), upper left in (c).*
+
+- `mean70` (better labels and dry vocals) is the only step that both reduces missing energy (−0.31 dB) and raises uSDR (+0.15 dB) in all 14 songs.
+- `mhh` reduces weakened held notes the most (median −6.9 points, in all 13 songs that can be measured) and also adds the most excess energy below 4 kHz. One of its two parts, `e43_gap`, contains no penalty and still reaches 8.7% on its own, so the improvement of held notes does not depend entirely on the penalties.
+- `e45c_dip` (worst level errors) lowers missing energy by 1.0 dB and treble loss by 4.1 dB, in all 14 songs. The increase of excess energy above 4 kHz (+3.4 dB) and of leaked phrases (353 to 624) also occurs in this step.
+- `d80c`, `e46c_l0` and `no23c` (a smaller step, new windows, two layers reset) together reduce the leaked half seconds from 624 to 299 while SDR rises.
+- `e60c` (real songs) goes in the opposite direction: weakened held notes increase by 1.6 points and excess energy below 2 kHz falls by 0.55 dB. The accompaniment becomes cleaner and slightly less full.
+
+Judged by held notes alone, `no23c` or `e46c_l0` would have been the better release. `e60c` was chosen because of a listening comparison of its first version, `e60`: the language model preferred the fuller `no23`, the maintainer the cleaner `e60`, and the maintainer's judgement decided. This is one person's choice between two faults, not a measurement.
+
+The table was used to select stages and factors, so its numbers may be optimistic; every stage was trained once; and the stages build on each other, so the table does not show the effect of any loss on its own. More than half of the leaked half seconds come from a single song, and these counts permit only a rough comparison.
+
+#### Blind listening
+
+One listener compared `e60` with `nvs-p-v4` on 12 songs, one 12 s excerpt each. For every excerpt the true accompaniment and the two versions A and B could be switched and repeated at any time. Loudness differed by at most 0.02 LU, and the files were identical in length, size and format. `e60` was A in six trials and B in the other six, and the key was not opened before the answers were submitted. In six songs the position of the excerpt was random; in the other six it was where the two versions differ most. The rule was written down before listening: at least 10 wins in 12 songs, and at most one reversal in three repeated trials.
+
+![Result of the blind test and its relation to the SDR of the excerpts](./images/vocal/listening.en.png)
+
+*Figure: (a) votes on 12 songs. (b) Votes against the difference in vocal SDR of the excerpt.*
+
+`e60` won 10 songs, 2 were judged equal and `nvs-p-v4` won none; 10 wins is exactly the lower limit of the rule. Of the three repeats, two gave the same vote and one became a tie. If the two versions were equally good and the trials independent, a result this one-sided would have a probability of 0.002 (two-sided binomial test); the exact 95% interval for the share of `e60` among the decided trials is 69% to 100%. The box "dull, fluttering or thin" was ticked three times, always for `nvs-p-v4`, and the box "residual vocals" never. In 3 of the 10 wins the SDR of the excerpt had not improved, which again shows that SDR does not replace listening.
+
+The scope of this result is limited:
+
+- `e60` is not the released `nvs-p-v5`. Its later stages still used ShareAlike tracks. On the 61 excerpts, the level metrics of the two differ by at most 0.03 dB, but they were not compared blind, and `nvs-p-v5` itself has not been in a blind test.
+- There was one listener, the maintainer of this project, who had heard earlier versions and selected the songs.
+- Afterwards it was found that the player could produce a click or a small jump in time when switching. Its code treats A and B alike, but whether both versions were affected equally was not checked.
+- The excerpts were rendered on a PC and are not the output of a phone.
+
+#### Changes on the phone
+
+`nvs-p-v5` and `nvs-p-v4` have the same computation graph, so the speed and energy figures of Sections 8.4 and 8.5 still serve as a reference. The two runtimes updated with `vocal-separation-v4` have the following effect on a OnePlus 15; Section 5.8 describes them.
+
+| Change | Before | After | Conditions |
+|---|---:|---:|---|
+| New attention kernel on the NPU, network time per window | 537 / 524 / 516 ms | 456 / 463 / 455 ms | `e60` weights, three rounds alternating old and new |
+| CPU packing on the matrix unit, cycles per window | 4.38 / 4.37 G | 4.06 / 4.06 G | One thread, two rounds, native test program |
+| The same, with the library of the app called through Java, median time per window | 2361 / 2355 / 2418 ms | 2240 / 2183 / 2261 ms | One thread, three rounds, pinned to the two large cores |
+
+The NPU needs about 13% less time per window. The CPU needs about 7% fewer cycles and about 5% less time on one thread; no difference was measured with four threads. The conditions differ from those of Section 8.4, so the absolute times cannot be compared directly with the 572 ms and 1819 ms given there.
+
+![NPU time by operator, three measured rounds, and the distance of two number formats from the floating-point output](./images/vocal/runtime.en.png)
+
+*Figure: (a) NPU operator time per window before and after the new kernel (`nvs-p-v2` weights). (b) Three measured rounds. (c) Difference between the output of the phone and the 32-bit PyTorch output on three clips of public music (`nvs-p-v5`).*
+
+On three clips of music, the output of `nvs-p-v5` in the 8-bit CPU version differs from the 32-bit reference by 38 to 40 dB below the vocals, that of the 16-bit NPU version by 64 to 65 dB. The error of the model itself on the test songs is only about 11 dB below the vocals on average, so the quantisation error is far smaller. This check covers three windows and is not a listening test.
+
 ## 9. Rejected approaches and negative results
 
-Unless stated otherwise, the figures in this section come from the experiment log (not public). By default, uSDR refers to the 14 validation songs with 7.7 s windows in floating point and is not directly comparable with the test scores in Section 8. Unreleased candidate weights are described only as experimental results. Most training settings were run with a single random seed.
+Unless stated otherwise, the figures in this section come from the experiment log. The raw log is not public; the question and conclusion of every numbered experiment are in [`docs/experiments.md`](https://github.com/cwuom/neri-vocal-separation/blob/main/docs/experiments.md) of the public repository. By default, uSDR refers to the 14 validation songs with 7.7 s windows in floating point and is not directly comparable with the test scores in Section 8. Unreleased candidate weights are described only as experimental results. Most training settings were run with a single random seed.
 
 ### 9.1 Problems in training
 
@@ -1131,7 +1425,7 @@ Because none of these approaches met the requirement, mid-range phones are recom
 
 ### 9.4 Training targets for a cleaner or fuller accompaniment
 
-All experiments in this group aimed to reduce residual or missing accompaniment, and the same trade-off recurred: if the model classifies less as vocals, residual increases; if it classifies more, instruments are removed.
+All experiments in this group aimed to reduce residual or missing accompaniment, and the same trade-off recurred: if the model classifies less as vocals, residual increases; if it classifies more, instruments are removed. None of the following met the release conditions on its own. The methods of items 3, 5, 6 and 8 became part of `nvs-p-v5` after adjustment and weighted combination (Section 5.4). The result is still bound by the same trade-off: far less of the held notes and the treble is missing, and more energy is left over.
 
 1. A loss emphasising quiet regions, clean accompaniment and real stems. The hypothesis was that the training accompaniment itself contains residual and teaches the model to retain it. Six settings were trained for 1000 steps each (5.1 s window), starting from uSDR 11.082 and residual 1.696.
 
@@ -1170,7 +1464,7 @@ An overfitting check was performed to distinguish "cannot learn" from "learns bu
 | Early exit based on intermediate features of the Ultra model | Skips 5%, which saves only about 3% of the computation |
 | Smoothing the accompaniment | Even with conservative parameters, 6 of 115 clips failed the preset checks; all 48 blind comparisons by a language model were judged "the same" |
 | NPU patch that lowers idle clocks | 0.21 J against 0.22 J, less than the variation between two rounds; no saving can be claimed |
-| CPU quantisation and packing on the matrix unit | On a Mac, a window fell from 1257 ms to 1073 ms with identical output; not tested on a phone and not released |
+| CPU quantisation and packing on the matrix unit | The first version, which used SME2, reduced a window from 1257 ms to 1073 ms on a Mac with identical output and was not released; a version rewritten to use only SME1 was released with `vocal-separation-v4`, see Section 5.8 |
 
 The mechanisms behind several of these results are as follows.
 
@@ -1182,7 +1476,7 @@ Both forms of averaging two passes improved the result consistently, which indic
 
 ### 9.6 Limits of the listening tests
 
-All blind listening tests cited in this document were performed by the language model GPT-6.3 Astra; no human listeners took part. The listener failed the conditions defined in advance in both calibration rounds. In the calibration, a known error was scaled by different factors to test whether the mean score decreases as the error increases:
+Except for the test with one human listener in Section 8.6, all blind listening tests cited in this document were performed by the language model GPT-6.3 Astra, without human listeners. The listener failed the conditions defined in advance in both calibration rounds. In the calibration, a known error was scaled by different factors to test whether the mean score decreases as the error increases:
 
 | Factor on the error | 0.5 | 0.707 | 1 | 1.414 | 2 |
 |---|---:|---:|---:|---:|---:|
@@ -1193,13 +1487,34 @@ With the error scaled by 1.414, the mean score did not decrease. In round 2, 7 o
 
 On clips selected for their difficulty, two sets of unreleased weights were compared 48 times, and "cleaner" was chosen 17 times. On a second, non-public group of songs, the 12 clips with the largest difference between old and new output were used, and one of the two sets of weights was compared 24 times; "cleaner" was chosen only 3 times, and the current version once. Neither group supported "fuller". In the control for the first group, even the true accompaniment was judged fuller in only 5 of 12 comparisons, short of the preset 9, so the question itself was not sensitive enough. In another comparison, a different teacher with about 10 times the computation was judged better in only 5 of 24 comparisons. With few clips, such tests cannot resolve small differences, and the absence of an audible difference does not establish that there is none.
 
+### 9.7 Negative results between `nvs-p-v4` and `nvs-p-v5`
+
+The following attempts did not enter `nvs-p-v5`. The numbers refer to the public experiment summary.
+
+| Number | Attempt | Result |
+|---|---|---|
+| E39 | Training only on dry vocals over soft accompaniments | The same trade-off between residual and missing |
+| E46 | A penalty on leaked vocals, on new windows | The new windows themselves helped, validation uSDR rose from 11.522 to 11.550 dB; the penalty made the result worse |
+| E47 | Penalising wrong content instead of wrong level | Highest uSDR (11.588 dB) and lowest total error, but rated 2.9 points lower by the language model |
+| E48 | Extending the same training to a whole night | Stopped after 5 min: a sampled, chopped voice was left in completely and the score of that excerpt fell from 88 to 49, which the mean metrics did not show |
+| E49 | Teaching the model directly to recognise sampled voices | Synthesizers were taken for voices; false removal rose to 2.02% |
+| E50, E51 | Mining leaked phrases and training on them | The training windows were learned, new songs did not improve. Whether a phrase leaks depends on where the window starts, so it must be measured at four positions |
+| E53, E54 | Real songs answered by the teacher, all layers trained | Far fewer leaked phrases, but the false removals of the teacher were learned as well |
+| E56, E58 | Losses on colliding partials and on audible error | The first thinned the accompaniment, the second changed nothing |
+| E61–E67 | Several ways to reduce flutter and residual further | None met the conditions written down before training |
+| E73 | A loss on the complex error of held notes | No difference from a control run with the same number of steps |
+
+E47 and the blind test in Section 8.6 show the same point from two sides: a version with a higher SDR can sound worse, and a version that sounds clearly better need not have a higher SDR. Since E48, every candidate has also been checked for leaked phrases instead of relying on averages. The places where flutter occurs can be found accurately, but with an unchanged amount of computation none of the corrections that were tried could be learned. Whether the size of the model or the training method is the limit cannot be decided at present.
+
 ## 10. Limitations
 
 The limitations of the evaluation are as follows.
 
-- There was no listening test with multiple human listeners; listening judgements come from the maintainer and a language model.
+- There was no listening test with multiple human listeners; listening judgements come from the maintainer and a language model. The only blind test with a human had one listener and 12 songs and compared `e60`, the predecessor of `nvs-p-v5`; `nvs-p-v5` itself has not been in a blind test.
+- Every stage of `nvs-p-v5` was trained only once, and the intervals in Section 8.6 do not include the variation between random seeds. The loss $L_{dip}$ was selected from the scores of a language model and was not validated with people.
+- Level metrics cannot distinguish an instrument that has been restored from residual vocals that fill the gap.
 - MUSDB18-HQ is the only public dataset with real stems on which results are reported. Most training settings were run with a single random seed, so differences of the order of 0.06 dB are not reliable.
-- The teacher's training data is not public, so it cannot be excluded that the teacher has seen the test songs; its errors also enter the training targets.
+- The training data of both teachers and of the upstream model is not public, so it cannot be excluded that they have seen the test songs; the errors of the teachers also enter the training targets.
 - The Ultra scores on the release page use 4% overlap, while the lowest overlap available in the app is 6%, at slightly higher computation; speed inside the app was not measured separately.
 - The 51.5 GMAC/s used in this document disagree with the 50.7 GMAC/s in the release manifest (Section 5.4).
 
@@ -1207,16 +1522,20 @@ The limitations concerning devices are as follows.
 
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
-- The NPU paths for v73 and v79 have not been verified on a phone.
+- The NPU paths for v73 and v79 have not been verified on a phone; the new kernel of `nvs-npu-3` has been verified only on a OnePlus 15 (v81).
+- The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
 - The actual duration of a model switch, and downloading, fallback and deletion with only the NPU version installed after [#1039](https://github.com/cwuom/NeriPlayer/pull/1039), have not been tested on a phone.
 - The ARM64 compatibility runtime of [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) has been verified only on emulators and not on a physical phone without LSE; the speed, energy and real-time capability of the Standard and Ultra models on such processors have not been measured.
 
 The failure cases that users may encounter are as follows.
 
-- During sibilants the Ultra model also attenuates the high frequencies of the accompaniment, so cymbals and shakers become duller along with the lyrics. On the 14 validation songs, missing between 5 and 14 kHz is 9.82 dB, against 6.84 dB for the teacher (`nvs-p-v1` weights, 7.7 s window).
+- Where vocals dominate, `nvs-p-v5` leaves more energy than `nvs-p-v4`, about 3 dB more between 2 and 10 kHz. Users who care more about complete removal of the vocals than about a full accompaniment may prefer `nvs-p-v4`.
+- The flutter of held notes is reduced, not eliminated.
+- Sampled and chopped voices, especially with an instrument-like timbre, can remain completely in the accompaniment.
+- During sibilants the Ultra model also attenuates the high frequencies of the accompaniment, so cymbals and shakers become duller along with the lyrics. On the 14 validation songs, missing between 5 and 14 kHz is 9.82 dB, against 6.84 dB for the teacher (`nvs-p-v1` weights, 7.7 s window). `nvs-p-v5` reduces this clearly, the treble loss under vocal treble falling from 6.26 dB to 2.42 dB on the test songs, but does not eliminate it.
 - Residual is most audible when the accompaniment is very quiet. Where the vocals are more than 10 dB louder than a piano accompaniment, for example, a vocal error of only a few percent of the vocals can be comparable to the soft notes of the accompaniment.
-- Solo instruments with a voice-like timbre can still be removed for several seconds. `nvs-p-v4` reduces this error, but its rate on the test songs is still 1.04%.
+- Solo instruments with a voice-like timbre can still be removed for several seconds. `nvs-p-v4` reduces this error, but its rate on the test songs is still 1.04%; `nvs-p-v5` is similar at 0.98% (8-bit weights; `nvs-p-v4` reaches 1.11% under the same conditions).
 - Long stretches of vocals, such as the introduction of a rap song, occasionally remain in the accompaniment; see the example in Section 8.1.
 - On a phone without SME that runs the Ultra model on one thread, about 1 s of the original signal with vocals is heard after every start or seek.
 - A seek misaligns the windows relative to the cache, and everything after it must be recomputed.
@@ -1227,15 +1546,20 @@ The failure cases that users may encounter are as follows.
 | Item | Public | Location |
 |---|---|---|
 | App code, including STFT, scheduler and cache | Yes | This repository |
-| Models, runtimes, checksums, NOTICE, list of FMA tracks | Yes | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
+| Models, runtimes, checksums, NOTICE, list of FMA tracks | Yes | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Build and instruction-check scripts of the ARM64 compatibility runtime | Yes | Inside the compatibility package |
-| Scripts for training, export and evaluation; source of the NPU inference graph | No (as of 2026-12-21) | — |
-| Experiment log, per-song results, list of mined segments | No | Marked as "experiment log" in the text |
+| Scripts for training, data preparation, evaluation and export; source of the NPU graph and kernel and of the SME packing function | Yes, GPL-3.0 | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
+| Per-song results, measurements per stage, training logs, track and excerpt lists and blind-test votes of `nvs-p-v5` | Yes | Same, `repro/` |
+| Summary of experiments E1–E78 | Yes | Same, `docs/experiments.md` |
+| Raw experiment log, per-song results of `nvs-p-v4` and earlier models | No | Marked as "experiment log" in the text |
+| Weights of `e60`, songs used in the blind test | No | The songs belong to the listener; only the votes are public |
 | MUSDB18-HQ and FMA audio | From their original authors | References [14] and [15] |
 
-With the public material, readers can run the app code and the tests, verify the checksums, measure speed on their own phones, and recompute the scores of the released models on MUSDB18-HQ. As of 2026-12-21, retraining and an item-by-item verification of the experiments in Section 9 are not possible.
+The public material supports reproduction at three levels. First, without a GPU or audio, the statistics of Section 8.6 can be recomputed and the figures redrawn from the raw results in the archive; the figures in this document were redrawn from it with [`images/vocal/render.py`](./images/vocal/render.py), and the Chinese version differs only in the text inside the figures. Second, the models can be measured again on MUSDB18-HQ, which requires a CUDA GPU; the release page offers the weights only in the formats of the phone, so measuring `nvs-p-v5` with the public evaluation scripts requires training a PyTorch checkpoint first. Third, the model can be trained again: with the data prepared, this takes about 8 h on an RTX 5070 Ti, 5.5 h of them training.
 
-The command for stage 1 of the Ultra model was reconstructed from the experiment records; its random seed and some default values were not fully preserved, so retraining will not be bit-identical. Numbers in the parameter tables and those marked as calculated or as worked examples follow from the structure and the formulas and are not measurements.
+Retraining will not be bit-identical, because mixed precision and multi-threaded GPU computation are not deterministic. For orientation, `e60` and `e60c` are two trainings of the last stages on slightly different data, and their mean validation uSDR differs by 0.005 dB. The public training code was cleaned up; its losses were checked to equal those of the original code on random input, and five stages were compared in short trainings of 4 to 12 steps. The whole recipe has not been rerun with the cleaned code. The excerpt list `pu_b` was mined with an intermediate checkpoint of `nvs-p-v4` and cannot be recomputed exactly; the public list should be used.
+
+The command for stage 1 of `nvs-p-v4` was reconstructed from the experiment records; its random seed and some default values were not fully preserved, so retraining will not be bit-identical. Numbers in the parameter tables and those marked as calculated or as worked examples follow from the structure and the formulas and are not measurements.
 
 The JVM tests for streaming, cache and scheduling are located under [`karaoke/`](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/karaoke); Section 7.4 describes what each file checks. They are run with the following command.
 
@@ -1265,6 +1589,8 @@ All times are UTC+8.
 | 2026-12-21 01:28 | [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) merged as `569c649ed`: the CPU version is downloaded only when needed, and either version suffices |
 | 2026-12-21 02:02 | `nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip` added to `vocal-separation-v3`; existing files unchanged |
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged as `3a1efb048`: ARM64 compatibility runtime shared by karaoke and word-level lyric alignment, fixing #1046 |
+| 2026-12-22 06:08 | `vocal-separation-v4` released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0; `nvs-npu-3` and the SME package released at the same time |
+| 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
 
 ## 13. References
 
@@ -1285,3 +1611,7 @@ All times are UTC+8.
 15. Z. Rafii et al., "MUSDB18-HQ: an uncompressed version of MUSDB18," 2019. [doi:10.5281/zenodo.3338373](https://doi.org/10.5281/zenodo.3338373)
 16. R. Solovyev et al., Music-Source-Separation-Training. [Code](https://github.com/ZFTurbo/Music-Source-Separation-Training); see also "Benchmarks and leaderboards for sound demixing tasks," 2023. [arXiv:2305.07489](https://arxiv.org/abs/2305.07489)
 17. [ExecuTorch](https://github.com/pytorch/executorch), [XNNPACK](https://github.com/google/XNNPACK), [llama.cpp](https://github.com/ggml-org/llama.cpp); upstream ExecuTorch fix [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302)
+18. Y. Zhang et al. GTSinger: A Global Multi-Technique Singing Corpus with Realistic Music Scores for All Singing Tasks. NeurIPS 2024. [arXiv:2409.13832](https://arxiv.org/abs/2409.13832)
+19. L. Zhang et al. M4Singer: A Multi-Style, Multi-Singer and Musical Score Provided Mandarin Singing Corpus. NeurIPS 2022.
+20. BS-RoFormer ViperX 1297, distributed through the model list of [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui); architecture as in [1].
+21. cwuom, *Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment*, version 5.0.0, Zenodo, 2026. [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511), [code](https://github.com/cwuom/neri-vocal-separation)

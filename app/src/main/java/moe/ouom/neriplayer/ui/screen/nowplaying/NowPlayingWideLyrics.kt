@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
@@ -247,7 +246,7 @@ private fun NowPlayingAdvancedWideLyrics(
     actions: NowPlayingSyncedLyricActions,
     onSeekTo: (Long) -> Unit
 ) {
-    val currentPosition by playback.positionFlow.collectAsStateWithLifecycle()
+    val currentPosition by playback.positionFlow.collectPlaybackPosition()
     val secondary = resolveNowPlayingWideLyricsSecondaryContent(
         content, preferences.showSecondary, preferences.usePhonetic
     )

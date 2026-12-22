@@ -582,8 +582,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(56, settings.size)
-        assertEquals(56, settings.map { it.keyName }.toSet().size)
+        assertEquals(57, settings.size)
+        assertEquals(57, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -619,6 +619,23 @@ class AutoSettingsGeneratedTest {
             SettingAccessMode.KeyOnly,
             AutoSettingsMetadata.requireSetting(SettingsKeys.USB_EXCLUSIVE_PLAYBACK).access
         )
+    }
+
+    @Test
+    fun neteasePlaylistSyncUsesADistinctIconFromMusicServerSync() {
+        val playback = AutoSettingsSchema.playback
+        assertNotEquals(playback.serverPlayHistorySyncEnabled.icon, playback.neteasePlaylistSyncEnabled.icon)
+    }
+
+    @Test
+    fun neteasePlaylistSyncRequiresLocalOptIn() {
+        val setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled
+        val metadata = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.NETEASE_PLAYLIST_SYNC_ENABLED)
+        assertEquals(setting.key, metadata.keyName)
+        assertEquals(false, setting.defaultValue)
+        assertEquals(SettingUiType.Custom, metadata.ui)
+        assertEquals(AutoSettingsSections.playback, metadata.section)
+        assertTrue(AutoSettingsBackupKeys.booleanKeys.none { it.name == setting.key })
     }
 
     @Test

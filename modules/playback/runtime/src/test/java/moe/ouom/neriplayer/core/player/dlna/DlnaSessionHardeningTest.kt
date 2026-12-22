@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpXmlParser
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_IDLE_POLL_INTERVAL_MS
+import moe.ouom.neriplayer.core.player.dlna.session.DLNA_NEAR_END_POLL_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_POLL_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_STARTUP_PAUSE_GRACE_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DelegatingLanSocketFactory
@@ -137,6 +138,15 @@ class DlnaSessionHardeningTest {
         assertEquals(DLNA_IDLE_POLL_INTERVAL_MS, dlnaPollIntervalMs(userPausedOrStopped = true, desiredRemotePlaying = false))
         assertEquals(DLNA_POLL_INTERVAL_MS, dlnaPollIntervalMs(userPausedOrStopped = false, desiredRemotePlaying = true))
         assertEquals(DLNA_POLL_INTERVAL_MS, dlnaPollIntervalMs(userPausedOrStopped = true, desiredRemotePlaying = true))
+
+        assertEquals(
+            DLNA_NEAR_END_POLL_INTERVAL_MS,
+            dlnaPollIntervalMs(userPausedOrStopped = false, desiredRemotePlaying = true, nearReplayPoint = true)
+        )
+        assertEquals(
+            DLNA_IDLE_POLL_INTERVAL_MS,
+            dlnaPollIntervalMs(userPausedOrStopped = true, desiredRemotePlaying = false, nearReplayPoint = true)
+        )
     }
 
     @Test

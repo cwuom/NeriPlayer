@@ -23,6 +23,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -32,9 +33,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -100,6 +107,28 @@ class LyricsScreenPortraitLayoutTest {
             "lyricsScreenControlPanel", "lyricsScreenActionToolbar"
         ).forEach { assertCenteredWidth(it, 320.dp) }
         assertOrderedPanels()
+    }
+
+    @Test
+    fun queueSnapshotIsOnlyBuiltWhileTheQueueIsOpen() {
+        var snapshots = 0
+        val playback = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
+            override val currentQueueDisplayRevisionFlow = MutableStateFlow(0L)
+            override fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState {
+                snapshots++
+                return PlayerQueueDisplayState.EMPTY
+            }
+        }
+        render(360.dp, 800.dp, smallestScreenWidth = 360, playback = playback)
+        composeRule.runOnIdle { playback.currentQueueDisplayRevisionFlow.value++ }
+        composeRule.runOnIdle { assertEquals(0, snapshots) }
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_playlist)).performClick()
+        val opened = composeRule.runOnIdle { snapshots }
+        assertTrue(opened > 0)
+        composeRule.runOnIdle { playback.currentQueueDisplayRevisionFlow.value++ }
+        composeRule.runOnIdle { assertTrue(snapshots > opened) }
     }
 
     @Test
@@ -185,7 +214,10 @@ class LyricsScreenPortraitLayoutTest {
         composeRule.runOnIdle { assertEquals("左滑不能触发返回", 0, navigatedBack) }
     }
 
-    private fun render(width: Dp, height: Dp, smallestScreenWidth: Int, fontScale: Float = 1f) {
+    private fun render(
+        width: Dp, height: Dp, smallestScreenWidth: Int, fontScale: Float = 1f,
+        playback: NowPlayingPlaybackSource = PlayerManagerNowPlayingPlaybackSource
+    ) {
         logicalWidth = width.value
         val lyrics = (1..6).map { index -> LyricEntry("Verse $index", index * 1_000L, (index + 1) * 1_000L) }
         composeRule.setContent {
@@ -200,6 +232,7 @@ class LyricsScreenPortraitLayoutTest {
                         screenHeightDp = height.value.toInt()
                     }
                     CompositionLocalProvider(
+                        LocalNowPlayingPlaybackSource provides playback,
                         LocalDensity provides Density(density.density * scale, fontScale),
                         LocalConfiguration provides configuration
                     ) {

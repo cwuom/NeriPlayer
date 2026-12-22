@@ -17,6 +17,7 @@ import java.util.LinkedHashMap
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -339,13 +340,15 @@ internal class DocumentTree(
         context: Context,
         sourceUri: Uri
     ): LocalDocumentNavigation? {
-        val relativePath = queryContentInfo(context, sourceUri).relativePath
+        val info = queryContentInfo(context, sourceUri)
+        val relativePath = info.relativePath
             ?.trim()
             ?.trim('/')
             ?.takeIf(String::isNotBlank)
             ?: return null
-        val treeUri = resolveExternalStorageTreeUri(
-            context, relativePath, volumeId = mediaStoreDocumentVolumeId(sourceUri)
+        val volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName) ?: return null
+        val treeUri = matchingExternalStorageTree(
+            context, relativePath, requireWrite = false, volumeId = volumeId
         ) ?: return null
         val treeDocumentId = try {
             DocumentsContract.getTreeDocumentId(treeUri)
@@ -689,25 +692,28 @@ internal fun isWritableDocumentUri(context: Context, uri: Uri): Boolean {
     }
 }
 
-/**
- * 可写授权排在只读授权之前；[requireWrite] 用于决定是否走侧载事务，
- * 只读授权的文件夹可以读取侧载，但不能作为写入目标
- */
-internal fun resolveExternalStorageTreeUri(
+internal fun hasCompanionTree(context: Context, relativePath: String, volumeId: String?): Boolean {
+    // 卷未知时只判断是否可能已有伴随文件，不返回其它卷上的同名目录用于读写
+    return matchingExternalStorageTree(context, relativePath, requireWrite = true, volumeId = volumeId) != null
+}
+
+/** 只读授权可用于查找伴随文件，写入时需要排除 */
+private fun matchingExternalStorageTree(
     context: Context,
     relativePath: String,
-    requireWrite: Boolean = false,
-    volumeId: String? = null
+    requireWrite: Boolean,
+    volumeId: String?
 ): Uri? {
     val persisted = context.contentResolver.persistedUriPermissions
     val candidates = buildList {
-        LocalMediaHostAccess.downloads.configuredDirectoryUri()
-            ?.let { runCatching { it.toUri() }.getOrNull() }
-            ?.let(::add)
-        persisted.filter { it.isWritePermission }.forEach { add(it.uri) }
+        persisted.filter { it.isReadPermission && it.isWritePermission }.forEach { add(it.uri) }
         if (!requireWrite) {
             persisted.filter { it.isReadPermission && !it.isWritePermission }.forEach { add(it.uri) }
         }
+        // 已配置的下载目录即使暂时失去授权，也不能绕过伴随文件的写入校验
+        LocalMediaHostAccess.downloads.configuredDirectoryUri()
+            ?.let { runCatching { it.toUri() }.getOrNull() }
+            ?.let(::add)
     }.filter { uri ->
         uri.authority == "com.android.externalstorage.documents" &&
             runCatching { DocumentsContract.isTreeUri(uri) }.getOrDefault(false)
@@ -722,7 +728,7 @@ internal fun resolveExternalStorageTreeUri(
         } catch (_: Exception) {
             null
         }
-        if (volumeId != null && !treeId?.substringBefore(':').equals(volumeId, ignoreCase = true)) {
+        if (treeId == null || volumeId != null && !treeId.substringBefore(':').equals(volumeId, ignoreCase = true)) {
             return@firstOrNull false
         }
         val rootSegments = documentPathSegments(treeId)
@@ -730,10 +736,15 @@ internal fun resolveExternalStorageTreeUri(
     }
 }
 
-internal fun mediaStoreDocumentVolumeId(uri: Uri): String? = when (val volume = uri.pathSegments.firstOrNull()) {
-    MediaStore.VOLUME_EXTERNAL_PRIMARY -> "primary"
-    MediaStore.VOLUME_EXTERNAL -> null
-    else -> volume
+internal fun mediaStoreDocumentVolumeId(uri: Uri, volumeName: String?): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    // 聚合媒体库可能同时包含手机和存储卡上同名的目录
+    val volume = uri.pathSegments.firstOrNull().takeUnless { it == MediaStore.VOLUME_EXTERNAL } ?: volumeName
+    return when (volume) {
+        MediaStore.VOLUME_EXTERNAL_PRIMARY -> "primary"
+        MediaStore.VOLUME_EXTERNAL -> null
+        else -> volume?.takeIf(String::isNotBlank)
+    }
 }
 
 internal fun documentPathSegments(value: String?): List<String> {

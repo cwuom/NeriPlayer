@@ -112,7 +112,7 @@ The 44.1 kHz and 48 kHz families are not converted to a common rate. All frequen
 
 Plain decimation would fold components above the new Nyquist frequency down into spurious low-frequency components, so each decimation is preceded by low-pass filtering. The last stage uses a 25-tap windowed-sinc filter:
 
-$$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\,(n-12)\right)}{\pi(n-12)}\left(0.42-0.5\cos\frac{2\pi n}{24}+0.08\cos\frac{4\pi n}{24}\right),\quad n=0,\dots,24 \tag{2}$$
+$$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\thinspace(n-12)\right)}{\pi(n-12)}\left(0.42-0.5\cos\frac{2\pi n}{24}+0.08\cos\frac{4\pi n}{24}\right),\quad n=0,\dots,24 \tag{2}$$
 
 The bracketed factor is a Blackman window, 0.22 is the ratio of the cut-off frequency to the input rate of this stage, the limit value at $n=12$ is 0.44, and the coefficients are finally normalised to sum to 1. Earlier stages are far from the folding frequency and use an 11-tap maximally flat half-band filter with coefficients $\frac{1}{512}(3,0,-25,0,150,256,150,0,-25,0,3)$. Apart from the centre, every other coefficient is zero, so each output requires only 4 multiplications.
 
@@ -145,7 +145,7 @@ Pitch and timbre analysis requires a long window to resolve adjacent semitones, 
 
 After a Hann window and a real FFT, power is normalised as
 
-$$P_k=\frac{2\,\lvert X_k\rvert^2}{0.375\,N^2}\quad(0<k<N/2) \tag{3}$$
+$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0\lt k\lt N/2) \tag{3}$$
 
 where 0.375 is the mean of the squared Hann window and the factor 2 accounts for negative frequencies. After normalisation, the sum over all bins approximates the mean square of the frame, about 0.5 for a full-scale sine.
 
@@ -180,7 +180,7 @@ An onset is the instant at which a note begins; drum hits, plucked strings and s
 
 The envelope used for high-point detection takes $\ln(1+10^6P)$ for each band and averages the positive increments. The envelope used for mood and beat is
 
-$$o_t=\frac{1}{12}\sum_{b=1}^{12}\max\left(0,\ \ln\frac{P_{b,t}+10^{-4}q_t}{P_{b,t-1}+10^{-4}q_t}\right),\qquad q_t=\max\left(q_{t-1}e^{-\Delta/2\,\mathrm{s}},\ \max_b P_{b,t}\right) \tag{5}$$
+$$o_t=\frac{1}{12}\sum_{b=1}^{12}\max\left(0,\ \ln\frac{P_{b,t}+10^{-4}q_t}{P_{b,t-1}+10^{-4}q_t}\right),\qquad q_t=\max\left(q_{t-1}e^{-\Delta/2\thinspace\mathrm{s}},\ \max_b P_{b,t}\right) \tag{5}$$
 
 where $P_{b,t}$ is the power of band $b$ in short frame $t$, $\Delta$ is the short-frame interval, and $q_t$ is a peak decaying with a time constant of 2 s and shared by all 12 bands. The first frame has no predecessor and is set to 0.
 
@@ -199,7 +199,7 @@ Finally, both envelopes subtract the local mean over 21 frames on either side (a
 
 The 36-bin fine chroma first determines one tuning offset for the whole song: the bins are grouped by index modulo 3, each group is summed, and the group with the largest sum supplies the centre bin of each pitch class, $c_p=3p+\mathrm{offset}$. Then
 
-$$x_p=y_{c_p}+0.5\,(y_{c_p-1}+y_{c_p+1}) \tag{6}$$
+$$x_p=y_{c_p}+0.5\thinspace(y_{c_p-1}+y_{c_p+1}) \tag{6}$$
 
 where $y$ is the 36-bin chroma with indices modulo 36 and $x$ is the 12-dimensional pitch-class vector. High-point detection additionally subtracts half of the song's mean pitch-class vector from each cell, removes the mean, and normalises to unit length. The rationale given in a code comment is that in songs that loop a single chord progression throughout, the discriminative information lies in the melody, and a direct comparison would find every position similar. The major/minor triad cue used for mood takes the unnormalised $x$.
 
@@ -259,7 +259,7 @@ The numerator has $\ell$ fewer terms than the denominator, so values at long lag
 
 $$S(\ell)=\max\left(0,\ \hat r_{\lfloor\ell/2\rfloor}+r_{\ell}+\hat r_{2\ell}+\hat r_{4\ell}+\hat r_{8\ell}\right)\cdot e^{-\frac12\left(\frac{\log_2(B/102)}{0.8}\right)^2}\cdot e^{-\frac12\left(\frac{\log_2(d/2.2)}{0.9}\right)^2} \tag{8}$$
 
-where $B=60R/\ell$ is the BPM of the beat length; $d=60\,d_1/B$ is the number of onsets per beat, with $d_1$ onsets per second; and $\hat r$ denotes the maximum within 1, 2, 2 and 3 frames on either side (for half a beat, two, four and eight beats respectively). The tolerance is required because multiples of a rounded beat length drift away from the true peak. The last two factors express the tempo and density preferences as Gaussians in octave distance.
+where $B=60R/\ell$ is the BPM of the beat length; $d=60\thinspace d_1/B$ is the number of onsets per beat, with $d_1$ onsets per second; and $\hat r$ denotes the maximum within 1, 2, 2 and 3 frames on either side (for half a beat, two, four and eight beats respectively). The tolerance is required because multiples of a rounded beat length drift away from the true peak. The last two factors express the tempo and density preferences as Gaussians in octave distance.
 
 The half-beat term rejects dotted rhythms. A dotted rhythm produces a spurious peak at three quarters of the beat length; this peak resembles the correct beat length at one beat, but its half-beat position falls into a gap without notes, where the correlation is negative.
 
@@ -360,14 +360,14 @@ Indices are taken modulo 12, and the result is averaged over active cells. With 
 
 Arousal uses nine of the ten cues, all except mode:
 
-$$A=0.47+0.15\,bright+0.06(width+compression+rough)+0.04\,bass+0.05(speed+density)+0.04\,regularity+0.02\,attack \tag{11}$$
+$$A=0.47+0.15\thinspace bright+0.06(width+compression+rough)+0.04\thinspace bass+0.05(speed+density)+0.04\thinspace regularity+0.02\thinspace attack \tag{11}$$
 
 Valence is computed from a base value $T$, to which a beat term is added and from which a tension term is subtracted:
 
 $$\begin{aligned}
-T&=0.46+0.13\,attack+0.09\,width+0.06\,compression+0.06\,bright+0.10\,mode\\
-K&=bright^+\cdot density^+\cdot\left(1-\max(attack,regularity,mode)^+\right)\\
-V&=0.5+0.90(T-0.5)+0.09\,regularity\cdot\mathrm{clip}(c/0.08,0,1)-0.20K
+T&=0.46+0.13\thinspace attack+0.09\thinspace width+0.06\thinspace compression+0.06\thinspace bright+0.10\thinspace mode\cr
+K&=bright^+\cdot density^+\cdot\left(1-\max(attack,regularity,mode)^+\right)\cr
+V&=0.5+0.90(T-0.5)+0.09\thinspace regularity\cdot\mathrm{clip}(c/0.08,0,1)-0.20K
 \end{aligned} \tag{12}$$
 
 A superscript + denotes clipping of negative values to zero. $A$ and $V$ are finally limited to the range 0 to 1.
@@ -498,7 +498,7 @@ These coordinates were assigned by hand. Dividing the plane at 0.5 into four qua
 
 Lyrics act in two ways. They first shift valence as a whole:
 
-$$V'=V+0.44\cdot\frac{\sum_m (v_m-0.5)\,e_m}{\max(1,\sum_m e_m)} \tag{14}$$
+$$V'=V+0.44\cdot\frac{\sum_m (v_m-0.5)\thinspace e_m}{\max(1,\sum_m e_m)} \tag{14}$$
 
 Each mood is then scored separately:
 
@@ -564,7 +564,7 @@ Detection proceeds in three steps: identify the passage most similar to a chorus
 
 A chorus is usually louder, fuller and brighter than its surroundings, with denser drums and more prominent vocals. Five components are first scaled by their distribution within the song, so that a quiet folk song and heavily compressed electronic music can be measured on the same scale:
 
-$$z(x)=\mathrm{clip}\left(0.5+0.5\,\frac{x-Q_{50}}{\max(Q_{85}-Q_{15},\ \mathrm{floor})},0,1\right) \tag{17}$$
+$$z(x)=\mathrm{clip}\left(0.5+0.5\thinspace\frac{x-Q_{50}}{\max(Q_{85}-Q_{15},\ \mathrm{floor})},0,1\right) \tag{17}$$
 
 where $Q_p$ is the $p$-th percentile within the song. The floor prevents an almost constant component from amplifying noise to full scale.
 
@@ -582,7 +582,7 @@ The weighted sum is smoothed by a moving average to give the intensity $E$ in th
 
 Each cell compares the means over 6 s on either side; a large difference indicates a possible section boundary. The resulting curve is the novelty curve:
 
-$$N_c\propto1.2\,\Delta E+\frac{0.6}{6}\,\Delta_{\mathrm{bands}}+0.5\,\Delta_{\mathrm{chroma}} \tag{18}$$
+$$N_c\propto1.2\thinspace\Delta E+\frac{0.6}{6}\thinspace\Delta_{\mathrm{bands}}+0.5\thinspace\Delta_{\mathrm{chroma}} \tag{18}$$
 
 $\Delta$ is the difference between the two means; for the bands (in dB) and the 12-dimensional chroma it is the root mean square over dimensions. The result is divided by the 98th percentile of the song and clipped to 1. Cells less than about 2 s from either end of the audible range are set to 0, because a transition from silence into sound does not constitute a section boundary however abrupt it is. Prefix sums make the cost per cell independent of the window length.
 
@@ -597,8 +597,8 @@ Without usable lyrics, seven window lengths of 14, 18, 23, 28, 34, 42 and 50 s s
 #### 4.10.5 Scoring
 
 $$\begin{aligned}
-Q=\;&16.5\,lift+1.85\,standing+5.2\,bright+4.45\,edge-1.85\,straddle\\
-&-4.5\ln^2(len/28)-3.9\,\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
+Q=\thinspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
+&-4.5\ln^2(len/28)-3.9\thinspace\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
 \end{aligned} \tag{19}$$
 
 | Term | Definition | Role |
@@ -622,7 +622,7 @@ The weights were fitted on 95 songs with platform annotations; the fitting proce
 
 The first 15 s of the best passage (endings of renditions often vary, and the last rendition may be truncated) are compared with the whole song at every lag. The similarity of two cells is
 
-$$g(i,i+\ell)=0.7\cdot\max_k\left[\mathrm{smooth}\left(\gamma_k\,\langle x_i,\ \mathrm{rot}_k\,x_{i+\ell}\rangle\right)-\kappa_k\right]+0.3\,\langle t_i,t_{i+\ell}\rangle \tag{20}$$
+$$g(i,i+\ell)=0.7\cdot\max_k\left[\mathrm{smooth}\left(\gamma_k\thinspace\langle x_i,\ \mathrm{rot}_k\thinspace x_{i+\ell}\rangle\right)-\kappa_k\right]+0.3\thinspace\langle t_i,t_{i+\ell}\rangle \tag{20}$$
 
 where $x$ is the chroma smoothed over neighbouring cells with weights 0.25, 0.5 and 0.25, and $t$ is the band shape after subtraction of each band's median and normalisation. $k$ takes 0, +1, +2, +3 and −1 semitones to tolerate a key change in the last rendition; $\gamma_k$ is 1, 0.94, 0.94, 0.9 and 0.9 respectively, and for $k\ne0$ a further $\kappa=0.08$ is subtracted. Each transposition is smoothed over about 25 cells along the lag before the maximum is taken, which prevents cell-by-cell switching between transpositions from producing an inflated similarity.
 
@@ -733,7 +733,7 @@ NetEase returns moods, scenes and genres mixed together as tags. [`NeteaseMoodTa
 
 A local mood is compatible only if it lies within 0.5 of some platform mood on the plane. With platform weights $p_m$ and compatible local weights $l_m$ summing to $g\le1$,
 
-$$w_m=(1-0.35g)\,p_m+0.35\,l_m \tag{22}$$
+$$w_m=(1-0.35g)\thinspace p_m+0.35\thinspace l_m \tag{22}$$
 
 The largest 4 are kept and renormalised. The share of incompatible moods is returned to the platform instead of being distributed among the remaining local moods, which would otherwise inflate a single remaining weak cue to 35%. Without platform moods the local result is used directly; when the user sets the source to local analysis, the priority is reversed and platform moods are ignored whenever local moods exist. Genre tags and BPM are each taken from the first source that provides them.
 
@@ -745,7 +745,7 @@ Of the 136 pairs formed from the 17 moods, 43 are more than 0.5 apart. The condi
 
 The listening time of a song is distributed according to its mood shares, so the times of all moods sum to the total listening time of recognised songs, and a song with 4 moods is not counted 4 times:
 
-$$L_m=\sum_{\text{song }i} t_i\,w_{i,m},\qquad share_m=\frac{L_m}{\sum_{m'}L_{m'}} \tag{23}$$
+$$L_m=\sum_{\text{song }i} t_i\thinspace w_{i,m},\qquad share_m=\frac{L_m}{\sum_{m'}L_{m'}} \tag{23}$$
 
 where $t_i$ is the listening time of song $i$ in the selected period and $w_{i,m}$ its merged share. For example, if the song merged in the previous section was played for 40 minutes and another song with sad 70% and lonely 30% for 20 minutes, the result is longing 23.8 minutes (39.7%), sad 19.1 minutes (31.9%), happy 11.1 minutes (18.4%) and lonely 6 minutes (10.0%), 60 minutes in total.
 
@@ -981,9 +981,9 @@ The initial implementation used platform annotations directly as the main high p
 
 ### 8.4 Absolute loudness as a cue
 
-Arousal in revision 3 was $0.12+0.28\,loud+0.36\,bright+0.26\,drive-0.15\,consonant$, where loud mapped the 70th percentile of weighted loudness linearly from −20 to −6 dB onto 0 to 1. Lowering a recording by 6 dB therefore reduced loud by $6/14=0.43$ and arousal by 0.12; lowering it by 12 dB reduced arousal by 0.24, enough to cross several moods. The old onset envelope also flattened as the level decreased, so that even the BPM changed. The top mood changed in 35 and 51 of 120 excerpts respectively; with quantities relative to the song, both numbers are 0.
+Arousal in revision 3 was $0.12+0.28\thinspace loud+0.36\thinspace bright+0.26\thinspace drive-0.15\thinspace consonant$, where loud mapped the 70th percentile of weighted loudness linearly from −20 to −6 dB onto 0 to 1. Lowering a recording by 6 dB therefore reduced loud by $6/14=0.43$ and arousal by 0.12; lowering it by 12 dB reduced arousal by 0.24, enough to cross several moods. The old onset envelope also flattened as the level decreased, so that even the BPM changed. The top mood changed in 35 and 51 of 120 excerpts respectively; with quantities relative to the song, both numbers are 0.
 
-The old valence was $0.56+0.27\,punch-0.29\,swell$, with a minimum of 0.27. Melancholy has a valence of 0.15 and lonely 0.24 at the same arousal, so from sound alone lonely was always closer than melancholy, and melancholy could never rank first.
+The old valence was $0.56+0.27\thinspace punch-0.29\thinspace swell$, with a minimum of 0.27. Melancholy has a valence of 0.15 and lonely 0.24 at the same arousal, so from sound alone lonely was always closer than melancholy, and melancholy could never rank first.
 
 A comment in revision 3 also records that, on the songs used at that time, mode and tempo were almost uncorrelated with the polarity of the mood and were therefore left out of the formula. Revision 4 reintroduced the major/minor triad cue. The only evidence supporting this change is the overall result in 7.3; no ablation of individual cues was performed.
 

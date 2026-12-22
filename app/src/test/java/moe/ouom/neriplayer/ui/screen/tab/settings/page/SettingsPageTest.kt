@@ -693,6 +693,9 @@ class SettingsPageTest {
         assertTrue(searchSettingsEntries(entries, "网易云红心").any {
             it.page == SettingsPage.Accounts && it.targetId == "setting:favorite_target"
         })
+        assertTrue(searchSettingsEntries(entries, "歌单红心").any {
+            it.page == SettingsPage.Accounts && it.targetId == "setting:netease_playlist_sync_enabled"
+        })
     }
 
     @Test

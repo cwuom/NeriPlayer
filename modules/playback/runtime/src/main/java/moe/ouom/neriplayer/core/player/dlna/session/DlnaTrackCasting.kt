@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.dlna.protocol.DidlLiteBuilder
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
@@ -35,13 +36,15 @@ internal class DlnaTrackCasting(
     private val initialized: () -> Boolean,
     private val localize: (Int, Array<out Any>) -> String,
     private val pollNudge: DlnaPollNudge,
-    private val playerHost: DlnaSessionPlayerHost
+    private val playerHost: DlnaSessionPlayerHost,
+    private val lanIpFor: (String) -> String? = DlnaLanAddressResolver::resolveLanIpv4ForTarget
 ) {
     private var castJob: Job? = null
     private var nextPrequeueJob: Job? = null
     private val prequeueGate = DlnaPrequeueGate()
     private val queueRevisionCounter = AtomicLong(0L)
     private val nextUriMutex = Mutex()
+    private val seekGuard = DlnaSeekGuard(progress, seek, session.sessionStateLock)
 
     var activeStreamPath: String? = null
         private set
@@ -93,6 +96,7 @@ internal class DlnaTrackCasting(
             session.updateDesiredRemotePlaying(autoPlay)
             session.markUserPausedOrStopped(!autoPlay)
             seek.deferPausedSeek(null)
+            seek.retirePendingSeek()
             seek.clearPendingTrackSeek()
             seek.clearLatestRequest()
             progress.markTrackUriLoaded(-1L)
@@ -365,7 +369,7 @@ internal class DlnaTrackCasting(
         isStale: () -> Boolean
     ) {
         mediaServer.start()
-        val lanIp = DlnaLanAddressResolver.resolveLanIpv4ForTarget(device.host)
+        val lanIp = lanIpFor(device.host)
             ?: run {
                 runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
                 failCastGeneration(gen, expectedConnectionGen, device, localized(CoreCommonR.string.dlna_err_no_lan_ip))
@@ -429,6 +433,9 @@ internal class DlnaTrackCasting(
             effectiveStartPosMs = (
                 seek.pendingTrackSeekFor(gen)?.also { seek.clearPendingTrackSeek() } ?: startPositionMs
             ).coerceAtLeast(0L)
+            // Play 返回前轮询就可能读到上一首残留的位置，从装入 URI 起就要能识别
+            progress.recordPlayCommandStart(effectiveStartPosMs)
+            progress.recordPlayCommandTime(monotonicBootElapsedMs())
 
             session.updateCastState {
                 it.copy(
@@ -453,7 +460,10 @@ internal class DlnaTrackCasting(
         } else {
             if (effectiveStartPosMs > 1_500L && seek.seekSequence == seekSeqAtUriLoaded) {
                 val seekRes = controlClient.seekRelTime(device, effectiveStartPosMs)
-                if (seekRes.isFailure && seek.seekSequence == seekSeqAtUriLoaded) {
+                if (seekRes.isSuccess) {
+                    seekGuard.completed(seekSeqAtUriLoaded, monotonicBootElapsedMs())
+                } else if (seek.seekSequence == seekSeqAtUriLoaded) {
+                    seekGuard.failed(seekSeqAtUriLoaded)
                     seek.deferPausedSeek(effectiveStartPosMs)
                 }
             }
@@ -524,9 +534,11 @@ internal class DlnaTrackCasting(
             awaitReadyForPostPlaySeek(device, controlClient, isStale) { session.desiredRemotePlaying }
             if (isStale()) return
             var targetToSendAfterDelay: Long? = null
+            val seqBeforeSend: Long
             synchronized(session.sessionStateLock) {
+                seqBeforeSend = seek.seekSequence
                 val pendingAfterDelay = seek.pendingTrackSeekFor(gen)
-                if (seek.seekSequence == seekSeqBeforeDelay) {
+                if (seqBeforeSend == seekSeqBeforeDelay) {
                     targetToSendAfterDelay = postPlaySeekMs
                 } else if (pendingAfterDelay != null) {
                     val updatedTarget = pendingAfterDelay.coerceAtLeast(0L)
@@ -539,9 +551,7 @@ internal class DlnaTrackCasting(
                 }
             }
             val targetAfterDelay = targetToSendAfterDelay
-            if (targetAfterDelay != null && !isStale()) {
-                controlClient.seekRelTime(device, targetAfterDelay)
-            }
+            if (targetAfterDelay != null && !isStale() && !sendStartSeek(device, targetAfterDelay, seqBeforeSend)) publishedPosMs = 0L
         }
         if (isStale()) return
         if (commands.reconcilePauseRequestedDuringPlay(device, isStale, publishedPosMs, durationMs)) {
@@ -587,6 +597,18 @@ internal class DlnaTrackCasting(
             scheduleNextTrackPrequeue(device, expectedConnectionGen, gen)
             pollNudge.nudgePolling()
         }
+    }
+
+    /** 返回 false 表示起播位置被拒绝，渲染器仍从头播放，这个目标不能再当成已播位置发布 */
+    private fun sendStartSeek(device: DlnaDevice, targetMs: Long, sequence: Long): Boolean {
+        seekGuard.resend(sequence, targetMs, monotonicBootElapsedMs())
+        if (controlClient.seekRelTime(device, targetMs).isSuccess) {
+            seekGuard.completed(sequence, monotonicBootElapsedMs())
+            return true
+        }
+        if (!seekGuard.failed(sequence)) return true
+        seek.clearLatestRequest()
+        return false
     }
 
     fun scheduleNextTrackPrequeue(device: DlnaDevice, connGen: Long, forTrackGen: Long) {
@@ -652,7 +674,7 @@ internal class DlnaTrackCasting(
                     }
                     return@launch
                 }
-                val lanIp = DlnaLanAddressResolver.resolveLanIpv4ForTarget(device.host) ?: run {
+                val lanIp = lanIpFor(device.host) ?: run {
                     runCatching { outcome.streamContent.ephemeralFileToDeleteOnUnregister?.delete() }
                     return@launch
                 }
@@ -712,6 +734,84 @@ internal class DlnaTrackCasting(
         }
     }
 
+    /** 渲染器已接受、且仍对应当前曲目和队列的下一首 */
+    private fun readyQueuedNext(connectionGen: Long, forTrackGen: Long): QueuedNextTrack? = queuedNext?.takeIf {
+        session.connectionGeneration == connectionGen &&
+            session.trackGeneration == forTrackGen &&
+            it.connectionGen == connectionGen &&
+            it.forGenerationId == forTrackGen &&
+            it.queueRevision == queueRevisionCounter.get() &&
+            it.sentToRenderer
+    }
+
+    /** 预取的下一首就是正在播的这首（单曲循环、只有一首歌的列表） */
+    fun isCurrentSongQueuedNext(): Boolean {
+        val next = queuedNext ?: return false
+        return session.playerHost?.currentSong()?.sameIdentityAs(next.song) == true
+    }
+
+    /**
+     * 渲染器自己从头重播的正是队列里的下一首：只推进队列和统计，不发传输命令，否则会打断已经开始的重播。
+     * 直接问播放队列而不看预取，刚切到单曲循环时预取还没准备好。返回 false 表示下一首是别的歌，由调用方切歌。
+     */
+    suspend fun adoptReplayAsNext(device: DlnaDevice, connectionGen: Long, forTrackGen: Long): Boolean = withContext(Dispatchers.Main) {
+        val host = session.playerHost ?: return@withContext false
+        val next = host.peekNextAutoTrack() ?: return@withContext false
+        if (host.currentSong()?.sameIdentityAs(next) != true) return@withContext false
+        synchronized(session.sessionStateLock) {
+            if (!session.isCurrentSessionAndTrack(connectionGen, forTrackGen, device.udn) || session.userPausedOrStopped) return@withContext false
+            progress.clearLastPlayingSample()
+            progress.confirmPlayCommandGeneration(forTrackGen)
+            progress.recordPlayCommandTime(monotonicBootElapsedMs())
+            progress.recordPlayCommandStart(0L)
+        }
+        host.onDlnaGaplessTransitionedToNext(next, queuedNext?.takeIf { it.song.sameIdentityAs(next) }?.audioInfo)
+        true
+    }
+
+    /**
+     * 用已预取并注册的下一首直接切换渲染器，跳过重新解析 URL 和转码预处理，缩短旧歌从 00:00 重播的时长。
+     */
+    suspend fun cutOverToQueuedNext(device: DlnaDevice, connectionGen: Long, forTrackGen: Long, seekSequence: Long): DlnaCutoverResult {
+        val next = session.transportMutex.withLock {
+            val ready = readyQueuedNext(connectionGen, forTrackGen)
+            if (ready == null || session.userPausedOrStopped || seek.seekSequence != seekSequence) return DlnaCutoverResult.NOT_READY
+            if (controlClient.stop(device).isFailure) return DlnaCutoverResult.NOT_READY
+            // SOAP 是阻塞调用，每条命令返回后都要复查，用户可能已经切歌、换设备、拖动进度或改了队列
+            val interrupted = { readyQueuedNext(connectionGen, forTrackGen) !== ready || seek.seekSequence != seekSequence }
+            if (interrupted()) return DlnaCutoverResult.INTERRUPTED
+            if (controlClient.setAvTransportUri(device, ready.streamUrl, ready.didl).isFailure) return DlnaCutoverResult.INTERRUPTED
+            if (interrupted()) return DlnaCutoverResult.INTERRUPTED
+            if (session.desiredRemotePlaying && controlClient.play(device).isFailure) return DlnaCutoverResult.INTERRUPTED
+            ready
+        }
+        NPLogger.i(DLNA_CAST_LOG_TAG, "cut over to prepared next track: id=${next.song.id}, fromGen=$forTrackGen")
+        val durationMs = next.snapshot.durationMs
+        val loaded = UpnpControlClient.PositionInfo(positionMs = 0L, durationMs = durationMs, trackUri = next.streamUrl)
+        val newGen = promoteQueuedNext(device, connectionGen, next, loaded, vol = null, startConfirmed = false, seekSequence)
+            ?: return DlnaCutoverResult.INTERRUPTED
+        val isStale = { newGen != session.trackGeneration || connectionGen != session.connectionGeneration }
+        commands.reconcilePauseRequestedDuringPlay(device, isStale, positionMs = 0L, durationMs = durationMs)
+        return DlnaCutoverResult.SWITCHED
+    }
+
+    /**
+     * 旧歌已被停下但没切成下一首，而用户刚按了暂停或拖动了进度：留在当前曲目，按用户的位置继续，不推进队列。
+     * 渲染器里装的可能已经是下一首，所以必须重新装载；暂停时由恢复播放负责重装。
+     */
+    fun keepInterruptedTrack(connectionGen: Long, forTrackGen: Long, seekSequence: Long): Boolean {
+        if (!session.userPausedOrStopped && seek.seekSequence == seekSequence) return false
+        val song = session.playerHost?.currentSong() ?: return false
+        synchronized(session.sessionStateLock) {
+            if (session.connectionGeneration != connectionGen || session.trackGeneration != forTrackGen) return false
+            progress.markTrackUriLoaded(-1L)
+            // 重装前轮询不再同步状态，留着 PLAYING 会让播放按钮一直走暂停分支
+            if (session.userPausedOrStopped) session.updateCastState { it.copy(transportState = DlnaTransportState.PAUSED_PLAYBACK) }
+        }
+        if (!session.userPausedOrStopped) castSong(song, session.castState.remotePositionMs)
+        return true
+    }
+
     suspend fun promoteGaplessNextTrack(
         device: DlnaDevice,
         connectionGen: Long,
@@ -719,61 +819,106 @@ internal class DlnaTrackCasting(
         posInfo: UpnpControlClient.PositionInfo,
         vol: Int?
     ) {
-        val newGen = nextUriMutex.withLock {
-            val currentQueued = queuedNext
-            if (session.connectionGeneration != connectionGen ||
-                currentQueued !== observedNext ||
-                currentQueued.queueRevision != queueRevisionCounter.get() ||
-                currentQueued.forGenerationId != session.trackGeneration
-            ) {
-                return
-            }
-            val gen = session.nextTrackGeneration()
-            progress.markTrackUriLoaded(gen)
-            val oldPath = activeStreamPath
-            activeStreamPath = observedNext.streamPath
-            queuedNext = null
-            if (oldPath != null && oldPath != observedNext.streamPath) {
-                mediaServer.unregisterStream(oldPath)
-            }
-            gen
-        }
-        NPLogger.i(DLNA_CAST_LOG_TAG, "renderer moved to queued track: id=${observedNext.song.id}, gen=$newGen")
-        progress.resetStoppedPolls()
-        progress.resetEndPausedPolls()
-        val promotedNowMs = monotonicBootElapsedMs()
-        progress.recordLastPlayingPosition(posInfo.positionMs.coerceAtLeast(0L))
-        progress.recordLastPlayingSampleTime(if (progress.lastPlayingPositionMs > 0L) promotedNowMs else 0L)
-        progress.confirmPlayCommandGeneration(newGen)
-        progress.recordPlayCommandTime(promotedNowMs)
-        progress.recordPlayCommandStart(progress.lastPlayingPositionMs)
-        progress.markStartedPlaying(true)
-        session.markRendererMediaConfirmed(true)
-        session.saveHandoffSnapshot(null)
+        promoteQueuedNext(device, connectionGen, observedNext, posInfo, vol, startConfirmed = true, seek.seekSequence)
+    }
+
+    /**
+     * 把预取的下一首晋升为当前曲目，返回新的代际；预取已失效时返回 null。
+     * [seekSequence] 变化说明界面还停在上一首时用户拖动了进度，此时不晋升。
+     * [startConfirmed] 为 false 表示只是刚发出 Play，渲染器可能还会短暂上报 STOPPED/00:00，要保留起播宽限。
+     */
+    private suspend fun promoteQueuedNext(
+        device: DlnaDevice,
+        connectionGen: Long,
+        observedNext: QueuedNextTrack,
+        posInfo: UpnpControlClient.PositionInfo,
+        vol: Int?,
+        startConfirmed: Boolean,
+        seekSequence: Long
+    ): Long? {
         val durMs = posInfo.durationMs.takeIf { it > 0L } ?: observedNext.snapshot.durationMs
-        session.updateCastState {
-            it.copy(
-                currentGenerationId = newGen,
-                currentSnapshot = observedNext.snapshot,
-                qualityReport = observedNext.qualityReport,
-                transportState = DlnaTransportState.PLAYING,
-                remotePositionMs = posInfo.positionMs.coerceAtLeast(0L),
-                remoteDurationMs = durMs,
-                remoteVolume = vol ?: it.remoteVolume,
-                statusMessage = localized(CoreCommonR.string.dlna_status_playing_on, device.friendlyName)
-            )
+        val startPosMs = promotedStartPositionMs(posInfo.positionMs)
+        val statusMessage = localized(CoreCommonR.string.dlna_status_playing_on, device.friendlyName)
+        val oldPath: String?
+        val newGen: Long
+        nextUriMutex.withLock {
+            // 与 castSong 用同一把锁一次提交，否则用户此刻切歌，新曲目的状态会被晋升的后半段覆盖
+            synchronized(session.sessionStateLock) {
+                val currentQueued = queuedNext
+                if (session.connectionGeneration != connectionGen ||
+                    currentQueued !== observedNext ||
+                    currentQueued.queueRevision != queueRevisionCounter.get() ||
+                    currentQueued.forGenerationId != session.trackGeneration ||
+                    seek.seekSequence != seekSequence
+                ) {
+                    return null
+                }
+                newGen = session.nextTrackGeneration()
+                progress.markTrackUriLoaded(newGen)
+                oldPath = activeStreamPath
+                activeStreamPath = observedNext.streamPath
+                queuedNext = null
+                resetProgressForPromotion(newGen, startPosMs, posInfo.trackUri, startConfirmed)
+                session.updateCastState {
+                    it.copy(
+                        currentGenerationId = newGen,
+                        currentSnapshot = observedNext.snapshot,
+                        qualityReport = observedNext.qualityReport,
+                        transportState = DlnaTransportState.PLAYING,
+                        remotePositionMs = startPosMs,
+                        remoteDurationMs = durMs,
+                        remoteVolume = vol ?: it.remoteVolume,
+                        statusMessage = statusMessage
+                    )
+                }
+            }
         }
+        if (oldPath != null && oldPath != observedNext.streamPath) mediaServer.unregisterStream(oldPath)
+        NPLogger.i(DLNA_CAST_LOG_TAG, "renderer moved to queued track: id=${observedNext.song.id}, gen=$newGen")
         withContext(Dispatchers.Main) {
             if (session.isCurrentSessionAndTrack(connectionGen, newGen, device.udn)) {
                 session.playerHost?.onDlnaGaplessTransitionedToNext(observedNext.song, observedNext.audioInfo)
                 session.playerHost?.onDlnaPlaybackStateChanged(
                     isPlaying = true,
-                    positionMs = posInfo.positionMs.coerceAtLeast(0L),
+                    positionMs = startPosMs,
                     durationMs = durMs
                 )
             }
         }
         scheduleNextTrackPrequeue(device, connectionGen, newGen)
+        return newGen
+    }
+
+    /**
+     * 新歌播放的时间不会比距上一首最后一次采样更久；更大的位置，或接着上一首往后走的位置，是 TrackURI 先更新、RelTime 还停在上一首的曲尾，
+     * 发布或记成基线会让统计多算一次、让接下来的 00:00 被当成重播。
+     * 这时返回 1 而不是 0：确定是刚开始播，随后短暂的 STOPPED/00:00 不会被当成播完。
+     */
+    private fun promotedStartPositionMs(reportedPositionMs: Long): Long {
+        val previousPositionMs = progress.lastPlayingPositionMs
+        if (previousPositionMs > 0L && reportedPositionMs >= previousPositionMs) return 1L
+        val sinceLastSampleMs = elapsedSinceLastPlayingSampleMs(previousPositionMs, progress.lastPlayingSampleMonoMs)
+        return reportedPositionMs.takeIf { it in 0L..sinceLastSampleMs + DLNA_TRACK_START_SETTLE_MS } ?: 1L
+    }
+
+    private fun resetProgressForPromotion(newGen: Long, startPosMs: Long, trackUri: String, startConfirmed: Boolean) {
+        val nowMs = monotonicBootElapsedMs()
+        seek.retirePendingSeek()
+        progress.resetStoppedPolls()
+        progress.resetEndPausedPolls()
+        progress.clearLastPlayingSample()
+        if (startConfirmed) {
+            progress.recordLastPlayingSample(startPosMs, nowMs)
+            progress.recordPlayingTrackUri(trackUri)
+        } else {
+            progress.observeTransportState(DlnaTransportState.TRANSITIONING)
+        }
+        progress.confirmPlayCommandGeneration(newGen)
+        progress.recordPlayCommandTime(nowMs)
+        progress.recordPlayCommandStart(startPosMs)
+        progress.markStartedPlaying(startConfirmed)
+        session.markRendererMediaConfirmed(true)
+        session.saveHandoffSnapshot(null)
     }
 
     fun clearQueuedNext() {

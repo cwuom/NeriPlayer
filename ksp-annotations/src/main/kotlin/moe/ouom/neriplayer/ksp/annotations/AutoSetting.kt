@@ -223,6 +223,7 @@ enum class AutoSettingIcon {
     Layers,
     LibraryMusic,
     Palette,
+    PlaylistFavorite,
     PlaylistPlay,
     Public,
     RecordVoiceOver,

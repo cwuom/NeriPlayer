@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -129,11 +130,13 @@ import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetail
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
+import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.search.playlistSearchValues
@@ -305,6 +308,7 @@ fun DetailScreen(
 ) {
 
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     val loadFailure = ui.error
     if (loadFailure != null && (ui.header == null || isNeteaseCollectionHeaderForRoute(ui.header, playlistId, playlistSource))) {
@@ -359,9 +363,10 @@ fun DetailScreen(
     // 收藏歌单
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsState()
-    val isFavorite = remember(favorites, playlistId) {
-        favoriteRepo.isFavorite(playlistId, playlistSource)
+    val savedFavorite = remember(favorites, playlistId, playlistSource) {
+        favoriteRepo.getFavorite(playlistId, playlistSource)
     }
+    val isFavorite = savedFavorite != null
 
     LaunchedEffect(isFavorite, ui.header, ui.tracks) {
         if (!isFavorite) return@LaunchedEffect
@@ -466,21 +471,21 @@ fun DetailScreen(
 
                                 // 收藏按钮
                                 HapticIconButton(onClick = {
+                                    val item = savedFavorite ?: routeHeader?.let {
+                                        FavoritePlaylist(
+                                            id = playlistId,
+                                            name = it.name,
+                                            coverUrl = it.coverUrl,
+                                            trackCount = it.trackCount,
+                                            source = playlistSource,
+                                            songs = ui.tracks
+                                        )
+                                    } ?: return@HapticIconButton
                                     scope.launch {
-                                        if (isFavorite) {
-                                            favoriteRepo.removeFavorite(playlistId, playlistSource)
-                                        } else {
-                                            ui.header?.let { header ->
-                                                favoriteRepo.addFavorite(
-                                                    id = playlistId,
-                                                    name = header.name,
-                                                    coverUrl = header.coverUrl,
-                                                    trackCount = header.trackCount,
-                                                    source = playlistSource,
-                                                    songs = ui.tracks
-                                                )
-                                            }
-                                        }
+                                        val result = AppContainer.neteasePlaylistFavoriteSync.setFavorite(
+                                            playlist = item, favorite = !isFavorite, offlineMode = offlineMode
+                                        )
+                                        result.errorMessage?.let { snackbarHostState.showNeriSnackbar(resources.getString(it)) }
                                     }
                                 }) {
                                     Icon(

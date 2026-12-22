@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
-import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingAudioOutput
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -22,9 +22,11 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,7 +38,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -66,7 +67,7 @@ internal val PlaybackToolbarItem.icon: ImageVector
 internal class PlaybackToolbarActions(
     val items: List<PlaybackToolbarItem>,
     val enabled: Boolean,
-    val sleepTimerActive: Boolean,
+    val sleepTimerActive: () -> Boolean,
     val onQueue: () -> Unit,
     val onSleepTimer: () -> Unit,
     val onVolume: () -> Unit,
@@ -154,20 +155,22 @@ internal fun RowScope.PlaybackToolbarButtons(
 private fun PlaybackToolbarIcon(
     item: PlaybackToolbarItem,
     size: Dp,
-    timerActive: Boolean,
+    timerActive: () -> Boolean,
     activeColor: Color,
     normalColor: Color
 ) {
     if (item == PlaybackToolbarItem.OUTPUT) {
-        val cast by DlnaCastManager.castStateFlow.collectAsStateWithLifecycle()
+        val output = rememberNowPlayingAudioOutput()
         PlaybackOutputIcon(
             roomActive = rememberPlaybackRoomActive(),
-            device = rememberAudioDeviceInfo(),
+            device = output.device,
             modifier = Modifier.size(size),
-            tint = if (cast.isCastingActive) activeColor else normalColor
+            tint = if (output.isCastingActive) activeColor else normalColor
         )
     } else {
-        val running = item == PlaybackToolbarItem.TIMER && timerActive
+        // 倒计时每秒刷新，图标只关心定时器有没有开着
+        val active by remember(timerActive) { derivedStateOf { timerActive() } }
+        val running = item == PlaybackToolbarItem.TIMER && active
         Icon(
             item.icon,
             stringResource(

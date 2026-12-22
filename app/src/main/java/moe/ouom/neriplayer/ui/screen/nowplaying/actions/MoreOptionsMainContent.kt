@@ -589,14 +589,14 @@ private fun ShareSongAction(
         title = stringResource(CoreCommonR.string.action_share),
         icon = Icons.Outlined.Share,
         hue = MoreHueBlue,
-        onClick = rememberShareSongAction(song, queue, snackbarHostState, onDismissSheet)
+        onClick = rememberShareSongAction(song, { queue }, snackbarHostState, onDismissSheet)
     )
 }
 
 @Composable
 internal fun rememberShareSongAction(
     song: SongItem?,
-    queue: List<SongItem>,
+    queue: () -> List<SongItem>,
     snackbarHostState: SnackbarHostState,
     onDismissSheet: (() -> Unit) -> Unit = { it() }
 ): () -> Unit {
@@ -621,7 +621,7 @@ internal fun rememberShareSongAction(
             return@share
         }
 
-        val shareUrl = buildRemoteSongShareUrl(song, queue)
+        val shareUrl = buildRemoteSongShareUrl(song, queue())
         val shareText = if (shareUrl.isNullOrBlank()) {
             "${song.displayName()} - ${song.displayArtist()}"
         } else {

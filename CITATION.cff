@@ -34,6 +34,15 @@ references:
     doi: 10.5281/zenodo.25461416
     repository-code: "https://github.com/cwuom/neri-lyric-alignment"
     license: GPL-3.0-only
+  - type: software
+    title: "Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment"
+    authors:
+      - alias: cwuom
+    version: 5.0.0
+    date-released: "2026-12-22"
+    doi: 10.5281/zenodo.25507511
+    repository-code: "https://github.com/cwuom/neri-vocal-separation"
+    license: GPL-3.0-only
 keywords:
   - music information retrieval
   - lyrics alignment

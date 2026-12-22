@@ -15,11 +15,13 @@ import moe.ouom.neriplayer.core.download.storage.migration.progress.migrationWor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 import moe.ouom.neriplayer.core.download.StoredEntry
@@ -572,27 +574,55 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             normalizedReceipts[reference] = receipt
         }
         if (normalizedReceipts.isEmpty()) return 0
-        val existingSuffixes = reliableCopyReceiptSuffixes(normalizedWorkId)
+        val startedAtMs = (System.nanoTime() / 1_000_000L)
+        val indexKey = copyReceiptIndexKeyFor(normalizedWorkId)
+        val currentRawIndex = preferences.getString(indexKey, null)
+        val existingSuffixes = validatedCopyReceiptIndex
+            ?.takeIf { cached ->
+                cached.workId == normalizedWorkId && cached.rawIndex == currentRawIndex
+            }
+            ?.suffixes
+            ?: reliableCopyReceiptSuffixes(normalizedWorkId)
+        val indexCheckedAtMs = (System.nanoTime() / 1_000_000L)
         val updatedSuffixes = existingSuffixes.toMutableSet()
         val editor = preferences.edit()
+        var changed = false
         normalizedReceipts.forEach { (sourceReference, receipt) ->
-            editor.putString(
-                copyReceiptKeyFor(normalizedWorkId, sourceReference),
-                encodeCopyReceipt(receipt).toString()
-            )
+            val key = copyReceiptKeyFor(normalizedWorkId, sourceReference)
+            val encoded = encodeCopyReceipt(receipt).toString()
+            // 校验阶段会把复制阶段已落盘的同一份凭据再交一次，内容没变就不再整份重写
+            if (preferences.getString(key, null) != encoded) {
+                editor.putString(key, encoded)
+                changed = true
+            }
             updatedSuffixes += copyReceiptKeySuffixFor(sourceReference)
         }
-        val committed = editor
-            .putString(
-                copyReceiptIndexKeyFor(normalizedWorkId),
-                encodeCopyReceiptIndex(updatedSuffixes)
-            )
-            .commit()
-        if (!committed) {
+        val updatedRawIndex = encodeCopyReceiptIndex(updatedSuffixes)
+        if (updatedRawIndex != currentRawIndex) {
+            editor.putString(indexKey, updatedRawIndex)
+            changed = true
+        }
+        // commit 失败时内存里已经是新值，之后同样的凭据会被当成“没变”；
+        // 所以失败过一次后每批都要真正提交，直到落盘成功
+        if ((changed || copyReceiptCommitPending) && !editor.commit()) {
+            validatedCopyReceiptIndex = null
+            copyReceiptCommitPending = true
             throw ManagedDownloadMigrationException.transient(
                 "无法持久化迁移复制凭据"
             )
         }
+        copyReceiptCommitPending = false
+        // 刚写入并确认的索引，下一批可以直接沿用，不必再逐条解码旧凭据
+        validatedCopyReceiptIndex = ValidatedCopyReceiptIndex(
+            workId = normalizedWorkId,
+            rawIndex = updatedRawIndex,
+            suffixes = updatedSuffixes.toSet()
+        )
+        recordCopyReceiptCost(
+            indexCheckMs = indexCheckedAtMs - startedAtMs,
+            commitMs = (System.nanoTime() / 1_000_000L) - indexCheckedAtMs,
+            receiptCount = updatedSuffixes.size
+        )
         return normalizedReceipts.size
     }
 
@@ -850,6 +880,37 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             }
     }
 
+    private class ValidatedCopyReceiptIndex(
+        val workId: String,
+        val rawIndex: String,
+        val suffixes: Set<String>
+    )
+
+    /** 只在 copyReceiptMutationLock 内读写；原始索引字符串变了就失效 */
+    private var validatedCopyReceiptIndex: ValidatedCopyReceiptIndex? = null
+
+    /** 只在 copyReceiptMutationLock 内读写；上一次提交失败，内存与磁盘可能不一致 */
+    private var copyReceiptCommitPending = false
+
+    private var copyReceiptBatches = 0
+    private var copyReceiptIndexCheckMs = 0L
+    private var copyReceiptCommitMs = 0L
+
+    /** 凭据批次的累计耗时，每 32 批打一行，用来判断凭据存储是否拖慢迁移 */
+    private fun recordCopyReceiptCost(indexCheckMs: Long, commitMs: Long, receiptCount: Int) {
+        copyReceiptBatches += 1
+        copyReceiptIndexCheckMs += indexCheckMs
+        copyReceiptCommitMs += commitMs
+        if (copyReceiptBatches % 32 == 0) {
+            NPLogger.d(
+                "ManagedDownloadMigrationCheckpointStore",
+                "迁移复制凭据累计耗时: batches=$copyReceiptBatches, receipts=$receiptCount, " +
+                    "indexCheckMs=$copyReceiptIndexCheckMs, commitMs=$copyReceiptCommitMs, " +
+                    "lastIndexCheckMs=$indexCheckMs, lastCommitMs=$commitMs"
+            )
+        }
+    }
+
     private fun reliableCopyReceiptSuffixes(workId: String): Set<String> {
         val indexed = readIndexedCopyReceiptSuffixes(workId)
         if (indexed == null) return scanCopyReceiptSuffixes(workId)
@@ -988,6 +1049,10 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             put("verificationFilesTotal", progress.verificationFilesTotal)
             put("verifiedBytes", progress.verifiedBytes)
             put("verificationBytesTotal", progress.verificationBytesTotal)
+            // 可选字段：旧版本读到会忽略，新版本读旧进度时按普通清理处理
+            progress.cleanupStep?.let { step -> put("cleanupStep", step.name) }
+            if (progress.cleanupPass > 0) put("cleanupPass", progress.cleanupPass)
+            if (progress.fractionFloor > 0f) put("fractionFloor", progress.fractionFloor.toDouble())
             progress.currentFileName?.let { currentFileName ->
                 put("currentFileName", currentFileName)
             }
@@ -1040,7 +1105,15 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             verificationFilesTotal = verificationFilesTotal,
             verifiedBytes = root.optLong("verifiedBytes", 0L).coerceAtLeast(0L),
             verificationBytesTotal = root.optLong("verificationBytesTotal", 0L)
-                .coerceAtLeast(0L)
+                .coerceAtLeast(0L),
+            cleanupStep = MigrationCleanupStep.entries.firstOrNull { candidate ->
+                candidate.name == root.optString("cleanupStep").trim()
+            }.takeIf { stage == MigrationStage.CLEANING_UP },
+            cleanupPass = root.optInt("cleanupPass", 0).coerceAtLeast(0),
+            fractionFloor = root.optDouble("fractionFloor", 0.0).toFloat()
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
         )
     }
 
@@ -1073,7 +1146,10 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 .coerceAtMost(verificationFilesTotal),
             verificationFilesTotal = verificationFilesTotal,
             verifiedBytes = progress.verifiedBytes.coerceAtLeast(0L),
-            verificationBytesTotal = progress.verificationBytesTotal.coerceAtLeast(0L)
+            verificationBytesTotal = progress.verificationBytesTotal.coerceAtLeast(0L),
+            cleanupStep = progress.cleanupStep.takeIf { progress.stage == MigrationStage.CLEANING_UP },
+            cleanupPass = progress.cleanupPass.coerceAtLeast(0),
+            fractionFloor = progress.fractionFloor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         )
     }
 
@@ -1104,6 +1180,12 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 }
             })
             put("cleanupComplete", journal.cleanupComplete)
+            if (journal.retainedSourceReferences.isNotEmpty()) {
+                put("retainedSourceReferences", org.json.JSONArray().apply {
+                    journal.retainedSourceReferences.sorted().forEach(::put)
+                })
+            }
+            if (journal.sourceContentCheckRequired) put("sourceContentCheckRequired", true)
             put("sourceEntryCount", journal.sourceEntryCount)
             put("deletedSourceAudioCount", journal.deletedSourceAudioCount.coerceAtLeast(0))
             put("sourceEntriesComplete", journal.sourceEntriesComplete)
@@ -1265,7 +1347,13 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             sourceEntryCount = sourceEntryCount,
             sourceEntries = sourceEntries,
             deletedSourceAudioCount = deletedSourceAudioCount,
-            sourceEntriesComplete = sourceEntriesComplete
+            sourceEntriesComplete = sourceEntriesComplete,
+            retainedSourceReferences = root.optJSONArray("retainedSourceReferences")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    array.optString(index).trim().takeIf(String::isNotBlank)
+                }.toSet()
+            }.orEmpty(),
+            sourceContentCheckRequired = root.optBoolean("sourceContentCheckRequired", false)
         )
     }
 

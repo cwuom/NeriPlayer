@@ -96,7 +96,7 @@ class SettingsDownloadDirectoryFlowContractTest {
         assertTrue(source.contains("downloadDirectoryMigrationDialogPresentation(controller.migrationProgress)"))
         assertTrue(source.contains("persistedMigrationProgress = null"))
         assertTrue(source.contains("ManagedLibraryProcessingDetailsCard("))
-        assertTrue(source.contains("managedLibraryProcessingStageId(migrationProgress?.stage, state.phase)"))
+        assertTrue(source.contains("managedLibraryProcessingStageId(\n            migrationProgress?.stage,\n            state.phase,\n            migrationProgress?.cleanupStep\n        )"))
         assertTrue(source.contains("ManagedLibraryProcessingCurrentFile(presentation.currentFileName)"))
     }
 

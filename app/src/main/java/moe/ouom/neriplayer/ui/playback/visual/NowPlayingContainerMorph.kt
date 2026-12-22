@@ -55,7 +55,6 @@ import kotlin.math.roundToInt
 private const val MorphOpenDamping = 0.9f
 private const val MorphOpenStiffness = 260f
 private const val MorphCloseDurationMillis = 250
-private const val MorphSettleFrames = 2
 /** On close the card dissolves into the returning mini player instead of covering it. */
 private const val CloseCardFadeSpan = 0.2f
 /** On open the card fades in over the capsule so the mini player content cross-fades away. */
@@ -80,9 +79,7 @@ internal class NowPlayingMorphState(initiallyVisible: Boolean) {
 }
 
 /**
- * Mounts the page on open and keeps it until the close morph lands. The open spring waits two
- * frames so the page's first (heavy) composition is drawn before the clock starts. While the
- * morph runs the shared artwork is handed to [NowPlayingContainerMorph] via [flight].
+ * 播放页保留到收起动画结束，过渡中由 [NowPlayingContainerMorph] 接管共享封面
  */
 @Composable
 internal fun rememberNowPlayingMorphState(
@@ -111,7 +108,8 @@ internal fun rememberNowPlayingMorphState(
             state.mounted = true
             if (state.progress.value < 1f) {
                 linked?.beginLinked(latestArtwork())
-                if (state.progress.value <= 0f) repeat(MorphSettleFrames) { withFrameNanos { } }
+                // 先让播放器完成首次布局，animateTo 自己还会等待一帧才启动弹簧
+                if (state.progress.value <= 0f) withFrameNanos { }
                 state.progress.animateTo(1f, spring(MorphOpenDamping, MorphOpenStiffness, 0.001f))
             }
             linked?.endLinked()

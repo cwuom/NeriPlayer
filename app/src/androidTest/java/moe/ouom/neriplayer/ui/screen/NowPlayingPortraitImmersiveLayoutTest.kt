@@ -411,7 +411,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
                                     Box(Modifier.fillMaxSize().testTag(ViewportTag)) {
                                         NowPlayingScreen(
                                             onNavigateUp = { backCallbacks++ },
-                                            showLyricsScreen = false,
+                                            showLyricsScreen = { false },
                                             onShowLyricsScreenChange = {},
                                             onEnterAlbum = {},
                                             lyricBlurEnabled = false,

@@ -1,10 +1,8 @@
 package moe.ouom.neriplayer.data.local.library
 
 import java.util.Locale
-import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
-import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
+import moe.ouom.neriplayer.data.local.media.libraryAlbumTitle
 import moe.ouom.neriplayer.data.local.playlist.artist.splitLocalArtistNames
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
@@ -127,22 +125,14 @@ private fun albumEntry(
 ): AlbumEntry {
     val fileName = localSongFileName(song)
     val fileNumbering = parseFileNameNumbering(fileName)
-    val title = if (LocalSongSupport.isPlaceholderAlbum(song.album)) {
-        ""
-    } else {
-        normalizeLocalAlbumIdentity(
-            album = song.album,
-            usesFallbackAlbum = false,
-            stripManagedSourcePrefix = isNeteaseManagedSourceStableKey(song.sourceStableKey)
-        ).takeUnless(LocalSongSupport::isPlaceholderAlbum).orEmpty()
-    }
+    val title = song.libraryAlbumTitle()
     val primaryArtist = localSongPrimaryArtist(song, unknownArtist)
     val discDirectory = directory?.let(::discFolderNumber)
     return AlbumEntry(
         song = song,
         title = title,
         titleKey = normalizedKey(title),
-        folderStandIn = isFolderNameStandIn(title, tags, directory),
+        folderStandIn = isFolderNameStandIn(song.album, title, tags, directory),
         albumArtist = tags?.albumArtist?.trim()?.takeIf { it.isNotEmpty() },
         primaryArtist = primaryArtist,
         // 多碟专辑常见的 CD1、Disc 2 子目录不算独立位置，否则一张专辑会被拆成几张
@@ -156,9 +146,11 @@ private fun albumEntry(
 }
 
 /** 文件没有专辑标签时，系统媒体库会把所在文件夹的名字当成专辑名 */
-private fun isFolderNameStandIn(title: String, tags: LocalTrackTags?, directory: String?): Boolean =
-    title.isNotEmpty() && tags?.albumMissing == true && directory != null &&
-        title.equals(directory.substringAfterLast('/'), ignoreCase = true)
+private fun isFolderNameStandIn(album: String, title: String, tags: LocalTrackTags?, directory: String?): Boolean {
+    if (title.isEmpty() || tags?.albumMissing != true || directory == null) return false
+    val folder = directory.substringAfterLast('/')
+    return title.equals(folder, ignoreCase = true) || album.trim().equals(folder, ignoreCase = true)
+}
 
 /** 歌曲的第一位歌手，和“歌手”分类用同一套拆分规则；没有歌手信息时返回 null */
 fun localSongPrimaryArtist(song: SongItem, unknownArtist: String): String? =
