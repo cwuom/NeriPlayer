@@ -1,0 +1,186 @@
+package moe.ouom.neriplayer.mod.authoring
+
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.broker.ModPlayerState
+import moe.ouom.neriplayer.mod.broker.describe
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.runtime.ModCallException
+import moe.ouom.neriplayer.mod.store.InstalledMod
+
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项` 或钩子的名字 */
+class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
+    enum class Kind { Source, Menu, Button, Hook, Event }
+
+    /** 需要用户先写点什么，例如搜索的关键词 */
+    val takesText: Boolean get() = key == "source.search" || key == ModHook.SearchResults.id || key == ModHook.LoadLyrics.id
+}
+
+/** [value] 和 [error] 只有一个不为空。[line] 是出错的那一行，从 1 开始 */
+class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Long, val line: Int? = null)
+
+/**
+ * 不离开编辑器就能运行模组的某一部分
+ *
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，不在这里
+ */
+class ModTrials(
+    private val manager: ModManager, val stage: ModStage = ModStage.None, private val nanoTime: () -> Long = System::nanoTime
+) {
+    /** 上一次搜到的歌和歌单，接着试播放地址和歌单内容时用得上 */
+    private val songs = ConcurrentHashMap<String, JsonObject>()
+    private val playlists = ConcurrentHashMap<String, String>()
+
+    fun of(mod: InstalledMod): List<ModTrial> {
+        val declared = mod.contributions
+        val methods = declared.source?.methods.orEmpty().filter { it in SOURCE_METHODS }.sortedBy(SOURCE_METHODS::indexOf)
+        return methods.map { ModTrial("source.$it", it, ModTrial.Kind.Source) } +
+            declared.menu.map { ModTrial("menu.${it.id}", it.title, ModTrial.Kind.Menu) } +
+            mod.manifest.settings.filter { it.type == ModSettingType.Button }
+                .map { ModTrial("button.${it.key}", it.title, ModTrial.Kind.Button) } +
+            declared.hooks.map { ModTrial(it, it, ModTrial.Kind.Hook) } +
+            declared.events.filter { ModHook.find(it) != null }.map { ModTrial(it, it, ModTrial.Kind.Event) }
+    }
+
+    fun find(mod: InstalledMod, key: String): ModTrial? = of(mod).firstOrNull { it.key == key }
+
+    /** 着色器要等画出来才知道对不对。保存以后马上编译一遍，写错的地方直接记进日志，点一下就能跳到那一行 */
+    suspend fun checkLooks(mod: InstalledMod) {
+        val problems = stage.problems(mod).ifEmpty { return }
+        val script = manager.source(mod.id)
+        problems.forEach { problem -> manager.reportLook(mod.id, problem.message + shaderLine(script, problem)?.let { "\n    at mod.js:$it" }.orEmpty()) }
+    }
+
+    /** 编译错误里的行号是从着色器开头数的，换成在脚本里的行号。着色器是拼出来的就找不到了 */
+    private fun shaderLine(script: String, problem: LookProblem): Int? {
+        val start = problem.shader?.let(script::indexOf)?.takeIf { it >= 0 } ?: return null
+        val inside = SHADER_POSITION.find(problem.message)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        return script.substring(0, start).count { it == '\n' } + inside
+    }
+
+    /**
+     * [playing] 是正在播放的歌，没有时用一首编出来的。[given] 换掉平时给模组的那几项内容，
+     * 例如 `reason`、`page` 或 `song`，用来试各种情况
+     */
+    suspend fun run(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject = JsonObject(emptyMap())
+    ): ModTrialResult {
+        val started = nanoTime()
+        return try {
+            val answer = if (trial.kind == ModTrial.Kind.Source) ask(modId, trial, text, sampleSong, given)
+            else ask(modId, trial, text, chosen(modId, given) ?: playing ?: sampleSong, JsonObject(given - "song"))
+            remember(modId, trial.key, answer)
+            ModTrialResult(answer, null, elapsed(started))
+        } catch (error: IOException) {
+            ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.line)
+        }
+    }
+
+    /** 写了平台和编号的，和模组自己把歌交给应用时一样认 */
+    private suspend fun chosen(modId: String, given: JsonObject): SongItem? {
+        val song = given["song"] as? JsonObject ?: return null
+        val mod = manager.find(modId) ?: return null
+        return manager.book.find(mod, listOf(song)) { emptyList() }.firstOrNull() ?: throw IOException(
+            "that song is not usable, it needs source (netease, bilibili or youtube), id and title"
+        )
+    }
+
+    private suspend fun ask(modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject): JsonElement {
+        val hook = ModHook.find(trial.key)
+        fun changed(input: JsonObject) = JsonObject(input + given)
+        return when (trial.kind) {
+            ModTrial.Kind.Event -> JsonNull.also { manager.notify(modId, checkNotNull(hook), changed(eventInput(hook, playing))) }
+            ModTrial.Kind.Hook -> {
+                val input = hookInput(checkNotNull(hook), text, manager.book.describe(playing))
+                manager.call(modId, trial.key, changed(input), hook.permission)
+            }
+            ModTrial.Kind.Menu -> manager.runMenuItem(modId, trial.key.removePrefix("menu."), playing)
+            ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button.")) }
+            ModTrial.Kind.Source -> manager.call(modId, trial.key, changed(sourceInput(modId, trial.label, text)), ModPermission.Source)
+        }
+    }
+
+    private fun eventInput(hook: ModHook, playing: SongItem): JsonObject =
+        if (hook == ModHook.TrackFinished) arguments {
+            put("song", manager.book.describe(playing))
+            put("playedMs", playing.durationMs)
+            put("completed", true)
+        } else ModPlayerState(playing, playing = true, positionMs = 0L).describe(manager.book)
+
+    private fun hookInput(hook: ModHook, text: String, playing: JsonObject) = arguments {
+        when (hook) {
+            ModHook.LoadLyrics -> {
+                put("song", playing)
+                put("kind", "original")
+                put("lyric", text.ifBlank { SAMPLE_LYRIC })
+            }
+            ModHook.SearchResults -> {
+                put("source", ModSongs.SOURCE_NETEASE)
+                put("query", text)
+                putJsonArray("items") { add(playing) }
+            }
+            else -> {
+                put("song", playing)
+                put("quality", "high")
+                put("reason", "play")
+            }
+        }
+    }
+
+    private fun sourceInput(modId: String, method: String, text: String) = arguments {
+        when (method) {
+            "search" -> {
+                put("query", text)
+                put("page", 1)
+            }
+            "playlist" -> {
+                put("id", playlists[modId] ?: text)
+                put("page", 1)
+            }
+            "url", "lyric" -> {
+                put("song", songs[modId] ?: JsonObject(ModSongs.describe(sampleSong) + ("source" to JsonPrimitive(modId))))
+                if (method == "url") put("quality", "high")
+            }
+        }
+    }
+
+    private fun remember(modId: String, key: String, answer: JsonElement) {
+        val first = firstItem(answer) ?: return
+        if (key == "source.search" || key == "source.playlist") songs[modId] = JsonObject(first + ("source" to JsonPrimitive(modId)))
+        if (key == "source.playlists") (first["id"] as? JsonPrimitive)?.let { playlists[modId] = it.content }
+    }
+
+    private fun firstItem(answer: JsonElement): JsonObject? {
+        val items = answer as? JsonArray ?: (answer as? JsonObject)?.get("items") as? JsonArray
+        return items?.firstOrNull() as? JsonObject
+    }
+
+    private fun elapsed(started: Long): Long = (nanoTime() - started) / 1_000_000
+
+    private companion object {
+        val SOURCE_METHODS = listOf("search", "url", "lyric", "explore", "playlists", "playlist")
+        val SHADER_POSITION = Regex("""error: (\d+)""")
+        const val SAMPLE_LYRIC = "[00:01.00]Hello\n[00:05.00]World"
+        val sampleSong = SongItem(
+            id = 1L, name = "Sample", artist = "NeriPlayer", album = "", albumId = 0L, durationMs = 180_000L, coverUrl = null,
+            channelId = ListenTogetherChannels.NETEASE, audioId = "1"
+        )
+
+        fun arguments(build: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(build)
+    }
+}
