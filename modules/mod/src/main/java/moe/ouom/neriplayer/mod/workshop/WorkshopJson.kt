@@ -18,7 +18,8 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 
 private const val MAX_LOG_LINES = 100
 
-internal fun answer(build: JsonObjectBuilder.() -> Unit): WorkshopAnswer = buildJsonObject(build).let { WorkshopAnswer(it.toString(), it) }
+internal fun answer(failed: Boolean = false, build: JsonObjectBuilder.() -> Unit): WorkshopAnswer =
+    buildJsonObject(build).let { WorkshopAnswer(it.toString(), it, failed) }
 
 internal fun strings(values: Collection<String>) = JsonArray(values.map(::JsonPrimitive))
 

@@ -33,7 +33,7 @@ internal class ModWorkshopGate(
         scope.launch {
             allowed.collect {
                 open = it
-                if (!it) workshop.close()
+                if (it) workshop.reopen() else workshop.close()
             }
         }
         scope.launch { workshop.proposals.collect(::announce) }

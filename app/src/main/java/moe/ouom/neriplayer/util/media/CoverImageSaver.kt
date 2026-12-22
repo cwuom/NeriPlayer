@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.util.media
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
@@ -11,6 +12,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -44,26 +46,29 @@ suspend fun saveCoverToPictures(
             val extension = mimeTypeToExtension(mimeType)
             val displayName = buildDisplayName(suggestedName, extension)
 
-            body.byteStream().use { inputStream ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    saveWithMediaStore(
-                        context = context,
-                        inputStream = inputStream,
-                        displayName = displayName,
-                        mimeType = mimeType
-                    )
-                } else {
-                    saveToLegacyPictures(
-                        context = context,
-                        inputStream = inputStream,
-                        displayName = displayName,
-                        mimeType = mimeType
-                    )
-                }
-            }
+            body.byteStream().use { savePicture(context, it, displayName, mimeType) }
         }
     }.logFailure("CoverImageSaver") { "Save cover to pictures failed: sdk=${Build.VERSION.SDK_INT}" }
 }
+
+/** 把应用自己画的图片存进相册，返回文件名；安卓 9 及更早需要先有存储权限。 */
+suspend fun saveBitmapToPictures(
+    context: Context,
+    bitmap: Bitmap,
+    suggestedName: String
+): Result<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        savePicture(context, png.inputStream(), buildDisplayName(suggestedName, "png"), "image/png")
+    }.logFailure("CoverImageSaver") { "Save picture failed: sdk=${Build.VERSION.SDK_INT}" }
+}
+
+private fun savePicture(context: Context, inputStream: InputStream, displayName: String, mimeType: String): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        saveWithMediaStore(context, inputStream, displayName, mimeType)
+    } else {
+        saveToLegacyPictures(context, inputStream, displayName, mimeType)
+    }
 
 private fun saveWithMediaStore(
     context: Context,

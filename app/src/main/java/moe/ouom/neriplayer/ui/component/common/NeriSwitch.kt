@@ -7,13 +7,13 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import moe.ouom.neriplayer.ui.component.control.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.control.cleanSwitchColors
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /**
@@ -33,10 +33,7 @@ fun NeriSwitch(
         onCheckedChange = onCheckedChange,
         modifier = modifier,
         enabled = enabled,
-        // 非空 thumbContent 会让 M3 滑块在两种状态下都保持满尺寸
-        thumbContent = if (clean) {
-            {}
-        } else if (checked) {
+        thumbContent = if (!clean && checked) {
             {
                 Icon(
                     imageVector = Icons.Rounded.Check,
@@ -63,23 +60,6 @@ private fun materialSwitchColors(): SwitchColors = SwitchDefaults.colors(
     disabledCheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
     disabledUncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
     disabledUncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.12f)
-)
-
-// 主题已配对的前景色能在浅色强调轨道上保持滑块可辨认
-@Composable
-private fun cleanSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-    checkedTrackColor = MaterialTheme.colorScheme.primary,
-    checkedBorderColor = Color.Transparent,
-    uncheckedThumbColor = Color.White,
-    uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-    uncheckedBorderColor = Color.Transparent,
-    disabledCheckedThumbColor = Color.White.copy(alpha = 0.8f),
-    disabledCheckedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
-    disabledCheckedBorderColor = Color.Transparent,
-    disabledUncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-    disabledUncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-    disabledUncheckedBorderColor = Color.Transparent
 )
 
 /** Sheet grabber: Clean uses a short soft capsule, Material keeps the stock handle */

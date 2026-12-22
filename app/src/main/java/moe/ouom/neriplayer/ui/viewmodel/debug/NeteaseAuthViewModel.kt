@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginClient
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneLoginResult
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteasePhoneNumber
 import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val TAG = "NeteaseAuthViewModel"
 private const val NETEASE_DEFAULT_COUNTRY_CODE = "86"
@@ -327,8 +328,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun failureMessage(error: Exception): UiText =
         if (error is IOException) UiText.Resource(AppR.string.auth_network_error)
-        else error.message?.takeIf { it.isNotBlank() }?.let(UiText::Literal)
-            ?: UiText.Resource(AppR.string.auth_network_error)
+        else failureReason(error)
 }
 
 /** 成功结果带着 Cookie，只能逐类取字段，不能直接拼整个对象 */

@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -82,11 +83,22 @@ class ModTrials(
      */
     suspend fun run(
         modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject = JsonObject(emptyMap())
+    ): ModTrialResult = run(modId, trial, text, playing, given, ModTrigger.Tap)
+
+    internal suspend fun run(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
     ): ModTrialResult {
         val started = nanoTime()
         return try {
-            val answer = if (trial.kind == ModTrial.Kind.Source) ask(modId, trial, text, sampleSong, given)
-            else ask(modId, trial, text, chosen(modId, given) ?: playing ?: sampleSong, JsonObject(given - "song"))
+            val answer = when (trial.kind) {
+                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given)
+                ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+                else -> {
+                    val song = chosen(modId, given) ?: playing ?: sampleSong
+                    if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
+                    else ask(modId, trial, text, song, JsonObject(given - "song"))
+                }
+            }
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {
@@ -112,9 +124,7 @@ class ModTrials(
             }
             ModTrial.Kind.Hook ->
                 manager.call(modId, trial.key, changed(samples.of(checkNotNull(hook), playing, text)), hook.permission)
-            ModTrial.Kind.Menu -> manager.runMenuItem(modId, trial.key.removePrefix("menu."), playing)
-            ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button.")) }
-            ModTrial.Kind.Source -> manager.call(modId, trial.key, changed(sourceInput(modId, trial.label, text)), ModPermission.Source)
+            else -> manager.call(modId, trial.key, changed(sourceInput(modId, trial.label, text)), ModPermission.Source)
         }
     }
 

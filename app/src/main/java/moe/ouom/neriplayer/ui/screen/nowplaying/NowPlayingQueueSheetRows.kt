@@ -30,7 +30,7 @@ import androidx.compose.material.icons.outlined.ThumbDown as ThumbDownOutlined
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text

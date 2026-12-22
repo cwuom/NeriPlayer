@@ -21,7 +21,8 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
     fun suggest(text: String, reading: ScriptReading, caret: Int, explicit: Boolean = false): List<ScriptSuggestion> {
         val place = reading.place
         if (place == ScriptPlace.Nowhere) return emptyList()
-        val request = if (place is ScriptPlace.Header) header(text, reading, caret) else Request(text, place.from, caret, candidates(place, reading))
+        val request = if (place is ScriptPlace.Header) header(text, reading, caret)
+        else Request(text, place.from, caret, candidates(place, reading), joined = if (place is ScriptPlace.Quoted) WORD_JOINERS else "")
         if (request == null || (!explicit && request.isIdle)) return emptyList()
         return request.ranked()
     }
@@ -102,11 +103,11 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         val (tag, space, value) = match.destructured
         if (space.isEmpty()) return Request(text, caret - tag.length, caret, api.tags.asSequence().map {
             Candidate(it, SuggestionKind.Key, it.insert ?: "${it.name} ")
-        }, eager = true)
+        }, eager = true, joined = WORD_JOINERS)
         val word = value.substringAfterLast(' ')
         val from = caret - word.length
         return when (tag) {
-            "permission" -> Request(text, from, caret, permissions(value, reading), eager = true)
+            "permission" -> Request(text, from, caret, permissions(value, reading), eager = true, joined = WORD_JOINERS)
             "setting" -> if (value.isNotEmpty()) null else Request(text, from, caret, api.settings.asSequence().map {
                 Candidate(it, SuggestionKind.Snippet, it.insert.orEmpty())
             }, eager = true)
@@ -125,10 +126,14 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
     private class Candidate(val entry: ApiEntry, val kind: SuggestionKind, val insert: String, val label: String = entry.name, val unlikely: Boolean = false)
 
     private inner class Request(
-        private val text: String, private val from: Int, private val caret: Int,
-        private val candidates: Sequence<Candidate>, private val eager: Boolean = false
+        private val text: String, private val from: Int, caret: Int,
+        private val candidates: Sequence<Candidate>, private val eager: Boolean = false, joined: String = ""
     ) {
         private val prefix = text.substring(from, caret)
+
+        /** 光标停在一个名字中间时，后半截也一起换掉。还没输入时后面是别的内容，不动它 */
+        private val end = if (prefix.isEmpty()) caret else caret + text.asSequence().drop(caret)
+            .takeWhile { it.isLetterOrDigit() || it == '_' || it == '$' || it in joined }.count()
 
         /** 还没开始输入时，只有选项不多的地方才主动给出 */
         val isIdle: Boolean get() = prefix.isEmpty() && !eager && text.getOrNull(from - 1).let { it == null || it !in ".'\"" } && !offersFew
@@ -137,7 +142,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
         fun ranked(): List<ScriptSuggestion> = candidates
             // 正在输入的这个词自己也算出现过一次
-            .filterNot { it.kind == SuggestionKind.Local && it.label == prefix }
+            .filterNot { it.kind == SuggestionKind.Local && it.label == text.substring(from, end) }
             .mapNotNull { candidate -> rank(candidate.label, prefix, candidate.kind)?.let { it + weight(candidate) to candidate } }
             .distinctBy { it.second.label }
             .sortedBy { it.first }
@@ -149,27 +154,38 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
         private fun Candidate.build(): ScriptSuggestion {
             // 后面已经有括号了，只补名字
-            val written = text.getOrNull(caret)
-            val plain = if (written == '(' && kind == SuggestionKind.Call) label else insert
-            val single = if (kind == SuggestionKind.Key && written == ',') plain.removeSuffix(",") else plain
+            val written = text.getOrNull(end)
+            val plain = when {
+                written == '(' && kind == SuggestionKind.Call -> label
+                written == ':' && kind == SuggestionKind.Key -> label
+                else -> insert
+            }
+            val made = if (label in CONSTRUCTORS && !NEW.containsMatchIn(text.substring(lineStart(from), from))) "new $plain" else plain
+            val single = if (kind == SuggestionKind.Key && written == ',') made.removeSuffix(",") else made
             val indented = if ('\n' in single) single.replace("\n", "\n" + indentAt(from)) else single
             val mark = indented.indexOf(CARET)
             val clean = indented.replace(CARET, "")
             return ScriptSuggestion(
                 kind, label, entry.call ?: entry.values.joinToString(" | "), entry.about(chinese), entry.needs,
-                from, caret, clean, from + if (mark < 0) clean.length else mark
+                from, end, clean, from + if (mark < 0) clean.length else mark
             )
         }
 
-        private fun indentAt(offset: Int): String {
-            val start = text.lastIndexOf('\n', offset - 1) + 1
-            return text.substring(start, offset).takeWhile { it == ' ' || it == '\t' }
-        }
+        private fun lineStart(offset: Int): Int = text.lastIndexOf('\n', offset - 1) + 1
+
+        private fun indentAt(offset: Int): String = text.substring(lineStart(offset), offset).takeWhile { it == ' ' || it == '\t' }
     }
 
     private companion object {
         const val LIMIT = 40
         const val CARET = "\$0"
+
+        /** 权限、事件和主机名里除了字母还会有的字符 */
+        const val WORD_JOINERS = ".-:"
+
+        /** 不写 new 就会报错的几个 */
+        val CONSTRUCTORS = setOf("URL", "URLSearchParams", "TextEncoder", "TextDecoder", "Uint8Array")
+        val NEW = Regex("""\bnew\s+$""")
         val HEADER_LINE = Regex("""^\s*(?:/\*+|\*)?\s*@([\w.:-]*)(\s*)(.*)$""")
 
         /** 这些键后面几乎总是一段文本 */

@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.app.Application
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,6 +105,7 @@ import moe.ouom.neriplayer.data.playlist.usage.buildLocalPlaylistUsageLookup
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -162,7 +162,8 @@ fun HomeScreen(
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
     onNeteasePlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
     onOpenLanguageSettings: () -> Unit = {},
-    onOpenGeneralSettings: () -> Unit = {}
+    onOpenGeneralSettings: () -> Unit = {},
+    onOpenAccounts: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -487,9 +488,13 @@ fun HomeScreen(
                     if (isInternational) {
                         addInternationalHome(
                             env = majorEnv, shelves = shelves, recommendations = feed,
-                            onSelectKind = { homeKind = it }, onRetry = vm::refreshYtMusicHome,
-                            onRetryContinuation = vm::retryYouTubeHomeContinuation,
-                            onEnableYouTube = onOpenGeneralSettings
+                            onSelectKind = { homeKind = it },
+                            actions = InternationalHomeActions(
+                                onRetry = vm::refreshYtMusicHome,
+                                onRetryContinuation = vm::retryYouTubeHomeContinuation,
+                                onEnableYouTube = onOpenGeneralSettings,
+                                onSignIn = onOpenAccounts
+                            )
                         )
                     } else majorOrder.forEach { majorId ->
                         when (majorId) {

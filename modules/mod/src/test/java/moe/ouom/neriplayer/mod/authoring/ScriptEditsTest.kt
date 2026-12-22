@@ -96,6 +96,7 @@ class ScriptEditsTest {
         assertEquals("|", edit("b|b", ScriptEdits::deleteLines))
         assertEquals("b|\na\nc", edit("a\nb|\nc") { text, start, end -> ScriptEdits.move(text, start, end, up = true) })
         assertEquals("a\nc\nb|", edit("a\nb|\nc") { text, start, end -> ScriptEdits.move(text, start, end, up = false) })
+        assertEquals("the last line has no line break to keep selected", "b\n|a|", edit("|a\n|b") { text, start, end -> ScriptEdits.move(text, start, end, up = false) })
         assertNull(edit("a|\nb") { text, start, end -> ScriptEdits.move(text, start, end, up = true) })
         assertNull(edit("a\nb|") { text, start, end -> ScriptEdits.move(text, start, end, up = false) })
     }
@@ -122,6 +123,12 @@ class ScriptEditsTest {
         assertEquals(0, ScriptSearch("").find(text).size)
         assertEquals("T T\nT|s", result(text, ScriptSearch("song").replaceAll(text, "T")))
         assertNull(ScriptSearch("nothing").replaceAll(text, "T"))
+        assertEquals("Song T|\nsongs", result(text, ScriptSearch("song").replaceOne(text, 1, "T")))
+        assertEquals("starts over at the end", "T| song\nsongs", result(text, ScriptSearch("song").replaceOne(text, 11, "T")))
+        assertNull(ScriptSearch("nothing").replaceOne(text, 0, "T"))
+        val many = "a".repeat(10_050)
+        assertEquals("only what is shown is limited", 10_000, ScriptSearch("a").find(many).size)
+        assertEquals("b".repeat(10_050) + "|", result(many, ScriptSearch("a").replaceAll(many, "b")))
         assertEquals(12, ScriptSearch(":12").line)
         assertNull(ScriptSearch(":x").line)
         assertNull(ScriptSearch(":0").line)
@@ -185,6 +192,14 @@ class ScriptEditsTest {
         val desk = ScriptDesk(api, chinese = true, language = "zh")
         assertEquals(emptyList<ScriptMention>(), desk.glance("neri.storage.\nawait load()").reading.unknown)
         assertEquals(listOf("gte"), desk.glance("neri.storage\n  .gte('a')").reading.unknown.map(ScriptMention::name))
+    }
+
+    /** 网址里有 //，后面的代码会先被当成注释 */
+    @Test
+    fun addressesInChineseQuotesAreFixedToo() {
+        val text = "fetch（“https://a.com/x”， “http://b.com”）；\nok（） // “https://c.com”"
+        val edit = checkNotNull(WidePunctuation.fix(text, ScriptScanner(text).scan()))
+        assertEquals("fetch(\"https://a.com/x\", \"http://b.com\");\nok() // “https://c.com”", text.replaceRange(edit.from, edit.to, edit.text))
     }
 
     @Test

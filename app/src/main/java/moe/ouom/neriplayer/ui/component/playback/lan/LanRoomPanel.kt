@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.component.playback.lan
 
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -30,6 +31,14 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.Button
+import moe.ouom.neriplayer.ui.component.control.FilledTonalButton
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
+import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -219,7 +228,7 @@ private fun RoomControls(manager: LanSessionManager, state: LanSessionState, onD
         }
     }
     if (room != null) {
-        Surface(onClick = onDeviceVolume, shape = NeriDesign.tokens.cardShape,
+        ClickableSurface(onClick = onDeviceVolume, shape = NeriDesign.tokens.cardShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {

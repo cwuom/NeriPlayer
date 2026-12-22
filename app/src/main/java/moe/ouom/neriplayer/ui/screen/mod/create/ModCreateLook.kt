@@ -172,11 +172,12 @@ private val NAV_SLOTS = listOf(
 internal fun ModNavIconPage(create: ModCreateViewModel) {
     val chooser = rememberChooser(create, listOf(ModIconOrigin.Library, ModIconOrigin.Own))
     var slot by remember { mutableStateOf(NAV_SLOTS.first().slot) }
-    val pick = { choice: ModIconChoice -> create.form = create.form.run { copy(icons = icons + (slot to choice)) } }
+    val icons = create.form.icons.orEmpty()
+    val pick = { choice: ModIconChoice -> create.form = create.form.run { copy(icons = this.icons.orEmpty() + (slot to choice)) } }
     ModIconGrid {
-        wide("preview") { ModNavPreview(create.form.icons, slot) { slot = it } }
-        wide("hint") { ModNavHint(slot in create.form.icons) { create.form = create.form.run { copy(icons = icons - slot) } } }
-        modIconChooser(chooser, { create.form.icons[slot] == ModIconChoice(it) }, ModIconActions(
+        wide("preview") { ModNavPreview(icons, slot) { slot = it } }
+        wide("hint") { ModNavHint(slot in icons) { create.form = create.form.run { copy(icons = this.icons.orEmpty() - slot) } } }
+        modIconChooser(chooser, { icons[slot] == ModIconChoice(it) }, ModIconActions(
             onGlyph = { pick(ModIconChoice(it)) }, onOwn = { pick(ModIconChoice(it.shapes)) }
         ))
     }

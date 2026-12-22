@@ -56,12 +56,20 @@ internal object PlayerModPlayer : ModPlayer {
     override suspend fun skipTo(index: Int) = onMain { PlayerManager.playFromQueue(index) }
 
     /** 排在下一首的要倒着加，最后加的那首离正在播放的最近 */
-    override suspend fun enqueue(songs: List<SongItem>, next: Boolean) = onMain {
-        when {
-            PlayerManager.currentQueueFlow.value.isEmpty() -> start(songs, 0)
-            next -> songs.asReversed().forEach(PlayerManager::addToQueueNext)
-            else -> songs.forEach(PlayerManager::addToQueueEnd)
+    override suspend fun enqueue(songs: List<SongItem>, next: Boolean): Int = withContext(Dispatchers.Main) {
+        if (PlayerManager.currentQueueFlow.value.isEmpty()) {
+            start(songs, 0)
+            return@withContext if (PlayerScriptPort.queueIsRemote) songs.size else PlayerManager.currentQueueFlow.value.size
         }
+        if (next) songs.asReversed().count { put(it, PlayerManager::addToQueueNext) }
+        else songs.count { put(it, PlayerManager::addToQueueEnd) }
+    }
+
+    /** 房间不让改队列时，加歌的方法什么也不做也不报错，只能看队列变了没有。别的设备上的队列要过一会儿才变 */
+    private fun put(song: SongItem, add: (SongItem) -> Unit): Boolean {
+        val before = PlayerManager.currentQueueFlow.value
+        add(song)
+        return PlayerScriptPort.queueIsRemote || PlayerManager.currentQueueFlow.value !== before
     }
 
     @Volatile

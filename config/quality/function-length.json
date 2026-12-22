@@ -5,7 +5,7 @@
   },
   "exempt": [
     {
-      "path": "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/page/SettingsSearchIndex.kt",
+      "path": "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/page/SettingsSearchManualEntries.kt",
       "functions": ["manualSettingsSearchEntries(*"],
       "reason": "Declarative settings search schema; it grows by one entry per setting."
     },

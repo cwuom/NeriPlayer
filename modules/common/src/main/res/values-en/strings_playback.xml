@@ -73,9 +73,10 @@
     <string name="sleep_timer_finish_current">Stop after current song</string>
     <string name="sleep_timer_finish_playlist">Stop after playlist</string>
     <string name="sleep_timer_start_countdown">Start Countdown</string>
-    <string name="sleep_timer_countdown_finish_current">After countdown, finish current song</string>
-    <string name="sleep_timer_other_modes">Other Modes</string>
-    <string name="sleep_timer_close">Close</string>
+    <string name="sleep_timer_change">Change</string>
+    <string name="sleep_timer_finish_song_first">Then let the song finish</string>
+    <string name="sleep_timer_stops_at">Stops at %1$s</string>
+    <string name="sleep_timer_stops_after_song_at">Stops when the song playing at %1$s ends</string>
     <string name="playback_login_required">Sign-in is required before this track can be played.</string>
     <string name="nowplaying_no_playback">No Playback</string>
     <string name="notification_timer_remaining">⏱ Stops in %1$s</string>

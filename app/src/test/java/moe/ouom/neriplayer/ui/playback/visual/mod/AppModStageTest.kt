@@ -54,17 +54,18 @@ class AppModStageTest {
     @Test
     fun textsThatWouldBeIgnoredAreReported() {
         val texts = mapOf(
-            "action_cancel" to "Never mind", "not_a_text" to "x", "mod_install" to "Safe", "player_volume_percent_missing" to "%1\$d"
+            "action_cancel" to "Never mind", "not_a_text" to "x", "mod_install" to "Safe", "cover_preview_zoom_percent" to "%1\$s"
         )
         val found = problems(ModUiContributions(texts = mapOf("*" to texts)))
         assertEquals(found.toString(), 3, found.size)
+        assertTrue(found.toString(), found.any { it.startsWith("text cover_preview_zoom_percent is not used") })
         assertTrue(found.toString(), "text not_a_text does not exist in this version of the app" in found)
         assertTrue(found.toString(), "text mod_install cannot be changed by mods" in found)
     }
 
     @Test
     fun iconsAreCheckedEverywhereTheyAreUsed() {
-        val broken = ModIcon(listOf(ModIconLayer("M0 0 Q")))
+        val broken = ModIcon(listOf(ModIconLayer("M0 0K9 9")))
         val fine = ModIcon(listOf(ModIconLayer("M0 0H24V24Z")))
         val unknownColour = ModIcon(listOf(ModIconLayer("M0 0H24V24Z", color = "red")))
         val found = problems(
@@ -74,6 +75,7 @@ class AppModStageTest {
             ), listOf(ModMenuItem("go", "Go", broken))
         )
         assertTrue(found.toString(), found.any { it.startsWith("icon nav.explore") } && found.any { it.startsWith("icon home.title") })
+        assertTrue(found.toString(), found.any { it.startsWith("icon of menu item go") })
         assertTrue(found.toString(), found.none { "nav.home" in it })
     }
 }

@@ -9,6 +9,7 @@
     <string name="playlist_no_favorite">No Favorites</string>
     <string name="playlist_count">Playlist Count</string>
     <string name="playlist_add_to">Add to Playlist</string>
+    <string name="playlist_song_already_added">Already in this playlist</string>
     <string name="playlist_export">Export Playlist</string>
     <string name="playlist_import">Import Playlist</string>
     <string name="playlist_export_desc">Export as backup</string>

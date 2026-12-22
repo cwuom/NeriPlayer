@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.ModTrial
 import moe.ouom.neriplayer.mod.manifest.ModUiContributions
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
@@ -51,7 +51,7 @@ internal fun ModTrialPanel(session: ModEditorSession, page: ModEditorPageState) 
         ModPanelNote(stringResource(CoreCommonR.string.mod_run_save_first))
         MiuixSettingsButton(page::save, Modifier.padding(horizontal = 20.dp)) { Text(stringResource(CoreCommonR.string.mod_action_install)) }
     }
-    val trials = remember(mod.contributions) { AppContainer.mods.trials.of(mod) }
+    val trials = remember(mod.contributions, mod.manifest.settings) { AppContainer.mods.trials.of(mod) }
     var text by rememberSaveable { mutableStateOf("") }
     LazyColumn {
         if (dirty) item { ModStaleRow(page::save) }

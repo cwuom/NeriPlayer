@@ -3,15 +3,18 @@ package moe.ouom.neriplayer.ui.screen.tab
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
+import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.StorageUsageSection
 import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DownloadDirectoryProcessingPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStorageControls
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStorageDetailsController
-import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStoragePageAvailability
-import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStorageSelectionState
-import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStoragePageAvailability
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.shouldShowSharedDownloadDirectoryProcessing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,47 +27,61 @@ class SettingsStoragePageControllerTest {
         val shared = DownloadDirectoryProcessingPresentation(false, false, true)
         val local = DownloadDirectoryProcessingPresentation(false, true, false)
 
-        assertTrue(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Storage, shared))
-        assertFalse(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Downloads, shared))
-        assertFalse(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Storage, local))
+        assertTrue(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Downloads, shared))
+        assertFalse(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Storage, shared))
+        assertFalse(shouldShowSharedDownloadDirectoryProcessing(SettingsPage.Downloads, local))
     }
 
     @Test
-    fun `storage page availability follows directory selection`() {
-        assertEquals(
-            SettingsStoragePageAvailability(false),
-            settingsStoragePageAvailability(null)
-        )
-        assertEquals(
-            SettingsStoragePageAvailability(false),
-            settingsStoragePageAvailability("")
-        )
-        assertEquals(
-            SettingsStoragePageAvailability(true),
-            settingsStoragePageAvailability("content://selected")
-        )
+    fun `cleaning runs once at a time, closes the sheet and measures again`() = runTest {
+        val usage = SettingsStorageDetailsController(
+            mutableStateOf(StorageUsageSummary.Empty), mutableStateOf(false), mutableIntStateOf(0)
+        ) { StorageUsageSummary.Empty }
+        val release = CompletableDeferred<Unit>()
+        val cleared = mutableListOf<StorageCacheClearOptions>()
+        val controls = storageControls(usage) { options ->
+            cleared += options
+            release.await()
+        }
+        val lyricsOnly = StorageCacheClearOptions(audioCache = false, imageCache = false, lyricsCache = true)
+
+        controls.cleanupVisible = true
+        controls.clear(lyricsOnly)
+        controls.clear(StorageCacheClearOptions())
+        runCurrent()
+        assertTrue(controls.isClearing)
+        assertEquals(listOf(lyricsOnly), cleared)
+
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(controls.isClearing)
+        assertFalse(controls.cleanupVisible)
+        assertTrue(usage.isScanning)
     }
 
     @Test
-    fun `cache choices keep the original safe defaults and independent toggles`() {
-        val selection = SettingsStorageSelectionState()
+    fun `only the audio and image caches are selected to begin with`() = runTest {
+        val controls = storageControls(
+            SettingsStorageDetailsController(
+                mutableStateOf(StorageUsageSummary.Empty), mutableStateOf(false), mutableIntStateOf(0)
+            ) { StorageUsageSummary.Empty }
+        ) {}
 
-        assertFalse(selection.showClearCacheDialog)
-        assertTrue(selection.clearAudioCache)
-        assertTrue(selection.clearImageCache)
-        assertFalse(selection.clearSharedMediaCache)
-        assertFalse(selection.clearLyricsCache)
-        assertFalse(selection.clearNeteasePlaylistCache)
-        assertFalse(selection.clearBiliFavoriteCache)
-        assertFalse(selection.clearBiliArchiveCache)
-        assertFalse(selection.clearYoutubePlaylistCache)
-        assertFalse(selection.clearLogFiles)
-        assertFalse(selection.clearCrashLogs)
-
-        selection.clearSharedMediaCache = true
-        assertTrue(selection.clearSharedMediaCache)
-        assertFalse(selection.clearLyricsCache)
+        assertFalse(controls.cleanupVisible)
+        assertEquals(StorageCacheClearOptions(audioCache = true, imageCache = true), controls.cleanupOptions)
+        assertFalse(controls.cleanupOptions.needsExtraCacheClear)
     }
+
+    private fun TestScope.storageControls(
+        usage: SettingsStorageDetailsController,
+        clear: suspend (StorageCacheClearOptions) -> Unit
+    ) = SettingsStorageControls(
+        usage = usage,
+        scope = this,
+        clearCache = clear,
+        estimateCacheClear = { PlayerCacheClearEstimate(null, null) },
+        onOpenDetails = {}
+    )
 
     @Test
     fun `storage scan only starts after a request and publishes its result`() = runTest {

@@ -24,11 +24,14 @@
 
 const nameOf = (song) => `${song.title} - ${song.artist}`
 
+/** 不同来源的歌可能编号相同，分 P 视频的每一段编号也相同 */
+const keyOf = (song) => `${song.source}:${song.id}:${song.partId ?? ''}`
+
 /** 全部歌单里的歌，同一首只留一次 */
 async function everySong() {
   const songs = new Map()
   for (const { id } of await neri.library.playlists()) {
-    for (const song of await neri.library.songs(id)) songs.set(`${song.source}:${song.id}:${song.partId ?? ''}`, song)
+    for (const song of await neri.library.songs(id)) songs.set(keyOf(song), song)
   }
   return [...songs.values()]
 }
@@ -37,7 +40,7 @@ neri.menu({
   id: 'artist',
   title: '连着听这位歌手',
   onClick: async (song) => {
-    const same = (await everySong()).filter((other) => other.artist === song.artist && other.id !== song.id)
+    const same = (await everySong()).filter((other) => other.artist === song.artist && keyOf(other) !== keyOf(song))
     await neri.player.playSongs([song, ...same])
     await neri.ui.toast(`接下来还有 ${same.length} 首`)
   },

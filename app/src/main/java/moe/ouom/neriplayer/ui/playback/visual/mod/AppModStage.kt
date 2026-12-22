@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -19,6 +22,7 @@ import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.mod.ui.ShaderUniforms
 import moe.ouom.neriplayer.mod.ui.TextOverrides
 
@@ -105,8 +109,11 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         val look = manager.lookOf(mod, light.date)
         // 着色器在应用自己的进程里画，写坏了可能连应用一起崩溃，所以和真正显示时一样先记一笔
         val effects = listOfNotNull(look.background?.shader, look.cover) + look.layers
-        val begun = effects.filter { manager.beginEffectTrial(it) }
+        val begun = ArrayList<OwnedEffect>()
         try {
+            // 记上以后才取消的话，不撤掉这一笔，下次打开应用时会以为是它弄崩的
+            withContext(NonCancellable) { effects.filterTo(begun) { manager.beginEffectTrial(it) } }
+            currentCoroutineContext().ensureActive()
             return ModSketch(look, light, begun).draw()
         } finally {
             begun.forEach { manager.finishEffectTrial(it, passed = false) }

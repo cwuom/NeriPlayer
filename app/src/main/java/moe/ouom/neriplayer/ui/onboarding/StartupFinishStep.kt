@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.onboarding
 
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -83,17 +83,12 @@ internal fun StartupFinishStepBody(
                 )
             }
         }
+        StartupModelDownloads()
         Text(
             text = stringResource(AppR.string.onboarding_learning_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(AppR.string.onboarding_learning_desc),
-            modifier = Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         StartupLearningGuideContent()
     }
@@ -179,7 +174,7 @@ private fun StartupFinishChoiceTile(
     val colors = MaterialTheme.colorScheme
     val clean = NeriDesign.isClean
     val editDescription = stringResource(AppR.string.onboarding_choice_edit, summary.label)
-    Surface(
+    ClickableSurface(
         onClick = onClick,
         modifier = modifier.semantics {
             role = Role.Button

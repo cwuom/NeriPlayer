@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
+import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.broker.withinStorage
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
@@ -250,7 +251,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 出问题时一次关掉全部模组 */
-    suspend fun disableAll() = registry.mods.value.filter(InstalledMod::enabled).forEach { setEnabled(it.id, false) }
+    suspend fun disableAll() {
+        registry.mods.value.filter(InstalledMod::enabled).forEach { setEnabled(it.id, false) }
+        withContext(Dispatchers.IO) { if (store.disableForeign() > 0) registry.save() }
+    }
 
     fun find(modId: String): InstalledMod? = registry.find(modId)
 
@@ -317,10 +321,18 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /**
      * 写入脚本并试运行一次，拿到它声明的接入点。[grants] 是用户在确认页勾选的权限
      *
-     * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因。[assisted] 是第一次由 AI 工具交上来的
+     * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因。[assisted] 是第一次由 AI 工具交上来的。
+     * [check] 在写入前的最后一刻看一眼现在装着的那一个，不合适就抛出，什么都不会改
      */
-    suspend fun install(preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false): InstalledMod {
-        val mod = runtime.replace(preview.manifest.id) { withContext(Dispatchers.IO) { commit(preview, grants, assisted) } }
+    suspend fun install(
+        preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
+    ): InstalledMod {
+        val mod = runtime.replace(preview.manifest.id) {
+            withContext(Dispatchers.IO) {
+                check(registry.find(preview.manifest.id))
+                commit(preview, grants, assisted)
+            }
+        }
         faults.reset(mod.id)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
         if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
@@ -335,7 +347,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val previous = registry.find(preview.manifest.id)
         // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
         val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
-        store.writeScript(preview.manifest.id, preview.script)
+        val replaced = store.writeScript(preview.manifest.id, preview.script)
         effects.forget(preview.manifest.id)
         val mod = InstalledMod(
             manifest = preview.manifest,
@@ -357,6 +369,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             registry.save()
         } catch (error: IOException) {
             if (previous != null) registry.put(previous) else registry.remove(mod.id)
+            replaced.restore()
             throw error
         }
         return mod
@@ -406,17 +419,19 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     suspend fun setSetting(modId: String, key: String, value: JsonPrimitive) {
-        // 接连改两项时两次读改写会同时进行，不排队就会丢掉其中一项
+        // 接连改两项时两次读改写会同时进行，不排队就会丢掉其中一项。通知也排在里面，模组才会按顺序收到新值
         settingWrites.withLock {
-            withContext(Dispatchers.IO) { store.writeObject(modId, ModFile.Settings, settingValues(modId) + (key to value)) }
-        }
-        // 设置可能影响背景、文字这类静态内容，订阅了变化的模组需要跑一次才能重新声明
-        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: return
-        val values = withContext(Dispatchers.IO) { settingValues(modId) }
-        if (SETTINGS_CHANGED in mod.contributions.events) {
-            runCatchingMod(modId) { runtime.emit(modId, SETTINGS_CHANGED, JsonObject(values)) }
-        } else {
-            runtime.emitIfRunning(modId, SETTINGS_CHANGED, JsonObject(values))
+            val values = withContext(Dispatchers.IO) {
+                store.writeObject(modId, ModFile.Settings, settingValues(modId) + (key to value))
+                JsonObject(settingValues(modId))
+            }
+            // 设置可能影响背景、文字这类静态内容，订阅了变化的模组需要跑一次才能重新声明
+            val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: return
+            if (SETTINGS_CHANGED in mod.contributions.events) {
+                runCatchingMod(modId) { runtime.emit(modId, SETTINGS_CHANGED, values) }
+            } else {
+                runtime.emitIfRunning(modId, SETTINGS_CHANGED, values)
+            }
         }
     }
 
@@ -443,16 +458,29 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
-    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = attention.during(modId) {
-        val value = buildJsonObject { put("song", book.describe(song)) }
-        call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS)
-    }
+    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = runMenuItem(modId, itemId, song, ModTrigger.Tap)
+
+    internal suspend fun runMenuItem(modId: String, itemId: String, song: SongItem, trigger: ModTrigger): JsonElement =
+        attention.during(modId, trigger) {
+            val value = buildJsonObject { put("song", book.describe(song)) }
+            call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS)
+        }
 
     /** 用户点了设置里的按钮 */
-    suspend fun pressSetting(modId: String, key: String) {
+    suspend fun pressSetting(modId: String, key: String) = pressSetting(modId, key, ModTrigger.Tap)
+
+    internal suspend fun pressSetting(modId: String, key: String, trigger: ModTrigger) {
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
         if (mod.manifest.settings.none { it.key == key && it.type == ModSettingType.Button }) throw IOException("there is no button $key")
-        attention.during(modId) { runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS) }
+        // 刚改的设置先存好，按钮里读到的才是新值
+        settingWrites.withLock {}
+        attention.during(modId, trigger) { runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS) }
+    }
+
+    /** 不再等这个模组了，它开着的弹窗和请求一起收走 */
+    internal fun abandon(modId: String) {
+        attention.end(modId)
+        runtime.cancelRequests(modId)
     }
 
     /** 播放状态变化时通知订阅了的模组 */

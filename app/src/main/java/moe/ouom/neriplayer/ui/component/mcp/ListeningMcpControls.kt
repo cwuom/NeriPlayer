@@ -89,7 +89,9 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
                 McpDialogSwitch(R.string.mcp_mods, R.string.mcp_mods_desc, mods, rememberMcpSwitch(repository, AutoSettingsSchema.network.listeningMcpMods))
                 if (address == null) McpDialogSwitch(
                     R.string.mcp_usb, R.string.mcp_usb_desc, usbOnly,
-                    rememberMcpSwitch(repository, AutoSettingsSchema.network.listeningMcpUsbOnly)
+                    rememberMcpSwitch(repository, AutoSettingsSchema.network.listeningMcpUsbOnly),
+                    // 启动时读的是这一刻的值，这时再改就和实际开放的范围对不上了
+                    enabled = !status.starting
                 )
                 if (mods && address != null) McpRecentActions()
                 status.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -200,15 +202,15 @@ private fun McpRecentActions() {
 }
 
 @Composable
-private fun McpDialogSwitch(title: Int, description: Int, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp),
+private fun McpDialogSwitch(title: Int, description: Int, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
 ) {
     Column(Modifier.weight(1f)) {
         Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    MiuixSettingsSwitch(checked = checked, onCheckedChange = null)
+    MiuixSettingsSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
 }
 
 @Composable

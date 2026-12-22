@@ -1,12 +1,22 @@
 package moe.ouom.neriplayer.mod.workshop
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,8 +36,8 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** AI 工具交上来、还等用户点头的模组 */
-class ModProposal internal constructor(val preview: ModInstallPreview) {
+/** AI 工具交上来、还等用户点头的模组。[base] 是它改的那一份源码的摘要，整个重写的没有 */
+class ModProposal internal constructor(val preview: ModInstallPreview, internal val base: String? = null) {
     val id: String get() = preview.manifest.id
     internal val decision = CompletableDeferred<InstalledMod?>()
 }
@@ -62,6 +72,10 @@ class ModWorkshop(
     val library = WorkshopLibrary(authoring)
     val bench = WorkshopBench(manager, trials, WAIT_MILLIS, ::open)
     private val writing = Mutex()
+    private val running: MutableSet<Job> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var isOpen = true
     private val sequence = AtomicLong()
     private val mutableProposals = MutableStateFlow<List<ModProposal>>(emptyList())
     private val mutableActions = MutableStateFlow<List<WorkshopAction>>(emptyList())
@@ -89,23 +103,33 @@ class ModWorkshop(
     }
 
     /** 一处或几处一起改，全部对得上才会写进去 */
-    suspend fun edit(id: String, changes: List<TextChange>): WorkshopWrite = write(changes.foldIndexed(source(id)) { index, script, change ->
-        change.apply(script, if (changes.size == 1) "old_text" else "old_text of edit ${index + 1}")
-    })
+    suspend fun edit(id: String, changes: List<TextChange>): WorkshopWrite {
+        val source = source(id)
+        val changed = changes.foldIndexed(source) { index, script, change ->
+            change.apply(script, if (changes.size == 1) "old_text" else "old_text of edit ${index + 1}")
+        }
+        return write(changed, id, ModManifestParser.sha256Hex(source))
+    }
 
     /** 换回上一次的源码。上一次之后加的权限不会留下，撤掉的权限要重新问用户 */
-    suspend fun undo(id: String): WorkshopWrite =
-        write(manager.previousSource(open(id).id) ?: throw WorkshopRefusal("There is no earlier version of this mod."))
+    suspend fun undo(id: String): WorkshopWrite {
+        val current = open(id).sha256
+        return write(manager.previousSource(id) ?: throw WorkshopRefusal("There is no earlier version of this mod."), id, current)
+    }
 
-    suspend fun write(script: String): WorkshopWrite {
+    suspend fun write(script: String): WorkshopWrite = write(script, null, null)
+
+    /** [id] 和 [base] 是改的哪一个模组的哪一份源码。标识变了，或者那份源码已经不是装着的那份，都不能写进去 */
+    private suspend fun write(script: String, id: String?, base: String?): WorkshopWrite {
         val problems = check(script)
         // 明知跑不起来的不去打扰用户，直接让对方改好再交
         if (problems.any { it.kind.severity == ScriptProblemKind.Severity.Error }) return WorkshopWrite(WorkshopWrite.Status.Rejected, null, problems)
         val proposal = writing.withLock {
             val preview = preview(script)
+            if (id != null && preview.manifest.id != id) throw WorkshopRefusal("An edit cannot change the @id. Use mod_write to make another mod.")
             if (preview.isUnchanged) return WorkshopWrite(WorkshopWrite.Status.Unchanged, preview.installed, problems)
-            if (!preview.needsConsent) return install(preview, problems)
-            propose(preview)
+            if (!preview.needsConsent) return install(preview, problems, base)
+            propose(preview, base)
         }
         // 用户通常就在旁边，等一小会儿就不用 AI 反复来问
         val decided = withTimeoutOrNull(consentWaitMillis) { Decision(proposal.decision.await()) }
@@ -132,21 +156,31 @@ class ModWorkshop(
         throw WorkshopRefusal("The header was not accepted: ${error.message}")
     }
 
-    private suspend fun install(preview: ModInstallPreview, problems: List<ScriptProblem>): WorkshopWrite {
+    private suspend fun install(preview: ModInstallPreview, problems: List<ScriptProblem>, base: String?): WorkshopWrite {
         val seen = bench.lastLine(preview.manifest.id)
         val installed = checkNotNull(preview.installed)
-        val mod = manager.install(preview, preview.manifest.requestedPermissions.filterTo(HashSet(), installed::isGranted))
-        trials.checkLooks(mod)
+        val grants = preview.manifest.requestedPermissions.filterTo(HashSet(), installed::isGranted)
+        currentCoroutineContext().ensureActive()
+        // 已经开始写就写完，停在一半会留下没有启动过的模组
+        val mod = withContext(NonCancellable) {
+            manager.install(preview, grants) { requireShared(it, base) }.also { trials.checkLooks(it) }
+        }
         return WorkshopWrite(WorkshopWrite.Status.Installed, mod, problems, bench.newLines(mod.id, seen))
     }
 
+    /** 写入前的最后一刻再看一次：检查语法和等用户点头的时候，用户可能收回了它，或者自己改了代码 */
+    private fun requireShared(installed: InstalledMod?, base: String?) {
+        if (installed?.assisted == false) throw WorkshopRefusal("The user no longer shares this mod with AI tools.")
+        if (base != null && installed?.sha256 != base) throw WorkshopRefusal("The mod was changed in the meantime. Read its source again and repeat the edit.")
+    }
+
     /** 同一个模组只留最新交上来的一份，前一份算作作废 */
-    private fun propose(preview: ModInstallPreview): ModProposal {
+    private fun propose(preview: ModInstallPreview, base: String?): ModProposal {
         mutableProposals.value.firstOrNull { it.preview.sha256 == preview.sha256 }?.let { return it }
         if (mutableProposals.value.count { it.id != preview.manifest.id } >= MAX_WAITING) throw WorkshopRefusal(
             "Too many mods are waiting for the user. Ask them to answer the requests on the phone first."
         )
-        val proposal = ModProposal(preview)
+        val proposal = ModProposal(preview, base)
         mutableProposals.update { waiting ->
             waiting.filter { it.id == proposal.id }.forEach { it.decision.complete(null) }
             waiting.filter { it.id != proposal.id } + proposal
@@ -154,11 +188,11 @@ class ModWorkshop(
         return proposal
     }
 
-    /** 只由界面调用。[grants] 是用户在确认页勾选的权限 */
+    /** 只由界面调用。[grants] 是用户在确认页勾选的权限。已经作废的那份不会再装上，抛出 [WorkshopRefusal] */
     suspend fun approve(proposal: ModProposal, grants: Set<ModPermission>): InstalledMod {
-        remove(proposal)
+        if (!remove(proposal)) throw WorkshopRefusal("The request was withdrawn.")
         val mod = try {
-            manager.install(proposal.preview, grants, assisted = true).also { trials.checkLooks(it) }
+            manager.install(proposal.preview, grants, assisted = true) { requireShared(it, proposal.base) }.also { trials.checkLooks(it) }
         } catch (error: IOException) {
             proposal.decision.complete(null)
             throw error
@@ -169,14 +203,39 @@ class ModWorkshop(
 
     /** 只由界面调用 */
     fun decline(proposal: ModProposal) {
-        remove(proposal)
-        proposal.decision.complete(null)
+        if (remove(proposal)) proposal.decision.complete(null)
     }
 
-    private fun remove(proposal: ModProposal) = mutableProposals.update { waiting -> waiting.filter { it !== proposal } }
+    /** 同意、作废和换成新的一份只有一个能成，返回是不是这一次拿走的 */
+    private fun remove(proposal: ModProposal): Boolean = proposal in mutableProposals.getAndUpdate { waiting -> waiting.filter { it !== proposal } }
 
-    /** 用户关掉了开关或停了服务，没答复的都作废 */
-    fun close() = mutableProposals.value.forEach(::decline)
+    /** 用户打开了开关 */
+    fun reopen() {
+        isOpen = true
+    }
+
+    /** 用户关掉了开关或停了服务：正在做的停下，没答复的作废。重新打开以后它们也不会接着做 */
+    fun close() {
+        isOpen = false
+        running.forEach(Job::cancel)
+        mutableProposals.value.forEach(::decline)
+    }
+
+    /** 工具都在这里面运行，[close] 才停得下来 */
+    internal suspend fun <T> whileOpen(action: suspend () -> T): T = coroutineScope {
+        val work = async(start = CoroutineStart.LAZY) { action() }
+        running += work
+        try {
+            // 先登记再看开关，刚好同时关掉时至少有一边会发现
+            if (!isOpen) work.cancel()
+            work.await()
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw WorkshopRefusal("The user has turned off mod development for AI tools.")
+        } finally {
+            running -= work
+        }
+    }
 
     private fun open(id: String): InstalledMod = manager.find(id)?.takeIf(InstalledMod::assisted) ?: throw WorkshopRefusal(
         "No mod \"$id\" is shared with AI tools. Call mod_list to see the ones that are. " +

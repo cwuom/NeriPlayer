@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
 import moe.ouom.neriplayer.mod.authoring.ScriptSearch
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -146,8 +145,8 @@ private fun ReplaceRow(page: ModEditorPageState) = Row(verticalAlignment = Align
 
 internal fun ModEditorPageState.replaceCurrent() {
     val at = find.matches.getOrNull(find.current) ?: return
-    val replacement = find.replacement.text
-    edit { _, _, _ -> ScriptChange(at, at + find.query.text.length, replacement, at + replacement.length) }
+    // 关键词或代码可能刚刚改过，标出来的位置还是上一次的
+    edit { text, _, _ -> find.search.replaceOne(text.toString(), at, find.replacement.text) }
 }
 
 internal fun ModEditorPageState.replaceEverything() = edit { text, _, _ -> find.search.replaceAll(text.toString(), find.replacement.text) }

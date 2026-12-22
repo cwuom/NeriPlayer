@@ -307,6 +307,12 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - 共享歌词数据位于 `:model` 的 `lyrics` 包。
 - 旧 `AppleMusicLyric` 名称只存在于 `ui/component/LyricsCompatibility.kt` 的 `@Deprecated` 包装，新代码使用 `SyncedLyricsView`。
 
+**`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
+
+- 按钮、开关、滑杆、勾选、标签、输入框、进度指示、下拉刷新等基础控件，名字和参数与 Material 3 一致。Material You 风格直接转给原生控件，简洁风格使用自己的绘制和动画。
+- 页面从这个包导入控件，不直接导入 `androidx.compose.material3` 的同名控件，否则简洁风格里会混入 Material 的样子。`StyleAwareControlUsageTest` 会拦住这种导入。
+- 搜索框统一用 `ui/component/common/NeriSearchField.kt`，等宽分段选择统一用 `NeriSegmentedTabs.kt`。
+
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/playback/`**
 
 - `NeriMiniPlayer.kt` 负责底部迷你播放器、播放暂停和横向滑动切歌。

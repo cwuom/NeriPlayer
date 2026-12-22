@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.effect.glass
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.runtime.MutableState
@@ -41,6 +40,7 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 internal data class AdvancedGlassOverscrollBackdrop(
     val color: Color,

@@ -6,17 +6,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.navigation.NavHostController
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.navigation.Destinations
-import moe.ouom.neriplayer.ui.navigation.MainTabGlassOwner
 import moe.ouom.neriplayer.ui.navigation.MainTabLayerTransitionState
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectDispatcher
@@ -45,14 +48,12 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 internal class AppMainTabNavigator(
     selectedRoute: MutableState<String>,
     pendingRoute: MutableState<String?>,
-    visibleGlassOwners: MutableState<Set<MainTabGlassOwner>>,
     val transitionState: MainTabLayerTransitionState,
     val reselectDispatcher: MainTabReselectDispatcher,
     private val navController: NavHostController
 ) {
     var selectedRoute by selectedRoute
     var pendingRoute by pendingRoute
-    var visibleGlassOwners by visibleGlassOwners
 
     private val currentRoute: String? get() = navController.currentDestination?.route
 
@@ -102,7 +103,7 @@ internal class AppMainTabNavigator(
 internal fun rememberAppMainTabNavigator(
     navController: NavHostController,
     navHostStartDestination: String,
-    currentRoute: String?
+    currentRoute: () -> String?
 ): AppMainTabNavigator {
     val selectedRoute = rememberSaveable(navHostStartDestination) {
         mutableStateOf(navHostStartDestination)
@@ -111,37 +112,37 @@ internal fun rememberAppMainTabNavigator(
         mutableStateOf<String?>(null)
     }
     val transitionState = rememberMainTabLayerTransitionState(
-        selectedRoute.value
+        // 只取起始标签，不订阅之后的切换
+        remember(selectedRoute) { Snapshot.withoutReadObservation { selectedRoute.value } }
     )
-    // 同一帧内切走又切回时路由没有变化，也要靠待定跳转自身的变化来确认，否则它会一直挂着
-    LaunchedEffect(currentRoute, pendingRoute.value, navHostStartDestination) {
-        if (
-            shouldAcceptObservedMainTabRoute(
-                observedRoute = currentRoute,
-                pendingRoute = pendingRoute.value
-            )
-        ) {
-            selectedRoute.value = checkNotNull(currentRoute)
-            if (pendingRoute.value == currentRoute) {
-                pendingRoute.value = null
-            }
-        }
-    }
-    val visibleGlassOwners = remember(navHostStartDestination) {
-        mutableStateOf(
-            setOf(MainTabGlassOwner(navHostStartDestination))
-        )
-    }
+    MainTabRouteConfirmation(currentRoute, selectedRoute, pendingRoute)
     val reselectDispatcher = remember { MainTabReselectDispatcher() }
-    return remember(selectedRoute, pendingRoute, visibleGlassOwners, transitionState, reselectDispatcher, navController) {
+    return remember(selectedRoute, pendingRoute, transitionState, reselectDispatcher, navController) {
         AppMainTabNavigator(
             selectedRoute = selectedRoute,
             pendingRoute = pendingRoute,
-            visibleGlassOwners = visibleGlassOwners,
             transitionState = transitionState,
             reselectDispatcher = reselectDispatcher,
             navController = navController
         )
+    }
+}
+
+@Composable
+private fun MainTabRouteConfirmation(
+    currentRoute: () -> String?,
+    selectedRoute: MutableState<String>,
+    pendingRoute: MutableState<String?>
+) {
+    val observedRoute = currentRoute()
+    // 同一帧内切走又切回时路由没有变化，也要靠待定跳转自身的变化来确认，否则它会一直挂着
+    LaunchedEffect(observedRoute, pendingRoute.value, selectedRoute) {
+        if (shouldAcceptObservedMainTabRoute(observedRoute = observedRoute, pendingRoute = pendingRoute.value)) {
+            selectedRoute.value = checkNotNull(observedRoute)
+            if (pendingRoute.value == observedRoute) {
+                pendingRoute.value = null
+            }
+        }
     }
 }
 
@@ -186,15 +187,19 @@ internal class AppDetailNavigator(
 /** 主标签页与详情页之间的背景交接进度；绘制阶段通过返回的函数读取 */
 @Composable
 internal fun rememberMainTabNavigationMotion(
-    currentRoute: String?,
-    visibleRoutes: Set<String?>,
+    visibility: State<AppNavigationVisibility>,
     coherentFeedbackEnabled: Boolean
 ): () -> MainTabNavigationMotionState {
-    val mainTabMotionTarget = resolveMainTabNavigationMotionTarget(
-        currentRoute = currentRoute,
-        visibleRoutes = visibleRoutes,
-        coherentFeedbackEnabled = coherentFeedbackEnabled
-    )
+    // 标签页之间切换不改变目标，派生之后就不会惊动调用方
+    val mainTabMotionTarget by remember(visibility, coherentFeedbackEnabled) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            resolveMainTabNavigationMotionTarget(
+                currentRoute = visibility.value.currentRoute,
+                visibleRoutes = visibility.value.routes,
+                coherentFeedbackEnabled = coherentFeedbackEnabled
+            )
+        }
+    }
     val mainTabBackgroundProgress = animateFloatAsState(
         targetValue = mainTabMotionTarget.targetProgress,
         animationSpec = tween(
@@ -223,9 +228,10 @@ internal fun rememberMainTabNavigationMotion(
 /** 从歌词页进入专辑后，返回离开专辑页时重新打开歌词页 */
 @Composable
 internal fun LyricsAlbumReturnEffect(
-    currentRoute: String?,
+    observedRoute: () -> String?,
     nowPlaying: AppNowPlayingState
 ) {
+    val currentRoute = observedRoute()
     LaunchedEffect(currentRoute, nowPlaying.restoreLyricsAfterAlbumBack) {
         if (!nowPlaying.restoreLyricsAfterAlbumBack) {
             nowPlaying.lyricsAlbumRouteObserved = false

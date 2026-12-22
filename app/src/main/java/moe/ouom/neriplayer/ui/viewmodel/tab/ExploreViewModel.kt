@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliPartSong
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorPlaylist
+import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchCursor
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage
@@ -78,6 +79,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailU
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import moe.ouom.neriplayer.util.search.searchValues
 import org.json.JSONObject
+import moe.ouom.neriplayer.ui.component.status.youTubeSignInHelps
 
 private const val TAG = "NERI-ExploreVM"
 private const val NETEASE_SEARCH_PAGE_SIZE = 30
@@ -241,7 +243,8 @@ data class ExploreUiState(
     val isNeteaseLoggedIn: Boolean = false,
     val ytMusicPlaylists: List<YouTubeMusicPlaylist> = emptyList(),
     val ytMusicPlaylistsLoading: Boolean = false,
-    val ytMusicPlaylistsError: UiText? = null
+    val ytMusicPlaylistsError: UiText? = null,
+    val ytMusicSignInHelps: Boolean = false
 )
 
 internal fun isNeteaseExploreSearchAvailable(authState: SavedCookieAuthState): Boolean {
@@ -676,7 +679,7 @@ class ExploreViewModel @JvmOverloads constructor(
                         searching = false,
                         searchError = feedbackText(
                             CoreCommonR.string.error_bilibili_search,
-                            e.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
+                            failureReason(e)
                         ),
                         searchResults = emptyList(),
                         searchItems = emptyList(),
@@ -801,7 +804,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     loading = false,
                     error = feedbackText(
                         CoreCommonR.string.error_load_playlist,
-                        e.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
+                        failureReason(e)
                     ),
                     playlists = if (shouldRestorePreviousContent) previousPlaylists else emptyList(),
                     selectedTag = if (shouldRestorePreviousContent) previousTag else realCat
@@ -924,7 +927,7 @@ class ExploreViewModel @JvmOverloads constructor(
                         searching = false,
                         searchError = feedbackText(
                             CoreCommonR.string.error_link_recognition,
-                            e.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
+                            failureReason(e)
                         ),
                         searchResults = emptyList(),
                         searchItems = emptyList(),
@@ -1406,8 +1409,8 @@ class ExploreViewModel @JvmOverloads constructor(
                 NPLogger.e(TAG, "loadYtMusicPlaylists failed", e)
                 _uiState.value = _uiState.value.copy(
                     ytMusicPlaylistsLoading = false,
-                    ytMusicPlaylistsError = feedbackText(CoreCommonR.string.error_youtube_search,
-                        e.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message))
+                    ytMusicPlaylistsError = failureReason(e),
+                    ytMusicSignInHelps = youTubeSignInHelps(e, AppContainer.youtubeAuthRepo.getAuthOnce())
                 )
             } finally {
                 val completedJob = coroutineContext[Job]
@@ -1435,13 +1438,13 @@ class ExploreViewModel @JvmOverloads constructor(
     }
 
     private fun searchErrorMessage(source: SearchSource, error: Exception): UiText {
-        val fallback = error.message ?: feedbackText(CoreCommonR.string.github_sync_failed_message)
+        val reason = failureReason(error)
         return when (source) {
-            SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, neteaseSearchFailureReason(error))
-            SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, fallback)
-            SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, fallback)
+            SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, reason)
+            SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, reason)
+            SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, reason)
             SearchSource.MUSIC_SERVER, SearchSource.MODS -> feedbackText(CoreCommonR.string.server_action_failed)
-            SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, fallback)
+            SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, reason)
         }
     }
 }

@@ -82,6 +82,20 @@ class CleanAlertDialogMultiActionLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN-w400dp-h1000dp-mdpi")
+    fun threeActionsPutTheMainOneOnTopAndTheOthersSideBySide() {
+        render()
+        val (write, app, cancel) = listOf(writeLabel, appOnlyLabel, cancelLabel)
+            .map { action(it).fetchSemanticsNode().boundsInRoot }
+        assertTrue("the main action must stand above the others: $write $app", write.bottom < app.top)
+        assertEquals("the other two must share one row", app.top, cancel.top, 1f)
+        assertEquals("the other two must be equally wide", app.width, cancel.width, 1f)
+        assertTrue("cancel must lead: $cancel $app", cancel.right < app.left)
+        assertEquals("the row must line up with the main action", write.left, cancel.left, 1f)
+        assertEquals("the row must line up with the main action", write.right, app.right, 1f)
+    }
+
+    @Test
     fun localMetadataActionsKeepAllThreeSaveDecisionsIndependent() {
         render()
         composeRule.runOnIdle { assertTrue("showing the confirmation must not save anything", actions.isEmpty()) }

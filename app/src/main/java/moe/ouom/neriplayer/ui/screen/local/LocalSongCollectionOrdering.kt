@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.local
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.SnackbarHostState
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReord
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortSheet
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 /** 一个页面的排序、拖动和相关弹窗；[sort] 为 null 时没有歌可排，只按原样显示 */
 internal class LocalCollectionOrdering(

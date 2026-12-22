@@ -8,7 +8,8 @@ internal object ModCodeKeys {
     fun handle(event: KeyEvent, page: ModEditorPageState): Boolean {
         // 屏幕键盘也会发按键事件，它的回车就是换行
         val hardware = event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
-        if (hardware && page.popup && inSuggestions(event.keyCode, page)) return true
+        val combined = event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
+        if (hardware && !combined && page.popup && inSuggestions(event.keyCode, page)) return true
         val action = when {
             event.isCtrlPressed || event.isMetaPressed -> withControl(event, page)
             event.isAltPressed -> withAlt(event.keyCode, page)

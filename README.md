@@ -90,11 +90,39 @@
 </tr>
 </table>
 
-<p><a href="#歌词页大字逐字点亮翻译跟在下面">歌词页</a> &nbsp;·&nbsp; <a href="#各处的歌排在一起听">多个来源一个队列</a> &nbsp;·&nbsp; <a href="#手机里的歌选个文件夹就整理好了">整理本地曲库</a> &nbsp;·&nbsp; <a href="#歌单想怎么排就怎么排">歌单自定义顺序</a></p>
+<p><a href="#下载安装">怎么安装</a> &nbsp;·&nbsp; <a href="#歌词页大字逐字点亮翻译跟在下面">歌词页</a> &nbsp;·&nbsp; <a href="#各处的歌排在一起听">多个来源一个队列</a> &nbsp;·&nbsp; <a href="#手机里的歌选个文件夹就整理好了">整理本地曲库</a> &nbsp;·&nbsp; <a href="#歌单想怎么排就怎么排">歌单自定义顺序</a></p>
 
 <p><sub>歌曲的音频只在手机上处理，不会上传。</sub></p>
 
 </div>
+
+## 研究文档与引用 / For Researchers
+
+NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇写明方法、参数来源、实验结果、失败的尝试和局限，每个数字都标了出处。建议从[索引页](./docs/research/README.md)读起。
+
+**两项模型工作，训练与评测代码、模型都已公开：**
+
+- **端侧逐字歌词对齐**<br>
+  为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
+  [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **端侧实时人声分离**<br>
+  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
+  [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**其他文档：**
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
+| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
+| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
+| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
+| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
+| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
+| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
+
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)，GitHub 页面右侧的 “Cite this repository” 可以生成 APA 和 BibTeX。用到歌词对齐或人声分离的方法、模型时，请同时引用上面对应的 DOI。现成的 BibTeX 条目在[引用方式](./docs/research/README.md#引用方式)里，引用具体数字时请写明文档名和提交号。
 
 ## 下载安装
 
@@ -119,10 +147,10 @@
 | 你想做什么 | 怎么做 |
 | :--- | :--- |
 | 听手机里已有的歌 | 打开「媒体库 → 本地 → 文件夹」，添加音乐文件夹，或者扫描整个设备。不用登录 |
-| 听网易云音乐、哔哩哔哩 | 在「设置 → 第三方平台登录」里登录，自己的歌单和收藏会出现在「媒体库」，想听别的就去「探索」搜 |
+| 听网易云音乐、哔哩哔哩 | 在「设置 → 账号」里登录，自己的歌单和收藏会出现在「媒体库」，想听别的就去「探索」搜 |
 | 听 YouTube Music | 在「设置 → 语言与内容」打开「国际化」。公开的歌不用登录，网络要能连上 YouTube |
 | 把别处的歌单搬过来 | 先复制歌单文字（每行一首）或歌单链接，再到「媒体库 → 本地 → 歌单」，点新建歌单旁边的剪贴板图标 |
-| 连自己的 Navidrome | 在「设置 → 第三方平台登录 → 音乐服务器」填地址和账号。这个功能还是预览版，[详细步骤在这里](./docs/user-guide.md#连接音乐服务器) |
+| 连自己的 Navidrome | 在「设置 → 账号 → 音乐服务器」填地址和账号。这个功能还是预览版，[详细步骤在这里](./docs/user-guide.md#连接音乐服务器) |
 | 换手机，或者几台设备一起用 | 在「设置 → 备份与恢复」里导出备份，或者打开自动同步 |
 
 ## 用起来是什么样
@@ -186,7 +214,7 @@
 - **拿不准就不硬来**：没把握的句子保持整行显示
 - **离线可用**：第一次要下载约 9 MB 的模型，没装过卡拉 OK 的话还要约 4 MB 的运行库，之后不用联网
 
-在「设置 → 歌词 → 自动生成逐词歌词」里打开，之后放歌时会自动处理。它只负责对时间，歌词本身还是要有的。想知道是怎么做到的，看[技术文档](./docs/research/lyrics-alignment.md)。
+在「设置 → AI 功能 → 自动对齐逐字歌词」里打开，之后放歌时会自动处理。它只负责对时间，歌词本身还是要有的。想知道是怎么做到的，看[技术文档](./docs/research/lyrics-alignment.md)。
 
 ### 情绪识别：进度条的颜色，就是这首歌的心情
 
@@ -240,9 +268,18 @@
 
 ### 电脑上接着听
 
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 支持 Windows、macOS 和 Linux，有桌面歌词和全局快捷键。它和手机共用一份歌单，也能进同一个房间一起听。
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 支持 Windows、macOS 和 Linux。打开同步后，它和手机共用一份歌单，也能进同一个房间一起听。
 
-<img src="docs/images/readme/desktop-zh.webp" width="100%" alt="电脑版首页，左边是导航，中间是推荐的歌和歌单，下面是播放栏" />
+<img src="docs/images/readme/desktop-zh.webp" width="100%" alt="电脑版首页：最上面是私人漫游和每日推荐两张卡片，下面是推荐的歌和歌单，左边侧栏列着自己的歌单，底部是播放栏" />
+
+- **打开就有得听**：首页最上面是「私人漫游」和「每日推荐」。漫游选个心情或场景，就会一直放下去；每日推荐点哪张封面，就从哪首开始。登录网易云音乐后，这两张卡片才会出现
+- **歌单一直在手边**：自己建的歌单都列在左边，点一下就打开。侧栏可以拖宽，也可以收成一列图标
+- **首页自己排**：点右上角的「调整栏目」，拖动就能换位置，不想看的栏目可以隐藏
+
+<img src="docs/images/readme/desktop-more-zh.webp" width="100%" alt="左边是电脑版播放页，大字歌词逐字点亮，下面带翻译；右边是深色界面下的歌单页，正在播放的歌整行高亮" />
+
+- **歌词看得清楚**：播放页一边是封面，一边是大字歌词，歌词带逐字时间时会一个字一个字亮起来。打开「桌面歌词」，歌词还能浮在别的窗口上面
+- **不用切回播放器**：键盘上的媒体键可以直接切歌，关掉窗口后音乐默认会在托盘里继续放。想用别的组合键，可以在「设置 → 快捷键」里启用全局快捷键
 
 ### 轻量、流畅、可靠
 
@@ -286,34 +323,6 @@
 - **评论**：网易云音乐和哔哩哔哩的评论，边听边看
 
 每项功能的详细说明都在[使用手册](./docs/user-guide.md)里。
-
-## 研究文档与引用 / For Researchers
-
-NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇写明方法、参数来源、实验结果、失败的尝试和局限，每个数字都标了出处。建议从[索引页](./docs/research/README.md)读起。
-
-**两项模型工作，训练与评测代码、模型都已公开：**
-
-- **端侧逐字歌词对齐**<br>
-  为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
-  [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **端侧实时人声分离**<br>
-  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
-  [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-**其他文档：**
-
-| 文档 | 内容 |
-| :--- | :--- |
-| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
-| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
-| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
-| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
-| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
-| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
-| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
-| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
-
-**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)，GitHub 页面右侧的 “Cite this repository” 可以生成 APA 和 BibTeX。用到歌词对齐或人声分离的方法、模型时，请同时引用上面对应的 DOI。现成的 BibTeX 条目在[引用方式](./docs/research/README.md#引用方式)里，引用具体数字时请写明文档名和提交号。
 
 ## 常见问题
 

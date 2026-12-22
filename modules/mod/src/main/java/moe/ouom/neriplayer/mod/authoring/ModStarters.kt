@@ -12,7 +12,8 @@ enum class ModStarterGroup { Music, Behaviour, Looks, Empty }
 /**
  * 新建模组时填写的内容
  *
- * [icon] 为空表示沿用起点自己的图标，空字符串表示不要图标、显示名字的第一个字。[icons] 是给导航栏等位置换的图标
+ * [icon] 为空表示沿用起点自己的图标，空字符串表示不要图标、显示名字的第一个字。
+ * [icons] 是给导航栏等位置换的图标，为空表示留着起点里的例子，空表表示一个都不换
  */
 data class ModIdentity(
     val id: String,
@@ -22,7 +23,7 @@ data class ModIdentity(
     val hosts: List<String> = emptyList(),
     val icon: String? = null,
     val color: String? = null,
-    val icons: Map<String, ModIconChoice> = emptyMap()
+    val icons: Map<String, ModIconChoice>? = null
 )
 
 /** 一个能直接运行的起点。名字和说明写在它自己的清单里，两种语言的注释写在同一个文件里 */
@@ -74,12 +75,12 @@ class ModStarter internal constructor(val key: String, private val source: Strin
     }
 
     /** 起点里有一段换图标的例子，挑好了图标就换成挑的那些 */
-    private fun withIcons(body: String, icons: Map<String, ModIconChoice>): String {
+    private fun withIcons(body: String, icons: Map<String, ModIconChoice>?): String {
         val start = body.indexOf(ICONS_START)
         if (start < 0) return body
         val end = body.indexOf(ICONS_END)
         val example = body.substring(start + ICONS_START.length, end)
-        val chosen = if (icons.isEmpty()) example else icons.entries.joinToString("\n", postfix = "\n") { (slot, icon) -> icon.script(slot) }
+        val chosen = icons?.entries?.joinToString("") { (slot, icon) -> icon.script(slot) + "\n" } ?: example
         return body.substring(0, start) + chosen + body.substring(end + ICONS_END.length)
     }
 

@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
+import moe.ouom.neriplayer.mod.workshop.WorkshopRefusal
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -84,6 +85,9 @@ class AppMods(
             val strings = LanguageManager.applyLanguage(context)
             val message = try {
                 strings.getString(CoreCommonR.string.mod_proposal_installed, workshop.approve(proposal, grants).manifest.name)
+            } catch (refusal: WorkshopRefusal) {
+                NPLogger.w("AppMods", "proposal was withdrawn", refusal)
+                strings.getString(CoreCommonR.string.mod_proposal_withdrawn)
             } catch (error: IOException) {
                 NPLogger.w("AppMods", "proposal could not be installed", error)
                 strings.getString(CoreCommonR.string.mod_load_failed)

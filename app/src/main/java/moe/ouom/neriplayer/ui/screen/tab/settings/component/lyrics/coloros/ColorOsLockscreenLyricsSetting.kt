@@ -40,10 +40,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
 internal fun ColorOsLockscreenLyricsSetting(
-    repository: AutoSettingsRepository,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
+    repository: AutoSettingsRepository
 ) {
     val scope = rememberCoroutineScope()
     val enabled by repository.colorOsLockscreenLyricsEnabledFlow.collectAsState(initial = false)
@@ -60,9 +57,6 @@ internal fun ColorOsLockscreenLyricsSetting(
                 })
             }
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showConfiguration = true },
     )
     if (showConfiguration) ColorOsConfigurationDialog(onDismiss = { showConfiguration = false })

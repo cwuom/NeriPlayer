@@ -68,6 +68,9 @@ internal class ModRuntime(
 ) {
     private val sessions = ConcurrentHashMap<String, Session>()
     private val lifecycle = Mutex()
+
+    /** 检查都用同一个沙箱，后一次会顶掉前一次，所以排队 */
+    private val checking = Mutex()
     private var sandbox: Sandbox? = null
     private var reaper: Job? = null
 
@@ -75,7 +78,7 @@ internal class ModRuntime(
     private var checkedAt = Long.MIN_VALUE
 
     /** 检查 [source] 的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
-    suspend fun check(source: String): String? {
+    suspend fun check(source: String): String? = checking.withLock {
         val answer = CompletableDeferred<String?>()
         val inbox = object : IsolateOutbox {
             override fun message(method: String, payload: String?) {
@@ -91,7 +94,7 @@ internal class ModRuntime(
             connected().start(CHECK_ID, IsolateBoot("", listOf(IsolateScript("mod.js", source))), inbox)
             watchIdle()
         }
-        return withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
     suspend fun invoke(modId: String, name: String, value: JsonElement, timeoutMillis: Long): JsonElement =

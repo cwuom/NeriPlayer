@@ -22,7 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -193,10 +194,9 @@ private fun RemoveConfirmDialog(count: Int, onConfirm: () -> Unit, onDismiss: ()
         title = { Text(pluralStringResource(R.plurals.heartbeat_dislike_confirm_remove_title, count, count)) },
         text = { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_message)) },
         confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(stringResource(R.string.heartbeat_dislike_confirm_remove_action)) }
+            DialogActionTextButton(onClick = onConfirm, destructive = true) {
+                Text(stringResource(R.string.heartbeat_dislike_confirm_remove_action))
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.heartbeat_dislike_cancel)) }

@@ -231,6 +231,7 @@
     <string name="mod_create_mcp_desc">Tools with MCP support, such as Claude Code or Cursor, can write the mod straight to this device, run it and read its log</string>
     <string name="mod_proposal_note">Submitted by a connected AI tool. Check the permissions, and do not install it unless you asked for it</string>
     <string name="mod_proposal_installed">%1$s installed</string>
+    <string name="mod_proposal_withdrawn">The AI has withdrawn or changed this mod. Review it again before approving</string>
     <string name="mod_assisted">Share with AI tools</string>
     <string name="mod_assisted_desc">Connected AI tools can change its code, run it and read its log. This also lets them read its saved data and sign-in</string>
     <string name="mod_create_paste">Paste code</string>

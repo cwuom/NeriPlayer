@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -334,6 +335,41 @@ class WorkshopToolsTest {
         assertEquals("waiting", call("mod_undo", "id" to id).string("status"))
     }
 
+    @Test
+    fun anEditCannotTurnIntoAnotherMod() = runBlocking {
+        val id = installed()
+        val renamed = call("mod_edit", "id" to id, "old_text" to "@id $id", "new_text" to "@id com.example.other")
+        assertTrue(renamed.text, renamed.failed && "cannot change the @id" in renamed.text)
+        assertTrue(workshop.proposals.value.isEmpty())
+    }
+
+    /** 等用户点头的时候，用户自己改了代码，不能被旧的那份盖掉 */
+    @Test
+    fun whatTheUserWroteInTheMeantimeStays() = runBlocking {
+        val id = installed()
+        assertEquals("waiting", call("mod_edit", "id" to id, "old_text" to "@permission ui.menu", "new_text" to "@permission ui.menu\n * @permission ui.toast").string("status"))
+        harness.manager.install(harness.manager.inspectEdit(id, source("mine")), setOf(ModPermission.Menu), assisted = true)
+        val proposal = workshop.proposals.value.single()
+        val refusal = assertThrows(WorkshopRefusal::class.java) { runBlocking { workshop.approve(proposal, setOf(ModPermission.Menu)) } }
+        assertTrue(refusal.message.orEmpty(), "changed in the meantime" in refusal.message.orEmpty())
+        assertEquals(source("mine"), harness.manager.source(id))
+        assertThrows("one answer is enough", WorkshopRefusal::class.java) { runBlocking { workshop.approve(proposal, emptySet()) } }
+        Unit
+    }
+
+    @Test
+    fun switchingOffStopsWhatIsRunning() = runBlocking {
+        workshop = workshop(waitMillis = 60_000L)
+        tools = WorkshopTools(workshop)
+        val writing = async { call("mod_write", "source" to source()) }
+        harness.waitFor("the request") { workshop.proposals.value.isNotEmpty() }
+        workshop.close()
+        assertTrue("turned off" in writing.await().text)
+        assertTrue(call("mod_list").failed)
+        workshop.reopen()
+        assertFalse(call("mod_list").failed)
+    }
+
     // ---------- 试运行 ----------
 
     @Test
@@ -370,7 +406,7 @@ class WorkshopToolsTest {
         val before = call("mod_settings", "id" to id).structured!!["settings"]!!.jsonArray.single().jsonObject
         assertEquals("2", before["value"]!!.jsonPrimitive.content)
         assertFalse(ask("mod_settings", change(JsonPrimitive(3))).failed)
-        assertEquals("3", harness.manager.settings(id)["size"]!!.content)
+        assertEquals(3.0, harness.manager.settings(id)["size"]!!.double, 0.0)
         assertTrue("from 1.0 to 3.0" in ask("mod_settings", change(JsonPrimitive(9))).text)
         assertTrue(ask("mod_settings", change(JsonPrimitive("3"))).failed)
         assertTrue(call("mod_settings", "id" to id, "key" to "colour", "value" to "red").failed)

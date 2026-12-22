@@ -90,11 +90,39 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </tr>
 </table>
 
-<p><a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
+<p><a href="#install">How to install</a> &nbsp;·&nbsp; <a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
 
 <p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
 </div>
+
+## For Researchers
+
+The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
+
+**Two model projects, with training code, evaluation code, and models all public:**
+
+- **On-device word-level lyric alignment**<br>
+  Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
+  [Document](./docs/research/lyrics-alignment_EN.md) · [Code](https://github.com/cwuom/neri-lyric-alignment) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **On-device real-time vocal separation**<br>
+  The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
+  [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**Other documents:**
+
+| Document | Content |
+| :--- | :--- |
+| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
+| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
+| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
+| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
+| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
+| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
+| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
+| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
+
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Install
 
@@ -121,10 +149,10 @@ The app itself is available in English and Chinese.
 | What you want | What to do |
 | :--- | :--- |
 | Play the songs on your phone | Open Library → Local → Folders and add a music folder, or scan the whole device. No sign-in needed |
-| Use YouTube Music | Turn on Settings → Language and content → Internationalization. Public songs play without signing in. Your own library needs an account |
-| Use NetEase Cloud Music or Bilibili | Sign in under Settings → Third-party Sign-in. Your playlists and favorites appear in Library, and Explore searches everything else |
+| Use YouTube Music | Turn on Settings → Language & Content → Internationalization. Public songs play without signing in. Your own library needs an account |
+| Use NetEase Cloud Music or Bilibili | Sign in under Settings → Accounts. Your playlists and favorites appear in Library, and Explore searches everything else |
 | Bring a playlist from somewhere else | Copy the track list (one song per line) or a playlist link, open Library → Local → Playlists, and tap the clipboard icon next to the new playlist row. Songs are matched on NetEase and Bilibili |
-| Connect your own Navidrome | Add the address and account under Settings → Third-party Sign-in → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
+| Connect your own Navidrome | Add the address and account under Settings → Accounts → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
 | Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup & Restore |
 
 ## What it is like to use
@@ -188,7 +216,7 @@ Many lyrics only say when each line starts, and some have no times at all, so wh
 - **Careful**: lines it is not sure about are still shown as whole lines
 - **Works offline**: the first use downloads models of about 9 MB, plus a runtime of about 4 MB if karaoke is not installed
 
-Turn it on under Settings → Lyrics → Generate Word-Timed Lyrics, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
+Turn it on under Settings → AI Features → Sync Lyrics Word by Word, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
 
 ### Mood recognition: the progress bar shows how a song feels
 
@@ -242,9 +270,18 @@ Turn it on under Settings → Backup & Restore, and update every device to the l
 
 ### Carry on at your computer
 
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux, with desktop lyrics and global shortcuts. It can share playlists with your phone and join the same listening rooms.
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux. With sync turned on it shares playlists with your phone, and it can join the same listening rooms.
 
-<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: navigation on the left, recommended songs and playlists in the middle, playback controls along the bottom" />
+<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: Private Radio and Daily Mix cards at the top, recommended songs and playlists below, your own playlists in the sidebar, and playback controls along the bottom" />
+
+- **Something to play right away**: Private Radio and Daily Mix sit at the top of the home page. Pick a mood or a scene and Private Radio keeps going. In Daily Mix, click a cover to start from that song. Both cards appear once you sign in to NetEase Cloud Music
+- **Playlists always at hand**: your own playlists are listed on the left, one click away. Drag the sidebar wider, or collapse it to a column of icons
+- **Arrange the home page**: click Customize home at the top right, drag sections into the order you like, and hide the ones you do not need
+
+<img src="docs/images/readme/desktop-more-en.webp" width="100%" alt="Left: the desktop player with large lyrics lighting up word by word and the translation below. Right: a playlist in the dark theme with the playing song highlighted" />
+
+- **Lyrics you can read from a distance**: the player shows the cover on one side and large lyrics on the other. When the lyrics have word timing, they light up word by word. Turn on Desktop Lyrics to float them above your other windows
+- **No need to switch back**: media keys on your keyboard skip songs, and by default the music keeps playing from the tray after you close the window. For your own key combinations, enable global shortcuts under Settings → Shortcuts
 
 ### Light, smooth, and reliable
 
@@ -288,34 +325,6 @@ With eight mods on, starting the app takes no measurably longer than with none, 
 - **Comments** from NetEase Cloud Music and Bilibili, right beside the song
 
 The [user guide](./docs/user-guide_EN.md) describes every feature in detail.
-
-## For Researchers
-
-The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
-
-**Two model projects, with training code, evaluation code, and models all public:**
-
-- **On-device word-level lyric alignment**<br>
-  Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
-  [Document](./docs/research/lyrics-alignment_EN.md) · [Code](https://github.com/cwuom/neri-lyric-alignment) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **On-device real-time vocal separation**<br>
-  The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
-  [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-**Other documents:**
-
-| Document | Content |
-| :--- | :--- |
-| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
-| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
-| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
-| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
-| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
-| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
-| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
-| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
-
-**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Questions
 

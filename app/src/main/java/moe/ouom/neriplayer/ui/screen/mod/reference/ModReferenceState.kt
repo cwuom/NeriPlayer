@@ -20,8 +20,17 @@ internal class ModReferenceState(group: String? = null, query: String = "", open
     var query by mutableStateOf(query)
     private val opened = mutableStateListOf<String>().apply { addAll(opened) }
 
+    /** 还没滚到的那一条 */
+    var wanted by mutableStateOf<String?>(null)
+        private set
+
+    fun arrived() {
+        wanted = null
+    }
+
     fun open(name: String) {
         group = name
+        wanted = null
         opened.clear()
     }
 
@@ -36,6 +45,7 @@ internal class ModReferenceState(group: String? = null, query: String = "", open
         query = ""
         open(topic.group)
         opened += topic.name
+        wanted = topic.name
     }
 
     /** 先退出搜索，再回到分类。已经在最外面时返回 false */

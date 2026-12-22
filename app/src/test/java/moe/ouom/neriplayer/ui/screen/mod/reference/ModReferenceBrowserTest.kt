@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +77,17 @@ class ModReferenceBrowserTest {
         tap("neri.ui.toast(message)")
         assertEquals(ModReferencePage.Group("menu"), state.page())
         rule.onNodeWithText("await neri.ui.toast('已完成')").performScrollTo().assertIsDisplayed()
+    }
+
+    /** 排在后面的接口也要直接停在它那里，不能停在这一类的开头 */
+    @Test
+    fun jumpingToATopicScrollsToIt() {
+        open()
+        val last = manual.groups.maxBy { it.topics.size }.topics.last()
+        rule.runOnIdle { state.show(last) }
+        rule.waitForIdle()
+        assertNull(state.wanted)
+        assertTrue(rule.onAllNodes(hasText(last.name, substring = true)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

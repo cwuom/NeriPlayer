@@ -46,6 +46,7 @@ class SvgIconTest {
         fun shape(text: String) = SvgIcon.read("<svg viewBox='0 0 24 24'>$text</svg>").manifestText
         assertEquals("M2 3h4v5h-4Z", shape("<rect x='2' y='3' width='4' height='5'/>"))
         assertEquals("M3 2h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1Z", shape("<rect x='2' y='2' width='4' height='4' rx='1'/>"))
+        assertEquals("M4 2h2a2 1 0 0 1 2 1v2a2 1 0 0 1 -2 1h-2a2 1 0 0 1 -2 -1v-2a2 1 0 0 1 2 -1Z", shape("<rect x='2' y='2' width='6' height='4' rx='2' ry='1'/>"))
         assertEquals("M1 1L5 1L5 5Z", shape("<polygon points='1,1 5,1 5,5'/>"))
         assertEquals("M1 1L5 1", shape("<polyline points='1 1 5 1'/>"))
         assertEquals("M1 5a4 2 0 1 0 8 0a4 2 0 1 0 -8 0Z", shape("<ellipse cx='5' cy='5' rx='4' ry='2'/>"))
@@ -61,6 +62,8 @@ class SvgIconTest {
             "<image href='a.png'/>", "<text>A</text>", "<path d='M0 0H1' transform='rotate(4)'/>", "<path fill='url(#a)' d='M0 0H1'/>", "<path/>"
         )) assertEquals(text, SvgProblem.Unsupported, problem("<svg viewBox='0 0 24 24'>$text</svg>"))
         assertEquals(SvgProblem.TooDetailed, problem("M0 0" + "L1 1".repeat(2000)))
+        assertEquals("more layers than a mod may have", SvgProblem.TooDetailed, problem("<svg viewBox='0 0 24 24'>${"<path d='M0 0H1'/>".repeat(65)}</svg>"))
+        assertEquals(SvgProblem.NotAnIcon, problem("<svg viewBox='0 0 1e-300 1e-300'><path d='M0 0H1e300'/></svg>"))
         assertEquals(SvgProblem.TooDetailed, problem("<svg>" + " ".repeat(70_000) + "</svg>"))
     }
 }

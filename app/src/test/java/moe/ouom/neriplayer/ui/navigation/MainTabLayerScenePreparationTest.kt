@@ -55,26 +55,10 @@ class MainTabLayerScenePreparationTest {
         assertEquals(0L, enteringScene().transitionToken)
     }
 
-    @Test
-    fun `restored scene flag is consumed only for its own restoration token`() {
-        startFirstTransition(targetRoute = "library", restored = true)
-        val restorationToken = enteringScene().restorationToken
-        assertTrue(enteringScene().restored)
-
-        controller.consumeRestoredScene(restorationToken + 1)
-        assertTrue(enteringScene().restored)
-
-        controller.consumeRestoredScene(restorationToken)
-        assertFalse(enteringScene().restored)
-
-        controller.consumeRestoredScene(restorationToken)
-        assertFalse(enteringScene().restored)
-    }
-
-    private fun startFirstTransition(targetRoute: String, restored: Boolean = false) {
+    private fun startFirstTransition(targetRoute: String) {
         controller.onContainerWidthChanged(1080)
         controller.onInitialSceneFrameRendered()
-        controller.request(targetRoute, restored)
+        controller.request(targetRoute)
     }
 
     private fun enteringScene(): MainTabLayerScene =

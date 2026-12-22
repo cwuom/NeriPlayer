@@ -46,6 +46,12 @@ class ModSongBookTest {
     }
 
     @Test
+    fun videosMayBeNamedByTheirBvNumber() {
+        find(json("""{"source":"bilibili","id":"BV1xx411c7mD","title":"甲"}"""), json("""{"source":"bilibili","id":"BV1xx","title":"乙"}"""))
+        assertEquals("BV1xx411c7mD", rebuilt.single().audioId)
+    }
+
+    @Test
     fun platformSongsAreRebuiltFromTheirNumber() {
         find(
             json("""{"source":"netease","id":"5","title":"甲","artist":["a","b"],"coverUrl":"https://p1.music.126.net/a.jpg"}"""),

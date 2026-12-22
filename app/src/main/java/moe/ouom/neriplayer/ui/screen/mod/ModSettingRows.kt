@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
@@ -51,6 +52,7 @@ internal fun ModSettingRows(
     settings: List<ModSetting>, values: Map<String, JsonPrimitive>, live: Boolean = false,
     onPress: (String) -> Unit = {}, onChange: (String, JsonPrimitive) -> Unit
 ) {
+    val focus = LocalFocusManager.current
     settings.forEach { setting ->
         val value = values[setting.key] ?: setting.default
         val change: (JsonPrimitive) -> Unit = { onChange(setting.key, it) }
@@ -63,7 +65,11 @@ internal fun ModSettingRows(
             ModSettingType.Text -> ModTextSetting(setting, value?.content.orEmpty(), live, change)
             ModSettingType.Button -> ModRow(
                 setting.title, description = setting.description, leading = { ModIconTile(Icons.Outlined.TouchApp) },
-                onClick = { onPress(setting.key) }
+                onClick = {
+                    // 文本框离开时才保存，按钮要用到刚填的内容，先让它存好
+                    focus.clearFocus()
+                    onPress(setting.key)
+                }
             ) { ModChevron() }
         }
     }

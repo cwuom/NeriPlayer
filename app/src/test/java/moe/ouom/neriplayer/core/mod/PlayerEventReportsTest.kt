@@ -10,7 +10,7 @@ import org.junit.Test
 
 class PlayerEventReportsTest {
     private var now = 0L
-    private val tracker = PlatformPlayReportTracker(songKey = { it.id.toString() }, nowElapsedMs = { now })
+    private val finished = FinishedSongs(PlatformPlayReportTracker(songKey = { it.id.toString() }, nowElapsedMs = { now }))
     private val first = song(1)
     private val second = song(2)
 
@@ -18,7 +18,7 @@ class PlayerEventReportsTest {
 
     private fun at(seconds: Int, song: SongItem?, playing: Boolean, positionMs: Long): List<Triple<Long, Long, Boolean>> {
         now = seconds * 1_000L
-        return finishedSongs(tracker, song, playing, positionMs).map { Triple(it.song.id, it.listenedMs, it.completed) }
+        return finished.follow(song, playing, positionMs).map { Triple(it.song.id, it.listenedMs, it.completed) }
     }
 
     @Test
@@ -33,12 +33,23 @@ class PlayerEventReportsTest {
         assertEquals(listOf(Triple(2L, 200_000L, true)), at(310, null, false, 0))
     }
 
+    /** 歌先换、进度后换，中间那一刻的进度还是上一首的 */
+    @Test
+    fun theEndOfOneSongIsNotTheStartOfTheNext() {
+        at(0, first, true, 0)
+        at(199, first, true, 199_000)
+        assertEquals(listOf(Triple(1L, 200_000L, true)), at(200, second, true, 199_900))
+        assertTrue(at(201, second, true, 199_900).isEmpty())
+        assertTrue(at(202, second, true, 1_000).isEmpty())
+        assertEquals("skipped early, not finished", listOf(false), at(210, null, false, 0).map { it.third })
+    }
+
     @Test
     fun theMomentBetweenTwoSongsIsNotAnotherListen() {
         assertTrue(at(0, first, true, 0).isEmpty())
         assertEquals(listOf(Triple(1L, 200_000L, true)), at(200, first, false, 200_000) + at(200, first, true, 0))
         now += 2
-        assertTrue("2 ms of the old song", finishedSongs(tracker, second, true, 0).isEmpty())
+        assertTrue("2 ms of the old song", finished.follow(second, true, 0).isEmpty())
     }
 
     @Test

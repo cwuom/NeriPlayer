@@ -234,7 +234,7 @@ class AppNowPlayingDeviceTransitionTest {
             ) {
                 Box(Modifier.fillMaxSize().onGloballyPositioned { viewportLayout = describeLayout(it) }) {
                 AppNowPlayingOverlay(
-                    visible = visible.value,
+                    shown = { visible.value },
                     cover = NowPlayingOverlayCover(null, null, null, 0),
                     queueFlow = queue,
                     theme = NowPlayingOverlayTheme(

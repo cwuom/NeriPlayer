@@ -6,6 +6,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -208,6 +209,8 @@ internal class ModEditorViewModel(
         val session = mutableSession.value ?: return
         val modId = session.modId ?: return
         begin {
+            // 正在写的那份草稿写完了再删，不然它会在删掉以后又冒出来
+            drafting?.cancelAndJoin()
             val source = manager.source(modId)
             withContext(Dispatchers.IO) { drafts.delete(modId) }
             ModEditorSession(modId, session.name, source, ++loads) to false
@@ -251,7 +254,7 @@ internal class ModEditorViewModel(
         }
         // 安装期间又改了几个字，那几个字仍然算没保存
         val unchanged = latest == preview.script
-        drafting?.cancel()
+        drafting?.cancelAndJoin()
         withContext(Dispatchers.IO) {
             drafts.delete(before.draft)
         }

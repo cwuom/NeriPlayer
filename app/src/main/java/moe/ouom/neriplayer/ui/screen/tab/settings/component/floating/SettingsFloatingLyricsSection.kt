@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WidthFull
-import androidx.compose.material3.FilledTonalButton
+import moe.ouom.neriplayer.ui.component.control.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,10 +52,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SettingsFloatingLyricsSection(
     preferences: FloatingLyricsPreferences,
-    onPreferencesChange: (FloatingLyricsPreferences) -> Unit,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    onPreferencesChange: (FloatingLyricsPreferences) -> Unit
 ) {
     val editor = rememberFloatingLyricsEditor(preferences, onPreferencesChange)
     val current = editor.committed
@@ -94,9 +91,6 @@ internal fun SettingsFloatingLyricsSection(
             icon = Icons.Outlined.PictureInPictureAlt,
             checked = current.enabled,
             targetId = "setting:floating_lyrics_enabled",
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished,
             onCheckedChange = { enabled ->
                 if (enabled && !overlayPermissionGranted) {
                     FloatingLyricsOverlayManager.openOverlayPermissionSettings(context)

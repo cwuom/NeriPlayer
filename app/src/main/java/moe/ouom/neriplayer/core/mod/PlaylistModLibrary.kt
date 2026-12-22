@@ -16,7 +16,7 @@ internal class PlaylistModLibrary(private val context: Context) : ModLibrary {
     private val repository get() = LocalPlaylistRepository.getInstance(context)
 
     private suspend fun loaded(): List<LocalPlaylist> {
-        repository.awaitInitialized()
+        if (!repository.awaitInitialized()) throw IOException("the library could not be read")
         return repository.playlists.value
     }
 

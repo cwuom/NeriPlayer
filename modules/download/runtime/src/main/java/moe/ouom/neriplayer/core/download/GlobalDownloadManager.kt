@@ -762,10 +762,8 @@ object GlobalDownloadManager {
     fun findFastCachedDownloadedSongPlaybackUri(context: Context, song: SongItem): String? =
         catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
-    fun startDownload(context: Context, song: SongItem) {
-        startAllowedByMods(scope, listOf(song)) {
-            runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
-        }
+    fun startDownload(context: Context, song: SongItem) = startAllowedByMods(scope, listOf(song)) {
+        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
     }
 
     suspend fun startDownload(
@@ -809,10 +807,8 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
-    fun startBatchDownload(context: Context, songs: List<SongItem>) {
-        startAllowedByMods(scope, songs) { allowed ->
-            runtimeWiring.downloadBatchStartup.startBatchDownload(context, allowed, skipTrafficRiskPrompt = false)
-        }
+    fun startBatchDownload(context: Context, songs: List<SongItem>) = startAllowedByMods(scope, songs) { allowed ->
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, allowed, skipTrafficRiskPrompt = false)
     }
 
     fun confirmTrafficRiskDownload(

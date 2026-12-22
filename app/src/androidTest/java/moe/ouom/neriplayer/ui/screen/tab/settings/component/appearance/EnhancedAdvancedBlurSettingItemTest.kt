@@ -81,10 +81,7 @@ class EnhancedAdvancedBlurSettingItemTest {
                 AdvancedBlurQualitySettingItem(
                     quality = selectedQuality.value,
                     enhancedAdvancedBlurEnabled = enhancedEnabled.value,
-                    onQualityChange = { selectedQuality.value = it },
-                    highlightTargetId = null,
-                    highlightPulse = 0,
-                    onHighlightFinished = null
+                    onQualityChange = { selectedQuality.value = it }
                 )
             }
         }

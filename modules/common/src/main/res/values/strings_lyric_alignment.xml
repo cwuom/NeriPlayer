@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_lyric_word_alignment">自动生成逐词歌词</string>
-    <string name="settings_lyric_word_alignment_desc">在本机听歌，给歌词补上每个字的时间。首次需下载模型，没缓存的歌会多用些流量</string>
-    <string name="lyric_word_alignment_ready">播放没有逐词时间的歌曲时自动处理</string>
+    <string name="settings_lyric_word_alignment">自动对齐逐字歌词</string>
+    <string name="settings_lyric_word_alignment_desc">播放时在本机听歌，给没有逐字时间的歌词补上。首次需下载模型，没缓存的歌会多用些流量</string>
+    <string name="lyric_word_alignment_ready">播放没有逐字时间的歌曲时自动处理</string>
     <string name="lyric_word_alignment_waiting">等歌曲加载好后开始</string>
     <string name="lyric_word_alignment_listening">正在听这首歌 %1$d%%</string>
     <string name="lyric_word_alignment_reading">正在加载歌曲</string>
     <string name="lyric_word_alignment_done">%2$d 行里有 %1$d 行已对上</string>
-    <string name="lyric_word_alignment_native">这份歌词自带逐词时间</string>
+    <string name="lyric_word_alignment_native">这份歌词自带逐字时间</string>
     <string name="lyric_word_alignment_no_lyrics">这首歌没有歌词</string>
     <string name="lyric_word_alignment_no_match">歌词和这首歌对不上，保持原样</string>
     <string name="lyric_word_alignment_language">只支持中文、英文和日文歌词</string>
@@ -22,7 +22,7 @@
     <string name="lyric_offset_calibrate_desc">听一遍这首歌，让歌词和歌声同步</string>
     <string name="lyric_offset_calibrate_model">要先下载听歌用的模型</string>
     <string name="lyric_offset_calibrated">已和歌声同步</string>
-    <string name="lyric_offset_uneven">前后错开得不一样，一个偏移对不齐。可以用上面的逐词歌词</string>
+    <string name="lyric_offset_uneven">前后错开得不一样，一个偏移对不齐。可以用上面的逐字歌词</string>
     <string name="lyric_offset_no_match">歌词和这首歌对不上，没有改动</string>
     <string name="lyric_offset_failed">这首歌的音频读取失败，没有改动</string>
 </resources>

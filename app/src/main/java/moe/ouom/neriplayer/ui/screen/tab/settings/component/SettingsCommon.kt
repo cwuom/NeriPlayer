@@ -23,18 +23,17 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.ui.settings.SettingRowIcon
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -47,7 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
@@ -70,11 +68,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
@@ -85,6 +81,8 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
+import moe.ouom.neriplayer.ui.settings.SettingRowIcon
+
 
 private val SettingsItemShape = RoundedCornerShape(18.dp)
 
@@ -93,44 +91,6 @@ internal fun Modifier.settingsItemClickable(
     onClick: () -> Unit
 ): Modifier {
     return clip(SettingsItemShape).clickable(enabled = enabled, onClick = onClick)
-}
-
-/** 可复用的折叠区头部 */
-@Composable
-internal fun ExpandableHeader(
-    icon: ImageVector,
-    title: String,
-    subtitleCollapsed: String,
-    subtitleExpanded: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    arrowRotation: Float = 0f
-) {
-    ListItem(
-        leadingContent = {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        headlineContent = { Text(title) },
-        supportingContent = { Text(if (expanded) subtitleExpanded else subtitleCollapsed) },
-        trailingContent = {
-            Icon(
-                imageVector = Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) {
-                    stringResource(CoreCommonR.string.action_collapse)
-                } else {
-                    stringResource(CoreCommonR.string.action_expand)
-                },
-                modifier = Modifier.rotate(arrowRotation.takeIf { it != 0f } ?: if (expanded) 180f else 0f),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        modifier = Modifier.settingsItemClickable(onClick = onToggle),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
 }
 
 @Composable
@@ -167,19 +127,11 @@ internal fun LazyAnimatedVisibility(
 @Composable
 internal fun ThemeSeedListItem(
     seedColorHex: String,
-    onClick: () -> Unit,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    onClick: () -> Unit
 ) {
     ListItem(
         modifier = Modifier
-            .settingsHighlightTarget(
-                targetId = "manual:theme_seed_color",
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            .settingsHighlightTarget("manual:theme_seed_color")
             .settingsItemClickable(onClick = onClick),
         leadingContent = {
             SettingRowIcon(

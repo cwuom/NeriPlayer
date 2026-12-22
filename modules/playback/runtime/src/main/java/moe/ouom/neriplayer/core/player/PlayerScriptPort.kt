@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.metadata.toOneFormatText
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
@@ -51,6 +52,9 @@ object PlayerScriptPort {
         if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
         return before
     }
+
+    /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */
+    val queueIsRemote: Boolean get() = LanPlayerQueueBinding.state != null
 
     /** 直接设为指定的循环方式，已经是这种方式时什么也不做 */
     fun setRepeatMode(mode: Int) = PlayerManager.queueNavigation.setRepeatModeImpl(mode)

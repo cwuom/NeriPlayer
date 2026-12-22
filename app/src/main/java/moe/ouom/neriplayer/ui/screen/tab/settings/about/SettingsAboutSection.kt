@@ -101,18 +101,11 @@ internal object NeriPlayerLinks {
     const val THIRD_PARTY_LICENSES = "$REPOSITORY/blob/master/THIRD_PARTY_LICENSES.md"
 }
 
-internal class SettingsAboutHighlight(
-    val targetId: String?,
-    val pulse: Int,
-    val onFinished: (() -> Unit)?
-)
-
 internal fun LazyListScope.settingsAboutPageItems(
     devModeEnabled: Boolean,
     onDevModeChange: (Boolean) -> Unit,
     onInlineMessageChange: (String) -> Unit,
-    onShowMessage: (String) -> Unit,
-    highlight: SettingsAboutHighlight
+    onShowMessage: (String) -> Unit
 ) {
     item(key = "About:hero") {
         val context = LocalContext.current
@@ -125,13 +118,13 @@ internal fun LazyListScope.settingsAboutPageItems(
         SettingsAboutHero(installedAbis = abis)
     }
     miuixSettingsSectionCardItem("About:update") {
-        SettingsAboutIconEntry(highlight)
+        SettingsAboutIconEntry()
         SettingsAboutUpdateEntry()
     }
     item(key = "About:build-title") { MiuixSettingsSectionIntro(stringResource(R.string.about_section_build)) }
     miuixSettingsSectionCardItem("About:build") {
         val actions = rememberSettingsAboutActions(devModeEnabled, onDevModeChange, onInlineMessageChange, onShowMessage)
-        SettingsAboutBuildRows(devModeEnabled, actions, highlight)
+        SettingsAboutBuildRows(devModeEnabled, actions)
     }
     item(key = "About:project-title") { MiuixSettingsSectionIntro(stringResource(R.string.about_section_project)) }
     miuixSettingsSectionCardItem("About:project") {
@@ -142,7 +135,7 @@ internal fun LazyListScope.settingsAboutPageItems(
 }
 
 @Composable
-private fun SettingsAboutIconEntry(highlight: SettingsAboutHighlight) {
+private fun SettingsAboutIconEntry() {
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) AppIconSheet(onDismiss = { picking = false })
     AboutRow(
@@ -150,12 +143,7 @@ private fun SettingsAboutIconEntry(highlight: SettingsAboutHighlight) {
         icon = Icons.Outlined.Palette,
         title = stringResource(R.string.app_icon_title),
         supporting = stringResource(rememberAppIconSelection().titleRes),
-        modifier = Modifier.settingsHighlightTarget(
-            targetId = "manual:about_app_icon",
-            highlightTargetId = highlight.targetId,
-            highlightPulse = highlight.pulse,
-            onHighlightFinished = highlight.onFinished
-        ),
+        modifier = Modifier.settingsHighlightTarget("manual:about_app_icon"),
         trailingIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
         onClick = { picking = true }
     )
@@ -215,8 +203,7 @@ private fun SettingsAboutUpdateEntry() {
 @Composable
 private fun SettingsAboutBuildRows(
     devModeEnabled: Boolean,
-    actions: SettingsAboutActions,
-    highlight: SettingsAboutHighlight
+    actions: SettingsAboutActions
 ) {
     val versionSuffix = if (devModeEnabled) {
         " (${stringResource(CoreCommonR.string.settings_version_debug_suffix)})"
@@ -230,12 +217,7 @@ private fun SettingsAboutBuildRows(
         icon = Icons.Outlined.Update,
         title = stringResource(CoreCommonR.string.common_version),
         supporting = versionName,
-        modifier = Modifier.settingsHighlightTarget(
-            targetId = "manual:about_debug",
-            highlightTargetId = highlight.targetId,
-            highlightPulse = highlight.pulse,
-            onHighlightFinished = highlight.onFinished
-        ),
+        modifier = Modifier.settingsHighlightTarget("manual:about_debug"),
         onClick = {
             actions.onCopyValue(versionName)
             actions.onVersionClick()

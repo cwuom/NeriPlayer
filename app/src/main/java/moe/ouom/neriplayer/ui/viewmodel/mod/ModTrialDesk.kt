@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -36,22 +37,24 @@ internal class ModTrialDesk(
     var succeeded by mutableStateOf(false)
         private set
 
+    private var work: Job? = null
+
     fun run(modId: String, trial: ModTrial, text: String) {
         if (running != null) return
         running = trial.key
-        scope.launch {
-            try {
-                val result = trials.run(modId, trial, text, playing())
-                val shown = withContext(Dispatchers.Default) { result.error ?: readable(result.value) }
-                outcome = ModTrialOutcome(trial.key, shown, result.error != null, result.millis, result.line)
-                if (result.error == null) succeeded = true
-            } finally {
-                running = null
-            }
+        work = scope.launch {
+            val result = trials.run(modId, trial, text, playing())
+            val shown = withContext(Dispatchers.Default) { result.error ?: readable(result.value) }
+            outcome = ModTrialOutcome(trial.key, shown, result.error != null, result.millis, result.line)
+            if (result.error == null) succeeded = true
+            running = null
         }
     }
 
+    /** 换了一个模组，还没跑完的那次不再等，它的结果也不能显示在这一个下面 */
     fun clear() {
+        work?.cancel()
+        running = null
         outcome = null
         succeeded = false
     }

@@ -27,8 +27,8 @@ internal class AppSettingsHostEnvironment(
     val coherentFeedbackEnabled: Boolean,
     val requestedPage: SettingsPage? = null,
     val onPageRequestConsumed: () -> Unit = {},
-    val onReturnFromHomeShortcut: () -> Unit = {},
-    val settingsVisible: Boolean = true
+    val onReturnFromShortcut: () -> Unit = {},
+    val settingsVisible: () -> Boolean = { true }
 )
 
 internal class AppSettingsHostBindings(
