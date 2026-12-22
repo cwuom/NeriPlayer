@@ -339,6 +339,15 @@
     <string name="settings_download_file_name_format_preview_title">File name preview</string>
     <string name="settings_download_file_name_format_supported" formatted="false">Supported placeholders: %artist% , %title% , %album% , %source% , %id% , %audioId% , %subAudioId%</string>
     <string name="settings_download_file_name_format_preview">Preview: %1$s</string>
+    <string name="settings_auto_download_favorites">Auto-download favorites</string>
+    <string name="settings_auto_download_favorites_desc">Songs added to My Favorite Music are downloaded automatically over Wi-Fi</string>
+    <string name="settings_auto_download_favorites_existing_title">Download existing songs</string>
+    <plurals name="settings_auto_download_favorites_existing_message">
+        <item quantity="one">%1$d song in My Favorite Music has not been downloaded yet. Download it over Wi-Fi as well?</item>
+        <item quantity="other">%1$d songs in My Favorite Music have not been downloaded yet. Download them over Wi-Fi as well?</item>
+    </plurals>
+    <string name="settings_auto_download_favorites_existing_confirm">Download all</string>
+    <string name="settings_auto_download_favorites_existing_skip">New songs only</string>
     <string name="settings_download_metadata_post_processing">Metadata post-processing</string>
     <string name="settings_download_metadata_post_processing_desc">Write tags, lyrics, and covers; management still works when off</string>
     <string name="settings_standardized_lyric_embedding">Standardized lyric embedding</string>

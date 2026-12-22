@@ -7,16 +7,13 @@ import moe.ouom.neriplayer.core.download.execution.persistence.recovery.Download
 import moe.ouom.neriplayer.core.download.execution.persistence.recovery.clearUserStopForStableKeysInRoom
 import android.content.Context
 import androidx.annotation.VisibleForTesting
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.recovery.DownloadArtifactRecoveryAdmission
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberEntity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
-import moe.ouom.neriplayer.data.model.stableKey
 
 internal object DownloadExecutionRoomStore {
     private val networkPolicyCache = DownloadExecutionNetworkPolicyCache()
@@ -45,6 +42,9 @@ internal object DownloadExecutionRoomStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ) =
         writes.upsertImpl(context, request, state, queueOrder, createdAtMs, database)
+
+    suspend fun releaseStoppedOperationToWifi(context: Context, request: DownloadExecutionRequest, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
+        writes.releaseStoppedOperationToWifiImpl(context, request, database)
 
     // facade 保持既有调用面，读取、取消和状态查询分别由独立 store 承担
     suspend fun read(context: Context, operationId: String, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
