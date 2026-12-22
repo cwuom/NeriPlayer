@@ -257,9 +257,18 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 
 ### Bilgisayarda devam edin
 
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) Windows, macOS ve Linux'ta çalışır, masaüstü şarkı sözleri ve genel kısayollar sunar. Çalma listelerini telefonunuzla paylaşır ve aynı dinleme odalarına girebilir.
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) Windows, macOS ve Linux'ta çalışır. Senkronizasyonu açtığınızda çalma listelerini telefonunuzla paylaşır, aynı dinleme odalarına da girebilir.
 
-<img src="docs/images/readme/desktop-en.webp" width="100%" alt="Masaüstü ana sayfası: solda gezinme, ortada önerilen şarkılar ve listeler, altta oynatma çubuğu" />
+<img src="docs/images/readme/desktop-en.webp" width="100%" alt="Masaüstü ana sayfası: üstte Private Radio ve Daily Mix kartları, altında önerilen şarkılar ve listeler, solda kendi çalma listeleriniz, altta oynatma çubuğu" />
+
+- **Açar açmaz müzik**: ana sayfanın en üstünde **Private Radio** ve **Daily Mix** bulunur. Bir ruh hâli veya ortam seçin, Private Radio çalmaya devam etsin. Daily Mix'te hangi kapağa tıklarsanız o şarkıdan başlar. Bu iki kart NetEase Cloud Music hesabınıza giriş yaptığınızda görünür
+- **Listeler hep elinizin altında**: kendi çalma listeleriniz solda durur ve tek tıkla açılır. Kenar çubuğunu genişletebilir veya simgelere daraltabilirsiniz
+- **Ana sayfayı siz düzenleyin**: sağ üstteki **Customize home** düğmesine tıklayın, bölümleri sürükleyerek sıralayın, istemediklerinizi gizleyin
+
+<img src="docs/images/readme/desktop-more-en.webp" width="100%" alt="Solda büyük sözlerin kelime kelime aydınlandığı, altında çevirisi olan masaüstü oynatıcısı. Sağda koyu temada bir çalma listesi, çalan şarkı vurgulu" />
+
+- **Rahat okunan sözler**: oynatıcının bir yanında kapak, diğer yanında büyük sözler vardır. Sözlerde kelime zamanlaması varsa kelime kelime aydınlanır. **Desktop Lyrics** açıkken sözler diğer pencerelerin üstünde durur
+- **Oynatıcıya dönmeden**: klavyenizdeki medya tuşlarıyla şarkı geçebilirsiniz. Pencereyi kapattığınızda müzik varsayılan olarak sistem tepsisinde çalmaya devam eder. Kendi tuş bileşimleriniz için **Settings → Shortcuts** altında genel kısayolları açın
 
 ### Hafif, akıcı ve güvenilir
 
