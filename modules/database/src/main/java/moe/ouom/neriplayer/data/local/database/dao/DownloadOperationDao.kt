@@ -775,6 +775,20 @@ interface DownloadOperationDao {
         updatedAtMs: Long
     ): Int
 
+    /** 批次身份同时存在列和载荷里，只清其中一处，下次写入会从另一处读回来 */
+    @Query(
+        "UPDATE download_operation SET batch_id = NULL, batch_generation = NULL, " +
+            "source_hint_json = :sourceHintJson, " +
+            "updated_at_ms = MAX(updated_at_ms + 1, :updatedAtMs) " +
+            "WHERE operation_id = :operationId " +
+            "AND (stop_requested_by_user = 1 OR state = 'STOPPED')"
+    )
+    suspend fun leaveBatchWhileStopped(
+        operationId: String,
+        sourceHintJson: String,
+        updatedAtMs: Long
+    ): Int
+
     @Query(
         "UPDATE download_operation SET batch_id = :batchId, " +
             "batch_generation = :batchGeneration, source_hint_json = :sourceHintJson, " +

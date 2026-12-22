@@ -7,9 +7,11 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -28,6 +30,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
@@ -189,6 +192,45 @@ class AutomaticDownloadQueueTest {
 
         val operation = fixture.operationDao.findAll().single { it.stableKey == song.stableKey() && !it.stopRequestedByUser }
         assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
+    }
+
+    @Test
+    fun `a stopped song does not bring back the mobile data its batch was allowed`() = runBlocking {
+        val song = testSong(92_009L)
+        val other = testSong(92_010L)
+        val batch = fixture.createBatch(listOf(song, other), networkGeneration = 0L)
+        val stopped = fixture.enqueueBatchMembers(batch, listOf(song, other)).first()
+        DownloadExecutionRoomStore.allowBatchesMobileData(
+            context, listOf(batch), expectedNetworkGeneration = 0L, networkGeneration = 0L
+        )
+        assertEquals(false, fixture.read(stopped.operationId)?.requiresWifiNetwork)
+        fixture.rewrite(stopped.operationId) { it.copy(state = "STOPPED", stopRequestedByUser = true) }
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+
+        val requeued = fixture.operationDao.findAll().single { it.stableKey == song.stableKey() && !it.stopRequestedByUser }
+        // 执行器之后还会改写载荷，限制必须留得住
+        fixture.upsert(checkNotNull(fixture.read(requeued.operationId)), requeued.state)
+        assertEquals(true, fixture.read(requeued.operationId)?.requiresWifiNetwork)
+        assertEquals(false, fixture.read("op-${other.id}")?.requiresWifiNetwork)
+
+        fixture.rewrite(requeued.operationId) { it.copy(state = "CORE_COMMITTED") }
+        assertTrue(DownloadExecutionRoomStore.isArtifactRecoveryAllowed(context, requeued.operationId))
+        DownloadExecutionRoomStore.updateState(context, requeued.operationId, "COMPLETED")
+        assertEquals(DownloadBatchMemberTerminal.COMPLETED, fixture.member(batch, song).terminalBits)
+    }
+
+    @Test
+    fun `a cancelled submission still starts what it queued`() = runBlocking {
+        val song = testSong(92_011L)
+        val submission = launch(Dispatchers.Default) { AutomaticDownloadQueue.enqueue(context, listOf(song)) }
+        withTimeout(10_000L) {
+            while (fixture.operationDao.findAll().isEmpty()) delay(1.milliseconds)
+            submission.cancelAndJoin()
+        }
+
+        assertEquals("QUEUED", fixture.operationDao.findAll().single().state)
+        assertEquals(DownloadStatus.WAITING_NETWORK, manager.taskStore.findTask(song.stableKey())?.status)
     }
 
     @Test

@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.ui.screen.download
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
+import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility
 import moe.ouom.neriplayer.core.download.presentation.ExplicitDownloadResumeCandidate
 import moe.ouom.neriplayer.core.download.presentation.downloadFailureReasonMessageRes
@@ -58,14 +61,11 @@ import moe.ouom.neriplayer.core.download.presentation.formatDownloadTransferProg
 import moe.ouom.neriplayer.core.download.presentation.isDownloadTaskCancellable
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.R as AppR
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
-import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 @Composable
 internal fun DownloadProgressEmptyContent(
@@ -595,9 +595,9 @@ private fun DownloadTaskActionButton(
 @Composable
 private fun DownloadTaskProgressSection(task: DownloadTask) {
     val context = LocalContext.current
+    // 查询网络要跨进程，列表里只有等待网络的任务需要它
     val onMobileData = remember(context, task.status) {
-        val networkType = context.currentDownloadNetworkTypeOrNull()
-        networkType != null && networkType != TrafficNetworkType.WIFI
+        task.status == DownloadStatus.WAITING_NETWORK && context.isOnMobileData()
     }
     val statusLabel = downloadTaskStatusLabelRes(task, onMobileData)
     if (statusLabel == null) {
@@ -614,6 +614,11 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
             DownloadTaskRetainedProgress(progress)
         }
     }
+}
+
+private fun Context.isOnMobileData(): Boolean {
+    val networkType = currentDownloadNetworkTypeOrNull()
+    return networkType != null && networkType != TrafficNetworkType.WIFI
 }
 
 /** null while downloading, where the label follows the live progress stage instead */

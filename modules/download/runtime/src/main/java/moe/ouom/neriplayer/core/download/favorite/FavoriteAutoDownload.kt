@@ -83,7 +83,7 @@ fun List<SongItem>.notDownloaded(): List<SongItem> =
 fun downloadExistingFavorites(context: Context, songs: List<SongItem>) {
     val appContext = context.applicationContext
     if (appContext.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
-        GlobalDownloadManager.startBatchDownload(appContext, songs)
+        GlobalDownloadManager.startBatchDownload(appContext, songs, wifiOnly = true)
         return
     }
     GlobalDownloadManager.scope.launch {

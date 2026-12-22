@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.download.favorite
 
 import android.content.Context
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.StagedPendingDownloadQueue
@@ -28,14 +30,17 @@ internal object AutomaticDownloadQueue {
         if (!GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
             return waitForDeleteCleanup(context, pending, songKeys, ticket)
         }
-        var staged: StagedPendingDownloadQueue? = null
-        admission.admitDownloadMutationForStableKeys(context, ticket, songKeys) {
-            staged = stage(context, pending, songKeys)
+        // 收藏连续变化会取消上一次提交；写进队列却没来得及唤醒的歌曲会一直停在那里
+        return withContext(NonCancellable) {
+            var staged: StagedPendingDownloadQueue? = null
+            admission.admitDownloadMutationForStableKeys(context, ticket, songKeys) {
+                staged = stage(context, pending, songKeys)
+            }
+            val queued = staged?.operationIds?.size ?: 0
+            NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
+            staged?.let { queue -> start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }) }
+            staged?.skippedSongKeys?.isEmpty() == true
         }
-        val queued = staged?.operationIds?.size ?: 0
-        NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
-        staged?.let { queue -> start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }) }
-        return staged?.skippedSongKeys?.isEmpty() == true
     }
 
     private fun start(context: Context, queued: List<SongItem>) {
@@ -61,7 +66,7 @@ internal object AutomaticDownloadQueue {
         ).keys
         val waiting = songs.filterNot { it.stableKey() in active }
         val waitingKeys = waiting.map(SongItem::stableKey)
-        bindStoppedOperationsToWifi(context, waitingKeys)
+        releaseStoppedOperationsToWifi(context, waitingKeys)
         if (!GlobalDownloadManager.cancellationRecovery.clearSongCancellationForFreshStart(context, waitingKeys)) return null
         // 不能走 startBatchDownload：Android 14 起非用户发起的批次可能被标成 RUNNING 后无人执行，一直停在 0%
         return GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
@@ -72,13 +77,13 @@ internal object AutomaticDownloadQueue {
     }
 
     /** 停掉的旧任务会被恢复复用，其中允许流量的要先收回，否则自动下载会沿用当时的许可 */
-    private suspend fun bindStoppedOperationsToWifi(context: Context, songKeys: List<String>) {
+    private suspend fun releaseStoppedOperationsToWifi(context: Context, songKeys: List<String>) {
         DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
             context = context,
             songKeys = songKeys,
             states = EXPLICIT_RESUME_SOURCE_STATES
         ).values.filterNot { it.requiresWifiNetwork }.forEach { request ->
-            DownloadExecutionRoomStore.upsert(context, request.copy(requiresWifiNetwork = true), state = "STOPPED")
+            DownloadExecutionRoomStore.releaseStoppedOperationToWifi(context, request)
         }
     }
 

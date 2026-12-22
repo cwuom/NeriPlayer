@@ -148,6 +148,33 @@ internal class DownloadExecutionRoomWriteStore(
         networkPolicyCache.putPersisted(request.operationId, persistedNetworkPolicy)
     }
 
+    /**
+     * 停掉的任务改回仅 WIFI，并脱离原批次
+     *
+     * 流量许可记在批次上，任务还属于批次的话，下一次写入又会变回允许流量
+     * 批次成员不改：成员按 operationId 等这首歌完成，标成取消反而会挡住它的收尾
+     */
+    internal suspend fun releaseStoppedOperationToWifiImpl(
+        context: Context,
+        request: DownloadExecutionRequest,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ) {
+        val wifiRequest = request.copy(requiresWifiNetwork = true, batchId = null, batchGeneration = null)
+        val persistedNetworkPolicy = database.withTransaction {
+            val dao = database.downloadOperationDao()
+            val header = dao.findHeader(request.operationId) ?: return@withTransaction null
+            val updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
+            val released = dao.leaveBatchWhileStopped(
+                operationId = request.operationId,
+                sourceHintJson = requestToJson(wifiRequest).toString(),
+                updatedAtMs = updatedAtMs
+            )
+            if (released == 0) return@withTransaction null
+            DownloadExecutionNetworkPolicyCache.CachedNetworkPolicy(requiresWifiNetwork = true, updatedAtMs = updatedAtMs)
+        } ?: return
+        networkPolicyCache.putPersisted(request.operationId, persistedNetworkPolicy)
+    }
+
     internal suspend fun updateStateImpl(
         context: Context,
         operationId: String,
