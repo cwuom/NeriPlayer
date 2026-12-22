@@ -14,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.favorite.downloadExistingFavorites
 import moe.ouom.neriplayer.core.download.favorite.notDownloaded
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
@@ -30,7 +30,7 @@ internal fun AutoDownloadFavoritesSetting(
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?,
     loadExisting: suspend (Context) -> List<SongItem> = ::loadFavoritesToDownload,
-    download: (Context, List<SongItem>) -> Unit = GlobalDownloadManager::startBatchDownload
+    download: (Context, List<SongItem>) -> Unit = ::downloadExistingFavorites
 ) {
     val context = LocalContext.current.applicationContext
     var checkExisting by remember { mutableStateOf(false) }

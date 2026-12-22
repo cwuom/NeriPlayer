@@ -343,7 +343,7 @@
     <string name="settings_auto_download_favorites_desc">新加入「我喜欢的音乐」的歌曲会在 WIFI 下自动下载</string>
     <string name="settings_auto_download_favorites_existing_title">下载已有的歌曲</string>
     <plurals name="settings_auto_download_favorites_existing_message">
-        <item quantity="other">「我喜欢的音乐」里还有 %1$d 首歌曲没有下载，要一起下载吗？</item>
+        <item quantity="other">「我喜欢的音乐」里还有 %1$d 首歌曲没有下载，要在 WIFI 下一起下载吗？</item>
     </plurals>
     <string name="settings_auto_download_favorites_existing_confirm">全部下载</string>
     <string name="settings_auto_download_favorites_existing_skip">只下载新加入的</string>

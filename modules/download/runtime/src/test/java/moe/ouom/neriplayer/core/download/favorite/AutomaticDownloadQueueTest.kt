@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
@@ -32,6 +33,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -126,7 +128,7 @@ class AutomaticDownloadQueueTest {
     fun `mobile data keeps the songs queued for wifi without asking`() = runBlocking {
         val songs = listOf(testSong(92_001L), testSong(92_002L))
 
-        withTimeout(10_000L) { AutomaticDownloadQueue.enqueue(context, songs) }
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, songs)) }
         delay(500.milliseconds)
 
         val operations = fixture.operationDao.findAll()
@@ -140,6 +142,48 @@ class AutomaticDownloadQueueTest {
         }
         assertNull(manager.networkPolicy.currentInterruptionRequest)
         verifyNoInteractions(sources)
+    }
+
+    @Test
+    fun `existing favorites chosen on mobile data also wait for wifi`() = runBlocking {
+        val song = testSong(92_005L)
+
+        withTimeout(10_000L) {
+            downloadExistingFavorites(context, listOf(song))
+            while (fixture.operationDao.findAll().isEmpty()) delay(20.milliseconds)
+        }
+        delay(300.milliseconds)
+
+        val operation = fixture.operationDao.findAll().single()
+        assertEquals("QUEUED", operation.state)
+        assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
+        verifyNoInteractions(sources)
+    }
+
+    @Test
+    fun `a stopped download that was allowed on mobile data comes back wifi only`() = runBlocking {
+        val song = testSong(92_006L)
+        val stopped = request(song, requiresWifiNetwork = false)
+        fixture.upsert(stopped, "QUEUED")
+        fixture.rewrite(stopped.operationId) { it.copy(state = "STOPPED", stopRequestedByUser = true) }
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+
+        val operation = fixture.operationDao.findAll().single { it.stableKey == song.stableKey() && !it.stopRequestedByUser }
+        assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
+    }
+
+    @Test
+    fun `a download the user already started on mobile data is left alone`() = runBlocking {
+        val song = testSong(92_007L)
+        val started = request(song, requiresWifiNetwork = false)
+        fixture.upsert(started, "QUEUED")
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+
+        val operation = fixture.operationDao.findAll().single()
+        assertEquals(started.operationId, operation.operationId)
+        assertEquals(false, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
     }
 
     @Test

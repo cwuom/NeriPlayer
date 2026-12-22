@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.favorite
 
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -9,6 +8,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload.Companion.ADDITION_DEBOUNCE
+import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload.Companion.RETRY_DELAY
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -22,7 +22,9 @@ class FavoriteAutoDownloadTest {
     private val playlists = MutableStateFlow(favorites(1L, 2L))
     private val downloads = mutableListOf<List<Long>>()
 
-    private fun TestScope.startAutoDownload(download: suspend (List<SongItem>) -> Unit = { songs -> downloads += songs.map { it.id } }) {
+    private fun TestScope.startAutoDownload(
+        download: suspend (List<SongItem>) -> Boolean = { songs -> downloads.add(songs.map { it.id }) }
+    ) {
         FavoriteAutoDownload(
             scope = backgroundScope,
             enabled = enabled,
@@ -54,7 +56,7 @@ class FavoriteAutoDownloadTest {
             scope = backgroundScope,
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
-            download = { songs -> downloads += songs.map { it.id } }
+            download = { songs -> downloads.add(songs.map { it.id }) }
         ).start()
         runCurrent()
         playlists.value = favorites(3L, 1L, 2L)
@@ -150,20 +152,55 @@ class FavoriteAutoDownloadTest {
     }
 
     @Test
-    fun `a failed request leaves later additions working`() = runTest {
+    fun `songs that could not be queued are retried until they are`() = runTest {
         var attempts = 0
         startAutoDownload { songs ->
-            if (attempts++ == 0) error("database unavailable")
-            downloads += songs.map { it.id }
+            when (attempts++) {
+                0 -> error("database unavailable")
+                1 -> false
+                else -> downloads.add(songs.map { it.id })
+            }
         }
 
         playlists.value = favorites(3L, 1L, 2L)
         settle()
-        playlists.value = favorites(4L, 3L, 1L, 2L)
-        advanceTimeBy(2.seconds)
-
+        assertEquals(1, attempts)
+        advanceTimeBy(RETRY_DELAY)
         assertEquals(2, attempts)
-        assertEquals(listOf(listOf(4L)), downloads)
+        advanceTimeBy(RETRY_DELAY)
+        assertEquals(listOf(listOf(3L)), downloads)
+
+        advanceTimeBy(RETRY_DELAY * 3)
+        assertEquals(3, attempts)
+    }
+
+    @Test
+    fun `a waiting retry does not hold back later additions`() = runTest {
+        var available = false
+        startAutoDownload { songs -> available && downloads.add(songs.map { it.id }) }
+        playlists.value = favorites(3L, 1L, 2L)
+        settle()
+
+        available = true
+        playlists.value = favorites(4L, 3L, 1L, 2L)
+        settle()
+
+        assertEquals(listOf(listOf(4L, 3L)), downloads)
+    }
+
+    @Test
+    fun `a song removed before its retry is not downloaded`() = runTest {
+        var available = false
+        startAutoDownload { songs -> available && downloads.add(songs.map { it.id }) }
+        playlists.value = favorites(3L, 1L, 2L)
+        settle()
+
+        playlists.value = favorites(1L, 2L)
+        settle()
+        available = true
+        advanceTimeBy(RETRY_DELAY * 2)
+
+        assertEquals(emptyList<List<Long>>(), downloads)
     }
 
     private fun favorites(vararg ids: Long): List<LocalPlaylist> = listOf(favoritePlaylist(ids.map(::song)))

@@ -3,8 +3,10 @@ package moe.ouom.neriplayer.core.download.favorite
 import android.content.Context
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.StagedPendingDownloadQueue
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.EXPLICIT_RESUME_SOURCE_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -15,22 +17,24 @@ import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 internal object AutomaticDownloadQueue {
     private const val TAG = "AutomaticDownloadQueue"
 
-    suspend fun enqueue(context: Context, songs: List<SongItem>) {
+    /** 返回 false 表示有歌曲没能写入队列，调用方需要稍后重试；重复提交不会产生重复任务 */
+    suspend fun enqueue(context: Context, songs: List<SongItem>): Boolean {
         val pending = songs.notDownloaded().distinctBy(SongItem::stableKey)
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) return true
         val songKeys = pending.map(SongItem::stableKey)
         val admission = GlobalDownloadManager.admission
         val ticket = admission.awaitDownloadAdmissionTicketForStableKeys(context, songKeys)
         if (!GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
-            waitForDeleteCleanup(context, pending, songKeys, ticket)
-            return
+            return waitForDeleteCleanup(context, pending, songKeys, ticket)
         }
-        var queued = 0
+        var staged: StagedPendingDownloadQueue? = null
         admission.admitDownloadMutationForStableKeys(context, ticket, songKeys) {
-            queued = stage(context, pending, songKeys)
+            staged = stage(context, pending, songKeys)
         }
+        val queued = staged?.operationIds?.size ?: 0
         NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
-        if (queued > 0) start(context)
+        if (staged != null) start(context)
+        return staged?.skippedSongKeys?.isEmpty() == true
     }
 
     private fun start(context: Context) {
@@ -42,20 +46,38 @@ internal object AutomaticDownloadQueue {
         }
     }
 
-    private suspend fun stage(context: Context, songs: List<SongItem>, songKeys: List<String>): Int {
-        if (!GlobalDownloadManager.cancellationRecovery.clearSongCancellationForFreshStart(context, songKeys)) return 0
-        val inFlight = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
+    private suspend fun stage(
+        context: Context,
+        songs: List<SongItem>,
+        songKeys: List<String>
+    ): StagedPendingDownloadQueue? {
+        val active = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
             context = context,
             songKeys = songKeys,
-            states = IN_FLIGHT_OPERATION_STATES,
+            states = HOST_ADMISSION_HANDOFF_STATES,
             excludeUserStoppedOperations = true
         ).keys
+        val waiting = songs.filterNot { it.stableKey() in active }
+        val waitingKeys = waiting.map(SongItem::stableKey)
+        bindStoppedOperationsToWifi(context, waitingKeys)
+        if (!GlobalDownloadManager.cancellationRecovery.clearSongCancellationForFreshStart(context, waitingKeys)) return null
         // 不能走 startBatchDownload：Android 14 起非用户发起的批次可能被标成 RUNNING 后无人执行，一直停在 0%
         return GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
             context = context,
-            songs = songs.filterNot { it.stableKey() in inFlight },
+            songs = waiting,
             userInitiated = false
-        ).operationIds.size
+        )
+    }
+
+    /** 停掉的旧任务会被恢复复用，其中允许流量的要先收回，否则自动下载会沿用当时的许可 */
+    private suspend fun bindStoppedOperationsToWifi(context: Context, songKeys: List<String>) {
+        DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
+            context = context,
+            songKeys = songKeys,
+            states = EXPLICIT_RESUME_SOURCE_STATES
+        ).values.filterNot { it.requiresWifiNetwork }.forEach { request ->
+            DownloadExecutionRoomStore.upsert(context, request.copy(requiresWifiNetwork = true), state = "STOPPED")
+        }
     }
 
     private suspend fun waitForDeleteCleanup(
@@ -63,10 +85,10 @@ internal object AutomaticDownloadQueue {
         songs: List<SongItem>,
         songKeys: List<String>,
         ticket: Long
-    ) {
+    ): Boolean {
         val waiting = GlobalDownloadManager.deleteWaitingTasks
-        if (waiting.deferDownloadForDeleteCleanup(context, songs, userInitiated = false, admissionTicket = ticket)) {
-            waiting.scheduleDeleteCleanupRetry(context, songKeys, ticket)
-        }
+        val deferred = waiting.deferDownloadForDeleteCleanup(context, songs, userInitiated = false, admissionTicket = ticket)
+        if (deferred) waiting.scheduleDeleteCleanupRetry(context, songKeys, ticket)
+        return deferred
     }
 }
