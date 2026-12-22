@@ -1,0 +1,576 @@
+[English](./guide_EN.md) | [中文](./guide.md)
+
+# Mod developer guide
+
+This page describes all of API level 1, feature by feature. If this is your first mod, read the [README](./README_EN.md#your-first-mod) first. For permissions and safe coding, see [Security](./security_EN.md).
+
+- [1. Manifest](#1-manifest)
+- [2. How scripts run](#2-how-scripts-run)
+- [3. Settings](#3-settings)
+- [4. Network access](#4-network-access)
+- [5. Storing data](#5-storing-data)
+- [6. Music sources](#6-music-sources)
+- [7. Events and playback control](#7-events-and-playback-control)
+- [8. Hooks: changing stream addresses, lyrics and search results](#8-hooks-changing-stream-addresses-lyrics-and-search-results)
+- [9. Menus and messages](#9-menus-and-messages)
+- [10. Icons](#10-icons)
+- [11. Dynamic background](#11-dynamic-background)
+- [12. Visual effects](#12-visual-effects)
+- [13. Interface text](#13-interface-text)
+- [14. Date-based appearance](#14-date-based-appearance)
+- [15. Encryption, encoding and compression](#15-encryption-encoding-and-compression)
+- [16. Debugging](#16-debugging)
+- [17. Limits at a glance](#17-limits-at-a-glance)
+
+## 1. Manifest
+
+The comment block at the very top of the file is the manifest. From this comment alone the app knows the mod's name and the permissions it needs. It does not have to run the code first.
+
+```js
+/**
+ * @neri 1
+ * @id com.example.my-mod
+ * @name My mod
+ * @name:zh 我的模组
+ * @version 1.0.0
+ * @author Your name
+ * @description What it does, in one sentence
+ * @description:zh 一句话说清楚它做什么
+ * @homepage https://example.com/my-mod
+ * @update https://example.com/my-mod.js
+ * @color #4FA3D9
+ * @icon M12 2L22 20H2Z
+ * @permission network api.example.com *.cdn.example.com
+ * @permission storage
+ * @setting {"key":"enabled","type":"switch","title":"Enabled","title:zh":"启用","default":true}
+ */
+```
+
+| Tag | Required | Description |
+|---|---|---|
+| `@neri` | Yes | API level, currently `1`. A script without this line is treated as an LX Music (洛雪) source |
+| `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
+| `@name` | Yes | The displayed name |
+| `@version` `@author` `@description` `@homepage` | No | Shown in the list and on the details page. At most 256 characters each |
+| `@update` | No | The https address of new versions, used when the user taps **Check for updates** |
+| `@permission` | No | One per line, see the [permission table](./security_EN.md#permissions). `network` is followed by host names |
+| `@setting` | No | One setting per line, see [section 3](#3-settings) |
+| `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. Without it, the first character of the name is shown |
+| `@color` | No | The icon color, written as `#RRGGBB`. Only the hue is used. The app picks the lightness to suit the light or dark theme |
+
+**Multiple languages.** Add `:language` to any tag and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), and falls back to the one without a language. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
+
+**How to write hosts.**
+
+| Written as | Matches |
+|---|---|
+| `api.example.com` | This host only |
+| `*.example.com` | All subdomains, but not `example.com` itself |
+| `api.example.com:8443` | Port 8443 on this host. Without a port, only the default port is allowed |
+| `*` | Any host. Shown as high risk |
+| Nothing | Only the server that the user types into the sign-in form. `account` must be requested as well |
+
+## 2. How scripts run
+
+Understanding this section avoids most "sometimes it works, sometimes it doesn't" problems.
+
+1. **It runs once at install time.** The app runs the whole script and records what it registers (source, menus, hooks, effects, text and so on) as a snapshot.
+2. **It does not run when the app starts.** The interface is shown straight from the snapshot, so startup stays fast no matter how many mods are installed.
+3. **It runs only when needed.** When the user opens your source, taps a menu item or triggers a hook, the app starts the script and then calls the matching function.
+4. **It is shut down when idle.** A script is closed after 2 minutes with nothing to do, or 10 minutes if it subscribes to events (`neri.settings.onChange` counts as one). The next time it is needed, it runs again from the beginning.
+
+Four rules follow from this:
+
+- Register things at the top level of the script, not after some asynchronous operation. The snapshot records what has been registered up to that point. Registering later also works, but every new run has to wait for it again.
+- Do not use the network or do slow computation at the top level. That code runs at install time and every time the script starts, and is interrupted after 8 seconds.
+- Variables last only for the current run. Store anything you want to keep in `neri.storage`.
+- Synchronous code in a callback must not take more than 4 seconds, or it is interrupted. After 3 timeouts or out-of-memory failures within 10 minutes, the mod is turned off automatically. Time spent waiting for the network does not count.
+
+The runtime is QuickJS. It supports ES2023 syntax and the standard library, but has no `Intl`. There is no DOM and there are no built-in Node.js modules. `eval`, `new Function` and `import()` are not available. `console`, `setTimeout`, `setInterval` (250 ms at the shortest) and the matching clear functions can be used directly.
+
+Use `neri.has('feature name')` to check whether the app has a feature. Examples are `'ui.icon'` and `'source.explore'`. All names are listed under `Feature` in [neri-mod.d.ts](./neri-mod.d.ts).
+
+```js
+if (neri.has('ui.icon')) neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')
+```
+
+## 3. Settings
+
+Declare settings in the manifest and the app draws them with its own controls, so they look like all other settings. No permission is needed.
+
+```js
+/**
+ * @setting {"key":"region","type":"select","title":"Content region","default":"cn","options":[{"value":"cn","title":"Mainland China"},{"value":"global","title":"Global"}]}
+ * @setting {"key":"speed","type":"slider","title":"Speed","description":"1 is the original speed","min":0,"max":3,"step":0.1,"default":1}
+ * @setting {"key":"notify","type":"switch","title":"Tell me when it is done","default":true}
+ * @setting {"key":"server","type":"text","title":"Backup address","default":""}
+ */
+```
+
+| `type` | Value type | Extra fields |
+|---|---|---|
+| `switch` | Boolean | |
+| `select` | String | `options`: an array of `{ value, title }`. With more than 4 options they are laid out as rows of buttons |
+| `slider` | Number | `min`, `max`, `step` |
+| `text` | String | |
+
+`key` starts with a letter and can contain only letters, digits and underscores. Each setting takes one line, and the JSON cannot contain line breaks.
+
+```js
+neri.settings.get('region')   // 'cn'
+neri.settings.all()           // { region: 'cn', speed: 1, notify: true, server: '' }
+neri.settings.onChange((all) => apply(all))
+```
+
+If a setting affects the appearance, always use `onChange`. When you subscribe to it and the user changes a setting, the app starts the script so that it can register again. Without a subscription, the change takes effect only the next time the script runs.
+
+```js
+function apply() {
+  neri.ui.background({ speed: neri.settings.get('speed') })
+}
+apply()
+neri.settings.onChange(apply)
+```
+
+## 4. Network access
+
+Permission: `network hosts…`. Reaching a router or NAS at home also needs `network.lan`.
+
+```js
+const response = await neri.http.fetch('https://api.example.com/songs', {
+  method: 'POST',
+  headers: { 'X-Client': 'my-mod' },
+  body: { page: 1 },      // objects are turned into JSON, and Content-Type is added
+  timeout: 10000,
+})
+if (!response.ok) throw new Error(`The server returned ${response.status}`)
+const data = response.json()
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `method` | `GET` | |
+| `headers` | None | |
+| `body` | None | A string, `Uint8Array`, `ArrayBuffer`, or an object that can be turned into JSON |
+| `timeout` | 15000 | Milliseconds, at most 60000 |
+| `binary` | `false` | When `true`, the response is read as binary. Get it with `response.bytes()` |
+
+The result has `ok`, `status`, `headers` (names are always lowercase), `url` (the final address after redirects), `text()`, `json()` and `bytes()`. Unlike in a browser, `text()` and `json()` return the result directly, not a Promise. Adding `await` does no harm.
+
+The app makes the request on the mod's behalf, so a few rules apply:
+
+- The host is checked again on every redirect, and there can be at most 5 redirects.
+- No cookies of any platform are sent, and cookies set by the server are not saved. If you need them, read `response.headers['set-cookie']` and send them yourself.
+- A request can be at most 2 MB, a response at most 8 MB, and at most 32 requests can run at the same time.
+- Plain http is allowed, but the address must not point to this device or the local network unless the mod has `network.lan`.
+
+## 5. Storing data
+
+Permission: `storage`.
+
+```js
+await neri.storage.set('history', [{ id: '1', at: Date.now() }])
+const history = (await neri.storage.get('history')) ?? []
+await neri.storage.remove('history')
+const keys = await neri.storage.keys()
+```
+
+You can store anything that can be turned into JSON, up to 1 MB in total. A key that was never stored returns `null`. The data is not encrypted, is not synced to other devices, and is deleted when the mod is uninstalled. For credentials, use [sign-in](#sign-in), where they are encrypted.
+
+## 6. Music sources
+
+Permission: `source`, and usually `network` too. For a complete example see [platform-source.js](./examples/platform-source.js). For a real one that works right away see [internet-archive.js](./examples/internet-archive.js).
+
+```js
+neri.source({
+  name: 'Example Platform',
+  search, url, lyric, playlists, playlist, explore,
+})
+```
+
+Each mod can have at most one source. Everything except `name` can be left out. For each function you write, the matching entry appears in the interface:
+
+| Function | Appears in | Returns |
+|---|---|---|
+| `search(query, page)` | Search on the Explore page | A list of songs |
+| `explore()` | The Explore page | A list of sections |
+| `playlists()` | Its own tab in Library. With several sources, they share the "Mod" tab | A list of playlists |
+| `playlist(id, page)` | An opened playlist | A list of songs |
+| `url(song, quality)` | Playback, downloads, preloading | A stream address |
+| `lyric(song)` | The player page | Lyrics |
+| `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
+
+Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
+
+The user decides the order of the tabs by long-pressing and dragging them in Explore or Library. A mod cannot change its own position.
+
+### Songs and playlists
+
+```js
+const toSong = (track) => ({
+  id: String(track.id),            // required. Saved in the user's playlists and passed back unchanged years later
+  title: track.title,              // required
+  artist: ['Artist One', 'Artist Two'],     // a string or an array
+  album: 'Album',
+  durationMs: 215000,
+  coverUrl: 'https://cdn.example.com/1.jpg',
+})
+const toPlaylist = (list) => ({ id: list.id, title: list.name, description: '', coverUrl: list.cover, songCount: 30 })
+```
+
+`id` matters most. Use the platform's own permanent ID. Do not use the position in a list, and do not put an address that expires in it. The host of the cover must be in the list of allowed hosts. Covers from other hosts are not shown.
+
+`explore()` returns a number of sections. Each section is a row of playlists or a group of songs:
+
+```js
+explore: async () => [
+  { title: 'Recommended playlists', type: 'playlists', items: lists.map(toPlaylist) },
+  { title: 'New songs', type: 'songs', items: tracks.map(toSong) },
+]
+```
+
+### Stream addresses
+
+```js
+async url(song, quality) {
+  const result = await api(`/stream/${encodeURIComponent(song.id)}`, { quality })
+  if (!result.url) throw new Error('This song cannot be played right now')   // this text is shown to the user
+  return { url: result.url, quality: 'high', headers: { Referer: 'https://example.com/' } }
+}
+```
+
+`quality` is the level set by the user: `standard`, `high`, `lossless` or `hires`. If you support only some of them, declare them with `qualities: ['standard', 'high']`. The app then switches to the closest level that is not higher than the user's setting.
+
+You can return the address as a string, or return an object:
+
+| Field | Description |
+|---|---|
+| `url` | The stream address. Its host must be in the list of allowed hosts |
+| `urls` | Backup addresses, tried in order when the previous one cannot be opened |
+| `headers` | Extra request headers for the player to send when it requests the audio |
+| `mimeType` | For example `audio/flac`. Set it if you can, as it saves one round of detection |
+| `quality` | The quality actually provided. Always set it when it differs from what the user asked for. The interface shows the value you give |
+| `durationMs` | The actual duration |
+
+The stream address may expire. The app asks again every time the song is played.
+
+### Lyrics
+
+Return LRC text, or `{ lyric, translated, romanized }`. The last two are the translation and the pronunciation, and their times must match `lyric`. Return `null` if there are no lyrics.
+
+### Sign-in
+
+Permission: `account`.
+
+```js
+login: {
+  hint: 'The password is only used to obtain credentials. It is not saved.',
+  fields: [
+    { key: 'user', title: 'Username' },
+    { key: 'password', title: 'Password', type: 'password' },
+  ],
+  async submit({ user, password }) {
+    const { nickname, token } = await postJson('/login', { user, password })
+    return { name: nickname, session: { token } }   // name is shown on the sign-in card
+  },
+  logout: () => {},                                  // optional
+}
+```
+
+The app encrypts and stores the `session` returned by `submit`. Get it back later with `await neri.account.session()`, which is `null` when the user is not signed in. If sign-in fails, throw an error. The text of the error is shown to the user.
+
+A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. See [webdav.js](./examples/webdav.js) for how this is written.
+
+## 7. Events and playback control
+
+```js
+// permission: player.read
+neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))
+neri.on('player.state', ({ playing }) => {})
+const { song, playing, positionMs } = await neri.player.current()
+
+// permission: player.control
+await neri.player.play()
+await neri.player.pause()
+await neri.player.next()
+await neri.player.previous()
+await neri.player.seek(60000)
+```
+
+Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called.
+
+`song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
+
+## 8. Hooks: changing stream addresses, lyrics and search results
+
+With a hook, the app waits for your answer. Return new content to replace the original, or `undefined` or `null` to leave it as it is. Each mod can register a given hook only once.
+
+### playback.resolve
+
+Permission: `playback.modify`. Works for songs from NetEase, Bilibili and YouTube.
+
+```js
+neri.hook('playback.resolve', async ({ song, quality, reason }) => {
+  if (reason !== 'unavailable') return            // stay out of the way when the original platform can play it
+  const found = await findInMyServer(song.title, song.artist)
+  return found && { url: found.url, quality: found.quality }
+})
+```
+
+A `reason` of `'play'` means the app is asking you before normal playback. `'unavailable'` means the original platform cannot play the song. The hook is called in both cases, so be sure to check `reason`. Otherwise users wait for you on every single song. The answer has the same format as for [stream addresses](#stream-addresses), and the app waits at most 15 seconds. If several mods register this hook, they are asked in order, and the first usable address is taken.
+
+### lyrics.load
+
+Permission: `lyrics.modify`. Called before lyrics are shown, once each for the original, the translation and the pronunciation, with `kind` set to `original`, `translation` or `romanization`. Return the changed LRC text.
+
+```js
+neri.hook('lyrics.load', ({ lyric, kind }) => {
+  if (kind !== 'original') return
+  return lyric.split('\n').filter((line) => !/作词|作曲|编曲/.test(line)).join('\n')
+})
+```
+
+### search.results
+
+Permission: `search.modify`. Return the array after filtering or reordering it. You can also change the title and artist shown for a song. You can only pick from the songs you were given. New ones cannot be added.
+
+```js
+neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴奏|DJ/.test(song.title)))
+```
+
+The app waits at most 5 seconds. After that it shows the original results.
+
+## 9. Menus and messages
+
+```js
+// permission: ui.menu
+neri.menu({
+  id: 'share-title',
+  title: 'Copy the title for a friend',
+  onClick: async (song) => { /* … */ },
+})
+
+// permission: ui.toast
+await neri.ui.toast('Done')
+```
+
+Menu items appear in the More menu on the player page. If `onClick` fails, the user sees 'Mod "name" could not complete this action', and the exact reason is in the log. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+
+## 10. Icons
+
+Permission: `ui.icon`. Feature name: `ui.icon`.
+
+```js
+neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')                  // one path, colored by the theme
+neri.ui.icon('home.title', { path: 'M12 2L22 20H2Z', color: '#F4B63C' })   // one layer with its own color
+neri.ui.icon('nav.explore', {
+  layers: [{ path: outline, stroke: 1.6 }, { path: dot, color: '#E4402F' }],
+  selected: [{ path: solid }, { path: dot, color: '#E4402F' }],     // used instead when selected
+})
+neri.ui.icon('nav.home', null)                                       // back to the original
+```
+
+| Position | Description |
+|---|---|
+| `nav.home` `nav.explore` `nav.library` `nav.settings` | The bottom navigation bar, or the side bar on tablets |
+| `home.title` | A small ornament next to the home title. Empty by default |
+
+The canvas is 24×24 with the origin at the top left. Each layer has these fields:
+
+| Field | Default | Description |
+|---|---|---|
+| `path` | Required | An SVG path |
+| `color` | From the theme | `#RRGGBB` or `#AARRGGBB` |
+| `stroke` | Filled | Line width. When set, only the outline is drawn, with round caps and joins |
+| `alpha` | 1 | |
+| `x` `y` `scale` `rotate` | 0, 0, 1, 0 | Scaled and rotated (in degrees) first, then moved |
+| `evenOdd` | `false` | Overlapping parts are cut out |
+
+We suggest leaving `color` out for the main outline and coloring only the decorative parts. The icon then stays readable in light and dark themes, selected or not. The app's own icons use a line width of about 1.6.
+
+If an icon is wrong (an invalid path, an unknown color, more than 64 layers), the app keeps using the original and writes the reason to the log.
+
+## 11. Dynamic background
+
+Permission: `ui.background`.
+
+To adjust only the built-in background:
+
+```js
+neri.ui.background({ speed: 0.6, reactivity: 1.5, saturation: 0.1, colors: ['#2193B0', '#6DD5ED', '#1B4F72'] })
+```
+
+| Field | Range | Default |
+|---|---|---|
+| `speed` | 0 to 3 | 1 |
+| `reactivity` How strongly it follows the rhythm | 0 to 3 | 1 |
+| `saturation` `brightness` | -0.5 to 0.5 | 0 |
+| `colors` | Up to 5. Taken from the cover when left out | |
+
+To replace it completely with your own picture, which needs Android 13:
+
+```js
+neri.ui.background({
+  shader: `
+    uniform float2 resolution;
+    uniform float time;
+    uniform float beat;
+    uniform half4 accent;
+    uniform float glow;
+
+    half4 main(float2 position) {
+      float2 uv = position / resolution;
+      float wave = sin(uv.x * 6.0 + time) * 0.5 + 0.5;
+      half3 color = mix(half3(0.02), accent.rgb * 0.5, half(wave * uv.y * (glow + beat * 0.3)));
+      return half4(color, 1.0);
+    }`,
+  uniforms: { glow: 0.8 },
+})
+```
+
+Shaders are written in [AGSL](https://developer.android.com/develop/ui/views/graphics/agsl), which is very similar to GLSL. A background with its own shader is shown whether or not the user has turned on the built-in dynamic background.
+
+The app provides these variables. You get the ones you declare:
+
+| Variable | Meaning |
+|---|---|
+| `uniform float2 resolution;` | Canvas size |
+| `uniform float time;` | Seconds since the picture was opened |
+| `uniform float level;` | Current volume, 0 to 1, already smoothed |
+| `uniform float beat;` | The beat. Jumps to 1 on a drum hit, then falls slowly |
+| `uniform half4 accent;` | The theme color |
+| `uniform float dark;` | 1 on dark screens, 0 on light ones. Always 1 on the player page |
+
+Put your own variables in `uniforms`. They can be numbers, booleans, arrays of numbers, or `#RRGGBB` colors (declared as `half4` in the shader). Names and sizes must match the declarations in the shader. Those that do not match are ignored.
+
+## 12. Visual effects
+
+Permission: `ui.effect`. Needs Android 13.
+
+```js
+neri.ui.effect('snow', { slot: 'player.overlay', shader, uniforms: { amount: 0.5 }, alpha: 0.8 })
+neri.ui.effect('snow', null)   // turn it off
+```
+
+| `slot` | Where it is drawn | What the shader returns |
+|---|---|---|
+| `player.overlay` | On top of everything on the player page. Does not block touches | A color with premultiplied alpha. Most of the area should be transparent |
+| `player.backdrop` | Above the background, below the cover and buttons | Same as above |
+| `player.cover` | The cover itself | Read the cover with `uniform shader image;` and `image.eval(position)`, and return the changed color |
+
+"Premultiplied" means the color has already been multiplied by the alpha. Half-transparent white is `half4(0.5)`, not `half4(1, 1, 1, 0.5)`. If the returned color is greater than the alpha, the result is too bright.
+
+To keep an effect from getting in the way of the lyrics, prefer `player.backdrop`. The first two positions hold at most three layers in total across all mods.
+
+### How to avoid dropped frames
+
+A shader is computed once per frame for every pixel on the canvas, so the way it is written has a very large effect on performance.
+
+- The app already makes the canvas smaller: the short side is at most 540 pixels for backgrounds and at most 900 pixels for effects. So do not draw lines thinner than 1.5 pixels.
+- Use a fixed number of loop iterations, and as few as possible. Snowfall draws hundreds of flakes with 4 layers of grid, not with hundreds of iterations.
+- Check before you compute: return 0 right away for pixels far from any flake.
+- `sin`, `pow` and `length` cost much more than addition, subtraction, multiplication and division. Keep anything that can be computed outside a loop out of it.
+
+When frames keep dropping, the app first lowers the canvas resolution, then halves the frame rate, and if that is not enough it stops the effect and writes `it kept dropping frames` to the log. Effects do not run while the picture is paused, the app is in the background, or the player page is closed.
+
+The first time a shader runs, the app records that it is on trial. It passes only after running stably for a few seconds. If the app crashes during this time, the effect is not enabled at the next launch. Changing the shader code starts a new trial.
+
+## 13. Interface text
+
+Permission: `ui.text`. High risk, so it is not ticked for the user at install time.
+
+```js
+neri.ui.text('zh', { home_greeting_evening: '晚上好呀' })
+neri.ui.text('*', { home_greeting_evening: 'Good evening' })
+```
+
+The first argument is the language: a tag such as `zh` or `zh-TW`, or `*` for all languages. The more specific one takes priority.
+
+The keys in the second argument are the names of text resources, which you can look up in [`modules/common/src/main/res/values`](../../modules/common/src/main/res/values). The rules:
+
+- Placeholders must match the original. If the original is `%1$d songs`, the replacement must also contain exactly one `%1$d`, or this entry has no effect.
+- At most 500 characters.
+- Names starting with `mod_` cannot be changed. They are used on the mod management, permission and sign-in screens.
+
+## 14. Date-based appearance
+
+Feature name: `ui.schedule`. The permissions depend on what is used: `ui.icon` for icons, `ui.text` for text, and so on.
+
+```js
+neri.ui.schedule([
+  {
+    dates: ['12-25', ['2027-02-05', '2027-02-13']],
+    icons: { 'home.title': treeIcon },
+    texts: { '*': { home_greeting_evening: 'Merry Christmas' }, zh: { home_greeting_evening: '圣诞快乐' } },
+    effects: { snow: { slot: 'player.backdrop', shader } },
+    background: { colors: ['#0B3D2E', '#8C1C13'] },
+  },
+])
+```
+
+`'12-25'` applies every year. `'2027-02-06'` applies only in that year. An array of two dates is a period that includes both the first and the last day, and it can cross into the next year (`['12-31', '01-01']`). Festivals in the lunar calendar fall on a different date each year, so work out the dates for a number of years ahead and list them.
+
+Why not check `Date` yourself? Because the script is normally not running. Once something is in `schedule`, the app picks it by the current date. It is applied on the day and removed afterwards, and the script does not have to start even once.
+
+What applies on the day is placed on top of this mod's usual appearance. Calling it again replaces the whole previous schedule, and an empty array cancels it. The built-in [neri.festival.js](../../modules/mod/src/main/assets/mod/bundled/neri.festival.js) is a complete example.
+
+## 15. Encryption, encoding and compression
+
+No permission is needed. All of these are synchronous functions that the app computes in native code.
+
+```js
+neri.crypto.md5('abc')                                   // a hexadecimal string. Also sha1 and sha256
+neri.crypto.hmacSha256(key, data)
+neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // returns a Uint8Array. Also aesDecrypt
+neri.crypto.randomBytes(16)
+neri.bytes.from('aGk=', 'base64')                        // string to Uint8Array
+neri.bytes.toString(bytes, 'hex')                        // utf8, hex, base64, latin1
+neri.zlib.inflate(bytes)                                 // also deflate
+```
+
+String arguments are treated as UTF-8.
+
+## 16. Debugging
+
+**Edit on the phone.** Open **Source code** on the mod details page to edit it, and tap **Save** to run the new code immediately. If it fails, the reason is shown at the top of the editor. Tap it to jump to the line with the error. The user is asked again only when the code needs new permissions or hosts.
+
+**Read the log.** **Log** on the details page contains the output of `console.log`, `console.warn` and `console.error`, along with uncaught errors and their line numbers. It keeps the last 300 lines, each up to 4096 characters, and is cleared when the app exits.
+
+**Write on a computer.** Put [neri-mod.d.ts](./neri-mod.d.ts) next to your script and create a `jsconfig.json`. VS Code then offers completion and type checking:
+
+```json
+{ "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+```
+
+**When a permission is not allowed.** The matching call throws an error whose `error.code` is `denied:` followed by the permission name.
+
+```js
+try {
+  await neri.ui.toast('Hello')
+} catch (error) {
+  if (error.code !== 'denied:ui.toast') throw error
+}
+```
+
+## 17. Limits at a glance
+
+| Item | Limit |
+|---|---|
+| Script size | 2 million characters |
+| Memory | 48 MB per mod |
+| One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
+| One call (source functions, menus, sign-in) | 20 seconds. 15 seconds for the `playback.resolve` and `lyrics.load` hooks. 5 seconds for the `search.results` hook |
+| Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
+| Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
+| Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
+| Stored data | 1 MB |
+| Settings | 64 |
+| Songs or playlists on one page | 1000 |
+| Sections on the Explore page | 20 |
+| Titles, artists and other text | 512 characters |
+| Visual effects | At most 3 layers on the player page, 1 on the cover |
+| Icons | At most 64 layers each |
+| Messages | 200 characters |
+| Log | 300 lines of 4096 characters each |
+
+When several mods change the same part of the appearance, the one turned on last takes effect.

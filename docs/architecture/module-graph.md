@@ -24,6 +24,7 @@ flowchart TD
     sync[":sync"]
     listentogether[":listentogether"]
     ltwlan[":ltwlan"]
+    mod[":mod"]
   end
   accompanist_lyrics_core[":accompanist-lyrics-core"]
   accompanist_lyrics_ui[":accompanist-lyrics-ui"]
@@ -64,6 +65,9 @@ flowchart TD
   lyrics --> accompanist_lyrics_core
   lyrics --> common
   lyrics ==> model
+  mod --> common
+  mod --> model
+  mod --> network
   network --> common
   platform --> common
   platform ==> database
@@ -108,5 +112,6 @@ flowchart TD
 | [`:sync`](../../modules/sync/README.md) | `:sync` 通过 GitHub 或 WebDAV 同步歌单、歌曲、历史与统计，负责传输、编解码、合并和冲突重试。共享模型在 `:model`，Android 仓库与 Worker 适配在 `:local`。 |
 | [`:listentogether`](../../modules/listentogether/README.md) | `:listentogether` 管理房间会话、连接恢复、控制与播放同步，以及 HTTP/WebSocket 协议。共享模型在 `:model`，服务端在 `np-submodule/NeriPlayer-LTW`。 |
 | [`:ltwlan`](../../modules/ltwlan/README.md) | 手机内 Java-WebSocket 服务端 + 注入的 OkHttp 客户端。主控通过回环连接执行与成员相同的 NTP 和播放调度。app 只组装宿主、反馈和 Compose 界面；播放器适配在 `:playback:runtime/core/player/lan`，协议模型在 `:model/data/model/lan`。 |
+| [`:mod`](../../modules/mod/README.md) | `:mod` 运行用户安装的模组脚本，并保证它们只能做用户允许的事。写模组请看 docs/mod，设计理由和实测数据见 docs/architecture/mod-system.md。 |
 
 非自有构建单元：`:accompanist-lyrics-core`、`:accompanist-lyrics-ui`、`:hidden-api`、`:ksp-annotations`、`:ksp-processor`。

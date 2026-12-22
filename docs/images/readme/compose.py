@@ -232,6 +232,8 @@ def main(source):
             for style, tone in (("clean-set", "light"), ("clean-albums", "dark"),
                                 ("mat-set", "light"), ("mat-albums", "dark"))
         ], 27, f"themes-{lang}")
+        row([shot(SHOTS, f"mods-{screen}-{lang}-840", 560, (0.03, 0.775)) for screen in ("list", "player", "code")],
+            40, f"mods-{lang}")
         save(shot(source, f"desk-home-light-{lang}-1600", 1600, radius=0.014), f"desktop-{lang}")
 
 
