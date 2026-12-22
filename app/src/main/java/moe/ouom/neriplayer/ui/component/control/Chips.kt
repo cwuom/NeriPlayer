@@ -89,7 +89,13 @@ internal fun AssistChip(
     border: BorderStroke? = AssistChipDefaults.assistChipBorder(enabled)
 ) {
     if (NeriDesign.isClean) {
-        CleanChip(selected = false, onClick = onClick, enabled = enabled, modifier = modifier, label = label)
+        CleanChip(
+            selected = false,
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.semantics { role = Role.Button },
+            label = label
+        )
     } else {
         MaterialAssistChip(
             onClick = onClick,

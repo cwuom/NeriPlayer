@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -113,6 +116,28 @@ class MainTabPageRetentionComposeTest {
         switchTo(EXPLORE)
         assertEquals("预先搭好的页面应当直接接手", 1, probe(EXPLORE).instances)
         composeRule.onNodeWithTag(EXPLORE).assertIsDisplayed()
+    }
+
+    @Test
+    fun `pages given up under memory pressure are built again only once memory has recovered`() {
+        show(MainTabRetention(keepsHiddenPages = true, prewarmRoutes = listOf(HOME, EXPLORE)))
+        idleFor(5_000L)
+        assertEquals(1, probe(EXPLORE).instances)
+
+        reportLowMemory(true)
+        composeRule.runOnIdle { composeRule.activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) }
+        idleFor(45_000L)
+        assertEquals(1, probe(EXPLORE).disposals)
+        assertEquals("刚腾出来的内存不能马上又占回去", 1, probe(EXPLORE).instances)
+
+        reportLowMemory(false)
+        idleFor(35_000L)
+        assertEquals(2, probe(EXPLORE).instances)
+    }
+
+    private fun reportLowMemory(low: Boolean) {
+        val manager = composeRule.activity.getSystemService(ActivityManager::class.java)
+        shadowOf(manager).setMemoryInfo(ActivityManager.MemoryInfo().apply { lowMemory = low })
     }
 
     private fun show(retention: MainTabRetention) {

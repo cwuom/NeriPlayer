@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.navigation
 
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
@@ -61,6 +62,12 @@ internal class AppInteractionQuiet(private val now: () -> Long = SystemClock::up
     }
 
     fun isQuiet(): Boolean = now() - lastTouchAt >= INTERACTION_QUIET_MS
+}
+
+/** 系统现在是不是还缺内存 */
+internal fun systemMemoryCheck(context: Context): () -> Boolean {
+    val activityManager = context.getSystemService(ActivityManager::class.java)
+    return { ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo).lowMemory }
 }
 
 /** 系统吃紧时把看不见的标签页让出来；仅仅退到后台不算 */
