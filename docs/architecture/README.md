@@ -8,7 +8,7 @@
 | --- | --- |
 | 模块依赖（自动生成） | [module-graph.md](./module-graph.md) |
 | 模块职责、依赖规则、目录归属 | [实现说明 · 模块结构](../implementation.md#模块结构) |
-| 新增平台、设置、USB、同步等的标准做法 | [贡献指南 · 常见扩展路径](../../CONTRIBUTING.md#常见扩展路径--extension-paths) |
+| 修改现有平台、设置、USB、同步等的标准做法 | [贡献指南 · 常见扩展路径](../../CONTRIBUTING.md#常见扩展路径--extension-paths) |
 | 各门禁的口径和命令 | [质量检查说明](../../tools_pub/quality/README.md) |
 | 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
 | `PlayerManager` 的 owner 地图与约定 | [PlayerManager 与它的 owner](./player-manager.md) |
