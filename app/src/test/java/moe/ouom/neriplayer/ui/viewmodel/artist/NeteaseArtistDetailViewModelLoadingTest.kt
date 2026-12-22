@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -131,19 +132,19 @@ class NeteaseArtistDetailViewModelLoadingTest {
 
         val state = fixture.viewModel.uiState.value
         assertFalse(state.loading)
-        assertEquals(UiText.Resource(CoreCommonR.string.artist_load_failed, listOf("API code 500")), state.error)
+        assertEquals(UiText.Resource(CoreCommonR.string.artist_load_failed, listOf(UiText.Literal("API code 500"))), state.error)
         assertEquals("Broken", state.header!!.name)
     }
 
     @Test
-    fun `exceptions without a message fall back to the exception type`() = runTest {
+    fun `exceptions without a message are reported as an unknown error`() = runTest {
         val fixture = fixture()
         fixture.detailFailure = IOException()
 
         fixture.viewModel.start(NeteaseArtistSummary(5L, "Offline"))
         advanceUntilIdle()
 
-        assertEquals(UiText.Resource(CoreCommonR.string.artist_load_failed, listOf("IOException")), fixture.viewModel.uiState.value.error)
+        assertEquals(UiText.Resource(CoreCommonR.string.artist_load_failed, listOf(UiText.Resource(AppR.string.failure_unknown))), fixture.viewModel.uiState.value.error)
     }
 
     @Test
@@ -465,7 +466,7 @@ class NeteaseArtistDetailViewModelLoadingTest {
 
         val state = fixture.viewModel.uiState.value
         assertEquals(1, fixture.addedFavorites.size)
-        assertEquals(UiText.Resource(CoreCommonR.string.artist_follow_failed, listOf("Artist follow change could not be saved")), state.error)
+        assertEquals(UiText.Resource(CoreCommonR.string.artist_follow_failed, listOf(UiText.Literal("Artist follow change could not be saved"))), state.error)
         assertFalse(state.followUpdating)
     }
 

@@ -117,7 +117,7 @@ class NeteaseArtistDetailViewModelFollowTest {
         assertTrue(fixture.viewModel.uiState.value.header!!.followed)
         assertTrue(fixture.removedIds.isEmpty())
         assertFalse(fixture.viewModel.uiState.value.followUpdating)
-        assertEquals(UiText.Resource(CoreCommonR.string.artist_follow_failed, listOf("Favorites are not initialized")), fixture.viewModel.uiState.value.error)
+        assertEquals(UiText.Resource(CoreCommonR.string.artist_follow_failed, listOf(UiText.Literal("Favorites are not initialized"))), fixture.viewModel.uiState.value.error)
     }
 
     @Test
