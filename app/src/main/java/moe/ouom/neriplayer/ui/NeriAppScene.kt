@@ -8,7 +8,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
@@ -64,6 +66,9 @@ import moe.ouom.neriplayer.util.platform.openAppBackgroundSettings
 import moe.ouom.neriplayer.util.platform.readBackgroundBehaviorAllowance
 import moe.ouom.neriplayer.util.platform.requestIgnoreBatteryOptimizationsCompat
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.navigation.AppInteractionQuiet
+import moe.ouom.neriplayer.ui.navigation.rememberAppMainTabRetention
+import moe.ouom.neriplayer.ui.playback.visual.NowPlayingPreparation
 
 /**
  * 主界面场景：背景层、导航层、播放页覆盖层、主题揭示和全局弹窗按层级叠放，
@@ -81,11 +86,11 @@ internal fun NeriAppScene(
     detail: AppDetailNavigator,
     mainTabs: AppMainTabNavigator,
     navController: NavHostController,
-    navigationVisibility: AppNavigationVisibility,
+    navigationVisibility: State<AppNavigationVisibility>,
     navHostStartDestination: String,
     effectiveStartDestination: String,
     showHomeTab: Boolean,
-    activeAdvancedGlassOwners: Set<Any>,
+    activeAdvancedGlassOwners: State<Set<Any>>,
     bottomBarItems: List<Pair<Destinations, ImageVector>>,
     snackbarHostState: SnackbarHostState,
     navigationSceneRenderer: AppNavigationSceneRenderer,
@@ -106,19 +111,14 @@ internal fun NeriAppScene(
     val latestOnNowPlayingVisibilityChanged by rememberUpdatedState(
         onNowPlayingVisibilityChanged
     )
+    val interactionQuiet = remember { AppInteractionQuiet() }
     CompositionLocalProvider(
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
         LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled
     ) {
-    AdvancedGlassHost(
-        controller = sceneTheme.glass.controller,
-        backgroundBackdrop = sceneTheme.glass.backgroundBackdrop,
-        contentBackdrop = sceneTheme.glass.contentBackdrop,
-        activeNavigationOwners = activeAdvancedGlassOwners,
-        disableStretchOverscroll = prefs.hasCustomBackground
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+    AppGlassHost(sceneTheme.glass, activeAdvancedGlassOwners, prefs.hasCustomBackground) {
+        Box(modifier = Modifier.fillMaxSize().then(interactionQuiet.observer)) {
             AppSceneBackground(
                 backgroundGlassBackdrop = sceneTheme.glass.backgroundBackdrop,
                 imageUri = prefs.backgroundImageUri,
@@ -128,7 +128,7 @@ internal fun NeriAppScene(
 
             AppStartupDestinationEffect(
                 navController = navController,
-                currentRoute = navigationVisibility.currentRoute,
+                observedRoute = { navigationVisibility.value.currentRoute },
                 showHomeTab = showHomeTab,
                 effectiveStartDestination = effectiveStartDestination,
                 defaultStartDestination = prefs.defaultStartDestination,
@@ -136,7 +136,7 @@ internal fun NeriAppScene(
             )
 
             // 播放层退场结束前，底层重建的页面也不能抢走系统返回
-            AppUnderlayBackScope(enabled = !nowPlaying.show && !nowPlaying.overlayMounted) {
+            AppUnderlayBackScope(enabled = { !nowPlaying.show && !nowPlaying.overlayMounted }) {
                 AppMainNavigationLayer(
                     nowPlaying = nowPlaying,
                     playback = playback,
@@ -160,6 +160,7 @@ internal fun NeriAppScene(
                     navigationSceneRenderer = navigationSceneRenderer,
                     mainTabNavigationMotion = mainTabNavigationMotion,
                     mainTabDetailContentHeightPx = mainTabDetailContentHeightPx,
+                    interactionQuiet = interactionQuiet,
                     mainTabContent = mainTabContent
                 )
             }
@@ -172,6 +173,7 @@ internal fun NeriAppScene(
                 sceneTheme = sceneTheme,
                 backgroundMode = backgroundMode,
                 offlineMode = offlineMode,
+                preparation = rememberNowPlayingPreparation(visual.song != null, interactionQuiet),
                 onVisibilityChanged = { mounted ->
                     nowPlaying.overlayMounted = mounted
                     latestOnNowPlayingVisibilityChanged(mounted)
@@ -218,6 +220,24 @@ internal fun NeriAppScene(
     }
 }
 
+/** 当前归属在切换页面时变化，只在这里读取，场景内容不跟着重组 */
+@Composable
+private fun AppGlassHost(
+    glass: AppGlassEffects,
+    activeOwners: State<Set<Any>>,
+    disableStretchOverscroll: Boolean,
+    content: @Composable () -> Unit
+) {
+    AdvancedGlassHost(
+        controller = glass.controller,
+        backgroundBackdrop = glass.backgroundBackdrop,
+        contentBackdrop = glass.contentBackdrop,
+        activeNavigationOwners = activeOwners.value,
+        disableStretchOverscroll = disableStretchOverscroll,
+        content = content
+    )
+}
+
 /**
  * 播放页之下的导航层：底栏与迷你播放器、导航图，以及按主标签页保留的页面层
  * 播放页打开时底层向后退并让出系统返回
@@ -230,7 +250,7 @@ internal fun AppMainNavigationLayer(
     mainTabs: AppMainTabNavigator,
     sharedCoverFlight: SharedCoverFlightState,
     bottomBarItems: List<Pair<Destinations, ImageVector>>,
-    navigationVisibility: AppNavigationVisibility,
+    navigationVisibility: State<AppNavigationVisibility>,
     offlineMode: Boolean,
     backgroundImageUri: String?,
     visual: AppPlaybackVisual,
@@ -246,6 +266,7 @@ internal fun AppMainNavigationLayer(
     navigationSceneRenderer: AppNavigationSceneRenderer,
     mainTabNavigationMotion: () -> MainTabNavigationMotionState,
     mainTabDetailContentHeightPx: MutableIntState,
+    interactionQuiet: AppInteractionQuiet,
     mainTabContent: @Composable (String) -> Unit
 ) {
     Box(
@@ -260,11 +281,13 @@ internal fun AppMainNavigationLayer(
     AppNavigationScaffold(
         bottomBar = AppBottomBarPresentation(
             items = bottomBarItems,
-            currentDestination = navigationVisibility.destination,
-            showNowPlaying = shouldSuppressPlaybackNavigation(
-                nowPlaying.show,
-                backGestureRevealing = nowPlaying.backRevealing.value
-            ),
+            currentDestination = { navigationVisibility.value.destination },
+            showNowPlaying = {
+                shouldSuppressPlaybackNavigation(
+                    nowPlaying.show,
+                    backGestureRevealing = nowPlaying.backRevealing.value
+                )
+            },
             offlineMode = offlineMode,
             alwaysUseNewTabStyle = true,
             backgroundImageUri = backgroundImageUri
@@ -289,11 +312,7 @@ internal fun AppMainNavigationLayer(
             modifier = Modifier
                 .fillMaxSize()
         ) {
-            AdvancedGlassNavigationHandoff(
-                enabled = shouldUseAdvancedGlassNavigationHandoff(
-                    navigationVisibility.routes
-                )
-            ) {
+            AppNavigationHandoff(navigationVisibility) {
                 PredictiveBackPreviewGate(previewEnabled = predictiveBackPreviewEnabled) {
                 AppNavigationGraph(
                     owner = AppNavigationGraphOwner(
@@ -325,49 +344,91 @@ internal fun AppMainNavigationLayer(
                 )
                 }
             }
-            MainTabPredictiveBackHandler(
-                navController, mainTabs.transitionState, mainTabs.selectedRoute,
-                enabled = !nowPlaying.show && !nowPlaying.overlayMounted && mainTabs.pendingRoute == null,
-                onBackCommitted = { mainTabs.selectedRoute = it }
-            )
-            MainTabLayerHost(
-                selectedRoute = mainTabs.selectedRoute,
-                transitionState = mainTabs.transitionState,
-                backHandlingEnabled = navigationVisibility.currentRoute == mainTabs.selectedRoute,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { size ->
-                        if (size.height > 0) {
-                            mainTabDetailContentHeightPx.intValue = size.height
-                        }
-                    }
-                    .offset {
-                        IntOffset(
-                            x = 0,
-                            y = (
-                                    mainTabNavigationMotion().tabLayerTransform
-                                        .translationYFraction *
-                                            mainTabDetailContentHeightPx.intValue
-                                    ).roundToInt()
-                        )
-                    }
-                    .graphicsLayer {
-                        val tabLayerTransform = mainTabNavigationMotion().tabLayerTransform
-                        scaleX = tabLayerTransform.scale
-                        scaleY = tabLayerTransform.scale
-                        alpha = tabLayerTransform.alpha
-                        transformOrigin = TransformOrigin.Center
-                    }
-                    .zIndex(MAIN_TAB_LAYER_Z_INDEX),
-                onVisibleGlassOwnersChanged = {
-                    mainTabs.visibleGlassOwners = it
-                },
-                content = { route ->
-                    mainTabContent(route)
-                }
+            AppMainTabLayer(
+                nowPlaying = nowPlaying,
+                mainTabs = mainTabs,
+                tabRoutes = remember(bottomBarItems) { bottomBarItems.map { (tab, _) -> tab.route } },
+                navController = navController,
+                navigationVisibility = navigationVisibility,
+                mainTabNavigationMotion = mainTabNavigationMotion,
+                contentHeightPx = mainTabDetailContentHeightPx,
+                interactionQuiet = interactionQuiet,
+                content = mainTabContent
             )
         }
     }
+    }
+}
+
+@Composable
+private fun AppNavigationHandoff(
+    navigationVisibility: State<AppNavigationVisibility>,
+    content: @Composable () -> Unit
+) {
+    AdvancedGlassNavigationHandoff(
+        enabled = shouldUseAdvancedGlassNavigationHandoff(navigationVisibility.value.routes),
+        content = content
+    )
+}
+
+/** 主标签页层；选中项、路由和播放页开合都在这里读，切换时重组止步于此 */
+@Composable
+private fun AppMainTabLayer(
+    nowPlaying: AppNowPlayingState,
+    mainTabs: AppMainTabNavigator,
+    tabRoutes: List<String>,
+    navController: NavHostController,
+    navigationVisibility: State<AppNavigationVisibility>,
+    mainTabNavigationMotion: () -> MainTabNavigationMotionState,
+    contentHeightPx: MutableIntState,
+    interactionQuiet: AppInteractionQuiet,
+    content: @Composable (String) -> Unit
+) {
+    val selectedRoute = mainTabs.selectedRoute
+    MainTabPredictiveBackHandler(
+        navController, mainTabs.transitionState, selectedRoute,
+        enabled = !nowPlaying.show && !nowPlaying.overlayMounted && mainTabs.pendingRoute == null,
+        onBackCommitted = { mainTabs.selectedRoute = it }
+    )
+    MainTabLayerHost(
+        selectedRoute = selectedRoute,
+        transitionState = mainTabs.transitionState,
+        backHandlingEnabled = navigationVisibility.value.currentRoute == selectedRoute,
+        retention = rememberAppMainTabRetention(tabRoutes),
+        isQuiet = { !nowPlaying.show && !nowPlaying.overlayMounted && interactionQuiet.isQuiet() },
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { size ->
+                if (size.height > 0) contentHeightPx.intValue = size.height
+            }
+            .offset {
+                val shift = mainTabNavigationMotion().tabLayerTransform.translationYFraction
+                IntOffset(x = 0, y = (shift * contentHeightPx.intValue).roundToInt())
+            }
+            .graphicsLayer {
+                val tabLayerTransform = mainTabNavigationMotion().tabLayerTransform
+                scaleX = tabLayerTransform.scale
+                scaleY = tabLayerTransform.scale
+                alpha = tabLayerTransform.alpha
+                transformOrigin = TransformOrigin.Center
+            }
+            .zIndex(MAIN_TAB_LAYER_Z_INDEX),
+        content = content
+    )
+}
+
+/** 有歌可放时才提前搭播放页；内存紧张的设备不搭 */
+@Composable
+private fun rememberNowPlayingPreparation(
+    hasSong: Boolean,
+    interactionQuiet: AppInteractionQuiet
+): NowPlayingPreparation {
+    val retention = rememberAppMainTabRetention()
+    return remember(hasSong, retention, interactionQuiet) {
+        NowPlayingPreparation(
+            enabled = hasSong && retention.keepsHiddenPages,
+            isQuiet = interactionQuiet::isQuiet
+        )
     }
 }
 
@@ -381,6 +442,7 @@ internal fun AppNowPlayingLayer(
     sceneTheme: AppSceneTheme,
     backgroundMode: NowPlayingBackgroundMode,
     offlineMode: Boolean,
+    preparation: NowPlayingPreparation,
     onVisibilityChanged: (Boolean) -> Unit,
     onPhoneLandscapeBack: (() -> Unit)?,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
@@ -392,7 +454,7 @@ internal fun AppNowPlayingLayer(
     onLyricFontScaleChange: (LyricFontScaleTarget, Float) -> Unit
 ) {
     AppNowPlayingOverlay(
-        visible = nowPlaying.show,
+        shown = { nowPlaying.show },
         cover = NowPlayingOverlayCover(
             url = visual.coverUrl,
             songKey = visual.songVisualKey,
@@ -420,7 +482,8 @@ internal fun AppNowPlayingLayer(
         ),
         onVisibilityChanged = onVisibilityChanged,
         onClose = { nowPlaying.show = false },
-        dismissState = nowPlaying.dismissState
+        dismissState = nowPlaying.dismissState,
+        preparation = preparation
     ) {
         NowPlayingScreen(
             onNavigateUp = { nowPlaying.show = false },

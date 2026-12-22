@@ -50,10 +50,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 /** 来源偏好卡片的设置项 */
 @Composable
 internal fun SettingsLyricSourceSection(
-    repository: SettingsRepository,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    repository: SettingsRepository
 ) {
     val scope = rememberCoroutineScope()
     val preferWordTimedLyrics by repository.preferWordTimedLyricsFlow.collectAsState(
@@ -74,18 +71,9 @@ internal fun SettingsLyricSourceSection(
                 }
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = {
             scope.launch { repository.setPreferWordTimedLyrics(!preferWordTimedLyrics) }
         }
-    )
-
-    SettingsLyricWordAlignmentItem(
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
     )
 
     AutoSettingSpecListItem(
@@ -105,17 +93,11 @@ internal fun SettingsLyricSourceSection(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showSourceDialog = true }
     )
 
     SettingsBiliCcSubtitleGroup(
-        repository = repository,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        repository = repository
     )
 
     if (!showSourceDialog) return

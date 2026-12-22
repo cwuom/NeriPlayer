@@ -28,6 +28,7 @@ class KaraokeComputeTest {
         assertEquals(CoreCommonR.string.karaoke_compute_npu_desc, note(KaraokeCompute.NPU, installed))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_missing, note(KaraokeCompute.AUTO, missing))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_not_offered, note(KaraokeCompute.NPU, missing.copy(offered = false)))
+        assertEquals(CoreCommonR.string.karaoke_compute_npu_not_offered, note(KaraokeCompute.AUTO, missing.copy(offered = false)))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_failed, note(KaraokeCompute.NPU, installed.copy(issue = KaraokeNpuIssue.FAILED)))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_memory, note(KaraokeCompute.AUTO, installed.copy(issue = KaraokeNpuIssue.LOW_MEMORY)))
     }

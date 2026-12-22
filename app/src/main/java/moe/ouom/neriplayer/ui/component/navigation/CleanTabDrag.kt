@@ -5,7 +5,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,6 +33,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import kotlin.math.abs
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 /**
  * Press-and-slide tab switching for the clean tab bar. Item geometry is resolved from layout

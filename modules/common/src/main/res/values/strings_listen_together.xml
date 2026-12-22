@@ -117,7 +117,7 @@
     <string name="listen_together_status_syncing">正在同步一起听状态</string>
     <string name="listen_together_status_active">当前处于一起听</string>
     <string name="listen_together_action_unavailable">当前页面状态不可执行该操作，请稍后重试</string>
-    <string name="settings_listen_together_expand">配置服务器地址和唯一身份标识符</string>
+    <string name="settings_listen_together_expand">加入房间、服务器和昵称</string>
     <string name="settings_listen_together_join_room_desc">粘贴或输入邀请信息后加入房间</string>
     <string name="settings_listen_together_join_room_disabled">当前在房间中，需先离开当前房间</string>
     <string name="settings_listen_together_join_invite_input_label">邀请信息</string>

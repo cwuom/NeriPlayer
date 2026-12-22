@@ -198,7 +198,7 @@ class NeriAppNavigationTransitionTest {
                 val scenes = transitionState.visibleScenes
                 val diagnostics = scenes.joinToString { scene ->
                     "${scene.route}:${scene.phase}:token=${scene.transitionToken}:" +
-                        "offset=${transitionState.offsetFractionFor(scene)}"
+                        "offset=${transitionState.offsetFractionFor(scene.route)}"
                 }
                 assertTrue("Phone Tab controller did not settle on $target after " +
                     "${composeRule.mainClock.currentTime - requestTime}ms: $diagnostics",
@@ -396,7 +396,8 @@ class NeriAppNavigationTransitionTest {
         }
 
         composeRule.runOnIdle { selectedRoute.value = Destinations.Explore.route }
-        repeat(18) { advanceRapidSwitchFrame() }
+        // 第二次点按落在动画前半段，之后再走半程仍在原来的动画里，不依赖动画具体从第几帧开始
+        repeat(12) { advanceRapidSwitchFrame() }
         composeRule.runOnIdle { selectedRoute.value = Destinations.Library.route }
         composeRule.mainClock.advanceTimeBy(
             (ADVANCED_GLASS_MAIN_TAB_TRANSITION_DURATION_MS / 2).toLong()
@@ -992,6 +993,8 @@ class NeriAppNavigationTransitionTest {
             "restored root content disappeared during the close",
             nodeCount(RestoredHostRootContentTag) == 1
         )
+        // 标签页动画的第一帧还完全透明，下一帧页面才看得见
+        advanceRapidSwitchFrame()
         val firstCloseFramePixels = composeRule
             .onNodeWithTag(RestoredHostRootContentTag)
             .captureToImage()

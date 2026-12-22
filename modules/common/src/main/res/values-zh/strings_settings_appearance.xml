@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings / Theme & Appearance -->
-    <string name="settings_theme">主题设置</string>
-    <string name="settings_theme_desc">深浅色、动态取色和主题调色</string>
+    <string name="settings_theme">主题与显示</string>
+    <string name="settings_theme_desc">界面风格、深浅色、背景图和界面大小</string>
     <string name="settings_theme_color">主题色</string>
     <string name="settings_theme_color_desc">选择一个你喜欢的颜色作为主色调</string>
     <string name="settings_theme_palette_hint">关闭动态取色后会使用这里选择的主题色，也可以把常用颜色加入取色盘。</string>

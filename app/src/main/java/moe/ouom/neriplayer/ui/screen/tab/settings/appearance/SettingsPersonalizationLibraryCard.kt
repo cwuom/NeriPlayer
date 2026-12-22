@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
  * Created: 2026/12/04
  */
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItem
@@ -63,10 +64,7 @@ internal const val ExploreSourceOrderSearchTarget = "setting:explore_source_orde
 internal fun SettingsPersonalizationLibraryCard(
     settingsRepository: SettingsRepository,
     scope: CoroutineScope,
-    internationalEnabled: Boolean,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    internationalEnabled: Boolean
 ) {
     // null 表示已保存的顺序还没读出来，这时不能拖，否则会以默认顺序为基础覆盖它
     val savedOrder by settingsRepository.libraryTabOrderFlow
@@ -92,10 +90,7 @@ internal fun SettingsPersonalizationLibraryCard(
         onReorder = { reordered ->
             libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
         },
-        onReset = { saveOrder(emptyList()) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        onReset = { saveOrder(emptyList()) }
     )
 }
 
@@ -105,54 +100,35 @@ internal fun SettingsLibraryTabOrderCard(
     customized: Boolean,
     onReorder: (List<LibraryTab>) -> Unit,
     onReset: () -> Unit,
-    reorderEnabled: Boolean = true,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    reorderEnabled: Boolean = true
 ) {
     SettingsTabOrderCard(
         title = stringResource(CoreCommonR.string.settings_library_tab_order),
         description = stringResource(CoreCommonR.string.settings_library_tab_order_desc),
+        searchTarget = LibraryTabOrderSearchTarget,
         keys = tabs.map { it.storageKey },
         label = { key -> libraryTabLabel(tabs.first { it.storageKey == key }) },
         onReorder = { keys -> onReorder(keys.mapNotNull { key -> tabs.firstOrNull { it.storageKey == key } }) },
         reorderEnabled = reorderEnabled,
-        onReset = onReset.takeIf { customized },
-        titleModifier = Modifier.settingsHighlightTarget(
-            targetId = LibraryTabOrderSearchTarget,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
-        )
+        onReset = onReset.takeIf { customized }
     )
 }
 
 /** 探索页来源的顺序。在探索页长按拖动保存的是同一份 */
 @Composable
-internal fun SettingsPersonalizationExploreCard(
-    scope: CoroutineScope,
-    internationalEnabled: Boolean,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
-) {
+internal fun SettingsPersonalizationExploreCard(scope: CoroutineScope, internationalEnabled: Boolean) {
     val order = rememberExploreSourceOrder(internationalEnabled)
     SettingsTabOrderCard(
         title = stringResource(CoreCommonR.string.settings_explore_source_order),
         description = stringResource(CoreCommonR.string.settings_explore_source_order_desc),
+        searchTarget = ExploreSourceOrderSearchTarget,
         keys = order.sources.map { it.storageKey },
         label = { key -> searchSourceLabel(order.sources.first { it.storageKey == key }) },
         onReorder = { keys ->
             scope.launch { order.save(keys.mapNotNull { key -> order.sources.firstOrNull { it.storageKey == key } }) }
         },
         reorderEnabled = order.loaded,
-        onReset = { scope.launch { order.reset() }; Unit }.takeIf { order.customized },
-        titleModifier = Modifier.settingsHighlightTarget(
-            targetId = ExploreSourceOrderSearchTarget,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
-        )
+        onReset = { scope.launch { order.reset() }; Unit }.takeIf { order.customized }
     )
 }
 
@@ -161,15 +137,15 @@ internal fun SettingsPersonalizationExploreCard(
 private fun SettingsTabOrderCard(
     title: String,
     description: String,
+    searchTarget: String,
     keys: List<String>,
     label: @Composable (String) -> String,
     onReorder: (List<String>) -> Unit,
     reorderEnabled: Boolean,
-    onReset: (() -> Unit)?,
-    titleModifier: Modifier
+    onReset: (() -> Unit)?
 ) {
-    PersonalizationCardContainer {
-        MiuixSettingsSectionIntro(title = title, description = description, modifier = titleModifier)
+    Column(Modifier.fillMaxWidth()) {
+        MiuixSettingsSectionIntro(title = title, description = description, modifier = Modifier.settingsHighlightTarget(searchTarget))
         HomeReorderableColumn(items = keys, onReorder = onReorder) { index, key, isDragging ->
             val name = label(key)
             ReorderableItem {

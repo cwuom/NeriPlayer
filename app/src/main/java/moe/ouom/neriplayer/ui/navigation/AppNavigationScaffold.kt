@@ -97,8 +97,8 @@ import moe.ouom.neriplayer.ui.banner.managedProcessingRevealGesture
 
 internal data class AppBottomBarPresentation(
     val items: List<Pair<Destinations, ImageVector>>,
-    val currentDestination: NavDestination?,
-    val showNowPlaying: Boolean,
+    val currentDestination: () -> NavDestination?,
+    val showNowPlaying: () -> Boolean,
     val offlineMode: Boolean,
     val alwaysUseNewTabStyle: Boolean,
     val backgroundImageUri: String?
@@ -165,87 +165,86 @@ internal fun AppNavigationScaffold(
     val dragBoundsOwner = remember { AppDragBoundsOwner() }
     val yieldsToIme = cleanFloatingChromeYieldsToIme()
     val miniPlayerReservesSpace = miniPlayer.hasSong && !yieldsToIme
-    val reservedMiniPlayerHeight = reservedMiniPlayerHeight(
-        miniPlayerReservesSpace,
-        bottomBar.showNowPlaying,
-        configuration.smallestScreenWidthDp
-    )
-    CompositionLocalProvider(LocalMiniPlayerHeight provides reservedMiniPlayerHeight) {
-        AppFeedbackHostEffect(snackbarHostState)
-        BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(configuration.uiMode, WindowInsets.safeDrawing)) {
-            val useNavigationRail = shouldUseAppNavigationRail(
-                configuration.smallestScreenWidthDp, maxWidth, configuration.uiMode, maxHeight
-            )
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                snackbarHost = {
-                    NeriSnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(
-                            start = appSnackbarStartInset(useNavigationRail, bottomBar.showNowPlaying)
-                        ),
-                        bottomPadding = LocalMiniPlayerHeight.current
-                    )
-                },
-                bottomBar = {
-                    if (!useNavigationRail) {
-                        AppScaffoldBottomBar(
-                            bottomBar = bottomBar,
-                            yieldsToIme = yieldsToIme,
-                            onMainTabSelected = onMainTabSelected,
-                            onTabBarBoundsChanged = dragBoundsOwner::updateTabBarBounds
-                        )
-                    }
-                }
-            ) { innerPadding ->
-                // pages keep their bottom reserve while Now Playing covers them; dropping it made a
-                // list scrolled to its end jump as the player opened
-                val pageReservedMiniPlayerHeight = reservedMiniPlayerHeight(
-                    miniPlayerReservesSpace,
-                    showNowPlaying = false,
-                    configuration.smallestScreenWidthDp
-                )
-                val layoutInsets = resolveAppNavigationLayoutInsets(
-                    useNavigationRail = useNavigationRail,
-                    baseBlurRequested = shouldExtendContentBehindBottomBar(
-                        baseBlurRequested = baseBlurRequested,
-                        floatingBottomBar = NeriDesign.isClean
+    AppFeedbackHostEffect(snackbarHostState)
+    BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(configuration.uiMode, WindowInsets.safeDrawing)) {
+        val useNavigationRail = shouldUseAppNavigationRail(
+            configuration.smallestScreenWidthDp, maxWidth, configuration.uiMode, maxHeight
+        )
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            snackbarHost = {
+                val showNowPlaying = bottomBar.showNowPlaying()
+                NeriSnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(
+                        start = appSnackbarStartInset(useNavigationRail, showNowPlaying)
                     ),
-                    bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
-                    reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
+                    bottomPadding = reservedMiniPlayerHeight(
+                        miniPlayerReservesSpace,
+                        showNowPlaying,
+                        configuration.smallestScreenWidthDp
+                    )
                 )
-                // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
-                val hasSong by rememberUpdatedState(miniPlayer.hasSong)
-                val controlsHidden by rememberUpdatedState(bottomBar.showNowPlaying || yieldsToIme)
-                val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
-                    derivedStateOf {
-                        val bounds = dragBoundsOwner.visibleBounds(hasSong, controlsHidden)
-                        if (useNavigationRail) bounds.copy(bottomTabBar = null) else bounds
-                    }
+            },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    AppScaffoldBottomBar(
+                        bottomBar = bottomBar,
+                        yieldsToIme = yieldsToIme,
+                        onMainTabSelected = onMainTabSelected,
+                        onTabBarBoundsChanged = dragBoundsOwner::updateTabBarBounds
+                    )
                 }
-                CompositionLocalProvider(
-                    LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
-                    LocalAppDragBounds provides dragBounds
+            }
+        ) { innerPadding ->
+            // pages keep their bottom reserve while Now Playing covers them; dropping it made a
+            // list scrolled to its end jump as the player opened
+            val pageReservedMiniPlayerHeight = reservedMiniPlayerHeight(
+                miniPlayerReservesSpace,
+                showNowPlaying = false,
+                configuration.smallestScreenWidthDp
+            )
+            val layoutInsets = resolveAppNavigationLayoutInsets(
+                useNavigationRail = useNavigationRail,
+                baseBlurRequested = shouldExtendContentBehindBottomBar(
+                    baseBlurRequested = baseBlurRequested,
+                    floatingBottomBar = NeriDesign.isClean
+                ),
+                bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
+                reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
+            )
+            // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
+            val hasSong by rememberUpdatedState(miniPlayer.hasSong)
+            val imeHidesControls by rememberUpdatedState(yieldsToIme)
+            val showNowPlaying by rememberUpdatedState(bottomBar.showNowPlaying)
+            val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
+                derivedStateOf {
+                    val bounds = dragBoundsOwner.visibleBounds(hasSong, showNowPlaying() || imeHidesControls)
+                    if (useNavigationRail) bounds.copy(bottomTabBar = null) else bounds
+                }
+            }
+            CompositionLocalProvider(
+                LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
+                LocalAppDragBounds provides dragBounds
+            ) {
+                AppAdaptiveNavigationContent(
+                    useNavigationRail = useNavigationRail,
+                    showNowPlaying = bottomBar.showNowPlaying,
+                    offlineMode = bottomBar.offlineMode,
+                    railContent = { AppNavigationRail(bottomBar, onMainTabSelected) },
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    AppAdaptiveNavigationContent(
-                        useNavigationRail = useNavigationRail,
+                    AppManagedProcessingLayer(
+                        layoutInsets = layoutInsets,
+                        miniPlayer = miniPlayer,
                         showNowPlaying = bottomBar.showNowPlaying,
                         offlineMode = bottomBar.offlineMode,
-                        railContent = { AppNavigationRail(bottomBar, onMainTabSelected) },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        AppManagedProcessingLayer(
-                            layoutInsets = layoutInsets,
-                            miniPlayer = miniPlayer,
-                            showNowPlaying = bottomBar.showNowPlaying,
-                            offlineMode = bottomBar.offlineMode,
-                            onExpandNowPlaying = onExpandNowPlaying,
-                            onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
-                            onMiniPlayerBoundsChanged = dragBoundsOwner::updateMiniPlayerBounds,
-                            content = content
-                        )
-                    }
+                        onExpandNowPlaying = onExpandNowPlaying,
+                        onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                        onMiniPlayerBoundsChanged = dragBoundsOwner::updateMiniPlayerBounds,
+                        content = content
+                    )
                 }
             }
         }
@@ -303,7 +302,7 @@ private fun AppScaffoldBottomBar(
     val tabInsets = NavigationBarDefaults.windowInsets
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     var navigationBarHeightPx by remember { mutableIntStateOf(0) }
-    val barVisible = shouldShowFloatingPlaybackChrome(!bottomBar.showNowPlaying, yieldsToIme)
+    val barVisible = shouldShowFloatingPlaybackChrome(!bottomBar.showNowPlaying(), yieldsToIme)
     val visibilityProgress by animateFloatAsState(
         targetValue = bottomBarVisibilityTarget(barVisible),
         animationSpec = tween(
@@ -360,7 +359,7 @@ private fun AppScaffoldBottomBar(
                     .onSizeChanged { navigationBarHeightPx = it.height },
                 selectAlpha = selectAlpha,
                 items = bottomBar.items,
-                currentDestination = bottomBar.currentDestination,
+                currentDestination = bottomBar.currentDestination(),
                 onItemSelected = { onMainTabSelected(it.route) }
             )
         }
@@ -389,7 +388,7 @@ private fun rememberManagedProcessingBannerSession(): Pair<
 private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
     miniPlayer: AppMiniPlayerPresentation,
-    showNowPlaying: Boolean,
+    showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
@@ -523,7 +522,7 @@ private fun rememberAdaptiveMiniPlayerActions(
 @Composable
 private fun AppMiniPlayerOverlay(
     miniPlayer: AppMiniPlayerPresentation,
-    showNowPlaying: Boolean,
+    showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     bottomPadding: Dp,
     onExpandNowPlaying: () -> Unit,
@@ -534,7 +533,7 @@ private fun AppMiniPlayerOverlay(
     val lanControls = moe.ouom.neriplayer.ui.component.playback.lan.rememberLanPlaybackControls()
     val resources = LocalResources.current
     val miniPlayerVisible = floatingPlaybackChromeVisible(
-        requested = shouldShowMiniPlayer(miniPlayer.hasSong, showNowPlaying)
+        requested = shouldShowMiniPlayer(miniPlayer.hasSong, showNowPlaying())
     )
     val tabletControls = rememberAdaptiveMiniPlayerActions(
         visible = miniPlayerVisible,

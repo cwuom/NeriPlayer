@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +48,7 @@ import java.io.IOException
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 internal class CreatorFollowException(val unavailable: Boolean) : IOException()
 
@@ -55,7 +56,7 @@ internal fun creatorFollowFailureText(error: Exception): UiText = when (error) {
     is CreatorFollowException -> UiText.Resource(
         if (error.unavailable) AppR.string.media_follow_load_failed else AppR.string.media_follow_save_failed
     )
-    else -> UiText.Literal(error.message ?: error.javaClass.simpleName)
+    else -> failureReason(error)
 }
 
 internal suspend fun toggleCreatorFollow(

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.transfer.TransferFailure
 import moe.ouom.neriplayer.data.model.transfer.TransferFailureKind
@@ -25,7 +26,7 @@ internal fun transferFailureText(error: Throwable): UiText {
         TransferFailureKind.BACKUP_INPUT_UNAVAILABLE -> AppR.string.feedback_backup_input_unavailable
         TransferFailureKind.BACKUP_EXCEEDS_MEMORY -> AppR.string.feedback_backup_exceeds_memory
         TransferFailureKind.NO_PLAYLIST_DATA -> AppR.string.feedback_backup_no_playlists
-        null -> return UiText.Literal(error.message.orEmpty())
+        null -> return failureReason(error)
     }
     return UiText.Resource(resource)
 }

@@ -213,18 +213,11 @@ internal fun LazyListScope.settingsBackupPageItems(
     controller: SettingsBackupTransferController,
     repository: AutoSettingsRepository,
     scope: CoroutineScope,
-    remoteDialogs: SettingsBackupRemoteDialogPort,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    remoteDialogs: SettingsBackupRemoteDialogPort
 ) {
     for (cardIndex in 0..4) {
         item(key = "${SettingsPage.Backup.name}:card:$cardIndex") {
             SettingsBackupRestoreSection(
-                expanded = true,
-                arrowRotation = 0f,
-                onExpandedChange = {},
-                showHeader = false,
                 currentPlaylistCount = controller.playlistState.currentPlaylistCount,
                 backupRestoreUiState = controller.playlistState,
                 configTransferUiState = controller.configState,
@@ -244,10 +237,7 @@ internal fun LazyListScope.settingsBackupPageItems(
                 onOpenClearGitHubConfig = remoteDialogs.onOpenClearGitHubConfig,
                 onOpenWebDavConfig = remoteDialogs.onOpenWebDavConfig,
                 onOpenClearWebDavConfig = remoteDialogs.onOpenClearWebDavConfig,
-                cardIndex = cardIndex,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
+                cardIndex = cardIndex
             )
         }
     }

@@ -81,6 +81,7 @@ import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.feedback.showNeriViewSnackbar
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
 import moe.ouom.neriplayer.util.platform.lockPortraitIfPhone
 import moe.ouom.neriplayer.activity.enableNeriEdgeToEdge
@@ -348,7 +349,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
                 webView,
                 getString(
                     CoreCommonR.string.snackbar_read_failed,
-                    error.message ?: error.javaClass.simpleName
+                    resources.describeFailure(error)
                 ),
                 Snackbar.LENGTH_LONG
             )

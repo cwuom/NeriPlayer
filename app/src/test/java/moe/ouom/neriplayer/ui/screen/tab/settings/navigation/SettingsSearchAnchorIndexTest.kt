@@ -7,19 +7,19 @@ import org.junit.Test
 
 class SettingsSearchAnchorIndexTest {
     @Test
-    fun cleanThemeSearchReachesTheSameColorSpecCardAfterRemovingTheHero() {
-        val anchor = settingsSearchScrollAnchor(SettingsPage.Theme, "manual:theme_color_spec")
+    fun cleanThemeSearchReachesTheSameDisplayCardAfterRemovingTheHero() {
+        val anchor = settingsSearchScrollAnchor(SettingsPage.Theme, "setting:ui_density_scale")
 
         assertEquals(5, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Theme, clean = false))
         assertEquals(4, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Theme, clean = true))
     }
 
     @Test
-    fun cleanBackgroundSearchStartsAtTheFirstCard() {
-        val anchor = settingsSearchScrollAnchor(SettingsPage.Background, "setting:background_image_uri")
+    fun cleanDownloadsSearchStartsAtTheFirstCard() {
+        val anchor = settingsSearchScrollAnchor(SettingsPage.Downloads, "setting:download_follow_playback_audio_quality")
 
-        assertEquals(1, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Background, clean = false))
-        assertEquals(0, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Background, clean = true))
+        assertEquals(1, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Downloads, clean = false))
+        assertEquals(0, settingsDetailListIndex(anchor.itemIndex, SettingsPage.Downloads, clean = true))
     }
 
     @Test

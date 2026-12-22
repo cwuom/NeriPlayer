@@ -72,11 +72,7 @@ internal fun rememberAppNowPlayingState(
     val overlayMounted = remember { mutableStateOf(show.value) }
     val dismissState = rememberPredictiveDismissState()
     val backRevealing = dismissState.rememberRevealsUnderlying()
-    val latestOnNowPlayingOpenChanged by rememberUpdatedState(onNowPlayingOpenChanged)
-    LaunchedEffect(show.value) {
-        // 方向跟随页面状态，不能让旋转重建时的旧覆盖层销毁关闭横屏
-        latestOnNowPlayingOpenChanged(show.value)
-    }
+    NowPlayingOpenReporter(show, onNowPlayingOpenChanged)
     val showLyrics = rememberSaveable { mutableStateOf(false) }
     val sourceRoute = rememberSaveable { mutableStateOf<String?>(null) }
     val restoreLyricsAfterAlbumBack = rememberSaveable { mutableStateOf(false) }
@@ -101,6 +97,16 @@ internal fun rememberAppNowPlayingState(
             restoreLyricsAfterAlbumBack = restoreLyricsAfterAlbumBack,
             lyricsAlbumRouteObserved = lyricsAlbumRouteObserved
         )
+    }
+}
+
+/** 单独成一个组合范围，播放页开合时不会带着整个应用根节点重组 */
+@Composable
+private fun NowPlayingOpenReporter(show: State<Boolean>, onOpenChanged: (Boolean) -> Unit) {
+    val latestOnOpenChanged by rememberUpdatedState(onOpenChanged)
+    LaunchedEffect(show.value) {
+        // 方向跟随页面状态，不能让旋转重建时的旧覆盖层销毁关闭横屏
+        latestOnOpenChanged(show.value)
     }
 }
 

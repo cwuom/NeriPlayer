@@ -14,6 +14,9 @@ import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
+/** 列表自带 8dp 边距，再补 8dp，标签和搜索框才与页面标题、顶部标签左边对齐 */
+internal val LibraryHeaderInset = 8.dp
+
 /**
  * 媒体库内的二级分类（歌单/艺人/专辑等）
  *
@@ -32,7 +35,7 @@ internal fun LibrarySecondaryTabs(
             labels = labels,
             selectedIndex = selectedIndex,
             onSelected = onSelected,
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            modifier = modifier.padding(horizontal = LibraryHeaderInset, vertical = 6.dp)
         )
         return
     }
@@ -40,7 +43,7 @@ internal fun LibrarySecondaryTabs(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = LibraryHeaderInset, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

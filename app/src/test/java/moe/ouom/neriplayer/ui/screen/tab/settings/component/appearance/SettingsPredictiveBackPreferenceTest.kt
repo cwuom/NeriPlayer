@@ -13,15 +13,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.dataStore
-import moe.ouom.neriplayer.data.settings.preferencesKey
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
+import moe.ouom.neriplayer.data.settings.preferencesKey
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import moe.ouom.neriplayer.ui.rememberAppStylePreferences
+import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -122,36 +123,8 @@ class SettingsPredictiveBackPreferenceTest {
                 uiStyle = UiStyle.Material,
                 animateColors = false
             ) {
-                SettingsMotionSection(
-                    expanded = true,
-                    arrowRotation = 0f,
-                    onExpandedChange = {},
-                    showHeader = false,
-                    autoSettingsRepository = autoRepository,
-                    scope = rememberCoroutineScope(),
-                    advancedBlurEnabled = false,
-                    onAdvancedBlurEnabledChange = {},
-                    enhancedAdvancedBlurEnabled = false,
-                    onEnhancedAdvancedBlurEnabledChange = {},
-                    enhancedAdvancedBlurRadiusDp = 40f,
-                    onEnhancedAdvancedBlurRadiusDpChange = {},
-                    advancedBlurQuality = AdvancedBlurQuality.Default,
-                    onAdvancedBlurQualityChange = {},
-                    nowPlayingAudioReactiveEnabled = false,
-                    onNowPlayingAudioReactiveEnabledChange = {},
-                    nowPlayingDynamicBackgroundEnabled = false,
-                    onNowPlayingDynamicBackgroundEnabledChange = {},
-                    nowPlayingCoverBlurBackgroundEnabled = false,
-                    onNowPlayingCoverBlurBackgroundEnabledChange = {},
-                    nowPlayingCoverBlurAmount = 0f,
-                    onNowPlayingCoverBlurAmountChange = {},
-                    nowPlayingCoverBlurDarken = 0f,
-                    onNowPlayingCoverBlurDarkenChange = {},
-                    lyricBlurEnabled = false,
-                    onLyricBlurEnabledChange = {},
-                    lyricBlurAmount = 1f,
-                    onLyricBlurAmountChange = {},
-                    cardIndex = 0
+                AutoSettingsSwitchItems(
+                    autoRepository, rememberCoroutineScope(), AutoSettingsKeys.PREDICTIVE_BACK_PREVIEW_ENABLED
                 )
             }
         }

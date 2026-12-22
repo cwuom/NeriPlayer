@@ -45,8 +45,9 @@
     <string name="onboarding_backup_restore_hint">GitHub 和 WebDAV 都是可选服务；配置完成后可以分别控制自动同步，数据仍由你自己掌控</string>
     <string name="onboarding_theme_mode_title">主题模式</string>
     <string name="onboarding_personalize_title">调整界面</string>
-    <string name="onboarding_personalize_desc">调整 UI 大小、主题和背景图，当前引导页会同步展示效果</string>
+    <string name="onboarding_personalize_desc">选好主题、应用图标、界面大小和背景图，效果马上就能看到</string>
     <string name="onboarding_ui_scale_hint">当前预览约 %1$d%%，拖动就能看效果</string>
+    <string name="onboarding_app_icon_hint">桌面、启动页、通知和小组件会一起更换，点一下就生效</string>
     <string name="onboarding_background_hint">选图后，背景、模糊和透明度会立刻应用到整个引导页</string>
     <string name="onboarding_background_select">选背景图</string>
     <string name="onboarding_background_change">换背景图</string>
@@ -55,17 +56,11 @@
     <string name="onboarding_enhanced_blur_prompt_desc">你刚选择了背景图。进阶高级模糊可以让背景与界面卡片融合得更自然，但会增加渲染开销。允许后会立即开启，也可以暂不开启。</string>
     <string name="onboarding_enhanced_blur_prompt_enable">允许并开启</string>
     <string name="onboarding_enhanced_blur_prompt_not_now">暂不开启</string>
-    <string name="onboarding_complete_hint">完成习惯设置后会进入学习引导，帮助你了解容易错过的功能入口</string>
     <string name="onboarding_action_next">继续</string>
     <string name="onboarding_platform_action_manage">管理</string>
-    <string name="onboarding_playback_sources_title">播放源兜底</string>
-    <string name="onboarding_playback_sources_desc">默认关闭自动兜底。只有你确认后，应用才会在原始音源不可用时尝试其他来源</string>
-    <string name="onboarding_playback_sources_switch_title">允许自动播放源兜底</string>
-    <string name="onboarding_playback_sources_switch_desc">包括网易云自动换源和匹配本地音频。关闭后只使用原始播放源</string>
+    <string name="onboarding_playback_sources_switch_title">放不了的歌自动换源</string>
+    <string name="onboarding_playback_sources_switch_desc">原来的来源播放不了时，改用其他平台或本机里的同一首歌</string>
     <string name="onboarding_playback_sources_partial_status">检测到设置页中只有一项已开启，确认后会统一开启两项</string>
-    <string name="onboarding_playback_sources_detail_title">这项设置会做什么</string>
-    <string name="onboarding_playback_sources_detail_desc">它只在原始音源失败或受限时生效，不会改变正常播放的首选来源</string>
-    <string name="onboarding_playback_sources_detail_bullets">开启后可能从其他平台匹配相同歌曲，或使用设备中匹配的本地音频。请确认你拥有相关内容的合法使用权，应用不会替你判断版权或授权范围。</string>
     <string name="onboarding_playback_sources_confirm_title">确认开启播放源兜底</string>
     <string name="onboarding_playback_sources_confirm_desc">开启后，原始音源不可用时应用可能自动尝试其他平台来源或本地匹配音频。请确认你了解这一行为，并自行确认相关内容的使用权限。</string>
     <string name="onboarding_playback_sources_confirm_enable">确认开启</string>
@@ -129,8 +124,7 @@
     <string name="onboarding_controls_preview_lyric_10">不如怜取眼前人</string>
     <string name="onboarding_controls_preview_lyric_11">人间何处问多情</string>
     <string name="onboarding_controls_preview_lyric_12">且把新词酌酒听</string>
-    <string name="onboarding_learning_title">快速了解音理音理</string>
-    <string name="onboarding_learning_desc">这些入口能帮助你更快找到常用功能，浏览后即可开始使用</string>
+    <string name="onboarding_learning_title">接下来可以试试</string>
     <string name="onboarding_learning_now_playing_title">正在播放</string>
     <string name="onboarding_learning_now_playing_desc">点击迷你播放器进入 Now Playing，封面页和歌词页可以左右切换</string>
     <string name="onboarding_learning_lyrics_title">高级歌词</string>
@@ -184,7 +178,7 @@
     <string name="onboarding_style_title">选择界面风格</string>
     <string name="onboarding_style_desc">点按预览即可切换，整个引导会立刻换上新的外观</string>
     <string name="onboarding_style_clean">简洁 Clean</string>
-    <string name="onboarding_style_hint">之后也可以在 设置 - 个性化 中随时切换</string>
+    <string name="onboarding_style_hint">之后也可以在「设置 - 主题与显示」里随时切换</string>
     <string name="onboarding_style_material_desc">跟随壁纸取色，饱满的色彩与富有表现力的形状，层次分明</string>
     <string name="onboarding_style_clean_desc">中性配色、连续曲率圆角与玻璃质感，长时间使用更不易疲劳</string>
     <string name="onboarding_style_material_feature_color">动态取色</string>
@@ -248,4 +242,13 @@
     <string name="onboarding_style_material" translatable="false">Material You</string>
     <string name="onboarding_lyrics_scale_glyph" translatable="false">Aa</string>
     <string name="disclaimer_section_number" translatable="false">%1$02d</string>
+    <string name="onboarding_action_skip">跳过</string>
+    <string name="onboarding_chapter_ai">AI</string>
+    <string name="onboarding_ai_title">让手机听懂歌</string>
+    <string name="onboarding_ai_desc">逐字歌词和人声分离都在本机运行，歌不会上传</string>
+    <string name="onboarding_ai_demo_line">晚风吹过安静的街</string>
+    <string name="onboarding_ai_vocal_desc">把人声调小或关掉，跟着伴奏唱</string>
+    <string name="onboarding_ai_hint">下载在后台进行，不用在这里等。以后在「设置 - AI 功能」里开关或删除</string>
+    <string name="onboarding_ai_downloading_title">模型还在下载</string>
+    <string name="onboarding_ai_downloading_desc">进入应用后会继续，下载好就能用</string>
 </resources>

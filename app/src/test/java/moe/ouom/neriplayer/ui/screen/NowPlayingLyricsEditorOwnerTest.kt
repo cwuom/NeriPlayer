@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricsEditorSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.EditSongLyricsDraft
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsEditorOwner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.defaultEditableLyricsMatchKeyword
-import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.editableLyricMatchFailureDescription
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.mergeEditableLyricMatchResults
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.stringResId
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -264,12 +263,6 @@ class NowPlayingLyricsEditorOwnerTest {
             )
         )
         assertEquals("", defaultEditableLyricsMatchKeyword(song.copy(name = "", artist = "")))
-        assertEquals("network",
-            editableLyricMatchFailureDescription(IllegalStateException("network"))
-        )
-        assertEquals("IllegalStateException",
-            editableLyricMatchFailureDescription(IllegalStateException(""))
-        )
     }
 
     @Test

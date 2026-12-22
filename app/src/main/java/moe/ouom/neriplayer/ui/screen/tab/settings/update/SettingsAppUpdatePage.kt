@@ -25,18 +25,12 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingS
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
-internal class AppUpdatePageHighlight(
-    val targetId: String?,
-    val pulse: Int,
-    val onFinished: (() -> Unit)?
-)
-
-internal fun LazyListScope.settingsAppUpdatePageItems(highlight: AppUpdatePageHighlight) {
+internal fun LazyListScope.settingsAppUpdatePageItems() {
     miuixSettingsSectionCardItem("AppUpdate:status") {
         AppUpdateStatusSection()
     }
     miuixSettingsSectionCardItem("AppUpdate:settings") {
-        AppUpdateSettingsSection(highlight)
+        AppUpdateSettingsSection()
     }
 }
 
@@ -65,7 +59,7 @@ private fun AppUpdateStatusSection() {
 }
 
 @Composable
-private fun AppUpdateSettingsSection(highlight: AppUpdatePageHighlight) {
+private fun AppUpdateSettingsSection() {
     val context = LocalContext.current
     val manager = remember(context) { AppUpdateManager.get(context) }
     val repository = rememberAutoSettingSpecRepository()
@@ -77,10 +71,7 @@ private fun AppUpdateSettingsSection(highlight: AppUpdatePageHighlight) {
     // 自动检查只决定启动时是否联网提醒，手动检查、通道与增量设置始终可用
     AutoSettingSpecSwitchItem(
         setting = schema.updateCheckEnabled,
-        repository = repository,
-        highlightTargetId = highlight.targetId,
-        highlightPulse = highlight.pulse,
-        onHighlightFinished = highlight.onFinished
+        repository = repository
     )
     AppUpdateChannelSetting(
         channel = channel,
@@ -89,17 +80,11 @@ private fun AppUpdateSettingsSection(highlight: AppUpdatePageHighlight) {
                 repository.set(schema.updateChannel, requested.storageValue)
                 manager.discardResult()
             }
-        },
-        highlightTargetId = highlight.targetId,
-        highlightPulse = highlight.pulse,
-        onHighlightFinished = highlight.onFinished
+        }
     )
     AutoSettingSpecSwitchItem(
         setting = schema.deltaUpdateEnabled,
-        repository = repository,
-        highlightTargetId = highlight.targetId,
-        highlightPulse = highlight.pulse,
-        onHighlightFinished = highlight.onFinished
+        repository = repository
     )
     if (channel.isPreview) {
         Text(

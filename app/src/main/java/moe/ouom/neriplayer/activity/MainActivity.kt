@@ -59,7 +59,7 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -71,6 +71,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,7 +116,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.service.canUseDirectPlaybackServiceStart
 import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
@@ -180,6 +180,7 @@ import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingInteraction
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.platform.NightModeHelper
@@ -525,10 +526,6 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     }
                 val useDark = nightModeSyncPlan.useDark
                 val nowPlayingVisibleState = remember { mutableStateOf(false) }
-                val useLightSystemBarIcons = shouldUseLightSystemBarIcons(
-                    isDarkTheme = useDark,
-                    isNowPlayingVisible = nowPlayingVisibleState.value
-                )
                 LaunchedEffect(followSystemDark, forceDark, nightModeSyncPlan) {
                     if (nightModeSyncPlan.shouldApplyNightMode) {
                         NightModeHelper.applyNightMode(
@@ -549,12 +546,27 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                         pendingDisclaimerAccepted = pendingDisclaimerAccepted,
                         onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
                         useDark = useDark,
-                        useLightSystemBarIcons = useLightSystemBarIcons,
                         nowPlayingVisibleState = nowPlayingVisibleState,
                         onLanguageChanged = { selectedAppLanguage = it }
                     )
                 }
             }
+        }
+    }
+
+    /** 播放页开合会切换系统栏图标颜色，单独成一个组合范围，不牵动整个启动宿主 */
+    @Composable
+    private fun SystemBarIconsEffect(useDark: Boolean, nowPlayingVisibleState: State<Boolean>) {
+        val useLightSystemBarIcons = shouldUseLightSystemBarIcons(
+            isDarkTheme = useDark,
+            isNowPlayingVisible = nowPlayingVisibleState.value
+        )
+        SideEffect {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !useLightSystemBarIcons
+            controller.isAppearanceLightNavigationBars = !useLightSystemBarIcons
+            window.applyMainWindowCaptionAppearance(useLightSystemBarIcons)
+            window.applyNeriSystemBarTransparency()
         }
     }
 
@@ -573,7 +585,6 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         pendingDisclaimerAccepted: Boolean,
         onPendingDisclaimerAcceptedChange: (Boolean) -> Unit,
         useDark: Boolean,
-        useLightSystemBarIcons: Boolean,
         nowPlayingVisibleState: MutableState<Boolean>,
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
@@ -601,13 +612,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         LaunchedEffect(Unit) {
             handleIncomingIntent(intent)
         }
-        SideEffect {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.isAppearanceLightStatusBars = !useLightSystemBarIcons
-            controller.isAppearanceLightNavigationBars = !useLightSystemBarIcons
-            window.applyMainWindowCaptionAppearance(useLightSystemBarIcons)
-            window.applyNeriSystemBarTransparency()
-        }
+        SystemBarIconsEffect(useDark, nowPlayingVisibleState)
 
         var playedEntrance by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) { playedEntrance = true }
@@ -1059,7 +1064,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                         } catch (error: Throwable) {
                             if (error !is CancellationException) NPLogger.w("MainActivity", "Join listen together invite failed", error)
                             updateListenTogetherStatus(null)
-                            dialogMessage = listenTogetherDisplayMessage(error.message ?: error.javaClass.simpleName)
+                            dialogMessage = listenTogetherDisplayMessage(resources.describeFailure(error))
                             showDialog = true
                         } finally {
                             joiningInvite = false
@@ -1376,7 +1381,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             NPLogger.e("MainActivity", "Leave safe mode failed", error)
             AppFeedback.show(
                 context = this,
-                message = getString(AppR.string.safe_mode_restore_failed, error.message ?: error.javaClass.simpleName),
+                message = getString(AppR.string.safe_mode_restore_failed, resources.describeFailure(error)),
                 duration = SnackbarDuration.Long
             )
         }

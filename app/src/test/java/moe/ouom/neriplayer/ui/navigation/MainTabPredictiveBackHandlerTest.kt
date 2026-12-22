@@ -135,8 +135,8 @@ class MainTabPredictiveBackHandlerTest {
             assertEquals(SETTINGS, navController.currentDestination?.route)
             val scenes = transitionState.visibleScenes
             assertEquals(listOf(SETTINGS, HOME), scenes.map(MainTabLayerScene::route))
-            assertEquals(0.4f, transitionState.offsetFractionFor(scenes.first()), 0.001f)
-            assertEquals(-0.6f, transitionState.offsetFractionFor(scenes.last()), 0.001f)
+            assertEquals(0.4f, transitionState.offsetFractionFor(scenes.first().route), 0.001f)
+            assertEquals(-0.6f, transitionState.offsetFractionFor(scenes.last().route), 0.001f)
             assertEquals(7, listStates.getValue(HOME).firstVisibleItemIndex)
             assertEquals(5, listStates.getValue(SETTINGS).firstVisibleItemIndex)
             assertTrue(committedRoutes.isEmpty())
@@ -262,7 +262,7 @@ class MainTabPredictiveBackHandlerTest {
         composeRule.runOnIdle {
             val scenes = transitionState.visibleScenes
             assertEquals(listOf(SETTINGS, HOME), scenes.map(MainTabLayerScene::route))
-            assertEquals(0.3f, transitionState.offsetFractionFor(scenes.first()), 0.001f)
+            assertEquals(0.3f, transitionState.offsetFractionFor(scenes.first().route), 0.001f)
             dispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
@@ -291,7 +291,7 @@ class MainTabPredictiveBackHandlerTest {
         composeRule.runOnIdle {
             val scenes = transitionState.visibleScenes
             assertEquals(listOf(SETTINGS, HOME), scenes.map(MainTabLayerScene::route))
-            assertEquals(0.4f, transitionState.offsetFractionFor(scenes.first()), 0.001f)
+            assertEquals(0.4f, transitionState.offsetFractionFor(scenes.first().route), 0.001f)
             dispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
@@ -310,7 +310,7 @@ class MainTabPredictiveBackHandlerTest {
         composeRule.runOnIdle {
             val scenes = transitionState.visibleScenes
             assertEquals(listOf(SETTINGS, HOME), scenes.map(MainTabLayerScene::route))
-            assertEquals(0.2f, transitionState.offsetFractionFor(scenes.first()), 0.001f)
+            assertEquals(0.2f, transitionState.offsetFractionFor(scenes.first().route), 0.001f)
             dispatcher.dispatchOnBackCancelled()
         }
         composeRule.waitForIdle()
@@ -332,7 +332,7 @@ class MainTabPredictiveBackHandlerTest {
         val scenes = transitionState.visibleScenes
         assertEquals(listOf(SETTINGS), scenes.map(MainTabLayerScene::route))
         val scene = scenes.single()
-        assertEquals(0f, transitionState.offsetFractionFor(scene), 0.001f)
+        assertEquals(0f, transitionState.offsetFractionFor(scene.route), 0.001f)
         assertEquals(5, listStates.getValue(SETTINGS).firstVisibleItemIndex)
         assertEquals(7, listStates.getValue(HOME).firstVisibleItemIndex)
         assertTrue(committedRoutes.isEmpty())

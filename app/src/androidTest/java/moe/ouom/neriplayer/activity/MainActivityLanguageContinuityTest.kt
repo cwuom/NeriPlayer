@@ -120,10 +120,16 @@ class MainActivityLanguageContinuityTest {
                 waitForText(label(title, Language.CHINESE))
                 assertStep(Language.CHINESE, index + 2)
             }
+            // 换源开关和平台放在同一步，打开前先确认
+            composeRule.onNode(isToggleable()).performScrollTo().performClick()
+            awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+            assertDialogText(AppR.string.onboarding_playback_sources_confirm_title)
+            assertDialogText(AppR.string.onboarding_playback_sources_confirm_desc)
+            clickText(CoreCommonR.string.action_cancel, Language.CHINESE)
             clickText(AppR.string.onboarding_action_next, Language.CHINESE)
             awaitUi {
                 composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() ||
-                    textIsDisplayed(AppR.string.onboarding_playback_sources_title, Language.CHINESE)
+                    textIsDisplayed(AppR.string.onboarding_permissions_title, Language.CHINESE)
             }
             if (composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()) {
                 assertDialogText(AppR.string.onboarding_platforms_no_login_title)
@@ -132,13 +138,7 @@ class MainActivityLanguageContinuityTest {
                 waitForText(label(AppR.string.onboarding_platforms_title, Language.CHINESE))
                 assertStep(Language.CHINESE, StartupStep.Platforms.ordinal + 1)
             } else {
-                // 已有授权时使用播放源说明弹窗，不点击连接、管理或退出账号
-                composeRule.onNode(isToggleable()).performScrollTo().performClick()
-                awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
-                assertDialogText(AppR.string.onboarding_playback_sources_confirm_title)
-                assertDialogText(AppR.string.onboarding_playback_sources_confirm_desc)
-                clickText(CoreCommonR.string.action_cancel, Language.CHINESE)
-                assertStep(Language.CHINESE, StartupStep.PlaybackSources.ordinal + 1)
+                assertStep(Language.CHINESE, StartupStep.Permissions.ordinal + 1)
             }
             assertSameActivity(scenario, originalActivity)
             assertFalse(runBlocking {

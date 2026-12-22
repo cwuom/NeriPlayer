@@ -10,7 +10,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueIndigo
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsGroup
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
 
@@ -31,7 +30,6 @@ internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit
             MoreOptionsItem(
                 title = entry.title,
                 icon = Icons.Outlined.Extension,
-                hue = MoreHueIndigo,
                 subtitle = entry.modName,
                 onClick = { onDismissSheet { AppContainer.mods.runMenuItem(entry.modId, entry.itemId, song) } }
             )

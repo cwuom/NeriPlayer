@@ -19,18 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
-import androidx.compose.material3.Button
+import moe.ouom.neriplayer.ui.component.control.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
 
@@ -105,7 +106,7 @@ fun SafeModeScreen(
             }.onFailure { error ->
                 NPLogger.w("SafeModeScreen", "Crash report export failed", error)
                 showMessage(
-                    composeResources.getString(AppR.string.log_export_failed, error.message ?: error.javaClass.simpleName),
+                    composeResources.getString(AppR.string.log_export_failed, composeResources.describeFailure(error)),
                     duration = SnackbarDuration.Long
                 )
             }
@@ -138,7 +139,7 @@ fun SafeModeScreen(
                             }.onFailure { error ->
                                 NPLogger.e("SafeModeScreen", "Clear platform logins failed", error)
                                 showMessage(
-                                    composeResources.getString(AppR.string.safe_mode_reset_login_failed, error.message ?: error.javaClass.simpleName),
+                                    composeResources.getString(AppR.string.safe_mode_reset_login_failed, composeResources.describeFailure(error)),
                                     duration = SnackbarDuration.Long
                                 )
                             }
@@ -181,7 +182,7 @@ fun SafeModeScreen(
                             }.onFailure { error ->
                                 NPLogger.e("SafeModeScreen", "Reset app settings failed", error)
                                 showMessage(
-                                    composeResources.getString(AppR.string.safe_mode_reset_settings_failed, error.message ?: error.javaClass.simpleName),
+                                    composeResources.getString(AppR.string.safe_mode_reset_settings_failed, composeResources.describeFailure(error)),
                                     duration = SnackbarDuration.Long
                                 )
                             }

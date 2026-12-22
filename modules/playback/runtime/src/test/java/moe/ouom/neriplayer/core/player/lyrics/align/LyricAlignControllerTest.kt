@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.core.player.lyrics.align
 
 import android.content.ContentResolver
 import android.net.Uri
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownload
+import moe.ouom.neriplayer.core.player.assets.RecordingDownloadWork
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LYRIC_ALIGN_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignReleaseServer
@@ -30,8 +35,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
-import java.util.Collections
-import java.util.concurrent.CountDownLatch
 
 class LyricAlignControllerTest {
     @get:Rule
@@ -39,6 +42,7 @@ class LyricAlignControllerTest {
 
     private val release by lazy { LyricAlignReleaseServer(folder.root) }
     private val enabled = MutableStateFlow(false)
+    private val work = RecordingDownloadWork()
 
     /** 总控的方法都在主线程调用，这里用单线程代替 */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -80,6 +84,27 @@ class LyricAlignControllerTest {
         controller.download()
 
         controller.awaitInstall { it == KaraokeInstallState.Installed }
+    }
+
+    @Test
+    fun `turning it off after a failed download forgets the failure`() = controllerTest { controller ->
+        controller.setEnabled(true)
+        controller.awaitInstall { it is KaraokeInstallState.Failed }
+
+        controller.setEnabled(false)
+
+        controller.awaitInstall { it == KaraokeInstallState.NotInstalled }
+    }
+
+    @Test
+    fun `turning it off drops a download that waits from before the app restarted`() = controllerTest { controller ->
+        assertEquals(KaraokeInstallState.NotInstalled, controller.state.value.install)
+        assertEquals(0, work.dropped)
+
+        controller.setEnabled(false)
+
+        assertEquals(1, work.dropped)
+        assertTrue(work.started.isEmpty())
     }
 
     @Test
@@ -267,7 +292,10 @@ class LyricAlignControllerTest {
     }
 
     private fun newController(abi: String? = LyricAlignReleaseServer.ABI) =
-        LyricAlignController(scope, Dispatchers.IO, release.installer(abi), enabled) { enabled.value = it }
+        LyricAlignController(
+            scope, Dispatchers.IO, release.installer(abi),
+            BackgroundDownload(ModelDownload.WORD_ALIGNMENT, work) { false }, enabled
+        ) { enabled.value = it }
 
     private suspend fun LyricAlignController.awaitInstall(condition: (KaraokeInstallState) -> Boolean) =
         state.first { condition(it.install) }
