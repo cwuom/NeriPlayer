@@ -98,10 +98,10 @@ The app itself is available in English and Chinese.
 | What you want | What to do |
 | :--- | :--- |
 | Play the songs on your phone | Open Library → Local → Folders and add a music folder, or scan the whole device. No sign-in needed |
-| Use YouTube Music | Turn on Settings → Language and content → Internationalization. Public songs play without signing in. Your own library needs an account |
-| Use NetEase Cloud Music or Bilibili | Sign in under Settings → Third-party Sign-in. Your playlists and favorites appear in Library, and Explore searches everything else |
+| Use YouTube Music | Turn on Settings → Language & Content → Internationalization. Public songs play without signing in. Your own library needs an account |
+| Use NetEase Cloud Music or Bilibili | Sign in under Settings → Accounts. Your playlists and favorites appear in Library, and Explore searches everything else |
 | Bring a playlist from somewhere else | Copy the track list (one song per line) or a playlist link, open Library → Local → Playlists, and tap the clipboard icon next to the new playlist row. Songs are matched on NetEase and Bilibili |
-| Connect your own Navidrome | Add the address and account under Settings → Third-party Sign-in → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
+| Connect your own Navidrome | Add the address and account under Settings → Accounts → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
 | Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup & Restore |
 
 ## What it is like to use
@@ -151,7 +151,7 @@ Many lyrics only say when each line starts, and some have no times at all, so wh
 - **Careful**: lines it is not sure about are still shown as whole lines
 - **Works offline**: the first use downloads models of about 9 MB, plus a runtime of about 4 MB if karaoke is not installed
 
-Turn it on under Settings → Lyrics → Generate Word-Timed Lyrics, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
+Turn it on under Settings → AI Features → Sync Lyrics Word by Word, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
 
 The original, a translation, and a romanization can show together. Tap a line to jump to it. On a tablet in landscape, the cover sits on the left and the full lyrics stay on the right. Lyrics can also appear in a floating window, in the status bar, and on your car's screen.
 

@@ -98,10 +98,10 @@ Uygulamanın arayüzü şu anda İngilizce ve Çincedir, bu yüzden menü adlar�
 | Ne yapmak istiyorsunuz | Nasıl yapılır |
 | :--- | :--- |
 | Telefondaki şarkıları çalmak | **Library → Local → Folders** bölümünde bir müzik klasörü ekleyin veya tüm cihazı tarayın. Oturum açmak gerekmez |
-| YouTube Music kullanmak | **Settings → Language and content → Internationalization** seçeneğini açın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
-| NetEase Cloud Music veya Bilibili kullanmak | **Settings → Third-party Sign-in** bölümünde oturum açın. Listeleriniz ve favorileriniz **Library** içinde görünür, geri kalanını **Explore** ile arayabilirsiniz |
+| YouTube Music kullanmak | **Settings → Language & Content → Internationalization** seçeneğini açın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
+| NetEase Cloud Music veya Bilibili kullanmak | **Settings → Accounts** bölümünde oturum açın. Listeleriniz ve favorileriniz **Library** içinde görünür, geri kalanını **Explore** ile arayabilirsiniz |
 | Başka yerden çalma listesi getirmek | Şarkı listesini (her satırda bir şarkı) veya liste bağlantısını kopyalayın, **Library → Local → Playlists** bölümünü açın ve yeni liste satırındaki pano simgesine dokunun. Şarkılar NetEase ve Bilibili'de eşleştirilir |
-| Kendi Navidrome sunucunuzu bağlamak | **Settings → Third-party Sign-in → Music servers** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
+| Kendi Navidrome sunucunuzu bağlamak | **Settings → Accounts → Music servers** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
 | Yeni telefona geçmek veya birden fazla cihaz kullanmak | **Settings → Backup & Restore** altında yedek alın veya otomatik senkronizasyonu açın |
 
 ## Kullanırken nasıl
@@ -151,7 +151,7 @@ Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, baz�
 - **Dikkatlidir**: emin olmadığı satırlar bütün satır olarak gösterilmeye devam eder
 - **Çevrimdışı çalışır**: ilk kullanımda yaklaşık 9 MB'lık modeller, karaoke kurulu değilse ayrıca yaklaşık 4 MB'lık çalışma zamanı indirilir
 
-**Settings → Lyrics → Generate Word-Timed Lyrics** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
+**Settings → AI Features → Sync Lyrics Word by Word** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
 
 Orijinal sözler, çeviri ve okunuş birlikte gösterilebilir. Bir satıra dokunduğunuzda şarkı oraya atlar. Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
 
