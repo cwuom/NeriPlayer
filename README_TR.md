@@ -30,7 +30,25 @@ Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
+<p>
+  🔬 <strong>Araştırmacılar: <a href="#araştırmacılar-için">teknik belgeler, açık kod, modeller ve atıf →</a></strong><br>
+  <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Söz hizalama DOI" src="https://img.shields.io/badge/S%C3%B6z_hizalama-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vokal ayırma DOI" src="https://img.shields.io/badge/Vokal_ay%C4%B1rma-10.5281%2Fzenodo.25507511-1682D4" /></a>
+</p>
+
 <img src="docs/images/readme/hero-en.webp" width="100%" alt="Beş telefon ekranı: kütüphane, üç farklı şarkıyla oynatıcı ve bir çalma listesi. Oynatıcı rengini her kapaktan alır" />
+
+<p><strong>İlerleme çubuğu neden renkli?</strong> Bu, ruh hâli tanımadır: renkler şarkının ruh hâline göre değişir, kabaran yerler şarkının doruk noktalarıdır. Dokununca oraya gidersiniz.</p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><strong>Kelime zamanlaması</strong><br>Telefon şarkıyı dinler ve sıradan sözlerdeki her kelimeye kendi zamanını verir</td>
+<td width="33%" valign="top"><strong>Ruh hâli tanıma</strong><br>17 ruh hâlini tanır, ilerleme çubuğunda gösterir ve istatistiklere ekler</td>
+<td width="33%" valign="top"><strong>Karaoke</strong><br>Şarkı çalarken vokali ve müziği ayırır, ikisinin sesi ayrı ayarlanır</td>
+</tr>
+</table>
+
+<p><sub>Ses yalnızca telefonunuzda işlenir, hiçbir yere yüklenmez.</sub></p>
 
 </div>
 
@@ -67,17 +85,36 @@ Uygulamanın arayüzü şu anda İngilizce ve Çincedir, bu yüzden menü adlar�
 
 ## Kullanırken nasıl
 
-### Şarkı sözleri kelime kelime aydınlanır
+### Kelime zamanlaması: telefon dinler, sözler kelime kelime aydınlanır
 
-Orijinal sözler, çeviri ve okunuş birlikte gösterilebilir. Bir satıra dokunduğunuzda şarkı oraya atlar. Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur.
+Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, bazılarında hiç zaman yoktur. Bu yüzden satırın tamamı birden aydınlanır. NeriPlayer'da telefon şarkıyı dinler ve her kelimenin ne zaman söylendiğini bulur. Böylece sözler sesle birlikte kelime kelime aydınlanır.
 
-Bazı şarkılarda yalnızca satırların zamanı vardır. **Generate Word-Timed Lyrics** seçeneğini açarsanız telefon şarkıyı dinler ve İngilizce, Çince ve Japonca sözlerin zamanlamasını tamamlar. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
+<img src="docs/images/readme/word-timing-en.svg" width="100%" alt="Örnek çizim: sıradan sözlerde satırın tek bir başlangıç zamanı vardır. Telefon dinledikten sonra her kelimenin kendi zamanı olur" />
+
+- **İngilizce, Çince (Kantonca dahil) ve Japonca** desteklenir, sözlerde hiç zaman olmasa bile çalışır
+- **Hızlıdır**: dört dakikalık bir şarkı OnePlus 15'te yaklaşık 1,3 saniye sürer
+- **Dikkatlidir**: emin olmadığı satırlar bütün satır olarak gösterilmeye devam eder
+- **Çevrimdışı çalışır**: ilk kullanımda yaklaşık 9 MB'lık modeller, karaoke kurulu değilse ayrıca yaklaşık 4 MB'lık çalışma zamanı indirilir
+
+**Settings → Lyrics → Generate Word-Timed Lyrics** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
+
+Orijinal sözler, çeviri ve okunuş birlikte gösterilebilir. Bir satıra dokunduğunuzda şarkı oraya atlar. Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
 
 <img src="docs/images/readme/lyrics-en.webp" width="100%" alt="Tabletteki oynatıcı: solda kapak ve düğmeler, sağda İngilizce çevirisiyle Çince sözler" />
 
-### Vokali kısın veya sesi zevkinize göre ayarlayın
+### Ruh hâli tanıma: ilerleme çubuğu şarkının duygusunu gösterir
 
-Oynatıcıdaki mikrofona dokunun, şarkı vokal ve müzik olarak ayrılsın. İkisinin sesini ayrı ayrı ayarlayabilirsiniz. Her şey şarkı çalarken telefonda yapılır ve hiçbir ses yüklenmez. İlk kullanımda bir model indirilir. Standart model yaklaşık 30 MB'tır.
+İlerleme çubuğundaki renklerin bir anlamı var. Her ruh hâlinin kendi rengi vardır: enerjik turuncu, hüzünlü mavi, sakin camgöbeğidir. En yüksek tepe şarkının ana doruk noktasıdır, ortasında en güçlü ruh hâli, iki yanında diğerleri bulunur. Daha alçak tepeler diğer doruk noktalarıdır. Başından çalmak için herhangi birine dokunun.
+
+Biçim de ruh hâline uyar. Coşkulu şarkılar dik yükselir, sakin şarkılar alçak ve geniştir.
+
+<img src="docs/images/readme/mood-en.webp" width="100%" alt="Solda iki şarkının büyütülmüş ilerleme çubuğu, doruk noktasında renkli biçimde kabarıyor. Sağda istatistiklerdeki ruh hâlleri, her biri ayrı renkte" />
+
+En çok hangi ruh hâlinde dinlediğinizi görmek için **Playback Stats** bölümünü açın ve şarkılarını görmek için bir ruh hâline dokunun. Tanıma varsayılan olarak açıktır. Önce NetEase Cloud Music etiketlerine bakar, sonra telefonun kendi analizini ekler. İsterseniz yalnızca telefonun analizini kullanabilirsiniz. Sonuçlar tahmindir ve sizin hissettiğinizle aynı olmayabilir. Yöntem [teknik belgede](./docs/research/music-emotion-recognition_EN.md) (İngilizce) açıklanır.
+
+### Karaoke: vokali kısın, siz söyleyin
+
+Oynatıcıdaki mikrofona dokunun, şarkı vokal ve müzik olarak ayrılsın. İkisinin sesini ayrı ayrı ayarlayabilirsiniz. Her şey şarkı çalarken telefonda yapılır ve hiçbir ses yüklenmez. İlk kullanımda bir model indirilir. Standart model yaklaşık 30 MB'tır. Nasıl çalıştığı [teknik belgede](./docs/research/vocal-separation_EN.md) (İngilizce) anlatılır.
 
 Günlük dinleme için 29 ses ön ayarı, 10 bantlı ekolayzer ve AutoEQ kulaklık düzeltmeleri vardır. USB DAC'niz varsa sesi doğrudan ona gönderebilir, DLNA destekli hoparlör veya televizyona yayın yapabilirsiniz.
 
@@ -113,11 +150,25 @@ Bir oda açın ve daveti gönderin. Herkes aynı anda aynı şarkıyı duyar, te
 - **İndirmeler**: çevrimdışı dinlersiniz, yarıda kalan indirmeler kaldığı yerden devam eder
 - **Uyku zamanlayıcısı**: geri sayar veya şarkı ya da liste bitince durur
 - **Widget'lar ve Android Auto**: uygulamayı açmadan şarkı değiştirir, araçta oynatmayı yönetirsiniz
-- **Oynatma istatistikleri**: en çok kimi, ne zaman ve hangi ruh hâlinde dinlediğinizi görürsünüz
-- **Nakarat noktaları**: ilerleme çubuğu nakaratta kabarır, dokununca oraya gidersiniz
+- **Oynatma istatistikleri**: en çok kimi ve ne zaman dinlediğinizi görürsünüz
 - **Yorumlar**: NetEase Cloud Music ve Bilibili yorumları şarkının yanında
 
 Her özelliğin ayrıntıları [kullanım kılavuzundadır](./docs/user-guide_TR.md).
+
+## Araştırmacılar için
+
+NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik belgeleri vardır, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ile lisanslanmıştır. Her belge yöntemi, sonuçları, başarısız denemeleri ve sınırlamaları anlatır ve her sayının kaynağını verir. [Dizinden](./docs/research/README_EN.md) başlayın. Aşağıdaki belgeler İngilizcedir.
+
+- **Cihaz üzerinde kelime düzeyinde söz hizalama**<br>
+  Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
+  [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
+  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
+  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
+
+**Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
 ## Sık sorulanlar
 
@@ -149,14 +200,10 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 >
 > Bu proje ve bakımcısı hiçbir sponsorluk, bağış veya ticari fon kabul etmez.
 
-## Geliştiriciler ve araştırmacılar için
+## Geliştiriciler için
 
-| Aradığınız | Bağlantı |
-| :--- | :--- |
-| Uygulamayı derlemek veya koda katkıda bulunmak | [Katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce) |
-| Kendi Birlikte Dinle sunucunuzu kurmak | [Dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı) |
-| Söz hizalama, vokal ayırma, USB çıktısı ve diğerlerinin nasıl çalıştığı | [Araştırma belgeleri](./docs/research/README_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md) (İngilizce) |
-| Projeye atıf yapmak | [Atıf biçimi](./docs/research/README_EN.md#how-to-cite) (İngilizce), [`CITATION.cff`](./CITATION.cff) |
+- **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
+- **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
 Sırada video oynatma, daha eksiksiz QQ Music desteği ve platformlar için daha fazla hesap özelliği var. Issue'lar, pull request'ler ve kullanım deneyimleriniz memnuniyetle karşılanır.
 

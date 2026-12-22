@@ -9,8 +9,7 @@
 <h3>各处的歌，放进一个播放器</h3>
 
 <p>
-网易云音乐、哔哩哔哩、YouTube Music、自建音乐服务器，还有存在手机里的歌，
-都在同一个地方搜索、收藏和排队播放。
+网易云音乐、哔哩哔哩、YouTube Music、自建音乐服务器，还有存在手机里的歌，都在同一个地方搜索、收藏和排队播放。
 </p>
 
 <p><strong>免费 · 开源 · 没有广告</strong></p>
@@ -30,7 +29,25 @@
   <a href="https://t.me/ouom_pub"><img alt="Telegram 频道" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
+<p>
+  🔬 <strong>研究人员：<a href="#研究文档与引用--for-researchers">技术文档、公开代码、模型和引用方式 →</a></strong><br>
+  <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="逐字歌词对齐 DOI" src="https://img.shields.io/badge/%E9%80%90%E5%AD%97%E6%AD%8C%E8%AF%8D%E5%AF%B9%E9%BD%90-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="端侧人声分离 DOI" src="https://img.shields.io/badge/%E7%AB%AF%E4%BE%A7%E4%BA%BA%E5%A3%B0%E5%88%86%E7%A6%BB-10.5281%2Fzenodo.25507511-1682D4" /></a>
+</p>
+
 <img src="docs/images/readme/hero-zh.webp" width="100%" alt="五张手机截图：媒体库、三首歌的播放页和一个歌单，播放页的颜色各不相同" />
+
+<p><strong>进度条为什么有颜色？</strong>那是情绪识别：颜色随这首歌的情绪变化，鼓起来的地方是高潮，点一下就能跳过去。</p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><strong>逐字识别</strong><br>手机自己听一遍歌，给普通歌词补上每个字的时间</td>
+<td width="33%" valign="top"><strong>情绪识别</strong><br>认出 17 种情绪，画在进度条上，也记进播放统计</td>
+<td width="33%" valign="top"><strong>卡拉 OK</strong><br>边放边把人声和伴奏分开，两边音量各调各的</td>
+</tr>
+</table>
+
+<p><sub>歌曲的音频只在手机上处理，不会上传。</sub></p>
 
 </div>
 
@@ -65,19 +82,38 @@
 
 ## 用起来是什么样
 
-### 歌词跟着声音，一个字一个字亮起来
+### 逐字识别：手机听一遍，歌词一个字一个字亮
 
-原文、翻译和音译可以一起显示，点哪一句就从哪一句开始放。平板横过来，左边是封面，右边一直是完整歌词。
+很多歌词只标了每一句什么时候开始，有的连时间都没有，唱起来只能整句一起亮。NeriPlayer 会让手机把这首歌听一遍，找出每个字是什么时候唱的，歌词就能跟着声音一个字一个字亮起来。
 
-有些歌只有整句歌词，没有每个字的时间。打开「自动生成逐词歌词」，手机会自己听一遍歌，把中文、英文和日文歌词的时间补上。歌词还能显示在悬浮窗、状态栏和车机上。
+<img src="docs/images/readme/word-timing-zh.svg" width="100%" alt="示意图：普通歌词整句只有一个开始时间，手机听过以后，“无论从哪里来的歌”的每个字都有自己的时间" />
+
+- **支持中文（包括粤语）、英文和日文**，歌词没有时间也能用
+- **很快**：在一加 15 上，一首 4 分钟的歌大约 1.3 秒就能处理完
+- **拿不准就不硬来**：没把握的句子保持整行显示
+- **离线可用**：第一次要下载约 9 MB 的模型，没装过卡拉 OK 的话还要约 4 MB 的运行库，之后不用联网
+
+在「设置 → 歌词 → 自动生成逐词歌词」里打开，之后放歌时会自动处理。它只负责对时间，歌词本身还是要有的。想知道是怎么做到的，看[技术文档](./docs/research/lyrics-alignment.md)。
+
+原文、翻译和音译可以一起显示，点哪一句就从哪一句开始放。平板横过来，左边是封面，右边一直是完整歌词。悬浮窗、状态栏和车机上也能看歌词。
 
 <img src="docs/images/readme/lyrics-zh.webp" width="100%" alt="平板上的播放页，左边是封面和播放按钮，右边是带英文翻译的歌词，正在唱的那句最亮" />
 
-### 想唱就关掉人声，想听就调到喜欢的声音
+### 情绪识别：进度条的颜色，就是这首歌的心情
 
-在播放页点一下麦克风，歌曲就会分成人声和伴奏，两边音量各调各的。整个过程都在手机上完成，边放边处理，音频不会上传。第一次用要下载模型，标准的那个约 30 MB。
+进度条上的彩色不是装饰。每种情绪都有固定的颜色，比如动感是橙色，伤感是蓝色，安静是青色。最高的那处是主高潮，正中间是这首歌最主要的情绪，两边是其他情绪；矮一些的是另外几处高潮。点任意一处，就从那一段的开头放。
 
-音效有 29 个预设和 10 段均衡器，也能导入 AutoEQ 的耳机校正。有外接解码器可以开 USB 独占，家里有支持 DLNA 的音箱或电视，也可以直接投过去。
+形状也跟着情绪走：激昂的歌起得陡，舒缓的歌低而宽。
+
+<img src="docs/images/readme/mood-zh.webp" width="100%" alt="左边是两首歌放大后的进度条，高潮处鼓起并带有颜色；右边是播放统计里的音乐情绪，每种情绪一个颜色" />
+
+想看自己平时听的都是什么心情，打开「播放统计」，点一种情绪就能看到对应的歌。识别默认开启，会先参考网易云音乐的标注，再用手机自己的分析补充，也可以改成只用本机分析。情绪是估计出来的，和你的感受不一定一样。做法写在[技术文档](./docs/research/music-emotion-recognition.md)里。
+
+### 卡拉 OK：想唱，就把人声关掉
+
+在播放页点一下麦克风，歌曲就会分成人声和伴奏，两边音量各调各的。整个过程都在手机上完成，边放边处理，音频不会上传。第一次用要下载模型，标准的那个约 30 MB。做法见[技术文档](./docs/research/vocal-separation.md)。
+
+平时听歌，音效有 29 个预设和 10 段均衡器，也能导入 AutoEQ 的耳机校正。有外接解码器可以开 USB 独占，家里有支持 DLNA 的音箱或电视，也可以直接投过去。
 
 <img src="docs/images/readme/sound-zh.webp" width="100%" alt="左边是卡拉 OK 面板，人声 0%、伴奏 100%；右边是十段均衡器的曲线" />
 
@@ -111,11 +147,38 @@
 - **下载**：断网也能听，下载中断了会接着下
 - **睡眠定时器**：可以倒计时，也可以放完这首或整个歌单再停
 - **桌面小组件和 Android Auto**：不用打开应用也能切歌，开车时在车机上操作
-- **播放统计**：看看自己最常听谁、什么时候在听、最近的歌偏什么情绪
-- **高潮点**：进度条上鼓起来的地方就是副歌，点一下直接跳过去
+- **播放统计**：看看自己最常听谁、什么时候在听
 - **评论**：网易云音乐和哔哩哔哩的评论，边听边看
 
 每项功能的详细说明都在[使用手册](./docs/user-guide.md)里。
+
+## 研究文档与引用 / For Researchers
+
+NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇写明方法、参数来源、实验结果、失败的尝试和局限，每个数字都标了出处。建议从[索引页](./docs/research/README.md)读起。
+
+**两项模型工作，训练与评测代码、模型都已公开：**
+
+- **端侧逐字歌词对齐**<br>
+  为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
+  [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **端侧实时人声分离**<br>
+  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
+  [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**其他文档：**
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
+| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
+| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
+| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
+| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
+| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
+| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
+
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)，GitHub 页面右侧的 “Cite this repository” 可以生成 APA 和 BibTeX。用到歌词对齐或人声分离的方法、模型时，请同时引用上面对应的 DOI。现成的 BibTeX 条目在[引用方式](./docs/research/README.md#引用方式)里，引用具体数字时请写明文档名和提交号。
 
 ## 常见问题
 
@@ -147,14 +210,10 @@
 >
 > 本项目及维护者不接受任何形式的赞助、捐赠或商业资助。
 
-## 给开发者和研究者
+## 给开发者
 
-| 想了解 | 看这里 |
-| :--- | :--- |
-| 自己编译、提交代码 | [贡献指南](./CONTRIBUTING.md)、[实现概览](./docs/implementation.md)、[架构速查](./docs/architecture/README.md) |
-| 自建一起听服务端 | [部署说明](./docs/user-guide.md#一起听服务端部署) |
-| 歌词对齐、人声分离、USB 输出这些是怎么做的 | [研究文档](./docs/research/README.md)、[基准汇总](./docs/benchmarks/README.md) |
-| 在论文里引用 | [引用方式](./docs/research/README.md#引用方式)、[`CITATION.cff`](./CITATION.cff)，代码存档有[歌词对齐](https://doi.org/10.5281/zenodo.25461416)和[人声分离](https://doi.org/10.5281/zenodo.25507511) |
+- **自己编译、提交代码**：[贡献指南](./CONTRIBUTING.md)、[实现概览](./docs/implementation.md)、[架构速查](./docs/architecture/README.md)
+- **自建一起听服务端**：[部署说明](./docs/user-guide.md#一起听服务端部署)
 
 接下来想做的有视频播放、更完整的 QQ 音乐支持，以及各平台更多的账号功能。欢迎提 Issue 和 PR，也欢迎把用起来的感受告诉我们。
 

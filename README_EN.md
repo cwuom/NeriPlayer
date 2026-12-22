@@ -30,7 +30,25 @@ Search them, save them, and play them from a single queue.
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
+<p>
+  🔬 <strong>Researchers: <a href="#for-researchers">technical documents, public code, models, and how to cite →</a></strong><br>
+  <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Lyric alignment DOI" src="https://img.shields.io/badge/Lyric_alignment-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vocal separation DOI" src="https://img.shields.io/badge/Vocal_separation-10.5281%2Fzenodo.25507511-1682D4" /></a>
+</p>
+
 <img src="docs/images/readme/hero-en.webp" width="100%" alt="Five phone screenshots: the library, the player with three different songs, and a playlist. The player takes a different colour from each cover" />
+
+<p><strong>Why is the progress bar coloured?</strong> That is mood recognition: the colours follow the mood of the song, and the hills are its high points. Tap one to jump there.</p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><strong>Word timing</strong><br>The phone listens to the song and gives every word in ordinary lyrics its own time</td>
+<td width="33%" valign="top"><strong>Mood recognition</strong><br>Recognises 17 moods, paints them on the progress bar, and adds them to your stats</td>
+<td width="33%" valign="top"><strong>Karaoke</strong><br>Separates vocals and music while the song plays, each with its own volume</td>
+</tr>
+</table>
+
+<p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
 </div>
 
@@ -67,17 +85,36 @@ The app itself is available in English and Chinese.
 
 ## What it is like to use
 
-### Lyrics light up word by word
+### Word timing: the phone listens, and lyrics light up word by word
 
-The original, a translation, and a romanization can show together. Tap a line to jump to it. On a tablet in landscape, the cover sits on the left and the full lyrics stay on the right.
+Many lyrics only say when each line starts, and some have no times at all, so whole lines light up at once. NeriPlayer lets the phone listen to the song and work out when each word is sung. The lyrics then light up word by word, along with the voice.
 
-Some songs only have timing for whole lines. Turn on Generate Word-Timed Lyrics and the phone listens to the song and fills in the timing for English, Chinese, and Japanese lyrics. Lyrics can also appear in a floating window, in the status bar, and on your car's screen.
+<img src="docs/images/readme/word-timing-en.svg" width="100%" alt="Illustration: ordinary lyrics have one start time for the whole line. After the phone listens, every word in the line has its own time" />
+
+- **English, Chinese (including Cantonese), and Japanese** are supported, even when the lyrics have no times
+- **Fast**: a four-minute song takes about 1.3 seconds on a OnePlus 15
+- **Careful**: lines it is not sure about are still shown as whole lines
+- **Works offline**: the first use downloads models of about 9 MB, plus a runtime of about 4 MB if karaoke is not installed
+
+Turn it on under Settings → Lyrics → Generate Word-Timed Lyrics, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
+
+The original, a translation, and a romanization can show together. Tap a line to jump to it. On a tablet in landscape, the cover sits on the left and the full lyrics stay on the right. Lyrics can also appear in a floating window, in the status bar, and on your car's screen.
 
 <img src="docs/images/readme/lyrics-en.webp" width="100%" alt="The player on a tablet: cover and buttons on the left, Chinese lyrics with English translation on the right, the current line brightest" />
 
-### Turn the singer down, or tune the sound to your taste
+### Mood recognition: the progress bar shows how a song feels
 
-Tap the microphone in the player and the song splits into vocals and music, each with its own volume. It all happens on the phone while the song plays, and no audio is uploaded. The first time, you download a model. The standard one is about 30 MB.
+The colours on the progress bar mean something. Each mood has its own colour: energetic is orange, sad is blue, calm is cyan. The tallest hill is the main high point, with the strongest mood in the middle and other moods on either side. The lower hills are other high points. Tap any hill to play from its beginning.
+
+The shape follows the mood too. Passionate songs rise steeply, and gentle ones are low and wide.
+
+<img src="docs/images/readme/mood-en.webp" width="100%" alt="On the left, enlarged progress bars of two songs, swelling with colour at the high point. On the right, the music moods in the stats, one colour for each mood" />
+
+To see which moods you listen to most, open Playback Stats and tap a mood for its songs. Recognition is on by default. It starts from NetEase Cloud Music's labels and adds the phone's own analysis, or you can use the phone's analysis alone. Moods are estimates and may not match how a song feels to you. The method is described in the [technical document](./docs/research/music-emotion-recognition_EN.md).
+
+### Karaoke: turn the singer down and take over
+
+Tap the microphone in the player and the song splits into vocals and music, each with its own volume. It all happens on the phone while the song plays, and no audio is uploaded. The first time, you download a model. The standard one is about 30 MB. The [technical document](./docs/research/vocal-separation_EN.md) explains how it works.
 
 For everyday listening there are 29 sound presets, a 10-band equalizer, and AutoEQ headphone corrections. If you own a USB DAC, you can send audio straight to it. If you have a DLNA speaker or TV, you can cast to it.
 
@@ -113,11 +150,38 @@ Open a room and send the invite. Everyone hears the same song at the same moment
 - **Downloads** let you listen offline, and interrupted ones pick up where they stopped
 - **Sleep timer** counts down, or stops after the current song or playlist
 - **Widgets and Android Auto** let you change songs without opening the app, and control playback from the car
-- **Playback stats** show who you play most, when you listen, and what mood your music has been in
-- **Highlights**: the progress bar swells where the chorus is, and a tap takes you there
+- **Playback stats** show who you play most and when you listen
 - **Comments** from NetEase Cloud Music and Bilibili, right beside the song
 
 The [user guide](./docs/user-guide_EN.md) describes every feature in detail.
+
+## For Researchers
+
+The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
+
+**Two model projects, with training code, evaluation code, and models all public:**
+
+- **On-device word-level lyric alignment**<br>
+  Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
+  [Document](./docs/research/lyrics-alignment_EN.md) · [Code](https://github.com/cwuom/neri-lyric-alignment) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **On-device real-time vocal separation**<br>
+  The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
+  [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**Other documents:**
+
+| Document | Content |
+| :--- | :--- |
+| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
+| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
+| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
+| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
+| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
+| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
+| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
+| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
+
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Questions
 
@@ -149,14 +213,10 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 >
 > This project and its maintainer do not accept any sponsorship, donation, or commercial funding.
 
-## For developers and researchers
+## For developers
 
-| Looking for | Go to |
-| :--- | :--- |
-| Building the app or contributing code | [Contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md) |
-| Hosting your own Listen Together server | [Deployment](./docs/user-guide_EN.md#listen-together-deployment) |
-| How lyric alignment, vocal separation, USB output, and the rest work | [Research documents](./docs/research/README_EN.md), [benchmark summary](./docs/benchmarks/README_EN.md) |
-| Citing the project | [How to cite](./docs/research/README_EN.md#how-to-cite), [`CITATION.cff`](./CITATION.cff), and the archived code for [lyric alignment](https://doi.org/10.5281/zenodo.25461416) and [vocal separation](https://doi.org/10.5281/zenodo.25507511) |
+- **Building the app or contributing code**: [contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md)
+- **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
 Next on the list are video playback, fuller QQ Music support, and more account features for each platform. Issues, pull requests, and stories about how you use the app are all welcome.
 
