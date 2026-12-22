@@ -225,7 +225,11 @@ private fun KaraokeModelRow(
         RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(karaokeTierLabel(model.tier)), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(karaokeTierLabel(model.tier)),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 if (recommended) {
                     Text(
                         text = stringResource(CoreCommonR.string.karaoke_model_recommended),

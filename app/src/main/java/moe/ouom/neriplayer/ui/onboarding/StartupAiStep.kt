@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +41,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -108,7 +105,7 @@ internal fun StartupWordAlignmentCard(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StartupAiIcon(Icons.Rounded.Subtitles, active = setup.enabled)
+                    StartupIconTile(Icons.Rounded.Subtitles, active = setup.enabled)
                     Text(
                         text = stringResource(CoreCommonR.string.settings_lyric_word_alignment),
                         modifier = Modifier.weight(1f),
@@ -176,7 +173,7 @@ private fun StartupVocalSeparationCard() {
     OnboardingGlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                StartupAiIcon(Icons.Rounded.Mic, active = ready)
+                StartupIconTile(Icons.Rounded.Mic, active = ready)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(CoreCommonR.string.settings_card_ai_vocal_separation),
@@ -194,23 +191,6 @@ private fun StartupVocalSeparationCard() {
             }
             VocalSeparationModels()
         }
-    }
-}
-
-@Composable
-private fun StartupAiIcon(icon: ImageVector, active: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    val tile by animateColorAsState(if (active) colors.primary else colors.primaryContainer, tween(320), label = "ai_tile")
-    Box(
-        modifier = Modifier.size(44.dp).background(tile, OnboardingControlShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) colors.onPrimary else colors.onPrimaryContainer,
-            modifier = Modifier.size(22.dp)
-        )
     }
 }
 

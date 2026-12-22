@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.control.Slider
 import moe.ouom.neriplayer.ui.component.control.Switch
@@ -380,20 +379,7 @@ private fun StartupInfoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(if (clean) CircleShape else RoundedCornerShape(12.dp))
-                    .background(if (clean) colors.primary.copy(alpha = 0.1f) else colors.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (clean) colors.primary else colors.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            StartupIconTile(icon, size = 40.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,

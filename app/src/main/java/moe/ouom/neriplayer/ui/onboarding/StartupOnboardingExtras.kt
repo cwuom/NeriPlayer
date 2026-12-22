@@ -1,22 +1,12 @@
 package moe.ouom.neriplayer.ui.onboarding
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,11 +26,12 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Tune
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.control.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,9 +83,10 @@ internal fun OnboardingGlassSurface(
         shape = shape,
         fallbackColor = color,
         tintColor = color,
-        suppressInactiveNavigationSurface = true,
-        content = content
-    )
+        suppressInactiveNavigationSurface = true
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
+    }
 }
 
 internal fun shouldConfirmStartupPlaybackSourceFallback(
@@ -278,12 +270,7 @@ private fun LearningGuideRow(guide: LearningGuide) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier.size(38.dp).background(colors.primaryContainer, OnboardingControlShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(guide.icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
-        }
+        StartupIconTile(guide.icon, size = 38.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = stringResource(guide.title),
@@ -325,24 +312,7 @@ private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tile by animateColorAsState(
-                targetValue = if (option.enabled) colors.primary else colors.primaryContainer,
-                animationSpec = tween(320),
-                label = "startup_update_tile"
-            )
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(tile, OnboardingControlShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
-                    contentDescription = null,
-                    tint = if (option.enabled) colors.onPrimary else colors.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            StartupIconTile(Icons.Rounded.SystemUpdate, active = option.enabled)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(AppR.string.onboarding_update_title),
@@ -381,34 +351,8 @@ private fun PermissionGuidanceItem(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tile by animateColorAsState(
-                targetValue = if (granted) colors.primary else colors.primaryContainer,
-                animationSpec = tween(320),
-                label = "startup_permission_tile"
-            )
             // 授权后图标位换成对勾, 卡片本身就能看出状态
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(tile, OnboardingControlShape),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = granted,
-                    transitionSpec = {
-                        (fadeIn(tween(200)) + scaleIn(spring(0.5f, 500f), initialScale = 0.5f))
-                            .togetherWith(fadeOut(tween(120)))
-                    },
-                    label = "startup_permission_icon"
-                ) { isGranted ->
-                    Icon(
-                        imageVector = if (isGranted) Icons.Rounded.Check else icon,
-                        contentDescription = null,
-                        tint = if (isGranted) colors.onPrimary else colors.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            StartupIconTile(if (granted) Icons.Rounded.Check else icon, active = granted)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
