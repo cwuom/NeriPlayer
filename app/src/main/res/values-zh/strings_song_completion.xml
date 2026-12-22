@@ -6,7 +6,7 @@
     <string name="song_completion_choose_local">把歌词和封面写进歌曲文件</string>
     <string name="song_completion_choose_online">换上正式的歌名、歌手、封面和歌词</string>
     <string name="song_completion_scope">处理哪些歌</string>
-    <string name="song_completion_scope_bili">B 站歌曲 %d</string>
+    <string name="song_completion_scope_bili">哔哩哔哩 %d</string>
     <string name="song_completion_scope_all">全部在线歌曲 %d</string>
     <string name="song_completion_scope_bili_desc">按视频标题认出是哪首歌</string>
     <string name="song_completion_scope_all_desc">其他平台的歌只补缺少的封面和歌词，歌名和歌手不变</string>
