@@ -41,6 +41,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingControlPlacement
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -89,6 +90,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             SettingsRepository(context).apply {
                 setNowPlayingImmersiveMode(true)
                 setNowPlayingToolbarDockEnabled(true)
+                setNowPlayingToolbarItems(PlaybackToolbarItem.defaults)
                 setUiDensityScale(1f)
             }
         }
@@ -360,7 +362,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             val toolbarButtons = listOf(CoreCommonR.string.playlist_queue, CoreCommonR.string.sleep_timer_short,
                 CoreCommonR.string.playlist_add_to).map(::button)
             toolbarButtons.forEach { assertFullyVisible(it, viewport) }
-            assertFullyVisible(composeRule.onNodeWithTag("nowPlayingLyricsAction"), viewport)
+            composeRule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
             val playbackBottom = (playbackButtons + primary).maxOf { it.getUnclippedBoundsInRoot().bottom }
             val toolbarTop = toolbarButtons.minOf { it.getUnclippedBoundsInRoot().top }
             assertTrue("播放控件不能与底部工具栏重叠: playbackBottom=$playbackBottom toolbarTop=$toolbarTop",

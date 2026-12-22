@@ -124,7 +124,7 @@ class LyricsScreenPortraitLayoutTest {
         composeRule.runOnIdle { assertEquals(0, snapshots) }
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_playlist)).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.playlist_queue)).performClick()
         val opened = composeRule.runOnIdle { snapshots }
         assertTrue(opened > 0)
         composeRule.runOnIdle { playback.currentQueueDisplayRevisionFlow.value++ }

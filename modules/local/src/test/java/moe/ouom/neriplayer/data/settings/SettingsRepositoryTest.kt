@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
@@ -117,6 +118,47 @@ class SettingsRepositoryTest {
                 repository.setBluetoothMetadataMode(mode)
                 assertEquals(mode, repository.bluetoothMetadataModeFlow.first())
                 assertEquals(mode.storageValue, generatedRepository.bluetoothMetadataModeFlow.first())
+            }
+        }
+    }
+
+    @Test
+    fun toolbarDefaultsAndSavedOrderSurviveReloadAndInvalidIds() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val repository = SettingsRepository(context)
+            val defaults = listOf("queue", "timer", "volume", "karaoke", "add")
+            assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+            val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
+            repository.setNowPlayingToolbarItems(custom)
+            assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
+            val storage = AutoSettingsRepository(context)
+            assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
+            storage.setNowPlayingToolbarItems("lyrics,unknown,share,share,queue,timer,volume,karaoke,add,listen_together")
+            assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+            storage.setNowPlayingToolbarItems("lyrics,unknown")
+            assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+        }
+    }
+
+    @Test
+    fun legacyListenTogetherMigratesToPlaybackDeviceWithoutChangingTheOrderOfOtherItems() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val storage = AutoSettingsRepository(context)
+            val repository = SettingsRepository(context)
+            val examples = listOf(
+                "listen_together" to listOf("volume"),
+                "queue, listen_together ,share" to listOf("queue", "volume", "share"),
+                "listen_together,queue,timer,volume,karaoke,add,share" to
+                    listOf("queue", "timer", "volume", "karaoke", "add", "share"),
+                "volume,queue,listen_together,share,volume" to listOf("volume", "queue", "share"),
+                "queue,listen_together,listen_together,add" to listOf("queue", "volume", "add")
+            )
+            for ((legacy, expected) in examples) {
+                storage.setNowPlayingToolbarItems(legacy)
+                val migrated = repository.nowPlayingToolbarItemsFlow.first()
+                assertEquals(legacy, expected, migrated.map { it.id })
+                repository.setNowPlayingToolbarItems(migrated)
+                assertEquals(expected.joinToString(","), storage.nowPlayingToolbarItemsFlow.first())
             }
         }
     }

@@ -38,6 +38,16 @@ class SettingsPageTest {
     }
 
     @Test
+    fun dockSearchOpensTheToolbarEditorEntry() {
+        val setting = AutoSettingsMetadata.settings.first { it.keyName == "nowplaying_toolbar_items" }
+        assertEquals(SettingsPage.NowPlaying, setting.settingsPage())
+        assertEquals("setting:nowplaying_toolbar_items", setting.searchTargetId())
+        val tokens = setting.searchTokens("", "")
+        assertTrue(tokens.any { it.equals("dock", ignoreCase = true) })
+        assertTrue(tokens.any { it == "工具栏" })
+    }
+
+    @Test
     fun colorOsLyricsSearchOpensExternalLyricsConfigurationCard() {
         val setting = AutoSettingsMetadata.settings.first {
             it.keyName == "coloros_lockscreen_lyrics_enabled"
@@ -396,6 +406,13 @@ class SettingsPageTest {
             settingsSearchScrollAnchor(
                 page = SettingsPage.NowPlaying,
                 targetId = "setting:nowplaying_song_title_marquee_enabled"
+            ).itemIndex
+        )
+        assertEquals(
+            2,
+            settingsSearchScrollAnchor(
+                page = SettingsPage.NowPlaying,
+                targetId = "setting:nowplaying_toolbar_items"
             ).itemIndex
         )
         assertEquals(

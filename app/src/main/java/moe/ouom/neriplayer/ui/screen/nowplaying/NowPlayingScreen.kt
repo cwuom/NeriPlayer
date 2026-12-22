@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -175,15 +179,11 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.rememberNowPlayingLyricsCo
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverHandoffMaxDimensionPx
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.StableNowPlayingCoverImage
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverPreviewHost
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverToolbarLayoutSpec
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.shouldAdjustNowPlayingLyricsBehavior
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarStatus
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverTopBar
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverBackButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverTopActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingPhoneTopActionButtonSize
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingLyricsToolbarAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingEmbeddedLyricStyle
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingEmbeddedLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingEmbeddedLyricsContent
@@ -227,7 +227,6 @@ private const val CoverSourceBadgeRevealDelayMs =
     LyricsPageTransitionDurationMs + CoverSourceBadgeRevealBufferMs
 private const val HighUiDensityScaleThreshold = 1.1f
 private const val CompactNowPlayingPortraitMaxHeightDp = 600f
-internal const val PlaybackActionToolbarItemCount = 6
 private const val NowPlayingMainControlCount = 5
 private val PlaybackActionToolbarMinimumTouchTarget = 48.dp
 private val PlaybackActionToolbarSmallSlotThreshold = 40.dp
@@ -275,20 +274,18 @@ internal data class NowPlayingCoverPagePresentation(
     val beforeCoverSpacing: Dp,
     val afterCoverSpacing: Dp,
     val preferredCoverSize: Dp?,
-    val trackIdentityLayout: NowPlayingTrackIdentityLayout,
-    val lyricsAdjustBehavior: Boolean
+    val trackIdentityLayout: NowPlayingTrackIdentityLayout
 )
 
 internal fun resolveNowPlayingCoverPagePresentation(
-    immersiveMode: Boolean,
-    lyricsAdjustBehavior: Boolean
+    immersiveMode: Boolean
 ): NowPlayingCoverPagePresentation = if (immersiveMode) {
     NowPlayingCoverPagePresentation(
-        16.dp, 28.dp, NowPlayingImmersiveCoverSize, NowPlayingTrackIdentityLayout.LargeCover, false
+        16.dp, 28.dp, NowPlayingImmersiveCoverSize, NowPlayingTrackIdentityLayout.LargeCover
     )
 } else {
     NowPlayingCoverPagePresentation(
-        8.dp, 16.dp, null, NowPlayingTrackIdentityLayout.Expanded, lyricsAdjustBehavior
+        8.dp, 16.dp, null, NowPlayingTrackIdentityLayout.Expanded
     )
 }
 
@@ -303,11 +300,13 @@ internal fun resolvePlaybackActionToolbarLayout(
     availableWidth: Dp,
     preferredHorizontalPadding: Dp,
     defaultIconSize: Dp,
-    preferredMinimumTouchTarget: Dp = PlaybackActionToolbarMinimumTouchTarget
+    preferredMinimumTouchTarget: Dp = PlaybackActionToolbarMinimumTouchTarget,
+    itemCount: Int = PlaybackToolbarItem.defaults.size
 ): PlaybackActionToolbarLayout {
+    require(itemCount > 0)
     val minimumTouchTarget = preferredMinimumTouchTarget.coerceAtLeast(0.dp)
     val preferredSlotWidth = (
-            (availableWidth - preferredHorizontalPadding * 2) / PlaybackActionToolbarItemCount
+            (availableWidth - preferredHorizontalPadding * 2) / itemCount
             ).coerceAtLeast(0.dp)
     if (preferredSlotWidth >= minimumTouchTarget) {
         return PlaybackActionToolbarLayout(
@@ -318,7 +317,7 @@ internal fun resolvePlaybackActionToolbarLayout(
         )
     }
 
-    val compactSlotWidth = (availableWidth / PlaybackActionToolbarItemCount).coerceAtLeast(0.dp)
+    val compactSlotWidth = (availableWidth / itemCount).coerceAtLeast(0.dp)
     return PlaybackActionToolbarLayout(
         horizontalPadding = 0.dp,
         minimumInteractiveComponentSize = minOf(
@@ -474,7 +473,6 @@ fun NowPlayingScreen(
     val heartbeatEnabled = heartbeatMode == HeartbeatMode.ON
     val neteaseAuth by AppContainer.neteaseCookieRepo.authHealthFlow.collectAsStateWithLifecycle()
     val durationMs by playbackSource.playbackDurationFlow.collectAsStateWithLifecycle()
-    val sleepTimerState by pagePlayback.sleepTimer
     val currentPlaybackAudioInfo by playbackSource.currentPlaybackAudioInfoFlow.collectAsStateWithLifecycle()
     val preferredQualityKeys by playbackSource.preferredQualityKeys.collectAsStateWithLifecycle()
     val playbackSoundState by pagePlayback.sound
@@ -513,6 +511,8 @@ fun NowPlayingScreen(
     val showProgressQualitySwitch by settingsRepo
         .nowPlayingProgressShowQualitySwitchFlow
         .collectAsStateWithLifecycle(initialValue = true)
+    val toolbarItems by settingsRepo.nowPlayingToolbarItemsFlow
+        .collectAsStateWithLifecycle(initialValue = PlaybackToolbarItem.defaults)
     val nowPlayingToolbarDockEnabled by settingsRepo
         .nowPlayingToolbarDockEnabledFlow
         .collectAsStateWithLifecycle(initialValue = true)
@@ -617,7 +617,7 @@ fun NowPlayingScreen(
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
     var previousLyricsScreenState by remember { mutableStateOf(false) }
     var showMoreOptions by remember { mutableStateOf(false) }
-    var startMoreOptionsWithLyricBehavior by remember { mutableStateOf(false) }
+    var showVolumeSheet by remember { mutableStateOf(false) }
     var showCommentSheet by remember { mutableStateOf(false) }
     var showQualitySwitchDialog by remember { mutableStateOf(false) }
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -711,7 +711,7 @@ fun NowPlayingScreen(
     var contentVisible by remember { mutableStateOf(false) }
 
     // 控制音量弹窗的显示
-    var showVolumeSheet by remember { mutableStateOf(false) }
+    val dismissPlaybackOutput: () -> Unit = { showVolumeSheet = false }
 
     val lyricsLoadOwner = rememberNowPlayingLyricsLoadOwner(
         request = NowPlayingLyricsLoadRequest(context, currentSong, currentMediaUrl,
@@ -990,10 +990,7 @@ fun NowPlayingScreen(
     val windowWidthDp = with(density) { windowInfo.containerSize.width.toDp() }
     val windowHeightDp = with(density) { windowInfo.containerSize.height.toDp() }
     val useWideLandscapeLayout = isLandscape
-    val lyricsAdjustBehavior = shouldAdjustNowPlayingLyricsBehavior(isLandscape, phoneLandscape)
-    val coverPagePresentation = resolveNowPlayingCoverPagePresentation(
-        immersiveMode && !tabletLandscape, lyricsAdjustBehavior
-    )
+    val coverPagePresentation = resolveNowPlayingCoverPagePresentation(immersiveMode && !tabletLandscape)
     val useCompactPortraitLayout = !tabletPortrait && shouldUseCompactNowPlayingPortraitLayout(
         isLandscape = isLandscape,
         availableHeightDp = windowHeightDp.value,
@@ -1143,7 +1140,7 @@ fun NowPlayingScreen(
                                 animatedContentScope = this@AnimatedContent,
                                 coverFlight = coverFlight,
                                 offlineMode = offlineMode,
-                                lyricsAdjustBehavior = lyricsAdjustBehavior,
+                                toolbarItems = toolbarItems,
                                 coverArtwork = { modifier ->
                                     StableNowPlayingCoverImage(
                                         owner = coverOwner,
@@ -1189,8 +1186,8 @@ fun NowPlayingScreen(
                                 PlaybackActionToolbarMinimumTouchTarget
                             )
                             val onTopBarNavigateUp: () -> Unit = when {
-                                phoneLandscape -> onPhoneLandscapeBack ?: onNavigateUp
                                 isLyricsMode -> { { onShowLyricsScreenChange(false) } }
+                                phoneLandscape -> onPhoneLandscapeBack ?: onNavigateUp
                                 else -> onNavigateUp
                             }
                             var contentModifier = Modifier
@@ -1405,25 +1402,20 @@ fun NowPlayingScreen(
                                 if (secondaryActionsEnabled) lyricShareInitialLine = entry
                             }
                             val onCoverComment: () -> Unit = secondaryAction { showCommentSheet = true }
-                            val onCoverMoreOptions: () -> Unit = secondaryAction {
-                                startMoreOptionsWithLyricBehavior = false
-                                showMoreOptions = true
-                            }
-                            val coverToolbarActions = NowPlayingCoverToolbarActions(
-                                onQueue = secondaryAction { showQueueSheet = true },
-                                onSleepTimer = secondaryAction { showSleepTimerDialog = true },
-                                onVolume = secondaryAction { showVolumeSheet = true },
-                                onLyrics = if (immersiveMode && !tabletLandscape) {
-                                    { onShowLyricsScreenChange(!lyricsRequested) }
-                                } else resolveNowPlayingLyricsToolbarAction(
-                                    lyricsAdjustBehavior = lyricsAdjustBehavior,
-                                    onAdjust = secondaryAction {
-                                        startMoreOptionsWithLyricBehavior = true
-                                        showMoreOptions = true
-                                    },
-                                    onSwitchPage = { onShowLyricsScreenChange(!lyricsRequested) }
+                            val onCoverMoreOptions: () -> Unit = secondaryAction { showMoreOptions = true }
+                            val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
+                            val coverToolbarActions = PlaybackToolbarActions(
+                                items = toolbarItems,
+                                enabled = secondaryActionsEnabled,
+                                sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+                                onQueue = { showQueueSheet = true },
+                                onSleepTimer = { showSleepTimerDialog = true },
+                                onVolume = { showVolumeSheet = true },
+                                onAddToPlaylist = { showAddSheet = true },
+                                onShare = rememberShareSongAction(
+                                    currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState
                                 ),
-                                onAddToPlaylist = secondaryAction { showAddSheet = true }
+                                onHiddenKaraokePanel = rememberHiddenKaraokePanel()
                             )
 
                             val coverTopBar: @Composable () -> Unit = {
@@ -1520,15 +1512,9 @@ fun NowPlayingScreen(
                                         iconSize = nowPlayingToolbarIconSize,
                                         minimumTouchTarget = nowPlayingToolbarMinimumTouchTarget,
                                         compactHeight = compactHeight,
-                                        lyricsAdjustBehavior = coverPagePresentation.lyricsAdjustBehavior,
                                         tabletop = tabletop
                                     ),
-                                    status = NowPlayingCoverToolbarStatus(
-                                        sleepTimerActive = sleepTimerState.isActive,
-                                        lyricsAvailable = coverLyricsAvailable,
-                                        lyricsShowing = isLyricsMode,
-                                        activeColor = nowPlayingActiveIconColor, karaokeEnabled = secondaryActionsEnabled
-                                    ),
+                                    activeColor = nowPlayingActiveIconColor,
                                     actions = coverToolbarActions,
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent
@@ -1736,12 +1722,15 @@ fun NowPlayingScreen(
                                         hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
                                     ),
                                     navigation = MoreOptionsSheetNavigation(
-                                        onDismiss = { showMoreOptions = false },
+                                        onDismiss = dismissCoverMoreOptions,
                                         onShowSongDetails = { detailSong = it },
                                         onEnterAlbum = onEnterAlbum,
                                         onNavigateUp = onNavigateUp,
                                         onShowQualitySwitch = { showQualitySwitchDialog = true },
-                                        startWithLyricBehavior = startMoreOptionsWithLyricBehavior,
+                                        toolbar = coverToolbarActions,
+                                        onOpenLyrics = nowPlayingLyricsPageAction(
+                                            tabletLandscape, isLyricsMode, coverLyricsAvailable, onShowLyricsScreenChange
+                                        ),
                                         onEnterArtist = onEnterArtist,
                                         onEnterPlaylist = onEnterPlaylist,
                                         // 更多面板已收起，这里直接打开原生评论面板。
@@ -1761,7 +1750,7 @@ fun NowPlayingScreen(
                         }
 
                         if (showVolumeSheet) {
-                            PlaybackOutputSheet(onDismiss = { showVolumeSheet = false })
+                            PlaybackOutputSheet(onDismiss = dismissPlaybackOutput)
                         }
 
                         if (artistPickerCandidates.isNotEmpty()) {

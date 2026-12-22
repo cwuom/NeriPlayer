@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -166,6 +168,8 @@ internal fun MoreOptionsMainContent(
     onShowQualitySwitch: () -> Unit,
     onEnterAlbum: (AlbumSummary) -> Unit,
     onDismissSheet: (() -> Unit) -> Unit,
+    toolbar: PlaybackToolbarActions? = null,
+    onOpenLyrics: (() -> Unit)? = null,
     offlineMode: Boolean
 ) {
     val scrollState = rememberScrollState()
@@ -178,6 +182,7 @@ internal fun MoreOptionsMainContent(
     ) {
         // 常用操作两列平铺, 其余设置类入口按主题分组成列表
         MoreOptionsTileGrid {
+            if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
             DownloadOrDetailsAction(
                 viewModel = viewModel,
                 song = originalSong,
@@ -230,6 +235,7 @@ internal fun MoreOptionsMainContent(
             )
         }
         MoreOptionsGroup {
+            OpenLyricsPageItem(onOpenLyrics, onDismissSheet)
             LyricsActions(
                 lyricFontScale = lyricFontScale,
                 translationFontScale = translationFontScale,
@@ -492,6 +498,17 @@ internal fun DownloadProgressContent(task: DownloadTask?) {
 }
 
 @Composable
+private fun OpenLyricsPageItem(onOpenLyrics: (() -> Unit)?, dismiss: (() -> Unit) -> Unit) {
+    if (onOpenLyrics == null) return
+    MoreOptionsItem(
+        title = stringResource(CoreCommonR.string.lyrics_title),
+        icon = Icons.Outlined.Subtitles,
+        hue = MoreHueViolet,
+        onClick = { dismiss(onOpenLyrics) }
+    )
+}
+
+@Composable
 private fun LyricsActions(
     lyricFontScale: Float,
     translationFontScale: Float,
@@ -568,49 +585,60 @@ private fun ShareSongAction(
     snackbarHostState: SnackbarHostState,
     onDismissSheet: (() -> Unit) -> Unit
 ) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.action_share),
         icon = Icons.Outlined.Share,
         hue = MoreHueBlue,
-        onClick = share@{
-            if (song.isLocalSong()) {
-                coroutineScope.launch {
-                    val shared = runCatching {
-                        LocalMediaSupport.shareSongFile(context, song)
-                    }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrDefault(false)
-                    if (shared) {
-                        onDismissSheet {}
-                    } else {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.local_song_share_failed)
-                        )
-                    }
-                }
-                return@share
-            }
-
-            val shareUrl = buildRemoteSongShareUrl(song, queue)
-            val shareText = if (shareUrl.isNullOrBlank()) {
-                "${song.displayName()} - ${song.displayArtist()}"
-            } else {
-                composeResources.getString(
-                    CoreCommonR.string.nowplaying_share_song,
-                    song.displayName(),
-                    song.displayArtist(),
-                    shareUrl,
-                )
-            }
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_TEXT, shareText)
-                type = "text/plain"
-            }
-            val shareIntent = Intent.createChooser(sendIntent, null)
-            onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
-        }
+        onClick = rememberShareSongAction(song, { queue }, snackbarHostState, onDismissSheet)
     )
+}
+
+@Composable
+internal fun rememberShareSongAction(
+    song: SongItem?,
+    queue: () -> List<SongItem>,
+    snackbarHostState: SnackbarHostState,
+    onDismissSheet: (() -> Unit) -> Unit = { it() }
+): () -> Unit {
+    val context = LocalContext.current
+    val composeResources = LocalResources.current
+    val coroutineScope = rememberCoroutineScope()
+    return share@{
+        if (song == null) return@share
+        if (song.isLocalSong()) {
+            coroutineScope.launch {
+                val shared = runCatching {
+                    LocalMediaSupport.shareSongFile(context, song)
+                }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrDefault(false)
+                if (shared) {
+                    onDismissSheet {}
+                } else {
+                    snackbarHostState.showNeriSnackbar(
+                        composeResources.getString(CoreCommonR.string.local_song_share_failed)
+                    )
+                }
+            }
+            return@share
+        }
+
+        val shareUrl = buildRemoteSongShareUrl(song, queue())
+        val shareText = if (shareUrl.isNullOrBlank()) {
+            "${song.displayName()} - ${song.displayArtist()}"
+        } else {
+            composeResources.getString(
+                CoreCommonR.string.nowplaying_share_song,
+                song.displayName(),
+                song.displayArtist(),
+                shareUrl,
+            )
+        }
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        val shareIntent = Intent.createChooser(sendIntent, null)
+        onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
+    }
 }
 
 @Composable
@@ -797,14 +825,14 @@ private fun StatsCard(labelRes: Int, value: String) {
     }
 }
 
-private val MoreHueBlue = Color(0xFF0A84FF)
-private val MoreHueOrange = Color(0xFFFF9F0A)
+internal val MoreHueBlue = Color(0xFF0A84FF)
+internal val MoreHueOrange = Color(0xFFFF9F0A)
 private val MoreHueRed = Color(0xFFFF453A)
 private val MoreHueGreen = Color(0xFF30D158)
-private val MoreHueTeal = Color(0xFF30B0C7)
-private val MoreHuePurple = Color(0xFFBF5AF2)
+internal val MoreHueTeal = Color(0xFF30B0C7)
+internal val MoreHuePurple = Color(0xFFBF5AF2)
 private val MoreHueViolet = Color(0xFF7D7AFF)
-private val MoreHueMint = Color(0xFF00C7BE)
+internal val MoreHueMint = Color(0xFF00C7BE)
 private val MoreHuePink = Color(0xFFFF375F)
 private val MoreHueIndigo = Color(0xFF5E5CE6)
 private val MoreRowShape = RoundedCornerShape(14.dp)
@@ -881,7 +909,7 @@ private fun MoreOptionsGlyph(icon: ImageVector, hue: Color, busy: Boolean) {
 }
 
 @Composable
-private fun MoreOptionsItem(
+internal fun MoreOptionsItem(
     title: String,
     icon: ImageVector,
     hue: Color,

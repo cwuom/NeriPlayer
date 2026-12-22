@@ -4,13 +4,11 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionDefaults
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColor
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
@@ -18,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.zIndex
 
 internal enum class NowPlayingLyricsSharedTransitionElement(
@@ -93,18 +90,4 @@ internal fun Modifier.nowPlayingToolbarElement(
             boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
         ).zIndex(1f)
     }
-}
-
-/** 只画一份以后颜色也要自己过渡：从另一页的颜色变到这一页的颜色 */
-@Composable
-internal fun nowPlayingToolbarTint(
-    visibility: AnimatedVisibilityScope?,
-    tint: Color,
-    otherPageTint: Color
-): Color {
-    if (visibility == null) return tint
-    val color by visibility.transition.animateColor(label = "toolbar_tint") { state ->
-        if (state == EnterExitState.Visible) tint else otherPageTint
-    }
-    return color
 }
