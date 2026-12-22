@@ -65,7 +65,6 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -188,7 +187,6 @@ class NowPlayingLyricsFirstFrameRenderingTest {
             assertEquals(endpoint.url, actualSong.customCoverUrl)
             val coverCacheKey = buildNowPlayingCoverCacheKey(
                 endpoint.url,
-                GlobalDownloadManager.downloadPresenceVersion.value,
                 LocalAssetInvalidationBus.rootGenerationFlow.value,
                 LocalAssetInvalidationBus.currentSongRevision(actualSong.stableKey())
             )
@@ -340,7 +338,6 @@ class NowPlayingLyricsFirstFrameRenderingTest {
             assertEquals(coverUrl, actualSong.customCoverUrl)
             val cacheKey = buildNowPlayingCoverCacheKey(
                 coverUrl,
-                GlobalDownloadManager.downloadPresenceVersion.value,
                 LocalAssetInvalidationBus.rootGenerationFlow.value,
                 LocalAssetInvalidationBus.currentSongRevision(actualSong.stableKey())
             )

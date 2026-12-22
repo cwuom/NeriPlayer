@@ -53,14 +53,12 @@ private fun coverRequestCacheKey(cacheKey: String, coverUrl: String): String =
 
 internal fun buildNowPlayingCoverCacheKey(
     coverUrl: String?,
-    downloadPresenceVersion: Int,
     assetRootGeneration: Long,
     assetSongRevision: Long
 ): String {
     return listOf(
         "nowplaying-cover",
         coverUrl.orEmpty(),
-        downloadPresenceVersion,
         assetRootGeneration,
         assetSongRevision
     ).joinToString("|")

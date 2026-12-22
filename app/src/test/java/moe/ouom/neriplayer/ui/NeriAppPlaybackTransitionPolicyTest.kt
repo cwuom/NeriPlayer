@@ -81,13 +81,11 @@ class NeriAppPlaybackTransitionPolicyTest {
     fun `cover cache key changes when local asset revision changes`() {
         val first = buildNowPlayingCoverCacheKey(
             coverUrl = "content://tree/Covers/song.jpg",
-            downloadPresenceVersion = 1,
             assetRootGeneration = 3L,
             assetSongRevision = 0L
         )
         val refreshed = buildNowPlayingCoverCacheKey(
             coverUrl = "content://tree/Covers/song.jpg",
-            downloadPresenceVersion = 1,
             assetRootGeneration = 3L,
             assetSongRevision = 1L
         )
