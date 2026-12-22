@@ -522,7 +522,8 @@ object AppContainer {
         FavoriteAutoDownload(
             context = application,
             scope = scope,
-            enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled),
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled)
+                .resubscribeOnFailure("autoDownloadFavorites"),
             repository = LocalPlaylistRepository.getInstance(application)
         )
     }
