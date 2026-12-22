@@ -63,6 +63,7 @@ class PlaybackIdentityIntegrationTest {
         override fun rememberLongFormEnabled() = false
         override fun rememberedPosition(song: SongItem) = 0L
         override fun writeRememberedPosition(song: SongItem, positionMs: Long) = Unit
+        override fun checkpointRememberedPosition(song: SongItem, positionMs: Long) = Unit
         override fun currentSong() = current
         override fun reportedPositionMs() = 0L
         override fun playerPositionMs(): Long? = null

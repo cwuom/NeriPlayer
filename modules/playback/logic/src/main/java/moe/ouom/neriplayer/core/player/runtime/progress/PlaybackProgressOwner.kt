@@ -13,6 +13,8 @@ interface PlaybackProgressPort {
     fun rememberLongFormEnabled(): Boolean
     fun rememberedPosition(song: SongItem): Long
     fun writeRememberedPosition(song: SongItem, positionMs: Long)
+    /** 播放中的定时记录，只要求位置落盘 */
+    fun checkpointRememberedPosition(song: SongItem, positionMs: Long)
     fun currentSong(): SongItem?
     fun reportedPositionMs(): Long
     fun playerPositionMs(): Long?
@@ -92,14 +94,15 @@ class PlaybackProgressOwner(
 
     fun persistLongFormProgress(song: SongItem?, positionMs: Long, durationMs: Long) {
         val current = song ?: return
-        val effectiveDuration = maxOf(current.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L))
-        val rememberedPosition = resolveLongFormPlaybackPositionForPersistence(
-            enabled = port.rememberLongFormEnabled(),
-            durationMs = effectiveDuration,
-            positionMs = positionMs
-        ) ?: return
-        port.writeRememberedPosition(current, rememberedPosition)
+        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
+
+    private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long): Long? =
+        resolveLongFormPlaybackPositionForPersistence(
+            enabled = port.rememberLongFormEnabled(),
+            durationMs = maxOf(song.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L)),
+            positionMs = positionMs
+        )
 
     fun persistCurrentLongFormProgress() {
         val song = port.currentSong() ?: return
@@ -117,7 +120,7 @@ class PlaybackProgressOwner(
         val now = nowElapsedMs()
         if (now - lastLongFormPersistAtMs < intervalMs) return
         lastLongFormPersistAtMs = now
-        persistLongFormProgress(song, positionMs, durationMs)
+        port.checkpointRememberedPosition(song, positionToRemember(song, positionMs, durationMs) ?: return)
     }
 
     fun maybeUpdateSongDuration(song: SongItem, durationMs: Long) {

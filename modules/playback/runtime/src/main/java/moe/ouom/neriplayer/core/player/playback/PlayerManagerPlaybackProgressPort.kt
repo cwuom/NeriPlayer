@@ -19,6 +19,10 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
         PlayerDependencies.repositories.playHistoryRepo.updateRememberedPlaybackPosition(song, positionMs)
     }
 
+    override fun checkpointRememberedPosition(song: SongItem, positionMs: Long) {
+        PlayerDependencies.repositories.playHistoryRepo.checkpointRememberedPlaybackPosition(song, positionMs)
+    }
+
     override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
 
     override fun reportedPositionMs(): Long = PlayerManager.playbackPositionFlow.value

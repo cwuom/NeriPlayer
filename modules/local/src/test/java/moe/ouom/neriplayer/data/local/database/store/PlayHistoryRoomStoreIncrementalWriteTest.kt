@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore.Compan
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore.Companion.ROOM_PRIMARY_STATE
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,19 @@ class PlayHistoryRoomStoreIncrementalWriteTest {
         assertEquals(listOf(listOf("3|Album|")), history.deletions)
         assertEquals(listOf(added, resumed, fileEntry), store.readIfRoomPrimary())
         assertEquals(MigrationMetadataEntity(CUTOVER_STATE_METADATA_KEY, ROOM_PRIMARY_STATE, 2), room.metadata.rows[CUTOVER_STATE_METADATA_KEY])
+    }
+
+    @Test
+    fun `a position checkpoint only touches that row and reports a missing one`() = runTest {
+        store.replaceAll(listOf(fileEntry, streamEntry), now = 1)
+        history.upserts.clear()
+        val resumed = fileEntry.copy(resumePositionMs = 30_000, playedAt = 500)
+
+        assertTrue(store.saveResumePosition(resumed))
+        assertFalse(store.saveResumePosition(bareEntry.copy(resumePositionMs = 30_000, playedAt = 600)))
+
+        assertTrue(history.upserts.isEmpty() && history.deletions.isEmpty())
+        assertEquals(listOf(resumed, streamEntry), store.readIfRoomPrimary())
     }
 
     @Test
@@ -117,7 +131,7 @@ class PlayHistoryRoomStoreIncrementalWriteTest {
     }
 }
 
-private class InMemoryPlayHistoryDao : PlayHistoryDao {
+internal class InMemoryPlayHistoryDao : PlayHistoryDao {
     private val rows = linkedMapOf<String, PlayHistoryEntity>()
     val upserts = mutableListOf<List<String>>()
     val deletions = mutableListOf<List<String>>()
@@ -128,6 +142,12 @@ private class InMemoryPlayHistoryDao : PlayHistoryDao {
     override suspend fun upsert(entries: List<PlayHistoryEntity>) {
         upserts.add(entries.map { it.identityKey })
         entries.forEach { rows[it.identityKey] = it }
+    }
+
+    override suspend fun updateResumePosition(identityKey: String, resumePositionMs: Long, playedAt: Long): Int {
+        val row = rows[identityKey] ?: return 0
+        rows[identityKey] = row.copy(resumePositionMs = resumePositionMs, playedAt = playedAt)
+        return 1
     }
 
     override suspend fun deleteByIdentityKeys(identityKeys: List<String>) {

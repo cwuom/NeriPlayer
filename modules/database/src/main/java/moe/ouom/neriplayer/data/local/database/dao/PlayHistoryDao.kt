@@ -13,6 +13,13 @@ interface PlayHistoryDao {
     @Upsert
     suspend fun upsert(entries: List<PlayHistoryEntity>)
 
+    /** 只改一行的播放位置，返回改到的行数 */
+    @Query(
+        "UPDATE play_history SET resume_position_ms = :resumePositionMs, played_at = :playedAt " +
+            "WHERE identity_key = :identityKey"
+    )
+    suspend fun updateResumePosition(identityKey: String, resumePositionMs: Long, playedAt: Long): Int
+
     @Query("DELETE FROM play_history WHERE identity_key IN (:identityKeys)")
     suspend fun deleteByIdentityKeys(identityKeys: List<String>)
 
