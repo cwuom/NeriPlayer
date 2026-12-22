@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload.Companion.ADDITION_DEBOUNCE
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload.Companion.RETRY_DELAY
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -21,6 +22,15 @@ class FavoriteAutoDownloadTest {
     private val ready = MutableStateFlow(true)
     private val playlists = MutableStateFlow(favorites(1L, 2L))
     private val downloads = mutableListOf<List<Long>>()
+    private val pending = object : PendingFavoriteKeys {
+        var keys = emptySet<String>()
+
+        override fun read() = keys
+
+        override fun write(keys: Set<String>) {
+            this.keys = keys
+        }
+    }
 
     private fun TestScope.startAutoDownload(
         download: suspend (List<SongItem>) -> Boolean = { songs -> downloads.add(songs.map { it.id }) }
@@ -29,6 +39,7 @@ class FavoriteAutoDownloadTest {
             scope = backgroundScope,
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
+            pending = pending,
             download = download
         ).start()
         settle()
@@ -56,6 +67,7 @@ class FavoriteAutoDownloadTest {
             scope = backgroundScope,
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
+            pending = pending,
             download = { songs -> downloads.add(songs.map { it.id }) }
         ).start()
         runCurrent()
@@ -201,6 +213,44 @@ class FavoriteAutoDownloadTest {
         advanceTimeBy(RETRY_DELAY * 2)
 
         assertEquals(emptyList<List<Long>>(), downloads)
+    }
+
+    @Test
+    fun `an addition is remembered at once and forgotten when it is queued`() = runTest {
+        startAutoDownload()
+
+        playlists.value = favorites(3L, 1L, 2L)
+        runCurrent()
+        assertEquals(setOf(song(3L).stableKey()), pending.keys)
+        assertEquals(emptyList<List<Long>>(), downloads)
+
+        settle()
+        assertEquals(listOf(listOf(3L)), downloads)
+        assertEquals(emptySet<String>(), pending.keys)
+    }
+
+    @Test
+    fun `an addition the last run did not queue is picked up after a restart`() = runTest {
+        pending.keys = setOf(song(3L).stableKey(), song(9L).stableKey())
+        playlists.value = favorites(3L, 1L, 2L)
+
+        startAutoDownload()
+
+        assertEquals(listOf(listOf(3L)), downloads)
+        assertEquals(emptySet<String>(), pending.keys)
+    }
+
+    @Test
+    fun `turning the setting off drops additions that were not queued`() = runTest {
+        startAutoDownload { false }
+        playlists.value = favorites(3L, 1L, 2L)
+        settle()
+        assertEquals(setOf(song(3L).stableKey()), pending.keys)
+
+        enabled.value = false
+        settle()
+
+        assertEquals(emptySet<String>(), pending.keys)
     }
 
     private fun favorites(vararg ids: Long): List<LocalPlaylist> = listOf(favoritePlaylist(ids.map(::song)))

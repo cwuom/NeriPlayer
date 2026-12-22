@@ -5,11 +5,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -32,6 +30,7 @@ class FavoriteAutoDownload internal constructor(
     private val scope: CoroutineScope,
     private val enabled: Flow<Boolean>,
     private val favorites: Flow<List<SongItem>>,
+    private val pending: PendingFavoriteKeys,
     private val download: suspend (List<SongItem>) -> Boolean
 ) {
     constructor(
@@ -43,24 +42,30 @@ class FavoriteAutoDownload internal constructor(
         scope = scope,
         enabled = enabled,
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
+        pending = StoredPendingFavoriteKeys(context.applicationContext),
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )
 
     fun start() {
         scope.launch {
-            enabled.distinctUntilChanged().collectLatest { on -> if (on) downloadAdditions() }
+            enabled.distinctUntilChanged().collectLatest { on ->
+                if (on) downloadAdditions() else pending.write(emptySet())
+            }
         }
     }
 
-    @OptIn(FlowPreview::class)
     private suspend fun downloadAdditions() {
-        var known = favorites.first().stableKeys()
-        favorites.debounce(ADDITION_DEBOUNCE).collectLatest { songs ->
+        var known = favorites.first().stableKeys() - pending.read()
+        favorites.collectLatest { songs ->
             val current = songs.stableKeys()
             known = known intersect current
             val added = songs.filterNot { it.stableKey() in known }
-            while (added.isNotEmpty() && !downloadSafely(added)) delay(RETRY_DELAY)
+            pending.write(added.stableKeys())
+            if (added.isEmpty()) return@collectLatest
+            delay(ADDITION_DEBOUNCE)
+            while (!downloadSafely(added)) delay(RETRY_DELAY)
             known = current
+            pending.write(emptySet())
         }
     }
 
