@@ -14,7 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -167,9 +170,11 @@ internal class ModTestHarness(
         }
     }
 
+    /** 正在进行的写入停不下来，要等它写完，不然会盖掉用例接下来自己写的内容 */
     override fun close() {
         scope.cancel()
         connector.closeAll()
+        runBlocking { withTimeoutOrNull(CLOSE_MILLIS) { scope.coroutineContext.job.join() } }
     }
 
     companion object {
@@ -178,6 +183,7 @@ internal class ModTestHarness(
         /** 随应用附带的真实文件 */
         fun assets(stamp: String = "1") = BundledMods(stamp) { HostEngine.runtimeScript("bundled/$it.js") }
 
+        private const val CLOSE_MILLIS = 5_000L
         const val ID = "com.example.test"
 
         fun neri(body: String, vararg tags: String): String = buildString {
