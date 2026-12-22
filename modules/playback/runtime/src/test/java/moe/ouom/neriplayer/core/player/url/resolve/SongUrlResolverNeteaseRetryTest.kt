@@ -29,7 +29,6 @@ import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
-import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
@@ -247,7 +246,7 @@ class SongUrlResolverNeteaseRetryTest {
         playbackMediaItems = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
             if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
         }),
-        playbackUrlCache = mock(PlaybackUrlCache::class.java),
+        completeCache = mock(CompletePlaybackCache::class.java),
         localPlayback = mock(LocalPlaybackUrls::class.java),
         genericUrlPrefetch = prefetch,
         storagePermissionEvents = mock(StoragePermissionEvents::class.java),

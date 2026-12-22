@@ -72,6 +72,26 @@ class YouTubePrefetchOwnerTest {
     }
 
     @Test
+    fun `songs already cached in full ask youtube for nothing`() = runTest {
+        val (owner, port) = fixture()
+        port.otherPlayableQualities = listOf("very_high")
+        cachePort.completeKeys += listOf("yt-v0-high", "yt-v1-very_high")
+
+        owner.prefetchQueueWindow(PLAYLIST, 0, "queue")
+        owner.prefetchPlayableUrlWindow(PLAYLIST, 0, "visible")
+
+        assertTrue(port.bootstrapWarmups.isEmpty())
+        assertTrue(port.kickedOff.isEmpty())
+        assertNull(owner.windowJob)
+
+        cachePort.completeKeys -= "yt-v1-very_high"
+        owner.prefetchQueueWindow(PLAYLIST, 0, "queue")
+
+        assertEquals(listOf("v1" to "high"), port.kickedOff)
+        owner.cancelQueueWindow()
+    }
+
+    @Test
     fun `a new queue window cancels the previous one`() = runTest {
         val (owner, _) = fixture()
         owner.prefetchQueueWindow(PLAYLIST, 0, "first")

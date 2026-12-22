@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.url.resolve.YouTubePlaybackUrls
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
+import moe.ouom.neriplayer.core.player.url.resolve.CompletePlaybackCache
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -124,7 +125,7 @@ internal object PlayerManagerUrlWiring {
             listenTogetherGate = listenTogetherGate,
             listenTogetherStreams = listenTogetherStreams,
             playbackMediaItems = playbackMediaItems,
-            playbackUrlCache = playbackUrlCache,
+            completeCache = CompletePlaybackCache(engine, playbackMediaItems, playbackUrlCache),
             localPlayback = localPlayback,
             genericUrlPrefetch = genericUrlPrefetch,
             storagePermissionEvents = storagePermissionEvents,

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.prefetch
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 
@@ -19,6 +20,15 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
 
     override fun cacheKey(videoId: String, preferredQuality: String): String =
         PlayerManager.computeYouTubeCacheKey(videoId, preferredQuality)
+
+    override fun playableCacheKeys(videoId: String, preferredQuality: String): List<String> {
+        val others = PlayerManager.trafficAwarePlaybackQuality.otherPlayableQualities(
+            source = PlaybackAudioSource.YOUTUBE_MUSIC,
+            selected = preferredQuality,
+            offline = false
+        )
+        return (listOf(preferredQuality) + others).map { cacheKey(videoId, it) }
+    }
 
     override fun warmBootstrap() {
         PlayerManager.youtubeMusicPlaybackRepository.warmBootstrapAsync()

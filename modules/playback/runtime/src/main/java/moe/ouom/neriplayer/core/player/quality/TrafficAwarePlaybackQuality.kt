@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.traffic.currentTrafficNetworkType
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
+import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 
 internal class TrafficAwarePlaybackQuality(
     private val engine: PlayerEngineHandles,
@@ -35,6 +36,41 @@ internal class TrafficAwarePlaybackQuality(
             defaultQuality = qualityOwner.biliPreferredQuality
         )
     }
+
+    /**
+     * 除了正在用的 [selected]，缓存里还能直接拿来放的音质。
+     * 流量和默认音质分开设置时，同一首歌可能只缓存了另一档：放它不花流量，不低于 [selected] 就用；
+     * [offline] 时低一些也比放不出来好
+     */
+    fun otherPlayableQualities(source: PlaybackAudioSource, selected: String, offline: Boolean): List<String> {
+        val chosen = when (source) {
+            PlaybackAudioSource.NETEASE -> chosenQualities(
+                qualityOwner.neteasePreferredQuality,
+                normalizeMobileDataNeteaseAudioQuality(playerPreferences.quality.mobileDataNeteaseAudioQuality)
+            )
+            PlaybackAudioSource.YOUTUBE_MUSIC -> chosenQualities(
+                qualityOwner.youtubePreferredQuality,
+                normalizeMobileDataYouTubeAudioQuality(playerPreferences.quality.mobileDataYouTubeAudioQuality)
+            )
+            PlaybackAudioSource.BILIBILI -> chosenQualities(
+                qualityOwner.biliPreferredQuality,
+                normalizeMobileDataBiliAudioQuality(playerPreferences.quality.mobileDataBiliAudioQuality)
+            )
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> return emptyList()
+        }
+        val selectedRank = listenTogetherQualityRank(source, selected) ?: return emptyList()
+        return chosen.filter { quality ->
+            val rank = listenTogetherQualityRank(source, quality) ?: return@filter false
+            rank != selectedRank && (offline || rank > selectedRank)
+        }
+    }
+
+    private fun chosenQualities(defaultQuality: String, mobileQuality: String): List<String> =
+        if (playerPreferences.quality.mobileDataFollowDefaultAudioQuality) {
+            listOf(defaultQuality)
+        } else {
+            listOf(defaultQuality, mobileQuality).distinct()
+        }
 
     private fun resolveTrafficAwareQuality(
         source: PlaybackAudioSource,

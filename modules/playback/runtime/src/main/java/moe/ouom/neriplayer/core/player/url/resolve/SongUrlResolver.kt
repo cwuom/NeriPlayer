@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.url.buildLocalPlaybackAudioInfo
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
-import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.isPermissionLost
 import moe.ouom.neriplayer.core.player.url.logLocalPlaybackResolution
 import moe.ouom.neriplayer.core.player.url.logSongUrlResolutionRequest
@@ -46,7 +45,7 @@ internal class SongUrlResolver(
     private val listenTogetherGate: ListenTogetherPlaybackGate,
     private val listenTogetherStreams: ListenTogetherStreams,
     private val playbackMediaItems: PlaybackMediaItems,
-    private val playbackUrlCache: PlaybackUrlCache,
+    private val completeCache: CompletePlaybackCache,
     private val localPlayback: LocalPlaybackUrls,
     private val genericUrlPrefetch: GenericUrlPrefetchOwner,
     private val storagePermissionEvents: StoragePermissionEvents,
@@ -222,40 +221,18 @@ internal class SongUrlResolver(
             youtubeQualityOverride = youtubeRecoveryStrategy?.preferredQualityOverride,
             youtubePreferM4aOverride = effectiveYouTubePreferM4a
         )
-        val primaryCachedResult = playbackUrlCache.tryReadVerifiedOfflineCacheResult(
-            cacheKey = cacheKey,
+        val cached = if (forceRefresh) null else completeCache.find(
             song = song,
-            forceRefresh = forceRefresh,
+            primaryKey = cacheKey,
+            requireM4a = isYouTubeTrack && effectiveYouTubePreferM4a,
+            recovery = youtubeRecoveryStrategy,
             shouldApplyCacheMutation = shouldApplyCacheMutation
         )
-        if (primaryCachedResult != null) {
-            NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: $cacheKey")
+        if (cached?.playNow == true) {
+            NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: ${cached.result.cacheKeyOverride}")
             bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
             return mergeListenTogetherFallbackResult(
-                localResult = primaryCachedResult,
-                listenTogetherFallback = initialListenTogetherFallback,
-                preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
-            )
-        }
-        val fallbackNormalYouTubeCached = if (isYouTubeTrack && effectiveYouTubePreferM4a && !forceRefresh) {
-            val normalKey = playbackMediaItems.computeCacheKey(
-                song = song,
-                youtubeQualityOverride = youtubeRecoveryStrategy?.preferredQualityOverride,
-                youtubePreferM4aOverride = false
-            )
-            if (normalKey != cacheKey) {
-                playbackUrlCache.tryReadVerifiedOfflineCacheResult(
-                    cacheKey = normalKey,
-                    song = song,
-                    forceRefresh = false,
-                    shouldApplyCacheMutation = shouldApplyCacheMutation
-                )
-            } else null
-        } else null
-        if (fallbackNormalYouTubeCached != null && isMp4CompatibleMime(fallbackNormalYouTubeCached.mimeType)) {
-            NPLogger.d("NERI-PlayerManager", "命中完整普通 YouTube M4A 缓存，直接复用: ${fallbackNormalYouTubeCached.cacheKeyOverride}")
-            return mergeListenTogetherFallbackResult(
-                localResult = fallbackNormalYouTubeCached,
+                localResult = cached.result,
                 listenTogetherFallback = initialListenTogetherFallback,
                 preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
             )
@@ -292,7 +269,7 @@ internal class SongUrlResolver(
             suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
             isYouTubeTrack = isYouTubeTrack,
-            fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
+            cachedFallback = cached?.result,
             retryBudget = retryBudget,
             prefetchConfirmedFailure = prefetchConfirmedFailure
         )
@@ -311,7 +288,7 @@ internal class SongUrlResolver(
         suppressListenTogetherResolverErrors: Boolean,
         shouldDeferNeteaseAlternateSources: Boolean,
         isYouTubeTrack: Boolean,
-        fallbackNormalYouTubeCached: SongUrlResult.Success?,
+        cachedFallback: SongUrlResult.Success?,
         retryBudget: SongUrlRetryBudget,
         prefetchConfirmedFailure: Boolean
     ): SongUrlResult {
@@ -322,7 +299,7 @@ internal class SongUrlResolver(
         } else {
             sideEffects
         }
-        val suppressResolverError = fallbackNormalYouTubeCached != null ||
+        val suppressResolverError = cachedFallback != null ||
             initialListenTogetherFallback != null ||
             suppressListenTogetherResolverErrors
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
@@ -389,21 +366,16 @@ internal class SongUrlResolver(
             )
         }
 
-        return if (resolvedResult is SongUrlResult.Failure && fallbackNormalYouTubeCached != null) {
+        return if (resolvedResult is SongUrlResult.Failure && cachedFallback != null) {
             NPLogger.d(
                 "NERI-PlayerManager",
-                "远端 M4A 解析失败，回退到已完整的普通 YouTube 缓存: ${fallbackNormalYouTubeCached.cacheKeyOverride}"
+                "远端解析失败，回退到已完整的缓存: ${cachedFallback.cacheKeyOverride}"
             )
-            fallbackNormalYouTubeCached
+            cachedFallback
         } else {
             resolvedResult
         }
     }
-}
-
-private fun isMp4CompatibleMime(mimeType: String?): Boolean {
-    val clean = mimeType?.substringBefore(';')?.trim()?.lowercase() ?: return false
-    return clean == "audio/mp4" || clean == "audio/m4a" || clean == "audio/x-m4a"
 }
 
 internal fun isDirectStreamUrl(url: String?): Boolean {
