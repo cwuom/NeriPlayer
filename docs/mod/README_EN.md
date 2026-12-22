@@ -4,11 +4,12 @@
 
 A mod is a single `.js` file. The user installs it on the phone and checks the permissions it asks for. It can then add music sources, settings, menu actions, dynamic backgrounds and visual effects to NeriPlayer, or change lyrics, search results and interface text.
 
-There are no development tools to install and nothing to compile. Write the file in a text editor, copy it to the phone and install it.
+You need no computer and nothing to compile. **Settings → Mods → New mod** on the phone takes you from an empty page to a finished mod, with completion, checks and trial runs, and an AI can write it for you too. If you prefer a computer, write the file in any text editor, copy it to the phone and install it.
 
 | Document | Contents |
 |---|---|
 | This page | Your first mod in five minutes, a list of examples, how to publish |
+| [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
@@ -68,6 +69,8 @@ The mods that come with the app are written with the same API, and [their source
 | [cover-ripple.js](./examples/cover-ripple.js) | A cover that changes shape with the beat | Add visual effects |
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
+| [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
+| [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 
 ## What a mod can do
@@ -78,19 +81,24 @@ The mods that come with the app are written with the same API, and [their source
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results | `neri.hook('search.results')` | `search.modify` |
-| Do something when the song changes or playback pauses | `neri.on('player.track')`, `neri.on('player.state')` | `player.read` |
-| Control playback | `neri.player` | `player.control` |
-| Add settings | `@setting` in the manifest | None |
-| Add actions to the player's menu | `neri.menu` | `ui.menu` |
+| Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
+| Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
+| Control playback and change the queue | `neri.player` | `player.control` |
+| Read and tidy local playlists and favorites | `neri.library` | `library.read`, `library.write` |
+| Add settings and buttons | `@setting` in the manifest | None |
+| Add actions to the menu of a song | `neri.menu` | `ui.menu` |
+| Ask a question, or show a list or a form after a tap | `neri.ui.dialog` | `ui.dialog` |
+| Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
 | Change the navigation bar icons and add a small ornament next to the home title | `neri.ui.icon` | `ui.icon` |
+| Change the theme color | `neri.ui.theme` | `ui.theme` |
 | Change interface text | `neri.ui.text` | `ui.text` |
 | Change the appearance on certain dates only | `neri.ui.schedule` | Depends on what it changes |
 
 When several mods change the same thing, the one turned on last wins.
 
-A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, download new code and run it, or change the mod management and permission screens.
+A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, delete a playlist, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
 
 ## Publishing
 

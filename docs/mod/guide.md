@@ -10,13 +10,13 @@
 - [4. 联网](#4-联网)
 - [5. 保存数据](#5-保存数据)
 - [6. 音源](#6-音源)
-- [7. 事件与播放控制](#7-事件与播放控制)
+- [7. 事件、播放器和歌单](#7-事件播放器和歌单)
 - [8. 钩子：改写播放地址、歌词和搜索结果](#8-钩子改写播放地址歌词和搜索结果)
-- [9. 菜单与提示](#9-菜单与提示)
+- [9. 菜单、弹窗、提示与分享](#9-菜单弹窗提示与分享)
 - [10. 图标](#10-图标)
 - [11. 动态背景](#11-动态背景)
 - [12. 动效](#12-动效)
-- [13. 界面文字](#13-界面文字)
+- [13. 界面文字和主题色](#13-界面文字和主题色)
 - [14. 按日期生效的外观](#14-按日期生效的外观)
 - [15. 加密、编码与压缩](#15-加密编码与压缩)
 - [16. 调试](#16-调试)
@@ -55,7 +55,7 @@
 | `@update` | 否 | 新版本的 https 地址，用户点 **检查更新** 时从这里取 |
 | `@permission` | 否 | 每行一项，写法见[权限表](./security.md#权限)。`network` 后面跟主机名 |
 | `@setting` | 否 | 每行一个设置项，见[第 3 节](#3-设置项) |
-| `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空。不写就显示名字的第一个字 |
+| `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空；前面加上 `stroke=1.8 ` 就只画线条。不写就显示名字的第一个字 |
 | `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
 
 **多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），都没有就用不带语言的那一条。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
@@ -113,6 +113,7 @@ if (neri.has('ui.icon')) neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')
 | `select` | 字符串 | `options`：`{ value, title }` 的数组。选项超过 4 个时排成几行按钮 |
 | `slider` | 数字 | `min`、`max`、`step` |
 | `text` | 字符串 | |
+| `button` | 没有值 | 点了以后运行你的函数，见下面的[按钮](#按钮) |
 
 `key` 以字母开头，只能包含字母、数字和下划线。每个设置项占一行，JSON 不能换行。
 
@@ -131,6 +132,21 @@ function apply() {
 apply()
 neri.settings.onChange(apply)
 ```
+
+### 按钮
+
+适合放“清空记录”“导出”“测试连接”这类不针对某一首歌的操作。不需要权限。
+
+```js
+/**
+ * @setting {"key":"clear","type":"button","title":"清空记录","description":"清空以后找不回来"}
+ */
+neri.settings.onClick('clear', async () => {
+  await neri.storage.remove('history')
+})
+```
+
+用户点了按钮以后，函数里可以用[弹窗和分享](#弹窗)。
 
 ## 4. 联网
 
@@ -151,9 +167,10 @@ const data = response.json()
 |---|---|---|
 | `method` | `GET` | |
 | `headers` | 无 | |
-| `body` | 无 | 字符串、`Uint8Array`、`ArrayBuffer`，或者能转成 JSON 的对象 |
+| `body` | 无 | 字符串、`Uint8Array`、`ArrayBuffer`、`URLSearchParams`（按表单发送），或者能转成 JSON 的对象 |
 | `timeout` | 15000 | 毫秒，最多 60000 |
 | `binary` | `false` | 设为 `true` 时按二进制读取，用 `response.bytes()` 取 |
+| `redirect` | `'follow'` | 设为 `'manual'` 时不跟随跳转，自己读 `response.headers.location` |
 
 返回值有 `ok`、`status`、`headers`（名字一律小写）、`url`（跳转之后的最终地址）、`text()`、`json()`、`bytes()`。和浏览器不同的是，`text()` 和 `json()` 直接返回结果，不是 Promise。加了 `await` 也没有问题。
 
@@ -281,25 +298,58 @@ login: {
 
 `type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](./examples/webdav.js)。
 
-## 7. 事件与播放控制
+## 7. 事件、播放器和歌单
 
 ```js
 // 权限：player.read
-neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))
-neri.on('player.state', ({ playing }) => {})
-const { song, playing, positionMs } = await neri.player.current()
+neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))   // 换歌
+neri.on('player.state', ({ playing }) => {})                                           // 播放或暂停
+neri.on('player.finished', ({ song, playedMs, completed }) => {})                      // 听完，或者没听完就换了歌
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
+const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
 
 // 权限：player.control
-await neri.player.play()
-await neri.player.pause()
-await neri.player.next()
-await neri.player.previous()
+await neri.player.play()            // 另有 pause、toggle、next、previous
 await neri.player.seek(60000)
+await neri.player.setRepeat('one')  // off、all、one
+await neri.player.setShuffle(true)
+await neri.player.setSpeed(1.25)    // 0.25 到 4
+await neri.player.playSongs(songs, 0)              // 换掉播放队列，从第几首开始
+await neri.player.enqueue(song, { next: true })    // 排在正在播放的后面，不写 next 就加到最后
+await neri.player.skipTo(3)
 ```
 
-事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。
+事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。`playedMs` 是真正听了多久，暂停和拖动不算，适合做统计。
 
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
+
+### 用户的歌单
+
+```js
+// 权限：library.read
+const playlists = await neri.library.playlists()        // [{ id, title, songCount, favorites }]
+const songs = await neri.library.songs(playlists[0].id)
+const liked = await neri.library.isFavorite(song)
+
+// 权限：library.write
+await neri.library.setFavorite(song, true)
+const id = await neri.library.create('今天听的', songs)  // 返回新歌单的 id
+const added = await neri.library.add(id, songs)         // 返回真正加进去的数量，已有的不会重复
+await neri.library.remove(id, song)
+```
+
+这里只有本地歌单，不包括各平台账号里的歌单。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
+
+### 把歌交还给应用
+
+需要歌曲的地方可以传三种东西：
+
+- 应用给过你的歌，原样传回去。本地文件只能这样传。
+- 你自己音源里的歌，写法和 `search` 返回的一样。
+- 知道平台编号的歌：`{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`。`source` 可以是 `netease`、`bilibili`（`id` 是 av 号，分 P 写在 `partId`）和 `youtube`。
+
+认不出来的会跳过，一首都认不出来时报错。一次最多 5000 首。
 
 ## 8. 钩子：改写播放地址、歌词和搜索结果
 
@@ -340,13 +390,15 @@ neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴�
 
 最多等 5 秒，超时就显示原来的结果。
 
-## 9. 菜单与提示
+## 9. 菜单、弹窗、提示与分享
 
 ```js
 // 权限：ui.menu
 neri.menu({
-  id: 'share-title',
-  title: '复制歌名给朋友',
+  id: 'add',
+  title: '放进歌单…',
+  icon: 'M4 6H14V8H4ZM4 11H14V13H4ZM4 16H10V18H4ZM16 11V14H13V16H16V19H18V16H21V14H18V11Z',   // 可以不写
+  sources: ['netease', 'local'],                                                            // 可以不写，默认每首歌都有
   onClick: async (song) => { /* … */ },
 })
 
@@ -354,7 +406,49 @@ neri.menu({
 await neri.ui.toast('已完成')
 ```
 
-菜单项出现在播放页的更多菜单里。`onClick` 出错时，用户会看到“模组「名字」没能完成这个操作”，具体原因在日志里。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。`onClick` 出错时，用户会看到“模组「名字」没能完成这个操作”，具体原因在日志里。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+
+### 弹窗
+
+权限：`ui.dialog`。标题上方会写明来自哪个模组。用户关掉弹窗时一律得到 `null`。
+
+```js
+// 确认：得到 true
+if (!await neri.ui.dialog({ title: '清空记录吗', message: '清空以后找不回来', confirm: '清空' })) return
+
+// 列表：得到选中的 value，没写 value 时是 title
+const id = await neri.ui.dialog({
+  title: '放进哪个歌单',
+  items: playlists.map((it) => ({ title: it.title, detail: `${it.songCount} 首`, value: it.id })),
+})
+
+// 表单：得到 { title: '…', count: 20 }。fields 的写法和 @setting 一样
+const form = await neri.ui.dialog({
+  title: '新歌单',
+  fields: [
+    { key: 'title', type: 'text', title: '名字' },
+    { key: 'count', type: 'slider', title: '最多几首', min: 10, max: 100, step: 10, default: 20 },
+  ],
+})
+```
+
+### 复制、分享和打开网页
+
+权限：`ui.share`。
+
+```js
+await neri.ui.copy(`${song.title} - ${song.artist}`)
+await neri.ui.share('一段文字')
+const opened = await neri.ui.open('https://example.com/')   // 先给用户看网址，同意了才打开
+```
+
+模组不能读取剪贴板。
+
+### 只能在用户点了以后用
+
+弹窗、复制、分享和打开网页都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)。那次点击触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
+
+点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 
 ## 10. 图标
 
@@ -475,7 +569,7 @@ neri.ui.effect('snow', null)   // 关掉
 
 第一次运行着色器时应用会先记录“正在试运行”，稳定运行几秒后才算通过。如果应用在这期间崩溃，下次启动时这个效果就不再启用。改了着色器代码会重新试运行。
 
-## 13. 界面文字
+## 13. 界面文字和主题色
 
 权限：`ui.text`，高风险，安装时不会替用户勾选。
 
@@ -490,7 +584,19 @@ neri.ui.text('*', { home_greeting_evening: 'Good evening' })
 
 - 占位符必须和原文一致。原文是 `共 %1$d 首`，替换后的文字里也必须正好有一个 `%1$d`，否则这一条不生效。
 - 最多 500 个字符。
-- `mod_` 开头的不能改，它们用在模组管理、授权和登录页面。
+- `mod_` 和 `mcp_` 开头的不能改，它们用在模组管理、授权、登录和 AI 连接的页面。
+
+### 主题色
+
+权限：`ui.theme`。能力名：`ui.theme`。
+
+```js
+neri.ui.theme('#2E7D6B')                                   // 整个应用的配色都由它算出来
+neri.ui.theme({ color: '#2E7D6B', followCover: true })     // 用户开了封面取色时，播放中仍然用封面的颜色
+neri.ui.theme(null)                                        // 恢复用户自己选的
+```
+
+只给一个颜色就够，浅色和深色主题下的深浅由应用算。停用模组或关掉这项权限，用户原来的颜色马上回来。
 
 ## 14. 按日期生效的外观
 
@@ -504,6 +610,7 @@ neri.ui.schedule([
     texts: { '*': { home_greeting_evening: 'Merry Christmas' }, zh: { home_greeting_evening: '圣诞快乐' } },
     effects: { snow: { slot: 'player.backdrop', shader } },
     background: { colors: ['#0B3D2E', '#8C1C13'] },
+    theme: '#B23A3A',
   },
 ])
 ```
@@ -519,20 +626,24 @@ neri.ui.schedule([
 不需要权限，都是同步函数，由应用用原生代码计算。
 
 ```js
-neri.crypto.md5('abc')                                   // 十六进制字符串，另有 sha1、sha256
+neri.crypto.md5('abc')                                   // 十六进制字符串，另有 sha1、sha256、sha512
 neri.crypto.hmacSha256(key, data)
-neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // 返回 Uint8Array，另有 aesDecrypt
+neri.crypto.hmac('sha1', key, data)                      // md5、sha1、sha256、sha512
+neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // 返回 Uint8Array，另有 aesDecrypt。cbc、ecb、ctr、gcm
+neri.crypto.rsaEncrypt(publicKey, data, 'oaep')          // 公钥可以是整段 PEM。默认 pkcs1，另有 oaep、none
 neri.crypto.randomBytes(16)
 neri.bytes.from('aGk=', 'base64')                        // 字符串转 Uint8Array
 neri.bytes.toString(bytes, 'hex')                        // utf8、hex、base64、latin1
 neri.zlib.inflate(bytes)                                 // 另有 deflate
 ```
 
-字符串参数按 UTF-8 处理。
+字符串参数按 UTF-8 处理。`gcm` 的 16 字节校验值接在密文后面，和浏览器的 WebCrypto 一样。
+
+处理网址和表单可以直接用标准的 `URL`、`URLSearchParams`、`TextEncoder`、`TextDecoder`、`atob` 和 `btoa`。
 
 ## 16. 调试
 
-**在手机上改。** 模组详情页的 **源码** 可以直接编辑，点 **保存** 立即运行新的代码。运行出错时，编辑页顶部会显示原因，点一下跳到出错的那一行。新要的权限和主机会重新请用户确认，其他情况不用。
+**在手机上改。** 模组详情页的 **源码** 可以直接编辑，有补全、检查和试运行，见[编辑器的说明](./editor.md)。点 **保存** 立即运行新的代码。运行出错时，编辑页顶部会显示原因，点一下跳到出错的那一行。新要的权限和主机会重新请用户确认，其他情况不用。
 
 **看日志。** 详情页的 **日志** 里有 `console.log`、`console.warn`、`console.error` 的内容，以及没有捕获的错误和行号。保留最近 300 行，每行最多 4096 个字符，应用退出后清空。
 
@@ -559,7 +670,7 @@ try {
 | 脚本大小 | 200 万个字符 |
 | 内存 | 每个模组 48 MB |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
-| 一次调用（音源函数、菜单、登录） | 20 秒；`playback.resolve`、`lyrics.load` 钩子 15 秒；`search.results` 钩子 5 秒 |
+| 一次调用 | 20 秒，菜单和按钮 5 分钟；`playback.resolve`、`lyrics.load` 钩子 15 秒；`search.results` 钩子 5 秒 |
 | 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
@@ -571,6 +682,9 @@ try {
 | 动效 | 播放页最多 3 层，封面 1 个 |
 | 图标 | 每个最多 64 层 |
 | 提示 | 200 个字符 |
+| 弹窗 | 500 个选项，或者 20 个字段 |
+| 一次交给应用的歌 | 5000 首 |
+| 复制和分享的文字 | 10 万个字符 |
 | 日志 | 300 行，每行 4096 个字符 |
 
 几个模组改了同一处外观时，最后打开的那个生效。

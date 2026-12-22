@@ -4,11 +4,12 @@
 
 模组是一个 `.js` 文件。用户在手机上安装它，核对它要的权限，然后它就能给 NeriPlayer 增加音源、设置项、菜单操作、动态背景、动效，或者改写歌词、搜索结果和界面文字。
 
-不需要安装任何开发工具，也不需要编译：用文本编辑器写好文件，传到手机上安装就能用。
+不需要电脑，也不需要编译：手机上的 **设置 → 模组 → 新建模组** 就能从头写完一个，写的时候有补全、检查和试运行，也可以让 AI 来写。习惯用电脑的话，用任何文本编辑器写好文件，传到手机上安装。
 
 | 文档 | 内容 |
 |---|---|
 | 本页 | 五分钟写出第一个模组，示例目录，发布方法 |
+| [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
@@ -68,6 +69,8 @@ neri.menu({
 | [cover-ripple.js](./examples/cover-ripple.js) | 随节拍变形的封面 | 动效 |
 | [custom-text.js](./examples/custom-text.js) | 替换界面文字 | 界面文字 |
 | [birthday.js](./examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
+| [playlist-helper.js](./examples/playlist-helper.js) | 弹窗、表单、设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
+| [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
 
 ## 模组能做什么
@@ -78,19 +81,24 @@ neri.menu({
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
 | 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | 过滤、排序搜索结果 | `neri.hook('search.results')` | `search.modify` |
-| 换歌、暂停时做点什么 | `neri.on('player.track')`、`neri.on('player.state')` | `player.read` |
-| 控制播放 | `neri.player` | `player.control` |
-| 新增设置项 | 清单里的 `@setting` | 不需要 |
-| 在播放页菜单里加操作 | `neri.menu` | `ui.menu` |
+| 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
+| 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
+| 控制播放、改播放队列 | `neri.player` | `player.control` |
+| 读取和整理本地歌单、收藏 | `neri.library` | `library.read`、`library.write` |
+| 新增设置项和按钮 | 清单里的 `@setting` | 不需要 |
+| 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
+| 用户点了以后弹出确认、列表或表单 | `neri.ui.dialog` | `ui.dialog` |
+| 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |
 | 换导航栏图标，在首页标题旁加小装饰 | `neri.ui.icon` | `ui.icon` |
+| 换主题色 | `neri.ui.theme` | `ui.theme` |
 | 改界面文字 | `neri.ui.text` | `ui.text` |
 | 只在某些日子换外观 | `neri.ui.schedule` | 按用到的内容算 |
 
 同一样东西被几个模组同时修改时，以最后打开的那个为准。
 
-模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，下载新代码来执行，修改模组管理和授权页面。
+模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，删除歌单，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
 
 ## 发布
 

@@ -8,26 +8,27 @@
 declare namespace Neri {
   /** 能力的名字，用 neri.has() 查询 */
   type Feature =
-    | 'player.track' | 'player.state' | 'settings.changed'
+    | 'player.track' | 'player.state' | 'player.finished' | 'settings.changed'
     | 'playback.resolve' | 'lyrics.load' | 'search.results'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
-    | 'source.login' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.schedule' | 'ui.toast'
-    | 'http' | 'storage' | 'settings' | 'player.control' | 'crypto' | 'bytes' | 'zlib'
+    | 'source.login' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
+    | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url'
 
   /** 写在清单里的 @permission */
   type Permission =
     | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
-    | 'playback.modify' | 'lyrics.modify' | 'search.modify'
-    | 'ui.menu' | 'ui.toast' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.text'
+    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'library.read' | 'library.write'
+    | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
   type Json = null | boolean | number | string | Json[] | { [key: string]: Json | undefined }
 
-  /** 清单里的一条 @setting */
+  /** 清单里的一条 @setting。button 没有值，点了以后运行 neri.settings.onClick 登记的函数 */
   interface Setting {
     key: string
-    type: 'switch' | 'select' | 'slider' | 'text'
+    type: 'switch' | 'select' | 'slider' | 'text' | 'button'
     title: string
     description?: string
     default?: boolean | number | string
@@ -125,10 +126,83 @@ declare namespace Neri {
     explore?(): Promise<ExploreSection[]> | ExploreSection[]
   }
 
+  /** off 不循环，all 列表循环，one 单曲循环 */
+  type RepeatMode = 'off' | 'all' | 'one'
+
   interface PlayerState {
     song: Song | null
     playing: boolean
     positionMs: number
+    durationMs: number
+    repeat: RepeatMode
+    shuffle: boolean
+    /** 1 是原速 */
+    speed: number
+  }
+
+  interface Queue {
+    items: Song[]
+    /** 正在播放的序号，空队列是 -1 */
+    index: number
+  }
+
+  /** 正在播放的歌的歌词，都是 LRC 文本，没有的是 null */
+  interface CurrentLyrics {
+    lyric: string | null
+    translated: string | null
+    romanized: string | null
+  }
+
+  /**
+   * 交还给应用的歌：应用给过的歌原样传回来、自己音源的歌，或者 { source: 'netease', id, title } 这样只有平台编号的歌。
+   * 单独一首、数组和 player.queue() 的结果都可以
+   */
+  type Songs = Song | SongInput | (Song | SongInput)[] | Queue
+
+  /** 用户的本地歌单 */
+  interface LibraryPlaylist {
+    id: string
+    title: string
+    songCount: number
+    /** 是不是“我喜欢的音乐” */
+    favorites: boolean
+  }
+
+  /** 一首歌听完，或者没听完就换了歌 */
+  interface Finished {
+    song: Song
+    /** 真正听了多久，暂停和拖动不算 */
+    playedMs: number
+    completed: boolean
+  }
+
+  interface DialogItem {
+    title: string
+    detail?: string
+    /** 选中时得到的内容，省略时是 title */
+    value?: Json
+  }
+
+  /** 只写 title 是确认框，得到 true；写了 items 是列表，得到选中的 value；写了 fields 是表单，得到 { key: 内容 } */
+  interface Dialog {
+    title: string
+    message?: string
+    /** 最多 500 项 */
+    items?: (string | number | DialogItem)[]
+    /** 写法和 @setting 一样，不能用 button，最多 20 项 */
+    fields?: Setting[]
+    confirm?: string
+    cancel?: string
+  }
+
+  interface MenuItem {
+    /** 同一个模组里不重复 */
+    id: string
+    title: string
+    icon?: Icon
+    /** 只出现在这些来源的歌上，省略时每首歌都有 */
+    sources?: Song['source'] | Song['source'][]
+    onClick(song: Song): unknown
   }
 
   interface Events {
@@ -136,6 +210,8 @@ declare namespace Neri {
     'player.track': PlayerState
     /** 播放或暂停 */
     'player.state': PlayerState
+    /** 一首歌听完或被切走 */
+    'player.finished': Finished
     /** 用户改了模组设置，参数是全部设置 */
     'settings.changed': Record<string, boolean | number | string>
   }
@@ -152,12 +228,14 @@ declare namespace Neri {
   interface RequestOptions {
     method?: string
     headers?: Record<string, string>
-    /** 对象会转成 JSON，并补上 Content-Type */
-    body?: string | ArrayBuffer | ArrayBufferView | { [key: string]: Json | undefined } | Json[]
+    /** 对象会转成 JSON，URLSearchParams 会当成表单，都会补上 Content-Type */
+    body?: string | ArrayBuffer | ArrayBufferView | URLSearchParams | { [key: string]: Json | undefined } | Json[]
     /** 毫秒，默认 15000，最多 60000 */
     timeout?: number
     /** 按二进制读取，用 bytes() 取内容 */
     binary?: boolean
+    /** manual 不跟随跳转，自己读 headers.location */
+    redirect?: 'follow' | 'manual'
   }
 
   interface Response {
@@ -236,6 +314,14 @@ declare namespace Neri {
     effects?: Record<string, Effect>
     texts?: Record<string, Record<string, string>>
     icons?: Partial<Record<IconSlot, Icon>>
+    theme?: string | Theme | null
+  }
+
+  interface Theme {
+    /** #RRGGBB */
+    color: string
+    /** 用户开了封面取色时，仍然用封面的颜色 */
+    followCover?: boolean
   }
 
   type Data = string | number[] | ArrayBuffer | ArrayBufferView
@@ -259,7 +345,7 @@ declare namespace Neri {
     on<K extends keyof Events>(event: K, listener: (value: Events[K]) => unknown): () => void
     hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
     source(definition: Source): void
-    menu(item: { id: string; title: string; onClick(song: Song): unknown }): void
+    menu(item: MenuItem): void
     readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
     /** 一共 1 MB，卸载时删除 */
     readonly storage: {
@@ -272,19 +358,55 @@ declare namespace Neri {
       get(key: string): any
       all(): Record<string, boolean | number | string>
       onChange(listener: (values: Events['settings.changed']) => unknown): () => void
+      /** 用户点了 type 是 button 的设置项 */
+      onClick(key: string, handler: () => unknown): void
     }
     /** login.submit 返回的 session，没有登录时是 null */
     readonly account: { session(): Promise<any> }
     readonly player: {
       current(): Promise<PlayerState>
+      queue(): Promise<Queue>
+      /** 没有歌时是 null */
+      lyrics(): Promise<CurrentLyrics | null>
       play(): Promise<void>
       pause(): Promise<void>
+      toggle(): Promise<void>
       next(): Promise<void>
       previous(): Promise<void>
       seek(positionMs: number): Promise<void>
+      setRepeat(mode: RepeatMode): Promise<void>
+      setShuffle(enabled: boolean): Promise<void>
+      /** 0.25 到 4 */
+      setSpeed(speed: number): Promise<void>
+      /** 换掉播放队列，从第 index 首开始播放 */
+      playSongs(songs: Songs, index?: number): Promise<void>
+      /** next 为 true 时排在正在播放的后面，否则加到最后。返回加进去的数量 */
+      enqueue(songs: Songs, options?: { next?: boolean }): Promise<number>
+      skipTo(index: number): Promise<void>
+    }
+    /** 用户的本地歌单。不能删除歌单 */
+    readonly library: {
+      playlists(): Promise<LibraryPlaylist[]>
+      songs(playlistId: string): Promise<Song[]>
+      isFavorite(song: Song | SongInput): Promise<boolean>
+      setFavorite(song: Song | SongInput, favorite: boolean): Promise<void>
+      /** 返回新歌单的 id */
+      create(title: string, songs?: Songs): Promise<string>
+      /** 返回真正加进去的数量，已有的不会重复 */
+      add(playlistId: string, songs: Songs): Promise<number>
+      remove(playlistId: string, songs: Songs): Promise<void>
     }
     readonly ui: {
       toast(message: string): Promise<void>
+      /**
+       * 用户关掉时得到 null。dialog、copy、open 和 share 只能在用户点了这个模组的菜单或按钮以后用，
+       * 动作结束一分钟后或用户关掉弹窗以后就不能再用
+       */
+      dialog(definition: string | Dialog): Promise<any>
+      copy(text: string): Promise<void>
+      /** 先给用户看网址，返回用户有没有同意 */
+      open(url: string): Promise<boolean>
+      share(text: string): Promise<void>
       /** 传 null 取消 */
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */
@@ -293,6 +415,8 @@ declare namespace Neri {
       text(language: string, entries: Record<string, string>): void
       /** 传 null 恢复应用自己的图标 */
       icon(slot: IconSlot | (string & {}), definition: Icon | null): void
+      /** '#RRGGBB' 或 Theme，传 null 恢复用户选的主题色 */
+      theme(value: string | Theme | null): void
       /** 由应用按当天日期挑选，到了那天不需要运行模组。再次调用会整个替换 */
       schedule(looks: ScheduledLook[]): void
     }
@@ -300,8 +424,12 @@ declare namespace Neri {
       md5(data: Data): string
       sha1(data: Data): string
       sha256(data: Data): string
+      sha512(data: Data): string
       hmacSha256(key: Data, data: Data): string
-      /** mode 形如 aes-128-cbc、aes-256-ecb */
+      hmac(algorithm: 'md5' | 'sha1' | 'sha256' | 'sha512', key: Data, data: Data): string
+      /** publicKey 可以是整段 PEM。padding 默认 pkcs1，oaep 使用 SHA-1 */
+      rsaEncrypt(publicKey: string, data: Data, padding?: 'pkcs1' | 'oaep' | 'none'): Uint8Array
+      /** mode 形如 aes-128-cbc，后一段可以是 cbc、ecb、ctr 或 gcm。gcm 的校验值接在密文后面 */
       aesEncrypt(mode: string, data: Data, key: Data, iv?: Data | null): Uint8Array
       aesDecrypt(mode: string, data: Data, key: Data, iv?: Data | null): Uint8Array
       randomBytes(size: number): Uint8Array
@@ -325,3 +453,40 @@ declare function setTimeout(callback: (...args: any[]) => void, delay?: number, 
 declare function setInterval(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number
 declare function clearTimeout(id: number): void
 declare function clearInterval(id: number): void
+declare function atob(text: string): string
+declare function btoa(text: string): string
+
+declare class URLSearchParams {
+  constructor(init?: string | Record<string, string> | [string, string][])
+  get(name: string): string | null
+  getAll(name: string): string[]
+  has(name: string): boolean
+  set(name: string, value: string): void
+  append(name: string, value: string): void
+  delete(name: string): void
+  toString(): string
+}
+
+declare class URL {
+  constructor(address: string, base?: string)
+  readonly href: string
+  protocol: string
+  readonly host: string
+  hostname: string
+  port: string
+  pathname: string
+  search: string
+  hash: string
+  readonly origin: string
+  readonly searchParams: URLSearchParams
+  toString(): string
+}
+
+declare class TextEncoder {
+  encode(text?: string): Uint8Array
+}
+
+declare class TextDecoder {
+  constructor(encoding?: string)
+  decode(data?: ArrayBuffer | ArrayBufferView): string
+}

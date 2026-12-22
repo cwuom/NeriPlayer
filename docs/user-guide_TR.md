@@ -273,7 +273,7 @@ Explore sayfasında bir kaynak sekmesine uzun basıp sürükleyin. Mod kaynaklar
 
 **Kaynak kodunu düzenleme**
 
-Her modun sayfasından kodu açılıp düzenlenebilir, kaydedince hemen geçerli olur. Uygulamayla gelen modlar ilk hâline döndürülebilir. Kendi modunuzu yazmak için [geliştirici belgelerine](./mod/README_EN.md) bakın (İngilizce).
+Her modun sayfasından kodu açılıp düzenlenebilir, kaydedince hemen geçerli olur. Uygulamayla gelen modlar ilk hâline döndürülebilir. Kendi modunuzu yazmak için **New mod** düğmesine dokunun, uygulama adım adım yol gösterir. Ayrıntılar için [telefonda mod yazma](./mod/editor_EN.md) ve [geliştirici belgelerine](./mod/README_EN.md) bakın (İngilizce).
 
 **Bir sorun çıkarsa**
 
