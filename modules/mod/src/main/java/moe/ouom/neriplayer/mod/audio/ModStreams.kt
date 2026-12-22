@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.mod.audio.ModSongs.text
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.NetworkScope
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** 音质档位。模组看到的是四个稳定的名字，应用内部沿用网易云的档位键 */
@@ -38,8 +39,8 @@ enum class ModQuality(val id: String, val key: String, val lx: String) {
     }
 }
 
-/** 核对模组给出的播放地址，并交代 [media] 这些地址归谁、要带什么请求头 */
-internal class ModStreams(private val media: ModMedia) {
+/** 核对模组给出的播放地址，并交代 [owners] 这些地址归谁、要带什么请求头 */
+internal class ModStreams(private val owners: ModMedia) {
     /** [route] 说明同一个模组里音频是从哪条路来的，不同来源的文件字节不同，缓存不能接在一起 */
     fun read(
         mod: InstalledMod, answer: JsonElement, wanted: ModQuality, route: String = "", cacheKey: (ModQuality) -> String
@@ -53,13 +54,14 @@ internal class ModStreams(private val media: ModMedia) {
         val urls = declared.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter(String::isNotBlank)
             .map(ModMedia::withoutFragment).distinct()
         if (urls.isEmpty()) throw IOException("no playable url")
-        urls.forEach { requireAllowed(mod, it) }
-        media.remember(urls, mod.id, fields["headers"] as? JsonObject)
+        val mimeType = fields.text("mimeType")?.takeIf { it.startsWith("audio/") || it.startsWith("application/") }
+        val media = urls.map { ModMedia.markPlaylist(requireAllowed(mod, it), mimeType, mod.id) ?: it }
+        owners.remember(media, mod.id, fields["headers"] as? JsonObject)
         val quality = ModQuality.find(fields.text("quality")) ?: wanted
         return ModStream(
-            url = urls.first(),
-            candidateUrls = urls.drop(1),
-            mimeType = fields.text("mimeType")?.takeIf { it.startsWith("audio/") || it.startsWith("application/") },
+            url = media.first(),
+            candidateUrls = media.drop(1),
+            mimeType = mimeType,
             durationMs = ModSongs.durationMillis(fields).takeIf { it > 0 },
             quality = quality.key,
             sourceName = mod.manifest.name,
@@ -80,11 +82,12 @@ internal class ModStreams(private val media: ModMedia) {
                 false
             }
 
-        private fun requireAllowed(mod: InstalledMod, url: String) {
+        private fun requireAllowed(mod: InstalledMod, url: String): HttpUrl {
             val parsed = url.toHttpUrlOrNull() ?: throw IOException("not an http(s) url: ${url.take(120)}")
             if (parsed.host.endsWith(RESERVED_SUFFIX)) throw IOException("reserved host: ${parsed.host}")
             try {
                 NetworkScope.of(mod).requireAllowed(parsed)
+                return parsed
             } catch (denied: ModDeniedException) {
                 throw IOException(denied.message)
             }
