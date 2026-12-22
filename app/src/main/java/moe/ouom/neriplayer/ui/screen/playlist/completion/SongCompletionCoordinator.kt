@@ -15,10 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -29,7 +25,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 /**
  * 进程级的批量补全会话，关掉面板或离开歌单都不会中断，再打开时接着看
  *
- * 搜索几首一起做；听歌声一次只能听一首，其余的排队等着。
+ * 几首一起做，做几首由用户定；听歌声时一起取音频，模型还是一首一首地算。
  * 没有用户点头，什么都不会写进歌曲
  */
 @OptIn(DelicateCoroutinesApi::class)
@@ -42,6 +38,9 @@ class SongCompletionCoordinator(
     private val mutableSession = MutableStateFlow<SongCompletionSession?>(null)
     val session: StateFlow<SongCompletionSession?> = mutableSession.asStateFlow()
 
+    /** 匹配途中也能改 */
+    private val parallelism = MutableStateFlow(SongCompletionOptions().parallelism)
+
     @Volatile
     private var activeJob: Job? = null
 
@@ -52,6 +51,7 @@ class SongCompletionCoordinator(
         val scoped = songs.inScope(options.scope).distinctBy { it.stableKey() }
         if (mutableSession.value?.busy == true || options.parts.isEmpty() || scoped.isEmpty()) return false
         ports.saveOptions(options)
+        parallelism.value = options.parallelism
         NPLogger.i(TAG, "analysis started: songs=${scoped.size}, options=$options")
         activeJob?.cancel()
         val session = SongCompletionSession(
@@ -69,6 +69,16 @@ class SongCompletionCoordinator(
     /** 找歌时停下会留着已经找到的；保存时停下会等手上这首存完 */
     fun cancel() {
         if (mutableSession.value?.busy == true) activeJob?.cancel()
+    }
+
+    /** 只看哪一类 */
+    fun show(filter: SongCompletionFilter) = mutableSession.update { it?.copy(filter = filter) }
+
+    /** 马上生效，下次也照这个数来 */
+    fun setParallelism(songs: Int) {
+        parallelism.value = songs
+        mutableSession.update { it?.copy(options = it.options.copy(parallelism = songs)) }
+        mutableSession.value?.let { ports.saveOptions(it.options) }
     }
 
     fun dismiss() {
@@ -128,6 +138,7 @@ class SongCompletionCoordinator(
         mutableSession.value = current.copy(
             stage = SongCompletionStage.SAVING,
             cancelled = false,
+            recent = emptyList(),
             // 没勾的歌不进入保存列表，进度才是对的
             items = current.items.map { it.copy(refreshing = false) }
         )
@@ -155,14 +166,15 @@ class SongCompletionCoordinator(
                 if (current?.id != session.id) return@update current
                 current.copy(listens = listens, items = current.items.mapIndexed { index, item -> item.copy(song = songs.getOrElse(index) { item.song }) })
             }
-            val searches = Semaphore(PARALLEL_SEARCHES)
-            val ears = Mutex()
+            // 分开排队，听得再慢也不耽误后面的歌先找出来
+            val searches = SongCompletionLanes(parallelism)
+            val ears = SongCompletionLanes(parallelism)
             coroutineScope {
                 session.items.forEachIndexed { index, queued ->
                     launch {
                         val item = queued.copy(song = songs.getOrElse(index) { queued.song })
-                        val found = searches.withPermit {
-                            update(session.id, item.key) { it.copy(phase = SongCompletionPhase.SEARCHING) }
+                        val found = searches.pass {
+                            begin(session.id, item.key, SongCompletionPhase.SEARCHING)
                             analyzer.search(item, session.options, listens)
                         }
                         if (!analyzer.needsListening(found, listens)) {
@@ -171,8 +183,8 @@ class SongCompletionCoordinator(
                             return@launch
                         }
                         update(session.id, item.key) { found.copy(phase = SongCompletionPhase.WAITING) }
-                        ears.withLock {
-                            update(session.id, item.key) { it.copy(phase = SongCompletionPhase.LISTENING) }
+                        ears.pass {
+                            begin(session.id, item.key, SongCompletionPhase.LISTENING)
                             val heard = analyzer.listen(found, listens)
                             update(session.id, item.key) { heard }
                         }
@@ -204,7 +216,7 @@ class SongCompletionCoordinator(
         try {
             for (item in items) {
                 currentCoroutineContext().ensureActive()
-                update(sessionId, item.key) { it.copy(phase = SongCompletionPhase.SAVING) }
+                begin(sessionId, item.key, SongCompletionPhase.SAVING)
                 val saved = withContext(NonCancellable) {
                     runCatchingNonCancellation { ports.save(item.song, item.completion()) }
                         .onFailure { NPLogger.w(TAG, "song could not be saved", it) }
@@ -236,6 +248,12 @@ class SongCompletionCoordinator(
         }
     }
 
+    /** 轮到这首歌了，排到最前面 */
+    private fun begin(sessionId: Long, key: String, phase: SongCompletionPhase) = mutableSession.update { current ->
+        if (current?.id != sessionId) return@update current
+        current.changing(key) { it.copy(phase = phase) }.copy(recent = listOf(key) + (current.recent - key))
+    }
+
     private fun update(sessionId: Long, key: String, change: (SongCompletionItem) -> SongCompletionItem) {
         mutableSession.update { current -> if (current?.id == sessionId) current.changing(key, change) else current }
     }
@@ -245,6 +263,5 @@ class SongCompletionCoordinator(
 
     private companion object {
         const val TAG = "SongCompletion"
-        const val PARALLEL_SEARCHES = 6
     }
 }

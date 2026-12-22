@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.ui.screen.playlist.completion
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -132,15 +135,47 @@ class SongCompletionContentTest {
         val items = SongCompletionPhase.entries.mapIndexed { index, phase ->
             SongCompletionItem("$index", video(index.toLong(), "歌$index"), phase, tracks = listOf(track("找到的歌")))
         }
-        composeRule.setContent {
-            SongCompletionProgressContent(SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.ANALYZING, items), saving = false)
-        }
+        val session = SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.ANALYZING, items, recent = items.map { it.key })
+        val coordinator = SongCompletionCoordinator(FakePorts(), CoroutineScope(Dispatchers.Unconfined))
+        composeRule.setContent { SongCompletionProgressContent(session, saving = false, coordinator) }
 
         composeRule.onNodeWithText(text(R.string.song_completion_analyzing, 5, 10)).assertIsDisplayed()
         composeRule.onNodeWithText("50%").assertIsDisplayed()
         listOf(R.string.song_completion_phase_searching, R.string.song_completion_phase_listening, R.string.song_completion_phase_saving)
             .forEach { composeRule.onNodeWithText(text(it)).assertIsDisplayed() }
         composeRule.onNodeWithText(text(R.string.song_completion_stat_ready, 1)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `finished songs are still listed after the panel is closed and opened again`() {
+        val waiting = CompletableDeferred<Unit>()
+        val ports = FakePorts(
+            tracks = { query -> if (query.title.startsWith("没有")) emptyList() else listOf(track(query.title.substringBefore("（"))) },
+            lyrics = { emptyList() }
+        )
+        val coordinator = SongCompletionCoordinator(ports, CoroutineScope(Dispatchers.Unconfined))
+        val songs = listOf(video(1, "晴天（现场）"), video(2, "没有结果"), video(3, "还在找"))
+        var open by mutableStateOf(true)
+        composeRule.setContent { if (open) Column { SongCompletionPanel(songs, coordinator) { open = false } } }
+        ports.beforeTracks = { if (it.title == "还在找") waiting.await() }
+        startButton(3).performClick()
+        composeRule.onNodeWithText("晴天 - 周杰伦").assertIsDisplayed()
+
+        composeRule.runOnIdle { open = false }
+        composeRule.onNodeWithText("晴天 - 周杰伦").assertDoesNotExist()
+        composeRule.runOnIdle { open = true }
+        listOf("晴天 - 周杰伦", "没有结果", "还在找").forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
+
+        // 边找边看分类，关掉再打开还停在这一类
+        filterChip(R.string.song_completion_filter_rest, 1).performScrollTo().performClick()
+        composeRule.onNodeWithText("没有结果").assertIsDisplayed()
+        composeRule.onNodeWithText("晴天 - 周杰伦").assertDoesNotExist()
+        composeRule.runOnIdle { open = false }
+        composeRule.runOnIdle { open = true }
+        composeRule.onNodeWithText("晴天 - 周杰伦").assertDoesNotExist()
+        filterChip(R.string.song_completion_filter_ready, 1).assertExists()
+        waiting.complete(Unit)
+        filterChip(R.string.song_completion_filter_ready, 2).assertExists()
     }
 
     @Test
@@ -159,6 +194,8 @@ class SongCompletionContentTest {
         composeRule.setContent { Column { SongCompletionPanel(songs, coordinator) { closed = true } } }
         return coordinator
     }
+
+    private fun filterChip(label: Int, count: Int) = composeRule.onNodeWithText("${text(label)} $count")
 
     private fun saveButton(count: Int) =
         composeRule.onNodeWithText(application.resources.getQuantityString(R.plurals.song_completion_save_count, count, count))

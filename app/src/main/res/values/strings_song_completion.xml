@@ -27,6 +27,8 @@
     <string name="song_completion_time_words_metered">现在是按流量计费的网络，只会分析已下载的歌</string>
     <string name="song_completion_redo">已有的也重新匹配</string>
     <string name="song_completion_redo_desc">补错了时使用，保存前可以逐首核对</string>
+    <string name="song_completion_parallelism">同时处理 %d 首</string>
+    <string name="song_completion_parallelism_hint">数值越大越快，匹配途中也能调。网络较差或经常匹配失败时可以调低</string>
     <string name="song_completion_background_hint">在后台进行，不影响播放。可以先关掉，稍后回来核对；你确认之前不会改动任何歌曲</string>
     <string name="song_completion_background">在后台进行，可以先关掉面板</string>
     <string name="song_completion_unchanged_yet">还没有改动任何歌曲</string>

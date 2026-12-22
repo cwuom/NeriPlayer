@@ -27,6 +27,8 @@
     <string name="song_completion_time_words_metered">You are on a metered network, so only downloaded songs will be analyzed</string>
     <string name="song_completion_redo">Match again even if already set</string>
     <string name="song_completion_redo_desc">For songs that were completed wrongly; you can review each one before saving</string>
+    <string name="song_completion_parallelism">Songs at once: %d</string>
+    <string name="song_completion_parallelism_hint">Higher is faster, and you can change it while matching. Lower it on a slow network or when matches keep failing</string>
     <string name="song_completion_background_hint">Runs in the background without interrupting playback. You can close this and come back later; nothing changes until you confirm</string>
     <string name="song_completion_background">Runs in the background, you can close this</string>
     <string name="song_completion_unchanged_yet">No songs have been changed yet</string>

@@ -54,14 +54,13 @@ import moe.ouom.neriplayer.R as AppR
 
 @Composable
 internal fun SongCompletionReviewContent(session: SongCompletionSession, coordinator: SongCompletionCoordinator) {
-    var filter by rememberSaveable { mutableStateOf(SongCompletionFilter.ALL) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (session.cancelled) {
             MiuixSettingsInlineMessage(message = stringResource(AppR.string.song_completion_stopped), isSuccess = true)
         }
-        SongCompletionFilters(session, filter) { filter = it }
+        SongCompletionFilters(session, coordinator::show)
         SelectionBar(session, coordinator::setAllSelected)
-        ReviewList(session, filter, coordinator)
+        ReviewList(session, session.filter, coordinator)
         Text(
             text = stringResource(AppR.string.song_completion_save_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -74,7 +73,7 @@ internal fun SongCompletionReviewContent(session: SongCompletionSession, coordin
 @Composable
 private fun ColumnScope.ReviewList(session: SongCompletionSession, filter: SongCompletionFilter, coordinator: SongCompletionCoordinator) {
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = remember(session.items, filter) { session.items.filter { it.matches(filter) } }
+    val shown = remember(session.items, filter) { session.itemsIn(filter) }
     val list = rememberLazyListState()
     KeepExpandedInView(list, expandedKey)
     val placement = if (slidesAfter(filter)) NeriMotion.smooth(IntOffset.VisibilityThreshold) else null
@@ -137,9 +136,10 @@ private fun KeepExpandedInView(list: LazyListState, key: String?) {
 /** 还差多少才能露出整行；比列表还高的行只推到顶，标题不能被推出去 */
 internal fun rowOverflow(top: Int, height: Int, viewportEnd: Int): Int = (top + height - viewportEnd).coerceIn(0, top.coerceAtLeast(0))
 
+/** 每一类各有多少，处理过程中也跟着变 */
 @Composable
-private fun SongCompletionFilters(session: SongCompletionSession, selected: SongCompletionFilter, onSelect: (SongCompletionFilter) -> Unit) {
-    val counts = remember(session.items) { SongCompletionFilter.entries.associateWith { option -> session.items.count { it.matches(option) } } }
+internal fun SongCompletionFilters(session: SongCompletionSession, onSelect: (SongCompletionFilter) -> Unit) {
+    val counts = remember(session.items, session.stage) { SongCompletionFilter.entries.associateWith(session::countIn) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -147,7 +147,7 @@ private fun SongCompletionFilters(session: SongCompletionSession, selected: Song
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SongCompletionFilter.entries.forEach { option ->
-            CurationFilterChip("${stringResource(option.label)} ${counts[option]}", selected == option) { onSelect(option) }
+            CurationFilterChip("${stringResource(option.label)} ${counts[option]}", session.filter == option) { onSelect(option) }
         }
     }
 }
@@ -175,7 +175,7 @@ private fun SelectionBar(session: SongCompletionSession, onSelectAll: (Boolean) 
 }
 
 @Composable
-private fun EmptyFilter() {
+internal fun EmptyFilter() {
     Text(
         text = stringResource(AppR.string.local_curation_review_empty),
         style = MaterialTheme.typography.bodyMedium,

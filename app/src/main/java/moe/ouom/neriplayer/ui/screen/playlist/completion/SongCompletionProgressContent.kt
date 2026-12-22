@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -79,16 +80,18 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.R as AppR
 
 @Composable
-internal fun SongCompletionProgressContent(session: SongCompletionSession, saving: Boolean) {
-    val shown = remember(session.items, saving) { if (saving) session.items.filter { it.hasSelection } else session.items }
+internal fun SongCompletionProgressContent(session: SongCompletionSession, saving: Boolean, coordinator: SongCompletionCoordinator) {
+    val filter = if (saving) SongCompletionFilter.ALL else session.filter
+    val shown = remember(session.items, session.recent, filter) { session.itemsIn(filter).filter { !saving || it.hasSelection } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProgressCard(session, saving)
-        SongCompletionFeed(shown)
+        ProgressCard(session, saving, coordinator::setParallelism)
+        if (!saving) SongCompletionFilters(session, coordinator::show)
+        LiveList(shown, filter, rows = session.stepTotal.coerceAtMost(LIVE_ROWS))
     }
 }
 
 @Composable
-private fun ProgressCard(session: SongCompletionSession, saving: Boolean) {
+private fun ProgressCard(session: SongCompletionSession, saving: Boolean, onParallelismChange: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.titleMedium
     Surface(shape = neriRoundedShape(20.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -105,7 +108,10 @@ private fun ProgressCard(session: SongCompletionSession, saving: Boolean) {
                 RollingText("${(session.progress * 100).roundToInt()}%", style, color = colors.primary)
             }
             OutcomeBar(session, saving)
-            if (!saving) SongCompletionStats(session)
+            if (!saving) {
+                SongCompletionStats(session)
+                SongCompletionParallelism(session.options.parallelism, onParallelismChange)
+            }
         }
     }
 }
@@ -144,42 +150,36 @@ private fun OutcomeBar(session: SongCompletionSession, saving: Boolean) {
     }
 }
 
-private class FeedOrder(var keys: List<String> = emptyList())
-
 /**
- * 最近在处理的几首歌，不用滚动：新开始的从最上面进来，做完的往下沉，最后淡出
+ * 新开始的从最上面进来，做完的往下沉；可以往下翻着看全部
  *
- * 高度固定，歌进进出出时面板不会跟着跳
+ * 高度固定，歌进进出出、换着分类看时面板不会跟着跳
  */
 @Composable
-private fun ColumnScope.SongCompletionFeed(items: List<SongCompletionItem>) {
-    val order = remember { FeedOrder() }
-    val shown = remember(items) {
-        order.keys = feedAfter(order.keys, items, FEED_ROWS)
-        val byKey = items.associateBy { it.key }
-        order.keys.mapNotNull(byKey::get)
-    }
+private fun ColumnScope.LiveList(items: List<SongCompletionItem>, filter: SongCompletionFilter, rows: Int) {
     val state = rememberLazyListState()
-    // 列表默认跟着原来的第一行走，新来的会被挡在上面
-    SideEffect { state.requestScrollToItem(0) }
-    LazyColumn(
-        state = state,
-        userScrollEnabled = false,
-        modifier = Modifier
+    // 列表默认跟着原来的第一行走：停在顶上时新来的会被挡住，往下翻时那一行一动就跟着跳
+    SideEffect { if (!state.isScrollInProgress) state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) }
+    LaunchedEffect(filter) { state.scrollToItem(0) }
+    Box(
+        Modifier
             .fillMaxWidth()
             .weight(1f, fill = false)
-            .height(feedRowHeight() * items.size.coerceAtMost(FEED_ROWS))
+            .height(liveRowHeight() * rows)
     ) {
-        items(shown, key = SongCompletionItem::key) { item ->
-            SongCompletionActivityRow(
-                item,
-                Modifier.animateItem(
-                    fadeInSpec = tween(260),
-                    placementSpec = NeriMotion.smooth(IntOffset.VisibilityThreshold),
-                    fadeOutSpec = tween(160)
+        LazyColumn(state = state, modifier = Modifier.fillMaxSize().scrollEdgeFade(state)) {
+            items(items, key = SongCompletionItem::key) { item ->
+                SongCompletionActivityRow(
+                    item,
+                    Modifier.animateItem(
+                        fadeInSpec = tween(260),
+                        placementSpec = NeriMotion.smooth(IntOffset.VisibilityThreshold),
+                        fadeOutSpec = tween(160)
+                    )
                 )
-            )
+            }
         }
+        if (items.isEmpty()) EmptyFilter()
     }
 }
 
@@ -264,7 +264,7 @@ private fun SongCompletionActivityRow(item: SongCompletionItem, modifier: Modifi
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(feedRowHeight()),
+            .height(liveRowHeight()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -365,7 +365,7 @@ internal fun songCompletionStatus(item: SongCompletionItem): String = when (item
 
 /** 系统字号调大时行也要跟着高 */
 @Composable
-private fun feedRowHeight(): Dp = 60.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+private fun liveRowHeight(): Dp = 60.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
 
-private const val FEED_ROWS = 5
+private const val LIVE_ROWS = 5
 private const val LISTENING_BARS = 4

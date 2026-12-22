@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.platform.completion.SongCompletionFinder
 import moe.ouom.neriplayer.platform.completion.SongCompletionQuery
 import moe.ouom.neriplayer.platform.completion.completedBy
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
+import moe.ouom.neriplayer.ui.screen.playlist.curation.clampLocalCurationParallelism
 import moe.ouom.neriplayer.ui.screen.playlist.curation.enumValueOrDefault
 import moe.ouom.neriplayer.R as AppR
 
@@ -83,7 +84,8 @@ internal class AppSongCompletionPorts(private val context: Context) : SongComple
         return SongCompletionOptions(
             scope = enumValueOrDefault(scope, defaults.scope),
             parts = SongCompletionPart.entries.filterTo(LinkedHashSet()) { preferences.getBoolean(KEY_PART + it.name, true) },
-            timeWords = preferences.getBoolean(KEY_TIME_WORDS, defaults.timeWords)
+            timeWords = preferences.getBoolean(KEY_TIME_WORDS, defaults.timeWords),
+            parallelism = clampLocalCurationParallelism(preferences.getInt(KEY_PARALLELISM, defaults.parallelism))
         )
     }
 
@@ -92,6 +94,7 @@ internal class AppSongCompletionPorts(private val context: Context) : SongComple
         putString(KEY_SCOPE, options.scope.name)
         SongCompletionPart.entries.forEach { putBoolean(KEY_PART + it.name, it in options.parts) }
         putBoolean(KEY_TIME_WORDS, options.timeWords)
+        putInt(KEY_PARALLELISM, options.parallelism)
     }
 
     private companion object {
@@ -99,6 +102,7 @@ internal class AppSongCompletionPorts(private val context: Context) : SongComple
         const val KEY_SCOPE = "scope"
         const val KEY_PART = "part_"
         const val KEY_TIME_WORDS = "time_words"
+        const val KEY_PARALLELISM = "parallelism"
     }
 }
 

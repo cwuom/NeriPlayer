@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.installStatus
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
 import moe.ouom.neriplayer.ui.component.lyrics.rememberWordAlignmentActions
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSwitchRow
+import moe.ouom.neriplayer.ui.screen.playlist.curation.ParallelismSlider
 import moe.ouom.neriplayer.ui.screen.playlist.curation.localCurationMaxHeight
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -71,9 +72,22 @@ internal fun SongCompletionConfigureContent(
                 onCheckedChange = { onOptionsChange(options.copy(redo = it)) }
             )
         }
+        Section(AppR.string.local_curation_section_performance) {
+            SwitchCard {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    SongCompletionParallelism(options.parallelism) { onOptionsChange(options.copy(parallelism = it)) }
+                }
+            }
+            Note(AppR.string.song_completion_parallelism_hint)
+        }
         Note(AppR.string.song_completion_background_hint)
     }
 }
+
+/** 同时处理几首，选项页和进度页都能调 */
+@Composable
+internal fun SongCompletionParallelism(songs: Int, onChange: (Int) -> Unit) =
+    ParallelismSlider(stringResource(AppR.string.song_completion_parallelism, songs), songs, onChange)
 
 @Composable
 private fun ScopeSection(videoCount: Int, total: Int, scope: SongCompletionScope, onChange: (SongCompletionScope) -> Unit) {

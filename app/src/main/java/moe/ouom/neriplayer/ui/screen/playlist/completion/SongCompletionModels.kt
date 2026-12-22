@@ -20,8 +20,13 @@ data class SongCompletionOptions(
     /** 听一遍歌声，把歌词对到每个字上；要下载音频，默认不开 */
     val timeWords: Boolean = false,
     /** 已经有的也重新找，用来纠正补错的歌 */
-    val redo: Boolean = false
+    val redo: Boolean = false,
+    /** 同时处理几首 */
+    val parallelism: Int = 6
 )
+
+/** 列表只看哪一类 */
+enum class SongCompletionFilter { ALL, READY, ATTENTION, REST }
 
 /** 照着歌声对歌词的结果 */
 sealed interface SongLyricTiming {
@@ -46,7 +51,7 @@ enum class SongCompletionPhase {
     QUEUED,
     SEARCHING,
 
-    /** 找到了，排队等着听歌声；一次只能听一首 */
+    /** 找到了，排队等着听歌声 */
     WAITING,
     LISTENING,
 
@@ -63,6 +68,10 @@ enum class SongCompletionPhase {
 
 internal val SongCompletionPhase.working: Boolean
     get() = this == SongCompletionPhase.SEARCHING || this == SongCompletionPhase.LISTENING || this == SongCompletionPhase.SAVING
+
+/** 还没有结果的 */
+internal val SongCompletionPhase.pending: Boolean
+    get() = working || this == SongCompletionPhase.QUEUED || this == SongCompletionPhase.WAITING
 
 data class SongCompletionItem(
     val key: String,
@@ -137,7 +146,11 @@ data class SongCompletionSession(
     val items: List<SongCompletionItem>,
     /** 这次能不能听歌声；没装模型时勾了也不听 */
     val listens: Boolean = false,
-    val cancelled: Boolean = false
+    val cancelled: Boolean = false,
+    /** 这一步里动过的歌，最近开始的在前；关掉面板再打开也照着它排 */
+    val recent: List<String> = emptyList(),
+    /** 用户正在看的那一类，换到下一步、关掉再打开都还在 */
+    val filter: SongCompletionFilter = SongCompletionFilter.ALL
 ) {
     // 歌单可能有几千首，界面到处要用这些数，每次更新只数一遍
     private val phaseCounts = IntArray(SongCompletionPhase.entries.size).also { counts ->

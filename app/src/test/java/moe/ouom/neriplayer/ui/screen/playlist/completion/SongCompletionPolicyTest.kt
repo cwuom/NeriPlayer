@@ -65,6 +65,10 @@ class SongCompletionPolicyTest {
         assertEquals("认错了", completionQuery(renamed, redo = false).title)
         assertEquals("【4K】晴天", completionQuery(renamed, redo = true).title)
         assertEquals("UP1", completionQuery(renamed, redo = true).artist)
+        val uploader = renamed.copy(originalName = null, originalArtist = "原来的 UP")
+        assertEquals("【4K】晴天" to "原来的 UP", completionQuery(uploader, redo = true).run { title to artist })
+        val song = cloudSong(1).copy(originalName = "旧名", customName = "新名")
+        assertEquals("only videos have unreliable titles", "新名", completionQuery(song, redo = true).title)
     }
 
     @Test
@@ -128,17 +132,32 @@ class SongCompletionPolicyTest {
     }
 
     @Test
-    fun `the newest song enters the feed on top and finished songs leave first`() {
+    fun `songs in hand come first, finished ones sink and untouched ones stay last`() {
         val busy = SongCompletionPhase.SEARCHING
-        val done = SongCompletionPhase.READY
-        val start = feedAfter(emptyList(), feed(busy, busy, SongCompletionPhase.QUEUED), limit = 3)
-        assertEquals(listOf("1", "0"), start)
-        val next = feedAfter(start, feed(done, busy, busy), limit = 3)
-        assertEquals(listOf("2", "1", "0"), next)
-        assertEquals("the oldest finished one goes", listOf("3", "2", "1"), feedAfter(next, feed(done, busy, done, busy), limit = 3))
-        assertEquals("one that is still running stays", listOf("3", "2", "0"), feedAfter(next, feed(busy, done, done, busy), limit = 3))
-        assertEquals("all running", listOf("3", "2", "1"), feedAfter(next, feed(busy, busy, busy, busy), limit = 3))
-        assertEquals("songs of another batch are gone", listOf("0"), feedAfter(next, feed(done), limit = 3))
+        val queued = SongCompletionPhase.QUEUED
+        val session = SongCompletionSession(
+            1, SongCompletionOptions(), SongCompletionStage.ANALYZING,
+            items = feed(SongCompletionPhase.READY, busy, SongCompletionPhase.NO_MATCH, busy, queued, queued), recent = listOf("3", "2", "1", "0")
+        )
+        assertEquals(listOf("3", "1", "2", "0", "4", "5"), session.liveItems().map { it.key })
+        assertEquals("songs of another batch are gone", listOf("0"), session.copy(items = session.items.take(1)).liveItems().map { it.key })
+    }
+
+    @Test
+    fun `songs are sorted into groups while the others are still running`() {
+        val unsure = found(null).copy(key = "unsure", tracks = listOf(track(confidence = EditableLyricMatchConfidence.MEDIUM)))
+        val items = feed(
+            SongCompletionPhase.QUEUED, SongCompletionPhase.SEARCHING, SongCompletionPhase.WAITING, SongCompletionPhase.READY,
+            SongCompletionPhase.COMPLETE, SongCompletionPhase.NO_MATCH
+        ) + unsure
+        val running = SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.ANALYZING, items)
+        assertEquals(listOf(7, 2, 1, 2), SongCompletionFilter.entries.map(running::countIn))
+        SongCompletionFilter.entries.forEach { assertEquals(running.countIn(it), running.itemsIn(it).size) }
+        assertEquals(listOf("4", "5"), running.itemsIn(SongCompletionFilter.REST).map { it.key })
+        // 停下以后，没轮到的也算其余
+        val stopped = running.copy(stage = SongCompletionStage.REVIEW)
+        assertEquals(listOf("0", "1", "2", "4", "5"), stopped.itemsIn(SongCompletionFilter.REST).map { it.key })
+        assertEquals(items, stopped.itemsIn(SongCompletionFilter.ALL))
     }
 
     @Test

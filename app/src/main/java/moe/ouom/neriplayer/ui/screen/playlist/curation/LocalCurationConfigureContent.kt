@@ -260,7 +260,7 @@ private fun ParallelismSection(
 }
 
 @Composable
-private fun ParallelismSlider(label: String, value: Int, onValueChange: (Int) -> Unit) {
+internal fun ParallelismSlider(label: String, value: Int, onValueChange: (Int) -> Unit) {
     val range = LOCAL_CURATION_PARALLELISM_RANGE
     Column {
         Text(text = label, style = MaterialTheme.typography.bodyLarge)

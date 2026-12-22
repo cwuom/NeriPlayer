@@ -1,12 +1,16 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
@@ -96,6 +100,20 @@ class LibraryLyricAlignerTest {
     }
 
     @Test
+    fun `the audio of the next songs is fetched while one is being listened to`() = library { library ->
+        val arrived = CompletableDeferred<Unit>()
+        beforeAudio = { arrived.await() }
+        val timings = List(3) { async { library.time({ song }, listOf(long)) } }
+        runCurrent()
+        assertEquals("nobody waits for the others", 3, requested)
+        assertEquals(0, engine.listened)
+
+        arrived.complete(Unit)
+        assertTrue(timings.awaitAll().all { it is LibraryLyricTiming.Timed })
+        assertEquals(3, engine.listened)
+    }
+
+    @Test
     fun `nothing is heard without audio or without a model`() = library { library ->
         reachable = false
         assertEquals(LibraryLyricTiming.Unavailable, library.time({ song }, listOf(long)))
@@ -107,6 +125,9 @@ class LibraryLyricAlignerTest {
         assertEquals(0, engine.listened)
     }
 
+    private var requested = 0
+    private var beforeAudio: suspend () -> Unit = {}
+
     private fun library(offset: (SongItem) -> Long = { 0L }, body: suspend TestScope.(LibraryLyricAligner) -> Unit) = runTest {
         val aligner = LyricAligner(
             port = NothingPlaying(installed),
@@ -117,6 +138,8 @@ class LibraryLyricAlignerTest {
             dispatcher = StandardTestDispatcher(testScheduler)
         )
         val audio: suspend (SongItem) -> FetchedAudio? = {
+            requested++
+            beforeAudio()
             temporary = File(folder.root, "song").apply { writeText("audio") }
             FetchedAudio(TrackAudio.Local("/song"), temporary).takeIf { reachable }
         }

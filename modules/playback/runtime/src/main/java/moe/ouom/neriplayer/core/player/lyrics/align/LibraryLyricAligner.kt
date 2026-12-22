@@ -52,13 +52,17 @@ class LibraryLyricAligner internal constructor(
 
     fun canDownloadAudio(): Boolean = canDownload()
 
-    /** [song] 按补全以后的样子传进来：歌词来源不同，播放时用的默认偏移也不同 */
-    suspend fun time(song: (Int) -> SongItem, candidates: List<List<LyricEntry>>): LibraryLyricTiming = turn.withLock {
+    /**
+     * 可以几首一起调用：音频同时取，模型一次只听一首
+     *
+     * [song] 按补全以后的样子传进来：歌词来源不同，播放时用的默认偏移也不同
+     */
+    suspend fun time(song: (Int) -> SongItem, candidates: List<List<LyricEntry>>): LibraryLyricTiming {
         // 刚启动时还没查清楚有没有装好，等一会儿就有结果
         val installed = withTimeoutOrNull(ASSETS_WAIT_MS) { assets.firstOrNull() } ?: return LibraryLyricTiming.Unavailable
-        try {
+        return try {
             val copy = audio(song(0)) ?: return LibraryLyricTiming.Unavailable
-            copy.use { compare(it.audio, installed, song, candidates) }
+            copy.use { turn.withLock { compare(it.audio, installed, song, candidates) } }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: IOException) {

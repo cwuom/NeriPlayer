@@ -52,6 +52,9 @@ internal class FakePorts(
     /** 不为空时，查找和保存停在这里 */
     var gate: CompletableDeferred<Unit>? = null
 
+    /** 每次找歌之前先做 */
+    var beforeTracks: suspend (SongCompletionQuery) -> Unit = {}
+
     /** 不为空时，听歌声停在这里 */
     var hearing: CompletableDeferred<Unit>? = null
 
@@ -59,6 +62,7 @@ internal class FakePorts(
     override suspend fun withSaved(songs: List<SongItem>) = songs.map(saved)
     override suspend fun findTracks(query: SongCompletionQuery): List<CompletedTrack> {
         gate?.await()
+        beforeTracks(query)
         queries += query
         return tracks(query)
     }

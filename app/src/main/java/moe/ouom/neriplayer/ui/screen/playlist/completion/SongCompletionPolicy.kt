@@ -114,25 +114,22 @@ internal fun SongCompletionItem.interrupted(): SongCompletionItem = when (phase)
     else -> this
 }
 
-/**
- * 进度页只露出最近在处理的几首：新开始的排在最上面，做完的往下沉，放不下时最早做完的先离开
- *
- * [previous] 是上一次的排列，还在的歌保持原来的先后，看着才像一条连续的队伍
- */
-internal fun feedAfter(previous: List<String>, items: List<SongCompletionItem>, limit: Int): List<String> {
-    val phases = items.associate { it.key to it.phase }
-    val staying = previous.filter { it in phases }
-    val known = staying.toSet()
-    val entering = items.filter { it.phase.working && it.key !in known }.map { it.key }.asReversed()
-    val feed = (entering + staying).toMutableList()
-    while (feed.size > limit) {
-        val oldestIdle = feed.indexOfLast { phases[it]?.working != true }
-        feed.removeAt(if (oldestIdle >= 0) oldestIdle else feed.lastIndex)
-    }
-    return feed
+/** 处理过程中的排列：手上的几首在最上面，做完的往下沉，还没轮到的留在最后 */
+internal fun SongCompletionSession.liveItems(): List<SongCompletionItem> {
+    val byKey = items.associateBy { it.key }
+    val (working, rested) = recent.mapNotNull(byKey::get).partition { it.phase.working }
+    val moved = recent.toHashSet()
+    return working + rested + items.filter { it.key !in moved }
 }
 
-internal enum class SongCompletionFilter { ALL, READY, ATTENTION, REST }
+/** 这一类里现在有哪些歌；处理过程中也能看，有了结果才归类 */
+internal fun SongCompletionSession.itemsIn(filter: SongCompletionFilter): List<SongCompletionItem> =
+    (if (busy) liveItems() else items).filter { lists(it, filter) }
+
+internal fun SongCompletionSession.countIn(filter: SongCompletionFilter): Int = items.count { lists(it, filter) }
+
+private fun SongCompletionSession.lists(item: SongCompletionItem, filter: SongCompletionFilter): Boolean =
+    item.matches(filter) && (filter == SongCompletionFilter.ALL || !busy || !item.phase.pending)
 
 internal fun SongCompletionItem.matches(filter: SongCompletionFilter): Boolean = when (filter) {
     SongCompletionFilter.ALL -> true

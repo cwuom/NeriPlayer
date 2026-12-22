@@ -127,7 +127,7 @@ internal fun SongCompletionOptions.fitting(songs: List<SongItem>): SongCompletio
 private fun SongCompletionStageContent(stage: SongCompletionStage, session: SongCompletionSession, coordinator: SongCompletionCoordinator) {
     when (stage) {
         SongCompletionStage.ANALYZING, SongCompletionStage.SAVING ->
-            SongCompletionProgressContent(session, saving = stage == SongCompletionStage.SAVING)
+            SongCompletionProgressContent(session, saving = stage == SongCompletionStage.SAVING, coordinator)
         SongCompletionStage.REVIEW -> SongCompletionReviewContent(session, coordinator)
         SongCompletionStage.FINISHED -> SongCompletionFinishedContent(session)
     }

@@ -89,11 +89,13 @@ internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment
     // 打开开关会直接下载；连不上 GitHub 的设备在这里选文件
     !setup.enabled -> if (song == null) introduction(WordAlignmentAction.IMPORT) else introduction()
     setup.install != KaraokeInstallState.Installed -> installStatus(setup.install, CoreCommonR.string.settings_lyric_word_alignment_desc)
-    song == null -> WordAlignmentStatus(
-        if (setup.alwaysCalibrate) CoreCommonR.string.lyric_word_alignment_ready_always else CoreCommonR.string.lyric_word_alignment_ready
-    )
+    song == null -> readyStatus(setup.alwaysCalibrate)
     else -> songStatus(song)
 }
+
+private fun readyStatus(alwaysCalibrate: Boolean) = WordAlignmentStatus(
+    if (alwaysCalibrate) CoreCommonR.string.lyric_word_alignment_ready_always else CoreCommonR.string.lyric_word_alignment_ready
+)
 
 private fun introduction(vararg actions: WordAlignmentAction) =
     WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, actions = actions.asList())

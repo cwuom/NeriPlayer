@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.screen.playlist.completion
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -93,7 +95,7 @@ class SongCompletionCoordinatorTest {
     fun `one song is listened to while the others wait, and stopping keeps what was found`() = runTest {
         val ports = FakePorts(listens = true).apply { hearing = CompletableDeferred() }
         val coordinator = coordinator(ports)
-        coordinator.start(listOf(video(1), video(2)), SongCompletionOptions(timeWords = true))
+        coordinator.start(listOf(video(1), video(2)), SongCompletionOptions(timeWords = true, parallelism = 1))
         runCurrent()
         assertEquals(SongCompletionPhase.LISTENING, coordinator.item(1).phase)
         assertEquals(SongCompletionPhase.WAITING, coordinator.item(2).phase)
@@ -104,6 +106,67 @@ class SongCompletionCoordinatorTest {
         assertEquals(listOf(1L), ports.listened)
         assertEquals(SongCompletionStage.REVIEW, coordinator.session.value?.stage)
         listOf(1L, 2L).forEach { assertEquals(everything, coordinator.item(it).selected) }
+    }
+
+    @Test
+    fun `the number of songs at once can be changed on the way`() = runTest {
+        val ports = FakePorts().apply { gate = CompletableDeferred() }
+        val coordinator = coordinator(ports)
+        val songs = (1L..5L).map { video(it) }
+        coordinator.start(songs, SongCompletionOptions(parallelism = 2))
+        runCurrent()
+        assertEquals(2, coordinator.session.value?.workingCount)
+
+        coordinator.setParallelism(4)
+        runCurrent()
+        assertEquals(4, coordinator.session.value?.workingCount)
+        assertEquals("kept for the next time", 4, coordinator.lastOptions().parallelism)
+
+        coordinator.setParallelism(1)
+        runCurrent()
+        assertEquals("songs in hand are not interrupted", 4, coordinator.session.value?.workingCount)
+        ports.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(5, coordinator.session.value?.count(SongCompletionPhase.READY))
+    }
+
+    @Test
+    fun `fewer songs at once lets the ones in hand finish first`() = runTest {
+        val limit = MutableStateFlow(2)
+        val lanes = SongCompletionLanes(limit)
+        val gates = List(4) { CompletableDeferred<Unit>() }
+        val started = mutableListOf<Int>()
+        gates.forEachIndexed { index, gate -> launch { lanes.pass { started += index; gate.await() } } }
+        runCurrent()
+        assertEquals(listOf(0, 1), started)
+
+        limit.value = 1
+        gates[0].complete(Unit)
+        runCurrent()
+        assertEquals("one is still running", listOf(0, 1), started)
+        gates[1].complete(Unit)
+        runCurrent()
+        assertEquals(listOf(0, 1, 2), started)
+        gates.forEach { it.complete(Unit) }
+    }
+
+    @Test
+    fun `the order of the songs and the chosen group belong to the batch`() = runTest {
+        val ports = FakePorts().apply { gate = CompletableDeferred() }
+        val coordinator = coordinator(ports)
+        coordinator.start(listOf(video(1), video(2), video(3)), SongCompletionOptions(parallelism = 1))
+        ports.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(3L, 2L, 1L), coordinator.session.value!!.run { recent.map { key -> items.single { it.key == key }.song.id } })
+
+        coordinator.show(SongCompletionFilter.READY)
+        ports.gate = CompletableDeferred()
+        coordinator.save()
+        runCurrent()
+        assertEquals("saving starts a new order", listOf(coordinator.item(1).key), coordinator.session.value?.recent)
+        assertEquals(SongCompletionFilter.READY, coordinator.session.value?.filter)
+        ports.gate!!.complete(Unit)
+        advanceUntilIdle()
     }
 
     @Test
