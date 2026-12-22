@@ -434,6 +434,7 @@ fun ExploreScreen(
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
+    onOpenAccounts: () -> Unit = {},
     onNeteaseArtistClick: (NeteaseArtistSummary) -> Unit = {},
     onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     onSongPlayPreservingQueue: (SongItem) -> Unit = {},
@@ -1180,8 +1181,10 @@ fun ExploreScreen(
                                 browse = YouTubeBrowseState(
                                     playlists = ui.ytMusicPlaylists,
                                     loading = ui.ytMusicPlaylistsLoading,
-                                    error = ui.ytMusicPlaylistsError?.asString()
+                                    error = ui.ytMusicPlaylistsError?.asString(),
+                                    signInHelps = ui.ytMusicSignInHelps
                                 ),
+                                onSignIn = onOpenAccounts,
                                 onRetry = vm::loadYtMusicPlaylists,
                                 onClick = onYouTubeMusicPlaylistClick,
                                 offlineMode = offlineMode,

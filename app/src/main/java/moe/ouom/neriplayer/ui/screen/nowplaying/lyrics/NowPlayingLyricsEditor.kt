@@ -118,6 +118,7 @@ import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.EditSongLyricsDraft
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 internal class NowPlayingLyricsEditorOwner(
     private val song: SongItem,
@@ -450,7 +451,7 @@ fun LyricsEditorSheet(
             errorMessage = { error ->
                 UiText.Resource(
                     CoreCommonR.string.lyrics_match_error,
-                    listOf(editableLyricMatchFailureDescription(error))
+                    listOf(failureReason(error))
                 )
             }
         )
@@ -782,9 +783,6 @@ private fun LyricsEditorSaveLabel(saving: Boolean) {
     if (saving) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
     else Text(stringResource(CoreCommonR.string.music_save_changes), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
-
-internal fun editableLyricMatchFailureDescription(error: Throwable): String =
-    error.message.orEmpty().ifBlank { error.javaClass.simpleName }
 
 private suspend fun readLyricsClipboardText(clipboard: Clipboard, context: Context): String? {
     val entry = clipboard.getClipEntry() ?: return null

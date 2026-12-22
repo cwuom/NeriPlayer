@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
 
@@ -104,7 +105,7 @@ fun SafeModeScreen(
             }.onFailure { error ->
                 NPLogger.w("SafeModeScreen", "Crash report export failed", error)
                 showMessage(
-                    composeResources.getString(AppR.string.log_export_failed, error.message ?: error.javaClass.simpleName),
+                    composeResources.getString(AppR.string.log_export_failed, composeResources.describeFailure(error)),
                     duration = SnackbarDuration.Long
                 )
             }
@@ -137,7 +138,7 @@ fun SafeModeScreen(
                             }.onFailure { error ->
                                 NPLogger.e("SafeModeScreen", "Clear platform logins failed", error)
                                 showMessage(
-                                    composeResources.getString(AppR.string.safe_mode_reset_login_failed, error.message ?: error.javaClass.simpleName),
+                                    composeResources.getString(AppR.string.safe_mode_reset_login_failed, composeResources.describeFailure(error)),
                                     duration = SnackbarDuration.Long
                                 )
                             }
@@ -180,7 +181,7 @@ fun SafeModeScreen(
                             }.onFailure { error ->
                                 NPLogger.e("SafeModeScreen", "Reset app settings failed", error)
                                 showMessage(
-                                    composeResources.getString(AppR.string.safe_mode_reset_settings_failed, error.message ?: error.javaClass.simpleName),
+                                    composeResources.getString(AppR.string.safe_mode_reset_settings_failed, composeResources.describeFailure(error)),
                                     duration = SnackbarDuration.Long
                                 )
                             }

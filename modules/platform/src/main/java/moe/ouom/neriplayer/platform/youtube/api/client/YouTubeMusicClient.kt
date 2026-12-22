@@ -975,10 +975,12 @@ class YouTubeMusicClient(
             return@withContext true
         }
 
-        val shelves = getHomeFeed(
-            fillShelfContinuations = false,
-            requireLogin = true
-        )
+        val shelves = try {
+            getHomeFeed(fillShelfContinuations = false, requireLogin = true)
+        } catch (error: YouTubeMusicNoticeException) {
+            NPLogger.d(TAG, "hasPersonalizedContent feed unavailable: ${error.notice}")
+            emptyList()
+        }
         val hasFeedItems = shelves.any { shelf -> shelf.items.isNotEmpty() }
         NPLogger.d(TAG, "hasPersonalizedContent feed fallback: shelves=${shelves.size}, hasItems=$hasFeedItems")
         hasFeedItems
@@ -1000,12 +1002,18 @@ class YouTubeMusicClient(
         val payload = homeFeedPayload(cursor?.token)
         val response = postMusicBrowseWithRetry(homeFeedBootstrap(requireLogin), payload, locale)
         val page = response.toHomePage(cursor)
-        if (cursor == null && page.next == null && page.shelves.isEmpty() && response.filteredItems == 0 &&
-            refreshEmptyHomeAuth(response.bootstrap, 0)
-        ) {
-            return@withContext postMusicBrowseWithRetry(homeFeedBootstrap(requireLogin), payload, locale).toHomePage(null)
+        if (cursor != null || page.next != null || page.shelves.isNotEmpty()) return@withContext page
+        if (response.filteredItems == 0 && refreshEmptyHomeAuth(response.bootstrap, 0)) {
+            val retried = postMusicBrowseWithRetry(homeFeedBootstrap(requireLogin), payload, locale)
+            return@withContext retried.toHomePage(null).orNotice(retried)
         }
-        page
+        page.orNotice(response)
+    }
+
+    /** 一整页都是空的时候，服务端多半说明了原因，不能当成“没有推荐” */
+    private fun YouTubeMusicHomePage.orNotice(response: YouTubeMusicBrowseResponse): YouTubeMusicHomePage {
+        if (shelves.isEmpty() && next == null) response.root.youTubeMusicNotice()?.let { throw YouTubeMusicNoticeException(it) }
+        return this
     }
 
     private fun homeFeedPayload(token: String?): JSONObject = if (token.isNullOrBlank()) {
@@ -1031,6 +1039,7 @@ class YouTubeMusicClient(
         var continuation: String? = null
         var page = 0
         var filteredItems = 0
+        var notice: String? = null
 
         while (
             page < YOUTUBE_MUSIC_HOME_PAGE_LIMIT &&
@@ -1038,6 +1047,7 @@ class YouTubeMusicClient(
         ) {
             val response = postMusicBrowseWithRetry(bootstrap, homeFeedPayload(continuation), requestLocale)
             filteredItems += response.filteredItems
+            if (page == 0) notice = response.root.youTubeMusicNotice()
             bootstrap = response.bootstrap
             requestLocale = response.requestLocale
 
@@ -1108,6 +1118,7 @@ class YouTubeMusicClient(
                 authRefreshRetryCount = authRefreshRetryCount + 1
             )
         }
+        if (result.isEmpty()) notice?.let { throw YouTubeMusicNoticeException(it) }
         NPLogger.d(TAG, "getHomeFeed success: shelves=${result.size}, pages=$page")
         result
     }

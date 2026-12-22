@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.data.config.ConfigExportOptions
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsConfigExportOptionsDialog
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
 
@@ -97,7 +98,7 @@ internal fun SafeModeExportCard(
                         onShowMessage(
                             composeResources.getString(
                                 AppR.string.safe_mode_export_failed,
-                                error.message ?: error.javaClass.simpleName
+                                composeResources.describeFailure(error)
                             ),
                             SnackbarDuration.Long
                         )
@@ -141,7 +142,7 @@ internal fun SafeModeExportCard(
                         cancelConfigExport()
                         if (error is CancellationException) throw error
                         onShowMessage(
-                            composeResources.getString(AppR.string.safe_mode_export_failed, error.javaClass.simpleName),
+                            composeResources.getString(AppR.string.safe_mode_export_failed, composeResources.describeFailure(error)),
                             SnackbarDuration.Long
                         )
                     }

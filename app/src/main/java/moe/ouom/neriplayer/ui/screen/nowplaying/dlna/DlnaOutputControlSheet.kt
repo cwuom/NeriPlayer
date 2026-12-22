@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -72,10 +73,12 @@ import moe.ouom.neriplayer.ui.component.sheet.bottomSheetDragBlocker
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 @Composable
 fun DlnaOutputAndVolumeSheetContent() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -399,7 +402,7 @@ fun DlnaOutputAndVolumeSheetContent() {
                                 manualInput = ""
                                 manualError = null
                             }.onFailure { err ->
-                                manualError = err.message ?: "Failed to connect"
+                                manualError = resources.describeFailure(err)
                             }
                         }
                     }

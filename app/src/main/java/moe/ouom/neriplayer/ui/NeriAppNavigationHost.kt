@@ -10,10 +10,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.compose.rememberNavController
@@ -41,7 +39,7 @@ import moe.ouom.neriplayer.ui.navigation.playbackSourceNavigationAction
 import moe.ouom.neriplayer.ui.navigation.rememberStartupNavigationRoutes
 import moe.ouom.neriplayer.ui.navigation.resolveMainStartDestination
 import moe.ouom.neriplayer.ui.screen.host.rememberHomeHostRuntimeState
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.navigation.rememberSettingsShortcut
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
@@ -161,7 +159,7 @@ internal fun NeriAppNavigationHost(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val homeHostRuntimeState = rememberHomeHostRuntimeState()
-    val homeSettingsPage = rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    val settingsShortcut = rememberSettingsShortcut()
 
     val navigationSceneRenderer = remember(
         sceneTheme.glass.controller,
@@ -247,7 +245,7 @@ internal fun NeriAppNavigationHost(
             navController = navController,
             navigationSceneRenderer = navigationSceneRenderer,
             homeHostRuntimeState = homeHostRuntimeState,
-            homeSettingsPage = homeSettingsPage,
+            settingsShortcut = settingsShortcut,
             currentDefaultStartDestination = currentDefaultStartDestination,
             showHomeTab = showHomeTab,
             offlineMode = offlineMode,

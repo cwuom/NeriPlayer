@@ -73,6 +73,7 @@ import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 internal data class LocalSongDetailsLoadState(
     val details: LocalMediaDetails?,
@@ -116,7 +117,7 @@ fun LocalSongDetailsDialog(
                 error = loadState.error
             }
             .logFailure("LocalSongDetails") { "Read local song details failed: songId=${song.id}" }
-            .onFailure { error = UiText.Literal(it.message ?: it.javaClass.simpleName) }
+            .onFailure { error = failureReason(it) }
     }
 
     AlertDialog(

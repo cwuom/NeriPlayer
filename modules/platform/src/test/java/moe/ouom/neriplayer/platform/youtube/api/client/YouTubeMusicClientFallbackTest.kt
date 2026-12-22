@@ -120,6 +120,29 @@ class YouTubeMusicClientFallbackTest {
         assertTrue(requests.any { it.url.host == "www.youtube.com" })
     }
 
+    @Test
+    fun `home and explore pass on why YouTube Music gave nothing`() = runTest {
+        val notice = "In your area, YouTube Music is only available to Premium members."
+        val client = client { request ->
+            if (request.url.encodedPath == "/") reply(request, bootstrapPage().body) else reply(request, noticePage(notice))
+        }
+
+        assertEquals(notice, noticeOf { client.getHomeFeedPage() })
+        assertEquals(notice, noticeOf { client.getExplorePlaylists() })
+        assertFalse(client.hasPersonalizedContent())
+    }
+
+    private suspend fun noticeOf(load: suspend () -> Unit): String? = try {
+        load()
+        null
+    } catch (error: YouTubeMusicNoticeException) {
+        error.notice
+    }
+
+    private fun noticePage(notice: String) =
+        """{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":""" +
+            """{"contents":[{"itemSectionRenderer":{"contents":[{"messageRenderer":{"text":{"runs":[{"text":"$notice"}]}}}]}}]}}}}]}}}"""
+
     private fun client(route: (Request) -> Response): YouTubeMusicClient {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             requests += chain.request()

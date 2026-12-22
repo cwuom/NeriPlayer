@@ -69,6 +69,7 @@ class ExploreTabletContentWidthTest {
                         loading = false,
                         error = null
                     ),
+                    onSignIn = {},
                     onRetry = {},
                     onClick = {},
                     offlineMode = true,

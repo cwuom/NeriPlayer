@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.common.concurrent.RequestGeneration
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NeteaseCollectionFeedback
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NowPlayingNeteasePlaylistOwner
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val YOUTUBE_MUSIC_CREATOR_SEARCH_LIMIT = 8
 
@@ -319,7 +320,7 @@ class NowPlayingViewModel : ViewModel() {
                         if (!current.matches(request)) current else current.copy(
                             error = feedbackText(
                                 CoreCommonR.string.error_search_failed,
-                                e.message.orEmpty()
+                                failureReason(e)
                             )
                         )
                     }

@@ -317,7 +317,7 @@ internal fun SettingsScreen(
     val onSettingsHighlightFinished: () -> Unit = navigation::clearHighlight
 
     fun navigateBackFromActiveSettingsPage() {
-        navigation.navigateBackFromPage(environment.onReturnFromHomeShortcut)
+        navigation.navigateBackFromPage(environment.onReturnFromShortcut)
     }
 
     val showSplitDetailBackButton = navigation.showSplitDetailBackButton

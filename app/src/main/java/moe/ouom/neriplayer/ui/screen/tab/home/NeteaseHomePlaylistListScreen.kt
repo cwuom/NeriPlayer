@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalResources
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -72,6 +73,7 @@ import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +92,7 @@ fun NeteaseHomePlaylistListScreen(
     offlineMode: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val homeViewModel: HomeViewModel = viewModel()
@@ -122,7 +125,7 @@ fun NeteaseHomePlaylistListScreen(
                 // 请求被下一次刷新取消时不是失败：否则第二次刷新成功后
                 // 页面仍会显示上一次请求的取消错误。
                 if (error is CancellationException) throw error
-                val message = error.message ?: error::class.java.simpleName
+                val message = resources.describeFailure(error)
                 errorText = message
                 // 已有旧歌单时保留列表，只用 Snackbar 提示刷新失败，
                 // 否则用户只会看到原列表，不知道刷新已经失败。

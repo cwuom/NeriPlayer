@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.lyrics.parser.resolveLyricsEditorSeed
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal class NowPlayingSongEditOwner(
@@ -522,7 +523,7 @@ internal class NowPlayingSongEditOwner(
     ) {
         NPLogger.e("NowPlayingSongEdit", "保存歌曲信息失败", error)
         snackbarHostState.showNeriSnackbar(
-            message = resources.getString(CoreCommonR.string.toast_save_failed, error.message.orEmpty()),
+            message = resources.getString(CoreCommonR.string.toast_save_failed, resources.describeFailure(error)),
             withDismissAction = true,
             duration = SnackbarDuration.Long
         )
@@ -692,7 +693,7 @@ internal class NowPlayingSongEditOwner(
     ) {
         NPLogger.e("NowPlayingSongEdit", "回写填充歌词失败", error)
         snackbarHostState.showNeriSnackbar(
-            message = resources.getString(CoreCommonR.string.toast_save_failed, error.message.orEmpty()),
+            message = resources.getString(CoreCommonR.string.toast_save_failed, resources.describeFailure(error)),
             withDismissAction = true,
             duration = SnackbarDuration.Long
         )
