@@ -23,7 +23,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.playback.WaveformSlider
 import org.junit.Assert.assertEquals
@@ -53,8 +56,9 @@ class NarrowWindowLayoutTest {
                 }
             }
         }
-        val count = rule.onNodeWithText("3 selected", substring = true)
-        val delete = rule.onNodeWithText("Delete Selected", substring = true)
+        val resources = ApplicationProvider.getApplicationContext<Application>().resources
+        val count = rule.onNodeWithText(resources.getQuantityString(AppR.plurals.common_selected_count, 3, 3))
+        val delete = rule.onNodeWithText(resources.getString(CoreCommonR.string.common_delete_selected))
         val roomy = count.getUnclippedBoundsInRoot()
         assertTrue(delete.getUnclippedBoundsInRoot().top < roomy.bottom)
 
@@ -63,8 +67,8 @@ class NarrowWindowLayoutTest {
         assertEquals(roomy.width.value, narrow.width.value, 1f)
         assertTrue(delete.getUnclippedBoundsInRoot().top >= narrow.bottom)
         delete.performClick()
-        rule.onNodeWithText("Select All", substring = true).performClick()
-        rule.onNodeWithContentDescription("Exit", substring = true, ignoreCase = true).performClick()
+        rule.onNodeWithText(resources.getString(CoreCommonR.string.action_select_all)).performClick()
+        rule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.action_exit_multi_select)).performClick()
         rule.runOnIdle { assertEquals(listOf("delete", "all", "exit"), taps) }
     }
 
