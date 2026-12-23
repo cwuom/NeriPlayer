@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Sinkronkan lagu yang disukai</string>
+    <string name="mod_sync_likes_about">Favorit di sini juga disukai di akunmu, dan sebaliknya</string>
+    <string name="mod_sync_plays">Laporkan yang diputar</string>
+    <string name="mod_sync_plays_about">Lagu yang kamu dengar masuk ke riwayat akunmu</string>
+    <string name="mod_like_failed">%1$s: suka tidak tersimpan di akunmu. Favorit di sini tetap sama</string>
+    <string name="mod_save_failed">%1$s: sudah diubah di sini, tetapi tidak di akunmu</string>
+    <string name="mod_playlist_delete">Hapus \"%1$s\"?</string>
+    <string name="mod_playlist_deleted">\"%1$s\" dihapus</string>
+    <string name="mod_playlist_about">Deskripsi</string>
+    <string name="mod_play_similar">Putar lagu serupa</string>
+    <string name="mod_play_similar_about">Terus diputar sampai kamu menghentikannya</string>
+    <string name="mod_radio_empty">%1$s belum punya lagu lain untuk diputar</string>
+    <string name="mod_account_until">Sampai %1$s</string>
+</resources>

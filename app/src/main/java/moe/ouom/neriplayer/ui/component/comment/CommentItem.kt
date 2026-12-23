@@ -81,8 +81,24 @@ private val CommentActionContentPadding = PaddingValues(horizontal = 14.dp, vert
  * @param likingIds 点赞在途的评论 id 集合, 用于楼中楼点赞按钮的加载态
  * @param onLikeReply 点击楼中楼点赞, 参数是该回复的评论 id
  * @param showReplyActions 是否显示回复和楼中楼入口，百科预览只保留点赞
+ * @param canReply 平台不能回复时只留下看回复的入口
  */
 private val CommentHairlineInset = 56.dp
+
+/** 外框与点赞按钮保持一致: 原来没有底色, 看起来不像可点的按钮 */
+@Composable
+private fun CommentReplyButton(text: String, enabled: Boolean, onClick: () -> Unit) = HapticTextButton(
+    onClick = onClick,
+    enabled = enabled,
+    modifier = Modifier.heightIn(min = CommentActionMinHeight),
+    colors = ButtonDefaults.textButtonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.primary
+    ),
+    contentPadding = CommentActionContentPadding
+) {
+    Text(text, style = MaterialTheme.typography.labelLarge)
+}
 
 @Composable
 internal fun CommentItem(
@@ -101,6 +117,7 @@ internal fun CommentItem(
     likingIds: Set<String> = emptySet(),
     onLikeReply: (String) -> Unit = {},
     showReplyActions: Boolean = true,
+    canReply: Boolean = true,
     onTimestampClick: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -114,7 +131,7 @@ internal fun CommentItem(
 
     CommentActionBox(
         comment, comment.id, replyEnabled, onReply, modifier.fillMaxWidth(),
-        showReplyAction = showReplyActions
+        showReplyAction = showReplyActions && canReply
     ) {
         val clean = NeriDesign.isClean
         val hairline = MaterialTheme.colorScheme.outlineVariant
@@ -221,7 +238,7 @@ internal fun CommentItem(
                             isLiking = reply.id in likingIds,
                             likeEnabled = likeEnabled && !offlineMode,
                             onLike = { onLikeReply(reply.id) },
-                            showReplyAction = showReplyActions,
+                            showReplyAction = showReplyActions && canReply,
                             onTimestampClick = onTimestampClick
                         )
                     }
@@ -231,36 +248,15 @@ internal fun CommentItem(
                     Spacer(Modifier.weight(1f))
                     if (showReplyActions) {
                         if ((comment.replyCount ?: 0L) > 0L || comment.previewReplies.isNotEmpty() || hasReplyThread) {
-                            // 外框与点赞按钮保持一致: 原来没有底色, 看起来不像可点的按钮
-                            HapticTextButton(
-                                onClick = onToggleReplies,
-                                enabled = hasReplyThread || !offlineMode,
-                                modifier = Modifier.heightIn(min = CommentActionMinHeight),
-                                colors = ButtonDefaults.textButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.primary
-                                ),
-                                contentPadding = CommentActionContentPadding
-                            ) {
-                                Text(
-                                    text = if (repliesExpanded) stringResource(AppR.string.comment_collapse_replies)
-                                        else stringResource(AppR.string.comment_reply_count_format,
-                                            formatPlayCount(context, comment.replyCount ?: comment.previewReplies.size.toLong())),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        } else {
-                            HapticTextButton(
-                                onClick = { onReply(CommentReplyTarget(comment.id, comment.id, username)) },
-                                enabled = replyEnabled,
-                                modifier = Modifier.heightIn(min = CommentActionMinHeight),
-                                colors = ButtonDefaults.textButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.primary
-                                ),
-                                contentPadding = CommentActionContentPadding
-                            ) {
-                                Text(stringResource(AppR.string.comment_reply), style = MaterialTheme.typography.labelLarge)
+                            CommentReplyButton(
+                                if (repliesExpanded) stringResource(AppR.string.comment_collapse_replies)
+                                else stringResource(AppR.string.comment_reply_count_format,
+                                    formatPlayCount(context, comment.replyCount ?: comment.previewReplies.size.toLong())),
+                                enabled = hasReplyThread || !offlineMode, onClick = onToggleReplies
+                            )
+                        } else if (canReply) {
+                            CommentReplyButton(stringResource(AppR.string.comment_reply), replyEnabled) {
+                                onReply(CommentReplyTarget(comment.id, comment.id, username))
                             }
                         }
                         Spacer(Modifier.width(8.dp))

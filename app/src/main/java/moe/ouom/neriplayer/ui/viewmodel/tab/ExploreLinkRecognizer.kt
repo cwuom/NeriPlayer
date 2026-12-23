@@ -169,7 +169,7 @@ private fun biliArtistIdSegment(uri: URI): String? {
     }
 }
 
-private fun extractExploreHttpUrl(input: String): String? {
+internal fun extractExploreHttpUrl(input: String): String? {
     val trimmed = input.trim()
     if (trimmed.isBlank()) return null
     return embeddedHttpUrl(trimmed)

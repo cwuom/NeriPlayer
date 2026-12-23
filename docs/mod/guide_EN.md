@@ -218,6 +218,12 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 | `url(song, quality)` | Playback, downloads, preloading | A stream address |
 | `lyric(song)` | The player page | Lyrics |
 | `create(title)`, `add(id, songs)`, `remove(id, songs)` | Library, the menu of a song, the playlist page | See [Letting the user edit playlists](#letting-the-user-edit-playlists) |
+| `like(song, liked)`, `liked(songs)` | The heart of a song | See [Syncing liked songs](#syncing-liked-songs) |
+| `save(target, saved)`, `savedAlbums(page)`, `savedArtists(page)` | Saving playlists, albums and artists, and Library | See [Saving playlists, albums and artists](#saving-playlists-albums-and-artists) |
+| `comments`, `comment`, `likeComment` | Comments on the player page | See [Comments](#comments) |
+| `link(target)`, `linkHosts`, `open(url)` | The share menu, the search box on the Explore page | See [Links](#links) |
+| `similar(song)`, `radio({ song, recent })` | The More menu of the player page, Library | See [Endless playback](#endless-playback) |
+| `played({ song, playedMs, completed })` | A switch in the account card | See [Reporting plays](#reporting-plays) |
 | `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
 
 Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
@@ -349,6 +355,22 @@ login: {
 
 `check` answers `'waiting'` (not scanned yet), `'scanned'` (waiting for the user to confirm), `'expired'`, or the account once signed in. After 3 failures in a row the app stops and shows the error. A code that has not led to a sign-in within 5 minutes also counts as expired, and tapping **New code** calls `create` again. `text` holds up to 1000 bytes. You can also return just the text, which then serves as the `ticket` too.
 
+#### The account card
+
+Besides `name` and `session`, all three ways to sign in and `refresh` may return the following. It is shown on the card in **Third-party Sign-in**:
+
+```js
+return {
+  name: nickname, session: { token },
+  avatarUrl: 'https://cdn.example.com/me.jpg',   // its host must be allowed
+  detail: '12 followers',                         // a line below the name, at most 80 characters
+  badge: 'Plus',                                 // a mark next to the name, at most 16 characters
+  expiresAt: Date.now() + 30 * 86400000,         // when the badge ends. It is hidden afterwards
+}
+```
+
+When something changes later, call `neri.account.update({ detail: '13 followers' })`. What you leave out stays, and `null` takes it away.
+
 #### Renewing by itself
 
 Credentials stop working after a while. With `refresh`, the app replaces them before the user notices:
@@ -376,14 +398,15 @@ The app then calls `refresh`, stores the new `session` and runs your function on
 
 `refresh` may also `throw neri.account.expired('This account was signed out elsewhere')`. That counts as expired like `null`, but gives a reason. The pages of the source show your reason if there is one, and "Your sign-in has expired. Please sign in again" if there is none. The `error.code` of such an error is `account-expired`.
 
-`create`, `add` and `remove` of a source are different. The call that broke off may already have written a part, and running it again would write it twice. So the app renews but does not run them again. This one call fails with "the sign-in was renewed, please try again" and the `error.code` `account-renewed`. The new `session` is kept, and the user only has to tap once more.
+The functions of a source that write to the account are different: `create`, `add`, `remove`, `rename`, `delete`, `comment` and `played`. The call that broke off may already have written a part, and running it again would write it twice. So the app renews but does not run them again. This one call fails with "the sign-in was renewed, please try again" and the `error.code` `account-renewed`. The new `session` is kept, and the user only has to tap once more.
 
 All other functions run a second time, so find out about the expired sign-in before you do anything that has consequences.
 
 | Call | Meaning |
 |---|---|
 | `neri.account.session()` | The current `session`, or `null` when not signed in |
-| `neri.account.state()` | `{ name, at, expired }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
+| `neri.account.state()` | `{ name, at, expired, avatarUrl, detail, badge, expiresAt }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
+| `neri.account.update({ … })` | Change what [the account card](#the-account-card) shows |
 | `neri.account.use((session) => …)` | Do something with the `session`, renew it and try once more when it has expired, including anything it writes. The functions of a source already work this way. Use it in menu items, buttons, events and scheduled tasks |
 | `neri.account.renew()` | Renew now and return the new `session` |
 
@@ -399,6 +422,8 @@ With these functions in your source, users can edit their own playlists on your 
 create: async (title) => (await postJson('/playlists', { title })).id,   // returns the ID of the new playlist
 add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
 remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+rename: (id, { title, description }) => postJson(`/playlists/${id}/edit`, { title, description }),
+delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 ```
 
 | With | The app offers |
@@ -406,11 +431,96 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 | `create` | A button for a new playlist on the page of this source in Library |
 | `add` (`playlists` is needed as well) | "Add to a … playlist" in the menu of every song, wherever it comes from |
 | `remove` | Removing selected songs in a playlist. The app asks the user first |
+| `rename` | Renaming in the menu of a playlist, title and description together |
+| `delete` | Deleting in the menu of a playlist. The app asks the user first |
 
 - `songs` are always songs of your source. For songs from elsewhere, the app looks them up with your `search` first, adds only those it is sure about and tells the user which were not found. So write `search` too if you want to accept them.
-- A playlist with `editable: false` offers no adding or removing. Use it for playlists of other people that the user follows.
+- A playlist with `editable: false` offers no adding, removing, renaming or deleting. Use it for playlists of other people that the user follows.
+- Playlists with the same `group: 'Name of the folder'` stand together in Library, under that name.
 - Throw an error when something did not work instead of returning quietly. The app does not try again for you. When the sign-in has expired, it [renews](#renewing-by-itself) but does not repeat the call.
 - If the source has a sign-in, the menu item for adding appears once the user is signed in.
+
+### Syncing liked songs
+
+```js
+like: (song, liked) => postJson('/me/likes', { id: song.id, liked }),
+liked: async (songs) => {
+  const { ids } = await postJson('/me/likes/check', { ids: songs.map((song) => song.id) })
+  return songs.map((song) => ids.includes(song.id))      // answered in the order received
+},
+```
+
+With `like`, the account card of the user gets a switch **Sync liked songs**, which is off at first. Once the user turns it on, the app calls `like` whenever one of your songs is added to or removed from the favorites. With `liked` as well, songs liked on the platform join the favorites in the app, and those no longer liked there leave them.
+
+- `liked` receives at most 100 songs at once. Answer `true` or `false` in the same order, or `null` when you cannot tell. If the number of answers differs, the whole batch is ignored.
+- The app only checks favorites and the song that is playing. It never asks for all liked songs of the account.
+- Throw an error when it did not work. The app tells the user, keeps the favorite and tries again after the next start.
+
+### Saving playlists, albums and artists
+
+Your playlists, albums and artists can be saved next to those of the built-in platforms without any work on your side. With `save`, the app tells you after something was saved or taken back. If that fails the user sees it, and what was saved in the app stays.
+
+```js
+save: (target, saved) => postJson('/me/saved', { type: target.type, id: target.id, saved }),
+savedAlbums: async (page) => ({ items: (await getJson(`/me/albums?page=${page}`)).map(toAlbum), hasMore: true }),
+savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}`)).map(toArtist), hasMore: true }),
+```
+
+`target` is `{ type, id, title }`. `type` is `playlist`, `album` or `artist`, and `id` is the one you gave. The `target` of comments and links looks the same, and its `type` can also be `song`.
+
+`savedAlbums` and `savedArtists` are the albums saved and the artists followed in the account. Library shows them next to the playlists. An album is `{ id, title, artist, coverUrl, songCount }`, an artist `{ id, name, coverUrl, detail }`.
+
+### Comments
+
+```js
+async comments(target, { page, sort, parent }) {   // sort is 'hot' or 'new'
+  const result = await getJson(`/songs/${target.id}/comments?page=${page}&sort=${sort}&parent=${parent ?? ''}`)
+  return { items: result.items.map(toComment), total: result.total, hasMore: result.more }
+},
+comment: (target, text, replyTo) => postJson(`/songs/${target.id}/comments`, { text, replyTo }),
+likeComment: (target, id, liked) => postJson(`/comments/${id}/like`, { liked }),
+```
+
+They appear in the comments of the player page. For now only songs have comments, so `target.type` is `song`. Without `comment` there is no text field, and without `likeComment` nothing can be liked.
+
+A comment is `{ id, author, text, time, likes, liked, replyCount, replies, quote, images }`. `author` is a name or `{ id, name, avatarUrl }`, `time` is in milliseconds, and `replies` are a few replies to show below, at most 3. When `replyCount` is above 0 the user can open the replies, and the app asks you again with `parent`. The text is shown as it is, HTML is not understood.
+
+### Links
+
+```js
+link: (target) => `https://www.example.com/${target.type}/${target.id}`,
+linkHosts: ['www.example.com'],
+async open(url) {
+  const id = /\/song\/(\d+)/.exec(url)?.[1]
+  return id ? { song: toSong(await getJson(`/songs/${id}`)) } : null
+},
+```
+
+`link` gives the address used when the user shares a song, playlist, album or artist. Return `null` if there is none, and only the name is shared.
+
+When the user pastes a link into the search box on the Explore page, the app first checks the built-in platforms and then asks the mods that list the site in `linkHosts`. `open` returns `{ song }`, `{ playlist }`, `{ album }` or `{ artist }`, or `null` if you do not know the link.
+
+- `linkHosts` holds host names, and `*.example.com` matches all subdomains. `*` does not count, and the sites of built-in platforms cannot be claimed.
+- You only receive links to these sites and see nothing else that the user pastes. Addresses with a user name and password are never handed over.
+
+### Endless playback
+
+```js
+similar: async (song) => (await getJson(`/songs/${song.id}/similar`)).map(toSong),
+radio: async ({ song, recent }) => (await postJson('/radio', { seed: song?.id, played: recent.map((one) => one.id) })).map(toSong),
+```
+
+With either of them, the More menu offers **Play similar songs** while one of your songs is playing. With `radio`, the page of this source in Library also has **Start radio**. When it starts there, `song` is `null` and you choose the songs.
+
+The app asks for more shortly before the songs run out, until the user plays something else. `recent` holds what was played in this round, oldest first, at most 20 songs. At most 100 songs are taken at once, and those already played are dropped.
+
+### Reporting plays
+
+```js
+played: ({ song, playedMs, completed }) => postJson('/me/history', { id: song.id, seconds: Math.round(playedMs / 1000), completed }),
+```
+
+With `played`, the account card gets a switch **Report what you play**. It is off at first, and nothing is called until the user turns it on. `playedMs` is the time really listened, and `completed` tells whether the song reached its end. You only receive your own songs. A failure is only written to the log and never sent again.
 
 ## 7. Events, the player and playlists
 
@@ -1335,7 +1445,7 @@ Users see the same page, so do only what your `@description` says. It holds no c
 | `signed-out:<platform>` | You read or change playlists, search or look up a song with `neri.platform`, and the user is not signed in to that platform |
 | `declined` | The app asked and the user did not agree: to remove or unlike songs in a platform account, to delete a playlist, or to download songs or delete downloads |
 | `account-expired` | The sign-in to your own platform has expired and cannot be renewed |
-| `account-renewed` | The sign-in was renewed during `create`, `add` or `remove`, which did not run again. Let the user try once more |
+| `account-renewed` | The sign-in was renewed during a function that writes to the account, such as `create`, `add` or `comment`, which did not run again. Let the user try once more |
 | `aborted` | The request was cancelled |
 
 In menu items and buttons you can leave these errors alone. The app tells the user the reason.

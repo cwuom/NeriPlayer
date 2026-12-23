@@ -60,7 +60,7 @@ neri.menu({
 | 文件 | 演示什么 | 权限 |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
-| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
+| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、收藏、评论、分享链接、电台、播放、歌词、设置项 | 音源、联网、账号 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
 | [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
@@ -96,7 +96,12 @@ neri.menu({
 |---|---|---|
 | 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
 | 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |
-| 让用户在应用里新建、添加、移出这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove` | `source` |
+| 让用户在应用里新建、添加、移出、重命名和删除这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove`、`rename`、`delete` | `source` |
+| 收藏歌曲时也在这个平台点喜欢，平台上喜欢的也进应用，收藏歌单、专辑和歌手时告诉平台 | `neri.source` 的 `like`、`liked`、`save`、`savedAlbums`、`savedArtists` | `source` |
+| 看评论、发评论和点赞 | `neri.source` 的 `comments`、`comment`、`likeComment` | `source` |
+| 分享这个平台的链接，认出用户贴进来的链接 | `neri.source` 的 `link`、`linkHosts`、`open` | `source` |
+| 一直播放相似的歌，把听过的歌记到平台上 | `neri.source` 的 `similar`、`radio`、`played` | `source` |
+| 在账号卡片上显示头像、说明和标记 | `neri.source` 的 `login`、`neri.account.update` | `account` |
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
 | 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | 过滤、排序搜索结果，改写要搜的文字 | `neri.hook('search.results')`、`neri.hook('search.query')` | `search.modify` |

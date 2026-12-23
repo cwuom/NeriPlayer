@@ -10,8 +10,9 @@ enum class ModSync(val id: String, internal val method: String) {
     /** 听过的歌 */
     Plays("plays", "played");
 
-    /** 设置里要不要给出这个开关 */
-    fun offeredBy(mod: InstalledMod): Boolean = mod.offers(method)
+    /** 设置里要不要给出这个开关。登录过期时留着，重新登录以后接着用 */
+    fun offeredBy(mod: InstalledMod): Boolean =
+        mod.offers(method) && (mod.contributions.source?.login == null || mod.accountName != null)
 
     fun chosenIn(mod: InstalledMod): Boolean = id in mod.synced
 }

@@ -22,6 +22,15 @@ import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModCommentSort
+import moe.ouom.neriplayer.mod.source.ModComments
+import moe.ouom.neriplayer.mod.source.ModLinked
+import moe.ouom.neriplayer.mod.source.ModLinks
+import moe.ouom.neriplayer.mod.source.ModPlays
+import moe.ouom.neriplayer.mod.source.ModRadio
+import moe.ouom.neriplayer.mod.source.ModSync
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -206,6 +215,75 @@ class ModSourceExamplesTest {
         assertEquals("/playlists/9/add" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
         edits.remove(catalog.playlists(mod.id).first(), catalog.search(mod.id, "晴天", 1).songs)
         assertEquals("/playlists/2/remove" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
+    }
+
+    @Test
+    fun platformExampleKeepsTheAccountInStepWithTheApp() = runBlocking {
+        val track = """{"id":7,"title":"T","artists":[{"name":"A"}],"duration":12}"""
+        val album = """{"id":5,"title":"L","artists":[{"name":"A"}],"count":9}"""
+        serve { request ->
+            when (request.url.encodedPath) {
+                "/login" -> """{"nickname":"Neri","token":"t","refreshToken":"r","avatar":"https://cdn.example.com/me.jpg","followers":3,"plan":{"name":"Plus","until":4102444800000}}"""
+                "/me/likes/check" -> """{"ids":[7]}"""
+                "/me/albums" -> """{"items":[$album],"hasMore":true}"""
+                "/me/artists" -> """{"items":[{"id":8,"name":"A","intro":"I"}]}"""
+                "/tracks/7/comments" -> """{"items":[{"id":1,"user":{"name":"B"},"text":"<b>hi</b>","time":1700000000,"likes":2,"liked":true}],"total":1}"""
+                "/find/song" -> track
+                "/find/album" -> album
+                "/radio", "/search" -> """{"items":[$track]}"""
+                "/me/playlists" -> """{"items":[{"id":2,"title":"Mine","folder":"Gym"}]}"""
+                else -> if (request.method == "POST") "{}" else null
+            }
+        }
+        val mod = install("platform-source.js", "api.example.com")
+        val manager = harness.manager
+        manager.accounts.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList())
+        val card = manager.find(mod.id)!!.accountCard
+        assertEquals(listOf("https://cdn.example.com/me.jpg", "3 位粉丝", "Plus"), listOf(plain(card.avatarUrl), card.detail, card.badge))
+        fun sent() = requests.last().let { it.url.encodedPath to it.body?.utf8() }
+
+        val collections = ModCollections(manager)
+        val saved = collections.albums(mod.id, 1)
+        assertEquals(listOf("L", "A", 9), saved.items.single().let { listOf(it.title, it.subtitle, it.songCount) })
+        assertTrue(saved.hasMore)
+        assertEquals("I", collections.artists(mod.id, 1).items.single().subtitle)
+        collections.save(saved.items.single(), saved = true)
+        assertEquals("/me/saved" to """{"type":"album","id":"5","saved":true}""", sent())
+
+        val mine = catalog.playlists(mod.id).single()
+        assertEquals("Gym", mine.group)
+        val edits = ModPlaylistEdits(manager, catalog)
+        edits.rename(mine, "New", "About")
+        assertEquals("/playlists/2/edit" to """{"title":"New","description":"About"}""", sent())
+        edits.delete(mine)
+        assertEquals("/playlists/2/delete", requests.last().url.encodedPath)
+
+        val links = ModLinks(manager)
+        val opened = (links.open("https://www.example.com/song/7?from=x") as ModLinked.Track).song
+        assertEquals("L", (links.open("https://www.example.com/album/5") as ModLinked.Collection).target.title)
+        val count = requests.size
+        assertNull("another site is none of its business", links.open("https://other.example.com/song/7"))
+        assertEquals(count, requests.size)
+        val target = ModTarget.of(opened)!!
+        assertEquals("https://www.example.com/song/7", links.link(target))
+
+        val comments = ModComments(manager)
+        val first = comments.load(target, 1, ModCommentSort.Newest).comments.single()
+        assertEquals(listOf("B", "<b>hi</b>", 1_700_000_000_000L, true), listOf(first.author, first.text, first.time, first.liked))
+        assertEquals("new", requests.last().url.queryParameter("sort"))
+        comments.send(target, "yes", first.id)
+        assertEquals("/tracks/7/comments/add" to """{"text":"yes","replyTo":"1"}""", sent())
+        comments.like(target, first.id, liked = false)
+        assertEquals("/comments/1/like" to """{"liked":false}""", sent())
+
+        assertEquals("T", ModRadio(manager).next(mod.id, null, listOf(opened)).single().name)
+        assertEquals("/radio" to """{"seed":null,"played":["7"]}""", sent())
+        val plays = ModPlays(manager)
+        plays.report(opened, playedMs = 61_000, completed = false)
+        assertEquals("nothing is reported before the user turns it on", "/radio", requests.last().url.encodedPath)
+        manager.setSynced(mod.id, ModSync.Plays, on = true)
+        plays.report(opened, playedMs = 61_000, completed = false)
+        assertEquals("/me/history" to """{"track":"7","seconds":61,"completed":false}""", sent())
     }
 
     @Test

@@ -142,6 +142,13 @@ When the local favorites sync both ways with NetEase, removing a favorite takes 
 
 Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
 
+What users do with the content of a mod platform, such as saving, comments, links, radio and reporting plays, lives in the package `mod.source`, and the interface reaches it through `AppMods.sources`. All of it goes through `SourceCalls`: without the source permission, the method or a sign-in, the script is not even woken up. `ModTarget` says which song, playlist, album or artist is meant.
+
+- `ModLikes` syncs liked songs in both directions. As with NetEase favorites, only a song that both sides have seen can be taken back. Until the user turns on the `ModSync` switch of a source, it neither reads the favorites nor follows playback.
+- Saving changes the app first, then `ModCollections` tells the platform. Nothing is lost when the platform refuses.
+- `ModLinks` hands a mod only links to the sites in `linkHosts`. Sites of built-in platforms, `*` and addresses with a password are out.
+- Methods that write to the account are called once. `ONCE` in `source.js` lists those that must not run again even after a renewal.
+
 ### Scheduled tasks
 
 `ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other, and a slow one does not hold up the rest.

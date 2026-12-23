@@ -121,7 +121,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
 
     @Test
     fun `wrong platform is rejected before client access`(): Unit = runBlocking {
-        val wrong = source.copy(platform = CommentPlatform.entries.single { it != platform })
+        val wrong = source.copy(platform = CommentPlatform.entries.first { it != platform })
         assertTrue(runCatching { repository.loadComments(wrong, 1, 20) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { repository.cachedComments(wrong, 20, CommentSort.HOT) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { repository.setLiked(wrong, "1", true) }.exceptionOrNull() is IllegalArgumentException)
@@ -179,6 +179,6 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
-        fun platforms() = CommentPlatform.entries.map { arrayOf(it) }
+        fun platforms() = listOf(CommentPlatform.NETEASE, CommentPlatform.BILIBILI).map { arrayOf(it) }
     }
 }

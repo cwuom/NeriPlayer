@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod.account
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +40,10 @@ internal fun ModAccountCards() {
     OriginalAppText {
         sources.forEach { mod ->
             SettingsAccountCardSurface {
-                ModAccountRow(mod, { ModAvatar(mod.id, mod.contributions.source?.name.orEmpty(), 44.dp) }, onLogin = { loginId = mod.id })
+                Column {
+                    ModAccountRow(mod, { ModAvatar(mod.id, mod.contributions.source?.name.orEmpty(), 44.dp) }, onLogin = { loginId = mod.id })
+                    ModSyncRows(mod)
+                }
             }
         }
         sources.firstOrNull { it.id == loginId }?.let { ModLoginDialog(it) { loginId = null } }
@@ -55,7 +59,8 @@ internal fun ModAccountRow(
     val logout = rememberLogout(mod, vm)
     ModRow(
         title = mod.contributions.source?.name ?: mod.manifest.name, description = accountText(mod, allowed),
-        warning = allowed && mod.accountExpired, leading = leading
+        warning = allowed && mod.accountExpired, leading = { ModAccountAvatar(mod, leading) },
+        below = { if (mod.accountName != null) ModAccountFacts(mod.accountCard) }
     ) {
         // 过期的账号先提供重新登录，要退出可以在登录窗口里退
         if (mod.accountName == null || mod.accountExpired) MiuixSettingsButton(onClick = onLogin, enabled = allowed && mod.running) {

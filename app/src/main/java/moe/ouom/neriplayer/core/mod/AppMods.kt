@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.mod.data.appModUserData
 import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
 import moe.ouom.neriplayer.core.mod.signal.followSignals
+import moe.ouom.neriplayer.core.mod.source.ModSourceActions
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -30,6 +31,7 @@ import moe.ouom.neriplayer.mod.audio.LxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModHostServices
@@ -42,6 +44,7 @@ import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
 import moe.ouom.neriplayer.mod.workshop.WorkshopRefusal
@@ -76,7 +79,7 @@ class AppMods internal constructor(
             appVersion = BuildConfig.VERSION_NAME,
             language = { appLanguageTag(context) },
             services = ModHostServices(
-                PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts),
+                PlayerModPlayer, PlaylistModLibrary(context, ::syncedSources), screen, AppModPlatforms(context, accounts),
                 appModUserData(context, screen, accounts), AppModDevice(context, scope), AppModLive(visibility.visible), AudioChain::status
             ),
             vault = EncryptedModSessionVault(context),
@@ -93,6 +96,7 @@ class AppMods internal constructor(
     internal val editedPlaylists = mutableEdited.asSharedFlow()
     internal val playlists =
         ModPlaylistKeeper(context, manager, catalog, ModPlaylistEdits(manager, catalog), screen, onCreated = mutableEdited::emit)
+    val sources = ModSourceActions(context, scope, manager)
     val lists = ModLists(manager)
     val playback = ModPlayback(manager, screen::refused)
 
@@ -105,7 +109,8 @@ class AppMods internal constructor(
     /** 只读一份索引。没有安装模组时这里就结束了，不会启动隔离进程 */
     fun start() {
         scope.launch(Dispatchers.IO) { manager.load() }
-        scope.launch { reportPlayerEvents(manager) }
+        scope.launch { reportPlayerEvents(manager, sources.plays) }
+        scope.launch { sources.keepLikes(visibility.visible) }
         scope.launch { manager.keepTasks() }
         scope.launch { manager.keepServers() }
         scope.launch { manager.keepListening() }
@@ -114,6 +119,9 @@ class AppMods internal constructor(
         scope.launch { followSignals(manager, context) }
         scope.launch { askWhilePlaying(manager, playback) }
     }
+
+    /** 模组系统创建好以后才会问 */
+    private fun syncedSources(): Set<String> = sources.withSyncedLikes()
 
     /** 最近播放要不要记下这首。没有模组过问时当场就记，有的话边等边放，不挡着下一首 */
     internal fun remember(song: SongItem, history: PlayHistoryRepository) {
@@ -176,6 +184,23 @@ class AppMods internal constructor(
             AppFeedback.showToast(message = it)
             mutableEdited.emit(modId)
         }
+    }
+
+    /** 改的是平台账号里的歌单，应用里收藏过的也跟着换名字 */
+    internal fun renamePlaylist(playlist: ModPlaylist, onRenamed: (ModPlaylist) -> Unit) = act(playlist.modId, "playlist edit") {
+        val renamed = playlists.rename(playlist) ?: return@act
+        withContext(Dispatchers.Main) { onRenamed(renamed) }
+        sources.saves.refresh(ModTarget.of(renamed))
+        mutableEdited.emit(playlist.modId)
+    }
+
+    internal fun deletePlaylist(playlist: ModPlaylist, onDeleted: () -> Unit) = act(playlist.modId, "playlist edit") {
+        val message = playlists.delete(playlist)
+        // 先离开这一页，不然它会去取一个已经没有了的歌单
+        withContext(Dispatchers.Main) { onDeleted() }
+        AppFeedback.showToast(message = message)
+        sources.saves.forget(ModTarget.of(playlist))
+        mutableEdited.emit(playlist.modId)
     }
 
     /** 模组没能做成时说出是哪个模组 */

@@ -218,6 +218,12 @@ neri.source({
 | `url(歌曲, 音质)` | 播放、下载、预加载 | 播放地址 |
 | `lyric(歌曲)` | 播放页 | 歌词 |
 | `create(标题)`、`add(id, 歌曲)`、`remove(id, 歌曲)` | 媒体库、歌曲的菜单、歌单页 | 见[让用户修改歌单](#让用户修改歌单) |
+| `like(歌曲, 喜欢)`、`liked(歌曲列表)` | 收藏歌曲的红心 | 见[同步喜欢的歌](#同步喜欢的歌) |
+| `save(目标, 收藏)`、`savedAlbums(页码)`、`savedArtists(页码)` | 歌单、专辑和歌手的收藏，媒体库 | 见[收藏歌单专辑和歌手](#收藏歌单专辑和歌手) |
+| `comments`、`comment`、`likeComment` | 播放页的评论 | 见[评论](#评论) |
+| `link(目标)`、`linkHosts`、`open(网址)` | 分享菜单，探索页的搜索框 | 见[链接](#链接) |
+| `similar(歌曲)`、`radio({ song, recent })` | 播放页的更多菜单，媒体库 | 见[一直放下去](#一直放下去) |
+| `played({ song, playedMs, completed })` | 账号卡片上的开关 | 见[上报播放记录](#上报播放记录) |
 | `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
 
 页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
@@ -349,6 +355,22 @@ login: {
 
 `check` 返回 `'waiting'`（还没扫）、`'scanned'`（扫了，等用户确认）、`'expired'`（过期了），或者登录好的账号。连着 3 次出错就停下来，把错误显示给用户。5 分钟没有登录好也算过期，用户点 **换一张** 会重新调用 `create`。`text` 最长 1000 字节，只有它也可以直接返回文本，这时 `ticket` 就是它自己。
 
+#### 账号卡片
+
+三种登录方式和 `refresh` 除了 `name` 和 `session`，还可以返回这几项，显示在 **第三方平台登录** 的卡片上：
+
+```js
+return {
+  name: nickname, session: { token },
+  avatarUrl: 'https://cdn.example.com/me.jpg',   // 主机要在联网名单里
+  detail: '12 位粉丝',                            // 名字下面的一行字，最多 80 个字符
+  badge: 'Plus',                                 // 名字旁边的标记，最多 16 个字符
+  expiresAt: Date.now() + 30 * 86400000,         // 标记到什么时候为止，过了就不再显示
+}
+```
+
+以后有变化时调用 `neri.account.update({ detail: '13 位粉丝' })`，没写的几项不变，写成 `null` 就是去掉。
+
 #### 自动续期
 
 登录凭证过一段时间会失效。写了 `refresh`，应用就能在用户察觉之前换好新的：
@@ -376,14 +398,15 @@ if (response.status === 401) throw neri.account.expired()
 
 `refresh` 里也可以 `throw neri.account.expired('账号在别处退出了')`，和返回 `null` 一样算失效，只是多了原因。写了原因的，音源的页面照它显示；没有写的，显示“登录已过期，请重新登录”。这种错误的 `error.code` 是 `account-expired`。
 
-音源的 `create`、`add` 和 `remove` 例外：断在半路的那一次可能已经写进去一部分，重做会写两遍。所以应用只续期，不重做，这一次以“the sign-in was renewed, please try again”失败，`error.code` 是 `account-renewed`。新的 `session` 已经存好，用户再点一次就行。
+音源里会写进账号的 `create`、`add`、`remove`、`rename`、`delete`、`comment` 和 `played` 例外：断在半路的那一次可能已经写进去一部分，重做会写两遍。所以应用只续期，不重做，这一次以“the sign-in was renewed, please try again”失败，`error.code` 是 `account-renewed`。新的 `session` 已经存好，用户再点一次就行。
 
 其他函数会重做一遍，请先发现失效，再做有后果的事。
 
 | 用法 | 说明 |
 |---|---|
 | `neri.account.session()` | 现在的 `session`，没有登录是 `null` |
-| `neri.account.state()` | `{ name, at, expired }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
+| `neri.account.state()` | `{ name, at, expired, avatarUrl, detail, badge, expiresAt }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
+| `neri.account.update({ … })` | 换掉[账号卡片](#账号卡片)上的内容 |
 | `neri.account.use((session) => …)` | 带着 `session` 做一件事，失效时续期再重做一次，里面写了内容的也会重做。音源的函数已经自带这一层，菜单、按钮、事件和定时任务里要自己写 |
 | `neri.account.renew()` | 马上续期，返回新的 `session` |
 
@@ -399,6 +422,8 @@ if (response.status === 401) throw neri.account.expired()
 create: async (title) => (await postJson('/playlists', { title })).id,   // 返回新歌单的 id
 add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
 remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+rename: (id, { title, description }) => postJson(`/playlists/${id}/edit`, { title, description }),
+delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 ```
 
 | 写了 | 界面上多出 |
@@ -406,11 +431,96 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 | `create` | 媒体库里这个音源的页面上，新建歌单的按钮 |
 | `add`（还要有 `playlists`） | 歌曲菜单里的“添加到……歌单”，任何来源的歌都有这一项 |
 | `remove` | 歌单里多选以后的移出，应用会先请用户确认 |
+| `rename` | 歌单菜单里的重命名，名字和简介一起改 |
+| `delete` | 歌单菜单里的删除，应用会先请用户确认 |
 
 - `songs` 都是你这个音源的歌。别处来的歌，应用先用你的 `search` 去找，只加有把握是同一首的，找不到的告诉用户。所以想收下别处的歌，`search` 也要写。
-- 歌单里带上 `editable: false`，应用就不提供添加和移出。用户收藏的别人的歌单请这样写。
+- 歌单里带上 `editable: false`，应用就不提供添加、移出、重命名和删除。用户收藏的别人的歌单请这样写。
+- 歌单里带上 `group: '文件夹的名字'`，同样名字的在媒体库里排在一起，上面写着这个名字。
 - 没有做成就抛出错误，不要悄悄返回。应用不会替你重试，登录失效时也只[续期](#自动续期)，不重做。
 - 需要登录的音源，登录以后才会出现添加的菜单。
+
+### 同步喜欢的歌
+
+```js
+like: (song, liked) => postJson('/me/likes', { id: song.id, liked }),
+liked: async (songs) => {
+  const { ids } = await postJson('/me/likes/check', { ids: songs.map((song) => song.id) })
+  return songs.map((song) => ids.includes(song.id))      // 按收到的顺序回答
+},
+```
+
+写了 `like`，用户的账号卡片上就多一个 **同步喜欢的歌曲** 的开关，默认关着。用户打开以后，在应用里收藏或取消收藏你的歌，应用就调用 `like`。再写上 `liked`，在平台上点的喜欢也会进应用的“我喜欢的音乐”，在平台上取消的也会拿掉。
+
+- `liked` 一次最多收到 100 首，按收到的顺序回答 `true` 或 `false`，说不准的写 `null`。数量对不上时整批不算。
+- 应用只核对收藏着的歌和正在放的歌，不会要你列出账号里全部喜欢的歌。
+- 没有做成就抛出错误。应用告诉用户，应用里的收藏留着，下次启动时再试。
+
+### 收藏歌单专辑和歌手
+
+你的歌单、专辑和歌手都能收藏，和内置平台的排在一起，不用你做什么。写了 `save`，应用在收藏或取消以后告诉你，失败时用户会看到，应用里的收藏照样留着。
+
+```js
+save: (target, saved) => postJson('/me/saved', { type: target.type, id: target.id, saved }),
+savedAlbums: async (page) => ({ items: (await getJson(`/me/albums?page=${page}`)).map(toAlbum), hasMore: true }),
+savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}`)).map(toArtist), hasMore: true }),
+```
+
+`target` 是 `{ type, id, title }`，`type` 是 `playlist`、`album` 或 `artist`，`id` 是你给过的那个。评论和链接里的 `target` 也是这样，`type` 还可以是 `song`。
+
+`savedAlbums` 和 `savedArtists` 是账号里收藏的专辑和关注的歌手，在媒体库里和歌单并排。专辑写 `{ id, title, artist, coverUrl, songCount }`，歌手写 `{ id, name, coverUrl, detail }`。
+
+### 评论
+
+```js
+async comments(target, { page, sort, parent }) {   // sort 是 'hot' 或 'new'
+  const result = await getJson(`/songs/${target.id}/comments?page=${page}&sort=${sort}&parent=${parent ?? ''}`)
+  return { items: result.items.map(toComment), total: result.total, hasMore: result.more }
+},
+comment: (target, text, replyTo) => postJson(`/songs/${target.id}/comments`, { text, replyTo }),
+likeComment: (target, id, liked) => postJson(`/comments/${id}/like`, { liked }),
+```
+
+评论显示在播放页原来的评论里，现在只有歌曲有评论，`target.type` 是 `song`。没有写 `comment` 就没有输入框，没有写 `likeComment` 就不能点赞。
+
+一条评论是 `{ id, author, text, time, likes, liked, replyCount, replies, quote, images }`。`author` 是名字或 `{ id, name, avatarUrl }`，`time` 是毫秒，`replies` 是直接显示在下面的几条，最多 3 条。`replyCount` 大于 0 时用户可以点开，应用带着 `parent` 再问你。文字原样显示，不认 HTML。
+
+### 链接
+
+```js
+link: (target) => `https://www.example.com/${target.type}/${target.id}`,
+linkHosts: ['www.example.com'],
+async open(url) {
+  const id = /\/song\/(\d+)/.exec(url)?.[1]
+  return id ? { song: toSong(await getJson(`/songs/${id}`)) } : null
+},
+```
+
+`link` 是用户分享歌曲、歌单、专辑和歌手时用的网址。没有网址的返回 `null`，分享的内容里就只有名字。
+
+用户把链接贴进探索页的搜索框时，应用先认内置平台的，再问在 `linkHosts` 里写了那个网站的模组。`open` 返回 `{ song }`、`{ playlist }`、`{ album }` 或 `{ artist }`，不认识就返回 `null`。
+
+- `linkHosts` 写主机名，`*.example.com` 匹配所有子域名。写 `*` 不算数，内置平台的网站也不能认领。
+- 你只收得到这些网站的链接，看不到用户贴的别的内容。带着用户名和密码的网址不会给你。
+
+### 一直放下去
+
+```js
+similar: async (song) => (await getJson(`/songs/${song.id}/similar`)).map(toSong),
+radio: async ({ song, recent }) => (await postJson('/radio', { seed: song?.id, played: recent.map((one) => one.id) })).map(toSong),
+```
+
+写了其中一个，播放你的歌时更多菜单里就有 **播放相似歌曲**。写了 `radio` 的，媒体库里这个音源的页面上还有 **开始漫游**，从那里开始时 `song` 是 `null`，由你自己选歌。
+
+应用快把歌放完时再来要一批，直到用户自己换了队列。`recent` 是这一轮刚放过的，从旧到新，最多 20 首。一次最多收 100 首，放过的会去掉。
+
+### 上报播放记录
+
+```js
+played: ({ song, playedMs, completed }) => postJson('/me/history', { id: song.id, seconds: Math.round(playedMs / 1000), completed }),
+```
+
+写了 `played`，账号卡片上就多一个 **上报播放记录** 的开关，默认关着，用户打开以后才会调用。`playedMs` 是真正听了多久，`completed` 是不是放到了结尾。只会收到你自己的歌。失败时只写进日志，也不会补报。
 
 ## 7. 事件、播放器和歌单
 
@@ -1335,7 +1445,7 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 | `signed-out:平台标识` | 用 `neri.platform` 读写歌单、搜索或找同一首歌，而用户没有登录那个平台 |
 | `declined` | 应用问过用户，用户没有同意：从平台账号里移出歌曲、取消喜欢、删除歌单、下载歌曲或删除下载 |
 | `account-expired` | 你自己平台的登录失效了，而且续不上 |
-| `account-renewed` | `create`、`add` 或 `remove` 途中续过期，没有重做，请用户再试一次 |
+| `account-renewed` | `create`、`add`、`comment` 这些写进账号的函数途中续过期，没有重做，请用户再试一次 |
 | `aborted` | 请求被取消了 |
 
 菜单和按钮里不处理这些错误也没关系，应用会告诉用户原因。

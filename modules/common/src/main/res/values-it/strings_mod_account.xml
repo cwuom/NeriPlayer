@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Sincronizza i brani preferiti</string>
+    <string name="mod_sync_likes_about">I preferiti qui piacciono anche nel tuo account, e viceversa</string>
+    <string name="mod_sync_plays">Segnala gli ascolti</string>
+    <string name="mod_sync_plays_about">I brani ascoltati si aggiungono alla cronologia del tuo account</string>
+    <string name="mod_like_failed">%1$s: il \"mi piace\" non è arrivato al tuo account. I preferiti qui restano invariati</string>
+    <string name="mod_save_failed">%1$s: modificato qui, ma non nel tuo account</string>
+    <string name="mod_playlist_delete">Eliminare \"%1$s\"?</string>
+    <string name="mod_playlist_deleted">\"%1$s\" eliminata</string>
+    <string name="mod_playlist_about">Descrizione</string>
+    <string name="mod_play_similar">Riproduci brani simili</string>
+    <string name="mod_play_similar_about">Continua finché non la fermi</string>
+    <string name="mod_radio_empty">%1$s non ha altro da riprodurre al momento</string>
+    <string name="mod_account_until">Fino al %1$s</string>
+</resources>
