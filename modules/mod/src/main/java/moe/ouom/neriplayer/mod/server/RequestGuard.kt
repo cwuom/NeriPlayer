@@ -5,8 +5,11 @@ import java.security.MessageDigest
 /** 请求在交给脚本之前就被拒绝了，[message] 会原样回给对方 */
 internal class RequestRefused(val status: Int, message: String) : Exception(message)
 
-/** [query] 已经去掉密钥。[cookie] 不为空时要让浏览器记住密钥，网页接下来的请求才不用再带 */
-internal class Admission(val query: String, val cookie: String?, val allowedOrigin: String?)
+/**
+ * [query] 已经去掉密钥。[cookie] 不为空时要让浏览器记住密钥，网页接下来的请求才不用再带。
+ * 脚本要想一阵才回答，这中间换了密钥的话 [recheck] 会拒绝
+ */
+internal class Admission(val query: String, val cookie: String?, val allowedOrigin: String?, val recheck: () -> Unit = {})
 
 /**
  * 核对每一个请求从哪里来、有没有密钥
@@ -26,9 +29,11 @@ internal class RequestGuard(
         if (open) return Admission(cleaned, null, allowedOrigin)
         // 密钥里没有需要转义的字符，不用解码
         val given = secrets.firstOrNull()?.substringAfter('=', "")
-        if (given == null && !isKey(bearer(headers)) && !(sameSite(headers) && isKey(cookie(headers)))) refuseKey()
-        if (given != null && !isKey(given)) refuseKey()
-        return Admission(cleaned, if (given == null) null else "${cookieName()}=$given; Path=/; Max-Age=$COOKIE_SECONDS; HttpOnly; SameSite=Strict", allowedOrigin)
+        val used = given ?: bearer(headers)?.takeIf(::isKey) ?: cookie(headers)?.takeIf { sameSite(headers) }
+        val recheck: () -> Unit = { if (!isKey(used)) refuseKey() }
+        recheck()
+        val cookie = if (given == null) null else "${cookieName()}=$given; Path=/; Max-Age=$COOKIE_SECONDS; HttpOnly; SameSite=Strict"
+        return Admission(cleaned, cookie, allowedOrigin, recheck)
     }
 
     /** 跨域的预检请求带不了密钥，只看来源在不在名单里 */
