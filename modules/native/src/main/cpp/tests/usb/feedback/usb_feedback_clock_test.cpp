@@ -119,14 +119,33 @@ void failsAtAcquireAndHoldoverDeadlines() {
 void failsClosedForNonMonotonicClockInput() {
     const FeedbackRateQ32 nominal = UINT64_C(48) * kQ32One;
     FeedbackClock clock = configuredClock(nominal);
-    assert(clock.start(kPeriodNs) == FeedbackMathStatus::Ok);
-    assert(clock.onTick(kPeriodNs - 1) ==
+    assert(clock.start(10 * kPeriodNs) == FeedbackMathStatus::Ok);
+    assert(clock.onTick(7 * kPeriodNs) ==
         FeedbackMathStatus::NonMonotonicInput);
     const auto snapshot = clock.snapshot();
     assert(snapshot.state == FeedbackClockState::Failed);
     assert(snapshot.nonMonotonicEvents == 1);
     assert(snapshot.failureReason ==
         FeedbackClockFailureReason::NonMonotonicTime);
+}
+
+void toleratesTimestampsSwappedBetweenThreads() {
+    const FeedbackRateQ32 nominal = UINT64_C(48) * kQ32One;
+    FeedbackClock clock = configuredClock(nominal);
+    assert(clock.start(0) == FeedbackMathStatus::Ok);
+    assert(clock.onEstimate(acceptedEstimate(nominal), kPeriodNs) ==
+        FeedbackMathStatus::Ok);
+    assert(clock.onTick(2 * kPeriodNs) == FeedbackMathStatus::Ok);
+    assert(clock.onEstimate(acceptedEstimate(nominal), 2 * kPeriodNs - 1) ==
+        FeedbackMathStatus::Ok);
+
+    const auto snapshot = clock.snapshot();
+    assert(snapshot.state == FeedbackClockState::Locked);
+    assert(snapshot.nonMonotonicEvents == 1);
+    assert(snapshot.lastValidSampleNs == 2 * kPeriodNs);
+    // 时钟没有被拨回去，失联判定仍从真实的上一次事件算起
+    assert(clock.onTick(5 * kPeriodNs) == FeedbackMathStatus::Ok);
+    assert(clock.snapshot().state == FeedbackClockState::Holdover);
 }
 
 void lateSamplesCannotBypassClockDeadlines() {
@@ -221,6 +240,7 @@ int main() {
     locksHoldsOverAndRelocksWithBoundedSlew();
     failsAtAcquireAndHoldoverDeadlines();
     failsClosedForNonMonotonicClockInput();
+    toleratesTimestampsSwappedBetweenThreads();
     lateSamplesCannotBypassClockDeadlines();
     failedReconfigurationClearsTrustedClockState();
     return 0;

@@ -21,8 +21,11 @@
     <string name="startup_crash_report_title_anr">检测到上次 ANR</string>
     <string name="startup_crash_report_desc">应用上次启动时发生崩溃或 ANR，下面是日志预览。\n日志文件：%1$s</string>
     <string name="startup_crash_report_truncated">日志内容较长，这里只显示前 64 KB。你可以复制完整内容或导出原始文件。</string>
+    <string name="storage_full_not_saved">存储空间不足，刚才的改动没有保存</string>
     <string name="safe_mode_title">安全模式</string>
     <string name="safe_mode_subtitle">检测到上次启动崩溃或 ANR，已跳过所有应用组件加载。</string>
+    <string name="safe_mode_database_newer">歌单等数据由更新版本的应用保存，当前版本打不开。数据仍完整保留在手机上，请安装最新版本后再打开。</string>
+    <string name="safe_mode_database_unreadable">本地数据暂时读取失败，为避免损坏已停止加载，数据仍保留在手机上。请重启手机后再试，仍不行请导出日志反馈。</string>
     <string name="safe_mode_component_lock">当前只开放日志查看、日志导出、配置导出、歌单导出、Cookie 清理、登录重置、设置重置和恢复正常启动。</string>
     <string name="safe_mode_log_preview">异常日志预览</string>
     <string name="safe_mode_log_file">日志文件：%1$s</string>

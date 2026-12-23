@@ -91,6 +91,7 @@
     <string name="onboarding_preview_hint_controls_desc">点按或上滑下方的迷你播放器，打开和应用里一模一样的播放页，调整会实时生效</string>
     <string name="onboarding_preview_hint_lyrics_desc">点按下方的迷你播放器会直接进入歌词页，和应用里一模一样，调整会实时生效</string>
     <string name="onboarding_preview_hint_open">打开</string>
+    <string name="onboarding_preview_button_notice">完成引导后就能使用“%1$s”</string>
     <string name="onboarding_controls_preview_lyric_1">昨夜小楼又东风</string>
     <string name="onboarding_controls_preview_lyric_2">恰似一江春水向东流</string>
     <string name="onboarding_controls_preview_lyric_3">问君能有几多愁</string>

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,11 +39,11 @@ class PlaybackToolbarButtonsTest {
 
     private fun actions(
         items: List<PlaybackToolbarItem>,
-        enabled: Boolean = true,
+        previewNotice: ((Int) -> Unit)? = null,
         sleepTimerActive: () -> Boolean = { true },
         lyricsAvailable: Boolean = true
     ) = PlaybackToolbarActions(
-        items, enabled, sleepTimerActive,
+        items, previewNotice, sleepTimerActive,
         onQueue = { calls += "queue" },
         onSleepTimer = { calls += "timer" },
         onVolume = { calls += "volume" },
@@ -149,12 +149,30 @@ class PlaybackToolbarButtonsTest {
     }
 
     @Test
-    fun previewDoesNotRunRealActions() {
-        val items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.SHARE, PlaybackToolbarItem.OUTPUT)
-        rule.setContent {
-            Row { PlaybackToolbarButtons(actions(items, enabled = false), 20.dp, Color.Red, Color.Black) }
+    fun previewAnswersEveryTapWithoutRunningRealActions() {
+        val items = PlaybackToolbarItem.entries - PlaybackToolbarItem.LYRICS
+        val explained = mutableListOf<Int>()
+        val toolbar = actions(items, previewNotice = { explained += it }, sleepTimerActive = { false })
+        rule.setContent { Row { PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black) } }
+        items.forEach { item ->
+            val target = if (item == PlaybackToolbarItem.TIMER) {
+                rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_short))
+            } else {
+                button(item)
+            }
+            target.assertIsEnabled().performClick()
         }
-        items.forEach { button(it).assertIsNotEnabled() }
+        assertEquals(items.map { it.titleRes }, explained)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun previewStillSwitchesToTheLyrics() {
+        val explained = mutableListOf<Int>()
+        val toolbar = actions(PlaybackToolbarItem.defaults, previewNotice = { explained += it })
+        rule.setContent { Row { PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black) } }
+        button(PlaybackToolbarItem.LYRICS).performClick()
+        assertEquals(listOf("lyrics"), calls)
+        assertTrue(explained.isEmpty())
     }
 }

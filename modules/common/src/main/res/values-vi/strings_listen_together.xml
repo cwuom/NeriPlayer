@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Mất kết nối. Đang kết nối lại…</string>
     <string name="listen_together_error_rejoining">Phiên đã hết hạn. Đang vào lại…</string>
     <string name="listen_together_error_reconnect_exhausted">Không kết nối được máy chủ nên bạn đã rời phòng</string>
+    <string name="listen_together_error_server_unconfirmed">Địa chỉ máy chủ Nghe cùng nhau đã bị mất. Hãy kiểm tra trong Cài đặt rồi nhấn Áp dụng. Để trống để dùng máy chủ mặc định.</string>
     <string name="listen_together_status_joining">Đang vào Nghe cùng nhau</string>
     <string name="listen_together_status_syncing">Đang đồng bộ Nghe cùng nhau</string>
     <string name="listen_together_status_active">Đang Nghe cùng nhau</string>

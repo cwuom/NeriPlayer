@@ -9,6 +9,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import moe.ouom.neriplayer.lanltw.session.lanWifiLockMode
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
@@ -76,13 +77,7 @@ internal class DlnaNetworkAndLockController(
     fun acquireCastLocks(forceRenew: Boolean = false) {
         runCatching {
             val wLock = wifiLock ?: wifiManager?.let { manager ->
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                } else {
-                    @Suppress("DEPRECATION")
-                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                }
-                manager.createWifiLock(mode, "NeriPlayer:DlnaCast").apply {
+                manager.createWifiLock(lanWifiLockMode(Build.VERSION.SDK_INT), "NeriPlayer:DlnaCast").apply {
                     setReferenceCounted(false)
                 }
             }?.also { wifiLock = it }

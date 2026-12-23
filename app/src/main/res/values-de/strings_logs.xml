@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Letzter ANR erkannt</string>
     <string name="startup_crash_report_desc">Die App ist zuletzt abgestürzt oder eingefroren. Hier ein Auszug des Protokolls.\nDatei: %1$s</string>
     <string name="startup_crash_report_truncated">Zeigt die ersten 64 KB. Kopiere oder exportiere das volle Protokoll.</string>
+    <string name="storage_full_not_saved">Speicher voll. Letzte Änderung nicht gespeichert.</string>
     <string name="safe_mode_title">Abgesicherter Modus</string>
     <string name="safe_mode_subtitle">Die App ist zuletzt abgestürzt oder eingefroren und startete im abgesicherten Modus.</string>
+    <string name="safe_mode_database_newer">Deine Daten stammen aus einer neueren App-Version. Nichts ist verloren: Installiere die neueste Version, um sie zu öffnen.</string>
+    <string name="safe_mode_database_unreadable">Lokale Daten sind gerade nicht lesbar. Es wurde nichts gelöscht. Starte das Handy neu oder exportiere das Protokoll und melde den Fehler.</string>
     <string name="safe_mode_component_lock">Verfügbar sind nur Protokolle, Export, Zurücksetzen von Anmeldungen und Einstellungen sowie normaler Start.</string>
     <string name="safe_mode_log_preview">Vorschau des Absturzprotokolls</string>
     <string name="safe_mode_log_file">Protokolldatei: %1$s</string>

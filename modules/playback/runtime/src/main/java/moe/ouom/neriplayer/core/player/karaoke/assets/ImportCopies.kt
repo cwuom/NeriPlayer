@@ -70,6 +70,9 @@ internal suspend fun <T> KaraokeAssetStore.withImports(
             copies.install(sources.mapNotNull { source -> source.open()?.use(copies::add) })
         } catch (error: IOException) {
             throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+        } catch (error: SecurityException) {
+            // 文件管理器交出的地址可能在读取前就失去授权
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
         }
     }
 }

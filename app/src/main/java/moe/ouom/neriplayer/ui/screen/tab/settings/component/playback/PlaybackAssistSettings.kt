@@ -10,7 +10,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingS
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 高潮标记、情绪识别与它们的来源；两项都关闭时来源不可选。 */
 @Composable
@@ -39,7 +39,7 @@ internal fun TrackInsightSettings() {
     val storedSource by remember(repository) { repository.flow(schema.trackInsightSource) }
         .collectAsState(schema.trackInsightSource.defaultValue)
     val source = TrackInsightSourcePolicy.fromStorage(storedSource)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var choosing by remember { mutableStateOf(false) }
 
     listOf(schema.trackChorusEnabled, schema.trackMoodEnabled).forEach { setting ->

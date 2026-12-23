@@ -33,12 +33,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -48,7 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.outlined.Bolt
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
@@ -70,7 +67,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -105,7 +101,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -117,6 +112,7 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -148,7 +144,7 @@ internal fun FavoritePlaylistList(
         }
     }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val importState by importViewModel.uiState.collectAsStateWithLifecycle()
     val importFeedback = when (importState.error) {
         FollowedArtistImportError.LOGIN_REQUIRED -> stringResource(CoreCommonR.string.library_artist_import_login)
@@ -300,62 +296,14 @@ internal fun FavoritePlaylistList(
         }
         if (sortMode && !isHotCategory) {
             item(key = "favorite_sort_mode_header") {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(cardShape)
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                pluralStringResource(
-                                    AppR.plurals.common_selected_count,
-                                    selection.keys.size,
-                                    selection.keys.size
-                                )
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            HapticIconButton(onClick = { exitEditMode() }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(CoreCommonR.string.action_exit_multi_select)
-                                )
-                            }
-                        },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                HapticTextButton(
-                                    enabled = !selection.pending,
-                                    onClick = { selectedKeys = selection.toggleAll() }
-                                ) {
-                                    Text(
-                                        if (selection.allSelected) {
-                                            stringResource(CoreCommonR.string.action_deselect_all)
-                                        } else {
-                                            stringResource(CoreCommonR.string.action_select_all)
-                                        }
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                HapticTextButton(
-                                    enabled = selection.keys.isNotEmpty(),
-                                    onClick = { showDeleteSelectedConfirm = true }
-                                ) {
-                                    Text(stringResource(CoreCommonR.string.common_delete_selected))
-                                }
-                            }
-                        }
-                    )
-                }
+                LibrarySelectionHeader(
+                    selectedCount = selection.keys.size,
+                    allSelected = selection.allSelected,
+                    toggleEnabled = !selection.pending,
+                    onExit = { exitEditMode() },
+                    onToggleAll = { selectedKeys = selection.toggleAll() },
+                    onDeleteSelected = { showDeleteSelectedConfirm = true }
+                )
             }
         }
         if (isHotCategory) {

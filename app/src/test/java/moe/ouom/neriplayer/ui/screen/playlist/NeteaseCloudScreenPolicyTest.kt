@@ -46,6 +46,12 @@ class NeteaseCloudScreenPolicyTest {
     }
 
     @Test
+    fun `a cover added later counts as artwork`() {
+        val tracks = listOf(song(id = 1L).copy(customCoverUrl = "https://cover.test/added.jpg"), song(id = 2L, coverUrl = "https://cover.test/2.jpg"))
+        assertEquals("https://cover.test/added.jpg", resolveNeteaseCloudCoverUrl(tracks))
+    }
+
+    @Test
     fun `cloud cover falls back to null without artwork`() {
         assertNull(resolveNeteaseCloudCoverUrl(listOf(song(id = 1L), song(id = 2L))))
         assertNull(resolveNeteaseCloudCoverUrl(emptyList()))

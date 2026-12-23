@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.ltw.validation.format
 import android.content.ClipData
@@ -42,6 +45,7 @@ import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,9 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.BuildConfig
+import moe.ouom.neriplayer.activity.listenTogetherDisplayMessage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -73,6 +80,7 @@ import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.data.ltw.invite.parseListenTogetherInvite
 import moe.ouom.neriplayer.data.ltw.invite.resolveListenTogetherBaseUrl
 import moe.ouom.neriplayer.data.ltw.invite.resolveListenTogetherInviteJoinBaseUrl
+import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherConnectionState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
@@ -85,6 +93,7 @@ import moe.ouom.neriplayer.data.ltw.validation.validateListenTogetherUserUuid
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSheetTextField
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
@@ -129,12 +138,10 @@ fun ListenTogetherRoomPanel(
     val preferences = remember { AppContainer.listenTogetherPreferences }
     val sessionState by sessionManager.sessionState.collectAsState()
     val roomState by sessionManager.roomState.collectAsState()
-    val savedBaseUrlInput by preferences.workerBaseUrlInputFlow.collectAsState(initial = "")
+    val savedConfig by preferences.snapshotFlow.collectAsState(initial = null)
+    val savedRoomSettings = savedConfig?.toRoomSettings()
     val savedUserUuid by preferences.userUuidFlow.collectAsState(initial = "")
     val savedNickname by preferences.nicknameFlow.collectAsState(initial = "")
-    val savedAllowMemberControl by preferences.allowMemberControlFlow.collectAsState(initial = true)
-    val savedAutoPauseOnMemberChange by preferences.autoPauseOnMemberChangeFlow.collectAsState(initial = true)
-    val savedShareAudioLinks by preferences.shareAudioLinksFlow.collectAsState(initial = true)
     val currentQueue by PlayerManager.currentQueueFlow.collectAsState()
     val currentSong by PlayerManager.currentSongFlow.collectAsState()
     val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
@@ -144,9 +151,8 @@ fun ListenTogetherRoomPanel(
     var roomIdInput by rememberSaveable { mutableStateOf("") }
     var userUuid by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
-    var allowMemberControl by rememberSaveable { mutableStateOf(true) }
-    var autoPauseOnMemberChange by rememberSaveable { mutableStateOf(true) }
-    var shareAudioLinks by rememberSaveable { mutableStateOf(true) }
+    // 读到保存过的设置之前为空，这时不能创建或加入房间，否则初始值会盖掉保存过的权限和服务器
+    var roomSettingsDraft by remember { mutableStateOf<ListenTogetherRoomSettings?>(null) }
     var runningActionResId by remember { mutableStateOf<Int?>(null) }
     var showSessionDetails by rememberSaveable { mutableStateOf(false) }
     var showTrackPayload by rememberSaveable { mutableStateOf(false) }
@@ -157,11 +163,8 @@ fun ListenTogetherRoomPanel(
     val isController = role == "controller"
     val effectiveBaseUrl = resolveListenTogetherBaseUrl(baseUrl)
     val tokenPreview = remember(sessionState.token) { sessionState.token.maskedTokenPreview() }
-    val roomSettings = roomState?.settings ?: ListenTogetherRoomSettings(
-        allowMemberControl = allowMemberControl,
-        autoPauseOnMemberChange = autoPauseOnMemberChange,
-        shareAudioLinks = shareAudioLinks
-    )
+    var pendingRoomSettings by rememberPendingRoomSettings(sessionState.roomId, roomState?.settings)
+    val roomSettings = pendingRoomSettings ?: roomState?.settings ?: roomSettingsDraft ?: ListenTogetherRoomSettings()
     val currentSongIndex = currentQueue.indexOfTrack(currentSong)
     val roomCreationError = validateListenTogetherRoomCreation(
         queue = currentQueue,
@@ -172,18 +175,45 @@ fun ListenTogetherRoomPanel(
     fun showMessage(message: String) {
         AppFeedback.showToast(context = context, message = message)
     }
+    fun changeRoomSettings(updated: ListenTogetherRoomSettings) {
+        val scope = activity?.lifecycleScope
+            ?: return showMessage(composeResources.getString(CoreCommonR.string.listen_together_action_unavailable))
+        val hosting = isInRoom && isController
+        roomSettingsDraft = updated
+        if (hosting) pendingRoomSettings = updated
+        scope.launch {
+            runCatching {
+                runCatchingNonCancellation { persistRoomSettings(preferences, updated) }
+                    .onFailure {
+                        if (pendingRoomSettings == updated) pendingRoomSettings = null
+                        if (roomSettingsDraft == updated) roomSettingsDraft = savedRoomSettings
+                    }
+                    .getOrThrow()
+                if (hosting) {
+                    val result = sessionManager.updateRoomSettings(updated)
+                    check(result.ok) {
+                        result.error ?: composeResources.getString(CoreCommonR.string.listen_together_debug_ws_unavailable)
+                    }
+                }
+            }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: hosting=$hosting" }.onFailure {
+                // 已经提交的先不撤回：连接断开时会改走 HTTP 补发，真没改成的话到时间会自己变回去
+                showMessage(it.message ?: it.javaClass.simpleName)
+            }
+        }
+    }
+    val roomBaseUrl = sessionState.roomBaseUrl(effectiveBaseUrl)
     val inviteUri = remember(
         sessionState.roomId,
         sessionState.nickname,
         sessionState.joinSecret,
-        effectiveBaseUrl
+        roomBaseUrl
     ) {
         sessionState.roomId?.let { roomId ->
             sanitizeListenTogetherJoinSecretOrNull(sessionState.joinSecret)?.let { joinSecret ->
                 buildListenTogetherInviteUri(
                     roomId = roomId,
                     inviterNickname = sessionState.nickname,
-                    baseUrl = effectiveBaseUrl,
+                    baseUrl = roomBaseUrl,
                     joinSecret = joinSecret,
                     inviteScheme = BuildConfig.LISTEN_TOGETHER_INVITE_SCHEME,
                     formatValidationError = { it.format(context) }
@@ -192,35 +222,23 @@ fun ListenTogetherRoomPanel(
         }
     }
 
-    LaunchedEffect(savedBaseUrlInput) {
-        if (baseUrl != savedBaseUrlInput) {
-            baseUrl = savedBaseUrlInput
-        }
-    }
+    LaunchedEffect(savedConfig?.workerBaseUrlInput) { savedConfig?.let { baseUrl = it.workerBaseUrlInput } }
     LaunchedEffect(savedUserUuid, isInRoom) {
         if (!isInRoom) {
-            userUuid = savedUserUuid.ifBlank { preferences.getOrCreateUserUuid() }
+            userUuid = savedUserUuid.ifBlank { createIdentity(preferences::getOrCreateUserUuid) }
         }
     }
     LaunchedEffect(savedNickname) {
         if (nickname.isBlank()) {
-            nickname = savedNickname.ifBlank { preferences.getOrCreateNickname() }
+            val initial = savedNickname.ifBlank { createIdentity(preferences::getOrCreateNickname) }
+            // 等待重试期间可能已经自己填了一个
+            if (nickname.isBlank()) nickname = initial
         }
     }
     LaunchedEffect(sessionState.roomId) { sessionState.roomId?.let { roomIdInput = it } }
-    LaunchedEffect(savedAllowMemberControl, savedAutoPauseOnMemberChange, savedShareAudioLinks, isInRoom) {
-        if (!isInRoom) {
-            allowMemberControl = savedAllowMemberControl
-            autoPauseOnMemberChange = savedAutoPauseOnMemberChange
-            shareAudioLinks = savedShareAudioLinks
-        }
-    }
+    LaunchedEffect(savedRoomSettings, isInRoom) { if (!isInRoom) roomSettingsDraft = savedRoomSettings }
     LaunchedEffect(roomState?.settings, isController) {
-        if (isController && roomState != null) {
-            allowMemberControl = roomSettings.allowMemberControl
-            autoPauseOnMemberChange = roomSettings.autoPauseOnMemberChange
-            shareAudioLinks = roomSettings.shareAudioLinks
-        }
+        if (isController && roomState != null) roomSettingsDraft = roomSettings
     }
 
     Card(
@@ -306,7 +324,7 @@ fun ListenTogetherRoomPanel(
                         nickname = nickname,
                         baseUrlInput = baseUrl,
                         effectiveBaseUrl = effectiveBaseUrl,
-                        roomSettings = ListenTogetherRoomSettings(allowMemberControl, autoPauseOnMemberChange, shareAudioLinks),
+                        roomSettings = roomSettingsDraft,
                         sessionState = sessionState,
                         preferences = preferences,
                         sessionManager = sessionManager,
@@ -339,28 +357,9 @@ fun ListenTogetherRoomPanel(
                 if (isController || !isInRoom) {
                     HorizontalDivider()
                     SettingsSection(
-                        settings = if (isInRoom) roomSettings else ListenTogetherRoomSettings(allowMemberControl, autoPauseOnMemberChange, shareAudioLinks),
-                        enabled = runningActionResId == null && (!isInRoom || isController),
-                        onSettingsChange = { updated ->
-                            allowMemberControl = updated.allowMemberControl
-                            autoPauseOnMemberChange = updated.autoPauseOnMemberChange
-                            shareAudioLinks = updated.shareAudioLinks
-                            activity?.lifecycleScope?.launch {
-                                runCatching {
-                                    persistSettings(preferences, baseUrl, effectiveBaseUrl, userUuid, nickname, updated)
-                                    if (isInRoom && isController) {
-                                        val result = sessionManager.updateRoomSettings(updated)
-                                        check(result.ok) {
-                                            result.error ?: composeResources.getString(CoreCommonR.string.listen_together_debug_ws_unavailable)
-                                        }
-                                    }
-                                }.logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure {
-                                    showMessage(it.message ?: it.javaClass.simpleName)
-                                }
-                            } ?: showMessage(
-                                composeResources.getString(CoreCommonR.string.listen_together_action_unavailable)
-                            )
-                        }
+                        settings = if (isInRoom) roomSettings else roomSettingsDraft ?: ListenTogetherRoomSettings(),
+                        enabled = runningActionResId == null && savedConfig != null && (!isInRoom || isController),
+                        onSettingsChange = ::changeRoomSettings
                     )
                 }
                 HorizontalDivider()
@@ -451,7 +450,7 @@ fun ListenTogetherRoomPanel(
                         nickname = nickname,
                         baseUrlInput = baseUrl,
                         effectiveBaseUrl = effectiveBaseUrl,
-                        roomSettings = ListenTogetherRoomSettings(allowMemberControl, autoPauseOnMemberChange, shareAudioLinks),
+                        roomSettings = roomSettingsDraft,
                         sessionState = sessionState,
                         preferences = preferences,
                         sessionManager = sessionManager,
@@ -488,28 +487,9 @@ fun ListenTogetherRoomPanel(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                     SettingsSection(
                         modifier = Modifier.padding(horizontal = 20.dp),
-                        settings = if (isInRoom) roomSettings else ListenTogetherRoomSettings(allowMemberControl, autoPauseOnMemberChange, shareAudioLinks),
-                        enabled = runningActionResId == null && (!isInRoom || isController),
-                        onSettingsChange = { updated ->
-                            allowMemberControl = updated.allowMemberControl
-                            autoPauseOnMemberChange = updated.autoPauseOnMemberChange
-                            shareAudioLinks = updated.shareAudioLinks
-                            activity?.lifecycleScope?.launch {
-                                runCatching {
-                                    persistSettings(preferences, baseUrl, effectiveBaseUrl, userUuid, nickname, updated)
-                                    if (isInRoom && isController) {
-                                        val result = sessionManager.updateRoomSettings(updated)
-                                        check(result.ok) {
-                                            result.error ?: composeResources.getString(
-                                                CoreCommonR.string.listen_together_debug_ws_unavailable
-                                            )
-                                        }
-                                    }
-                                }.logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure { showMessage(it.message ?: it.javaClass.simpleName) }
-                            } ?: showMessage(
-                                composeResources.getString(CoreCommonR.string.listen_together_action_unavailable)
-                            )
-                        }
+                        settings = if (isInRoom) roomSettings else roomSettingsDraft ?: ListenTogetherRoomSettings(),
+                        enabled = runningActionResId == null && savedConfig != null && (!isInRoom || isController),
+                        onSettingsChange = ::changeRoomSettings
                     )
                 }
                 SimpleStatusSection(sessionState, roomState, role, currentSong?.name, isPlaying)
@@ -573,7 +553,7 @@ private fun QuickActionSection(
                                 detail
                             )
                         )
-                    }.onFailure {
+                    }.rethrowCancellation().onFailure {
                         onShowMessage(it.message ?: it.javaClass.simpleName)
                     }
                     onRunningActionChange(null)
@@ -633,7 +613,7 @@ private fun QuickActionSection(
 }
 
 @Composable
-private fun RoomActions(
+internal fun RoomActions(
     modifier: Modifier = Modifier,
     runningActionResId: Int?,
     currentQueue: List<SongItem>,
@@ -645,7 +625,7 @@ private fun RoomActions(
     nickname: String,
     baseUrlInput: String,
     effectiveBaseUrl: String,
-    roomSettings: ListenTogetherRoomSettings,
+    roomSettings: ListenTogetherRoomSettings?,
     sessionState: ListenTogetherSessionState,
     preferences: ListenTogetherPreferences,
     sessionManager: ListenTogetherSessionManager,
@@ -671,9 +651,11 @@ private fun RoomActions(
     ) {
         Button(
             onClick = {
+                if (roomSettings == null) return@Button
                 activity?.lifecycleScope?.launch {
                     onRunningActionChange(CoreCommonR.string.listen_together_creating_room)
                     runCatching {
+                        preferences.requireConfirmedServer(baseUrlInput)
                         persistSettings(preferences, baseUrlInput, effectiveBaseUrl, userUuid, nickname, roomSettings)
                         sessionManager.createRoom(
                             baseUrl = effectiveBaseUrl,
@@ -687,8 +669,8 @@ private fun RoomActions(
                             currentSong = currentSong
                         )
                         sessionManager.connectWebSocket()
-                    }.logFailure("ListenTogetherRoom") { "Create room failed: queue=${currentQueue.size}" }.onFailure {
-                        onShowMessage(it.message ?: it.javaClass.simpleName)
+                    }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Create room failed: queue=${currentQueue.size}" }.onFailure {
+                        onShowMessage(context.listenTogetherDisplayMessage(composeResources.describeFailure(it)))
                     }
                     onRunningActionChange(null)
                 } ?: onShowMessage(
@@ -696,6 +678,7 @@ private fun RoomActions(
                 )
             },
             enabled = runningActionResId == null &&
+                roomSettings != null &&
                 currentQueue.isNotEmpty() &&
                 userUuidError == null &&
                 nicknameError == null &&
@@ -707,6 +690,7 @@ private fun RoomActions(
         }
         Button(
             onClick = {
+                if (roomSettings == null) return@Button
                 activity?.lifecycleScope?.launch {
                     val invite = parseListenTogetherInvite(
                         clipboard.getClipEntry()
@@ -743,6 +727,7 @@ private fun RoomActions(
                             )
                             return@runCatching
                         }
+                        preferences.requireConfirmedServer(invite.baseUrl, baseUrlInput)
                         persistSettings(
                             preferences,
                             baseUrlInput,
@@ -763,8 +748,8 @@ private fun RoomActions(
                             joinSecret = invite.joinSecret
                         )
                         sessionManager.connectWebSocket()
-                    }.logFailure("ListenTogetherRoom") { "Join room from clipboard failed" }.onFailure {
-                        onShowMessage(it.message ?: it.javaClass.simpleName)
+                    }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Join room from clipboard failed" }.onFailure {
+                        onShowMessage(context.listenTogetherDisplayMessage(composeResources.describeFailure(it)))
                     }
                     onRunningActionChange(null)
                 } ?: onShowMessage(
@@ -772,6 +757,7 @@ private fun RoomActions(
                 )
             },
             enabled = runningActionResId == null &&
+                roomSettings != null &&
                 (userUuid.isBlank() || userUuidError == null) &&
                 (nickname.isBlank() || nicknameError == null),
             modifier = Modifier.weight(1f)
@@ -852,8 +838,8 @@ private fun ConnectedActions(
                     onRunningActionChange(CoreCommonR.string.listen_together_refreshing_room_state)
                     runCatching {
                         preferences.setNickname(nickname)
-                        sessionManager.refreshRoomState(effectiveBaseUrl, roomId)
-                    }.logFailure("ListenTogetherRoom") { "Refresh room state failed" }.onFailure {
+                        sessionManager.refreshRoomState(sessionState.roomBaseUrl(effectiveBaseUrl), roomId)
+                    }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Refresh room state failed" }.onFailure {
                         onShowMessage(it.message ?: it.javaClass.simpleName)
                     }
                     onRunningActionChange(null)
@@ -908,6 +894,52 @@ fun ListenTogetherDebugPanel(modifier: Modifier = Modifier) {
     ListenTogetherRoomPanel(modifier = modifier, showBaseUrlEditor = true, showAdvancedDebug = true)
 }
 
+private fun ListenTogetherConfigSnapshot.toRoomSettings() =
+    ListenTogetherRoomSettings(allowMemberControl, autoPauseOnMemberChange, shareAudioLinks)
+
+/** 通过邀请进的房间可能在别人的服务器上，刷新和分享都要用房间自己的地址 */
+internal fun ListenTogetherSessionState.roomBaseUrl(savedBaseUrl: String): String =
+    baseUrl?.takeIf { roomId != null && it.isNotBlank() } ?: savedBaseUrl
+
+/** 存储写满时先提示一次，再隔一会儿重试：没有身份不能建房或加入，腾出空间后不必重开面板 */
+internal suspend fun createIdentity(create: suspend () -> String): String {
+    var attempt = runCatchingNonCancellation(create)
+        .logFailure("ListenTogetherRoom") { "Create local identity failed" }
+        .onFailure { ExceptionHandler.containStorageFailure("ListenTogetherRoom", it) }
+    while (attempt.isFailure) {
+        delay(IDENTITY_RETRY_INTERVAL)
+        attempt = runCatchingNonCancellation(create)
+    }
+    return attempt.getOrThrow()
+}
+
+/**
+ * 房主刚改、服务器还没有回传的房间设置
+ *
+ * 回传之前房间里还是旧设置，连着改两项时，后一次要接着前一次改，否则会把前一次改回去
+ */
+@Composable
+internal fun rememberPendingRoomSettings(
+    roomId: String?,
+    confirmed: ListenTogetherRoomSettings?
+): MutableState<ListenTogetherRoomSettings?> {
+    val pending = remember(roomId) { mutableStateOf<ListenTogetherRoomSettings?>(null) }
+    LaunchedEffect(pending.value, confirmed) {
+        val waiting = pending.value ?: return@LaunchedEffect
+        // 服务器没有照办的话，过一会儿改回房间里真正的设置
+        if (waiting != confirmed) delay(ROOM_SETTINGS_CONFIRM_TIMEOUT)
+        pending.value = null
+    }
+    return pending
+}
+
+/** 补发时连接最多等 8 秒、读取最多等 20 秒 */
+private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 30.seconds
+private val IDENTITY_RETRY_INTERVAL = 5.seconds
+
+/** 页面关闭时协程被取消，不是操作失败，不该弹提示 */
+private fun <T> Result<T>.rethrowCancellation(): Result<T> = onFailure { if (it is CancellationException) throw it }
+
 private suspend fun persistSettings(
     preferences: ListenTogetherPreferences,
     baseUrlInput: String,
@@ -920,6 +952,11 @@ private suspend fun persistSettings(
     preferences.setWorkerBaseUrlInput(baseUrlInput)
     preferences.setUserUuid(userUuid)
     preferences.setNickname(nickname)
+    persistRoomSettings(preferences, settings)
+}
+
+/** 只改房间权限时不碰身份和服务器：在房间里重新打开面板，这几个输入框还没有填上保存过的值 */
+internal suspend fun persistRoomSettings(preferences: ListenTogetherPreferences, settings: ListenTogetherRoomSettings) {
     preferences.setAllowMemberControl(settings.allowMemberControl)
     preferences.setAutoPauseOnMemberChange(settings.autoPauseOnMemberChange)
     preferences.setShareAudioLinks(settings.shareAudioLinks)

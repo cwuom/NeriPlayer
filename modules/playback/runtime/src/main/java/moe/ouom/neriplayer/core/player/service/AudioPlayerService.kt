@@ -51,6 +51,8 @@ import moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaSessionHost
 import moe.ouom.neriplayer.core.player.service.usb.AndroidUsbExclusiveKeepAlivePort
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveServiceKeepAliveOwner
+import moe.ouom.neriplayer.core.player.service.usb.isUsbDeviceAttached
+import moe.ouom.neriplayer.core.player.service.usb.launchUsbDeviceAttach
 import android.app.Activity
 import android.app.Application
 import android.app.Notification
@@ -1220,20 +1222,18 @@ class AudioPlayerService : Service() {
                             return
                         }
                         val attachedDevice = intent.usbDeviceExtra()
-                        if (
-                            !UsbExclusiveSessionController.handleUsbDeviceAttached(
-                                this@AudioPlayerService,
-                                attachedDevice
-                            )
+                        serviceScope.launchUsbDeviceAttach(
+                            admit = {
+                                UsbExclusiveSessionController.handleUsbDeviceAttached(applicationContext, attachedDevice) {
+                                    isUsbDeviceAttached(attachedDevice)
+                                }
+                            }
                         ) {
-                            return
+                            NPLogger.i("NERI-APS", "USB audio device attached after active route detach")
+                            playerHost.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach("usb_device_attached")
+                            updatePlaybackState(force = true)
+                            updateNotification()
                         }
-                        NPLogger.i("NERI-APS", "USB audio device attached after active route detach")
-                        playerHost.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach(
-                            "usb_device_attached"
-                        )
-                        updatePlaybackState(force = true)
-                        updateNotification()
                     }
                 }
             }

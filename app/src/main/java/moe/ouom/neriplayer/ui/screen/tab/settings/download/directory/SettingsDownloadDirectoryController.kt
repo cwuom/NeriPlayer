@@ -11,7 +11,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -24,6 +23,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.download.migration.rememberDow
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal data class PendingDownloadDirectoryChange(
     val previousUri: String?,
@@ -174,7 +174,7 @@ internal fun rememberDownloadDirectorySettingsController(
 ): DownloadDirectorySettingsController {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val defaultDirectorySummary = resources.getString(
         CoreCommonR.string.settings_download_directory_default_label
     )

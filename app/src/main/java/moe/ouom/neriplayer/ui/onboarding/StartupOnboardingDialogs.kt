@@ -8,6 +8,7 @@ import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
 /** 引导页自己的几个确认框 */
@@ -111,7 +112,7 @@ private fun StartupConfirmDialog(
         onDismissRequest = onDismiss,
         properties = properties,
         title = { Text(stringResource(texts.title)) },
-        text = { Text(stringResource(texts.message)) },
+        text = { DialogMessage(stringResource(texts.message)) },
         confirmButton = {
             ApplyOverlayWindowNavigationBarPolicy()
             HapticTextButton(onClick = onConfirm) { Text(stringResource(texts.confirm)) }

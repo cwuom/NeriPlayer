@@ -44,6 +44,7 @@ private object AppPlayerRepositories : PlayerRepositoryDependencies {
     override val playbackStatsRepo get() = AppContainer.playbackStatsRepo
     override val localPlaylistPlaybackStatsRepo get() = AppContainer.localPlaylistPlaybackStatsRepo
     override val trafficStatsRepo get() = AppContainer.trafficStatsRepo
+    override val onlineSongInfo get() = AppContainer.onlineSongInfo
     override val sharedOkHttpClient get() = AppContainer.sharedOkHttpClient
 }
 

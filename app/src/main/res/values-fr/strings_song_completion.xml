@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_completion_title">Compléter les infos des titres</string>
+    <string name="song_completion_choose_title">Ranger les infos des titres</string>
+    <string name="song_completion_choose_local">Écrit les paroles et pochettes dans les fichiers</string>
+    <string name="song_completion_choose_online">Met le vrai titre, l’artiste, la pochette et les paroles</string>
+    <string name="song_completion_scope">Titres à traiter</string>
+    <string name="song_completion_scope_bili">Bilibili %d</string>
+    <string name="song_completion_scope_all">En ligne %d</string>
+    <string name="song_completion_scope_bili_desc">Reconnaît le morceau d’après le titre de la vidéo</string>
+    <string name="song_completion_scope_all_desc">Pour les autres plateformes, seules la pochette et les paroles manquantes sont ajoutées. Le titre et l’artiste ne changent pas.</string>
+    <string name="song_completion_parts">Infos à compléter</string>
+    <string name="song_completion_part_names">Titre et artiste</string>
+    <string name="song_completion_part_names_desc">Remplace le titre de la vidéo et le créateur</string>
+    <string name="song_completion_part_names_short">Titre</string>
+    <string name="song_completion_part_cover">Pochette</string>
+    <string name="song_completion_part_cover_desc">Remplace la miniature de la vidéo par la pochette de l’album</string>
+    <string name="song_completion_cover_before">Avant</string>
+    <string name="song_completion_cover_after">Après</string>
+    <string name="song_completion_part_lyrics">Paroles</string>
+    <string name="song_completion_part_lyrics_desc">Ajoute paroles et traduction aux titres qui n’en ont pas</string>
+    <string name="song_completion_time_words">Caler chaque mot</string>
+    <string name="song_completion_time_words_desc">Écoute le chant, choisit les paroles qui correspondent et cale chaque mot. Les paroles calées ligne par ligne sont aussi traitées.</string>
+    <string name="song_completion_time_words_install">Le modèle d’écoute doit d’abord être téléchargé</string>
+    <string name="song_completion_time_words_cost">Les titres non téléchargés sont récupérés dans la qualité la plus basse, puis supprimés. Les longues playlists prennent du temps.</string>
+    <string name="song_completion_time_words_metered">Votre connexion est limitée, seuls les titres téléchargés sont donc analysés</string>
+    <string name="song_completion_redo">Rechercher aussi les titres déjà complets</string>
+    <string name="song_completion_redo_desc">Pour les titres mal complétés. Vous pouvez vérifier chacun avant d’enregistrer.</string>
+    <string name="song_completion_parallelism">Titres en parallèle : %d</string>
+    <string name="song_completion_parallelism_hint">Plus élevé = plus rapide, réglable pendant la recherche. Baissez sur réseau lent ou si les échecs se répètent.</string>
+    <string name="song_completion_background_hint">S’exécute en arrière-plan sans couper la musique. Vous pouvez fermer et revenir plus tard. Rien ne change sans votre accord.</string>
+    <string name="song_completion_background">S’exécute en arrière-plan. Vous pouvez fermer.</string>
+    <string name="song_completion_unchanged_yet">Aucun titre n’a encore été modifié</string>
+    <string name="song_completion_start">Lancer la recherche</string>
+    <string name="song_completion_no_songs">Aucun titre en ligne à compléter dans cette liste</string>
+    <string name="song_completion_analyzing">Recherche %1$d / %2$d</string>
+    <string name="song_completion_stop_analyzing">Arrêter la recherche</string>
+    <string name="song_completion_stopped">Recherche arrêtée. Vous pouvez enregistrer ce qui a été trouvé.</string>
+    <string name="song_completion_stat_ready">Trouvés %d</string>
+    <string name="song_completion_stat_complete">Complets %d</string>
+    <string name="song_completion_stat_no_match">Introuvables %d</string>
+    <string name="song_completion_filter_ready">À enregistrer</string>
+    <string name="song_completion_filter_rest">Autres</string>
+    <string name="song_completion_phase_queued">En attente</string>
+    <string name="song_completion_phase_searching">Recherche en cours</string>
+    <string name="song_completion_phase_waiting">Trouvé, en attente d’écoute du chant</string>
+    <string name="song_completion_phase_listening">Écoute du chant pour caler les paroles</string>
+    <string name="song_completion_phase_ready">Trouvé : %s</string>
+    <string name="song_completion_phase_complete">Déjà complet</string>
+    <string name="song_completion_phase_no_match">Aucun résultat fiable</string>
+    <string name="song_completion_other_tracks">Rien à compléter. Touchez pour essayer un autre titre.</string>
+    <string name="song_completion_phase_saving">Enregistrement</string>
+    <string name="song_completion_phase_saved">Enregistré</string>
+    <string name="song_completion_phase_failed">Impossible d’enregistrer</string>
+    <string name="song_completion_original_title">Titre d’origine : %s</string>
+    <string name="song_completion_timed">Correspond au chant. %1$d lignes sur %2$d sont calées mot à mot.</string>
+    <string name="song_completion_timing_no_match">Ne correspond pas au chant. Ces paroles viennent peut-être d’un autre titre ou d’une autre version.</string>
+    <string name="song_completion_timing_unavailable">Audio indisponible, les paroles n’ont pas été comparées au chant</string>
+    <string name="song_completion_timeline_shifted">Trouvées avec la durée d’une autre version. Un calibrage peut être nécessaire.</string>
+    <string name="song_completion_refreshing">Recherche des paroles de ce titre</string>
+    <string name="song_completion_found_songs">Titres trouvés</string>
+    <string name="song_completion_found_lyrics">Paroles trouvées</string>
+    <string name="song_completion_save_hint">Visible dans le lecteur et les playlists après l’enregistrement. Le titre et la pochette d’origine peuvent être rétablis en modifiant le titre. Pour les playlists des plateformes, le nouveau titre et la nouvelle pochette restent sur cet appareil.</string>
+    <string name="song_completion_saving">Enregistrement %1$d / %2$d</string>
+    <string name="song_completion_stop_saving">Arrêter l’enregistrement</string>
+    <string name="song_completion_finished">Titres complétés</string>
+    <string name="song_completion_finished_stopped">Enregistrement arrêté</string>
+    <string name="song_completion_notify_finished">Infos des titres complétées. Enregistrés : %1$d, échecs : %2$d</string>
+    <plurals name="song_completion_save_count">
+        <item quantity="one">Enregistrer %d titre</item>
+        <item quantity="other">Enregistrer %d titres</item>
+    </plurals>
+    <plurals name="song_completion_saved_count">
+        <item quantity="one">%d titre complété</item>
+        <item quantity="other">%d titres complétés</item>
+    </plurals>
+    <plurals name="song_completion_song_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+</resources>

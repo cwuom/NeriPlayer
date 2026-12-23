@@ -19,6 +19,9 @@ object AndroidRuntimeCompatibility {
         "Landroid/os/ServiceManager;",
         // 魅族状态栏歌词的私有通知 flag
         "Landroid/app/Notification;",
+        // 竖排歌词小岛的背景模糊图层
+        "Landroid/view/ViewRootImpl;",
+        "Lcom/android/internal/graphics/drawable/BackgroundBlurDrawable;",
     )
 
     fun installHiddenApiExemptions() {

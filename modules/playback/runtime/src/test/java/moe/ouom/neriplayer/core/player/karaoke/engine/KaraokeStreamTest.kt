@@ -5,6 +5,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -36,6 +37,17 @@ class KaraokeStreamTest {
         assertTrue(stream.prepareWork(hop))
         assertTrue(stream.takeWork(scratch, hop) != null)
         assertTrue(scratch.all { it == 1.toByte() })
+    }
+
+    @Test
+    fun `audio still fits after a larger model ran out of memory`() {
+        assertThrows(OutOfMemoryError::class.java) { stream.useModel("huge", 500_000_000) }
+
+        val pcm = ByteBuffer.allocate(40 * window * format.frameBytes)
+        while (stream.offer(pcm, 0L)) Unit
+
+        assertTrue(pcm.hasRemaining())
+        assertTrue(stream.hasBufferedInput)
     }
 
     @Test

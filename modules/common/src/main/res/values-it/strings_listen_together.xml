@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Connessione persa. Riconnessione…</string>
     <string name="listen_together_error_rejoining">Sessione scaduta. Rientro nella stanza…</string>
     <string name="listen_together_error_reconnect_exhausted">Server irraggiungibile, sei uscito dalla stanza</string>
+    <string name="listen_together_error_server_unconfirmed">L\'indirizzo del server di Ascolta insieme è andato perso. Controllalo nelle impostazioni e tocca Applica. Lascia vuoto per usare il server predefinito.</string>
     <string name="listen_together_status_joining">Ingresso in Ascolta insieme</string>
     <string name="listen_together_status_syncing">Sincronizzazione di Ascolta insieme</string>
     <string name="listen_together_status_active">Ascolta insieme attivo</string>

@@ -17,7 +17,9 @@ sealed interface LyricAlignUpdate {
         val lyrics: AlignedLyrics,
         /** 有逐字时间的行数，其余的行照旧整行显示 */
         val alignedLines: Int,
-        val totalLines: Int
+        val totalLines: Int,
+        /** 歌词自带的逐字时间没有换，只是整份挪到和歌声同步 */
+        val shiftOnly: Boolean = false
     ) : LyricAlignUpdate
 
     /** 大部分行都对不上，多半不是同一首歌或同一个版本；保持原来的歌词 */
