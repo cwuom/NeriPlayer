@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">콘텐츠 설정에 따라 여기의 모든 곡이 숨겨졌습니다</string>
+    <string name="youtube_tracks_empty">이 모음에는 곡이 없습니다</string>
+</resources>

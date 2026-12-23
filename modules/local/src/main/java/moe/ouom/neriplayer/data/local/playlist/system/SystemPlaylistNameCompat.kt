@@ -41,7 +41,8 @@ private data class SystemPlaylistCandidateNameKey(
 internal fun buildSystemPlaylistCandidateNames(
     canonicalChineseName: String,
     canonicalEnglishName: String,
-    localizedName: String
+    localizedName: String,
+    translations: Set<String> = emptySet()
 ): Set<String> {
     val cacheKey = SystemPlaylistCandidateNameKey(
         canonicalChineseName = canonicalChineseName,
@@ -53,6 +54,7 @@ internal fun buildSystemPlaylistCandidateNames(
             add(canonicalChineseName)
             add(canonicalEnglishName)
             add(localizedName)
+            addAll(translations)
             addAll(generateLegacyMojibakeVariants(canonicalChineseName))
         }
     }

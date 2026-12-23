@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_footer">NeriPlayer • GPLv3 • Powered by You</string>
+    <string name="about_tagline">Música do seu jeito</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">Compilação</string>
+    <string name="about_section_project">Projeto</string>
+    <string name="about_source_code">Código-fonte</string>
+    <string name="about_releases">Versões e novidades</string>
+    <string name="about_releases_desc">Versões estáveis e noturnas</string>
+    <string name="about_issues">Relatar um problema</string>
+    <string name="about_issues_desc">Abra um problema ou sugestão no GitHub</string>
+    <string name="about_license">Licença</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">Licenças de terceiros</string>
+    <string name="about_third_party_desc">Componentes de código aberto e licenças</string>
+    <string name="about_copyright">© Desenvolvedores do NeriPlayer</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">การตั้งค่าเนื้อหาของคุณซ่อนเพลงทั้งหมดที่นี่</string>
+    <string name="youtube_tracks_empty">ไม่มีเพลงในคอลเลกชันนี้</string>
+</resources>

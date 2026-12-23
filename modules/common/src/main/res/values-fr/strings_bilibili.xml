@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Paroles des sous-titres CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Utilise les sous-titres comme paroles. Connexion Bilibili requise.</string>
+    <string name="settings_bili_cc_subtitle_language">Piste de sous-titres CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Aussi modifiable dans Plus d’options</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Sous-titres IA en secours</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Sous-titres automatiques s’il n’y en a pas d’autres</string>
+</resources>

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Альбомы</string>
+    <string name="local_library_tab_folders">Папки</string>
+    <string name="local_library_album_search_hint">Поиск альбомов, исполнителей, треков</string>
+    <string name="local_library_folder_search_hint">Поиск папок</string>
+    <string name="local_library_album_empty">Локальных альбомов пока нет</string>
+    <string name="local_library_album_hint">Добавьте музыку в разделе «Папки», и здесь появятся альбомы</string>
+    <string name="local_library_folder_empty">Локальных папок пока нет</string>
+    <string name="local_library_folder_hint">Добавьте папку с музыкой, чтобы видеть её треки</string>
+    <string name="local_library_search_empty">Ничего не найдено</string>
+    <string name="local_library_search_empty_hint">Попробуйте другой запрос</string>
+    <string name="local_library_sort">Сортировка</string>
+    <string name="local_library_folder_menu">Добавить папку и сортировка</string>
+    <string name="local_library_sort_name">По названию</string>
+    <string name="local_library_sort_artist">По исполнителю</string>
+    <string name="local_library_sort_year">По году выпуска</string>
+    <string name="local_library_sort_count">По числу треков</string>
+    <string name="local_library_sort_recent">По дате добавления</string>
+    <string name="local_library_indexing">Чтение данных треков: %1$d / %2$d</string>
+    <string name="local_album_unknown">Неизвестный альбом</string>
+    <string name="local_album_various_artists">Разные исполнители</string>
+    <string name="local_album_disc">Диск %1$d</string>
+    <string name="local_album_search_hint">Поиск в альбоме</string>
+    <string name="local_album_empty">В этом альбоме больше нет локальных треков</string>
+    <string name="local_folder_search_hint">Поиск в папке</string>
+    <string name="local_folder_empty">В этой папке больше нет локальных треков</string>
+    <string name="local_folder_internal_storage">Внутренняя память</string>
+    <string name="local_folder_removable_storage">SD-карта %1$s</string>
+    <string name="local_folder_all_storage">Все расположения</string>
+    <string name="local_folder_other_locations">Другие расположения</string>
+    <string name="local_folder_other_locations_hint">Треки, папку которых не удалось определить</string>
+    <string name="local_folder_section_folders">Папки</string>
+    <string name="local_folder_section_songs">Треки</string>
+    <string name="local_audio_import_undone">Импорт отменён</string>
+    <string name="local_audio_import_undo_failed">Не удалось отменить импорт</string>
+    <string name="local_library_remove">Убрать из медиатеки</string>
+    <string name="local_library_remove_action">Убрать</string>
+    <string name="local_library_remove_from_playlists">Эти треки есть в других плейлистах. Удалите их там.</string>
+    <string name="local_songs_already_downloaded">Уже есть на устройстве, скачивать не нужно</string>
+    <string name="moved_local_songs_title">Добавленные вручную треки перемещены в «Папки»</string>
+    <string name="moved_local_songs_confirm">Понятно</string>
+    <string name="local_song_view_artist">К исполнителю</string>
+    <string name="local_song_view_album">К альбому</string>
+    <string name="local_song_view_folder">К папке</string>
+    <plurals name="local_folder_count">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="one">%1$d трек</item>
+        <item quantity="few">%1$d трека</item>
+        <item quantity="many">%1$d треков</item>
+        <item quantity="other">%1$d трека</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="one">Убрать %1$d трек? Аудиофайл останется.</item>
+        <item quantity="few">Убрать %1$d трека? Аудиофайлы останутся.</item>
+        <item quantity="many">Убрать %1$d треков? Аудиофайлы останутся.</item>
+        <item quantity="other">Убрать %1$d трека? Аудиофайлы останутся.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">%1$d трек из «%2$s» будет убран из медиатеки. Папка и файл останутся на устройстве.</item>
+        <item quantity="few">%1$d трека из «%2$s» будут убраны из медиатеки. Папка и файлы останутся на устройстве.</item>
+        <item quantity="many">%1$d треков из «%2$s» будут убраны из медиатеки. Папка и файлы останутся на устройстве.</item>
+        <item quantity="other">%1$d трека из «%2$s» будут убраны из медиатеки. Папка и файлы останутся на устройстве.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="one">Из медиатеки убран %1$d трек</item>
+        <item quantity="few">Из медиатеки убрано %1$d трека</item>
+        <item quantity="many">Из медиатеки убрано %1$d треков</item>
+        <item quantity="other">Из медиатеки убрано %1$d трека</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="one">Убран %1$d трек. В других плейлистах: %2$d.</item>
+        <item quantity="few">Убрано %1$d трека. В других плейлистах: %2$d.</item>
+        <item quantity="many">Убрано %1$d треков. В других плейлистах: %2$d.</item>
+        <item quantity="other">Убрано %1$d трека. В других плейлистах: %2$d.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="one">%1$d импортированный трек будет убран только из медиатеки. Файл останется.</item>
+        <item quantity="few">%1$d импортированных трека будут убраны только из медиатеки. Файлы останутся.</item>
+        <item quantity="many">%1$d импортированных треков будут убраны только из медиатеки. Файлы останутся.</item>
+        <item quantity="other">%1$d импортированного трека будут убраны только из медиатеки. Файлы останутся.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="one">%1$d добавленный вами трек теперь в разделе Медиатека → Локальные → Папки. Файл не изменён.\n\nВ этом списке теперь только скачанное, включая добавленные треки, сопоставленные с NetEase.</item>
+        <item quantity="few">%1$d добавленных вами трека теперь в разделе Медиатека → Локальные → Папки. Файлы не изменены.\n\nВ этом списке теперь только скачанное, включая добавленные треки, сопоставленные с NetEase.</item>
+        <item quantity="many">%1$d добавленных вами треков теперь в разделе Медиатека → Локальные → Папки. Файлы не изменены.\n\nВ этом списке теперь только скачанное, включая добавленные треки, сопоставленные с NetEase.</item>
+        <item quantity="other">%1$d добавленного вами трека теперь в разделе Медиатека → Локальные → Папки. Файлы не изменены.\n\nВ этом списке теперь только скачанное, включая добавленные треки, сопоставленные с NetEase.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Порядок по умолчанию</string>
+    <string name="local_library_sort_switched">Включён свой порядок</string>
+    <string name="local_library_sort_save_failed">Не удалось сохранить порядок. Повторите</string>
+</resources>

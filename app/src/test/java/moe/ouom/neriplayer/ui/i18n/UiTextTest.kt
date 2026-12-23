@@ -36,7 +36,7 @@ class UiTextTest {
         )
 
         assertEquals(
-            "Search failed: Unable to connect to the platform. Check your connection and retry.",
+            "Search failed: Can't connect. Check your network and try again.",
             message.resolve(resources("en"))
         )
         assertEquals("搜索失败: 无法连接到平台，请检查网络后重试", message.resolve(resources("zh")))
@@ -68,12 +68,12 @@ class UiTextTest {
             CoreCommonR.string.github_sync_failed_message
         )
 
-        assertTrue(text.resolve(resources("en")).contains("about 1 second. The next attempt"))
+        assertTrue(text.resolve(resources("en")).contains("Retry in 1 second. Sync will continue"))
         assertTrue(text.resolve(resources("zh")).contains("约 1 秒后可重试，稍后重试"))
         val multiple = UiText.Plural(
             CoreCommonR.plurals.github_rate_limit_message, 2, listOf(2L, "")
         )
-        assertTrue(multiple.resolve(resources("en")).contains("about 2 seconds."))
+        assertTrue(multiple.resolve(resources("en")).contains("Retry in 2 seconds."))
     }
 
     private fun resources(language: String): Resources {

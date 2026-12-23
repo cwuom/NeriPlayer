@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">コンテンツ設定により、すべての曲が非表示です</string>
+    <string name="youtube_tracks_empty">曲はありません</string>
+</resources>

@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
@@ -31,8 +32,8 @@ internal class AppAppearanceSettingsActions(
 ) {
     val onDynamicColorChange: (Boolean) -> Unit = { scope.launch { repo.setDynamicColor(it) } }
 
-    val onInternationalizationEnabledChange: (Boolean) -> Unit = { enabled ->
-        scope.launch { repo.setInternationalizationEnabled(enabled) }
+    val onContentRegionChange: (ContentRegion) -> Unit = { region ->
+        scope.launch { repo.setContentRegion(region) }
     }
 
     val onSeedColorChange: (String) -> Unit = { hex ->

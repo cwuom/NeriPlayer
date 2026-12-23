@@ -2,6 +2,7 @@
 <resources>
     <!-- Explore -->
     <plurals name="explore_song_count">
-        <item quantity="other">%d 首</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
 </resources>

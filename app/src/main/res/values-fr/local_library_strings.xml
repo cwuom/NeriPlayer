@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Albums</string>
+    <string name="local_library_tab_folders">Dossiers</string>
+    <string name="local_library_album_search_hint">Rechercher albums, artistes, titres</string>
+    <string name="local_library_folder_search_hint">Rechercher des dossiers</string>
+    <string name="local_library_album_empty">Aucun album local</string>
+    <string name="local_library_album_hint">Ajoutez de la musique dans Dossiers pour voir des albums ici</string>
+    <string name="local_library_folder_empty">Aucun dossier local</string>
+    <string name="local_library_folder_hint">Ajoutez un dossier de musique pour parcourir ses titres ici</string>
+    <string name="local_library_search_empty">Aucun résultat</string>
+    <string name="local_library_search_empty_hint">Essayez un autre mot-clé</string>
+    <string name="local_library_sort">Trier</string>
+    <string name="local_library_folder_menu">Ajouter un dossier et trier</string>
+    <string name="local_library_sort_name">Trier par nom</string>
+    <string name="local_library_sort_artist">Trier par artiste</string>
+    <string name="local_library_sort_year">Trier par année de sortie</string>
+    <string name="local_library_sort_count">Trier par nombre de titres</string>
+    <string name="local_library_sort_recent">Trier par ajout récent</string>
+    <string name="local_library_indexing">Lecture des infos %1$d / %2$d</string>
+    <string name="local_album_unknown">Album inconnu</string>
+    <string name="local_album_various_artists">Artistes divers</string>
+    <string name="local_album_disc">Disque %1$d</string>
+    <string name="local_album_search_hint">Rechercher dans cet album</string>
+    <string name="local_album_empty">Cet album ne contient plus aucun titre local</string>
+    <string name="local_folder_search_hint">Rechercher dans ce dossier</string>
+    <string name="local_folder_empty">Ce dossier ne contient plus aucun titre local</string>
+    <string name="local_folder_internal_storage">Stockage interne</string>
+    <string name="local_folder_removable_storage">Carte SD %1$s</string>
+    <string name="local_folder_all_storage">Tous les emplacements</string>
+    <string name="local_folder_other_locations">Autres emplacements</string>
+    <string name="local_folder_other_locations_hint">Titres dont le dossier est indéterminé</string>
+    <string name="local_folder_section_folders">Dossiers</string>
+    <string name="local_folder_section_songs">Titres</string>
+    <string name="local_audio_import_undone">Importation annulée</string>
+    <string name="local_audio_import_undo_failed">Impossible d’annuler l’importation</string>
+    <string name="local_library_remove">Retirer de la bibliothèque</string>
+    <string name="local_library_remove_action">Retirer</string>
+    <string name="local_library_remove_from_playlists">Ces titres figurent dans d’autres playlists. Retirez-les là-bas.</string>
+    <string name="local_songs_already_downloaded">Déjà sur cet appareil, inutile de le télécharger</string>
+    <string name="moved_local_songs_title">Titres ajoutés à la main déplacés dans Dossiers</string>
+    <string name="moved_local_songs_confirm">OK</string>
+    <string name="local_song_view_artist">Voir l’artiste</string>
+    <string name="local_song_view_album">Voir l’album</string>
+    <string name="local_song_view_folder">Voir le dossier</string>
+    <plurals name="local_folder_count">
+        <item quantity="one">%1$d dossier</item>
+        <item quantity="other">%1$d dossiers</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="one">%1$d titre</item>
+        <item quantity="other">%1$d titres</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="one">Retirer %1$d titre ? Le fichier audio est conservé.</item>
+        <item quantity="other">Retirer %1$d titres ? Les fichiers audio sont conservés.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">%1$d titre de « %2$s » quittera la bibliothèque. Le dossier et son fichier restent sur l’appareil.</item>
+        <item quantity="other">%1$d titres de « %2$s » quitteront la bibliothèque. Le dossier et ses fichiers restent sur l’appareil.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="one">%1$d titre retiré de la bibliothèque</item>
+        <item quantity="other">%1$d titres retirés de la bibliothèque</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="one">%1$d titre retiré. %2$d encore dans d’autres playlists.</item>
+        <item quantity="other">%1$d titres retirés. %2$d encore dans d’autres playlists.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="one">%1$d titre importé quitte seulement la bibliothèque. Son fichier est conservé.</item>
+        <item quantity="other">%1$d titres importés quittent seulement la bibliothèque. Leurs fichiers sont conservés.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="one">Le titre (%1$d) que vous avez ajouté se trouve dans Bibliothèque → Local → Dossiers. Son fichier est inchangé.\n\nCette liste affiche désormais les téléchargements seuls, y compris les titres ajoutés associés à NetEase.</item>
+        <item quantity="other">Les %1$d titres que vous avez ajoutés se trouvent dans Bibliothèque → Local → Dossiers. Leurs fichiers sont inchangés.\n\nCette liste affiche désormais les téléchargements seuls, y compris les titres ajoutés associés à NetEase.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Ordre par défaut rétabli</string>
+    <string name="local_library_sort_switched">Ordre personnalisé activé</string>
+    <string name="local_library_sort_save_failed">Impossible d’enregistrer l’ordre. Réessayez</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">El historial no está disponible. Inténtalo más tarde.</string>
+    <string name="feedback_stats_not_ready">Las estadísticas no están disponibles. Inténtalo más tarde.</string>
+    <string name="feedback_backup_input_unavailable">No se puede abrir la copia de seguridad</string>
+    <string name="feedback_backup_exceeds_memory">No hay memoria para restaurar esta copia. Reinicia la app y reinténtalo.</string>
+    <string name="feedback_backup_no_playlists">La copia de seguridad no contiene listas</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">No se encuentra el servidor. Revisa la red o el proxy.</string>
+    <string name="failure_connect">No se pudo conectar con el servidor. Inténtalo más tarde.</string>
+    <string name="failure_timeout">Se agotó el tiempo de conexión. Inténtalo más tarde.</string>
+    <string name="failure_secure_connection">Error de conexión segura. Revisa el reloj y el proxy.</string>
+    <string name="failure_connection_lost">Se interrumpió la conexión. Reinténtalo.</string>
+    <string name="failure_file_missing">El archivo no existe o no se puede abrir.</string>
+    <string name="failure_permission">Permiso denegado.</string>
+    <string name="failure_unknown">Error desconocido</string>
+    <string name="server_failure_authentication">La sesión del servidor caducó. Vuelve a iniciarla.</string>
+    <string name="server_failure_forbidden">Esta cuenta no tiene permiso.</string>
+    <string name="server_failure_not_found">El servidor de música no encontró este elemento.</string>
+    <string name="server_failure_rate_limited">Demasiadas solicitudes. Inténtalo más tarde.</string>
+    <string name="server_failure_unavailable">El servidor de música no está disponible por ahora.</string>
+    <string name="server_failure_unsupported">El servidor de música no admite esta función.</string>
+    <string name="server_failure_invalid_response">El servidor de música envió una respuesta incompleta.</string>
+    <string name="server_failure_account">Esta cuenta del servidor no está disponible. Revisa Ajustes.</string>
+    <string name="server_failure_changed">La configuración del servidor cambió. Reinténtalo.</string>
+</resources>

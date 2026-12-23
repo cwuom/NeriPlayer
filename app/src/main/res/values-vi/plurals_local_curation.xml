@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">%d bài cục bộ</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">Đã chọn %d</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">Ghi %d bài hát</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">Ghi %d bài hát?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">Đã ghi %d bài hát</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">Không có quyền vào thư mục của %d bài nên không đọc được ảnh bìa</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">%d thất bại</item>
+    </plurals>
+</resources>

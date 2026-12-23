@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="other">Bạn đang dùng %1$s. Tải %2$d bài hát có thể tốn nhiều dữ liệu.</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="other">Bạn đang chuyển sang %1$s. %2$d lượt tải đang chờ Wi-Fi.</item>
+    </plurals>
+</resources>

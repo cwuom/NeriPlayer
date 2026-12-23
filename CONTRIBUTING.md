@@ -555,7 +555,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 首页、搜索与平台
 
 - `Explore` 由网易精选歌单、YouTube Music 歌单，以及网易 / Bilibili / YouTube Music 的按平台独立搜索组成，不做混合聚合搜索。
-- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，国际化模式下优先展示 YouTube Music 首页货架。
+- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，使用地区为海外时优先展示 YouTube Music 首页货架。
 - `Library` 中的 QQ 音乐入口仍是占位。
 - 本地艺术家分类由本地已导入 / 已保存歌曲的展示艺术家聚合而成，不是在线艺术家资料库。
 - 网易云艺术家详情依赖网易云 artist 元数据和接口。
@@ -749,7 +749,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `SettingsPlaybackControlLayout.kt`：播放控件位置和尺寸的对话框状态与偏好变更决策。
    - `SettingsPersonalizationContent.kt`：个性化和歌词外观卡片，按卡片独立订阅设置流。
 7. 新增或改名设置时，同步补齐：
-   - 中英文字符串
+   - 全部 15 种语言的字符串。`values/` 是英文，简体中文在 `values-zh/`，缺任何一种语言 lint 都不会通过。只在调试版出现的文字放进文件名带 `debug` 的资源文件，只写中英文
    - `SettingsSearchIndex.kt` 搜索关键词
    - 设置页可见性 / 过滤测试
    - `AutoSettingsGeneratedTest`
@@ -927,7 +927,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
 2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
-4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
+4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、各语言字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
 6. 歌单批量导出、删除撤销和同步删除记录相互关联。修改任一项时，同时检查：
    - `PlaylistExportSheetTest`

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.data.local.media
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverCache
 import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile
 import moe.ouom.neriplayer.data.local.media.inspection.stableKey
@@ -172,7 +173,7 @@ internal val LOCAL_METADATA_PLACEHOLDERS = setOf(
     "未知歌手",
     "未知艺术家",
     "未知专辑"
-)
+) + LocalizedPlaceholders.unknownArtists.map { it.lowercase(Locale.ROOT) }
 
 internal data class NearbyLyricFiles(
     val original: File?,

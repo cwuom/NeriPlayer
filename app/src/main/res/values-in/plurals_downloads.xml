@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">%1$d / %2$d item diproses</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">%1$d file unduhan dipindahkan dan folder diganti</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">%1$d file dipindahkan, tetapi %2$d tertinggal saat pembersihan</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">%1$d file dipindahkan. %2$d berubah selama proses dan tetap di folder lama.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">Tidak bisa memindahkan %1$d file, jadi folder asli dipertahankan</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">%d tugas</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">%d unduhan gagal</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">%d unduhan perlu tindakan Anda</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">Pemindaian gagal: %d item</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">Mengonfirmasi penghapusan %d lagu…</item>
+    </plurals>
+</resources>

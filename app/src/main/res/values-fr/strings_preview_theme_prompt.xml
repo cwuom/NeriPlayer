@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Essayer le nouveau thème ?</string>
+    <string name="preview_theme_prompt_message">Essayez le nouveau style épuré. Retour possible dans Paramètres → Thème et affichage.</string>
+    <string name="preview_theme_prompt_enable">Activer</string>
+    <string name="preview_theme_prompt_decline">Pas maintenant</string>
+    <string name="preview_theme_prompt_save_failed">Impossible d’enregistrer votre choix. Réessayez.</string>
+</resources>

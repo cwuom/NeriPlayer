@@ -525,7 +525,7 @@ private fun StorageUsageItemRow(item: StorageUsageItem) {
             )
             Text(
                 text = item.description,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

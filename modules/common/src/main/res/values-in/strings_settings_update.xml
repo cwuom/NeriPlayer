@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Update aplikasi</string>
+    <string name="settings_app_update_desc">Pemeriksaan otomatis, saluran, dan update delta</string>
+    <string name="settings_app_update_check">Periksa otomatis</string>
+    <string name="settings_app_update_check_desc">Periksa rilis baru saat dibuka</string>
+    <string name="settings_app_update_channel">Saluran update</string>
+    <string name="settings_app_update_channel_desc">Build yang Anda terima</string>
+    <string name="settings_app_update_delta">Update delta</string>
+    <string name="settings_app_update_delta_desc">Hanya unduh yang berubah</string>
+</resources>
