@@ -100,7 +100,7 @@ internal class PlaybackToolbarActions(
 
     /** 工具栏没有位置显示时，让更多菜单列出全部操作 */
     fun withoutItems() = PlaybackToolbarActions(
-        emptyList(), enabled, sleepTimerActive, onQueue, onSleepTimer, onVolume, onAddToPlaylist, onShare,
+        emptyList(), previewNotice, sleepTimerActive, onQueue, onSleepTimer, onVolume, onAddToPlaylist, onShare,
         onHiddenKaraokePanel, onLyrics, lyricsShown
     )
 }
