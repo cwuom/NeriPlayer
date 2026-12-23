@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
 import moe.ouom.neriplayer.data.ltw.ListenTogetherSessionManager
@@ -47,9 +48,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.Robolectric
-import java.io.File
 import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
 
@@ -201,17 +203,17 @@ class ListenTogetherDebugPanelTest {
     }
 
     @Test
-    fun `changing a room permission keeps the saved identity and server`() = runBlocking {
-        val preferences = ListenTogetherPreferences(context)
-        preferences.setUserUuid("saved-uuid")
-        preferences.setNickname("Mika")
-        preferences.setWorkerBaseUrl("https://worker.example.com")
-        val before = preferences.snapshot()
+    fun `changing a room permission writes neither the identity nor the server`() {
+        val preferences = mock(ListenTogetherPreferences::class.java)
 
-        persistRoomSettings(preferences, ListenTogetherRoomSettings(allowMemberControl = false, shareAudioLinks = false))
+        runBlocking {
+            persistRoomSettings(preferences, ListenTogetherRoomSettings(allowMemberControl = false, shareAudioLinks = false))
 
-        assertEquals(before.copy(allowMemberControl = false, shareAudioLinks = false), preferences.snapshot())
-        assertEquals("saved-uuid", preferences.snapshot().userUuid)
+            verify(preferences).setAllowMemberControl(false)
+            verify(preferences).setAutoPauseOnMemberChange(true)
+            verify(preferences).setShareAudioLinks(false)
+        }
+        verifyNoMoreInteractions(preferences)
     }
 
     @Test
@@ -533,10 +535,13 @@ class ListenTogetherDebugPanelTest {
     }
 
     @Test
-    fun `joining waits for the saved settings and for a confirmed server after the file was damaged`() {
-        File(context.filesDir, "datastore/listen_together_prefs.preferences_pb").apply {
-            parentFile?.mkdirs()
-            writeBytes(ByteArray(64) { 0x7F })
+    fun `joining waits for the saved settings and for a confirmed server`() {
+        // 设置文件在整个测试进程里只读一次，这里直接给出“还没确认服务器”的结果，不受其他测试先后影响
+        val preferences = mock(ListenTogetherPreferences::class.java) { call ->
+            when (call.method.name) {
+                "requireConfirmedServer" -> error(LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON)
+                else -> "saved-identity"
+            }
         }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
             ClipData.newPlainText("invite", "neriplayer://listen-together/join?roomId=GTV42X&secret=secret-value")
@@ -558,7 +563,7 @@ class ListenTogetherDebugPanelTest {
                 effectiveBaseUrl = "https://neriplayer.hancat.work",
                 roomSettings = savedSettings,
                 sessionState = ListenTogetherSessionState(),
-                preferences = ListenTogetherPreferences(context),
+                preferences = preferences,
                 sessionManager = sessionManager,
                 onRunningActionChange = {},
                 onShowMessage = { messages += it }
@@ -571,7 +576,6 @@ class ListenTogetherDebugPanelTest {
         composeRule.waitForIdle()
         join.performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            // 读设置在后台线程，结果要等主线程继续跑才会送到
             composeRule.waitForIdle()
             messages.isNotEmpty()
         }
