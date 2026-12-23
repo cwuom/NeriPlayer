@@ -151,7 +151,7 @@ class NativePlatformExampleTest {
         valid = "third"
         answer("/session/renew") { MockResponse(code = 503) }
         failure { ask("savedAlbums") { put("page", 1) } }
-        assertTrue("a server in trouble does not sign anyone out", ID in harness.vault.sessions)
+        assertTrue("a server in trouble does not sign anyone out", harness.vault.sessions.containsKey(ID))
         answer("/session/renew") { MockResponse(code = 401) }
         assertEquals("account-expired", failure { ask("savedAlbums") { put("page", 1) } }.code)
     }
