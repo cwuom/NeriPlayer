@@ -101,6 +101,17 @@ class ModPackageTest {
         refused(ManifestProblem.TooLarge) { ModPackage.read(zip(entry, "a.js" to "a".repeat(ModManifestParser.MAX_SCRIPT_CHARS * 3))) }
     }
 
+    /** 不看的文件和文件夹不进内存，但是要解开才跳得过去，塞得太多一样不收 */
+    @Test
+    fun whatIsIgnoredCannotHoldUpAnInstallation() {
+        val piece = "a".repeat(ModPackage.MAX_FILE_BYTES)
+        assertEquals("a repository with its history still installs", 1, ModPackage.read(zip(entry, ".git/pack" to piece, "node_modules/x.js" to piece)).sizes.size)
+        val hidden = Array(9) { ".git/$it" to piece }
+        assertTrue("it is small while it is packed", zip(entry, *hidden).size < 1_000_000)
+        refused(ManifestProblem.PackageTooLarge) { ModPackage.read(zip(entry, *hidden)) }
+        refused(ManifestProblem.PackageTooLarge) { ModPackage.read(zip(entry, *Array(9) { "folder$it/" to piece })) }
+    }
+
     @Test
     fun brokenArchivesAreRefused() {
         val whole = ModPackage.read(zip(entry, "a.txt" to "text ".repeat(500))).toBytes()

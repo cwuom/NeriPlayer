@@ -39,7 +39,8 @@ internal class ModSoundPlayer(private val create: () -> MediaPlayer = ::MediaPla
             player.prepare()
         } catch (error: IOException) {
             throw IOException("this phone cannot play the sound", error)
-        } catch (error: IllegalStateException) {
+        } catch (error: RuntimeException) {
+            // 读不懂的文件，各个手机抛出的不一样，有的是 IllegalStateException，有的是 IllegalArgumentException
             throw IOException("this phone cannot play the sound", error)
         }
         if (player.duration > MAX_MILLIS) throw IOException("the sound is longer than ${MAX_MILLIS / 1000} seconds")

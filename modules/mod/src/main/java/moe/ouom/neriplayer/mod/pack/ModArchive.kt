@@ -27,6 +27,9 @@ internal object ModArchive {
     /** 目录也算，多到离谱的不往下看 */
     private const val MAX_ENTRIES = 4096
 
+    /** 不看的那些也得解开才跳得过去。电脑上顺手带进来的 .git 和 node_modules 够用，专门塞来拖时间的不够 */
+    private const val MAX_IGNORED_BYTES = 4L * ModPackage.MAX_TOTAL_BYTES
+
     fun isArchive(bytes: ByteArray): Boolean = bytes.size >= magic.size && magic.indices.all { bytes[it] == magic[it] }
 
     fun write(files: Map<String, ByteArray>, index: PackIndex? = null): ByteArray {
@@ -50,13 +53,16 @@ internal object ModArchive {
         try {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 var room = ModPackage.MAX_TOTAL_BYTES.toLong()
+                var patience = MAX_IGNORED_BYTES
                 var entries = 0
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     if (++entries > MAX_ENTRIES) throw ManifestException(ManifestProblem.PackageTooLarge)
-                    if (entry.isDirectory) continue
                     val path = entry.name.replace('\\', '/').removePrefix("./")
-                    if (PackPaths.isClutter(path)) continue
+                    if (entry.isDirectory || PackPaths.isClutter(path)) {
+                        patience -= zip.passOver(patience)
+                        continue
+                    }
                     // 跳过的也要数着，不然可以拿一大堆不认识的文件拖住安装
                     val content = zip.readUpTo(minOf(room, ModPackage.MAX_FILE_BYTES.toLong()))
                     room -= content.size
@@ -83,12 +89,22 @@ internal object ModArchive {
 
     private fun InputStream.readUpTo(limit: Long): ByteArray {
         val output = ByteArrayOutputStream()
+        eachChunk(limit) { chunk, count -> output.write(chunk, 0, count) }
+        return output.toByteArray()
+    }
+
+    /** 解开但什么也不留下，返回有多少 */
+    private fun InputStream.passOver(limit: Long): Long = eachChunk(limit) { _, _ -> }
+
+    private inline fun InputStream.eachChunk(limit: Long, use: (ByteArray, Int) -> Unit): Long {
         val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
         while (true) {
-            val read = read(chunk)
-            if (read < 0) return output.toByteArray()
-            if (output.size() + read > limit) throw ManifestException(ManifestProblem.PackageTooLarge)
-            output.write(chunk, 0, read)
+            val count = read(chunk)
+            if (count < 0) return total
+            total += count
+            if (total > limit) throw ManifestException(ManifestProblem.PackageTooLarge)
+            use(chunk, count)
         }
     }
 }
