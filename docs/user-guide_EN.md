@@ -104,6 +104,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Line and word level**: LRC / YRC / TTML with highlighting, translation, transliteration, offset, tap-to-seek, and full-screen lyrics.
 - **Generated word timing**: for Chinese (including Cantonese), English, and Japanese lyrics that only have line times, or no times at all, the app can listen to the song on the device and fill in when each word is sung. Off by default. Turning it on the first time downloads models of about 9 MB from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3), plus a runtime of about 4 MB if karaoke is not installed; you can also save these files and import them from the device. After that it works offline, and no audio is uploaded.
 - **Always calibrate lyric timing**: once enabled under generated word timing, lyrics that already have word times are also checked against the vocals. When one fixed offset explains the difference, the lyrics are only shifted; otherwise every word is timed again. The original times can be restored at any point.
+- **Line spacing**: set it between 50% and 200% in Settings → Lyrics → Lyrics and fonts. It applies to the player page, full-screen lyrics, and floating lyrics together and leaves the text size unchanged. The side island keeps its own fixed layout.
 - **CC subtitle lyrics**: Bilibili songs can use the video's CC subtitles, with track selection and an auto-generated fallback.
 - **Sources and editing**: automatic source preference (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), plus manual matching and editing.
 - **External output**: floating lyrics, status-bar lyrics, SuperLyric, Lyricon, Bluetooth lyrics, and car display.
@@ -278,11 +279,14 @@ They come with the app. LX Music sources and Festivals are on by default, the ot
 
 If an update asks for more permissions, it waits for your answer first.
 
+While you use a mod and it needs a permission that is off, the app asks whether to allow it. After refusing twice you can also choose "Don't ask again". To be asked again, open the page of the mod and tap "Ask again".
+
 **How to judge a mod**
 
 - A mod that only changes the look does not need network access. If it asks for it, find out why
 - "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
 - Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+- To see what a mod has done since you installed it, open **Activity** on its page. It lists the sites it reached, the playlists it changed and what was refused, in order of time
 
 **Ordering sources**
 

@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">保存先フォルダにアクセスできないためスキップしました</string>
     <string name="config_import_warning_invalid_setting_values">一部の無効な設定はスキップか調整をしました</string>
     <string name="playlist_backup_date">バックアップ日時：%s</string>
-    <string name="playlist_analyzing">差分を分析中…</string>
-    <string name="playlist_analysis_failed">分析に失敗：%s</string>
     <string name="sync_title">同期</string>
     <string name="sync_database_version_title">同期データベースのバージョン</string>
     <string name="sync_database_version_legacy">旧形式</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">データセーバーを変更しますか？</string>
     <string name="sync_data_saver_warning_message">同期の不整合が起きる可能性があります。続けますか？</string>
     <string name="sync_data_saver_warning_confirm">続ける</string>
-    <string name="sync_diff_failed">差分の分析に失敗</string>
-    <string name="sync_analysis_progress">分析の進行状況</string>
     <string name="backup_import_failed">プレイリストのインポートに失敗</string>
     <string name="backup_export_failed">プレイリストの書き出しに失敗</string>
     <string name="sync_config_desc">同期を設定</string>

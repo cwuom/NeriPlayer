@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.core.player.url.buildNeteaseSuccessResult
 import moe.ouom.neriplayer.core.player.url.decorateListenTogetherStreamUrl
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.neteaseStreamUrl
+import moe.ouom.neriplayer.core.player.url.resolveNeteasePlaybackQualityKey
 import moe.ouom.neriplayer.core.player.url.sanitizeNeteasePlaybackLogSummary
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQuality
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQualityAfterLogin
@@ -184,6 +185,20 @@ internal class NeteasePlaybackUrls(
             return@withContext emptyList()
         }
         listOf(neteaseStreamUrl(parsed.url))
+    }
+
+    /** 平台现在肯给的整首音质，从用户选的音质往下问，问到 [betterThan] 就停；没有更好的时为空 */
+    internal suspend fun availableQuality(song: SongItem, betterThan: String): String? = withContext(Dispatchers.IO) {
+        buildNeteaseQualityCandidates(trafficAwarePlaybackQuality.effectiveNeteaseQuality())
+            .takeWhile { it != betterThan }
+            .firstNotNullOfOrNull { level ->
+                val response = neteaseClient().getSongDownloadUrl(song.id, level = level)
+                val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+                    as? NeteasePlaybackResponseParser.PlaybackResult.Success
+                parsed
+                    ?.takeIf { it.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP }
+                    ?.let { resolveNeteasePlaybackQualityKey(it, requestedQualityKey = level) }
+            }
     }
 
     /** 无版权或只有试听片段时，先找本地匹配，再问模组，最后按设置找 B 站替代音源 */

@@ -382,7 +382,8 @@ class NeriAppMainTabTransitionPolicyTest {
             Destinations.Recent.route,
             Destinations.PlaybackStats.route,
             Destinations.DownloadManager.route,
-            Destinations.DownloadProgress.route
+            Destinations.DownloadProgress.route,
+            Destinations.ModPage.route
         )
 
         drawerRoutes.forEach { route ->

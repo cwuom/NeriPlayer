@@ -1,12 +1,22 @@
 package moe.ouom.neriplayer.mod.authoring.icon
 
 import java.io.File
+import moe.ouom.neriplayer.mod.authoring.ScriptApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModGlyphTest {
+    /** 弹窗里写图标的名字，补全和说明里列出来的要和图标库一致 */
+    @Test
+    fun theNamesOfferedInDialogsAreTheGlyphs() {
+        val api = ScriptApi.parse(File(System.getProperty("neri.mod.assets"), "api.json").readText())
+        assertEquals(listOf("mod") + glyphs().map { it.key }, api.words("#icons").map { it.name })
+        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText().substringAfter("type IconName =").substringBefore("\n\n")
+        assertEquals(glyphs().map { it.key }, Regex("'(\\w+)'").findAll(types).map { it.groupValues[1] }.toList())
+    }
+
     @Test
     fun everyGlyphIsUsableAndHasItsOwnName() {
         val glyphs = glyphs()

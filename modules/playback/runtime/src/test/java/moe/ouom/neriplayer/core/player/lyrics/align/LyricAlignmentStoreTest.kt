@@ -132,6 +132,29 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `lyrics that never match are remembered only until the next start`() {
+        assertFalse(store.rememberUnmatched("song").alignment.usable)
+
+        // 用户调偏移时会把读到的结果原样写回去
+        store.write("song", StoredAlignment(checkNotNull(store.read("song")).alignment))
+
+        assertFalse(checkNotNull(store.read("song")).alignment.usable)
+        assertFalse(directory.exists())
+        assertNull(LyricAlignmentStore(directory).read("song"))
+        store.clear()
+        assertNull(store.read("song"))
+    }
+
+    @Test
+    fun `only the latest lyrics that never match are remembered`() {
+        repeat(257) { store.rememberUnmatched("song$it") }
+
+        assertNull(store.read("song0"))
+        assertNotNull(store.read("song1"))
+        assertNotNull(store.read("song256"))
+    }
+
+    @Test
     fun `the key depends on audio lyrics and model and does not reveal them`() {
         val key = alignmentKey("song-320k", "lyrics", "model")
 

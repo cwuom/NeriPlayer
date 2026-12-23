@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
-import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
@@ -140,7 +139,7 @@ class LowestQualityUrlsTest {
             listenTogetherGate = gate,
             listenTogetherStreams = mock(ListenTogetherStreams::class.java),
             playbackMediaItems = mock(PlaybackMediaItems::class.java),
-            playbackUrlCache = mock(PlaybackUrlCache::class.java),
+            completeCache = mock(CompletePlaybackCache::class.java),
             localPlayback = mock(LocalPlaybackUrls::class.java),
             genericUrlPrefetch = mock(GenericUrlPrefetchOwner::class.java),
             storagePermissionEvents = mock(StoragePermissionEvents::class.java),

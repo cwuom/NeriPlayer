@@ -8,7 +8,6 @@
     <string name="server_retry">Retry</string>
     <string name="server_no_results">No results</string>
     <string name="server_more">Load more</string>
-    <string name="server_close">Close</string>
     <string name="server_remove">Remove</string>
     <string name="server_label">Name (optional)</string>
     <string name="server_address">Server address</string>

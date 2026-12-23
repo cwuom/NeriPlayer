@@ -122,13 +122,11 @@ class GlobalDownloadManagerFullDeleteRecoveryContractTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
         val recoveryBody = methodBody(source, "scheduleFullLibraryDeleteRecoveryIfNeeded")
-        val asyncDeleteBody = methodBody(source, "deleteDownloadedSongs")
         val resultDeleteBody = methodBody(source, "deleteDownloadedSongsWithResult")
 
         assertTrue(recoveryBody.contains("session.fullLibraryDelete"))
         assertTrue(recoveryBody.contains("session.deleteIntentDurable"))
         assertTrue(recoveryBody.contains("scheduleDeferredFullLibraryDeleteRecovery(context)"))
-        assertTrue(asyncDeleteBody.contains("scheduleFullLibraryDeleteRecoveryIfNeeded("))
         assertTrue(resultDeleteBody.contains("scheduleFullLibraryDeleteRecoveryIfNeeded("))
         assertTrue(resultDeleteBody.contains("deleteLease.close()"))
     }

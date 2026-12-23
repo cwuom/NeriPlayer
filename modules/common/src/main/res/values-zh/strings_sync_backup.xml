@@ -20,8 +20,6 @@
     <string name="config_import_warning_download_directory">下载目录没有可用访问权限，已跳过恢复</string>
     <string name="config_import_warning_invalid_setting_values">部分设置项不可识别或值不合法，已跳过或恢复到安全范围</string>
     <string name="playlist_backup_date">备份时间: %s</string>
-    <string name="playlist_analyzing">正在分析差异…</string>
-    <string name="playlist_analysis_failed">分析失败: %s</string>
     <string name="sync_title">同步</string>
     <string name="sync_database_version_title">同步数据库版本</string>
     <string name="sync_database_version_legacy">传统</string>
@@ -68,8 +66,6 @@
     <string name="sync_data_saver_warning_title">切换省流通道？</string>
     <string name="sync_data_saver_warning_message">切换后可能导致同步不一致，请确认继续。</string>
     <string name="sync_data_saver_warning_confirm">继续切换</string>
-    <string name="sync_diff_failed">差异分析失败</string>
-    <string name="sync_analysis_progress">分析进度</string>
     <string name="backup_import_failed">歌单导入失败</string>
     <string name="backup_export_failed">歌单导出失败</string>
     <string name="sync_config_desc">点击配置 Token 和仓库</string>
