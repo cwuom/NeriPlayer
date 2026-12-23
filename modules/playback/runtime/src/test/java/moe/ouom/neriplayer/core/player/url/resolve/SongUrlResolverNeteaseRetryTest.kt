@@ -357,7 +357,7 @@ class SongUrlResolverNeteaseRetryTest {
         val steppedBack = mutableListOf<Boolean>()
         val completeCache = mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
             if (invocation.method.name.startsWith("find")) {
-                steppedBack += invocation.getArgument<Boolean>(MODS_GO_FIRST_ARGUMENT)
+                steppedBack += invocation.getArgument<() -> Boolean>(MODS_GO_FIRST_ARGUMENT)()
                 CachedSongPlayback(CACHED, playNow = true)
             } else {
                 RETURNS_DEFAULTS.answer(invocation)
