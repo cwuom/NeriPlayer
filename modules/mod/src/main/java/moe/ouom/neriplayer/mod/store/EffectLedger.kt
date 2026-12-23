@@ -34,7 +34,7 @@ internal class EffectLedger(private val file: File) {
         return interrupted
     }
 
-    /** 上次没写成。磁盘上可能还写着已经通过的效果在试运行，下次有机会就补上 */
+    /** 上次没写成，下次有机会就补上 */
     private var behind = false
 
     /** 只看一眼磁盘上正在试运行的是哪些模组的效果，不算收尾 */
@@ -83,6 +83,8 @@ internal class EffectLedger(private val file: File) {
     } catch (error: IOException) {
         NPLogger.w(TAG, "effect trial record could not be saved", error)
         behind = true
+        // 留着旧的，下次启动会把已经通过的效果当成没收尾的停掉。去掉以后最多是再试运行一次
+        file.delete()
         false
     }
 

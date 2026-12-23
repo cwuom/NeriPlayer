@@ -185,6 +185,16 @@ class ModCrashWatchTest {
         full = false
         ModCrashWatch.join(ModWork.Sound, setOf("c.d"))
         assertEquals("there is room again", mapOf(ModWork.Sound to setOf("a.b", "c.d")), files.clues?.active)
+        full = true
+        ModCrashWatch.join(ModWork.Sound, setOf("e.f"))
+        full = false
+        ModCrashWatch.enter(ModWork.View, "a.b")
+        ModCrashWatch.catchUp()
+        assertNull("not at every move of a page", files.clues)
+        val later = System.nanoTime() + 60_000_000_000L
+        ModCrashWatch.clock = { later }
+        ModCrashWatch.catchUp()
+        assertEquals("nothing else has to change", setOf("a.b", "c.d", "e.f"), files.clues?.active?.get(ModWork.Sound))
     }
 
     /** 只试了一下就换回来的着色器，不能一直留在记录里 */
