@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.catalog
 
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +51,17 @@ class DownloadedSongCatalogDeltaTest {
         val delta = buildDownloadedSongCatalogDelta(emptyList(), listOf(unkeyed))
 
         assertTrue(delta.requiresFullPersistence)
+    }
+
+    @Test
+    fun `several files of the same song request full persistence`() {
+        val flac = song(stableKey = "source|1|", filePath = "/music/a.flac", name = "a")
+        val copy = song(stableKey = "source|1|", filePath = "/music/a (1).mp3", name = "a")
+        val added = song(stableKey = "source|2|", filePath = "/music/b.mp3", name = "b")
+
+        assertTrue(buildDownloadedSongCatalogDelta(listOf(flac, copy), listOf(flac, copy, added)).requiresFullPersistence)
+        assertTrue(buildDownloadedSongCatalogDelta(listOf(flac, copy), listOf(copy, added)).requiresFullPersistence)
+        assertFalse(buildDownloadedSongCatalogDelta(listOf(flac), listOf(flac, added)).requiresFullPersistence)
     }
 
     private fun song(

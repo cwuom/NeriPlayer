@@ -120,6 +120,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch { environment.powerCondition.collect(::applyCondition) }
         scope.launch {
             val (manifest, npuBlocked) = withContext(environment.ioDispatcher) {
+                installer.clearLeftoverImports()
                 installer.cachedManifest() to environment.npuGuard.blocked
             }
             if (npuBlocked) change("npu_blocked") { it.copy(npu = it.npu.copy(issue = KaraokeNpuIssue.FAILED)) }

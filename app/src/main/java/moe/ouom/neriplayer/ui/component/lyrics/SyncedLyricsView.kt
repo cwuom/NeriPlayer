@@ -454,7 +454,8 @@ fun SyncedLyricsView(
                         if (!visualEffectsEnabled) resolveEmbeddedLyricScale(isActive)
                         else if (isActive) visualSpec.activeScale
                         else scaleForDistance(distance, visualSpec)
-                    val animatedPlaybackScale by if (visualEffectsEnabled) {
+                    // 换行动画每帧只重画这一层，不重新组合整行文字
+                    val animatedPlaybackScale = if (visualEffectsEnabled) {
                         animateFloatWhenEnabled(
                             targetValue = playbackScaleTarget,
                             enabled = true,
@@ -470,17 +471,6 @@ fun SyncedLyricsView(
                             label = "embedded_lyric_scale"
                         )
                     }
-                    val playbackScale = if (isActive && visualEffectsEnabled) {
-                        1f
-                    } else {
-                        animatedPlaybackScale
-                    }
-                    val scale = interpolateLyricVisualValue(
-                        playbackValue = playbackScale,
-                        clearValue = 1f,
-                        clearPresentationProgress = clearPresentationProgress
-                    )
-
                     val playbackTilt =
                         if (!visualEffectsEnabled || isActive) {
                             0f
@@ -489,18 +479,12 @@ fun SyncedLyricsView(
                         } else {
                             -visualSpec.pageTiltDeg
                         }
-                    val animatedPlaybackRotationX by animateFloatWhenEnabled(
+                    val animatedPlaybackRotationX = animateFloatWhenEnabled(
                         targetValue = playbackTilt,
                         enabled = visualEffectsEnabled,
                         animationDurationMs = visualSpec.flipDurationMs,
                         label = "lyric_flip"
                     )
-                    val rotationX = interpolateLyricVisualValue(
-                        playbackValue = animatedPlaybackRotationX,
-                        clearValue = 0f,
-                        clearPresentationProgress = clearPresentationProgress
-                    )
-
                     val playbackBlurRadiusPx =
                         if (isActive || !lyricBlurEnabled || !visualEffectsEnabled) {
                             0f
@@ -555,7 +539,16 @@ fun SyncedLyricsView(
                             TransformOrigin(0.5f, 0.5f)
                         }
                         cameraDistance = 16f * density.density
-                        this.rotationX = rotationX
+                        rotationX = interpolateLyricVisualValue(
+                            playbackValue = animatedPlaybackRotationX.value,
+                            clearValue = 0f,
+                            clearPresentationProgress = clearPresentationProgress
+                        )
+                        val scale = interpolateLyricVisualValue(
+                            playbackValue = if (isActive && visualEffectsEnabled) 1f else animatedPlaybackScale.value,
+                            clearValue = 1f,
+                            clearPresentationProgress = clearPresentationProgress
+                        )
                         scaleX = scale
                         scaleY = scale
                         renderEffect = blurEffect

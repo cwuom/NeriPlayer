@@ -103,6 +103,20 @@ class DownloadCatalogPersistenceStateTest {
     }
 
     @Test
+    fun `changes that keep coming cannot put the write off forever`() {
+        val state = DownloadCatalogPersistenceState<String>()
+        fun delayAt(nowMs: Long) = state.persistDelayMs(nowMs, debounceMs = 1_200L, maxWaitMs = 10_000L)
+
+        assertEquals(1_200L, delayAt(100_000L))
+        assertEquals(1_200L, delayAt(105_000L))
+        assertEquals(1_000L, delayAt(109_000L))
+        assertEquals(0L, delayAt(111_000L))
+
+        state.drainPendingDelta()
+        assertEquals("the next change starts over", 1_200L, delayAt(112_000L))
+    }
+
+    @Test
     fun `persist job is replaced through cancel, attach and clear`() {
         val state = DownloadCatalogPersistenceState<String>()
         val job = Job()
@@ -119,6 +133,19 @@ class DownloadCatalogPersistenceStateTest {
 
         state.restorePersistGenerationForTest(9L)
         assertEquals(9L, state.persistGeneration())
+    }
+
+    @Test
+    fun `backup job keeps its slot until it is cleared`() {
+        val state = DownloadCatalogPersistenceState<String>()
+        val job = Job()
+
+        assertNull(state.backupJob)
+        state.attachBackupJob(job)
+        assertSame(job, state.backupJob)
+        state.clearBackupJob()
+        assertNull(state.backupJob)
+        job.cancel()
     }
 
     @Test
