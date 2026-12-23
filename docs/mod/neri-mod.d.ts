@@ -14,9 +14,9 @@ declare namespace Neri {
     | 'network.changed' | 'power.changed' | 'app.visible' | 'app.theme'
     | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
     | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
-    | 'queue.ending' | 'player.recover' | 'playback.quality' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
+    | 'queue.ending' | 'player.recover' | 'playback.quality' | 'playback.limited' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
-    | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
+    | 'source.create' | 'source.add' | 'source.remove' | 'source.refused' | 'source.qualities' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.coverMotion' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
@@ -107,9 +107,70 @@ declare namespace Neri {
     /** 播放器请求这个地址时附加的请求头 */
     headers?: Record<string, string>
     mimeType?: string
-    /** 实际给出的音质，省略时视为用户要的音质 */
-    quality?: Quality
+    /** 实际给出的音质，省略时视为用户要的音质。自己起名的那几档写它的 id */
+    quality?: Quality | (string & {})
     durationMs?: number
+    /** 只有一段试听时写 true，或者写出是歌里的哪一段。不会当成整首歌缓存和下载 */
+    preview?: boolean | { startMs?: number; endMs?: number }
+    /** 放起来时提示的一句话，可以带一个按钮 */
+    notice?: string | { text: string; action?: SongAction }
+    /** 这首歌有哪几档音质，省略表示都有 */
+    available?: (Quality | (string & {}))[]
+    /** 地址还能用多久，毫秒。到时间应用会先来要新的 */
+    expiresInMs?: number
+    /** 文件大小（字节）和 MD5，下载好以后会核对，写错了就下载不成 */
+    size?: number
+    md5?: string
+    /** 文件的编号。地址换了、编号没变，下到一半的就能接着下 */
+    fileId?: string
+    /** 这几项只用来显示 */
+    codec?: string
+    bitrateKbps?: number
+    sampleRateHz?: number
+    bitDepth?: number
+  }
+
+  /** 应用为什么来要播放地址 */
+  interface UrlRequest {
+    /** 马上放、提前取下一首、换一个新地址、下载、投屏 */
+    reason: 'play' | 'next' | 'refresh' | 'download' | 'cast'
+    network: 'wifi' | 'cellular' | 'offline' | null
+    /** 刚才放不出来的那个地址，status 是服务器的回答。请换一个 */
+    rejected: { url: string; status: number | null } | null
+  }
+
+  /** 提示旁边的按钮：打开自己的一个页面、一个网页，或者自己的登录窗口。title 省略时应用按要做的事取名 */
+  type SongAction =
+    | { title?: string; page: string; params?: Record<string, unknown> }
+    | { title?: string; url: string }
+    | { title?: string; login: true }
+
+  interface Refusal {
+    /** 可以是自己的一个英文词。应用只认得 login，会带用户去登录 */
+    reason?: 'login' | 'member' | 'purchase' | 'region' | 'unavailable' | 'limit' | (string & {})
+    /** 照原样给用户看 */
+    message?: string
+    action?: SongAction
+    /** 接着要低一档的音质，都不行才提示 */
+    tryLower?: boolean
+  }
+
+  /** 自己起名的一档音质。like 是四个通用档位里最接近的一个，省略时和前一档一样 */
+  interface QualityLevel {
+    id: string
+    title: string
+    detail?: string
+    like?: Quality
+    [translated: `title:${string}` | `detail:${string}`]: string | undefined
+  }
+
+  /** 放的只是一段试听，或者放不了的时候才有内容，平时都是 null */
+  interface Limit {
+    preview: { startMs: number | null; endMs: number | null } | null
+    /** 来源说的原因 */
+    reason: string | null
+    /** 来源给用户看的话 */
+    message: string | null
   }
 
   interface Lyrics {
@@ -187,11 +248,12 @@ declare namespace Neri {
   interface Source {
     /** 显示在探索页、媒体库和登录页上的名字 */
     name: string
-    /** 支持的音质。省略表示应用要什么就直接传给 url() */
-    qualities?: Quality[]
+    /** 支持的音质，低的在前。省略表示应用要什么就直接传给 url() */
+    qualities?: (Quality | QualityLevel)[]
     login?: Login
     search?(query: string, page: number): Promise<SongPage> | SongPage
-    url?(song: Song, quality: Quality): Promise<string | Stream> | string | Stream
+    /** 放不了时抛出 neri.source.refused */
+    url?(song: Song, quality: Quality | (string & {}), request: UrlRequest): Promise<string | Stream> | string | Stream
     lyric?(song: Song): Promise<string | Lyrics | null | undefined> | string | Lyrics | null | undefined
     playlists?(): Promise<PlaylistInput[]> | PlaylistInput[]
     playlist?(id: string, page: number): Promise<SongPage> | SongPage
@@ -215,6 +277,10 @@ declare namespace Neri {
     shuffle: boolean
     /** 1 是原速 */
     speed: number
+    /** 放的只是一段试听时才有内容，这三项和 Limit 一样 */
+    preview: Limit['preview']
+    reason: string | null
+    message: string | null
   }
 
   interface Queue {
@@ -689,14 +755,17 @@ declare namespace Neri {
     'download.finished': { song: Song }
     /** 用户改了模组设置，参数是全部设置 */
     'settings.changed': Record<string, boolean | number | string>
-    'player.error': { song: Song; reason: PlaybackFailure }
+    /** 模组音源自己说了原因时，reason 是它写的那个词 */
+    'player.error': { song: Song; reason: PlaybackFailure | (string & {}); message: string | null; preview: null }
     'player.seeked': { song: Song; positionMs: number }
     /** 从这一个往下都会先送来现在的样子，之后有变化才送 */
     'player.mode': { repeat: 'off' | 'all' | 'one'; shuffle: boolean; speed: number }
     /** quality 只有按档位给音频的平台才有，其他几项不知道时是 null */
-    'player.quality': {
+    'player.quality': Limit & {
       song: Song
       quality: Quality | null
+      /** 模组音源自己的那一档的 id */
+      level: string | null
       codec: string | null
       bitrateKbps: number | null
       sampleRateHz: number | null
@@ -869,6 +938,9 @@ declare namespace Neri {
       Answer<'retry' | 'skip' | 'stop' | { action: 'retry' | 'skip' | 'stop' }>
     /** 这首歌用什么音质，只管这一次播放 */
     'playback.quality'(input: { song: Song; quality: Quality; network: 'wifi' | 'cellular' }): Answer<Quality | { quality: Quality }>
+    /** 只有一段试听，或者来源不让放时怎么办，内置平台也一样 */
+    'playback.limited'(input: Limit & { song: Song; kind: 'preview' | 'refused' }):
+      Answer<'play' | 'skip' | 'stop' | { action: 'play' | 'skip' | 'stop' }>
     /** 返回 false 就不记进最近播放 */
     'history.record'(input: { song: Song }): Answer<boolean | { allow: boolean }>
     /** 通知、锁屏和车机上的两行字，直接返回文字就是只改第一行 */
@@ -1193,7 +1265,11 @@ declare namespace Neri {
     /** 返回取消订阅的函数 */
     on<K extends keyof Events>(event: K, listener: (value: Events[K]) => unknown): () => void
     hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
-    source(definition: Source): void
+    readonly source: {
+      (definition: Source): void
+      /** 在 url 里抛出它，说明这首歌为什么不能放。只写一句话也行 */
+      refused(refusal: string | Refusal): Error
+    }
     menu(item: MenuItem): void
     /** 听播放页上的手势，或者由你接手 */
     gesture(definition: Gesture): void

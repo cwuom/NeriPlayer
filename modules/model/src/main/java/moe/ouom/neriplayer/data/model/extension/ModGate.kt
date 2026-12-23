@@ -22,12 +22,16 @@ interface ModGate {
     val choosesQuality: Boolean get() = false
     val asksAfterFailure: Boolean get() = false
     val changesTags: Boolean get() = false
+    val asksWhenLimited: Boolean get() = false
 
     /** 这首歌用什么音质放。[preferred] 和回答都是网易云的档位键，null 表示照用户的设置 */
     suspend fun quality(song: SongItem, preferred: String, network: TrafficNetworkType): String? = null
 
     /** 这首歌放不了。[attempt] 是连着第几次，null 表示照应用原来的办法 */
     suspend fun recover(song: SongItem, failure: ModFailure, attempt: Int): ModRecovery? = null
+
+    /** 只有试听，或者来源不让放。null 表示照应用原来的办法 */
+    suspend fun limited(song: SongItem, limit: PlaybackLimit): ModLimitAnswer? = null
 
     /** 写进下载文件的歌名和歌手。没有改动时返回同一个对象 */
     suspend fun tagged(song: SongItem): SongItem = song

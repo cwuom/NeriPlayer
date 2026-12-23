@@ -225,13 +225,8 @@ internal class PlaybackTransport(
         if (preparedInPlayer && song != null && !LocalSongSupport.isLocalSong(song, application)) {
             val url = currentMedia.mediaUrl.value
             if (!url.isNullOrBlank()) {
-                val ageMs = if (currentMedia.resolvedAtMs > 0L) {
-                    SystemClock.elapsedRealtime() - currentMedia.resolvedAtMs
-                } else {
-                    Long.MAX_VALUE
-                }
                 if (
-                    ageMs >= MEDIA_URL_STALE_MS ||
+                    currentMedia.isStale(SystemClock.elapsedRealtime(), MEDIA_URL_STALE_MS) ||
                     YouTubeSeekRefreshPolicy.shouldRefreshUrlBeforeResume(song, url)
                 ) {
                     urlRefresher.refreshCurrentSongUrlImpl(

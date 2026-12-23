@@ -113,7 +113,12 @@ internal class FakeServices {
     private val cancelled = MutableStateFlow(0)
     fun cancel() { cancelled.value++ }
 
+    /** 正在放的和接着要放的 */
+    @Volatile
+    var upcoming = emptyList<SongItem>()
+
     val player = object : ModPlayer {
+        override fun upcoming() = this@FakeServices.upcoming
         override suspend fun state() = this@FakeServices.state
         override suspend fun queue() = this@FakeServices.queue
         override suspend fun lyrics() = this@FakeServices.lyrics

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Melde dich an, um diesen Song abzuspielen</string>
+    <string name="mod_play_refused">Dieser Song lässt sich gerade nicht abspielen</string>
+    <string name="mod_cast_no_file">Die Quelle dieses Songs lässt sich nicht streamen</string>
+    <string name="mod_quality_follow">Wie in der App</string>
+</resources>

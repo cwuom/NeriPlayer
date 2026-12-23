@@ -11,6 +11,8 @@ import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.stream.ModLevel
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -87,7 +89,7 @@ internal class LxAudio(
         try {
             val answer = manager.call(attempt.mod.id, "lx.request", question(attempt, song, id), ModPermission.Source, ATTEMPT_TIMEOUT_MILLIS)
             slow.answered(attempt.key)
-            return streams.read(attempt.mod, answer, attempt.quality, attempt.platform.id) { cacheKey(attempt, song, it) }
+            return streams.read(attempt.mod, answer, ModLevels.common(attempt.quality), attempt.platform.id) { cacheKey(attempt, song, it) }
         } catch (cancelled: CancellationException) {
             noticeSlow(attempt, started)
             throw cancelled
@@ -98,7 +100,7 @@ internal class LxAudio(
         }
     }
 
-    private fun cacheKey(attempt: Attempt, song: SongItem, quality: ModQuality): String =
+    private fun cacheKey(attempt: Attempt, song: SongItem, quality: ModLevel): String =
         ModSongRef.from(song)?.cacheKey(quality.key)
             ?: "mod-lx-${attempt.platform.id}-${ModSongs.identity(song)}-${quality.key}"
 

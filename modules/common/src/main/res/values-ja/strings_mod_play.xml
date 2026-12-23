@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">この曲を再生するにはログインしてください</string>
+    <string name="mod_play_refused">この曲は今は再生できません</string>
+    <string name="mod_cast_no_file">この曲の音源はキャストできません</string>
+    <string name="mod_quality_follow">アプリの設定に合わせる</string>
+</resources>

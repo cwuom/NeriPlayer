@@ -44,6 +44,20 @@ class CurrentPlaybackMediaOwnerTest {
     }
 
     @Test
+    fun `an address lasts as long as its source says, otherwise the usual time`() {
+        assertTrue("never resolved in this session", owner.isStale(1L, usualMs = 1_000L))
+        owner.markResolvedAt(5_000L)
+        assertFalse(owner.isStale(5_999L, usualMs = 1_000L))
+        assertTrue(owner.isStale(6_000L, usualMs = 1_000L))
+        owner.markResolvedAt(5_000L, expiresAtMs = 5_500L)
+        assertTrue(owner.isStale(5_500L, usualMs = 1_000L))
+        owner.markResolvedAt(5_000L, expiresAtMs = 90_000L)
+        assertFalse(owner.isStale(80_000L, usualMs = 1_000L))
+        owner.markResolvedAt(5_000L)
+        assertTrue("the next song starts over", owner.isStale(80_000L, usualMs = 1_000L))
+    }
+
+    @Test
     fun `clearing the url keeps the audio info but forgets the resolve time`() {
         owner.restore(URL, 5_000L, netease)
 

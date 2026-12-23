@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">이 곡을 재생하려면 로그인하세요</string>
+    <string name="mod_play_refused">지금은 이 곡을 재생할 수 없습니다</string>
+    <string name="mod_cast_no_file">이 곡의 음원은 전송할 수 없습니다</string>
+    <string name="mod_quality_follow">앱 설정과 동일</string>
+</resources>

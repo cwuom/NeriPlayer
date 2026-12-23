@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSour
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
+import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -104,6 +106,9 @@ internal object PlayerManagerLanHostPort : LanPlayerHost {
     override fun isPlaybackCacheKeyUnsafe(key: String) = PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(key)
     override suspend fun readVerifiedCacheForRoom(key: String, song: SongItem) =
         PlayerManager.tryReadVerifiedOfflineCacheResult(key, song, shouldApplyCacheMutation = { false })
+
+    override suspend fun resolveModStream(song: SongItem, forceRefresh: Boolean) =
+        PlayerManager.resolveSongUrl(song, forceRefresh, sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }))
 
     override suspend fun resolveRoomStreamUrls(
         song: SongItem,

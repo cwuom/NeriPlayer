@@ -10,6 +10,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.mod.audio.ModQuality
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.audio.ModSongs
@@ -113,6 +115,10 @@ internal class HookSamples(private val book: ModSongBook, private val now: () ->
             ModHook.RecoverPlayback -> {
                 put("reason", ModFailure.Unavailable.id)
                 put("attempt", 1)
+            }
+            ModHook.PlaybackLimited -> {
+                put("kind", PlaybackLimit.Kind.Preview.id)
+                describe(PlaybackLimit(PlaybackLimit.Kind.Preview, "member", "Sample", ModPreview(startMs = 0L, endMs = 30_000L)))
             }
             ModHook.NotificationText -> {
                 put("line", "Hello world")

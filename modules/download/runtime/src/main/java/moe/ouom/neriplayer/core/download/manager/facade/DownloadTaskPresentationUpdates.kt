@@ -27,13 +27,15 @@ internal class DownloadTaskPresentationUpdates(
         expectedAttemptId: Long? = null,
         settleBatchPresentation: Boolean = true,
         operationId: String? = null,
-        failureReason: DownloadFailureReason? = null
+        failureReason: DownloadFailureReason? = null,
+        failureMessage: String? = null
     ) {
         val updated = taskStore.updateTaskStatus(
             songKey = songKey,
             status = status,
             expectedAttemptId = expectedAttemptId,
-            failureReason = failureReason
+            failureReason = failureReason,
+            failureMessage = failureMessage
         )
         if ((!updated && operationId.isNullOrBlank()) || !settleBatchPresentation) {
             return

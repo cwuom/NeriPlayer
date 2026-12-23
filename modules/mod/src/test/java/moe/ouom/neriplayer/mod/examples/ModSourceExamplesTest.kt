@@ -10,6 +10,17 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAction
+import moe.ouom.neriplayer.data.model.extension.ModFileInfo
+import moe.ouom.neriplayer.data.model.extension.ModLevelOption
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
@@ -132,6 +143,55 @@ class ModSourceExamplesTest {
         harness.manager.accounts.logout(mod.id)
         assertEquals("/logout", requests.last().url.encodedPath)
         assertTrue(harness.vault.sessions.isEmpty())
+    }
+
+    @Test
+    fun platformExampleHasItsOwnQualitiesAndAsksForAnotherServer() = runBlocking {
+        serve { """{"url":"http://$host/a.flac","quality":"flac_master","qualities":["mp3_128","new_one","flac_master"],"expiresIn":600,"file":"f7","size":9}""" }
+        val mod = install("platform-source.js", "api.example.com")
+        val song = song.copy(mediaUri = ModSongRef(mod.id, "7").mediaUri)
+        val master = ModQualityKey.of("master")
+        assertEquals("hires", audio.qualityFor(song, "hires", ModQualityUse.Stream))
+        audio.chooseQuality(song, master, ModQualityUse.Stream)
+        assertEquals(master, audio.qualityFor(song, "hires", ModQualityUse.Stream))
+
+        val stream = audio.resolve(song, master)
+        assertEquals("flac_master", requests.last().url.queryParameter("quality"))
+        assertNull(requests.last().url.queryParameter("avoid"))
+        assertEquals(master, stream.quality)
+        assertEquals(listOf("standard", master), stream.choices.map(ModLevelOption::key))
+        assertTrue(stream.choices.last().let { it.title in setOf("母带", "Master") && it.detail == "192 kHz / 24 bit" })
+        assertEquals(ModFileInfo("f7", 9, null, 600_000), stream.file)
+        assertNull(stream.preview)
+
+        audio.resolve(song, master, ModUrlRequest(ModUrlReason.Refresh, ModRejectedUrl(stream.url, 403)))
+        assertEquals("localhost", requests.last().url.queryParameter("avoid"))
+    }
+
+    @Test
+    fun platformExampleTellsClipsFromSongsItRefuses() = runBlocking {
+        var answer = ""
+        serve { answer }
+        val mod = install("platform-source.js", "api.example.com")
+        val song = song.copy(mediaUri = ModSongRef(mod.id, "7").mediaUri)
+        val member = ModAction(mod.id, "看看会员", url = "https://www.example.com/member")
+
+        answer = """{"url":"http://$host/clip.mp3","quality":"mp3_320","clip":{"start":30,"end":90}}"""
+        val clip = audio.resolve(song, "exhigh")
+        assertEquals(ModPreview(30_000, 90_000), clip.preview)
+        assertEquals("正在试听，开通会员听完整版" to member, clip.notice to clip.action)
+
+        fun refusal() = assertThrows(ModSongRefusedException::class.java) { runBlocking { audio.resolve(song, "lossless") } }
+        answer = """{"reason":"login"}"""
+        assertEquals(ModAction(mod.id, "去登录", login = true), refusal().action)
+
+        answer = """{"reason":"member"}"""
+        requests.clear()
+        assertEquals("开通会员才能听" to member, refusal().let { it.userMessage to it.action })
+        assertEquals("lower levels were worth a try", listOf("flac", "mp3_320", "mp3_128"), requests.map { it.url.queryParameter("quality") })
+
+        answer = """{"reason":"closed","message":"停服维护"}"""
+        assertEquals("停服维护", refusal().userMessage)
     }
 
     @Test

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Войдите, чтобы включить этот трек</string>
+    <string name="mod_play_refused">Этот трек сейчас нельзя включить</string>
+    <string name="mod_cast_no_file">Источник этого трека нельзя транслировать</string>
+    <string name="mod_quality_follow">Как в приложении</string>
+</resources>

@@ -131,15 +131,16 @@ class DownloadCatalogCommitPortsTest {
     fun `facade and shared presentation update the same task attempt`() {
         val songKey = song.stableKey()
         val attemptId = checkNotNull(manager.taskStore.prepareDownloadTask(song))
-        val updates = listOf(
-            GlobalDownloadManager::updateTaskStatus,
-            taskPresentationUpdates::updateTaskStatusImpl
+        val waiting = DownloadStatus.WAITING_NETWORK
+        val updates = listOf<() -> Unit>(
+            { manager.updateTaskStatus(songKey, waiting, attemptId, settleBatchPresentation = false) },
+            { taskPresentationUpdates.updateTaskStatusImpl(songKey, waiting, attemptId, settleBatchPresentation = false) }
         )
         try {
             for (update in updates) {
                 manager.updateTaskStatus(songKey, DownloadStatus.QUEUED, attemptId, settleBatchPresentation = false)
-                update(songKey, DownloadStatus.WAITING_NETWORK, attemptId, false, null, null)
-                assertEquals(DownloadStatus.WAITING_NETWORK, manager.taskStore.findTask(songKey)?.status)
+                update()
+                assertEquals(waiting, manager.taskStore.findTask(songKey)?.status)
             }
         } finally {
             manager.removeDownloadTask(songKey, attemptId)
