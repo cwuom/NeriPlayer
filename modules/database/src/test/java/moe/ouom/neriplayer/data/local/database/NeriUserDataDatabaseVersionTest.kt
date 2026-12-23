@@ -178,6 +178,8 @@ class NeriUserDataDatabaseVersionTest {
         val original = databaseAt("writing.db", 15)
         val killed = File(directory, "killed.db")
         SQLiteDatabase.openDatabase(original.path, null, SQLiteDatabase.OPEN_READWRITE).use { writer ->
+            // 低内存设备上 Room 用的就是这种日志
+            writer.rawQuery("PRAGMA journal_mode=TRUNCATE", null).use { assertTrue(it.moveToFirst()) }
             writer.execSQL("PRAGMA cache_size=2")
             writer.beginTransaction()
             try {
