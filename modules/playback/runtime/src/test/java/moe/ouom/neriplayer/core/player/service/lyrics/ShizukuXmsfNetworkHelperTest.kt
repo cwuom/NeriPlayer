@@ -85,6 +85,19 @@ class ShizukuXmsfNetworkHelperTest {
         assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
     }
 
+    @Test
+    fun `safe mode restores push only when a previous process left it offline`() = runTest {
+        val missing = PushLookupContext(context, PackageManager.NameNotFoundException())
+        XiaomiPushRecovery.restore(missing)
+        assertEquals(0, missing.lookups)
+
+        assertTrue(change(context, enabled = false))
+        XiaomiPushRecovery.restore(missing)
+
+        assertEquals(1, missing.lookups)
+        assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
+    }
+
     private suspend fun change(context: Context, enabled: Boolean): Boolean =
         ShizukuXmsfNetworkHelper.changeNetworking(context, uid = 1_000, enabled, isDenied = { denied }) { _, allowed ->
             rules += allowed
@@ -95,7 +108,10 @@ class ShizukuXmsfNetworkHelperTest {
 
         override fun getApplicationContext(): Context = this
 
-        override fun getPackageManager(): PackageManager = packages
+        var lookups = 0
+            private set
+
+        override fun getPackageManager(): PackageManager = packages.also { lookups++ }
     }
 
     private class FullDiskContext(base: Context) : ContextWrapper(base) {
