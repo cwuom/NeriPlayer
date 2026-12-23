@@ -55,7 +55,7 @@ class ModSurfacesTest {
         """
         const show = (id, definition) => neri.menu({ id, title: id, onClick: async () => console.log(id, await neri.ui.snackbar(definition)) })
         show('plain', 'Saved')
-        show('undo', { text: 'Removed', icon: 'star', tone: 'success', duration: 'long', action: { title: 'Undo', onClick: () => console.log('undone') } })
+        show('undo', { text: 'Removed', icon: 'Star', tone: 'success', duration: 'long', action: { title: 'Undo', onClick: () => console.log('undone') } })
         show('page', { text: 'Done', duration: 99999, action: { title: 'Look', page: 'more', params: { a: 1 } } })
         show('broken', { text: 'x', action: { title: 'Go', onClick: () => { throw new Error('nope') } } })
         show('wrong', { text: 'x', tone: 'loud' })
