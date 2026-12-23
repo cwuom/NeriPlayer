@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.page
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,10 +27,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.mod.page.BarsBlock
 import moe.ouom.neriplayer.mod.page.PageBar
 import moe.ouom.neriplayer.mod.page.PageStat
@@ -84,10 +89,15 @@ private fun PageStatTile(stat: PageStat, modifier: Modifier) = Column(
 ) {
     val colors = MaterialTheme.colorScheme
     rememberModIcon(stat.icon)?.let { Icon(it, contentDescription = null, Modifier.padding(bottom = 10.dp).size(22.dp), tint = colors.primary) }
-    Text(
-        stat.value, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold,
-        maxLines = 1, overflow = TextOverflow.Ellipsis
-    )
+    val style = MaterialTheme.typography.headlineSmall
+    // 带中文的一行比只有数字的高，都按高的留，旁边几格下面的字才在一条线上
+    Box(Modifier.heightIn(min = with(LocalDensity.current) { style.fontSize.toDp() * TALL_LINE }), Alignment.CenterStart) {
+        // 数字最要紧，一格写不下时先缩小，实在不行才省略
+        Text(
+            stat.value, style = style.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize)
+        )
+    }
     Text(stat.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (stat.detail.isNotEmpty()) Text(
         stat.detail, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = colors.primary,
@@ -120,3 +130,6 @@ private fun PageBarRow(bar: PageBar, fraction: Float) = Column(verticalArrangeme
         if (shown.value > 0f) drawRoundRect(fill, size = Size((size.width * shown.value).coerceAtLeast(size.height), size.height), cornerRadius = radius)
     })
 }
+
+/** 中文字体的一行差不多有字号的这么多倍高 */
+private const val TALL_LINE = 1.5f

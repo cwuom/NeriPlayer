@@ -12,7 +12,9 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 data class PlacedButton(val modId: String, val modName: String, val button: ModBarButton)
 
 /** 应用自己的页面里的一块 */
-data class PlacedCard(val modId: String, val modName: String, val id: String, val title: String?, val target: ModPageTarget)
+data class PlacedCard(
+    val modId: String, val modName: String, val id: String, val title: String?, val target: ModPageTarget, val modIcon: String = ""
+)
 
 /** 媒体库或者探索页里的一个标签 */
 data class PlacedTab(val modId: String, val id: String, val title: String, val icon: ModIcon?, val target: ModPageTarget)
@@ -53,7 +55,7 @@ object ModBars {
     fun cards(mods: List<InstalledMod>, place: String): List<PlacedCard> = allowed(mods).flatMap { mod ->
         val pages = pages(mod).mapTo(HashSet(), ModPageSpec::id)
         mod.contributions.cards.filter { it.place == place && it.page.page in pages }.take(MAX_CARDS_PER_MOD).map { card ->
-            PlacedCard(mod.id, mod.manifest.name, card.id, card.title?.take(MAX_TITLE_CHARS), card.page)
+            PlacedCard(mod.id, mod.manifest.name, card.id, card.title?.take(MAX_TITLE_CHARS), card.page, mod.manifest.icon)
         }
     }
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,9 @@ private fun HeroCover(block: HeroBlock, icon: ImageVector?, scene: PageScene) = 
 private fun HeroBackdrop(block: HeroBlock, scene: PageScene) {
     val own = block.backdrop
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary))))
+    // 深色主题里的主色很浅，上面的白字看不清，换成它的深色版本
+    val fill = if (scheme.surface.luminance() < 0.5f) listOf(scheme.primaryContainer, scheme.tertiaryContainer) else listOf(scheme.primary, scheme.tertiary)
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(fill)))
     val picture = own ?: block.cover ?: return
     PagePicture(
         picture, HERO_PIXELS, scene.offlineMode, RectangleShape,

@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.account
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -55,11 +55,11 @@ internal fun ModAccountFacts(card: ModAccountCard) {
         Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     val badge = remember(card) { card.shownBadge(System.currentTimeMillis()) } ?: return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         ModTag(badge)
         card.expiresAt?.let {
             Text(
-                stringResource(CoreCommonR.string.mod_account_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = muted
+                stringResource(CoreCommonR.string.mod_account_until, formatDate(it)), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1
             )
         }
     }
@@ -76,15 +76,15 @@ private class ModSyncLook(@StringRes val title: Int, @StringRes val about: Int, 
     }
 }
 
-/** 要不要把收藏和听过的歌告诉平台。默认都关着，平台不支持或者没登录时不出现 */
+/** 要不要把收藏和听过的歌告诉平台。默认都关着，平台不支持或者没登录时不出现。[slot] 是图标占的地方，和上面一行的头像一样宽时文字才对得齐 */
 @Composable
 internal fun ModSyncRows(
-    mod: InstalledMod, onChange: (ModSync, Boolean) -> Unit = { sync, on -> AppContainer.mods.manager.setSynced(mod.id, sync, on) }
+    mod: InstalledMod, slot: Modifier = Modifier, onChange: (ModSync, Boolean) -> Unit = { sync, on -> AppContainer.mods.manager.setSynced(mod.id, sync, on) }
 ) = modSyncs(mod).forEach { sync ->
     val on = sync.chosenIn(mod)
     val look = ModSyncLook.of(sync)
     ModRow(
         stringResource(look.title), Modifier.toggleable(on, role = Role.Switch) { onChange(sync, it) },
-        description = stringResource(look.about), leading = { ModIconTile(look.icon) }
+        description = stringResource(look.about), leading = { Box(slot, Alignment.Center) { ModIconTile(look.icon) } }
     ) { MiuixSettingsSwitch(checked = on, onCheckedChange = null) }
 }

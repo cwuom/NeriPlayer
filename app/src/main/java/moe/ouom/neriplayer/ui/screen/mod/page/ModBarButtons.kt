@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -23,7 +26,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,25 +86,38 @@ private fun ModActionButton(action: ModIconAction) {
         HapticTextButton(onClick = action.onClick, enabled = action.enabled) { Text(action.title, maxLines = 1) }
         return
     }
-    HapticIconButton(action.onClick, enabled = action.enabled) {
-        BadgedBox(badge = { action.badge?.let { ModBadge(it) } }) {
-            Icon(icon ?: Icons.Outlined.Extension, contentDescription = action.title, Modifier.size(24.dp))
-        }
+    BadgedIconButton(action.onClick, action.badge, action.enabled) { spoken ->
+        Icon(icon ?: Icons.Outlined.Extension, contentDescription = action.title, spoken.size(24.dp))
     }
 }
 
+/** 角标画在按钮外面：Material 的图标按钮把里面的东西裁成圆的，角标宽一点就缺一角。读屏时数字仍然跟着按钮念 */
+@Composable
+private fun BadgedIconButton(onClick: () -> Unit, badge: String?, enabled: Boolean = true, icon: @Composable (Modifier) -> Unit) =
+    Box(contentAlignment = Alignment.Center) {
+        val spoken = if (badge.isNullOrEmpty()) Modifier else Modifier.semantics { text = AnnotatedString(badge) }
+        HapticIconButton(onClick, enabled = enabled) { icon(spoken) }
+        if (badge != null) BadgedBox({ ModBadge(badge) }, Modifier.clearAndSetSemantics { }) { Spacer(Modifier.size(24.dp)) }
+    }
+
+/** 至少和自己一样高一样宽，字调大以后一个数字的角标还是圆的 */
 @Composable
 private fun ModBadge(text: String) {
-    if (text.isEmpty()) Badge() else Badge { Text(text.take(MAX_BADGE_CHARS), maxLines = 1) }
+    val side = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+    if (text.isEmpty()) Badge() else Badge(Modifier.defaultMinSize(minWidth = side, minHeight = side)) { Text(text.take(MAX_BADGE_CHARS), maxLines = 1) }
 }
 
 @Composable
 private fun ModActionMenu(actions: List<ModIconAction>) = Box {
     var open by remember { mutableStateOf(false) }
-    HapticIconButton({ open = true }) {
-        BadgedBox(badge = { if (actions.any { it.badge != null }) Badge() }) {
-            Icon(Icons.Filled.MoreVert, stringResource(CoreCommonR.string.cd_more_actions))
-        }
+    // 应用自己的页面上往往已经有三个点了，挨着放两个一样的分不出哪个是哪个
+    val placed = actions.all { it.owner.isNotEmpty() }
+    // 收进菜单以后只留一个点，说明里面有东西
+    BadgedIconButton({ open = true }, badge = "".takeIf { actions.any { it.badge != null } }) { spoken ->
+        Icon(
+            if (placed) Icons.Outlined.Extension else Icons.Filled.MoreVert,
+            stringResource(if (placed) CoreCommonR.string.mod_page_title else CoreCommonR.string.cd_more_actions), spoken
+        )
     }
     DropdownMenu(open, onDismissRequest = { open = false }) {
         actions.forEach { action ->
@@ -114,7 +135,7 @@ private fun ModActionMenu(actions: List<ModIconAction>) = Box {
 }
 
 @Composable
-private fun ModMenuTitle(action: ModIconAction) = Column {
+private fun ModMenuTitle(action: ModIconAction) = Column(Modifier.padding(vertical = 6.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(action.title, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
         action.badge?.let { ModBadge(it) }

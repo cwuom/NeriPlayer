@@ -49,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -56,6 +57,7 @@ import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.mod.audio.ModAlbum
@@ -422,20 +424,23 @@ internal fun SearchLoadMoreErrorRow(
     }
 }
 
+/** [inset] 是左右的边距。装在卡片里时外面已经留过了，写 0 才不会缩进两次 */
 @Composable
 internal fun SongRow(
     state: ExploreSongRowState,
-    actions: ExploreSongRowActions
+    actions: ExploreSongRowActions,
+    inset: Dp = 16.dp
 ) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (inset > 0.dp) Modifier else Modifier.clip(neriRoundedShape(12.dp)))
             .clickable {
                 context.performHapticFeedback()
                 actions.onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = inset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (state.numbered) SongRowIndex(state.index)
@@ -566,11 +571,9 @@ private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
     }
 }
 
+/** 网易云歌曲的专辑名前面带着来源标记，那是给应用自己认的，不写出来 */
 internal fun exploreSongSubtitle(artist: String, album: String): String =
-    listOfNotNull(
-        artist.takeIf { it.isNotBlank() },
-        album.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
+    listOf(artist, album.removePrefix(SongSourceTags.NETEASE)).filter(String::isNotBlank).joinToString(" · ")
 
 @Composable
 private fun SongRowDuration(durationMs: Long) {

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -66,11 +67,13 @@ import moe.ouom.neriplayer.mod.page.PlacedCard
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.playback.visual.mod.manifestIconVector
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBlockColumn
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistHeroInPane
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCollapsingHeader
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreCollapsingHeaderState
+import moe.ouom.neriplayer.ui.screen.tab.home.SectionHeader
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsCardFallbackColor
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -94,7 +97,14 @@ private fun rememberPlacedCards(mods: AppMods?, place: String): List<PlacedCard>
  * [modifier] 是每张卡片外面的留白，[offlineMode] 为空时自己看有没有网
  */
 @Composable
-internal fun ModCards(place: String, modifier: Modifier = Modifier, about: ModSubject? = null, offlineMode: Boolean? = null) {
+internal fun ModCards(place: String, modifier: Modifier = Modifier, about: ModSubject? = null, offlineMode: Boolean? = null) =
+    ModCards(place, modifier, about, offlineMode) { card, onOpen -> ModCardTitle(card.title.orEmpty(), card.modName, onOpen) }
+
+/** [title] 画卡片的标题，在首页上和别的分区一样大 */
+@Composable
+private fun ModCards(
+    place: String, modifier: Modifier, about: ModSubject?, offlineMode: Boolean?, title: @Composable (PlacedCard, onOpen: () -> Unit) -> Unit
+) {
     val mods = LocalSongMenuMods.current ?: return
     val cards = rememberPlacedCards(mods, place)
     if (cards.isEmpty()) return
@@ -109,7 +119,9 @@ internal fun ModCards(place: String, modifier: Modifier = Modifier, about: ModSu
                     desk.hold(kept)
                     onDispose { desk.release(kept) }
                 }
-                CompositionLocalProvider(LocalViewModelStoreOwner provides kept) { ModCardSlot(card, kept, mods, offline, modifier) }
+                CompositionLocalProvider(LocalViewModelStoreOwner provides kept) {
+                    ModCardSlot(card, kept, mods, offline, modifier) { title(card) { mods.openPage(kept.link.modId, kept.link.target) } }
+                }
             }
         }
     }
@@ -125,7 +137,7 @@ internal fun ModSubjectCards(subject: ModSubject.Collection?, inset: Dp = 0.dp, 
 }
 
 @Composable
-private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offlineMode: Boolean, modifier: Modifier) {
+private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offlineMode: Boolean, modifier: Modifier, title: @Composable () -> Unit) {
     val page = rememberModPage(kept.link, mods = mods)
     val state by page.state.collectAsStateWithLifecycle()
     val blocks = remember(state.blocks) { cardBlocks(state.blocks) }
@@ -141,7 +153,7 @@ private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offline
     ) {
         Column(modifier.fillMaxWidth().testTag("modCard:${card.modId}:${card.id}")) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                card.title?.let { title -> ModCardTitle(title, card.modName) { mods.openPage(kept.link.modId, kept.link.target) } }
+                if (card.title != null) title()
                 ModBlockColumn(if (ready) blocks else last, page, offlineMode, Modifier.cutAt(TallestCard), rememberCardSnackbar())
             }
         }
@@ -151,8 +163,7 @@ private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offline
 /** 点标题打开整页。写明是哪个模组的，不会当成应用自己的内容 */
 @Composable
 private fun ModCardTitle(title: String, owner: String, onOpen: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(neriRoundedShape(12.dp)).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 44.dp)
-        .padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().clip(neriRoundedShape(12.dp)).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 44.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -162,6 +173,19 @@ private fun ModCardTitle(title: String, owner: String, onOpen: () -> Unit) = Row
         style = MaterialTheme.typography.labelMedium
     )
     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp), tint = quiet)
+}
+
+/** 首页的分区标题，右边写着是哪个模组的 */
+@Composable
+private fun ModHomeTitle(card: PlacedCard, onOpen: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+    val icon = remember(card.modIcon) { manifestIconVector(card.modIcon) } ?: Icons.Outlined.Extension
+    Box(Modifier.weight(1f)) { SectionHeader(icon, card.title.orEmpty(), onOpen) }
+    Text(
+        card.modName, Modifier.widthIn(max = 140.dp).padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium
+    )
 }
 
 /** 太高的从下面截断，里面的内容还按原来的高度排，不会被压扁 */
@@ -189,7 +213,7 @@ internal fun homeGridTop(padding: Dp, spacing: Dp, hasCards: Boolean): Dp =
 
 internal fun LazyGridScope.homeModCards(present: Boolean, registerKey: (String) -> String, offlineMode: Boolean) {
     if (present) item(key = registerKey("mod:cards"), span = { GridItemSpan(maxLineSpan) }, contentType = "home:mod-cards") {
-        ModCards(ModCardPlaces.HOME, Modifier.padding(top = 8.dp), offlineMode = offlineMode)
+        ModCards(ModCardPlaces.HOME, Modifier.padding(top = 8.dp), about = null, offlineMode) { card, onOpen -> ModHomeTitle(card, onOpen) }
     }
 }
 

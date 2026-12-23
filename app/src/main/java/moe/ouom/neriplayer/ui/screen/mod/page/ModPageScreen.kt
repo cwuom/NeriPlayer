@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -139,14 +140,14 @@ private fun phaseOf(available: Boolean, state: ModPageState): PagePhase = when {
 /** 页面的内容，不带标题。标签里的页面直接用它，[refreshing] 时在顶上画一条进度 */
 @Composable
 internal fun ModPagePane(
-    page: ModPageViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier = Modifier, refreshing: Boolean = false
+    page: ModPageViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier = Modifier, refreshing: Boolean = false, top: Dp = 4.dp
 ) {
     val state by page.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             // 换到另一个标签的页面时从头画，正在输入的文字这些不能带过去
-            key(page.link.encode()) { PageContent(page, state, listState, snackbar, offlineMode) }
+            key(page.link.encode()) { PageContent(page, state, listState, snackbar, offlineMode, top) }
         }
         ModRefreshLine(refreshing)
         NeriSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter), bottomPadding = LocalMiniPlayerHeight.current)
@@ -155,7 +156,7 @@ internal fun ModPagePane(
 
 @Composable
 private fun PageContent(
-    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean
+    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean, top: Dp
 ) = Crossfade(phaseOf(page.available, state), animationSpec = tween(PHASE_MILLIS, easing = NeriMotion.Emphasized), label = "page") { phase ->
     when (phase) {
         PagePhase.Gone -> PageMessage(stringResource(CoreCommonR.string.mod_page_gone), "", Icons.Outlined.Extension, padding = 72.dp)
@@ -163,7 +164,7 @@ private fun PageContent(
             if (rememberSlow(busy = true)) CircularProgressIndicator()
         }
         PagePhase.Failed -> PageFailure(state, page)
-        PagePhase.Ready -> PageList(page, state, listState, snackbar, offlineMode)
+        PagePhase.Ready -> PageList(page, state, listState, snackbar, offlineMode, top)
     }
 }
 
@@ -178,13 +179,13 @@ private fun PageFailure(state: ModPageState, page: ModPageViewModel) {
 
 @Composable
 private fun PageList(
-    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean
+    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean, top: Dp
 ) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     val slots = remember(state.blocks) { pageSlots(state.blocks) }
     val scene = rememberPageScene(page, state.blocks, minOf(maxWidth, PageMaxWidth), snackbar, offlineMode, listState)
     LazyColumn(
         Modifier.widthIn(max = PageMaxWidth).fillMaxSize(), listState,
-        contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
+        contentPadding = PaddingValues(top = top, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
         state.error?.let { error ->
             item(key = "error", contentType = "error") {

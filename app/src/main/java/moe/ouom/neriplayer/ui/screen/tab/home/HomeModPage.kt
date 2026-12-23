@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
@@ -63,6 +65,8 @@ import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
 import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
+import moe.ouom.neriplayer.ui.screen.mod.page.PageInset
+import moe.ouom.neriplayer.ui.screen.mod.page.PageMaxWidth
 import moe.ouom.neriplayer.ui.screen.mod.page.PageMessage
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -97,20 +101,24 @@ internal fun HomeModPage(owner: HomeOwner, stage: HomeStageState, offlineMode: B
         canScroll = { shouldAllowCollapsingTopAppBar(list.canScrollForward, list.canScrollBackward, bar.collapsedFraction) }
     )
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
-    Column(modifier.fillMaxSize().statusBarsPadding().padding(top = if (tablet) 8.dp else 0.dp).nestedScroll(behavior.nestedScrollConnection)) {
-        HomeTitleBar(
-            title = state.title.ifBlank { stringResource(CoreCommonR.string.app_name) },
-            gridSpec = homeGridSpec(isHomeTabletLayout(currentWindowWidthDp()), NeriDesign.isClean), scrollBehavior = behavior,
-            actions = {
-                PageActions(page, shown = 2)
-                ModBarButtons(ModBars.HOME)
-                HomeModMenu(owner, page, onOpenSettings, giveBack)
-            },
-            modifier = Modifier.scrollToTopOnTitleBarTap(toTop)
-        )
-        PullToRefreshBox(page.pulling, page::refresh, Modifier.fillMaxWidth().weight(1f), enabled = bar.collapsedFraction <= 0.01f) {
-            Crossfade(state.error.takeIf { !state.ready && page.available }, animationSpec = NeriMotion.smooth(), label = "home page") { error ->
-                if (error == null) ModPagePane(page, list, offlineMode) else HomeModFailure(owner, error, page::retry, giveBack)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // 屏幕很宽时内容在中间，标题跟着内容的左边走
+        val inset = ((maxWidth - PageMaxWidth) / 2).coerceAtLeast(0.dp) + PageInset
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = if (tablet) 8.dp else 0.dp).nestedScroll(behavior.nestedScrollConnection)) {
+            HomeTitleBar(
+                title = state.title.ifBlank { stringResource(CoreCommonR.string.app_name) },
+                gridSpec = homeGridSpec(isHomeTabletLayout(currentWindowWidthDp()), NeriDesign.isClean), scrollBehavior = behavior,
+                actions = {
+                    PageActions(page, shown = 2)
+                    ModBarButtons(ModBars.HOME)
+                    HomeModMenu(owner, page, onOpenSettings, giveBack)
+                },
+                modifier = Modifier.scrollToTopOnTitleBarTap(toTop), inset = inset
+            )
+            PullToRefreshBox(page.pulling, page::refresh, Modifier.fillMaxWidth().weight(1f), enabled = bar.collapsedFraction <= 0.01f) {
+                Crossfade(state.error.takeIf { !state.ready && page.available }, animationSpec = NeriMotion.smooth(), label = "home page") { error ->
+                    if (error == null) ModPagePane(page, list, offlineMode, top = 12.dp) else HomeModFailure(owner, error, page::retry, giveBack)
+                }
             }
         }
     }
@@ -162,7 +170,7 @@ private fun HomeModMenu(owner: HomeOwner, page: ModPageViewModel, onOpenSettings
         HapticIconButton({ open = true }, Modifier.semantics { contentDescription = source }) { ModAvatar(owner.manifest, 28.dp) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             Text(
-                source, Modifier.widthIn(max = 260.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                source, Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             item(stringResource(CoreCommonR.string.server_refresh), Icons.Outlined.Refresh, page::refresh)

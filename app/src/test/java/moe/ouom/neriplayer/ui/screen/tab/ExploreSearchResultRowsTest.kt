@@ -36,6 +36,8 @@ class ExploreSearchResultRowsTest {
         assertEquals("歌手", exploreSongSubtitle("歌手", " "))
         assertEquals("专辑", exploreSongSubtitle("", "专辑"))
         assertEquals("", exploreSongSubtitle("", ""))
+        assertEquals("the tag of the platform is not part of the name", "歌手 · 专辑", exploreSongSubtitle("歌手", "Netease专辑"))
+        assertEquals("歌手", exploreSongSubtitle("歌手", "Netease"))
     }
 
     @Test

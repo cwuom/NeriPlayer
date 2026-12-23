@@ -34,13 +34,14 @@ internal class ModPlaybackUrls(
     private val events: PlaybackUrlEventsPort,
     private val clock: () -> Long = SystemClock::elapsedRealtime
 ) {
-    /** 要告诉模组的情况在 [budget] 里，模组说的原因也记在里面 */
+    /** 要告诉模组的情况在 [budget] 里，模组说的原因也记在里面。[saved] 按缓存键找已经完整存好的文件 */
     suspend fun resolveOwnSong(
         song: SongItem,
         suppressError: Boolean,
         sideEffects: RefreshResolverSideEffects,
         budget: SongUrlRetryBudget,
-        retryNumber: Int
+        retryNumber: Int,
+        saved: suspend (cacheKey: String) -> SongUrlResult.Success? = { null }
     ): SongUrlResult {
         val mods = provider()
         val failure = try {
@@ -51,10 +52,19 @@ internal class ModPlaybackUrls(
         NPLogger.w(TAG, "mod source failed: id=${song.id}, song=${song.name}, reason=${budget.modRequest.reason.id}", failure)
         budget.limit = (failure as? ModSongRefusedException)?.limit
         val retrying = budget.recordFailure(kindOf(failure), retryNumber)
+        savedElsewhere(song, retrying, saved)?.let { return it }
         val offline = !retrying && !tellsWhy(failure) && !isOnline() && mods?.worksOffline(song) != true
         // 没有网时播放器会停下来等，不用再说一遍
         if (!suppressError && !retrying && !offline) sideEffects.emitError { events.postPlayerEvent(errorOf(failure)) }
         return SongUrlResult.Failure
+    }
+
+    /** 来源降过档的文件按真正的音质存着，想要的那一档没有存。来源给不出地址时放它，总比放不了好 */
+    private suspend fun savedElsewhere(
+        song: SongItem, retrying: Boolean, saved: suspend (String) -> SongUrlResult.Success?
+    ): SongUrlResult.Success? {
+        if (retrying && isOnline()) return null
+        return provider()?.otherCacheKeys(song, preferredQuality(song))?.firstNotNullOfOrNull { saved(it) }
     }
 
     /** 平台放不了时会不会去问模组。问过但没拿到可能只是一时失败，还值得再试 */
@@ -65,7 +75,7 @@ internal class ModPlaybackUrls(
         val mods = provider()?.takeIf { it.canReplace(song, unavailable) } ?: return null
         val stream = mods.replace(song, preferredQuality(song), unavailable) ?: return null
         NPLogger.d(TAG, "mod replaced source: id=${song.id}, song=${song.name}, source=${stream.sourceName}, unavailable=$unavailable")
-        return success(stream).let { it.copy(cacheKeyOverride = it.cacheKeyOverride ?: stream.cacheKey) }
+        return success(stream)
     }
 
     /** 平台自己的重试都用完还放不了才问模组，模组也没有时再提示平台的错误 */
@@ -97,8 +107,8 @@ internal class ModPlaybackUrls(
             expectedContentLength = stream.file.size.takeIf { stream.playlistUrls.isEmpty() },
             representationIdentity = listOfNotNull("mod", stream.origin, stream.file.id ?: stream.file.md5).joinToString(":"),
             audioInfo = described(stream),
-            // 试听单独存一份，以后能听整首时不会接着它放
-            cacheKeyOverride = "${stream.cacheKey}$PREVIEW_SUFFIX".takeIf { preview },
+            // 按真正拿到的音质存，以后有了更好的才会去取。试听单独存一份，能听整首时不会接着它放
+            cacheKeyOverride = if (preview) "${stream.cacheKey}$PREVIEW_SUFFIX" else stream.cacheKey,
             isPreviewClip = preview,
             noticeAction = stream.action,
             expiresAtMs = stream.file.expiresInMs?.let { clock() + it - minOf(EXPIRY_MARGIN_MS, it / 2) },

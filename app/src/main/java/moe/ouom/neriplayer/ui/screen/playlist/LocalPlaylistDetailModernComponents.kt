@@ -807,7 +807,8 @@ internal fun playlistRepeatModeIcon(repeatMode: Int): ImageVector =
     if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Outlined.Repeat
 
 private fun resolvePlaylistContentColor(backgroundColor: Color): Color {
-    return if (ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.48) {
+    // 再亮一点，白字的对比度就不到 3 了，深色主题里的浅粉、浅蓝都要用黑字
+    return if (ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.3) {
         Color.Black
     } else {
         Color.White

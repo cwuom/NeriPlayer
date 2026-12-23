@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.material3.LocalTextStyle
@@ -68,10 +69,10 @@ internal fun HomeTitleBar(
     gridSpec: HomeGridSpec,
     scrollBehavior: TopAppBarScrollBehavior,
     actions: @Composable RowScope.() -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inset: Dp = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
 ) {
     val state = scrollBehavior.state
-    val inset = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
     NeriLargeTopAppBar(
         title = { HomeTitle(title, Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
         modifier = modifier,

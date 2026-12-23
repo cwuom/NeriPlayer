@@ -53,9 +53,12 @@ import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
 internal fun PageSongShelf(block: SongsBlock, rows: ModSongRows, scene: PageScene, modifier: Modifier = Modifier) {
     val columns = remember(block.items, block.rows) { block.items.indices.chunked(block.rows.coerceAtLeast(1)) }
     val width = shelfWidth(scene.width)
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = LocalPageInset.current)) {
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = LocalPageInset.current), horizontalArrangement = Arrangement.spacedBy(CoverGap)) {
         items(columns, key = { it.first() }, contentType = { "songs" }) { column ->
-            Column(Modifier.width(width)) { column.forEach { PageSongRow(block, it, rows, scene) } }
+            // 边距由整排留，封面才和上面的标题、旁边的封面排对齐
+            CompositionLocalProvider(LocalPageInset provides 0.dp) {
+                Column(Modifier.width(width)) { column.forEach { PageSongRow(block, it, rows, scene) } }
+            }
         }
         shelfEnd(block, width, scene)
     }

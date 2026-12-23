@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,6 +156,7 @@ internal fun SettingsAccountCardSurface(
     onClick: (() -> Unit)? = null,
     suppressInactiveNavigationSurface: Boolean = false,
     fallbackColor: Color? = null,
+    padding: PaddingValues = PaddingValues(20.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val cardShape = RoundedCornerShape(24.dp)
@@ -175,7 +177,7 @@ internal fun SettingsAccountCardSurface(
             suppressInactiveNavigationSurface = suppressInactiveNavigationSurface
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().then(contentModifier).padding(20.dp),
+                modifier = Modifier.fillMaxWidth().then(contentModifier).padding(padding),
                 content = content
             )
         }

@@ -185,6 +185,8 @@ class ModSourceAnswersTest {
         assertEquals("a common level comes first", "standard", own.candidates("standard").first().id)
         assertEquals("C C" to null, own.find("c")?.let { it.title to it.detail })
         assertEquals("unknown levels count like the one below", ModQuality.Standard, own.find("low")?.like)
+        assertEquals("the closest below first, what is above last", listOf("standard", "lossless", "hires"), ModLevels.of(null).others("exhigh"))
+        assertTrue("levels of its own are among them", own.others("lossless").containsAll(listOf("low", "b", "c").map { own.find(it)!!.key }))
         assertEquals(16, levels((1..40).map { "q$it" }, *(1..40).map { ModQualityLevel("q$it", "Q$it") }.toTypedArray()).all.size)
     }
 
