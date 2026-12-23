@@ -83,10 +83,12 @@ function open() {
       'POST /api/toggle': () => neri.player.toggle(),
       'POST /api/next': () => neri.player.next(),
       'POST /api/previous': () => neri.player.previous(),
-      'POST /api/seek': (request) => {
+      'POST /api/seek': async (request) => {
         const { positionMs } = request.json()
         if (!(positionMs >= 0)) return { status: 400, text: 'positionMs 要是不小于 0 的数字' }
-        return neri.player.seek(positionMs)
+        await neri.player.seek(positionMs)
+        // 拖动进度没有事件，暂停时更不会有别的消息，自己告诉开着的网页
+        neri.server.push('player', { ...(await now()), positionMs })
       },
     },
   })
@@ -95,7 +97,7 @@ function open() {
 open()
 neri.settings.onChange(open)
 
-// 换歌、暂停和拖动进度时推给开着的网页，网页不用反复来问
+// 换歌和暂停时推给开着的网页，网页不用反复来问
 const push = (state) => neri.server.push('player', describe(state))
 neri.on('player.track', push)
 neri.on('player.state', push)

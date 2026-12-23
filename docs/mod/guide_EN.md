@@ -929,12 +929,13 @@ try {
 |---|---|
 | Script size | 2 million characters |
 | Memory | 48 MB per mod |
+| Handed to the app at once | What a handler returns and what a call is given, 8 MB as JSON. Past that, only this one call fails |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
 | One call | 20 seconds. 5 minutes for menu items, buttons and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
-| Open port | 1 per mod, 12 connections at a time, 2 MB per request, 8 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
+| Open port | 1 per mod, 12 connections at a time, 2 MB per request, 5 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |
 | Settings | 64 |
 | Songs or playlists on one page | 1000 |

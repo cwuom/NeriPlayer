@@ -167,7 +167,7 @@ The port lives in the process of NeriPlayer and **works only while the app is al
 | Port | One per mod, from 1024 to 65535, not the one of the app's listening statistics service |
 | Connections at a time | 12, of which 4 may stay open. Further ones get a 503 |
 | Request | Headers 8 KB, body 2 MB, sent within 10 seconds, with a `Content-Length` |
-| Answer | 8 MB, within 20 seconds, or the other side gets a 504 |
+| Answer | 5 MB, within 20 seconds, or the other side gets a 504 |
 | One pushed message | 250,000 characters |
 | Protocol | HTTP/1.1 only, no HTTPS and no WebSocket |
 

@@ -40,7 +40,7 @@ const textOf = (song) => nameOf(song).toLowerCase().replace(/\s+/g, '')
 /** 歌名和歌手都一样还不够，现场版也叫这个名字，所以时长也要差不多 */
 const isSame = (one, other) => textOf(one) === textOf(other) && Math.abs(one.durationMs - other.durationMs) < 3000
 
-/** 手机里的歌单和账号里的歌单，换成同一套用法。find 找出每首歌在这一边对应的那首，找不准的是 null */
+/** 手机里的歌单和账号里的歌单，换成同一套用法。find 找出每首歌在这一边对应的那首，找不准的是 null，这次没查成的是 undefined */
 const placeOf = (place) => (place === 'local' ? {
   playlists: () => neri.library.playlists(),
   songs: (id) => neri.library.songs(id),
@@ -51,7 +51,7 @@ const placeOf = (place) => (place === 'local' ? {
 } : {
   playlists: () => neri.platform.playlists(place),
   songs: (id) => neri.platform.songs(place, id),
-  find: async (songs) => (await neri.platform.match(place, songs)).map((match) => (match?.sure ? match.song : null)),
+  find: async (songs) => (await neri.platform.match(place, songs)).map((match) => (match?.error ? undefined : match?.sure ? match.song : null)),
   create: (title) => neri.platform.create(place, title),
   add: (id, songs) => neri.platform.add(place, id, songs),
   remove: (id, songs) => neri.platform.remove(place, id, songs),
@@ -132,6 +132,11 @@ async function compare({ sides, links, missed }, again) {
     const found = await placeOf(sides[to].place).find(batch)
     batch.forEach((song, position) => {
       const same = found[position]
+      // 断网之类的原因没查成，不算没找到，下次再查
+      if (same === undefined) {
+        later += 1
+        return
+      }
       const link = same && (from === 0 ? [keyOf(song), keyOf(same)] : [keyOf(same), keyOf(song)])
       failed.delete(keyOf(song))
       if (!same) failed.add(keyOf(song))
@@ -169,8 +174,9 @@ function describe({ sides }, { adds, missed, later }, removing) {
 }
 
 /** 没有要写的内容时，说清楚两边是真的一样，还是有几首没有处理 */
-function explain({ removed, missed }) {
+function explain({ removed, missed, later }) {
   const left = removed[0].length + removed[1].length
+  if (later) return `还有 ${later} 首这次没有查完，再同步一次接着查`
   if (left) return `没有要加的歌。有 ${left} 首只从一边移出了，打开“移出也同步”才会一起移出`
   return missed.length ? `没有要改的，有 ${missed.length} 首在另一边没找到` : '两边已经一样了'
 }
