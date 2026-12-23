@@ -8,6 +8,7 @@ The [home page](../README_EN.md) covers downloading the app and getting started.
 - [Features](#features)
 - [Platform support](#platform-support)
 - [Connecting a music server](#connecting-a-music-server)
+- [Using mods](#using-mods)
 - [Sync](#sync)
 - [Listen Together deployment](#listen-together-deployment)
 - [Known issues](#known-issues)
@@ -249,6 +250,46 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 - **Multiple devices**: another Android device with the same address and username can load these covers. Desktop clients only keep the URLs for now.
 
 See the [API contract](./music-server-api.md) for protocol and client behavior (Chinese).
+
+---
+
+## Using mods
+
+A mod is a single `.js` file. It can add a music source, change backgrounds and icons, add visual effects, and rewrite lyrics or app texts. Find them under Settings → Mods.
+
+**Bundled mods**
+
+They come with the app. LX Music sources and Festivals are on by default, the others are off:
+
+- **LX Music sources**: open its page to import custom source scripts for LX Music from a file or a link. Explore then gets a tab named after the script, where you can search the platforms it supports. The app ships no source scripts and recommends none
+- **Festivals**: on a festival the navigation icons change, a small ornament appears next to the Home title, and the greeting follows. Ordinary days look as usual. To keep the look of one festival all year, choose it under Always show
+- **Snowfall, Aurora** and others: an effect or a different background for the player page, with sliders for amount, color and so on
+
+**Installing a mod someone else wrote**
+
+1. Choose From a file or From a link.
+2. The sheet lists every permission it asks for and every website it can reach. Go through them and turn off what you do not want to give.
+3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time.
+
+If an update asks for more permissions, it waits for your answer first.
+
+**How to judge a mod**
+
+- A mod that only changes the look does not need network access. If it asks for it, find out why
+- "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
+- Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+
+**Ordering sources**
+
+Long-press a source tab in Explore and drag it to change the order. Several mod sources can be ordered the same way. Explore opens on the first one. The same order is under Settings → Home & startup → Explore source order.
+
+**Editing the source**
+
+Every mod's page can open its source for editing, and changes apply as soon as you save. Bundled mods can be restored to the original. To write one from scratch, tap **New mod**. It guides you from the first choice to the finished mod, and an AI can write it for you, see [Writing mods on the phone](./mod/editor_EN.md). The full reference is in the [developer docs](./mod/README_EN.md).
+
+**When something goes wrong**
+
+A mod that fails three times is turned off, and its page shows why. If the app cannot start, it enters safe mode, where one button disables all mods.
 
 ---
 

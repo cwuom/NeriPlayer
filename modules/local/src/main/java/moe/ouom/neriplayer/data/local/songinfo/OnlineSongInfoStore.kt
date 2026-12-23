@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.identity.remoteSourceIdentityOrNull
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.stableKey
 import java.io.File
 import java.io.IOException
@@ -88,14 +89,18 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
         return keyOf(song)?.let(saved.value::get)?.takeUnless { it.isEmpty }?.let { song.showing(it) } ?: song
     }
 
-    private fun SongItem.showing(info: SavedSongInfo) = copy(
-        customName = info.name,
-        customArtist = info.artist,
-        customCoverUrl = info.coverUrl,
-        originalName = originalName ?: name,
-        originalArtist = originalArtist ?: artist,
-        originalCoverUrl = originalCoverUrl ?: coverUrl
-    )
+    private fun SongItem.showing(info: SavedSongInfo): SongItem {
+        // 模组改过的名字不能当成原名
+        val plain = SongLabels.original(this)
+        return copy(
+            customName = info.name,
+            customArtist = info.artist,
+            customCoverUrl = info.coverUrl,
+            originalName = plain.originalName ?: plain.name,
+            originalArtist = plain.originalArtist ?: plain.artist,
+            originalCoverUrl = plain.originalCoverUrl ?: plain.coverUrl
+        )
+    }
 
     private fun SongItem.carriesOwnInfo() = customName != null || customArtist != null || customCoverUrl != null
 

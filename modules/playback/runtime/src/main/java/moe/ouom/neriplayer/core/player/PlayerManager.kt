@@ -843,15 +843,19 @@ object PlayerManager {
         return true
     }
 
-    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean): Boolean {
+    /** [resumePlayback] 只对关闭生效：系统输出接管后从原位置接着播，而不是停在暂停 */
+    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean, resumePlayback: Boolean = false): Boolean {
         if (usbRouteTransitionOwner.toggleActive) {
             rejectUsbExclusiveToggleControl()
             return false
         }
-        usbRouteTransitionOwner.beginUiToggle(targetEnabled)
+        usbRouteTransitionOwner.beginUiToggle(targetEnabled, resumePlayback)
         markUsbExclusivePlaybackPreparing(true, usbRouteTransitionOwner.toggleReason)
         return true
     }
+
+    /** 独占已经在别处开始关闭时，让那次关闭完成后接着播；没有进行中的关闭则返回 false */
+    fun resumeWhenUsbExclusiveDisableCompletes(): Boolean = usbRouteTransitionOwner.joinDisableWithResume()
 
     internal fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean {
         if (commandSource != PlaybackCommandSource.LOCAL) return false
@@ -1242,19 +1246,18 @@ object PlayerManager {
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
+    }
 
     fun playLocalPlaylist(
         playlistId: Long,
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(
-        songs = songs,
-        startIndex = startIndex,
-        commandSource = commandSource,
-        localPlaylistId = playlistId
-    )
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource, localPlaylistId = playlistId)
+    }
 
     fun playBiliVideoParts(videoInfo: VideoBasicInfo, startIndex: Int, coverUrl: String) =
         playbackStartCommands.playBiliVideoPartsImpl(videoInfo, startIndex, coverUrl)

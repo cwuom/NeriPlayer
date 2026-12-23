@@ -8,6 +8,7 @@
 - [Özellikler](#özellikler)
 - [Platform desteği](#platform-desteği)
 - [Müzik sunucusuna bağlanma](#müzik-sunucusuna-bağlanma)
+- [Modları kullanma](#modları-kullanma)
 - [Senkronizasyon](#senkronizasyon)
 - [Birlikte Dinle dağıtımı](#birlikte-dinle-dağıtımı)
 - [Bilinen sorunlar](#bilinen-sorunlar)
@@ -239,6 +240,46 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Birden fazla cihaz**: Aynı adres ve kullanıcı adına sahip başka bir Android cihaz bu kapakları yükleyebilir. Masaüstü istemcileri şimdilik yalnızca URL'leri saklar.
 
 Protokol ve istemci davranışı için [API sözleşmesine](./music-server-api.md) (Çince) bakın.
+
+---
+
+## Modları kullanma
+
+Mod, tek bir `.js` dosyasıdır. Müzik kaynağı ekleyebilir, arka planı ve simgeleri değiştirebilir, görsel efekt ekleyebilir, şarkı sözlerini veya uygulama metinlerini düzenleyebilir. Yeri: Settings → Mods.
+
+**Uygulamayla gelen modlar**
+
+LX Music sources ve Festivals açık, diğerleri kapalı gelir, istediğinizi açarsınız:
+
+- **LX Music sources**: LX Music için yazılmış özel kaynak betiklerini dosyadan veya bağlantıdan içe aktarır. Uygulama hiçbir kaynak betiği içermez ve önermez
+- **Festivals**: bayram günlerinde gezinme simgeleri değişir, ana sayfa başlığının yanına küçük bir süs gelir. Always show ile bir bayramın görünümünü bütün yıl kullanabilirsiniz
+- **Snowfall, Aurora** ve diğerleri: oynatıcı sayfasına efekt veya farklı bir arka plan ekler; miktarı ve rengi ayarlanır
+
+**Başkasının yazdığı modu kurma**
+
+1. From a file veya From a link seçin.
+2. Açılan sayfada istediği her izin ve erişebileceği her site yazar. Vermek istemediklerinizi kapatın.
+3. Kurun. İzinleri daha sonra modun sayfasından değiştirebilir, modu kapatabilir veya kaldırabilirsiniz.
+
+Bir güncelleme yeni izin isterse önce size sorulur.
+
+**Bir moda güvenip güvenmemek**
+
+- Yalnızca görünümü değiştiren bir modun ağ iznine ihtiyacı yoktur
+- "Any website", modun aldığı bilgiyi herhangi bir yere gönderebileceği anlamına gelir. LX betikleri yapıları gereği bunu ister, yalnızca güvendiklerinizi ekleyin
+- Modlar diğer platformlardaki oturum bilgilerinizi göremez ve telefonunuzdaki dosyaları okuyamaz. Ayrıntılar: [güvenlik notları](./mod/security_EN.md) (İngilizce)
+
+**Kaynakları sıralama**
+
+Explore sayfasında bir kaynak sekmesine uzun basıp sürükleyin. Mod kaynakları da kendi aralarında aynı şekilde sıralanır. Explore her zaman ilk sıradaki kaynakla açılır.
+
+**Kaynak kodunu düzenleme**
+
+Her modun sayfasından kodu açılıp düzenlenebilir, kaydedince hemen geçerli olur. Uygulamayla gelen modlar ilk hâline döndürülebilir. Kendi modunuzu yazmak için **New mod** düğmesine dokunun, uygulama adım adım yol gösterir. Ayrıntılar için [telefonda mod yazma](./mod/editor_EN.md) ve [geliştirici belgelerine](./mod/README_EN.md) bakın (İngilizce).
+
+**Bir sorun çıkarsa**
+
+Üç kez hata veren mod kapatılır, nedeni sayfasında yazar. Uygulama açılamazsa güvenli mod gelir ve oradan bütün modlar tek düğmeyle kapatılır.
 
 ---
 

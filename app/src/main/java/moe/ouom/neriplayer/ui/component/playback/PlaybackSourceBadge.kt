@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
@@ -48,13 +51,15 @@ enum class PlaybackSourceType {
     BILIBILI,
     YOUTUBE_MUSIC,
     LOCAL,
-    SUBSONIC
+    SUBSONIC,
+    MOD
 }
 
 @Composable
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    modName: String? = null
 ) {
     Row(
         modifier = modifier
@@ -114,6 +119,14 @@ fun PlaybackSourceBadge(
                     contentDescription = null, modifier = Modifier.size(16.dp))
                 Text(stringResource(CoreCommonR.string.server_source),
                     style = MaterialTheme.typography.labelSmall)
+            }
+            PlaybackSourceType.MOD -> {
+                Icon(imageVector = Icons.Outlined.Extension,
+                    contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(modName ?: stringResource(CoreCommonR.string.mod_source),
+                    // 名字由模组作者起，可能很长，不能盖住封面
+                    modifier = Modifier.widthIn(max = 160.dp),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             PlaybackSourceType.LOCAL -> {
                 Icon(

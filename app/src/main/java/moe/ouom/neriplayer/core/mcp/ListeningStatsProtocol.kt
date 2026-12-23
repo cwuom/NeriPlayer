@@ -8,14 +8,18 @@ import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
+import moe.ouom.neriplayer.mod.workshop.WorkshopArgumentException
+import moe.ouom.neriplayer.mod.workshop.WorkshopTools
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Base64
 
 internal const val MCP_VERSION = "2025-11-25"
 internal val supportedMcpVersions = setOf(MCP_VERSION, "2025-06-18", "2025-03-26")
 private const val TOOL = "get_listening_stats"
 private const val MAX_JSON_DEPTH = 32
+private const val MAX_REQUEST_BYTES = 32768
 private val periodPattern = Regex("""([0-9]{4})(?:-(0[1-9]|1[0-2]))?""")
 private val tool = Json.parseToJsonElement("""
     {"name":"get_listening_stats","description":"Listening statistics for the requested period in the phone's time zone. Rankings are by listening time (milliseconds). listeningRhythm includes averages in milliseconds and recorded listening time by weekday (Monday to Sunday) and local hour (0 to 23). An all-zero distribution means there is no recorded detail. earliestTrackListenDate is the earliest known listen for a matching track and can predate the range. missingBreakdown means older data could not be fully attributed. hourlyBreakdownComplete is false when hourlyListenMs covers only part of totalListenMs, so its peaks describe only the listens that have hourly detail.",
@@ -26,7 +30,14 @@ private val tool = Json.parseToJsonElement("""
      "annotations":{"readOnlyHint":true,"openWorldHint":false}}
 """)
 
-internal class ListeningStatsProtocol(private val read: suspend (ListeningReportWindow) -> ListeningReport) {
+/** [mods] 是开发模组用的工具，用户没有打开这一项时为空，客户端也看不到它们 */
+internal class ListeningStatsProtocol(
+    private val read: suspend (ListeningReportWindow) -> ListeningReport,
+    private val mods: () -> WorkshopTools? = { null }
+) {
+    /** 带着整份源码的请求比查统计大得多，只有打开了开发模组才放行 */
+    val maxRequestBytes: Int get() = if (mods() == null) MAX_REQUEST_BYTES else WorkshopTools.MAX_REQUEST_BYTES
+
     suspend fun reply(body: String): JsonObject? {
         if (exceedsJsonDepth(body)) return error(JsonNull, -32700, "Parse error")
         val request = try {
@@ -45,28 +56,41 @@ internal class ListeningStatsProtocol(private val read: suspend (ListeningReport
         val result = when (method) {
             "initialize" -> buildJsonObject {
                 put("protocolVersion", params?.text("protocolVersion")?.takeIf { it in supportedMcpVersions } ?: MCP_VERSION)
-                put("capabilities", buildJsonObject { put("tools", buildJsonObject {}) })
+                put("capabilities", buildJsonObject {
+                    put("tools", buildJsonObject {})
+                    if (mods() != null) for (name in WORKSHOP_CAPABILITIES) put(name, buildJsonObject {})
+                })
                 put("serverInfo", buildJsonObject { put("name", "NeriPlayer"); put("version", "1") })
+                if (mods() != null) put("instructions", WorkshopTools.INSTRUCTIONS)
             }
             "ping" -> buildJsonObject {}
-            "tools/list" -> buildJsonObject { put("tools", JsonArray(listOf(tool))) }
-            "tools/call" -> {
-                if (params?.text("name") != TOOL) return error(id, -32602, "Unknown tool")
-                val args = params["arguments"] as? JsonObject
-                val period = args?.let(::parseWindow)
-                    ?: return error(id, -32602, "Provide either a positive integer days or a valid period.")
-                try {
-                    val stats = read(period).toMcpJson()
-                    toolResult(stats.toString(), stats)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    toolResult("Listening statistics unavailable")
-                }
+            "tools/list" -> buildJsonObject { put("tools", JsonArray(listOf(tool) + if (mods() == null) emptyList() else WorkshopTools.DEFINITIONS)) }
+            "tools/call" -> try {
+                call(params?.text("name").orEmpty(), params?.get("arguments") as? JsonObject ?: JsonObject(emptyMap()))
+                    ?: return error(id, -32602, "Unknown tool")
+            } catch (invalid: WorkshopArgumentException) {
+                return error(id, -32602, invalid.message.orEmpty())
             }
-            else -> return error(id, -32601, "Method not found")
+            else -> try {
+                mods()?.let { workshopAnswer(it, method, params) } ?: return error(id, -32601, "Method not found")
+            } catch (invalid: WorkshopArgumentException) {
+                return error(id, -32602, invalid.message.orEmpty())
+            }
         }
         return envelope(id, "result", result)
+    }
+
+    private suspend fun call(name: String, args: JsonObject): JsonObject? {
+        if (name != TOOL) return mods()?.call(name, args)?.let { toolResult(it.text, it.structured, it.failed, it.jpeg) }
+        val period = parseWindow(args) ?: throw WorkshopArgumentException("Provide either a positive integer days or a valid period.")
+        return try {
+            val stats = read(period).toMcpJson()
+            toolResult(stats.toString(), stats, failed = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            toolResult("Listening statistics unavailable", null, failed = true)
+        }
     }
 
     private fun parseWindow(args: JsonObject): ListeningReportWindow? {
@@ -134,7 +158,12 @@ private fun exceedsJsonDepth(body: String): Boolean {
     return false
 }
 
-private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal fun textContent(text: String) = buildJsonObject {
+    put("type", "text")
+    put("text", text)
+}
+
+internal fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun envelope(id: JsonElement, key: String, value: JsonElement) = buildJsonObject {
     put("jsonrpc", "2.0")
@@ -147,9 +176,17 @@ private fun error(id: JsonElement, code: Int, message: String) = envelope(id, "e
     put("message", message)
 })
 
-private fun toolResult(text: String, structured: JsonObject? = null) = buildJsonObject {
-    put("content", buildJsonArray { add(buildJsonObject { put("type", "text"); put("text", text) }) })
-    if (structured != null) put("structuredContent", structured) else put("isError", true)
+private fun toolResult(text: String, structured: JsonObject?, failed: Boolean, jpeg: ByteArray? = null) = buildJsonObject {
+    put("content", buildJsonArray {
+        add(textContent(text))
+        if (jpeg != null) add(buildJsonObject {
+            put("type", "image")
+            put("data", Base64.getEncoder().encodeToString(jpeg))
+            put("mimeType", "image/jpeg")
+        })
+    })
+    if (structured != null) put("structuredContent", structured)
+    if (failed) put("isError", true)
 }
 
 private fun ListeningReport.toMcpJson() = buildJsonObject {

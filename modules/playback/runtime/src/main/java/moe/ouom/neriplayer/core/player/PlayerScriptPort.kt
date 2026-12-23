@@ -1,0 +1,94 @@
+package moe.ouom.neriplayer.core.player
+
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
+import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
+import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+
+/** 模组接口用到、界面用不到的几个操作 */
+object PlayerScriptPort {
+    private val ends = MutableSharedFlow<SongItem>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 自己放到结尾的歌，单曲循环的每一遍都算，手动切歌不算 */
+    val completedSongs: SharedFlow<SongItem> = ends.asSharedFlow()
+
+    internal fun onSongCompleted(song: SongItem?) {
+        if (song != null) ends.tryEmit(song)
+    }
+
+    val queueIndex: Int get() = PlayerManager.currentIndex
+
+    /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
+    val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()
+
+    /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
+    val lyricLine: StateFlow<PlayingLyricLine?> get() = PlayerManager.externalLyricOutput.modLyricLines.line
+
+    /** 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度 */
+    fun provideLyricLines(wanted: Boolean) = PlayerManager.externalLyricOutput.provideLinesToMods(wanted)
+
+    /**
+     * 整个队列换成 [wanted]，正在播放的歌不断
+     *
+     * 队列已经不是 [expected]，或者模组还在想的时候开始和别人一起听了，都不动，返回 false
+     */
+    fun rearrangeQueue(expected: List<SongItem>, wanted: List<SongItem>): Boolean =
+        !queueIsShared && PlayerManager.queueCommands.rearrangeQueueImpl(expected, wanted)
+
+    /** [song] 排在下一首。[after] 已经放完，或者模组还在想的时候开始和别人一起听了，都不动，返回 false */
+    fun insertNext(after: SongItem, song: SongItem): Boolean {
+        if (queueIsShared || PlayerManager.currentSongFlow.value?.sameIdentityAs(after) != true) return false
+        PlayerManager.addToQueueNext(song)
+        return true
+    }
+
+    /**
+     * 从 [index] 开始放 [songs]，真的要放之前调用 [onStarting]。房间不让换歌、交给了别的设备时不调用，要先确认音量时等确认了才调用
+     */
+    fun startQueue(songs: List<SongItem>, index: Int, onStarting: () -> Unit) {
+        PlayerManager.playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), index, onStarting = onStarting)
+    }
+
+    /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
+    fun relabel(song: SongItem, shown: SongItem) {
+        val after = PlayerManager.updateQueuedSong(song) { queued ->
+            SongLabels.remember(queued, queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl))
+        } ?: return
+        if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
+    }
+
+    /** 队列里的歌都换成 [before] 给出的样子，不用换的它原样返回 */
+    fun restoreLabels(before: (SongItem) -> SongItem) {
+        PlayerManager.queueStore.projectSongs { songs ->
+            val restored = songs.map(before)
+            if (restored.indices.all { restored[it] === songs[it] }) songs else restored
+        }
+        val current = PlayerManager.currentSongFlow.value ?: return
+        val restored = before(current)
+        if (restored !== current) PlayerManager.setCurrentSongForPlayback(restored)
+    }
+
+    /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */
+    val queueIsRemote: Boolean get() = LanPlayerQueueBinding.state != null
+
+    /** 直接设为指定的循环方式，已经是这种方式时什么也不做 */
+    fun setRepeatMode(mode: Int) = PlayerManager.queueNavigation.setRepeatModeImpl(mode)
+
+    /** 原文、翻译和罗马音，都是逐行的 LRC 文本，没有的是空字符串 */
+    suspend fun lyricTexts(song: SongItem): List<String> = listOf(
+        PlayerManager.getLyrics(song), PlayerManager.getTranslatedLyrics(song), PlayerManager.getRomanizedLyrics(song)
+    ).map(::lineLyrics)
+}
+
+/** 逐字的时间不写出来，不然整首会变成另一种格式 */
+internal fun lineLyrics(lines: List<LyricEntry>): String = lines.map { it.copy(words = null) }.toEditableLyricsText()

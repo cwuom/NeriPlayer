@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.download.metadata.RestorableMetadataClearPolicy
 import moe.ouom.neriplayer.core.download.policy.remoteSourceStableKeyOrNull
 import moe.ouom.neriplayer.core.download.policy.runDownloadedSongMetadataSyncSafely
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 
@@ -156,12 +157,14 @@ internal class DownloadCatalogMetadata(
         }
     }
 
+    /** 模组改过的歌名只用来显示，[labelled] 要换回原来的再写进目录和文件 */
     internal suspend fun syncDownloadedSongMetadataNowImpl(
-        song: SongItem,
+        labelled: SongItem,
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
     ): DownloadedSongMetadataSyncOutcome = withContext(Dispatchers.IO) {
         downloadedSongCatalog.metadataSyncMutex.withLock {
+            val song = SongLabels.original(labelled)
             val context = DownloadHosts.environment.applicationContext
             val currentSongs = downloadedSongCatalog.songs.value
             val catalogSong = findDownloadedSongCatalogMatch(song, currentSongs)

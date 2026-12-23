@@ -134,6 +134,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
@@ -726,9 +727,7 @@ internal fun LocalPlaylistDetailModernContent(
                                                 val songInfo =
                                                     "${song.displayName()}-${song.displayArtist()}"
                                                 scope.launch {
-                                                    copyText(
-                                                        songInfo
-                                                    )
+                                                    copyText(songInfo)
                                                     snackbarHostState.showNeriSnackbar(
                                                         composeResources.getString(
                                                             CoreCommonR.string.toast_copied
@@ -738,6 +737,7 @@ internal fun LocalPlaylistDetailModernContent(
                                                 showMoreMenu = false
                                             }
                                         )
+                                        ModMenuItems(song) { showMoreMenu = false }
                                     }
                                 }
                             } else if (canReorderCurrentSongs) {

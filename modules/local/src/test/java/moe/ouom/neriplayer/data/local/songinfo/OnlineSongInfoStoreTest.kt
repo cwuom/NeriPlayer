@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +56,18 @@ class OnlineSongInfoStoreTest {
             song.first()
         )
         assertEquals(video(8L), song.last())
+    }
+
+    @Test
+    fun `a name a mod shows is never taken for the original one`() = runBlocking {
+        val shown = SongLabels.remember(video(70_002L), video(70_002L).copy(name = "晴天 (模组)", coverUrl = "https://mod/cover.jpg"))
+        val store = store()
+        store.remember(completed(70_002L))
+
+        val song = store.applyTo(shown)
+
+        assertEquals("晴天" to "晴天 (模组)", song.customName to song.name)
+        assertEquals("【4K】晴天MV" to "https://video/70002.jpg", song.originalName to song.originalCoverUrl)
     }
 
     @Test

@@ -65,6 +65,7 @@ import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipT
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSheet
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.format.formatDurationSec
@@ -352,6 +353,7 @@ private fun VideoRowMoreMenu(
                     showMoreMenu = false
                 }
             )
+            ModMenuItems(songItem) { showMoreMenu = false }
         }
     }
     if (showVideoSkipSheet) {

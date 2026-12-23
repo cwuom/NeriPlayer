@@ -172,6 +172,9 @@ object AppFeedback {
         )
     }
 
+    /** 界面正显示着。不值得打扰别的应用的提示先看这个 */
+    val isAppVisible: Boolean get() = startedActivityCount.get() > 0
+
     fun show(
         context: Context? = null,
         message: String,

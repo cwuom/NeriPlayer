@@ -40,7 +40,7 @@ internal object PlayerManagerLeafWiring {
         engine, preferences, caches,
         { PlayerManager.neteaseClient }, { PlayerManager.biliClient }, { PlayerManager.youtubeMusicClient },
         { PlayerManager.lrcLibClient }, { PlayerManager.amllTtmlClient },
-        { PlayerDependencies.repositories.editableLyricsMatcher }
+        { PlayerDependencies.repositories.editableLyricsMatcher }, { PlayerDependencies.repositories.modAudio }
     )
 
     fun createLyricOffsetEditor(

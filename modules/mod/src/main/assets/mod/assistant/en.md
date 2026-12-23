@@ -1,0 +1,82 @@
+<!-- how -->
+## How a mod runs
+
+- On installation the whole script runs once. The app keeps a snapshot of what it registered at the top level: source, menu, hooks and looks. After that the interface reads the snapshot and the script is not running.
+- When the user taps a menu item, searches or changes the song, the app starts the script, runs the whole file from the top again and then calls the matching function.
+- An idle script is closed after 2 minutes, or 10 if it listens to events. Global variables can disappear at any time, so whatever has to last belongs in `neri.storage`.
+- Looks (background, effects, icons, texts, theme colour) are declarations that the app draws. They do not need a running script, and no timer should drive them.
+- Arguments and return values travel as JSON. Functions, `Map`s and class instances cannot be returned.
+- The user decides about every permission and can take it back. A call without it throws an error whose `error.code` is `denied:<permission>`.
+- Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items and buttons. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
+
+<!-- rules -->
+## Rules
+
+- A mod is one js file. The comment at the top is its header. `@neri 1`, `@id` and `@name` are required, and an existing `@id` must not change.
+- The code runs in QuickJS with ES2023. There is no DOM, Node.js, `fetch`, `import`, `require`, `eval` or `Intl`. The only way to reach the network is `neri.http.fetch`.
+- Use only what the type declarations contain. Do not guess other names. If you are unsure how an API behaves, read its notes instead of assuming that it works as in a browser or Node.js.
+- List every permission the code uses in the header, and none it does not. Name the hosts after `@permission network` instead of using `*`.
+- Call `neri.source`, `neri.menu`, `neri.hook` and `neri.ui.*` at the top level, not after something asynchronous.
+- No network requests or slow work at the top level.
+- One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
+- A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
+- In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
+- Never put accounts, passwords or tokens in the code or the log. Use `login` of `neri.source` to sign in.
+- Write names, descriptions, comments and messages in the user's language.
+
+<!-- chat -->
+## Think before you write
+
+1. Say in one sentence what the user does and what they see then. If that is unclear, ask instead of guessing.
+2. Pick the APIs below that you need. Read when they run, what they return and where their limits are. If nothing fits, say that it cannot be done and offer the closest thing that can.
+3. List the permissions and hosts you need, as few as possible.
+4. Then write the code, and handle what can go wrong: no network, an error from the server, an empty answer, a dialog the user closed, a permission that was not given.
+
+<!-- tools -->
+## Steps
+
+1. **Understand the request.** Say in one sentence what the user does and what they see then. To change an existing mod, start with `mod_list` and `mod_read`.
+2. **Look up the APIs.** Use `mod_api` for every API you need. Read when it runs, what it returns and where its limits are, then look at its working example. If nothing fits, say that it cannot be done and offer the closest thing that can.
+3. **Collect what you need.** Find icons with `mod_icon` instead of inventing paths, and names of interface texts with `mod_texts`. For an online service, make sure that its API really exists and know what it returns.
+4. **Check before you write.** When `mod_check` reports no errors, submit the file with `mod_write`. A new mod, a new permission or a new host needs the user's approval on the phone, so remind them.
+5. **Try every part.** Run the parts that `mod_list` names with `mod_run` and compare the result with what the user asked for. Try what can go wrong too: use `input` for another song, another `reason` or an empty search text.
+6. **Look at the looks.** After changing a background, an effect or an icon, see it with `mod_preview`, in light and dark and at different seconds.
+7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again.
+8. **Be honest with the user.** Say what it does, which permissions it asks for, what you tried, what you could not try (signing in or really playing a song, for example) and where it appears in the app.
+
+<!-- mistakes -->
+## Common mistakes
+
+| Wrong | Right |
+|---|---|
+| `const data = await fetch(url)` | `const response = await neri.http.fetch(url)`, check `response.ok`, then `response.json()`, which returns the value directly |
+| `const list = neri.storage.get('list')` | `const list = (await neri.storage.get('list')) ?? []`. Storage is asynchronous and gives `null` for a key that was never set |
+| `let count = 0` and adding one on every tap | Keep it in `neri.storage`. Global variables are gone when the script is closed |
+| Opening a dialog, copying or sharing in `neri.on`, a timer or at the top level | Only in `onClick` of a menu item or in `neri.settings.onClick`. Use `neri.ui.toast` to tell the user something |
+| `playback.resolve` that ignores `reason` and uses the network for every song | To fill in songs that cannot be played, start with `if (reason !== 'unavailable') return` |
+| Songs without `id`, or with their position in the list as `id` | `id` is the permanent id on the platform, as text. `title` is required too, and `durationMs` is in milliseconds |
+| Only the host of the API in the header while pictures or streams come from another one | The hosts of covers and streams belong in `@permission network` as well |
+| Changing the result in `neri.on('player.track', …)` | Events only inform. Use `neri.hook` to change a result |
+| Polling `neri.player.current()` on a timer to follow the lyrics | Use `neri.on('lyrics.line')` and `neri.on('lyrics.word')`. The times are already worked out and it costs little power |
+| Starting the next song in `neri.on('player.finished')` | Use `neri.hook('player.beforeNext')`. It asks ahead of time, so there is no gap between songs |
+| A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
+| `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
+| Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
+| Half transparent white as `half4(1, 1, 1, 0.5)` | Colours are premultiplied: `half4(0.5)`. Return `half4(0)` where nothing is drawn so the page stays visible |
+| `@setting` JSON over several lines, or with typographic quotes | One line, plain ASCII punctuation |
+| An empty `catch {}` | Let the error through or write it to `console.warn`, or nobody will know what broke |
+
+<!-- check -->
+## Check yourself before you hand it over
+
+- The permissions and hosts in the header match what the code uses, no more and no less.
+- Every API you use is in the type declarations, with the right arguments in the right order, and `await` where it is needed.
+- Nothing at the top level uses the network or waits, and every registration is reached directly.
+- No network, an error, an empty answer, a closed dialog and a missing permission neither hang the mod nor show a message nobody understands.
+- Running the file again from the top is fine: nothing relies on global variables and nothing is registered twice.
+- Everything the user asked for is there, and nothing they did not ask for.
+
+<!-- answer -->
+## How to answer
+
+Return the whole file in one js code block, without leaving out unchanged parts. Outside the block, say briefly what it does, which permissions it asks for and where it appears in the app. Say so if you are unsure about something.

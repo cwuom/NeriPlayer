@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.platform.completion.SongCompletion
 import moe.ouom.neriplayer.platform.completion.completedBy
@@ -58,7 +59,7 @@ class SongCompletionWriter internal constructor(
      * 所以勾选的部分总是明着写上
      */
     private fun SongItem.filledBy(completion: SongCompletion, revision: Long): SongItem {
-        val filled = completedBy(completion, revision)
+        val filled = completedAsShown(completion, revision)
         return if (!isLocalSong()) filled else filled.copy(
             customName = completion.title ?: filled.customName,
             customArtist = completion.artist ?: filled.customArtist,
@@ -66,11 +67,15 @@ class SongCompletionWriter internal constructor(
         )
     }
 
+    /** 模组可能正把这首歌显示成别的名字。有没有换上要和原来的比，没有补的那几样仍照模组的样子显示 */
+    private fun SongItem.completedAsShown(completion: SongCompletion, revision: Long): SongItem =
+        SongLabels.original(this).completedBy(completion, revision).copy(name = name, artist = artist, coverUrl = coverUrl)
+
     /** 下载好的文件由歌单和文件标签管，平台歌单里的这一首要另外记，否则下次打开还是原来的样子；不用另外记的算存好 */
     private suspend fun rememberDownloaded(songs: List<Pair<SongItem, SongCompletion>>, current: List<SongItem>): List<Boolean> {
         val info = savedInfo()?.loaded()
         return songs.zip(current) { (song, completion), kept ->
-            info == null || !kept.isLocalSong() || info.remember(info.refresh(song).completedBy(completion, song.lyricSyncRevision))
+            info == null || !kept.isLocalSong() || info.remember(info.refresh(song).completedAsShown(completion, song.lyricSyncRevision))
         }
     }
 

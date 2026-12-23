@@ -4,10 +4,10 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.platform.completion.CompletedLyrics
@@ -15,8 +15,8 @@ import moe.ouom.neriplayer.platform.completion.SongCompletionQuery
 
 internal fun SongItem.isVideoSong(): Boolean = playbackSourceKey() == "bili"
 
-/** 本地文件归词图管理写进文件里；音乐服务器的信息由服务器管 */
-internal fun List<SongItem>.completable(): List<SongItem> = filter { !it.isLocalSong() && !it.isServerSong() }
+/** 本地文件归词图管理写进文件里；音乐服务器和模组的歌由各自的来源管 */
+internal fun List<SongItem>.completable(): List<SongItem> = filter { !it.isLocalSong() && !it.isExternalCatalogSong() }
 
 internal fun List<SongItem>.inScope(scope: SongCompletionScope): List<SongItem> = when (scope) {
     SongCompletionScope.BILIBILI -> filter(SongItem::isVideoSong)

@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.playback.shouldPreferListenTogetherSourceBeforeNeteaseFallback
 import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolverError
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution as LocalPlaybackReferenceResolution
@@ -54,7 +55,8 @@ internal class SongUrlResolver(
     private val serverPlayback: ServerPlayback,
     private val netease: NeteasePlaybackUrls,
     private val bili: BiliPlaybackUrls,
-    private val youtube: YouTubePlaybackUrls
+    private val youtube: YouTubePlaybackUrls,
+    private val mods: ModPlaybackUrls
 ) {
     /** 一起听听众共享链接时先等房主的音源，网易云的本地和 B 站替代音源都往后放 */
     internal fun defersNeteaseAlternateSources(): Boolean =
@@ -288,23 +290,28 @@ internal class SongUrlResolver(
             if (!serverPlayback.hasUsableServerProfile(song, sideEffects)) return SongUrlResult.Failure
             return serverPlayback.resolveServerSongUrl(song, forceRefresh, sideEffects)
         }
-        return resolveRemotePlayback(
-            song = song,
-            forceRefresh = forceRefresh,
-            youtubeRecoveryStrategy = youtubeRecoveryStrategy,
-            sideEffects = sideEffects,
-            playbackRequestTokenOverride = playbackRequestTokenOverride,
-            deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
-            preferYouTubeM4a = preferYouTubeM4a,
-            requireYouTubeDirect = requireYouTubeDirect,
-            initialListenTogetherFallback = initialListenTogetherFallback,
-            suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
-            shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
-            isYouTubeTrack = isYouTubeTrack,
-            fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
-            retryBudget = retryBudget,
-            prefetchConfirmedFailure = prefetchConfirmedFailure
-        )
+        // 网易云在自己的流程里就会问模组，要赶在找 B 站替代之前
+        val asksModsAfterwards = !shouldDeferNeteaseAlternateSources &&
+            (isYouTubeTrack || PlaybackMediaItemFactory.isBiliSource(song))
+        return mods.rescuing(song, asksModsAfterwards, sideEffects) { platformSideEffects ->
+            resolveRemotePlayback(
+                song = song,
+                forceRefresh = forceRefresh,
+                youtubeRecoveryStrategy = youtubeRecoveryStrategy,
+                sideEffects = platformSideEffects,
+                playbackRequestTokenOverride = playbackRequestTokenOverride,
+                deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
+                preferYouTubeM4a = preferYouTubeM4a,
+                requireYouTubeDirect = requireYouTubeDirect,
+                initialListenTogetherFallback = initialListenTogetherFallback,
+                suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
+                shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
+                isYouTubeTrack = isYouTubeTrack,
+                fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
+                retryBudget = retryBudget,
+                prefetchConfirmedFailure = prefetchConfirmedFailure
+            )
+        }
     }
 
     private suspend fun resolveRemotePlayback(
@@ -335,7 +342,8 @@ internal class SongUrlResolver(
             initialListenTogetherFallback != null ||
             suppressListenTogetherResolverErrors
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
-        val result = if (prefetchConfirmedFailure) {
+        // 模组的歌重跑一遍只查内存，这样提示说的是模组的问题，不是网易云的
+        val result = if (prefetchConfirmedFailure && !song.isModSong()) {
             netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
         } else retrySongUrlResolution(
             retryCount = retryBudget.maxRetries,
@@ -349,7 +357,15 @@ internal class SongUrlResolver(
                 )
             }
             val suppressError = suppressResolverError || !isFinalAttempt
+            // 一起听听众要先等房主的音源，模组换源和其他替代音源一样往后放
+            val replaced = if (retryAttempt == 0 && !shouldDeferNeteaseAlternateSources) {
+                mods.replacement(song, unavailable = false)
+            } else null
             when {
+                replaced != null -> replaced
+                song.isModSong() -> mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects) { kind ->
+                    retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1)
+                }
                 isYouTubeTrack -> youtube.getYouTubeMusicAudioUrl(
                     song = song,
                     suppressError = suppressError,

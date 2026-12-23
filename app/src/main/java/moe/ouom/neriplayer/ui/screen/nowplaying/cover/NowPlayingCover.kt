@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -662,7 +663,7 @@ private fun NowPlayingCoverInteractiveImage(
             offlineMode = content.offlineMode,
             coverCacheKey = source.cacheKey,
             contentDescription = source.contentDescription,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(modCoverEffect()),
             clearCover = source.clearCover
         )
     }

@@ -23,20 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
-import moe.ouom.neriplayer.common.logging.NPLogger
-import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
-import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
-import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
-import moe.ouom.neriplayer.data.identity.identity
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.sync.identity.identity
-import moe.ouom.neriplayer.data.sync.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.sync.identity.stableKey
 import android.annotation.SuppressLint
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
@@ -58,8 +44,10 @@ import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -72,15 +60,15 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,74 +77,89 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.policy.toPlaybackSongItem
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
+import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
-import moe.ouom.neriplayer.data.local.media.displayCoverUrl
-import moe.ouom.neriplayer.data.model.SongIdentity
-import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.model.stableKey
-import moe.ouom.neriplayer.ui.i18n.failureReason
-import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.sync.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.sync.identity.stableKey
+import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
+import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
-import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
-import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailUiState
-import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalMetadataProcessingState
-import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
-import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.util.format.formatTotalDuration
-import moe.ouom.neriplayer.util.media.CoverArtColorCache
-import moe.ouom.neriplayer.util.search.playlistSearchValues
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
-import org.burnoutcrew.reorderable.ItemPosition
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.modsArrangePlaylists
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderCoverPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortAlbumOf
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
-import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
-import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
-import kotlin.random.Random
-import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
-import moe.ouom.neriplayer.ui.i18n.UiText
-import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
+import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalMetadataProcessingState
+import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailUiState
+import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
+import moe.ouom.neriplayer.util.format.formatTotalDuration
+import moe.ouom.neriplayer.util.media.CoverArtColorCache
+import moe.ouom.neriplayer.util.search.playlistSearchValues
+import org.burnoutcrew.reorderable.ItemPosition
 
 internal const val BLANK_COVER_MODEL = "about:blank"
 
@@ -768,7 +771,7 @@ fun LocalPlaylistDetailScreen(
             val sortOrderFlow = remember(sortRepo, playlistId) { sortRepo.sortOrderFlow(playlistId) }
             val sortOrder by sortOrderFlow.collectAsState(initial = sortRepo.cachedSortOrder(playlistId))
             // 按其他字段排序时列表位置不对应歌单存储位置，拖动和插入都要关闭；已下载的歌曲没有自己的存储顺序
-            val canReorderCurrentSongs = !isLocalFilesPlaylist && sortOrder.isCustomOrder
+            val canReorderCurrentSongs = !isLocalFilesPlaylist && sortOrder.isCustomOrder && !modsArrangePlaylists()
             val canReorderCurrentSongsState = rememberUpdatedState(canReorderCurrentSongs)
 
             val reorderState = rememberLocalPlaylistReorderState(
@@ -837,7 +840,7 @@ fun LocalPlaylistDetailScreen(
                 songs = baseQueue, order = sortOrder,
                 statsByKey = sortStats, albumOf = sortAlbumOf
             )
-            val tabSongs = displayedTab.songs
+            val tabSongs = rememberModPlaylist(ShownPlaylist("local", playlistId.toString(), playlist.name), displayedTab.songs)
             // 头图取歌单原顺序的封面，切换排序时不跟着换图
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,

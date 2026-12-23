@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist.completion
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -18,14 +19,15 @@ import org.junit.Test
 class SongCompletionPolicyTest {
     private val localSong = SongItem(3L, "file", "artist", "album", 0L, 1_000L, null, mediaUri = "file:///music/a.mp3", channelId = ListenTogetherChannels.LOCAL)
     private val serverSong = cloudSong(4L).copy(channelId = ServerSongRef.CHANNEL)
+    private val modSong = cloudSong(5L).copy(channelId = ModSongRef.CHANNEL)
 
     @Test
     fun `each page offers what its songs can use`() {
         assertEquals(null, PlaylistCurationSongs(listOf(video(1), localSong)).onlyKind)
         assertEquals(PlaylistCurationKind.LOCAL_FILES, PlaylistCurationSongs(listOf(localSong)).onlyKind)
         assertEquals(PlaylistCurationKind.ONLINE_SONGS, PlaylistCurationSongs(listOf(cloudSong(1), serverSong)).onlyKind)
-        assertEquals(listOf(1L), PlaylistCurationSongs(listOf(cloudSong(1), serverSong)).online.map { it.id })
-        assertTrue(PlaylistCurationSongs(listOf(serverSong)).isEmpty)
+        assertEquals(listOf(1L), PlaylistCurationSongs(listOf(cloudSong(1), serverSong, modSong)).online.map { it.id })
+        assertTrue(PlaylistCurationSongs(listOf(serverSong, modSong)).isEmpty)
     }
 
     @Test

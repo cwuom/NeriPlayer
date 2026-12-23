@@ -12,6 +12,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
+import moe.ouom.neriplayer.core.player.engine.datasource.OwnedMediaSourceFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackCacheKeyFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.PlaybackRouteDiagnostics
 import moe.ouom.neriplayer.core.player.engine.datasource.ServerMediaLoadErrorPolicy
@@ -68,7 +70,7 @@ internal class PlaybackEngineFactory(
     private fun createPlaybackMediaSourceFactory(
         app: Application,
         effectiveMaxCacheSize: Long?
-    ): DefaultMediaSourceFactory {
+    ): MediaSource.Factory {
         val okHttpClient = repositories().sharedOkHttpClient.newBuilder()
             .logHttpDiagnostics("playback")
             .addNetworkInterceptor(PlaybackRouteDiagnostics)
@@ -90,15 +92,14 @@ internal class PlaybackEngineFactory(
 
         val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
-        return DefaultMediaSourceFactory(
-            finalDataSourceFactory,
-            extractorsFactory
-        ).setLoadErrorHandlingPolicy(ServerMediaLoadErrorPolicy())
+        return OwnedMediaSourceFactory(finalDataSourceFactory) { dataSources ->
+            DefaultMediaSourceFactory(dataSources, extractorsFactory).setLoadErrorHandlingPolicy(ServerMediaLoadErrorPolicy())
+        }
     }
 
     private fun buildPlaybackPlayer(
         app: Application,
-        mediaSourceFactory: DefaultMediaSourceFactory,
+        mediaSourceFactory: MediaSource.Factory,
         routeMonitor: AudioOutputRouteMonitor,
         selector: OffloadTrackSelector
     ): ExoPlayer {

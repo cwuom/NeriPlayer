@@ -38,8 +38,12 @@ class RefreshSideEffectGate(
 }
 
 class RefreshResolverSideEffects(
-    private val gate: RefreshSideEffectGate? = null
+    private val gate: RefreshSideEffectGate? = null,
+    private val heldErrors: MutableList<() -> Unit>? = null
 ) {
+    /** 后面还有别的办法时先不提示，出错信息记进 [errors]，都不行再逐个交给原来的 [emitError] */
+    fun holdingErrors(errors: MutableList<() -> Unit>) = RefreshResolverSideEffects(gate, errors)
+
     fun updateDuration(update: () -> Unit): Boolean {
         return gate?.runMutation(update) ?: run {
             update()
@@ -48,6 +52,7 @@ class RefreshResolverSideEffects(
     }
 
     fun emitError(emit: () -> Unit): Boolean {
+        heldErrors?.let { return it.add(emit) }
         return gate?.runMutation(emit) ?: run {
             emit()
             true

@@ -302,6 +302,19 @@ Clean has a translucent liquid-glass bottom bar. Material You takes its colours 
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="The Clean look in light and dark on the left, and the Material You look in light and dark on the right" />
 
+### Mods: add something of your own
+
+Let snow fall on the player page, put festival icons in the navigation bar, or plug in a music source you wrote yourself. Mods do all of this. A mod is a single `.js` file, and one switch turns it on.
+
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Three phone screenshots: the built-in mods, a player page with snow and an aurora, and the source of a mod opened for editing on the phone" />
+
+- **Eleven are built in**: snowfall, aurora, starry sky, falling petals, fireworks, sky lanterns, and Festivals, which changes the icons on festival days. Amount and colour are adjustable
+- **LX Music source scripts work**: import custom sources written for LX Music from a file or a link. The app ships and recommends none
+- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details
+- **Edit them on the phone**: open the source, change it, save, and see the result right away
+
+With eight mods on, starting the app takes no measurably longer than with none, and mods that are not in use occupy no process. See the [user guide](./docs/user-guide_EN.md#using-mods) for how to use them, and the [developer docs](./docs/mod/README_EN.md) to write one.
+
 ### And also
 
 - **Private Radio and Heartbeat mode** keep the music going when you do not feel like choosing
@@ -344,6 +357,7 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 ## For developers
 
 - **Building the app or contributing code**: [contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md)
+- **Writing mods**: [developer docs](./docs/mod/README_EN.md), from the smallest example to permissions, publishing and compatibility
 - **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
 **Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform.

@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
 import java.io.IOException
@@ -448,7 +449,8 @@ class PlayHistoryRepository private constructor(
         }
     }
 
-    fun record(song: SongItem, now: Long = System.currentTimeMillis()) {
+    fun record(shown: SongItem, now: Long = System.currentTimeMillis()) {
+        val song = SongLabels.original(shown)
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
@@ -503,10 +505,11 @@ class PlayHistoryRepository private constructor(
     }
 
     fun updateRememberedPlaybackPosition(
-        song: SongItem,
+        shown: SongItem,
         positionMs: Long,
         now: Long = System.currentTimeMillis()
     ) {
+        val song = SongLabels.original(shown)
         val normalizedPositionMs = positionMs.coerceAtLeast(0L)
         launchHistoryMutation {
             historyMutex.withLock {
@@ -560,17 +563,18 @@ class PlayHistoryRepository private constructor(
 
     /** 每一对是改之前和改之后的样子；整批只落盘一次 */
     fun updateSongsMetadata(updates: List<Pair<SongItem, SongItem>>, triggerSync: Boolean = true) {
+        val edited = updates.map { (originalSong, updatedSong) -> originalSong to SongLabels.original(updatedSong) }
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
-                NPLogger.d("PlayHistoryRepo", "updateSongsMetadata() called: songIds=${updates.map { it.first.id }}")
-                val lyricEdits = updates.map { it.second }
+                NPLogger.d("PlayHistoryRepo", "updateSongsMetadata() called: songIds=${edited.map { it.first.id }}")
+                val lyricEdits = edited.map { it.second }
                     .filter { it.lyricSyncEdited != null && it.lyricSyncRevision > 0L }
                     .mapNotNull { SyncSong.fromSongItemOrNull(it, app) }
                 if (lyricEdits.isNotEmpty()) storage.recordLyricOverrides(lyricEdits)
 
                 val current = _history.value
-                val changes = updates.associate { (originalSong, updatedSong) -> originalSong.identityKey() to updatedSong }
+                val changes = edited.associate { (originalSong, updatedSong) -> originalSong.identityKey() to updatedSong }
                 val merged = current.map { entry -> changes[entry.identityKey()]?.let { entry.mergeSongMetadata(it) } ?: entry }
                 if (merged == current) return@withLock
                 val updated = merged.sortedByDescending { it.playedAt }.distinctBy { it.identityKey() }

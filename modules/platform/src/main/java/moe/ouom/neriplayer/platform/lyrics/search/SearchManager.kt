@@ -64,7 +64,8 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
     suspend fun findBestSearchCandidate(
         songName: String,
         songArtist: String,
-        songDurationMs: Long
+        songDurationMs: Long,
+        platforms: List<MusicPlatform> = listOf(MusicPlatform.QQ_MUSIC, MusicPlatform.CLOUD_MUSIC)
     ): SongSearchInfo? = withContext(Dispatchers.IO) {
         if (songDurationMs <= 0L) {
             NPLogger.d(
@@ -76,10 +77,7 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
 
         NPLogger.d("SearchManager", "try to match $songName / $songArtist / $songDurationMs")
 
-        val searchResults = buildList {
-            addAll(searchCandidates(songName, searchApi(MusicPlatform.QQ_MUSIC), "qq"))
-            addAll(searchCandidates(songName, searchApi(MusicPlatform.CLOUD_MUSIC), "cloud"))
-        }
+        val searchResults = platforms.flatMap { searchCandidates(songName, searchApi(it), it.name) }
         if (searchResults.isEmpty()) {
             NPLogger.d("SearchManager", "No search result for $songName on any platform")
             return@withContext null
@@ -105,7 +103,8 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
         candidate
     }
 
-    internal fun selectBestSearchCandidate(
+    /** 在一组搜索结果里挑出同一首歌，歌名、歌手和时长都要对上 */
+    fun selectBestSearchCandidate(
         songName: String,
         songArtist: String,
         songDurationMs: Long,

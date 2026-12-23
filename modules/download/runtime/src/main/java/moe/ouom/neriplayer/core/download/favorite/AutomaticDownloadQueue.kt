@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.persistence.EXPLICIT_RESUME_SOURCE_STATES
 import moe.ouom.neriplayer.core.download.execution.persistence.HOST_ADMISSION_HANDOFF_STATES
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
+import moe.ouom.neriplayer.core.download.manager.runtime.allowedByMods
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
@@ -21,19 +22,29 @@ import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 internal object AutomaticDownloadQueue {
     private const val TAG = "AutomaticDownloadQueue"
 
-    /** 返回 false 表示有歌曲没能写入队列，调用方需要稍后重试；重复提交不会产生重复任务 */
+    /**
+     * 返回 false 表示有歌曲没能写入队列，调用方需要稍后重试；重复提交不会产生重复任务
+     *
+     * 先拿票再问模组。模组想的工夫里、或者提交途中，用户清空了下载任务，票就作废，这批歌曲也算被清掉。
+     * 这时不能重试：重试会拿到新票，让它们又冒出来
+     */
     suspend fun enqueue(context: Context, songs: List<SongItem>): Boolean {
-        val pending = songs.notDownloaded().distinctBy(SongItem::stableKey)
-        if (pending.isEmpty()) return true
+        val wanted = songs.notDownloaded().distinctBy(SongItem::stableKey)
+        if (wanted.isEmpty()) return true
+        val ticket = GlobalDownloadManager.admission.awaitDownloadAdmissionTicketForStableKeys(context, wanted.map(SongItem::stableKey))
+        val pending = allowedByMods(wanted)
+        return pending.isEmpty() || cancelledSince(ticket) || queueAll(context, pending, ticket) || cancelledSince(ticket)
+    }
+
+    private fun cancelledSince(ticket: Long): Boolean = GlobalDownloadManager.admission.downloadsCancelledSince(ticket)
+
+    private suspend fun queueAll(context: Context, pending: List<SongItem>, ticket: Long): Boolean {
         val songKeys = pending.map(SongItem::stableKey)
-        val ticket = GlobalDownloadManager.admission.awaitDownloadAdmissionTicketForStableKeys(context, songKeys)
-        val queued = if (GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
+        return if (GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
             queue(context, pending, songKeys, ticket)
         } else {
             waitForDeleteCleanup(context, pending, songKeys, ticket)
         }
-        // 提交途中用户清空了下载任务，这批歌曲也算被清掉；重试会拿到新票据，让它们又冒出来
-        return queued || GlobalDownloadManager.downloadAdmissionGate.ticket() != ticket
     }
 
     private suspend fun queue(context: Context, songs: List<SongItem>, songKeys: List<String>, ticket: Long): Boolean =

@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
 import moe.ouom.neriplayer.core.player.playback.seek.PlaybackSeek
 import moe.ouom.neriplayer.core.player.playback.start.ManagedPlaybackStart
+import moe.ouom.neriplayer.core.player.playback.start.ModPlaybackGate
 import moe.ouom.neriplayer.core.player.playback.start.PlaybackStartCommands
 import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackCommandGuardPort
 import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackLifecyclePort
@@ -184,6 +185,7 @@ internal object PlayerManagerPlaybackWiring {
         progressUpdates = progressUpdates,
         eventChannels = eventChannels,
         failureRecovery = playbackFailureRecoveryOwner,
+        modGate = ModPlaybackGate { PlayerDependencies.repositories.modGate },
         lifecycle = PlayerManagerPlaybackLifecyclePort,
         songPublication = PlayerManagerPlaybackSongPublicationPort,
         transportPort = PlayerManagerSongPlaybackStartTransportPort

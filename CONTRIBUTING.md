@@ -24,8 +24,9 @@
 | --- | --- |
 | [README](README.md) | 面向普通用户的首页：下载安装、第一次怎么用、主要功能和常见问题。写给没有技术背景的人看，细节放进使用手册。 |
 | [使用手册](docs/user-guide.md) | 每项功能的详细说明：平台支持范围、音乐服务器、同步、已知问题、隐私和其他安装方式。 |
-| [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
+| [实现概览](docs/implementation.md) | 构建版本、16 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
 | [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
+| [模组开发](docs/mod/README.md) | 模组脚本的写法、接口、示例、安全模板和兼容性约定；[设计说明](docs/architecture/mod-system.md)写给修改模组系统本身的人。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
@@ -200,7 +201,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 自有库的入口与完整职责见 [docs/implementation.md](docs/implementation.md#模块结构)。
 
-- 15 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
+- 16 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
 - 覆盖率只收集包含 Kotlin / Java 生产源码的库。
 - `:native` 使用独立的 host 测试与四 ABI 编译。
 - 一级目录表达业务领域，远程来源集中在 `:platform`。
@@ -240,7 +241,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 业务通过宿主接口接入播放器、资源和 Android 服务。
 - **局域网一起听**：`:ltwlan` 维护房间发现、音源共享和 BeatSync 同步调度。
 - **应用与工具**：`:app` 维护 Android 入口、Compose 页面和依赖组装。
-  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 15 个库。
+  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 16 个库。
   - Miuix 的上游源码与文档树不参与主应用构建。
   - `:baselineprofile` 是 Baseline Profile 生成与启动基准的测试模块，同样不计入。
 

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncSong
@@ -134,6 +135,22 @@ class SongCompletionWriterTest {
 
         assertTrue(writer.complete(listed, SongCompletion(lyrics = lyrics)))
         assertEquals("adding lyrics keeps the saved name", "晴天", info.applyTo(listed).customName)
+    }
+
+    @Test
+    fun `a name that only a mod shows is still saved and the rest stays as shown`() = runBlocking {
+        val video = listed.copy(id = 70_001L, audioId = "70001", album = "Bilibili|BV70001")
+        val shown = SongLabels.remember(video, video.copy(name = "晴天", artist = "周杰伦"))
+        queue.publish(listOf(shown), 0)
+
+        writer.complete(video, SongCompletion(title = "晴天"))
+
+        val queued = published.single().second
+        assertEquals("the mod may be turned off later", "晴天", queued.customName)
+        assertEquals("still shown the way the mod wants it", "晴天" to "周杰伦", queued.name to queued.artist)
+        assertEquals(listOf(video.name, video.artist), listOf(queued.originalName, queued.originalArtist))
+        val stored = SongLabels.original(queued)
+        assertEquals(listOf(video.name, video.artist, "晴天"), listOf(stored.name, stored.artist, stored.customName))
     }
 
     @Test

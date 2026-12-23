@@ -1,0 +1,165 @@
+# 第 1 级接口的全部公开名字。只能增加，不能删除或改名
+neri.api
+neri.app
+neri.app.version
+neri.app.language
+neri.mod
+neri.mod.id
+neri.mod.name
+neri.mod.version
+neri.has
+neri.on
+neri.hook
+neri.source
+neri.menu
+neri.http
+neri.http.fetch
+neri.storage
+neri.storage.get
+neri.storage.set
+neri.storage.remove
+neri.storage.keys
+neri.settings
+neri.settings.get
+neri.settings.all
+neri.settings.onChange
+neri.settings.onClick
+neri.account
+neri.account.session
+neri.player
+neri.player.current
+neri.player.queue
+neri.player.lyrics
+neri.player.play
+neri.player.pause
+neri.player.toggle
+neri.player.next
+neri.player.previous
+neri.player.seek
+neri.player.setRepeat
+neri.player.setShuffle
+neri.player.setSpeed
+neri.player.playSongs
+neri.player.enqueue
+neri.player.skipTo
+neri.library
+neri.library.playlists
+neri.library.songs
+neri.library.isFavorite
+neri.library.setFavorite
+neri.library.create
+neri.library.add
+neri.library.remove
+neri.ui
+neri.ui.toast
+neri.ui.dialog
+neri.ui.copy
+neri.ui.open
+neri.ui.share
+neri.ui.background
+neri.ui.effect
+neri.ui.text
+neri.ui.icon
+neri.ui.theme
+neri.ui.schedule
+neri.crypto
+neri.crypto.md5
+neri.crypto.sha1
+neri.crypto.sha256
+neri.crypto.sha512
+neri.crypto.hmacSha256
+neri.crypto.hmac
+neri.crypto.rsaEncrypt
+neri.crypto.aesEncrypt
+neri.crypto.aesDecrypt
+neri.crypto.randomBytes
+neri.bytes
+neri.bytes.from
+neri.bytes.toString
+neri.zlib
+neri.zlib.inflate
+neri.zlib.deflate
+
+feature player.track
+feature player.state
+feature player.finished
+feature player.completed
+feature queue.changed
+feature lyrics.line
+feature lyrics.word
+feature audio.analysis
+feature library.changed
+feature download.finished
+feature settings.changed
+feature playback.resolve
+feature lyrics.load
+feature search.results
+feature search.query
+feature player.beforePlay
+feature player.beforeNext
+feature queue.transform
+feature playlist.load
+feature recommend.results
+feature metadata.load
+feature cover.load
+feature download.before
+feature source.search
+feature source.url
+feature source.lyric
+feature source.playlists
+feature source.playlist
+feature source.explore
+feature source.login
+feature menu
+feature ui.background
+feature ui.effect
+feature ui.text
+feature ui.icon
+feature ui.theme
+feature ui.schedule
+feature ui.toast
+feature ui.dialog
+feature ui.share
+feature http
+feature storage
+feature settings
+feature settings.button
+feature player.control
+feature player.queue
+feature player.lyrics
+feature library
+feature crypto
+feature bytes
+feature zlib
+feature url
+
+permission network
+permission network.lan
+permission storage
+permission source
+permission account
+permission player.read
+permission player.control
+permission playback.modify
+permission lyrics.modify
+permission search.modify
+permission lists.modify
+permission metadata.modify
+permission downloads
+permission library.read
+permission library.write
+permission ui.menu
+permission ui.toast
+permission ui.dialog
+permission ui.share
+permission ui.background
+permission ui.effect
+permission ui.icon
+permission ui.theme
+permission ui.text
+
+setting switch
+setting select
+setting slider
+setting text
+setting button
