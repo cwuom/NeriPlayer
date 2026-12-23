@@ -20,6 +20,7 @@ extension ModQuestion: @retroactive Identifiable {
 
 private struct ModQuestionSheet: View {
     let question: ModQuestion
+    @Environment(AppModel.self) private var app
     @State private var height: CGFloat = 320
     /// 弹窗可能正好出现在用户要点的地方，头一小会儿不收“同意”和“不再提示”
     @State private var isReady = false
@@ -31,7 +32,8 @@ private struct ModQuestionSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     title.font(.title3.weight(.semibold))
-                    Label("来自模组「\(question.modName)」", systemImage: "puzzlepiece.extension").font(.footnote).foregroundStyle(.secondary)
+                    // 这两种的标题里已经写了是哪个模组
+                    if !isConsent { Label("来自模组「\(question.modName)」", systemImage: "puzzlepiece.extension").font(.footnote).foregroundStyle(.secondary) }
                 }
                 if isConsent { ModWishView(question: question) } else if !message.isEmpty {
                     Text(verbatim: message).font(question.kind == .openPage ? .callout.monospaced() : .body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -135,7 +137,7 @@ private struct ModQuestionSheet: View {
                 Button { question.dismiss() } label: { cancelText.frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.bordered)
                 Button { question.confirm() } label: { confirmText.fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
                     .buttonStyle(.borderedProminent)
-                    .tint(isDestructive ? .red : nil)
+                    .tint(isDestructive ? .red : app.accentColor)
                     .disabled(isConsent && !isReady)
             }
             .buttonBorderShape(.capsule)
