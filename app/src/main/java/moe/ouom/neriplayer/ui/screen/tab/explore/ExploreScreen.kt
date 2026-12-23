@@ -200,6 +200,8 @@ import moe.ouom.neriplayer.ui.screen.mod.source.ModSearchHeader
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSearchInput
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModTargetRow
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.shouldLoadExploreSearchMore
@@ -211,6 +213,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 private const val SEARCH_INPUT_DEBOUNCE_MS = 300L
 
@@ -456,6 +461,7 @@ fun ExploreScreen(
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
+    val openModTarget = rememberModTargetOpener()
     val composeResources = LocalResources.current
     if (offlineMode) {
         ExploreOfflineContent(topAppBarState)
@@ -921,6 +927,7 @@ fun ExploreScreen(
                         borderAlpha = tagChipBorderAlpha
                     )
                     ModSearchHeader(modTab, modTabs, ModSearchInput(searchQuery, searchFieldFocused), onWord = { submitExploreSearch(it) })
+                    if (searchQuery.isBlank()) ModCards(ModCardPlaces.EXPLORE, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), offlineMode = offlineMode)
                     }
                 }
 
@@ -1103,7 +1110,7 @@ fun ExploreScreen(
                                                     stringResource(CoreCommonR.string.explore_creator_result_subtitle_fallback)
                                                 },
                                                 coverUrl = item.creator.coverUrl,
-                                                offlineMode = offlineMode,
+                                                offlineMode = offlineMode, subject = { item.creator.modSubject() },
                                                 onClick = { onYouTubeCreatorClick(item.creator) }
                                             )
                                         }
@@ -1112,10 +1119,12 @@ fun ExploreScreen(
                                                 title = item.creator.name,
                                                 subtitle = stringResource(CoreCommonR.string.bili_uploader_mid, item.creator.mid),
                                                 coverUrl = item.creator.avatarUrl,
-                                                offlineMode = offlineMode,
+                                                offlineMode = offlineMode, subject = { item.creator.modSubject() },
                                                 onClick = { onBiliUploaderClick(item.creator) }
                                             )
                                         }
+                                        is ExploreSearchResult.ModCollection ->
+                                            ModTargetRow(item.target, offlineMode) { openModTarget(item.target) }
                                         is ExploreSearchResult.Notice -> {
                                             ExploreSearchNoticeRow(
                                                 item

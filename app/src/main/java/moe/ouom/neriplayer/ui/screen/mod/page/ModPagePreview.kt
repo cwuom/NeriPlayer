@@ -34,17 +34,22 @@ import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.mod.source.ModAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.mod.source.ModArtistActions
 import moe.ouom.neriplayer.ui.screen.mod.source.ModArtistScreen
 import moe.ouom.neriplayer.ui.screen.mod.source.ModListScaffold
 import moe.ouom.neriplayer.ui.screen.mod.source.ModPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSectionScreen
+import moe.ouom.neriplayer.ui.screen.mod.source.ModShareButton
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModFollowButton
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 
 /** 一个地址对应的界面：模组自己的页面，或者模组音源里的歌单、专辑、歌手和分区 */
@@ -64,7 +69,17 @@ internal fun ModLinkScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
         }
         is OpenedInSource.Playlist -> ModPlaylistDetailScreen(opened.playlist, onBack, play, offlineMode)
         is OpenedInSource.Album -> ModAlbumDetailScreen(opened.album, onBack, play, offlineMode)
-        is OpenedInSource.Artist -> ModArtistScreen(opened.artist, ModArtistActions(onBack, rows, play = { songs, shuffled -> playAll(songs, shuffled, play) }))
+        is OpenedInSource.Artist -> ModArtistScreen(
+            opened.artist,
+            ModArtistActions(
+                onBack, rows, play = { songs, shuffled -> playAll(songs, shuffled, play) },
+                follow = { page -> ModFollowButton(remember(page.artist) { ModTarget.of(page.artist) }) },
+                bar = { artist ->
+                    ModShareButton(remember(artist) { ModTarget.of(artist) })
+                    ModSubjectActions(artist.modSubject())
+                }
+            )
+        )
         is OpenedInSource.Section -> ModSectionScreen(link.modId, opened.section, onBack, rows)
     }
 }

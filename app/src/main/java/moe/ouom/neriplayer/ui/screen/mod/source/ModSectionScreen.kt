@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.source
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
@@ -71,7 +72,8 @@ internal fun ModSectionScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModListScaffold(
-    title: String, listState: LazyListState, onBack: () -> Unit, content: @Composable (SnackbarHostState) -> Unit
+    title: String, listState: LazyListState, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (SnackbarHostState) -> Unit
 ) {
     val snackbar = remember { SnackbarHostState() }
     Box(Modifier.fillMaxSize()) {
@@ -82,6 +84,7 @@ internal fun ModListScaffold(
                     navigationIcon = {
                         HapticIconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(CoreCommonR.string.cd_back)) }
                     },
+                    actions = actions,
                     modifier = Modifier.scrollToTopOnTitleBarTap { listState.scrollToTopForReselect() },
                     windowInsets = WindowInsets.statusBars,
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)

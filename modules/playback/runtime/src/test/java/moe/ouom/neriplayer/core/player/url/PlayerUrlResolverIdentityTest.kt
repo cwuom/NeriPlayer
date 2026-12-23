@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.url
 
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
@@ -92,10 +93,12 @@ class PlayerUrlResolverIdentityTest {
         assertEquals("https://m701.music.126.net/clip.mp3", preview.url)
         assertEquals("res:${CoreCommonR.string.player_netease_preview_only}", preview.noticeMessage)
         assertTrue(preview.isPreviewClip)
+        assertEquals(PlaybackLimit(PlaybackLimit.Kind.Preview, message = preview.noticeMessage), preview.audioInfo?.limit)
         assertEquals("audio/mpeg", preview.mimeType)
         assertEquals("https://m701.music.126.net/full.flac", full.url)
         assertNull(full.noticeMessage)
         assertFalse(full.isPreviewClip)
+        assertNull(full.audioInfo?.limit)
         assertEquals("lossless", full.audioInfo?.qualityKey)
     }
 

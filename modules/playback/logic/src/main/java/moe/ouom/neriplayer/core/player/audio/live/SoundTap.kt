@@ -40,12 +40,14 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
             if (sampleBytes == 1 || buffer.order() == order) buffer else buffer.duplicate().order(order)
     }
 
-    @Volatile
-    private var ring: FloatArray? = null
-    private var listeners = 0
+    /** 从有人听到没有人听算一次。缓冲和它是第几次放在一起，换的时候不会只看到一半 */
+    private class Ring(val session: Int) {
+        val samples = FloatArray(CAPACITY)
+    }
 
-    /** 第几次从没有人听变成有人听，和 [filled] 一样时缓冲里才是这一次写进来的声音 */
     @Volatile
+    private var ring: Ring? = null
+    private var listeners = 0
     private var opened = 0
 
     @Volatile
@@ -61,8 +63,7 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
     fun open() {
         synchronized(this) {
             if (listeners++ > 0) return
-            opened++
-            ring = FloatArray(CAPACITY)
+            ring = Ring(++opened)
         }
         onDemand?.invoke(true)
     }
@@ -109,13 +110,13 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
 
     /** 只读不消费。同一块数据只能交进来一次，[timeUs] 是它第一个采样的时刻 */
     fun write(buffer: ByteBuffer, timeUs: Long) {
-        val target = ring ?: return
+        val current = ring ?: return
         val pcm = format ?: return
-        val session = opened
-        if (filled != session) {
+        if (filled != current.session) {
             restart()
-            filled = session
+            filled = current.session
         }
+        val target = current.samples
         val source = pcm.readable(buffer)
         val frames = buffer.remaining() / pcm.frameBytes
         var at = buffer.position()
@@ -152,6 +153,7 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
     }
 
     // ---------- 分析线程 ----------
+    /** 声音写进了第几次的缓冲，和 [ring] 的一样时里面才有东西 */
     @Volatile
     private var filled = 0
 
@@ -191,12 +193,18 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
         val lastUs = endUs
         val last = end
         val perSecond = rate
-        if (filled != opened || before % 2 != 0 || before != version || lastUs == UNKNOWN) return -1
+        if (!isWhole(before) || lastUs == UNKNOWN) return -1
         val position = position()
         if (position == UNKNOWN) return -1
         // 倍速很高时输出缓冲比这里存得久，只能取还留着的最早一段
         val oldest = maxOf(start, last - KEPT + LONGEST_WINDOW)
         return (last - (lastUs - position) * perSecond / MICROS).coerceIn(minOf(oldest, last), last)
+    }
+
+    /** 从 [before] 到现在没有写进新的声音，这中间读到的几个数才对得上 */
+    private fun isWhole(before: Int): Boolean {
+        val current = ring ?: return false
+        return filled == current.session && before == version && before % 2 == 0
     }
 
     /** 正在放出来的时刻，还不知道时是 [UNKNOWN] */
@@ -208,8 +216,9 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
 
     /** 从 [first] 开始拷出 [count] 帧。还没写到、已经作废或被盖掉的返回 false */
     fun read(first: Long, into: FloatArray, count: Int): Boolean {
-        val source = ring ?: return false
-        if (first < start || first + count > end) return false
+        val current = ring ?: return false
+        if (filled != current.session || first < start || first + count > end) return false
+        val source = current.samples
         val at = (first and MASK).toInt()
         val head = minOf(count, CAPACITY - at)
         source.copyInto(into, 0, at, at + head)

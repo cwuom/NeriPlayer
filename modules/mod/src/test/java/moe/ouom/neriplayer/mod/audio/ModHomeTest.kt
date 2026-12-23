@@ -89,7 +89,7 @@ class ModHomeTest {
     @Test
     fun aBrokenCopyIsJustEmpty() = runBlocking {
         install(counting)
-        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home.json").writeText("""{"answer":"junk"}""")
+        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json").writeText("""{"answer":"junk"}""")
         home.open()
         assertEquals(emptyList<String>(), shown)
     }

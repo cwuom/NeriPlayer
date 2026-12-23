@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
@@ -32,7 +33,7 @@ import org.junit.Test
 class ModSoundPlanTest {
     private val mods = MutableStateFlow(emptyList<InstalledMod>())
     private val job = Job()
-    private var output = AudioChainStatus(null, cpuPercent = 0.4f, reductionDb = 2f)
+    private var output = AudioChainStatus(null, cpuPercent = 0.4f, reductionDb = 2f, heard = setOf("a", "d"))
 
     // 不换线程，改完马上就能看到结果
     private val sound = ModSound(mods, CoroutineScope(job + Dispatchers.Unconfined)) { output }
@@ -98,19 +99,52 @@ class ModSoundPlanTest {
         mods.value = listOf(mod("a", node("bass", "lowshelf", "gain" to 3f), node("room", "reverb")))
         fun gain() = checkNotNull(sound.plan.value.chain).nodes.first().values[2]
         val declared = sound.plan.value
-        sound.tune("a", 1_000L, mapOf("bass" to mapOf("gain" to 6f), "nothing" to mapOf("gain" to 1f)))
+        fun tune(at: Long, nodes: Map<String, Map<String, Float>>, run: Long = 1L) = sound.tune(mods.value.single(), run, at, nodes)
+        tune(3L, mapOf("bass" to mapOf("gain" to 6f), "nothing" to mapOf("gain" to 1f)))
         assertEquals(6f, gain())
         assertTrue("only the numbers changed", checkNotNull(declared.chain).sameShape(checkNotNull(sound.plan.value.chain)))
-        sound.tune("a", 999L, mapOf("bass" to mapOf("gain" to 1f)))
+        tune(2L, mapOf("bass" to mapOf("gain" to 1f)))
         assertEquals("a late request is dropped", 6f, gain())
         val tuned = sound.plan.value
-        sound.tune("a", 1_001L, mapOf("bass" to mapOf("gain" to 6f), "nothing" to mapOf("gain" to 1f)))
+        tune(4L, mapOf("bass" to mapOf("gain" to 6f), "nothing" to mapOf("gain" to 1f)))
         assertSame("the same numbers do not make a new plan", tuned, sound.plan.value)
-        sound.tune("a", 1_002L, emptyMap())
+        tune(5L, emptyMap())
         assertEquals("back to the declaration", 3f, gain())
-        sound.tune("a", 5_000_000L, mapOf("bass" to mapOf("gain" to 2f)))
-        sound.tune("a", 10L, mapOf("bass" to mapOf("gain" to 4f)))
-        assertEquals("the clock of the phone was set back", 4f, gain())
+        tune(50L, mapOf("bass" to mapOf("gain" to 2f)))
+        tune(1L, mapOf("bass" to mapOf("gain" to 4f)), run = 2L)
+        assertEquals("the script started again and counts from the beginning", 4f, gain())
+    }
+
+    @Test
+    fun liveChangesEndWithThePermissionAndWithTheMod() {
+        val mod = mod("a", node("bass", "lowshelf", "gain" to 3f), at = 1)
+        fun gain() = checkNotNull(sound.plan.value.chain).nodes.single().values[2]
+        for (off in listOf(mod.copy(grants = emptySet()), mod.copy(enabled = false))) {
+            mods.value = listOf(mod)
+            sound.tune(mod, 1L, 1L, mapOf("bass" to mapOf("gain" to 6f)))
+            assertEquals(6f, gain())
+            mods.value = listOf(off)
+            assertNull(chain)
+            sound.tune(mod, 1L, 2L, mapOf("bass" to mapOf("gain" to 9f)))
+            mods.value = listOf(mod)
+            assertEquals("only the declaration is left, also after a late request", 3f, gain())
+        }
+        sound.tune(mod, 1L, 9L, mapOf("bass" to mapOf("gain" to 6f)))
+        mods.value = listOf(mod.copy(activatedAt = 2))
+        assertEquals("turned off and on faster than anybody looked", 3f, gain())
+        assertEquals(JsonPrimitive(3f), ((sound.describe("a")["nodes"] as JsonArray).single() as JsonObject)["gain"])
+    }
+
+    @Test
+    fun oneModWorkingDoesNotMeanThatAnotherIs() {
+        mods.value = listOf(mod("a", node("a"), at = 1), mod("b", node("b"), at = 2))
+        assertNull(sound.status("a").reason)
+        assertEquals("starting", sound.status("b").reason)
+        assertEquals(JsonPrimitive(false), sound.describe("b")["active"])
+        output = output.copy(left = setOf("b"))
+        assertEquals("there is not enough memory for both", "full", sound.status("b").reason)
+        output = output.copy(heard = setOf("a", "b"), left = emptySet())
+        assertNull(sound.status("b").reason)
     }
 
     @Test
@@ -168,9 +202,9 @@ class ModSoundPlanTest {
         assertEquals(ModPermission.AudioEffects, set.permission)
         assertNull("asking is always allowed", operations.getValue("audio.state").permission)
         suspend fun send(text: String) = set.run(mod, Json.parseToJsonElement(text))
-        send("""{"at":1,"nodes":{"bass":{"gain":5,"q":"text","mix":null},"room":7}}""")
+        send("""{"run":1,"at":1,"nodes":{"bass":{"gain":5,"q":"text","mix":null},"room":7}}""")
         assertEquals(5f, checkNotNull(sound.plan.value.chain).nodes.single().values[2])
-        for (bad in listOf("null", "[]", """{"at":2}""", """{"nodes":{}}""", """{"at":2,"nodes":{${(0..16).joinToString(",") { "\"$it\":{}" }}}}""")) {
+        for (bad in listOf("null", "[]", """{"run":1,"at":2}""", """{"at":2,"nodes":{}}""", """{"run":1,"nodes":{}}""", """{"run":1,"at":2,"nodes":{${(0..16).joinToString(",") { "\"$it\":{}" }}}}""")) {
             assertThrows(bad, IOException::class.java) { runBlocking { send(bad) } }
         }
         assertEquals(sound.describe("a"), operations.getValue("audio.state").run(mod, JsonObject(emptyMap())))

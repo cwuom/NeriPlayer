@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,8 @@ import moe.ouom.neriplayer.ui.screen.artist.CreatorWorkTab
 import moe.ouom.neriplayer.ui.screen.artist.CreatorWorkTabs
 import moe.ouom.neriplayer.ui.screen.artist.ErrorBlock
 import moe.ouom.neriplayer.ui.screen.artist.LoadingBlock
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModArtistState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModArtistViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
@@ -69,12 +72,13 @@ private val SplitInset = 16.dp
 /** 歌手的热门歌曲怎么放。[songs] 还没取到时按钮先灰着 */
 internal class ModArtistPlayer(val songs: List<SongItem>, val play: (shuffled: Boolean) -> Unit)
 
-/** 这一页要外层接着做的事。[follow] 是关注按钮的位置，现在什么也不画 */
+/** 这一页要外层接着做的事。[follow] 画关注按钮，[bar] 是标题栏右边的几个 */
 internal class ModArtistActions(
     val onBack: () -> Unit,
     val rows: @Composable (SnackbarHostState) -> ModSongRows,
     val play: (songs: List<SongItem>, shuffled: Boolean) -> Unit,
-    val follow: @Composable (ModArtistPage) -> Unit = {}
+    val follow: @Composable (ModArtistPage) -> Unit = {},
+    val bar: @Composable RowScope.(ModArtist) -> Unit = {}
 )
 
 /** 模组音源的歌手页，排版和内置平台的歌手页一样 */
@@ -89,7 +93,7 @@ internal fun ModArtistScreen(artist: ModArtist, actions: ModArtistActions, mods:
     val lists = rememberModTabStates()
     val listState = lists.of(selected?.id.orEmpty()).list
     val player = rememberArtistPlayer(key, tabs, mods, actions.play)
-    ModListScaffold(state.page.artist.name, listState, actions.onBack) { snackbar ->
+    ModListScaffold(state.page.artist.name, listState, actions.onBack, { actions.bar(this, state.page.artist) }) { snackbar ->
         val rows = actions.rows(snackbar)
         CreatorDetailAdaptiveLayout(
             tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600,
@@ -162,6 +166,7 @@ private fun ModArtistHeader(page: ModArtistPage, player: ModArtistPlayer?, offli
         ) { ArtistBackdrop(page, offlineMode, Modifier.matchParentSize()) }
         ArtistButtons(page, player, follow)
         ArtistDescription(page.description, maxLines = 3)
+        ModSubjectCards(artist.modSubject(), offlineMode = offlineMode)
     }
 
 @Composable
@@ -185,6 +190,7 @@ private fun ModArtistProfile(
         if (player != null) ArtistPlayButton(player)
     }
     ArtistDescription(page.description, maxLines = 6)
+    ModSubjectCards(artist.modSubject(), offlineMode = offlineMode)
 }
 
 @Composable
@@ -192,7 +198,7 @@ private fun ArtistPlayButton(player: ModArtistPlayer) = HapticFilledIconButton(
     onClick = { player.play(false) }, enabled = player.songs.isNotEmpty(), modifier = Modifier.size(56.dp), shape = CircleShape
 ) { Icon(Icons.Filled.PlayArrow, stringResource(CoreCommonR.string.player_play_all), Modifier.size(30.dp)) }
 
-/** 关注按钮以后放在最前面，和内置平台的位置一样 */
+/** 关注按钮在最前面，和内置平台的位置一样 */
 @Composable
 private fun ArtistButtons(
     page: ModArtistPage, player: ModArtistPlayer?, follow: @Composable (ModArtistPage) -> Unit, modifier: Modifier = Modifier

@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeScreen
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeStage
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeStageState
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomePlaylistListScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomeSongListScreen
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSceneMotion
@@ -206,6 +208,9 @@ class HomeHostRuntimeState {
      * 若不把滚动状态提到这里，返回后列表就会跳回顶部。
      */
     val playlistSectionGridStates = mutableMapOf<NeteaseHomePlaylistSource, LazyGridState>()
+
+    /** 模组换掉首页时用到的状态 */
+    internal val stage = HomeStageState()
 }
 
 /**
@@ -318,7 +323,7 @@ internal fun HomeHostScreen(
             // 直接回首页而不是逐级返回，首页滚动位置仍按原逻辑恢复
             skipDetailCloseAnimation = false
             selected = null
-        } else {
+        } else if (!runtimeState.stage.scrollToTop()) {
             clearPendingHomeScrollRestore()
             scrollMainTabToTop(runtimeState.topAppBarState) {
                 gridState.scrollToTopForReselect()
@@ -436,7 +441,10 @@ internal fun HomeHostScreen(
             }
             renderScene(sceneMotion, current.navigationDepth) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (current == null) {
+                    if (current == null) HomeStage(
+                        runtimeState.stage, offlineMode, onOpenSettings = { onOpenHomeSettings(SettingsPage.Personalization) },
+                        pageModifier = Modifier.clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()

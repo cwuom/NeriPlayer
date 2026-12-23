@@ -200,6 +200,8 @@ You can store anything that can be turned into JSON, up to 1 MB in total. A key 
 
 Permission: `source`, and usually `network` too. For a complete example see [platform-source.js](./examples/platform-source.js). For a real one that works right away see [internet-archive.js](./examples/internet-archive.js).
 
+This section says how to write each field. For the reasons behind it, and for how to make a platform feel built in, read [Making a platform that feels built in](./native-platform_EN.md). Its example is [native-platform.js](./examples/native-platform.js).
+
 ```js
 neri.source({
   name: 'Example Platform',
@@ -214,12 +216,18 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 | `search(query, page, kind)`, `suggest(text)` | Search on the Explore page | See [Search](#search) |
 | `explore({ tag, page })`, `exploreMore(section, page)` | The Explore page | See [Explore and Home](#explore-and-home) |
 | `home()` | Home | See [Explore and Home](#explore-and-home) |
-| `playlists()` | Library | A list of playlists |
+| `playlists()` | Its own tab in Library | A list of playlists |
 | `playlist(id, page)`, `album(id, page)` | An opened playlist or album | A list of songs, with a fuller header if you like |
 | `artist(id)`, `artistItems(id, tab, page)` | An opened artist | See [Artist and album pages](#artist-and-album-pages) |
-| `url(song, quality)` | Playback, downloads, preloading | A stream address |
+| `url(song, quality, request)` | Playback, downloads, preloading | A stream address |
 | `lyric(song)` | The player page | Lyrics |
 | `create(title)`, `add(id, songs)`, `remove(id, songs)` | Library, the menu of a song, the playlist page | See [Letting the user edit playlists](#letting-the-user-edit-playlists) |
+| `like(song, liked)`, `liked(songs)` | The heart of a song | See [Syncing liked songs](#syncing-liked-songs) |
+| `save(target, saved)`, `savedAlbums(page)`, `savedArtists(page)` | Saving playlists, albums and artists, and Library | See [Saving playlists, albums and artists](#saving-playlists-albums-and-artists) |
+| `comments`, `comment`, `likeComment` | Comments on the player page | See [Comments](#comments) |
+| `link(target)`, `linkHosts`, `open(url)` | The share menu, the search box on the Explore page | See [Links](#links) |
+| `similar(song)`, `radio({ song, recent })` | The More menu of the player page, Library | See [Endless playback](#endless-playback) |
+| `played({ song, playedMs, completed })` | A switch in the account card | See [Reporting plays](#reporting-plays) |
 | `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
 
 Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
@@ -356,10 +364,77 @@ You can return the address as a string, or return an object:
 | `mimeType` | For example `audio/flac`. Set it if you can, as it saves one round of detection |
 | `quality` | The quality actually provided. Always set it when it differs from what the user asked for. The interface shows the value you give |
 | `durationMs` | The actual duration |
+| `preview`, `notice` | Only a clip, and what to tell the user. See [Clips, memberships and songs that cannot be played](#clips-memberships-and-songs-that-cannot-be-played) |
+| `available` | The qualities this song has, for example `['standard', 'high']`. The quality panel on the player page then lists only these |
+| `expiresInMs` | How long the address works, in milliseconds. The app asks for a new one in time, so playback does not break off |
+| `fileId` | An id of the file. When the address changes and the id does not, the cache and a half finished download can still be used |
+| `size`, `md5` | Size of the file in bytes and its MD5, checked after a download. Leave them out when unsure, as a wrong value makes the download fail |
+| `codec`, `bitrateKbps`, `sampleRateHz`, `bitDepth` | Codec, bit rate, sample rate and bit depth, only shown |
 
-The stream address may expire. The app asks again every time the song is played.
+The stream address may expire. The app asks again every time the song is played. The third parameter says why it asks this time:
+
+```js
+async url(song, quality, { reason, network, rejected }) {
+  // reason: play now, next (the next song in advance), refresh (a new address), download, cast
+  // network: wifi, cellular, offline, or null when unknown
+  // rejected: the address that did not work, { url, status }, or null
+  const skip = rejected && new URL(rejected.url).hostname
+  return pickServer(await serversOf(song, quality), skip)
+}
+```
+
+When a server refuses an address, the app first tries the ones in `urls` and then asks once more with `rejected`. If the new one fails too, the song counts as unplayable and the app stops asking, so give another address and do not repeat the old one. When the connection fails or the server drops it, the app tries several times by itself, as it does for the built-in platforms. Your script needs no retries of its own.
+
+Casting and listening together on the local network need the address of a whole file. For a song that only has `.m3u8` addresses the user is told that it cannot be played there.
 
 `.m3u8` playlists can be played too. The hosts of the segments and keys inside the playlist must also be in the list of allowed hosts. Others are refused, and the log names the host. `headers` are sent only for the address of the playlist itself. Downloads can only join plain audio segments (AAC, MP3) without encryption. If you have the address of a whole file, add it to `urls`: downloads prefer it.
+
+### Clips, memberships and songs that cannot be played
+
+The app knows nothing about the rules of your platform. Whether a song may be played, why not, and where to sort it out is for you to say. The app shows what you write.
+
+When there is only a clip, add `preview`:
+
+```js
+return {
+  url: clip.url,
+  preview: { startMs: 60000, endMs: 90000 },     // true when you do not know which part of the song it is
+  notice: { text: 'A 30 second clip. Members hear the whole song', action: { title: 'Become a member', page: 'member' } },
+}
+```
+
+`notice` is shown when it starts. It can be a plain text, and without it the app uses its own words. A clip is cached on its own, so it is not played once the whole song is available, and it is never downloaded as the song.
+
+When a song cannot be played, throw `neri.source.refused` and do not return an empty address:
+
+```js
+throw neri.source.refused({
+  reason: 'member',                               // login, member, purchase, region, unavailable, limit, or a word of your own
+  message: 'This song is for members',            // shown to the user as it is
+  action: { title: 'Become a member', page: 'member', params: { from: song.id } },
+  tryLower: true,                                 // ask for the next lower quality, and show the message only when none works
+})
+```
+
+`action` is the button in the message. Use one of three forms: `{ title, page, params }` opens a [page](./pages_EN.md) of yours (needs the permission for pages), `{ title, url }` opens a web page after the user has seen its address, `{ title, login: true }` opens your sign-in. `login` is the only `reason` the app knows: without a button of your own it adds the one for signing in. When a sign-in has expired, throw `neri.account.expired()` as before. If it cannot be renewed, the app asks the user to sign in.
+
+Throwing a plain error still works. Its text is shown to the user, and the app tries once more. Songs with a reason are not tried again.
+
+### Quality levels of your own
+
+When the levels of your platform do not match the four common ones, name your own, lowest first:
+
+```js
+qualities: [
+  'standard',
+  { id: 'hq', title: 'High quality', 'title:zh': '高品质', detail: '320 kbps', like: 'high' },
+  { id: 'master', title: 'Master', 'title:zh': '母带', detail: '192 kHz / 24 bit', like: 'hires' },
+]
+```
+
+The user finds your source in the quality settings, with separate choices for streaming, mobile data and downloads, and sees the same names in the quality panel on the player page. The chosen `id` is handed to `url` as it is. Until the user picks one, the app follows the common setting and uses `like` to find the closest level. An `id` may only have letters, digits, dots, dashes and underscores. It is stored in the user's settings, so never change it. At most 16 levels.
+
+In the `quality` returned by `url`, write the `id` of the level you really give. Sources with only the four common levels do not add these choices.
 
 ### Lyrics
 
@@ -434,6 +509,22 @@ login: {
 
 `check` answers `'waiting'` (not scanned yet), `'scanned'` (waiting for the user to confirm), `'expired'`, or the account once signed in. After 3 failures in a row the app stops and shows the error. A code that has not led to a sign-in within 5 minutes also counts as expired, and tapping **New code** calls `create` again. `text` holds up to 1000 bytes. You can also return just the text, which then serves as the `ticket` too.
 
+#### The account card
+
+Besides `name` and `session`, all three ways to sign in and `refresh` may return the following. It is shown on the card in **Third-party Sign-in**:
+
+```js
+return {
+  name: nickname, session: { token },
+  avatarUrl: 'https://cdn.example.com/me.jpg',   // its host must be allowed
+  detail: '12 followers',                         // a line below the name, at most 80 characters
+  badge: 'Plus',                                 // a mark next to the name, at most 16 characters
+  expiresAt: Date.now() + 30 * 86400000,         // when the badge ends. It is hidden afterwards
+}
+```
+
+When something changes later, call `neri.account.update({ detail: '13 followers' })`. What you leave out stays, and `null` takes it away.
+
 #### Renewing by itself
 
 Credentials stop working after a while. With `refresh`, the app replaces them before the user notices:
@@ -461,14 +552,15 @@ The app then calls `refresh`, stores the new `session` and runs your function on
 
 `refresh` may also `throw neri.account.expired('This account was signed out elsewhere')`. That counts as expired like `null`, but gives a reason. The pages of the source show your reason if there is one, and "Your sign-in has expired. Please sign in again" if there is none. The `error.code` of such an error is `account-expired`.
 
-`create`, `add` and `remove` of a source are different. The call that broke off may already have written a part, and running it again would write it twice. So the app renews but does not run them again. This one call fails with "the sign-in was renewed, please try again" and the `error.code` `account-renewed`. The new `session` is kept, and the user only has to tap once more.
+The functions of a source that write to the account are different: `create`, `add`, `remove`, `rename`, `delete`, `comment` and `played`. The call that broke off may already have written a part, and running it again would write it twice. So the app renews but does not run them again. This one call fails with "the sign-in was renewed, please try again" and the `error.code` `account-renewed`. The new `session` is kept, and the user only has to tap once more.
 
 All other functions run a second time, so find out about the expired sign-in before you do anything that has consequences.
 
 | Call | Meaning |
 |---|---|
 | `neri.account.session()` | The current `session`, or `null` when not signed in |
-| `neri.account.state()` | `{ name, at, expired }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
+| `neri.account.state()` | `{ name, at, expired, avatarUrl, detail, badge, expiresAt }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
+| `neri.account.update({ … })` | Change what [the account card](#the-account-card) shows |
 | `neri.account.use((session) => …)` | Do something with the `session`, renew it and try once more when it has expired, including anything it writes. The functions of a source already work this way. Use it in menu items, buttons, events and scheduled tasks |
 | `neri.account.renew()` | Renew now and return the new `session` |
 
@@ -484,6 +576,8 @@ With these functions in your source, users can edit their own playlists on your 
 create: async (title) => (await postJson('/playlists', { title })).id,   // returns the ID of the new playlist
 add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
 remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+rename: (id, { title, description }) => postJson(`/playlists/${id}/edit`, { title, description }),
+delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 ```
 
 | With | The app offers |
@@ -491,11 +585,96 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 | `create` | A button for a new playlist on the page of this source in Library |
 | `add` (`playlists` is needed as well) | "Add to a … playlist" in the menu of every song, wherever it comes from |
 | `remove` | Removing selected songs in a playlist. The app asks the user first |
+| `rename` | Renaming in the menu of a playlist, title and description together |
+| `delete` | Deleting in the menu of a playlist. The app asks the user first |
 
 - `songs` are always songs of your source. For songs from elsewhere, the app looks them up with your `search` first, adds only those it is sure about and tells the user which were not found. So write `search` too if you want to accept them.
-- A playlist with `editable: false` offers no adding or removing. Use it for playlists of other people that the user follows.
+- A playlist with `editable: false` offers no adding, removing, renaming or deleting. Use it for playlists of other people that the user follows.
+- Playlists with the same `group: 'Name of the folder'` stand together in Library, under that name.
 - Throw an error when something did not work instead of returning quietly. The app does not try again for you. When the sign-in has expired, it [renews](#renewing-by-itself) but does not repeat the call.
 - If the source has a sign-in, the menu item for adding appears once the user is signed in.
+
+### Syncing liked songs
+
+```js
+like: (song, liked) => postJson('/me/likes', { id: song.id, liked }),
+liked: async (songs) => {
+  const { ids } = await postJson('/me/likes/check', { ids: songs.map((song) => song.id) })
+  return songs.map((song) => ids.includes(song.id))      // answered in the order received
+},
+```
+
+With `like`, the account card of the user gets a switch **Sync liked songs**, which is off at first. Once the user turns it on, the app calls `like` whenever one of your songs is added to or removed from the favorites. With `liked` as well, songs liked on the platform join the favorites in the app, and those no longer liked there leave them.
+
+- `liked` receives at most 100 songs at once. Answer `true` or `false` in the same order, or `null` when you cannot tell. If the number of answers differs, the whole batch is ignored.
+- The app only checks favorites and the song that is playing. It never asks for all liked songs of the account.
+- Throw an error when it did not work. The app tells the user, keeps the favorite and tries again after the next start.
+
+### Saving playlists, albums and artists
+
+Your playlists, albums and artists can be saved next to those of the built-in platforms without any work on your side. With `save`, the app tells you after something was saved or taken back. If that fails the user sees it, and what was saved in the app stays.
+
+```js
+save: (target, saved) => postJson('/me/saved', { type: target.type, id: target.id, saved }),
+savedAlbums: async (page) => ({ items: (await getJson(`/me/albums?page=${page}`)).map(toAlbum), hasMore: true }),
+savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}`)).map(toArtist), hasMore: true }),
+```
+
+`target` is `{ type, id, title }`. `type` is `playlist`, `album` or `artist`, and `id` is the one you gave. The `target` of comments and links looks the same, and its `type` can also be `song`.
+
+`savedAlbums` and `savedArtists` are the albums saved and the artists followed in the account. Library shows them next to the playlists. An album is `{ id, title, artist, coverUrl, songCount }`, an artist `{ id, name, coverUrl, detail }`.
+
+### Comments
+
+```js
+async comments(target, { page, sort, parent }) {   // sort is 'hot' or 'new'
+  const result = await getJson(`/songs/${target.id}/comments?page=${page}&sort=${sort}&parent=${parent ?? ''}`)
+  return { items: result.items.map(toComment), total: result.total, hasMore: result.more }
+},
+comment: (target, text, replyTo) => postJson(`/songs/${target.id}/comments`, { text, replyTo }),
+likeComment: (target, id, liked) => postJson(`/comments/${id}/like`, { liked }),
+```
+
+They appear in the comments of the player page. For now only songs have comments, so `target.type` is `song`. Without `comment` there is no text field, and without `likeComment` nothing can be liked.
+
+A comment is `{ id, author, text, time, likes, liked, replyCount, replies, quote, images }`. `author` is a name or `{ id, name, avatarUrl }`, `time` is in milliseconds, and `replies` are a few replies to show below, at most 3. When `replyCount` is above 0 the user can open the replies, and the app asks you again with `parent`. The text is shown as it is, HTML is not understood.
+
+### Links
+
+```js
+link: (target) => `https://www.example.com/${target.type}/${target.id}`,
+linkHosts: ['www.example.com'],
+async open(url) {
+  const id = /\/song\/(\d+)/.exec(url)?.[1]
+  return id ? { song: toSong(await getJson(`/songs/${id}`)) } : null
+},
+```
+
+`link` gives the address used when the user shares a song, playlist, album or artist. Return `null` if there is none, and only the name is shared.
+
+When the user pastes a link into the search box on the Explore page, the app first checks the built-in platforms and then asks the mods that list the site in `linkHosts`. `open` returns `{ song }`, `{ playlist }`, `{ album }` or `{ artist }`, or `null` if you do not know the link.
+
+- `linkHosts` holds host names, and `*.example.com` matches all subdomains. `*` does not count, and the sites of built-in platforms cannot be claimed.
+- You only receive links to these sites and see nothing else that the user pastes. Addresses with a user name and password are never handed over.
+
+### Endless playback
+
+```js
+similar: async (song) => (await getJson(`/songs/${song.id}/similar`)).map(toSong),
+radio: async ({ song, recent }) => (await postJson('/radio', { seed: song?.id, played: recent.map((one) => one.id) })).map(toSong),
+```
+
+With either of them, the More menu offers **Play similar songs** while one of your songs is playing. With `radio`, the page of this source in Library also has **Start radio**. When it starts there, `song` is `null` and you choose the songs.
+
+The app asks for more shortly before the songs run out, until the user plays something else. `recent` holds what was played in this round, oldest first, at most 20 songs. At most 100 songs are taken at once, and those already played are dropped.
+
+### Reporting plays
+
+```js
+played: ({ song, playedMs, completed }) => postJson('/me/history', { id: song.id, seconds: Math.round(playedMs / 1000), completed }),
+```
+
+With `played`, the account card gets a switch **Report what you play**. It is off at first, and nothing is called until the user turns it on. `playedMs` is the time really listened, and `completed` tells whether the song reached its end. You only receive your own songs. A failure is only written to the log and never sent again.
 
 ## 7. Events, the player and playlists
 
@@ -509,9 +688,9 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // another line began
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // another word is being sung
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // tempo, mood and climaxes
-neri.on('player.error', ({ song, reason }) => {})                                      // cannot be played. reason is login, unavailable or playback
+neri.on('player.error', ({ song, reason, message }) => {})                             // cannot be played. reason is login, unavailable or playback, or a word of a mod source
 neri.on('player.seeked', ({ song, positionMs }) => {})                                 // jumped to another position
-const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed, preview } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // the queue and the position in it
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }, all LRC text
 
@@ -559,7 +738,7 @@ neri.on('app.theme', ({ dark }) => {})                                          
 
 These events send the current state first and then every change, so there is no need to ask for it separately. When mods are added or removed, those that were already listening receive the state once more, so react to what it says and do not count events. While the app is neither open nor playing, nothing is sent until it is used again.
 
-They tell you the kind, never which one: no device names, no Wi-Fi name and no battery level. `quality` only exists on platforms with quality levels, and the other values are `null` when unknown. The app does not listen to the system for events that no mod subscribes to.
+They tell you the kind, never which one: no device names, no Wi-Fi name and no battery level. `quality` only exists on platforms with quality levels, and the other values are `null` when unknown. `level` is a quality a mod source made up. While only a clip is playing, `preview` in `player.quality` and `neri.player.current()` is `{ startMs, endMs }`, and `reason` and `message` are what the source says. Otherwise all three are `null`. The app does not listen to the system for events that no mod subscribes to.
 
 ### The user's playlists
 
@@ -774,12 +953,13 @@ With a hook, the app waits for your answer. Return new content to replace the or
 | `queue.ending` | When the last song of the queue starts | The songs to add | `playback.modify` | 15 seconds |
 | `player.recover` | When a song cannot be played | `'retry'`, `'skip'` or `'stop'` | `playback.modify` | 5 seconds |
 | `playback.quality` | Before the address of a song is looked up | A quality | `playback.modify` | 2 seconds |
+| `playback.limited` | When a song is only a clip or its source refuses it | `'play'`, `'skip'` or `'stop'` | `playback.modify` | 3 seconds |
 | `history.record` | Before a song goes into Recent | `false` to leave it out, the position in a long track is then not kept either | `history.modify` | 5 seconds |
 | `notification.text` | When the song, the line or the output device changes | `{ title, subtitle }` | `metadata.modify` | 2 seconds |
 | `share.text` | When the user shares a song | The text to share | `ui.share` | 3 seconds |
 | `download.tags` | Before the title is written into a downloaded file | `{ title, artist }` | `downloads` | 10 seconds |
 
-No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. Some hooks can only have one answer, and the first one wins: `playback.resolve`, `player.beforePlay`, `player.beforeNext`, `queue.ending`, `player.recover`, `playback.quality`, `notification.text`, `history.record` and `download.before`. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
+No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. Some hooks can only have one answer, and the first one wins: `playback.resolve`, `player.beforePlay`, `player.beforeNext`, `queue.ending`, `player.recover`, `playback.quality`, `playback.limited`, `notification.text`, `history.record` and `download.before`. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
 
 ### playback.resolve
 
@@ -852,12 +1032,15 @@ neri.hook('player.recover', ({ song, reason, attempt }) => {
 })
 
 neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+
+neri.hook('playback.limited', ({ song, kind, reason, message, preview }) => kind === 'preview' ? 'skip' : undefined)   // play, skip or stop
 ```
 
 - `queue.ending` is asked about two seconds after the last song starts. The songs you return are added to the end, and songs already in the queue are left out. It is not asked while repeating, while controlling another device, or when the sleep timer ends with the queue.
 - `player.recover` is asked before the app skips the song or stops. A song is retried at most 3 times, and `attempt` counts how often you were asked.
 - `playback.quality` applies to this playback only and changes no setting. `quality` is what the settings would give. You can return `standard`, `high`, `lossless` or `hires`, and without that level the closest one is used. A quality the user picks on the player page wins. It is not asked for local files, songs of self-hosted servers and while casting. It is asked for every song, so do not use the network in it.
-- None of the three is called in a shared room.
+- `playback.limited` is asked when a song is only a clip (`kind` is `preview`) or its source will not play it (`refused`), on the built-in platforms too. `play` goes on, and a song that cannot be played is handled as usual. `skip` moves on without a message. `stop` stops and shows the message. It is not asked while casting.
+- None of the four is called in a shared room.
 
 `queue.ending` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
 
@@ -945,9 +1128,30 @@ neri.menu({
 await neri.ui.toast('Done')
 ```
 
-Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home, Explore, albums of a music server and playlists of a mod's source. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home, Explore, albums of a music server and playlists of a mod's source. With `targets` they also go into the menus of playlists, albums, artists and several selected songs, see [Inside the app's own pages](./places_EN.md#3-menus-of-playlists-albums-artists-and-several-songs). A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
 
 If `onClick` fails for a reason the app knows, it tells the user in the language of the interface: which permission is missing, which platform they are not signed in to, that the mod is not running, that it did not respond in time, that the sign-in has expired, or that it was just renewed and they should try again. For any other error it shows 'Mod "name" could not complete this action'. Nothing is shown when `error.code` is `declined`, because the user knows that they said no. The reason is always written to the log of the mod. [Buttons in the settings](#buttons) work the same way.
+
+### Snackbars
+
+Permission: `ui.toast`. For a chance to undo something or to have a look. When there is nothing to tap, `neri.ui.toast` is enough.
+
+```js
+const end = await neri.ui.snackbar({
+  text: `Removed ${songs.length} songs`,
+  icon: 'QueueMusic',                      // optional, written like the icon of a dialog
+  tone: 'success',                         // normal, success, warning or error. Sets the color of the icon
+  action: { title: 'Undo', onClick: () => neri.library.add(id, songs) },
+  duration: 'long',                        // short is 4 seconds, long is 8, or 1500 to 15000 milliseconds
+})
+```
+
+It appears at the bottom of the screen above the mini player, also over an open page, the player page, sheets and dialogs, and does not block anything else. The mod's name is put in front of the text. It stays longer when the user has asked Android for more time to read.
+
+- **Result**: `end` is `'action'` (the button was tapped), `'dismissed'` (it was swiped away, or the app is not on screen) or `'timeout'` (the time was up). While the app is in the background nothing is shown, and you get `'dismissed'` at once.
+- **Button**: only one, with at most 20 characters. Give it `onClick`, `page` (one of your own pages, with `params` if you like) or `url` (a web page, which needs `ui.share` and shows the address first). Tapping it counts as an action of the user, so `onClick` may open a dialog.
+- **Queue**: only one is on screen for all mods together. They come in order, the next one when the last one is gone. At most 4 of one mod can wait, and a mod can show 120 an hour. More than that throws an error. While the user answers a permission question, snackbars wait.
+- It works in playback events and timers too, but do not use it to announce every song.
 
 ### Gestures on the player page
 
@@ -1038,6 +1242,35 @@ if (answer?.button === 'remove') await remove(answer.values.songs)
 - **Icons**: besides a name you can write a path or `{ layers: […] }`, like in `neri.ui.icon`. The built-in names are `MusicNote`, `Album`, `Headphones`, `GraphicEq`, `Mic`, `Radio`, `Speaker`, `Piano`, `Nightlife`, `LibraryMusic`, `QueueMusic`, `Lyrics`, `PlayCircle`, `Equalizer`, `Podcasts`, `Home`, `Cottage`, `Explore`, `Search`, `Public`, `Settings`, `Tune`, `Extension`, `Code`, `Terminal`, `Storage`, `Cloud`, `Download`, `Link`, `Translate`, `Subtitles`, `FilterAlt`, `SwapHoriz`, `History`, `Timer`, `Person`, `Folder`, `Bookmark`, `Build`, `Info`, `Warning`, `CheckCircle`, `Add`, `Delete`, `Edit`, `Share`, `Sync`, `Palette`, `Brush`, `Wallpaper`, `Image`, `Favorite`, `Star`, `WbSunny`, `DarkMode`, `AcUnit`, `WaterDrop`, `Air`, `Bolt`, `LocalFireDepartment`, `Eco`, `LocalFlorist`, `Park`, `Landscape`, `Waves`, `Celebration`, `Cake`, `CardGiftcard`, `EmojiEvents`, `SportsEsports`, `Casino`, `Coffee`, `Icecream`, `Pets`, `RocketLaunch`, `Flight`, `Sailing`, `Anchor`, `Diamond`, `Lightbulb`, `Mood`. The icon library of the editor shows what they look like.
 
 A mistake throws an error that says what is wrong. You never get half a dialog.
+
+#### Blocks inside a dialog
+
+Permissions: `ui.dialog` and `ui.page`. `blocks` puts the blocks of a [page](./pages_EN.md) into a dialog or a sheet. They can change while the user taps, and a list can keep loading.
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',
+  title: 'Add to which playlist?',
+  confirm: 'Add',
+  blocks: (page) => [
+    {
+      type: 'select', id: 'playlist', title: 'Playlist',
+      options: playlists.map((it) => ({ title: it.title, value: it.id })),
+      onChange: async (id) => page.update('about', { text: `It has ${(await neri.library.songs(id)).length} songs` }),
+    },
+    { type: 'text', id: 'about', text: 'Pick a playlist first' },
+  ],
+})
+if (answer?.playlist) await neri.library.add(answer.playlist, song)
+```
+
+- `blocks` is an array or a function. The function gets the same `page` as a page does, with `update`, `refresh`, `interval` and `state`. It may be async: until the content is there a ring turns and the confirm button stays off, and when loading fails the user can try again.
+- **Answer**: switches, sliders, inputs, tabs and selects with an `id` of their own become `{ id: value }`, together with the values of `fields`. With `buttons` it is `{ button, values }`. Without such controls you get `true`.
+- **Closing it yourself**: `page.back(answer)` closes the dialog and hands over the answer, or `null` when you give none. This does not count as the user saying no, so another dialog may follow.
+- `onClick` of a button may ask something with an ordinary dialog, which appears on top. A mod can have one dialog with `blocks` open at a time.
+- When the user opens one of your pages or plays a song from inside, the dialog closes first and you get `null`.
+
+`title`, `message`, `fields`, `items` and `buttons` work together with it as usual. The blocks come below the message and above the form.
 
 ### Progress
 
@@ -1420,7 +1653,7 @@ Users see the same page, so do only what your `@description` says. It holds no c
 | `signed-out:<platform>` | You read or change playlists, search or look up a song with `neri.platform`, and the user is not signed in to that platform |
 | `declined` | The app asked and the user did not agree: to remove or unlike songs in a platform account, to delete a playlist, or to download songs or delete downloads |
 | `account-expired` | The sign-in to your own platform has expired and cannot be renewed |
-| `account-renewed` | The sign-in was renewed during `create`, `add` or `remove`, which did not run again. Let the user try once more |
+| `account-renewed` | The sign-in was renewed during a function that writes to the account, such as `create`, `add` or `comment`, which did not run again. Let the user try once more |
 | `aborted` | The request was cancelled |
 
 In menu items and buttons you can leave these errors alone. The app tells the user the reason.
@@ -1442,12 +1675,14 @@ try {
 | Handed to the app at once | What a handler returns and what a call is given, 8 MB as JSON. Past that, only this one call fails |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
 | One call | 20 seconds. 5 minutes for menu items, buttons, gestures you took over and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
-| Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
+| Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred. A mod is kept while its song is playing or comes next |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
 | Open port | 1 per mod, 12 connections at a time, 2 MB per request, 5 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |
 | Settings | 64 |
+| Quality levels | 16, names 40 characters, small text 80 |
+| Message for a song that cannot be played | 300 characters, button 40 |
 | Songs or playlists on one page | 1000 |
 | Sections on the Explore page | 20 |
 | Titles, artists and other text | 512 characters |

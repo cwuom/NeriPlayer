@@ -47,6 +47,10 @@ internal class ModQualityChoice(private val gate: () -> ModGate?) {
     fun keyFor(source: PlaybackAudioSource, settings: PreferredQualityKeys): String? =
         choice?.takeIf { it.settings == settings }?.keys?.forSource(source)
 
+    fun forget() {
+        choice = null
+    }
+
     companion object {
         private fun sourceOf(song: SongItem): PlaybackAudioSource = when {
             isYouTubeMusicSong(song) -> PlaybackAudioSource.YOUTUBE_MUSIC

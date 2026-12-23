@@ -114,6 +114,8 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardColumn
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
@@ -396,7 +398,7 @@ fun LibraryScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            Column(Modifier.fillMaxSize()) {
+            ModCardColumn(ModCardPlaces.LIBRARY, canScroll = { activeListState()?.canScrollForward != false }) {
                 val currentTab = orderedTabs.getOrNull(pagerState.currentPage)
                 LibraryMainTabs(
                     tabs = orderedTabs,

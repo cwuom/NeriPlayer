@@ -49,10 +49,10 @@ internal fun LazyGridScope.addInternationalHome(
 ) {
     val ui = env.ui
     val shown = ui.internationalHomeLayout.visibleSections
-    val sections = env.mods.order(ui.internationalHomeLayout.order, shown::contains)
+    val sections = env.arrangement.order(env.mods.order(ui.internationalHomeLayout.order, shown::contains))
     val feed = ui.ytMusicHomeShelves
     val accessible = env.showOnlineFeeds && ui.youtubeHomeEnabled
-    val firstOnlineSection = shown.firstOrNull { it != InternationalHomeSectionIds.CONTINUE }
+    val firstOnlineSection = sections.firstOrNull { it != InternationalHomeSectionIds.CONTINUE && it in shown }
     for (section in sections) {
         if (env.mods.add(this, section, env)) continue
         if (section == InternationalHomeSectionIds.CONTINUE) {
@@ -113,7 +113,7 @@ internal fun LazyGridScope.addInternationalHome(
 }
 
 private fun LazyGridScope.fullRow(key: String, content: @Composable () -> Unit) {
-    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+    homeItem(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 }
 
 /** 整个推荐区都没有内容时：说明原因，并给出能走下去的一步 */

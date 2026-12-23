@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +34,11 @@ import moe.ouom.neriplayer.mod.audio.ModAlbum
 import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.tab.explore.modPlaylistSubtitle
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 
@@ -65,7 +67,7 @@ internal fun ModCoverRow(items: ModItems, offlineMode: Boolean, opener: ModOpene
 @Composable
 private fun ModPlaylistCard(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    ModCoverCard(CoverSize, onClick) {
+    ModCoverCard(CoverSize, { playlist.modSubject() }, onClick) {
         ModCover(playlist.id, playlist.title, playlist.coverUrl, offlineMode, CoverSize, Modifier.clip(shape))
         val count = playlist.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
         ModCoverText(playlist.title, count ?: playlist.creator.ifBlank { playlist.description })
@@ -73,7 +75,9 @@ private fun ModPlaylistCard(playlist: ModPlaylist, offlineMode: Boolean, onClick
 }
 
 @Composable
-private fun ModAlbumCard(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) = ModCoverCard(CoverSize, onClick) {
+private fun ModAlbumCard(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) = ModCoverCard(
+    CoverSize, { album.modSubject() }, onClick
+) {
     ModCover(album.id, album.title, album.coverUrl, offlineMode, CoverSize, Modifier.clip(RoundedCornerShape(16.dp)))
     Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp)) {
         SongTitle(album.title, album.badges, MaterialTheme.typography.titleSmall)
@@ -82,14 +86,17 @@ private fun ModAlbumCard(album: ModAlbum, offlineMode: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun ModArtistCard(artist: ModArtist, offlineMode: Boolean, onClick: () -> Unit) = ModCoverCard(ArtistCoverSize, onClick) {
+private fun ModArtistCard(artist: ModArtist, offlineMode: Boolean, onClick: () -> Unit) = ModCoverCard(
+    ArtistCoverSize, { artist.modSubject() }, onClick
+) {
     ModCover(artist.id, artist.name, artist.coverUrl, offlineMode, ArtistCoverSize, Modifier.clip(CircleShape))
     ModCoverText(artist.name, artist.detail, TextAlign.Center)
 }
 
 @Composable
-private fun ModCoverCard(width: Dp, onClick: () -> Unit, content: @Composable () -> Unit) = Column(
-    Modifier.width(width).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally
+private fun ModCoverCard(width: Dp, subject: () -> ModSubject?, onClick: () -> Unit, content: @Composable () -> Unit) = Column(
+    Modifier.width(width).clip(RoundedCornerShape(16.dp)).modClickable(subject, onClick = onClick),
+    horizontalAlignment = Alignment.CenterHorizontally
 ) { content() }
 
 @Composable

@@ -97,6 +97,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
@@ -400,6 +401,7 @@ private fun NeteasePlaylistFavoriteMenu(
                 }
             }
         )
+        ModMenuItems(playlist.modSubject(), onDismiss)
     }
 }
 

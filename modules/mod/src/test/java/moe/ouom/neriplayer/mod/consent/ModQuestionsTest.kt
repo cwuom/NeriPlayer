@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.mod.consent.ModConsentAnswer.Allow
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer.Never
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -226,7 +227,7 @@ class ModQuestionsTest {
         assertEquals("hook false", lastLine())
         manager.runTask(ID, "daily")
         assertEquals("task denied:player.control", lastLine())
-        manager.runMenuItem(ID, "pause", host.song, ModTrigger.Trial)
+        manager.runMenuItem(ID, "pause", ModSubject.Song(host.song), ModTrigger.Trial)
         assertEquals("an AI tool is not the user", "pause denied:player.control", lastLine())
         host.onScreen = false
         click("pause")
@@ -243,6 +244,9 @@ class ModQuestionsTest {
         assertEquals(listOf("player.control"), asked)
         click("pause")
         assertEquals("a tap may ask again", 2, asked.size)
+        manager.askAgain(ID, ModWish.Permission(ModPermission.PlayerControl))
+        catalog.search(ID, "b", 1)
+        assertEquals("the user wants to be asked again, so the page may as well", 3, asked.size)
     }
 
     @Test

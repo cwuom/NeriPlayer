@@ -20,6 +20,10 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongPage
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModListKind
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.mod.source.ModTargetKind
+import moe.ouom.neriplayer.mod.source.ModTargetPage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +60,7 @@ class ModBrowseViewModelTest {
             else -> RETURNS_DEFAULTS.answer(call)
         }
     })
-    private val vm by lazy { ModBrowseViewModel(catalog, lists, MutableSharedFlow()) }
+    private val vm by lazy { ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java)) }
     private val state get() = vm.state.value
 
     private fun song(id: Long) = SongItem(id, "song $id", "artist", "album", 1L, 1_000L, null, audioId = id.toString())
@@ -156,7 +160,7 @@ class ModBrowseViewModelTest {
         var songs = 3
         `when`(catalog.playlists("a.b")).thenAnswer { listOf(ModPlaylist("a.b", "1", "我的", songCount = songs)) }
         val edited = MutableSharedFlow<String>()
-        val vm = ModBrowseViewModel(catalog, lists, edited)
+        val vm = ModBrowseViewModel(catalog, lists, edited, mock(ModCollections::class.java))
         fun shown() = vm.state.value.playlists.single().songCount
         vm.show(ModBrowseRequest.Playlists("a.b"))
         songs = 2
@@ -167,13 +171,37 @@ class ModBrowseViewModelTest {
     }
 
     @Test
+    fun savedAlbumsAreLoadedPageByPage() {
+        fun album(id: String) = ModTarget("a.b", ModTargetKind.Album, id, "album $id")
+        val asked = mutableListOf<String>()
+        val collections = mock(ModCollections::class.java, Answer { call ->
+            asked += "${call.method.name} ${call.arguments[0]} ${call.arguments[1]}"
+            // 第三页又从头给了一遍
+            val items = if (call.arguments[1] == 2) listOf("2", "3") else listOf("1", "2")
+            ModTargetPage(items.map(::album), hasMore = true)
+        })
+        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), collections)
+        fun shown() = vm.state.value.targets.map { it.id }
+        vm.show(ModBrowseRequest.Saved("a.b", ModTargetKind.Album))
+        assertTrue(vm.state.value.hasContent)
+        vm.loadMore()
+        assertEquals(listOf("1", "2", "3"), shown())
+        vm.loadMore()
+        assertEquals(listOf("1", "2", "3"), shown())
+        assertFalse("nothing new came", vm.state.value.hasMore)
+        vm.show(ModBrowseRequest.Saved("a.b", ModTargetKind.Artist))
+        assertEquals(listOf("albums a.b 1", "albums a.b 2", "albums a.b 3", "artists a.b 1"), asked)
+        assertEquals("the albums are not left behind", listOf("1", "2"), shown())
+    }
+
+    @Test
     fun anOpenPlaylistShowsWhatWasJustPutIntoIt() = runTest {
         val catalog = mock(ModCatalog::class.java)
         val mine = ModPlaylist("a.b", "1", "我的")
         var ids = listOf(1L)
         `when`(catalog.playlistSongs(mine, 1)).thenAnswer { ModSongPage(ids.map(::song), hasMore = false) }
         val edited = MutableSharedFlow<String>()
-        val vm = ModBrowseViewModel(catalog, lists, edited)
+        val vm = ModBrowseViewModel(catalog, lists, edited, mock(ModCollections::class.java))
         vm.show(ModBrowseRequest.Songs(mine))
         ids = listOf(1L, 2L)
         edited.emit("other.mod")

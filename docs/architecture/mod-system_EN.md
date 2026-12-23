@@ -117,9 +117,30 @@ If a festival mod decided the date itself, its script would have to run on every
 
 A mod can read the queue and the playlists, and hand songs back to be played or put into a playlist. `ModSongBook` remembers every song it hands out, and gives only a digest for local files and the user's own servers. When a song comes back, the original is looked up by that ID. A mod therefore never sees a file path, and changing the fields of a returned song cannot make the app open another file. Songs known only by a platform ID are put together again by the app, and their cover is accepted only from the image servers of that platform or from hosts the mod may already reach. Otherwise the address of a cover would be enough to leak what is played.
 
+### Clips, refusals and retries
+
+Songs of a mod source rely on the same mechanisms as the built-in platforms. There is no second copy:
+
+- **Three kinds of failure**. When the mod gives a reason (`ModSongRefusedException`) nothing is tried again. A failed or dropped connection (`ModNetworkException`) gets as many tries as a built-in platform. A timeout or an error in the script gets one more try, so that no song hangs for long.
+- **The app knows nothing about memberships**. The reason is a word of the mod that is passed on as it is. Only `login` leads the user to the sign-in. The mod writes the text and the button, and the button only leads where the mod may go anyway.
+- **A clip is another file**. It has a cache key of its own, ending in `~preview`, so it is never cached, downloaded or shared on the local network as the song.
+- **Own quality levels have own keys**. They consist of `mod:` and the id the mod chose and never mix with the levels of a platform. Sources without names of their own follow the app's setting as before, and no choices are added to the interface.
+- **A bad address only goes back to the mod that gave it**. `GivenUrls` remembers the latest ones, so a mod never sees an address from elsewhere. When a server refuses an address, one playback asks for a new one only once, and the count starts again when sound has really come out.
+- **A mod is not closed for being idle while its song is playing or comes next**. Otherwise it would have to start again to renew an address.
+
 ### Dialogs wait for the user
 
 `ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
+
+### Inside the app's own pages
+
+Cards, buttons and menu items must not slow down the pages of the app, and people without mods must not pay for them:
+
+- **Without a mod that needs it there is nothing.** `LocalModMenu` is null then, every row of a list is a plain `clickable`, nothing listens to the list of mods and no layout is added.
+- **What to show comes from the snapshot alone**, no script starts. The script runs once a card is drawn. `ModCardDesk` keeps its page, so scrolling away and back does not ask again, and only 4 cards out of sight are kept.
+- **A card is 0 high until it is ready**, and also when it fails or has nothing to show. Its content is shortened and at most 480 dp high, the rest is on the whole page.
+- **The space of the player belongs to the app.** Cards are in the More menu, and `player.top` is drawn only when there is one more slot, worked out from the size of the buttons, not by clipping.
+- **`ModSubjects` alone writes which one it is about.** Albums and artists on the phone and everything on a music server become a digest. Cover addresses with sign-in data and the id of Bilibili's Watch Later are never handed out.
 
 ### Sign-ins of mods and their renewal
 
@@ -142,6 +163,13 @@ When the local favorites sync both ways with NetEase, removing a favorite takes 
 
 Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
 
+What users do with the content of a mod platform, such as saving, comments, links, radio and reporting plays, lives in the package `mod.source`, and the interface reaches it through `AppMods.sources`. All of it goes through `SourceCalls`: without the source permission, the method or a sign-in, the script is not even woken up. `ModTarget` says which song, playlist, album or artist is meant.
+
+- `ModLikes` syncs liked songs in both directions. As with NetEase favorites, only a song that both sides have seen can be taken back. Until the user turns on the `ModSync` switch of a source, it neither reads the favorites nor follows playback.
+- Saving changes the app first, then `ModCollections` tells the platform. Nothing is lost when the platform refuses.
+- `ModLinks` hands a mod only links to the sites in `linkHosts`. Sites of built-in platforms, `*` and addresses with a password are out.
+- Methods that write to the account are called once. `ONCE` in `source.js` lists those that must not run again even after a renewal.
+
 ### Scheduled tasks
 
 `ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other, and a slow one does not hold up the rest.
@@ -151,6 +179,10 @@ Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdi
 When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
 
 `ModDialogReader` checks every part of a dialog before the screen gets it. Counts, text lengths, icon paths and image addresses are limited, and anything it does not know is an error. The screen only draws what was checked, and the app always adds the mod's name and a button to close. Progress dialogs take the same way. `ProgressOperations` answers an update only after 80 milliseconds and the script merges what comes in between, so thousands of updates in a loop do not slow the app down. The dialog closes by itself when the tapped action ends, when the mod stops, or after a minute without an update.
+
+`ModAskDesk` decides whose turn it is: one question at a time, in the order they came. A dialog with blocks has buttons, and tapping one may lead to another question. It could never be asked if it had to wait for the dialog to close, so further questions of the same mod appear on top of it.
+
+The user has to recognise a permission question at a glance. A mod can copy its title, its buttons and its content, but three things only the app can draw. The line "from the mod" below the title of every dialog does not scroll with the content, and no name is long enough to push it away. The permission question says "NeriPlayer is asking you this, not the mod". And no snackbar is shown while it is open, so the words of the app never mix with those of a mod.
 
 ### How the editor stays smooth
 

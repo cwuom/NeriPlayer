@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Thay đổi Trang chủ</string>
+    <string name="mod_permission_home_desc">Có thể thay Trang chủ bằng trang riêng, sắp xếp lại hoặc ẩn các phần của Trang chủ. Bạn có thể trở về Trang chủ bình thường bất cứ lúc nào</string>
+</resources>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -52,12 +53,19 @@ import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
 import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModShelf
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModShelfTabs
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modGroupTitle
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modTargets
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.playlistGroups
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.rememberModShelf
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreTagChip
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 
@@ -100,13 +108,14 @@ internal fun ModLibraryTab(
 ) {
     val sources = rememberModTab(tab, MOD_LIBRARY_METHOD) ?: return
     val rows = remember(offlineMode) { ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") } }
-    val look = ModPaneLook(ModHeaderPadding, library = true)
+    val shelf = rememberModShelf()
+    val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf)
     if (sources.first().page != null) return ModSourcePane(sources, listState, rows, vm, look) { null }
     val state by vm.state.collectAsStateWithLifecycle()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
     LibraryPullToRefresh(pulled && state.loading, canPull, onRefresh = { pulled = true; vm.refresh() }) {
-        ModSourcePane(sources, listState, rows, vm, look) { source -> ModBrowseRequest.Playlists(source.id) }
+        ModSourcePane(sources, listState, rows, vm, look, shelf::requestOf)
     }
 }
 
@@ -116,7 +125,8 @@ internal fun ModLibraryTab(
  * [tags] 不为空时在标题那一行选分类
  */
 private class ModPaneLook(
-    val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null
+    val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null,
+    val shelf: ModShelf? = null
 )
 
 @Composable
@@ -172,6 +182,7 @@ private fun ColumnScope.ModSourceContent(
     val state by vm.state.collectAsStateWithLifecycle()
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)
+    look.shelf?.let { ModShelfTabs(selected, it) }
     ModRefreshLine(state.loading && state.hasContent && !state.hasMore)
     LazyColumn(
         state = listState,
@@ -179,9 +190,21 @@ private fun ColumnScope.ModSourceContent(
         contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
         state.sections.forEachIndexed { index, section -> modSection(selected.id, index, section, rows, opener) }
-        modItems(state.items, rows, opener)
+        if (look.library) modShelfItems(selected.id, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
         modFooter(state, vm, modEmptyMessage(wanted))
     }
+}
+
+/** 媒体库里账号的内容：私人电台、按组排的歌单，或者收藏的专辑和歌手 */
+private fun LazyListScope.modShelfItems(modId: String, state: ModBrowseState, offlineMode: Boolean, opener: ModOpener) {
+    if (state.request == ModBrowseRequest.Playlists(modId)) item(key = "radio", contentType = "mod:radio") {
+        ModRadioRow(AppContainer.mods, modId, offlineMode)
+    }
+    playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
+        modGroupTitle(group, first = index == 0)
+        modPlaylists(group, playlists, offlineMode, opener)
+    }
+    modTargets(state.targets, offlineMode, opener::target)
 }
 
 /** 固定占位，刷新时列表不会被顶下去 */

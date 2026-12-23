@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
 import moe.ouom.neriplayer.ui.screen.mod.source.ModCoverRow
 import moe.ouom.neriplayer.ui.screen.mod.source.ModOpener
@@ -54,7 +55,8 @@ internal fun homeModSections(mods: List<InstalledMod>, answers: Map<String, List
 
 /** 用户藏起来的也在里面。没有模组往首页放东西时只看一眼模组列表 */
 @Composable
-internal fun rememberHomeModSections(mods: AppMods = AppContainer.mods): List<HomeModSection> {
+internal fun rememberHomeModSections(mods: AppMods? = LocalSongMenuMods.current): List<HomeModSection> {
+    if (mods == null) return emptyList()
     val installed by mods.manager.mods.collectAsStateWithLifecycle()
     val sources = remember(installed) { installed.filter(ModHome::hasHome) }
     if (sources.isEmpty()) return emptyList()
@@ -94,7 +96,8 @@ internal class HomeMods(
 
 /** 离线时和其他推荐一样不显示 */
 @Composable
-internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods = AppContainer.mods): HomeMods {
+internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods? = LocalSongMenuMods.current): HomeMods {
+    if (mods == null) return NoHomeMods
     val sections = rememberHomeModSections(mods)
     val installed by mods.manager.mods.collectAsStateWithLifecycle()
     val accounts = remember(installed) { installed.filter(ModHome::hasHome).map { Triple(it.id, it.sha256, it.accountAt) } }
@@ -114,12 +117,12 @@ internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods = AppContainer
 private val NoHomeMods = HomeMods()
 
 private fun LazyGridScope.addHomeModBlock(section: HomeModSection, opener: ModOpener?, env: HomeMajorSectionEnv) {
-    item(env.registerKey("${section.key}:header"), { GridItemSpan(maxLineSpan) }, HomeContentTypeHeader) {
+    homeItem(env.registerKey("${section.key}:header"), { GridItemSpan(maxLineSpan) }, HomeContentTypeHeader) {
         val icon = remember(section.icon) { section.icon?.let(::modIconVector) } ?: Icons.Outlined.Extension
         SectionHeader(icon, section.title, if (section.content.more) ({ opener?.section(section.modId, section.content) }) else null)
     }
     val songs = section.content.songs
-    item(
+    homeItem(
         env.registerKey("${section.key}:content"), { GridItemSpan(maxLineSpan) },
         if (songs.isEmpty()) HomeContentTypeModCovers else HomeContentTypeSongPager
     ) {
@@ -136,7 +139,8 @@ private const val LOAD_WAIT_MILLIS = 2_000L
 
 /** 内置的分区全藏起来时，首页还有没有模组的内容。模组列表还没读出来时返回 null，最多等一小会儿 */
 @Composable
-internal fun rememberHomeKeptByMods(mods: AppMods = AppContainer.mods): Boolean? {
+private fun rememberHomeKeptByMods(mods: AppMods? = LocalSongMenuMods.current): Boolean? {
+    if (mods == null) return false
     val kept by produceState<Boolean?>(null, mods) {
         val manager = mods.manager
         withTimeoutOrNull(LOAD_WAIT_MILLIS) { manager.awaitLoaded() }
@@ -146,6 +150,13 @@ internal fun rememberHomeKeptByMods(mods: AppMods = AppContainer.mods): Boolean?
         }.collect { value = it }
     }
     return kept
+}
+
+/** 自带的部分全关了，但是模组还占着首页或者往里面放了东西时，也要留着首页标签。还不知道时返回 null */
+@Composable
+internal fun rememberHomeHeldByMods(): Boolean? {
+    val held = listOf(rememberHomeReplaced(), rememberHomeKeptByMods())
+    return if (true in held) true else false.takeIf { null !in held }
 }
 
 /** 有模组的分区时首页也能下拉刷新。标题栏还没展开完时，下拉要先把它展开 */

@@ -175,6 +175,20 @@ class ModPageViewModelTest {
         verify(view).settle(switched, false)
     }
 
+    /** 同一页放在媒体库和探索里，没在看的那一个不能把正在看的停下 */
+    @Test
+    fun aPageInTwoTabsIsSeenAsLongAsOneOfThemIs() = run { page ->
+        page.setShown("library", true)
+        page.setShown("explore", false)
+        page.setShown("explore", true)
+        page.setShown("library", false)
+        runCurrent()
+        runBlocking { verify(view, never()).setShown(false) }
+        page.setShown("explore", false)
+        runCurrent()
+        runBlocking { verify(view).setShown(false) }
+    }
+
     @Test
     fun theRestGoesStraightToThePage() = run { page ->
         fake.state.value = ModPageState("A", listOf(InputBlock("name", "input", value = "x")), error = IOException("offline"))
@@ -186,7 +200,7 @@ class ModPageViewModelTest {
         assertFalse(page.pulling)
         page.retry()
         page.more("list")
-        page.setShown(false)
+        page.setShown(this, false)
         page.dismissError()
         runCurrent()
         runBlocking {

@@ -15,7 +15,7 @@ internal data class ModSoundPart(
 ) {
     /** 名字不认识的种类跳过，可能来自更新的应用留下的快照 */
     val nodes: List<AudioNode> = declared.mapNotNull { node ->
-        AudioNodeKind.of(node.type)?.let { AudioNode.of(it, node.id, node.values + tuned[node.id].orEmpty()) }
+        AudioNodeKind.of(node.type)?.let { AudioNode.of(it, node.id, node.values + tuned[node.id].orEmpty(), modId) }
     }
 
     /** 脚本里已经查过一遍，但快照来自隔离进程，不能只信它 */
@@ -39,12 +39,10 @@ internal data class ModSoundPart(
         const val MAX_NODES = 16
         const val MAX_REVERBS = 2
 
+        fun allowed(mod: InstalledMod): Boolean = mod.running && mod.isGranted(ModPermission.AudioEffects)
+
         fun of(mod: InstalledMod, tuned: Map<String, Map<String, Float>>): ModSoundPart? =
-            if (mod.running && mod.contributions.audio.isNotEmpty() && mod.isGranted(ModPermission.AudioEffects)) {
-                ModSoundPart(mod.id, mod.contributions.audio, tuned)
-            } else {
-                null
-            }
+            if (mod.contributions.audio.isNotEmpty() && allowed(mod)) ModSoundPart(mod.id, mod.contributions.audio, tuned) else null
     }
 }
 

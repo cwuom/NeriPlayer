@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseSearchArtistResult
@@ -75,6 +76,9 @@ import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
 import moe.ouom.neriplayer.ui.component.song.disabledReason
@@ -103,6 +107,7 @@ internal fun NeteasePlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -129,6 +134,7 @@ internal fun BiliPlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -160,6 +166,7 @@ internal fun YouTubePlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -209,6 +216,7 @@ internal fun NeteaseArtistSearchRow(
                 modifier = Modifier.size(34.dp)
             )
         },
+        subject = { result.artist.modSubject(result.picUrl) },
         onClick = onClick
     )
 }
@@ -219,6 +227,7 @@ internal fun CreatorSearchRow(
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
+    subject: () -> ModSubject? = { null },
     onClick: () -> Unit
 ) {
     LinkedCollectionRow(
@@ -234,6 +243,7 @@ internal fun CreatorSearchRow(
                 modifier = Modifier.size(34.dp)
             )
         },
+        subject = subject,
         onClick = onClick
     )
 }
@@ -254,9 +264,14 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
+
+@Composable
+internal fun ModArtistRow(artist: ModArtist, offlineMode: Boolean, onClick: () -> Unit) =
+    CreatorSearchRow(artist.name, artist.detail, artist.coverUrl, offlineMode, { artist.modSubject() }, onClick)
 
 @Composable
 internal fun ModAlbumRow(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) {
@@ -268,6 +283,7 @@ internal fun ModAlbumRow(album: ModAlbum, offlineMode: Boolean, onClick: () -> U
         offlineMode = offlineMode,
         fallbackIcon = { Icon(Icons.Filled.Album, null, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
         badges = album.badges,
+        subject = { album.modSubject() },
         onClick = onClick
     )
 }
@@ -280,13 +296,14 @@ private fun LinkedCollectionRow(
     offlineMode: Boolean,
     fallbackIcon: @Composable () -> Unit,
     badges: List<ModBadge> = emptyList(),
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
+            .modClickable(subject) {
                 context.performHapticFeedback()
                 onClick()
             }

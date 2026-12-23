@@ -64,7 +64,7 @@ class ModHome internal constructor(
             synchronized(fetched) { fetched[mod.id] = visit }
             answers.update { it + (mod.id to sections) }
             // 取的时候可能已经卸载了，再写会把删掉的目录又建出来
-            if (installed.value.any { it.id == mod.id }) store.writeObject(mod.id, ModFile.Home, mapOf(ANSWER to answer))
+            if (installed.value.any { it.id == mod.id }) store.writeObject(mod.id, ModFile.HomeSections, mapOf(ANSWER to answer))
         } catch (error: IOException) {
             NPLogger.w(TAG, "home sections of ${mod.id} were not refreshed", error)
         } finally {
@@ -74,7 +74,7 @@ class ModHome internal constructor(
 
     /** 存着的可能是以前的版本留下的，认不出来就当作没有 */
     private fun stored(mod: InstalledMod): List<ModExploreSection> = try {
-        store.readObject(mod.id, ModFile.Home)[ANSWER]?.let(ModListings(mod)::sections).orEmpty()
+        store.readObject(mod.id, ModFile.HomeSections)[ANSWER]?.let(ModListings(mod)::sections).orEmpty()
     } catch (error: IOException) {
         NPLogger.w(TAG, "stored home sections of ${mod.id} are unreadable", error)
         emptyList()

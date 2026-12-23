@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Où il apparaît</string>
+    <string name="mod_permission_menu_desc">Ajoute des actions aux menus des titres, playlists, albums et artistes</string>
+    <string name="mod_permission_bar">Ajouter des boutons, des onglets et des cartes à l’appli</string>
+    <string name="mod_permission_bar_desc">Peut placer des boutons dans les barres de titre, des onglets dans la bibliothèque et Explorer, et de petites cartes sur l’accueil, dans les playlists, dans le panneau Plus du lecteur et sur d’autres pages. Les boutons en trop vont dans un menu et n’évincent jamais ceux de l’appli</string>
+</resources>

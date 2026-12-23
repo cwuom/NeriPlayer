@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Change Home</string>
+    <string name="mod_permission_home_desc">Can replace Home with a page of its own, rearrange what is on it or hide parts of it. You can go back to the usual Home at any time</string>
+</resources>

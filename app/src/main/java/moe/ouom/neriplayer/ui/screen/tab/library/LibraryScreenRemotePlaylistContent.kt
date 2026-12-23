@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -98,6 +97,9 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.key
 import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 @Composable
 private fun LibraryTabText(tab: LibraryTab) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -397,10 +399,7 @@ internal fun YouTubeMusicPlaylistList(
                                         songs = emptyList()
                                     )
                                 }
-                                AppFeedback.show(
-                                    context = context,
-                                    message = toastMessage
-                                )
+                                AppFeedback.show(context = context, message = toastMessage)
                             }
                         }
                     )
@@ -420,6 +419,7 @@ internal fun YouTubeMusicPlaylistList(
                             }
                         )
                     }
+                    ModMenuItems(playlist.modSubject()) { menuPlaylist = null }
                 }
             }
         }
@@ -573,7 +573,7 @@ internal fun BiliPlaylistList(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .animateItem()
                     .clip(cardShape)
-                    .clickable { onClick(pl) }
+                    .modClickable({ pl.modSubject() }) { onClick(pl) }
             ) {
                 ListItem(
                     headlineContent = { Text(pl.title) },

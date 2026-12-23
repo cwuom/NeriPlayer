@@ -13,12 +13,17 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModQuality
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
+import moe.ouom.neriplayer.mod.authoring.trial.SubjectSamples
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
+import moe.ouom.neriplayer.mod.hook.ModNetwork
 import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
@@ -36,7 +41,9 @@ class ModTrial internal constructor(val key: String, val label: String, val kind
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
 
     private companion object {
-        val TAKES_TEXT = setOf("source.search", "source.suggest", ModHook.SearchResults.id, ModHook.SearchQuery.id, ModHook.LoadLyrics.id)
+        val TAKES_TEXT = setOf(
+            "source.search", "source.suggest", "source.open", ModHook.SearchResults.id, ModHook.SearchQuery.id, ModHook.LoadLyrics.id
+        )
     }
 }
 
@@ -48,7 +55,7 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
  *
  * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的，
  * 能读它的模组因此另外启动一次脚本。登录要由用户在应用的表单里填，
- * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
+ * 会真的改动对方账号的都不在这里，例如 `create`、`like`、`save`、`comment` 和 `played`
  */
 class ModTrials(
     private val manager: ModManager, val stage: ModStage = ModStage.None, private val nanoTime: () -> Long = System::nanoTime
@@ -58,6 +65,7 @@ class ModTrials(
     /** 模组标识和种类 → 上一次看到的歌单、专辑、歌手或分区的编号 */
     private val seen = ConcurrentHashMap<Pair<String, String>, String>()
     private val samples = HookSamples(manager.book)
+    private val subjects = SubjectSamples(manager, sampleSong)
 
     fun of(mod: InstalledMod): List<ModTrial> {
         val declared = mod.contributions
@@ -126,31 +134,21 @@ class ModTrials(
         ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
         // 只算给人看，正在响的声音不受影响
         ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
-        ModTrial.Kind.Live -> playSamples(modId, given)
+        ModTrial.Kind.Live -> playSamples(modId, given, trigger)
         ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
         ModTrial.Kind.Gesture -> gesture(modId, trial, given, trigger)
-        ModTrial.Kind.Bar -> JsonNull.also { manager.pressBar(modId, trial.key.removePrefix("bar."), trigger) }
-        ModTrial.Kind.Page -> manager.pages.look(modId, trial.key.removePrefix("page."), given, trigger)
-        else -> {
-            val song = chosen(modId, given) ?: playing ?: sampleSong
-            if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-            else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
+        ModTrial.Kind.Bar -> trial.key.removePrefix("bar.").let { id ->
+            JsonNull.also { manager.pressBar(modId, id, subjects.forBar(modId, id, given, playing), trigger) }
         }
+        ModTrial.Kind.Menu -> trial.key.removePrefix("menu.").let { manager.runMenuItem(modId, it, subjects.forMenu(modId, it, given, playing), trigger) }
+        ModTrial.Kind.Page -> manager.pages.look(modId, trial.key.removePrefix("page."), given, trigger)
+        else -> ask(modId, trial, text, subjects.song(modId, given) ?: playing ?: sampleSong, JsonObject(given - "song"), trigger)
     }
 
     private suspend fun gesture(modId: String, trial: ModTrial, given: JsonObject, trigger: ModTrigger): JsonElement {
         val spot = checkNotNull(manager.find(modId)?.contributions?.gestures?.mapNotNull(GestureSpot::of)?.find { it.handler == trial.key })
         val direction = (given["direction"] as? JsonPrimitive)?.content ?: "next"
         return manager.runGesture(modId, spot, direction.takeIf { spot.kind == GestureKind.Drag }, trigger)
-    }
-
-    /** 写了平台和编号的，和模组自己把歌交给应用时一样认 */
-    private suspend fun chosen(modId: String, given: JsonObject): SongItem? {
-        val song = given["song"] as? JsonObject ?: return null
-        val mod = manager.find(modId) ?: return null
-        return manager.book.find(mod, listOf(song)) { emptyList() }.firstOrNull() ?: throw IOException(
-            "that song is not usable, it needs source (netease, bilibili or youtube), id and title"
-        )
     }
 
     /** 事件平时只管通知，在这里和别的一样等它处理完，出错的话日志里已经有了 */
@@ -187,13 +185,13 @@ class ModTrials(
     }
 
     /** 不用真的在放歌：送两秒编出来的声音，一帧处理完再送下一帧，看看脚本跟不跟得上 */
-    private suspend fun playSamples(modId: String, given: JsonObject): JsonElement {
+    private suspend fun playSamples(modId: String, given: JsonObject, trigger: ModTrigger): JsonElement {
         val spec = manager.find(modId)?.contributions?.live?.checked() ?: throw IOException("the mod is not listening")
         var slowest = 0L
         val frames = spec.fps * SAMPLE_SECONDS
         repeat(frames) { index ->
             val began = nanoTime()
-            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given))
+            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given), trigger = trigger)
             slowest = maxOf(slowest, elapsed(began))
         }
         return buildJsonObject {
@@ -220,7 +218,35 @@ class ModTrials(
             }
             "url", "lyric" -> {
                 put("song", songs[modId] ?: JsonObject(ModSongs.describe(sampleSong) + ("source" to JsonPrimitive(modId))))
-                if (method == "url") put("quality", "high")
+                if (method == "url") {
+                    put("quality", ModLevels.of(manager.find(modId)?.contributions?.source).candidates(ModQuality.High.key).first().id)
+                    put("reason", ModUrlReason.Play.id)
+                    put("network", ModNetwork.Wifi.id)
+                    put("rejected", JsonNull)
+                }
+            }
+            else -> accountInput(method, songs[modId] ?: JsonObject(ModSongs.describe(sampleSong) + ("source" to JsonPrimitive(modId))), text)
+        }
+    }
+
+    /** 收藏、评论和链接这些只读不写的，对着上一次搜到的歌来试 */
+    private fun JsonObjectBuilder.accountInput(method: String, song: JsonObject, text: String) {
+        when (method) {
+            "savedAlbums", "savedArtists" -> put("page", 1)
+            "liked" -> put("songs", JsonArray(listOf(song)))
+            "similar" -> put("song", song)
+            "radio" -> {
+                put("song", song)
+                put("recent", JsonArray(emptyList()))
+            }
+            "open" -> put("url", text)
+            "link", "comments" -> {
+                put("target", JsonObject(song.filterKeys { it == "id" || it == "title" } + ("type" to JsonPrimitive("song"))))
+                if (method == "comments") {
+                    put("page", 1)
+                    put("sort", "hot")
+                    put("parent", JsonNull)
+                }
             }
         }
     }
@@ -235,6 +261,8 @@ class ModTrials(
             }
             "source.playlists" -> keep(modId, "playlist", first)
             "source.explore" -> keep(modId, "section", first)
+            "source.savedAlbums" -> keep(modId, "album", first)
+            "source.savedArtists" -> keep(modId, "artist", first)
         }
     }
 
@@ -251,7 +279,8 @@ class ModTrials(
 
     private companion object {
         val SOURCE_METHODS = listOf(
-            "search", "suggest", "url", "lyric", "home", "explore", "exploreMore", "playlists", "playlist", "album", "artist", "artistItems"
+            "search", "suggest", "url", "lyric", "home", "explore", "exploreMore", "playlists", "playlist", "album", "artist", "artistItems",
+            "savedAlbums", "savedArtists", "liked", "similar", "radio", "comments", "link", "open"
         )
         const val SOUND = "audio.chain"
         val SHADER_POSITION = Regex("""error: (\d+)""")

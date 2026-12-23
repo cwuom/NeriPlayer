@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Modifier l’accueil</string>
+    <string name="mod_permission_home_desc">Peut remplacer l’accueil par une page à lui, en réorganiser les parties ou les masquer. Vous pouvez revenir à l’accueil habituel à tout moment</string>
+</resources>

@@ -108,7 +108,9 @@ class ModBrokerTest {
     @Test
     fun thePlayerIsReadAsAWhole() {
         val state = send("player.current") as JsonObject
-        assertEquals(setOf("song", "playing", "positionMs", "durationMs", "repeat", "shuffle", "speed"), state.keys)
+        assertEquals(
+            setOf("song", "playing", "positionMs", "durationMs", "repeat", "shuffle", "speed", "preview", "reason", "message"), state.keys
+        )
         assertEquals(json("1.1"), state["speed"])
         assertEquals(json("269000"), state["durationMs"])
         val queue = send("player.queue") as JsonObject

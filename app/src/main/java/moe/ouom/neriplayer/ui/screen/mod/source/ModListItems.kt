@@ -30,12 +30,14 @@ import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
-import moe.ouom.neriplayer.ui.screen.tab.explore.CreatorSearchRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowState
 import moe.ouom.neriplayer.ui.screen.tab.explore.ModAlbumRow
+import moe.ouom.neriplayer.ui.screen.tab.explore.ModArtistRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.SearchLoadMoreErrorRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.SearchLoadingMoreRow
@@ -63,6 +65,14 @@ internal class ModOpener(
     fun artist(artist: ModArtist) = open(artist.modId, ModPageTarget(artist = artist.link()))
 
     fun section(modId: String, section: ModExploreSection) = open(modId, ModPageTarget(section = section.link()))
+
+    /** 歌曲不是能打开的一页 */
+    fun target(target: ModTarget) = when (target.kind) {
+        ModTargetKind.Playlist -> playlist(target.toPlaylist())
+        ModTargetKind.Album -> album(target.toAlbum())
+        ModTargetKind.Artist -> artist(target.toArtist())
+        ModTargetKind.Song -> Unit
+    }
 }
 
 @Composable
@@ -71,9 +81,16 @@ internal fun rememberModOpener(mods: AppMods = AppContainer.mods): ModOpener {
     return remember(here, mods) { ModOpener(here, mods::openPage) }
 }
 
+/** 收藏夹和贴进来的链接用它打开，不用管是哪一种 */
+@Composable
+internal fun rememberModTargetOpener(): (ModTarget) -> Unit {
+    val here = LocalModPlaylistOpener.current
+    return remember(here) { ModOpener(here) { modId, page -> AppContainer.mods.openPage(modId, page) }::target }
+}
+
 @Composable
 internal fun rememberModBrowse(key: String, mods: AppMods = AppContainer.mods): ModBrowseViewModel =
-    viewModel(key = key) { ModBrowseViewModel(mods.catalog, mods.lists, mods.editedPlaylists) }
+    viewModel(key = key) { ModBrowseViewModel(mods.catalog, mods.lists, mods.editedPlaylists, mods.sources.collections) }
 
 /** 探索页的一个分区：歌竖着排，其余是一排封面 */
 internal fun LazyListScope.modSection(modId: String, index: Int, section: ModExploreSection, rows: ModSongRows, opener: ModOpener) {
@@ -103,16 +120,19 @@ internal fun ModSectionTitle(title: String, onMore: (() -> Unit)?, modifier: Mod
 /** 四种内容各一行一个。模组可能给出重复的编号，键里带上位置才不会让整个列表崩溃 */
 internal fun LazyListScope.modItems(items: ModItems, rows: ModSongRows, opener: ModOpener) {
     itemsIndexed(items.artists, { index, artist -> "artist:$index:${artist.id}" }, { _, _ -> "mod:artist" }) { _, artist ->
-        CreatorSearchRow(artist.name, artist.detail, artist.coverUrl, rows.offlineMode) { opener.artist(artist) }
+        ModArtistRow(artist, rows.offlineMode) { opener.artist(artist) }
     }
     itemsIndexed(items.albums, { index, album -> "album:$index:${album.id}" }, { _, _ -> "mod:album" }) { _, album ->
         ModAlbumRow(album, rows.offlineMode) { opener.album(album) }
     }
-    itemsIndexed(items.playlists, { index, playlist -> "playlist:$index:${playlist.id}" }, { _, _ -> "mod:playlist" }) { _, playlist ->
-        ModPlaylistRow(playlist, rows.offlineMode) { opener.playlist(playlist) }
-    }
+    modPlaylists("", items.playlists, rows.offlineMode, opener)
     modSongs("", items.songs, rows)
 }
+
+/** [group] 是这些歌单的组名，几组放在一个列表里时键不会重复 */
+internal fun LazyListScope.modPlaylists(group: String, playlists: List<ModPlaylist>, offlineMode: Boolean, opener: ModOpener) = itemsIndexed(
+    playlists, { index, playlist -> "playlist:$group:$index:${playlist.id}" }, { _, _ -> "mod:playlist" }
+) { _, playlist -> ModPlaylistRow(playlist, offlineMode) { opener.playlist(playlist) } }
 
 private fun LazyListScope.modSongs(prefix: String, songs: List<SongItem>, rows: ModSongRows) = itemsIndexed(
     songs, key = { index, song -> "$prefix:song:$index:${song.stableKey()}" }, contentType = { _, _ -> "mod:song" }

@@ -10,6 +10,17 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAction
+import moe.ouom.neriplayer.data.model.extension.ModFileInfo
+import moe.ouom.neriplayer.data.model.extension.ModLevelOption
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
@@ -22,6 +33,15 @@ import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModCommentSort
+import moe.ouom.neriplayer.mod.source.ModComments
+import moe.ouom.neriplayer.mod.source.ModLinked
+import moe.ouom.neriplayer.mod.source.ModLinks
+import moe.ouom.neriplayer.mod.source.ModPlays
+import moe.ouom.neriplayer.mod.source.ModRadio
+import moe.ouom.neriplayer.mod.source.ModSync
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -195,6 +215,55 @@ class ModSourceExamplesTest {
     }
 
     @Test
+    fun platformExampleHasItsOwnQualitiesAndAsksForAnotherServer() = runBlocking {
+        serve { """{"url":"http://$host/a.flac","quality":"flac_master","qualities":["mp3_128","new_one","flac_master"],"expiresIn":600,"file":"f7","size":9}""" }
+        val mod = install("platform-source.js", "api.example.com")
+        val song = song.copy(mediaUri = ModSongRef(mod.id, "7").mediaUri)
+        val master = ModQualityKey.of("master")
+        assertEquals("hires", audio.qualityFor(song, "hires", ModQualityUse.Stream))
+        audio.chooseQuality(song, master, ModQualityUse.Stream)
+        assertEquals(master, audio.qualityFor(song, "hires", ModQualityUse.Stream))
+
+        val stream = audio.resolve(song, master)
+        assertEquals("flac_master", requests.last().url.queryParameter("quality"))
+        assertNull(requests.last().url.queryParameter("avoid"))
+        assertEquals(master, stream.quality)
+        assertEquals(listOf("standard", master), stream.choices.map(ModLevelOption::key))
+        assertTrue(stream.choices.last().let { it.title in setOf("母带", "Master") && it.detail == "192 kHz / 24 bit" })
+        assertEquals(ModFileInfo("f7", 9, null, 600_000), stream.file)
+        assertNull(stream.preview)
+
+        audio.resolve(song, master, ModUrlRequest(ModUrlReason.Refresh, ModRejectedUrl(stream.url, 403)))
+        assertEquals("localhost", requests.last().url.queryParameter("avoid"))
+    }
+
+    @Test
+    fun platformExampleTellsClipsFromSongsItRefuses() = runBlocking {
+        var answer = ""
+        serve { answer }
+        val mod = install("platform-source.js", "api.example.com")
+        val song = song.copy(mediaUri = ModSongRef(mod.id, "7").mediaUri)
+        val member = ModAction(mod.id, "看看会员", url = "https://www.example.com/member")
+
+        answer = """{"url":"http://$host/clip.mp3","quality":"mp3_320","clip":{"start":30,"end":90}}"""
+        val clip = audio.resolve(song, "exhigh")
+        assertEquals(ModPreview(30_000, 90_000), clip.preview)
+        assertEquals("正在试听，开通会员听完整版" to member, clip.notice to clip.action)
+
+        fun refusal() = assertThrows(ModSongRefusedException::class.java) { runBlocking { audio.resolve(song, "lossless") } }
+        answer = """{"reason":"login"}"""
+        assertEquals(ModAction(mod.id, "去登录", login = true), refusal().action)
+
+        answer = """{"reason":"member"}"""
+        requests.clear()
+        assertEquals("开通会员才能听" to member, refusal().let { it.userMessage to it.action })
+        assertEquals("lower levels were worth a try", listOf("flac", "mp3_320", "mp3_128"), requests.map { it.url.queryParameter("quality") })
+
+        answer = """{"reason":"closed","message":"停服维护"}"""
+        assertEquals("停服维护", refusal().userMessage)
+    }
+
+    @Test
     fun platformExampleRenewsTheSignInByItself() = runBlocking {
         harness.clock.set(System.currentTimeMillis())
         var valid = "first"
@@ -266,6 +335,75 @@ class ModSourceExamplesTest {
         assertEquals("/playlists/9/add" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
         edits.remove(catalog.playlists(mod.id).first(), catalog.search(mod.id, "晴天", 1).songs)
         assertEquals("/playlists/2/remove" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
+    }
+
+    @Test
+    fun platformExampleKeepsTheAccountInStepWithTheApp() = runBlocking {
+        val track = """{"id":7,"title":"T","artists":[{"name":"A"}],"duration":12}"""
+        val album = """{"id":5,"title":"L","artists":[{"name":"A"}],"count":9}"""
+        serve { request ->
+            when (request.url.encodedPath) {
+                "/login" -> """{"nickname":"Neri","token":"t","refreshToken":"r","avatar":"https://cdn.example.com/me.jpg","followers":3,"plan":{"name":"Plus","until":4102444800000}}"""
+                "/me/likes/check" -> """{"ids":[7]}"""
+                "/me/albums" -> """{"items":[$album],"hasMore":true}"""
+                "/me/artists" -> """{"items":[{"id":8,"name":"A","intro":"I"}]}"""
+                "/tracks/7/comments" -> """{"items":[{"id":1,"user":{"name":"B"},"text":"<b>hi</b>","time":1700000000,"likes":2,"liked":true}],"total":1}"""
+                "/find/song" -> track
+                "/find/album" -> album
+                "/radio", "/search" -> """{"items":[$track]}"""
+                "/me/playlists" -> """{"items":[{"id":2,"title":"Mine","folder":"Gym"}]}"""
+                else -> if (request.method == "POST") "{}" else null
+            }
+        }
+        val mod = install("platform-source.js", "api.example.com")
+        val manager = harness.manager
+        manager.accounts.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList())
+        val card = manager.find(mod.id)!!.accountCard
+        assertEquals(listOf("https://cdn.example.com/me.jpg", "3 位粉丝", "Plus"), listOf(plain(card.avatarUrl), card.detail, card.badge))
+        fun sent() = requests.last().let { it.url.encodedPath to it.body?.utf8() }
+
+        val collections = ModCollections(manager)
+        val saved = collections.albums(mod.id, 1)
+        assertEquals(listOf("L", "A", 9), saved.items.single().let { listOf(it.title, it.subtitle, it.songCount) })
+        assertTrue(saved.hasMore)
+        assertEquals("I", collections.artists(mod.id, 1).items.single().subtitle)
+        collections.save(saved.items.single(), saved = true)
+        assertEquals("/me/saved" to """{"type":"album","id":"5","saved":true}""", sent())
+
+        val mine = catalog.playlists(mod.id).single()
+        assertEquals("Gym", mine.group)
+        val edits = ModPlaylistEdits(manager, catalog)
+        edits.rename(mine, "New", "About")
+        assertEquals("/playlists/2/edit" to """{"title":"New","description":"About"}""", sent())
+        edits.delete(mine)
+        assertEquals("/playlists/2/delete", requests.last().url.encodedPath)
+
+        val links = ModLinks(manager)
+        val opened = (links.open("https://www.example.com/song/7?from=x") as ModLinked.Track).song
+        assertEquals("L", (links.open("https://www.example.com/album/5") as ModLinked.Collection).target.title)
+        val count = requests.size
+        assertNull("another site is none of its business", links.open("https://other.example.com/song/7"))
+        assertEquals(count, requests.size)
+        val target = ModTarget.of(opened)!!
+        assertEquals("https://www.example.com/song/7", links.link(target))
+
+        val comments = ModComments(manager)
+        val first = comments.load(target, 1, ModCommentSort.Newest).comments.single()
+        assertEquals(listOf("B", "<b>hi</b>", 1_700_000_000_000L, true), listOf(first.author, first.text, first.time, first.liked))
+        assertEquals("new", requests.last().url.queryParameter("sort"))
+        comments.send(target, "yes", first.id)
+        assertEquals("/tracks/7/comments/add" to """{"text":"yes","replyTo":"1"}""", sent())
+        comments.like(target, first.id, liked = false)
+        assertEquals("/comments/1/like" to """{"liked":false}""", sent())
+
+        assertEquals("T", ModRadio(manager).next(mod.id, null, listOf(opened)).single().name)
+        assertEquals("/radio" to """{"seed":null,"played":["7"]}""", sent())
+        val plays = ModPlays(manager)
+        plays.report(opened, playedMs = 61_000, completed = false)
+        assertEquals("nothing is reported before the user turns it on", "/radio", requests.last().url.encodedPath)
+        manager.setSynced(mod.id, ModSync.Plays, on = true)
+        plays.report(opened, playedMs = 61_000, completed = false)
+        assertEquals("/me/history" to """{"track":"7","seconds":61,"completed":false}""", sent())
     }
 
     @Test

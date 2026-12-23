@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">變更首頁</string>
+    <string name="mod_permission_home_desc">可以把首頁換成自己的頁面，也可以調整首頁各部分的順序、隱藏其中幾塊。隨時可以換回原本的首頁</string>
+</resources>

@@ -6,7 +6,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,9 +17,12 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModSaveButton
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -28,26 +33,31 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 
 @Composable
 internal fun ModPlaylistDetailScreen(
-    playlist: ModPlaylist,
+    opened: ModPlaylist,
     onBack: () -> Unit,
     onSongClick: (List<SongItem>, Int) -> Unit,
     offlineMode: Boolean,
     mods: AppMods = AppContainer.mods
 ) {
-    val key = modPlaylistDetailKey(playlist)
+    val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
-    LaunchedEffect(playlist) { vm.show(ModBrowseRequest.Songs(playlist)) }
+    LaunchedEffect(opened) { vm.show(ModBrowseRequest.Songs(opened)) }
     val state by vm.state.collectAsStateWithLifecycle()
+    // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
+    var renamed by remember(opened) { mutableStateOf<ModPlaylist?>(null) }
+    val playlist = (state.playlist ?: opened).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
     var removing by remember(key) { mutableStateOf<ModSongRemoval?>(null) }
-    // 脚本可能随内容补全了标题、封面和简介
-    val shown = state.playlist ?: playlist
+    var deleting by remember(key) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val target = remember(playlist) { ModTarget.of(playlist) }
     val canRemove = playlist.editable && mods.manager.find(playlist.modId)?.let(mods.playlists.edits::canRemove) == true
     RemoteSongCollectionScreen(
         RemoteSongCollection(
             key = key,
-            title = shown.title,
+            title = playlist.title,
             subtitle = "",
-            coverUrl = shown.coverUrl,
+            coverUrl = playlist.coverUrl,
             songs = state.songs,
             loading = state.loading,
             error = state.error?.asString(),
@@ -56,10 +66,20 @@ internal fun ModPlaylistDetailScreen(
             onRefresh = vm::refresh,
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
             shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
-            about = modPlaylistAbout(shown)
+            about = modPlaylistAbout(playlist),
+            actions = { ModSaveButton(target, tellPlatform = !playlist.editable) },
+            menu = { close ->
+                ModPlaylistMenuItems(
+                    remember(playlist) { ModPlaylistActions.of(playlist, mods) }, close,
+                    onShare = { shareModTarget(context, scope, mods, target) },
+                    onRename = { mods.renamePlaylist(playlist) { renamed = it } }, onDelete = { deleting = true }
+                )
+            },
+            subject = playlist.modSubject()
         ),
         onBack, onSongClick, offlineMode
     )
+    if (deleting) ModPlaylistDeletionDialog(playlist.title, onDismiss = { deleting = false }) { mods.deletePlaylist(playlist, onBack) }
     removing?.let { removal ->
         ModSongRemovalDialog(playlist.title, removal.songs.size, onDismiss = { removing = null }) {
             removal.onAgreed()

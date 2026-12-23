@@ -31,7 +31,10 @@ enum class ModListType(val id: String) {
 
 val ModListKind.listType: ModListType get() = ModListType.of(type) ?: ModListType.Songs
 
-/** [editable] 为假的是别人的歌单，只能听不能改。[saved] 为 null 说明模组没说有没有收藏 */
+/**
+ * [editable] 为假的是别人的歌单，只能听不能改。[saved] 为 null 说明模组没说有没有收藏，
+ * [group] 是模组给的分组，例如自己建的和收藏的
+ */
 data class ModPlaylist(
     val modId: String,
     val id: String,
@@ -42,7 +45,8 @@ data class ModPlaylist(
     val editable: Boolean = true,
     val creator: String = "",
     val playCount: Long? = null,
-    val saved: Boolean? = null
+    val saved: Boolean? = null,
+    val group: String = ""
 ) {
     /** 打开这个歌单需要的几项，写进页面地址 */
     fun link(): JsonObject = buildJsonObject {
@@ -195,7 +199,8 @@ internal class ModListings(private val mod: InstalledMod) {
         editable = fields.flag("editable") ?: playlist.editable,
         creator = nameOf(fields["creator"]).ifBlank { playlist.creator },
         playCount = (fields["playCount"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in 0.0..MAX_COUNT }?.toLong() ?: playlist.playCount,
-        saved = fields.flag("saved") ?: playlist.saved
+        saved = fields.flag("saved") ?: playlist.saved,
+        group = fields.text("group").orEmpty().trim().take(MAX_GROUP_CHARS).ifEmpty { playlist.group }
     )
 
     fun album(value: JsonElement): ModAlbum? {
@@ -285,6 +290,7 @@ internal class ModListings(private val mod: InstalledMod) {
         private const val MAX_TEXT_CHARS = 512
         private const val MAX_PARAGRAPH_CHARS = 5_000
         private const val MAX_DATE_CHARS = 40
+        private const val MAX_GROUP_CHARS = 60
         private const val MAX_FACT_CHARS = 64
         private const val MAX_FACTS = 6
         private const val MAX_TABS = 8
