@@ -496,14 +496,7 @@ internal class DlnaCastController(
                 connectionGen == session.connectionGeneration &&
                 requestToCast.trackGen == session.trackGeneration
             ) {
-                tracks.startCast(
-                    song = requestToCast.song,
-                    startPositionMs = requestToCast.startPositionMs,
-                    autoPlay = autoPlayOnConnect,
-                    preassignedGen = requestToCast.trackGen,
-                    expectedConnectionGen = connectionGen,
-                    admit = requestToCast.admit
-                )
+                tracks.startPendingCast(requestToCast, autoPlayOnConnect, connectionGen)
             }
         } catch (e: CancellationException) {
             throw e
