@@ -40,8 +40,9 @@ object ScriptJumps {
     private fun touched(tokens: ScriptTokens, caret: Int): Int? =
         listOf(caret, caret - 1).map(tokens::firstAfter).firstOrNull { touches(tokens, it, caret) }
 
+    /** [ScriptTokens.firstAfter] 给的那一段不会在光标前面就结束，只用看它从哪里开始 */
     private fun touches(tokens: ScriptTokens, index: Int, caret: Int): Boolean =
-        index < tokens.size && tokens.style(index) in leading && caret in tokens.start(index)..tokens.end(index)
+        index < tokens.size && tokens.start(index) <= caret && tokens.style(index) in leading
 
     /** [name] 在 [text] 的第几行声明，从 1 开始。找不到时是第一行 */
     fun lineOf(text: String, name: String?): Int {
