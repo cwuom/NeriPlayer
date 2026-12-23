@@ -6,7 +6,8 @@ package android.os
 interface Parcelable
 
 object SystemClock {
-    fun elapsedRealtime(): Long = System.nanoTime() / 1_000_000L
+    fun elapsedRealtime(): Long = elapsedRealtimeNanos() / 1_000_000L
+    fun elapsedRealtimeNanos(): Long = System.nanoTime()
 }
 
 /** 一起听的会话由调用方告诉它现在是不是主线程，这里只是默认值要用的名字 */

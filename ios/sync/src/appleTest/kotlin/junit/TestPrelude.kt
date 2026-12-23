@@ -12,7 +12,7 @@ class Resource(private val file: File) {
     fun toURI(): File = file
 }
 
-private fun resource(path: String): File = File(requireNotNull(platform.posix.getenv("NERI_SYNC_FIXTURES")).toKString() + path)
+private fun resource(path: String): File = File(requireNotNull(platform.posix.getenv("NERI_TEST_FIXTURES")).toKString() + path)
 
 @Suppress("UnusedReceiverParameter")
 fun KClass<*>.getResource(path: String): Resource? = resource(path).takeIf(File::exists)?.let(::Resource)
@@ -59,17 +59,6 @@ fun java.nio.file.Files.isSymbolicLink(path: java.nio.file.Path): Boolean =
     java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
         !java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
         !java.nio.file.Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-
-@Suppress("UnusedReceiverParameter")
-fun <T> java.util.concurrent.ConcurrentHashMap.Companion.newKeySet(): MutableSet<T> = LockedSet()
-
-private class LockedSet<T> : AbstractMutableSet<T>() {
-    private val values = LinkedHashSet<T>()
-    override val size: Int get() = synchronized(this) { values.size }
-    override fun add(element: T): Boolean = synchronized(this) { values.add(element) }
-    override fun iterator(): MutableIterator<T> = synchronized(this) { values.toMutableSet() }.iterator()
-}
-
 
 @Suppress("UnusedReceiverParameter")
 fun <T> java.util.Collections.enumeration(values: Collection<T>): Iterator<T> = values.iterator()

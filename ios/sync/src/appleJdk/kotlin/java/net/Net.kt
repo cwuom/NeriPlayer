@@ -7,6 +7,14 @@ class URISyntaxException(input: String) : Exception("invalid uri: $input")
 class UnknownHostException(message: String) : java.io.IOException(message)
 class ConnectException(message: String) : java.io.IOException(message)
 class SocketTimeoutException(message: String) : java.io.IOException(message)
+open class SocketException(message: String) : java.io.IOException(message)
+
+/** 只分得清“跟着系统设置走”和“不走代理” */
+class Proxy private constructor() {
+    companion object {
+        val NO_PROXY = Proxy()
+    }
+}
 
 /** 只拆不改：各部分保持原样，[path] 额外做一次百分号解码 */
 class URI(text: String) {
@@ -29,7 +37,8 @@ class URI(text: String) {
     }
 
     val host: String? get() = rawAuthority?.substringAfterLast('@')?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }?.ifEmpty { null }
-    val userInfo: String? get() = rawAuthority?.takeIf { '@' in it }?.substringBeforeLast('@')
+    val rawUserInfo: String? get() = rawAuthority?.takeIf { '@' in it }?.substringBeforeLast('@')
+    val userInfo: String? get() = rawUserInfo
     val port: Int get() = rawAuthority?.substringAfterLast('@')?.substringAfterLast(']')?.substringAfter(':', "")?.toIntOrNull() ?: -1
     val path: String get() = if ('%' in rawPath) URLDecoder.decode(rawPath.replace("+", "%2B"), "UTF-8") else rawPath
 

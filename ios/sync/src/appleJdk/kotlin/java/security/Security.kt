@@ -119,10 +119,10 @@ class MessageDigest private constructor(private val engine: Engine) {
 }
 
 class DigestInputStream(source: InputStream, val messageDigest: MessageDigest) : FilterInputStream(source) {
-    override fun read(): Int = input.read().also { if (it >= 0) messageDigest.update(it.toByte()) }
+    override fun read(): Int = `in`.read().also { if (it >= 0) messageDigest.update(it.toByte()) }
 
     override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
-        input.read(bytes, offset, length).also { if (it > 0) messageDigest.update(bytes, offset, it) }
+        `in`.read(bytes, offset, length).also { if (it > 0) messageDigest.update(bytes, offset, it) }
 
     override fun skip(count: Long): Long {
         val buffer = ByteArray(minOf(count, 8192L).toInt().coerceAtLeast(1))
