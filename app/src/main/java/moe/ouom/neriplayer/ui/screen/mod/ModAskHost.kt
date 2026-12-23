@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -81,7 +82,13 @@ private fun ModAskBody(ask: ModAsk, answers: SnapshotStateMap<String, JsonPrimit
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
     )
     val dialog = ask.dialog
-    if (dialog.items.isNotEmpty()) {
+    if (ask.lines.isNotEmpty()) {
+        Text(dialog.message, Modifier.padding(bottom = 8.dp))
+        // 每条只占一行，名字再长也不会把别的挤出去
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+            items(ask.lines) { Text(it, Modifier.padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    } else if (dialog.items.isNotEmpty()) {
         if (dialog.message.isNotBlank()) Text(dialog.message, Modifier.padding(bottom = 8.dp).heightIn(max = 160.dp).verticalScroll(rememberScrollState()))
         LazyColumn(Modifier.fillMaxWidth().wider(12.dp).heightIn(max = 360.dp)) {
             items(dialog.items) { item -> ModAskItem(item) { ask.reply(item.answer) } }

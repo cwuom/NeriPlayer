@@ -12,7 +12,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import org.junit.After
@@ -28,7 +30,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class, sdk = [35])
+@Config(application = Application::class, sdk = [35], qualifiers = "zh-rCN")
 class AppModScreenTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val screen = AppModScreen(context)
@@ -41,6 +43,7 @@ class AppModScreenTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun shown() = screen.ask.value
+    private fun song(name: String) = SongItem(1, name, "周杰伦", "", 0, 0, null)
 
     @Test
     fun oneDialogAtATime() = runTest(dispatcher) {
@@ -68,6 +71,24 @@ class AppModScreenTest {
         val mentioned = (10_000L..20_000L step 1_000L).filter { screen.mayMention(ModHook.BeforePlay, it) }
         assertEquals(listOf(10_000L, 14_000L, 18_000L), mentioned)
         assertTrue("downloads are counted on their own", screen.mayMention(ModHook.BeforeDownload, 18_500L))
+    }
+
+    @Test
+    fun aRemovalShowsWhatGoesAndWhere() = runTest(dispatcher) {
+        val asking = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", "跑步", listOf(song("晴天"), song("稻香")))) }
+        val dialog = shown()!!.dialog
+        assertEquals("从「跑步」移出 2 首歌？", dialog.title)
+        assertTrue(dialog.message, "网易云音乐" in dialog.message)
+        assertEquals(listOf("晴天 - 周杰伦", "稻香 - 周杰伦"), shown()?.lines)
+        shown()?.reply(JsonPrimitive(true))
+        assertTrue(asking.await())
+        val refused = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", null, listOf(song("晴天")))) }
+        assertEquals("取消喜欢这首歌？", shown()?.dialog?.title)
+        shown()?.reply(null)
+        assertFalse(refused.await())
+        val several = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", null, List(3) { song("$it") })) }
+        assertEquals("取消喜欢这 3 首歌？", shown()?.dialog?.title)
+        several.cancel()
     }
 
     @Test

@@ -181,6 +181,8 @@ const data = response.json()
 - 请求不超过 2 MB，响应不超过 8 MB，同时进行的不超过 32 个。
 - 明文 http 可以用，但地址不能指向本机或局域网，除非有 `network.lan`。
 
+反过来，让浏览器、电脑或快捷指令来访问你的模组，见[开放端口](./server.md)。
+
 ## 5. 保存数据
 
 权限：`storage`。
@@ -215,6 +217,7 @@ neri.source({
 | `playlist(id, 页码)` | 点开歌单 | 歌曲列表 |
 | `url(歌曲, 音质)` | 播放、下载、预加载 | 播放地址 |
 | `lyric(歌曲)` | 播放页 | 歌词 |
+| `create(标题)`、`add(id, 歌曲)`、`remove(id, 歌曲)` | 媒体库、歌曲的菜单、歌单页 | 见[让用户修改歌单](#让用户修改歌单) |
 | `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
 
 页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
@@ -300,6 +303,111 @@ login: {
 
 `type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](./examples/webdav.js)。
 
+`name` 不能是空的，最长 80 个字符。登录函数每次最多运行 20 秒。
+
+除了填表单，还可以在网页上登录，或者扫码登录。三种写法可以同时有，用户自己选，至少要有一种。
+
+#### 在网页上登录
+
+```js
+login: {
+  web: {
+    url: 'https://www.example.com/login',   // 必须是 https，主机要写进 @permission network
+    done: ['sid'],                          // 这些 Cookie 都有了就算登录好，自动关掉网页
+    async finish({ cookies, url, userAgent }) {
+      const { nickname, token } = await postJson('/login/web', { sid: cookies.sid })
+      return { name: nickname, session: { token } }
+    },
+  },
+}
+```
+
+应用在一个单独的窗口里打开这个网页，用户在网页上登录，模组看不到输入的密码，只在最后拿到结果：
+
+- `cookies` 是登录页和 `@permission network` 里写明的主机的 Cookie，包括网页脚本读不到的那些。登录时可以跳到别的 https 网站，例如用另一个账号授权，跳到 http 网址时会改开 https 的，但那些网站的 Cookie 不会给你。限定在某个路径下的 Cookie，登录时打开过那个路径下的网页才读得到，和整个网站的 Cookie 同名时以整个网站的为准。权限写成 `network *` 时只给登录页那个主机的。
+- `url` 是登录完停在的网址，`userAgent` 是网页用的浏览器标识。有的平台要求以后的请求也带着同一个标识。
+- 不写 `done` 时，由用户登录好以后点右上角的 **完成**。
+
+`neri.http.fetch` 不会自动带 Cookie。以后的请求要用到时，把它放进 `session`，自己写 `headers: { Cookie: … }`。
+
+#### 扫码登录
+
+```js
+login: {
+  qr: {
+    async create() {
+      const { key, url } = await postJson('/login/qr', {})
+      return { text: url, ticket: key, hint: '用手机应用扫码' }   // text 画成二维码
+    },
+    async check(ticket) {                                       // 每 2 秒问一次
+      const result = await getJson(`/login/qr/${ticket}`)
+      return result.token ? { name: result.nickname, session: { token: result.token } } : result.state
+    },
+  },
+}
+```
+
+`check` 返回 `'waiting'`（还没扫）、`'scanned'`（扫了，等用户确认）、`'expired'`（过期了），或者登录好的账号。连着 3 次出错就停下来，把错误显示给用户。5 分钟没有登录好也算过期，用户点 **换一张** 会重新调用 `create`。`text` 最长 1000 字节，只有它也可以直接返回文本，这时 `ticket` 就是它自己。
+
+#### 自动续期
+
+登录凭证过一段时间会失效。写了 `refresh`，应用就能在用户察觉之前换好新的：
+
+```js
+login: {
+  // ……
+  refreshHours: 20,                        // 可选。登录或上次续期满 20 小时，下一次使用前先续
+  async refresh(session) {                 // 参数是旧的 session
+    const response = await neri.http.fetch(`${BASE}/refresh`, { method: 'POST', body: { refreshToken: session.refreshToken } })
+    if (response.status === 401) return null                          // 对方不认了，请用户重新登录
+    if (!response.ok) throw new Error(`服务器返回 ${response.status}`)  // 只是暂时不行，旧的先留着
+    return { session: response.json() }                               // 账号名变了可以再带上 name
+  },
+}
+```
+
+请求时发现凭证失效，就抛出 `neri.account.expired()`：
+
+```js
+if (response.status === 401) throw neri.account.expired()
+```
+
+应用收到后调用 `refresh`，存好新的 `session`，再把刚才的函数从头做一遍，用户只觉得慢了一点。几个请求同时发现失效，也只续期一次。续不上（返回 `null`，或者没有写 `refresh`）时，账号标成“登录已失效”，探索页、媒体库和登录页会请用户重新登录。`refresh` 自己抛出错误不算失效，这一次失败，下一次再试。
+
+因为函数会重做一遍，请先发现失效，再做有后果的事。
+
+| 用法 | 说明 |
+|---|---|
+| `neri.account.session()` | 现在的 `session`，没有登录是 `null` |
+| `neri.account.state()` | `{ name, at, expired }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
+| `neri.account.use((session) => …)` | 带着 `session` 做一件事，失效时续期再重做一次。音源的函数已经自带这一层，菜单、按钮、事件和定时任务里要自己写 |
+| `neri.account.renew()` | 马上续期，返回新的 `session` |
+
+续期只在用到的时候发生。凭证几天不用就作废的平台，可以用[定时任务](#定时任务)调用 `neri.account.renew()`。`session` 转成文本后最长 65536 个字符。用户在续期途中退出或换了账号，那次续期的结果会丢掉。
+
+请存能续期的凭证，不要为了自动登录把密码存下来。
+
+### 让用户修改歌单
+
+音源写了下面几个函数，用户就能在应用里改自己在你那个平台上的歌单：
+
+```js
+create: async (title) => (await postJson('/playlists', { title })).id,   // 返回新歌单的 id
+add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
+remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+```
+
+| 写了 | 界面上多出 |
+|---|---|
+| `create` | 媒体库里这个音源的页面上，新建歌单的按钮 |
+| `add`（还要有 `playlists`） | 歌曲菜单里的“添加到……歌单”，任何来源的歌都有这一项 |
+| `remove` | 歌单里多选以后的移出，应用会先请用户确认 |
+
+- `songs` 都是你这个音源的歌。别处来的歌，应用先用你的 `search` 去找，只加有把握是同一首的，找不到的告诉用户。所以想收下别处的歌，`search` 也要写。
+- 歌单里带上 `editable: false`，应用就不提供添加和移出。用户收藏的别人的歌单请这样写。
+- 没有做成就抛出错误，不要悄悄返回。应用不会替你重试。
+- 需要登录的音源，登录以后才会出现添加的菜单。
+
 ## 7. 事件、播放器和歌单
 
 ```js
@@ -352,7 +460,71 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                    // 权限：library.read。只说有改动，内容要重新读
 ```
 
-这里只有本地歌单，不包括各平台账号里的歌单。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
+这里只有本地歌单，各平台账号里的歌单见[内置平台的账号](#内置平台的账号)。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
+
+```js
+neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read。收藏或取消收藏了一首歌
+```
+
+`library.favorite` 在改动停下来约 1 秒后送来，每首歌一次。模组自己用 `setFavorite` 改的也会送来，处理时先看看是不是已经是想要的样子，免得来回触发。一次变了超过 20 首（例如从别的设备同步、导入备份）时不逐首通知，只有 `library.changed`。要保证不漏，就定时把两边比较一遍。
+
+### 内置平台的账号
+
+用户在应用里登录过的平台，模组可以读取里面的歌单，也可以往里加歌，做跨平台同步靠的就是它。请求都由应用发出，模组拿不到登录信息。完整例子见 [playlist-sync.js](./examples/playlist-sync.js)。
+
+```js
+// 权限：platform.read
+const platforms = await neri.platform.list()                        // [{ id, name, signedIn }]
+const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, cover }]
+const songs = await neri.platform.songs('netease', lists[0].id)
+const results = await neri.platform.search('netease', '晴天 周杰伦')
+const match = await neri.platform.match('netease', song)            // 同一首歌在那个平台上是哪一首：{ song, score, sure } 或 null
+const matches = await neri.platform.match('netease', songs)         // 一次最多 200 首，顺序不变，没找到的是 null
+
+// 权限：platform.write
+const id = await neri.platform.create('netease', '跑步')             // 新歌单是私密的
+const added = await neri.platform.add('netease', id, [match.song])  // 返回真正加进去的数量
+await neri.platform.setLiked('netease', match.song, true)
+await neri.platform.remove('netease', id, [match.song])             // 每次都由应用请用户确认
+
+// 不需要权限，也不联网：在一组歌里找最像的一首
+const best = await neri.songs.closest(song, candidates)             // { index, score, sure } 或 null
+```
+
+平台标识是 `netease`、`bilibili` 和 `youtube`。`list()` 只列出现在能用的，除了它以外，每个调用都要求用户已经登录那个平台，先看 `signedIn`。
+
+**读。** 只有用户自己建的歌单，收藏的别人的歌单不在里面。`liked` 为 `true` 的是平台自己的“我喜欢的音乐”。歌单的 `id` 只属于当时登录的账号，用 `playlists` 返回的，不要自己写；用户换了账号，存着的旧 `id` 会报错，请用户重新选一次。`bilibili` 的歌单是收藏夹，没有“喜欢”，调用 `setLiked` 会报错。
+
+**找同一首歌。** `match` 按歌名、歌手、专辑和时长打分，满分 100。`sure` 为 `true` 才适合直接采用；为 `false` 时请让用户选，或者跳过。
+
+**写。** 记住这几条，模组就不会帮倒忙：
+
+- 只能加这个平台的歌。别处来的先用 `match` 换成那个平台的，否则整个调用失败。
+- 写入只发一次，不会自动重试，因为没有收到回答不等于没有写进去。出错以后先用 `songs` 重新读一遍，再决定补哪些。
+- 已经在歌单里的会跳过。平台也可能只收下一部分，所以要看返回的数量，不要当作全部成功。
+- `remove` 和取消喜欢没法撤销。它们只能在用户刚点了菜单或按钮以后调用，而且应用每次都会列出歌曲请用户确认。用户不同意时调用会抛出错误。事件和定时任务里做不了。
+- 每次写入都会记进模组的日志，用户看得到。
+
+一次最多添加或移出 1000 首，歌单名最长 40 个字符。
+
+### 定时任务
+
+```js
+neri.every({
+  id: 'sync',
+  hours: 12,             // 0.5 到 720
+  run: async () => { /* 每 12 小时做一次 */ },
+})
+```
+
+写在最外层，不需要权限。每个模组最多 10 件，用不同的 `id` 区分。
+
+- 应用开着时才会做，不会在半夜把手机叫醒。应用没开时错过的，下次打开后补做一次，错过几次也只补一次。
+- 装好以后要等满一个间隔才做第一次。想马上做，在设置里放一个按钮。
+- 一次最多运行 5 分钟。东西多就分几次做，把做到哪里存进 `neri.storage`。
+- 同一个模组的任务一件一件做。到了时间上一次还没做完或者还在排队，这一次就跳过。
+- 没有用户在操作，所以不能弹窗、复制、分享，也不能从平台账号里移出歌曲。要告诉用户什么就用 `neri.ui.toast`。
+- 失败了不会马上重来，等下一个间隔。时间要紧的事不要放在这里。
 
 ### 把歌交还给应用
 
@@ -755,11 +927,13 @@ try {
 |---|---|
 | 脚本大小 | 200 万个字符 |
 | 内存 | 每个模组 48 MB |
+| 一次交给应用的内容 | 处理函数的返回值和接口的参数，写成 JSON 以后 8 MB。超过时只有这一次调用失败 |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
-| 一次调用 | 20 秒，菜单和按钮 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
+| 一次调用 | 20 秒，菜单、按钮和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
 | 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
+| 开放的端口 | 每个模组 1 个；同时 12 个连接；请求 2 MB；回答 5 MB、20 秒内；详见[开放端口](./server.md#限制) |
 | 保存的数据 | 1 MB |
 | 设置项 | 64 个 |
 | 一页歌曲或歌单 | 1000 条 |
@@ -770,6 +944,9 @@ try {
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
 | 一次交给应用的歌 | 5000 首 |
+| 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符 |
+| 定时任务 | 10 件，间隔 0.5 到 720 小时 |
+| 登录 | 账号名 80 个字符；续期后的 `session` 65536 个字符；二维码内容 1000 字节，5 分钟内有效 |
 | 复制和分享的文字 | 10 万个字符 |
 | 日志 | 300 行，每行 4096 个字符 |
 

@@ -17,6 +17,128 @@
      "name": "neri.account.session",
      "more": "{{用户在你的音源里登录以后才有内容。session 由应用加密保存，退出登录或卸载时删除。|Available after the user signed in to your source. The app stores it encrypted and deletes it on sign-out or uninstall.}}",
      "code": "neri.source({\n  name: '{{要登录的音源|Source with sign-in}}',\n  login: {\n    fields: [\n      { key: 'user', title: '{{用户名|User name}}' },\n      { key: 'password', title: '{{密码|Password}}', type: 'password' },\n    ],\n    submit: async ({ user, password }) => ({ name: user, session: { token: neri.crypto.sha256(password) } }),\n  },\n  search: async (query, page) => {\n    const session = await neri.account.session()\n    if (!session) throw new Error('{{请先登录|Please sign in first}}')\n    return []\n  },\n})"
+    },
+    {
+     "name": "neri.account.expired",
+     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。音源的 create、add 和 remove 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. After a renewal, create, add and remove of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
+     "code": "const host = 'https://api.example.com'\nconst ask = async (path, token) => {\n  const response = await neri.http.fetch(host + path, { headers: { authorization: `Bearer ${token}` } })\n  if (response.status === 401) throw neri.account.expired()\n  return response.json()\n}\n\nneri.source({\n  name: '{{会续期的音源|Source that renews}}',\n  login: {\n    fields: [{ key: 'token', title: '{{访问令牌|Access token}}', type: 'password' }],\n    submit: async ({ token }) => ({ name: (await ask('/me', token)).name, session: { token } }),\n    refresh: async ({ token }) => ({ session: { token: (await ask('/renew', token)).token } }),\n    refreshHours: 24,\n  },\n  search: async (query) => ask(`/search?q=${encodeURIComponent(query)}`, (await neri.account.session()).token),\n})",
+     "header": [
+      "permission network api.example.com"
+     ]
+    },
+    {
+     "name": "neri.account.use",
+     "more": "{{菜单、事件和定时任务里要用登录信息时用它，失效了会自动续期再重做一次。音源的方法本来就是这样，不用再套一层。|For menus, events and tasks that need the account. An expired sign-in is renewed and the work repeated. Source methods already work this way.}}",
+     "code": "neri.menu({\n  id: 'mark',\n  title: '{{标记为已听|Mark as heard}}',\n  onClick: (song) => neri.account.use(async (session) => {\n    console.log(session?.token ? '{{已登录|Signed in}}' : '{{没有登录|Signed out}}', song.title)\n  }),\n})",
+     "header": [
+      "permission account"
+     ]
+    },
+    {
+     "name": "neri.account.renew",
+     "code": "const state = await neri.account.state()\nif (state && Date.now() - state.at > 24 * 60 * 60 * 1000) await neri.account.renew()",
+     "run": true
+    },
+    {
+     "name": "neri.account.state",
+     "more": "{{at 是登录或上次续期的时刻。用户退出或换了账号以后，还没做完的续期会作废，不会盖掉新的账号。|at is when the account was signed in or last renewed. Once the user signs out or changes the account, a renewal still under way is dropped and never overwrites the new one.}}",
+     "code": "const account = await neri.account.state()\nconsole.log(account ? `${account.name} ${new Date(account.at).toLocaleString()}` : '{{没有登录|Signed out}}')",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "platform",
+   "title": "{{平台账号和同步|Platform accounts and sync}}",
+   "about": "{{读取用户登录的内置平台，把歌单搬到另一个平台，建歌单、加歌、收藏|Read the built-in platforms the user signed in to, carry playlists from one to another, create playlists, add and like songs}}",
+   "topics": [
+    {
+     "name": "neri.platform.list",
+     "more": "{{模组看不到登录信息，请求都由应用发出。除了这一个，其他调用都要用户先登录那个平台。|A mod never sees the sign-in. The app sends every request. Every call but this one needs the user to be signed in to the platform.}}",
+     "code": "for (const { id, name, signedIn } of await neri.platform.list()) console.log(id, name, signedIn)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.playlists",
+     "more": "{{bilibili 的歌单是收藏夹，没有“我喜欢的音乐”。|Playlists on bilibili are favorite folders. It has no liked songs.}}",
+     "code": "for (const { title, songCount, liked } of await neri.platform.playlists('netease')) console.log(liked ? '♥' : ' ', title, songCount)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.songs",
+     "code": "const [first] = await neri.platform.playlists('netease')\nconst songs = first ? await neri.platform.songs('netease', first.id) : []\nconsole.log(songs.length)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.search",
+     "code": "const found = await neri.platform.search('youtube', '{{晴天 周杰伦|Yellow Coldplay}}')\nconsole.log(found.slice(0, 5).map((song) => `${song.title} - ${song.artist}`).join('\\n'))",
+     "run": true
+    },
+    {
+     "name": "neri.platform.match",
+     "more": "{{按歌名、歌手、专辑和时长打分。sure 为 false 的很像但没有把握，最好让用户挑，或者跳过。一次最多 200 首，其中有的没查成时，那一首是 { song: null, sure: false, error }。|Compares title, artist, album and length. When sure is false it looks right but may be another version, so let the user choose or skip it. Up to 200 songs at once. One that could not be looked up is { song: null, sure: false, error }.}}",
+     "code": "const { song } = await neri.player.current()\nconst match = song && await neri.platform.match('youtube', song)\nif (match) console.log(match.sure, match.score, match.song.title)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.add",
+     "more": "{{只收这个平台的歌，别处的歌先用 match 找到对应的那首。已有的不会重复。一次最多 1000 首，做过什么会写进日志，用户看得到。|Takes songs of this platform only. Look up the others with match first. Songs already there are not repeated. Up to 1000 at once, and everything done is written to the log the user can read.}}",
+     "code": "neri.menu({\n  id: 'copy',\n  title: '{{把队列存到 YouTube|Save the queue to YouTube}}',\n  onClick: async () => {\n    const { items } = await neri.player.queue()\n    const matches = await neri.platform.match('youtube', items.slice(0, 200))\n    const songs = matches.filter((match) => match?.sure).map((match) => match.song)\n    if (!songs.length) return\n    const id = await neri.platform.create('youtube', '{{从手机带来的|From my phone}}')\n    console.log(await neri.platform.add('youtube', id, songs), items.length)\n  },\n})"
+    },
+    {
+     "name": "neri.platform.create",
+     "code": "neri.menu({\n  id: 'new-playlist',\n  title: '{{用这首歌新建歌单|New playlist with this song}}',\n  sources: 'netease',\n  onClick: async (song) => neri.platform.add('netease', await neri.platform.create('netease', song.title), song),\n})"
+    },
+    {
+     "name": "neri.platform.remove",
+     "more": "{{没法撤销，所以只能在用户点了菜单或按钮以后用，应用每次都会列出要移出的歌让用户确认。歌单要是用户自己的，每一首都要在里面，否则什么都不会动。用户没同意时 error.code 是 declined。|It cannot be undone, so it only works after the user tapped a menu item or a button, and the app lists the songs and asks each time. It has to be one of the user's own playlists and every song has to be in it, or nothing is changed. When the user does not agree, error.code is declined.}}",
+     "code": "neri.menu({\n  id: 'unsave',\n  title: '{{从第一个歌单移出|Remove from the first playlist}}',\n  sources: 'netease',\n  onClick: async (song) => {\n    const [first] = await neri.platform.playlists('netease')\n    if (first) await neri.platform.remove('netease', first.id, song)\n  },\n})"
+    },
+    {
+     "name": "neri.platform.setLiked",
+     "more": "{{bilibili 没有“喜欢”，调用会失败。取消喜欢要用户确认。|bilibili has no liked songs, so the call fails there. The user confirms an unlike.}}",
+     "code": "neri.menu({\n  id: 'like',\n  title: '{{在网易云也喜欢|Like on NetEase too}}',\n  onClick: async (song) => {\n    const match = await neri.platform.match('netease', song)\n    if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n  },\n})"
+    },
+    {
+     "name": "neri.songs.closest",
+     "more": "{{只比较文字和时长，不联网，也不需要权限。适合在自己平台的搜索结果里认出同一首歌。|Compares texts and length without using the network or any permission. Useful for recognising a song among the search results of your own platform.}}",
+     "code": "const wanted = { title: '晴天', artist: '周杰伦', durationMs: 269000 }\nconst results = [\n  { title: '晴天 (Live)', artist: '周杰伦', durationMs: 301000 },\n  { title: '晴天', artist: '周杰伦', durationMs: 269000 },\n]\nconsole.log(await neri.songs.closest(wanted, results))",
+     "run": true
+    },
+    {
+     "name": "neri.every",
+     "more": "{{只在应用开着时计时，不会唤醒手机。错过的下次打开应用时补做一次。最多 10 件，每次最多运行 5 分钟。|Counts only while the app is open and never wakes the phone. A missed run is made up for once the app opens again. Up to 10 tasks, each may run for 5 minutes.}}",
+     "code": "neri.every({\n  id: 'backup',\n  hours: 12,\n  run: async () => {\n    const liked = (await neri.platform.playlists('netease')).find((playlist) => playlist.liked)\n    if (liked) await neri.storage.set('liked', (await neri.platform.songs('netease', liked.id)).map((song) => song.id))\n  },\n})"
+    }
+   ]
+  },
+  {
+   "name": "server",
+   "title": "{{开放端口|Open a port}}",
+   "about": "{{让浏览器、快捷指令、电脑或别的程序访问你的模组，例如用电脑遥控播放|Let browsers, shortcuts, computers or other programs use your mod, for example to control playback from a computer}}",
+   "topics": [
+    {
+     "name": "neri.server.listen",
+     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
+     "code": "const page = `<!doctype html><meta name=\"viewport\" content=\"width=device-width\">\n<h1 id=\"title\"></h1><button onclick=\"fetch('/next', { method: 'POST' })\">{{下一首|Next}}</button>\n<script>\n  fetch('/now').then((it) => it.json()).then((it) => { title.textContent = it.title })\n</script>`\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /': () => ({ html: page }),\n    'GET /now': async () => ({ json: { title: (await neri.player.current()).song?.title ?? '' } }),\n    'POST /next': () => neri.player.next(),\n  },\n})"
+    },
+    {
+     "name": "neri.server.stop",
+     "more": "{{关掉模组、收回权限或卸载时，应用会自己关上端口，不用写它。|The app closes the port by itself when the mod is turned off, loses the permission or is uninstalled.}}",
+     "code": "function apply() {\n  if (neri.settings.get('sharing')) neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n  else neri.server.stop()\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"sharing\",\"type\":\"switch\",\"title\":\"{{开放端口|Open the port}}\",\"default\":false}"
+     ]
+    },
+    {
+     "name": "neri.server.address",
+     "more": "{{地址里带着密钥，只给用户自己看，不要发到网上。problem 说明没有开成的原因：in-use 是端口被占用，reserved 是应用自己要用，换一个端口就好。|The address contains the key, show it to the user only and never send it anywhere. problem says why the port did not open: in-use means something else has it, reserved means the app needs it. Pick another port then.}}",
+     "code": "neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n\nneri.menu({\n  id: 'address',\n  title: '{{遥控地址|Address of the port}}',\n  onClick: async () => {\n    const address = await neri.server.address()\n    if (address?.problem) console.warn('port', address.problem)\n    else await neri.ui.dialog({ title: '{{用浏览器打开|Open in a browser}}', message: address?.lan ?? address?.local ?? '' })\n  },\n})"
+    },
+    {
+     "name": "neri.server.push",
+     "more": "{{网页用 new EventSource('/events') 接着收，不用反复来问。同时最多 4 个连接在听，收得太慢的会被断开，浏览器会自己重新连上。data 是对象时会转成 JSON。|A page receives it with new EventSource('/events') instead of asking again and again. Up to 4 connections may listen, one that does not keep up is disconnected and the browser connects again. Objects are sent as JSON.}}",
+     "code": "const now = (song) => ({ title: song?.title ?? '', artist: song?.artist ?? '' })\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /events': async () => ({ stream: 'now', data: now((await neri.player.current()).song) }),\n  },\n})\n\nneri.on('player.track', ({ song }) => neri.server.push('now', now(song)))"
     }
    ]
   },
@@ -148,6 +270,11 @@
      "name": "library.changed",
      "more": "{{新建、删除歌单或增减歌曲以后收到，连续的改动合成一次。不说改了什么，需要时用 neri.library 重新读取。|Sent after playlists were created, deleted or edited. Changes in a row are sent once. It does not say what changed, so read it again with neri.library.}}",
      "code": "neri.on('library.changed', async () => console.log((await neri.library.playlists()).length))"
+    },
+    {
+     "name": "library.favorite",
+     "more": "{{收藏有变化后约 1 秒收到，每首一次，模组自己用 neri.library.setFavorite 改的也算。一次变了超过 20 首（同步、导入）时不逐首通知。适合把收藏同步到别的平台。|Sent about a second after the favorites change, once per song, also for changes made with neri.library.setFavorite. When more than 20 change at once (sync, import), they are not reported one by one. Handy for copying favorites to another platform.}}",
+     "code": "neri.on('library.favorite', async ({ song, favorite }) => {\n  if (!favorite) return\n  const match = await neri.platform.match('netease', song)\n  if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n})"
     },
     {
      "name": "download.finished",
@@ -928,6 +1055,18 @@
     },
     {
      "name": "@permission library.write"
+    },
+    {
+     "name": "@permission platform.read"
+    },
+    {
+     "name": "@permission platform.write"
+    },
+    {
+     "name": "@permission server"
+    },
+    {
+     "name": "@permission server.lan"
     },
     {
      "name": "@permission ui.menu"

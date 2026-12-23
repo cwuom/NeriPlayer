@@ -163,7 +163,7 @@ When the AI submits a new mod, the phone shows the same install page as always, 
 - **It cannot approve anything for you.** A new mod, a new permission or a new host needs your tap on the phone. An update that changes only code and asks for nothing new runs at once.
 - **It cannot widen its own rights.** A permission you turned off stays off when the code changes, and a mod you turned off stays off after an update.
 - **It cannot see your screen.** A preview is a separate sketch with nothing but the background, effects and icons of that mod. Its cover and buttons are stand-ins.
-- **It cannot sign in for you**, and it cannot read your sign-ins to NetEase, Bilibili, YouTube or your music server.
+- **It cannot sign in for you**, and it cannot read your sign-ins to NetEase, Bilibili, YouTube or your music server. If you allowed a mod to see or change your platform accounts, a trial run really reads and changes the playlists there.
 - **It can read what belongs to the mod itself.** Being able to change the code and read the log means being able to read the data the mod saved and its own sign-in. Share a mod that signs in somewhere only with an AI tool you trust.
 
 **Settings → Network → Local network MCP** shows what it did recently. Turning off **Let AI tools develop mods** or stopping the service takes effect immediately and cancels unanswered requests. If you think the token leaked, tap **Reset token** and the old one stops working.

@@ -48,12 +48,34 @@
     {"name": "neri.library.playlists", "call": "()", "returns": "LibraryPlaylist[]", "needs": "library.read", "zh": "全部本地歌单", "en": "All local playlists"},
     {"name": "neri.library.songs", "call": "(playlistId)", "returns": "Song[]", "needs": "library.read", "zh": "一个歌单里的歌", "en": "The songs of a playlist"},
     {"name": "neri.library.isFavorite", "call": "(song)", "args": ["SongChoice"], "needs": "library.read", "zh": "有没有收藏", "en": "Whether it is a favorite"},
-    {"name": "neri.library.setFavorite", "call": "(song, favorite)", "insert": "(song, true)", "args": ["SongChoice"], "needs": "library.write", "zh": "收藏或取消收藏", "en": "Add to or remove from favorites"},
+    {"name": "neri.library.setFavorite", "call": "(song, favorite)", "insert": "(song, true)", "args": ["SongChoice"], "needs": "library.write", "zh": "收藏或取消收藏。收藏和网易云双向同步时，取消要用户确认", "en": "Add to or remove from favorites. While favorites sync both ways with NetEase, the user confirms a removal"},
     {"name": "neri.library.create", "call": "(title, songs?)", "insert": "('$0', songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "新建歌单，返回它的 id", "en": "Create a playlist. Resolves to its id"},
     {"name": "neri.library.add", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "加进歌单，返回真正加进去的数量，已有的不会重复", "en": "Add to a playlist. Resolves to how many were new"},
     {"name": "neri.library.remove", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "移出歌单", "en": "Remove from a playlist"},
     {"name": "neri.account", "zh": "用户在你的音源里登录的账号", "en": "The account signed in to your source"},
-    {"name": "neri.account.session", "call": "()", "needs": "account", "zh": "login.submit 返回的 session，没有登录时是 null", "en": "The session login.submit returned, or null"},
+    {"name": "neri.account.session", "call": "()", "needs": "account", "zh": "登录或续期时存下的 session，没有登录时是 null", "en": "The session stored at sign-in or renewal, or null"},
+    {"name": "neri.account.state", "call": "()", "needs": "account", "returns": "Account", "zh": "登录的账号 { name, at, expired }，没有登录时是 null", "en": "The signed-in account { name, at, expired }, or null"},
+    {"name": "neri.account.renew", "call": "()", "needs": "account", "zh": "立即用 login.refresh 续期，返回新的 session", "en": "Renew with login.refresh now. Resolves to the new session"},
+    {"name": "neri.account.use", "call": "(run)", "insert": "(async (session) => {\n  $0\n})", "needs": "account", "zh": "带着有效的 session 做一件事。失效时先续期，再重做一次。音源的方法本来就是这样", "en": "Do something with a valid session. When it has expired, it is renewed and tried again. Source methods already work this way"},
+    {"name": "neri.account.expired", "call": "(message?)", "insert": "()", "zh": "对方说登录失效时 throw 它，应用会续期再重试。create、add 和 remove 只续期，不会重做", "en": "Throw it when the server says the sign-in is no longer valid. The app renews and tries again, except for create, add and remove"},
+    {"name": "neri.platform", "zh": "用户在应用里登录的内置平台账号", "en": "The accounts of built-in platforms the user signed in to"},
+    {"name": "neri.platform.list", "call": "()", "needs": "platform.read", "returns": "Platform[]", "zh": "有哪些内置平台，各自登录了没有", "en": "The built-in platforms and whether each is signed in"},
+    {"name": "neri.platform.playlists", "call": "(platform)", "insert": "('$0')", "args": ["#platforms"], "needs": "platform.read", "returns": "PlatformPlaylist[]", "zh": "账号里的歌单，liked 为 true 的是“我喜欢的音乐”", "en": "Playlists of the account. liked marks the one with liked songs"},
+    {"name": "neri.platform.songs", "call": "(platform, playlistId)", "insert": "('$0', playlist.id)", "args": ["#platforms"], "needs": "platform.read", "returns": "Song[]", "zh": "一个歌单里的歌", "en": "The songs of a playlist"},
+    {"name": "neri.platform.search", "call": "(platform, query)", "insert": "('$0', query)", "args": ["#platforms"], "needs": "platform.read", "returns": "Song[]", "zh": "在这个平台搜歌", "en": "Search songs on this platform"},
+    {"name": "neri.platform.match", "call": "(platform, songs)", "insert": "('$0', songs)", "args": ["#platforms", "SongChoice"], "needs": "platform.read", "returns": "Match", "zh": "在另一个平台找同一首歌，返回 { song, score, sure }，没找到时是 null。给一组歌就返回一组", "en": "Find the same song on another platform. Resolves to { song, score, sure } or null. A list gives a list"},
+    {"name": "neri.platform.create", "call": "(platform, title)", "insert": "('$0', title)", "args": ["#platforms"], "needs": "platform.write", "zh": "在账号里新建歌单，返回它的 id", "en": "Create a playlist in the account. Resolves to its id"},
+    {"name": "neri.platform.add", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "往账号的歌单里加歌，只收这个平台的歌，返回加进去的数量，中途被拒绝时会比给的少", "en": "Add songs of this platform to a playlist of the account. Resolves to how many were added, fewer when the platform refused halfway"},
+    {"name": "neri.platform.remove", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "从用户自己的歌单里移出歌，每一首都要在里面。只能在用户点了菜单或按钮以后用，每次都要用户确认，没同意时 error.code 是 declined", "en": "Take songs out of one of the user's own playlists, each has to be in it. Only after the user tapped something, and the user confirms each time. error.code is declined when they do not"},
+    {"name": "neri.platform.setLiked", "call": "(platform, song, liked)", "insert": "('$0', song, true)", "args": ["#platforms"], "needs": "platform.write", "zh": "喜欢或取消喜欢一首歌。取消时要用户确认", "en": "Like or unlike a song. The user confirms an unlike"},
+    {"name": "neri.songs", "zh": "比对歌曲", "en": "Compare songs"},
+    {"name": "neri.songs.closest", "call": "(song, candidates)", "insert": "(song, results)", "returns": "Closest", "zh": "在搜到的结果里找最像的一首，返回 { index, score, sure }，都不像时是 null。不联网", "en": "Find the closest of some results. Resolves to { index, score, sure } or null. No network"},
+    {"name": "neri.every", "call": "(task)", "insert": "({\n  id: '$0',\n  hours: 12,\n  run: async () => {\n    \n  },\n})", "args": ["Task"], "zh": "应用开着时每隔几小时做一次，错过的下次打开补做", "en": "Do something every few hours while the app is open. A missed run is made up for next time"},
+    {"name": "neri.server", "zh": "在手机上开放一个端口，让浏览器、快捷指令或别的设备访问你的模组", "en": "Open a port on the phone for browsers, shortcuts or other devices"},
+    {"name": "neri.server.listen", "call": "(server)", "insert": "({\n  port: 8790,\n  routes: {\n    'GET /': () => '$0',\n  },\n})", "args": ["Server"], "needs": "server", "zh": "开放端口，每个模组一个。再调用一次就换成新的", "en": "Open a port, one per mod. Calling it again replaces the former one"},
+    {"name": "neri.server.stop", "call": "()", "zh": "关上端口", "en": "Close the port"},
+    {"name": "neri.server.address", "call": "()", "returns": "ServerAddress", "needs": "server", "zh": "能打开的地址，已经带上密钥。没有开放端口时是 null", "en": "The addresses to open, key included, or null without a port"},
+    {"name": "neri.server.push", "call": "(channel, data)", "insert": "('$0', data)", "needs": "server", "zh": "把内容发给所有听着这个频道的连接，返回发给了几个", "en": "Send something to everyone listening to the channel. Resolves to how many"},
     {"name": "neri.crypto", "zh": "加密和摘要", "en": "Ciphers and digests"},
     {"name": "neri.crypto.md5", "call": "(data)", "zh": "MD5，返回小写十六进制", "en": "MD5 as lowercase hex"},
     {"name": "neri.crypto.sha1", "call": "(data)", "zh": "SHA-1，返回小写十六进制", "en": "SHA-1 as lowercase hex"},
@@ -191,7 +213,8 @@
       {"name": "title", "zh": "歌单名", "en": "Title"},
       {"name": "description", "zh": "说明", "en": "Description"},
       {"name": "coverUrl", "zh": "封面地址", "en": "Cover address"},
-      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"}
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "editable", "zh": "写 false 表示是别人的歌单，应用里就不提供添加和移出", "en": "false for a playlist of somebody else, so the app offers no adding or removing"}
     ]},
     "ExploreSection": {"members": [
       {"name": "title", "zh": "这一栏的标题", "en": "Title of the row"},
@@ -221,22 +244,127 @@
       {"name": "hint", "zh": "表单上方的说明", "en": "Text above the form"},
       {"name": "fields", "shape": "LoginField[]", "insert": "[\n  { key: '$0', title: '', type: 'text' },\n]", "zh": "表单里的输入框", "en": "Fields of the form"},
       {"name": "submit", "call": "(values)", "returns": "LoginResult", "insert": "async submit(values) {\n  $0\n  return { name: values.user, session: {} }\n}", "zh": "核对账号，返回显示的名字和 session", "en": "Check the account. Return a name and a session"},
+      {"name": "qr", "shape": "QrLogin", "insert": "{\n  $0\n}", "zh": "扫码登录", "en": "Sign in with a QR code"},
+      {"name": "web", "shape": "WebLogin", "insert": "{\n  $0\n}", "zh": "在对方的网页上登录", "en": "Sign in on the platform's own page"},
+      {"name": "refresh", "call": "(session)", "insert": "async refresh(session) {\n  $0\n  return { session }\n}", "returns": "Renewal", "zh": "用旧的 session 换新的，返回 { session }。换不了就返回 null，应用会请用户重新登录", "en": "Trade the old session for a new one and return { session }. Return null when it cannot be renewed, and the app asks the user to sign in again"},
+      {"name": "refreshHours", "insert": "$0", "zh": "登录多少小时以后该续期。不写就只在失效时续", "en": "Renew this many hours after signing in. Without it, only when the session has expired"},
       {"name": "logout", "call": "()", "insert": "logout: () => $0", "zh": "退出登录时清理", "en": "Clean up on sign-out"}
     ]},
+    "QrLogin": {"members": [
+      {"name": "create", "call": "()", "insert": "async create() {\n  $0\n  return { text: '', ticket: '' }\n}", "returns": "QrCode", "zh": "要一张二维码，返回 { text, ticket }。text 会画成二维码，ticket 原样交给 check", "en": "Request a code. Return { text, ticket }: text becomes the QR code and ticket is handed to check"},
+      {"name": "check", "call": "(ticket)", "insert": "async check(ticket) {\n  $0\n  return 'waiting'\n}", "returns": "LoginResult", "zh": "每 2 秒问一次扫了没有：'waiting'、'scanned'、'expired'，成功时返回账号", "en": "Asked every 2 seconds. Answer 'waiting', 'scanned', 'expired', or the account once signed in"}
+    ]},
+    "QrCode": {"members": [
+      {"name": "text", "zh": "二维码的内容，通常是一个网址", "en": "What the QR code holds, usually an address"},
+      {"name": "ticket", "zh": "查询扫码结果用的凭据", "en": "What check needs to look up the result"},
+      {"name": "hint", "zh": "二维码下方的说明", "en": "Text below the code"}
+    ]},
+    "WebLogin": {"members": [
+      {"name": "url", "insert": "'https://$0'", "zh": "登录页，主机要写在 @permission network 里", "en": "The sign-in page. Its host must be listed in @permission network"},
+      {"name": "done", "insert": "['$0']", "zh": "出现这些 cookie 就算登录好了。不写就由用户点“完成”", "en": "Signed in once these cookies exist. Without them the user taps Done"},
+      {"name": "finish", "call": "(page)", "insert": "async finish({ cookies }) {\n  return { name: '$0', session: { cookies } }\n}", "returns": "LoginResult", "input": "WebPage", "zh": "拿到 { cookies, url, userAgent }，返回账号。只有网络名单里的主机的 cookie", "en": "Receives { cookies, url, userAgent } and returns the account. Only cookies of the listed hosts are included"}
+    ]},
+    "WebPage": {"variables": ["page"], "members": [
+      {"name": "cookies", "zh": "名字和内容，例如 cookies.token", "en": "Names and values, such as cookies.token"},
+      {"name": "url", "zh": "登录完停在哪个网址", "en": "The address the page ended on"},
+      {"name": "userAgent", "zh": "网页用的浏览器标识，有的平台要求以后也用它", "en": "The browser identity of the page. Some platforms expect it again later"}
+    ]},
+    "Renewal": {"members": [
+      {"name": "session", "zh": "新的 session，替换旧的", "en": "The new session, replacing the old one"},
+      {"name": "name", "zh": "账号名变了才需要写", "en": "Only when the account name changed"}
+    ]},
     "LoginResult": {"members": [
-      {"name": "name", "zh": "显示的账号名", "en": "Account name to show"},
+      {"name": "name", "zh": "显示的账号名，不能是空的", "en": "Account name to show. It must not be empty"},
       {"name": "session", "zh": "加密保存，用 neri.account.session() 取回", "en": "Stored encrypted. Read it with neri.account.session()"}
     ]},
     "Source": {"members": [
       {"name": "name", "zh": "显示在探索页和媒体库的名字", "en": "Name shown in Explore and Library"},
       {"name": "qualities", "words": "#qualities", "insert": "['$0']", "zh": "支持的音质", "en": "Supported qualities"},
-      {"name": "login", "shape": "Login", "needs": "account", "zh": "登录表单", "en": "Sign-in form"},
+      {"name": "login", "shape": "Login", "needs": "account", "zh": "登录：表单、扫码、网页，到期自动续期", "en": "Sign-in with a form, a QR code or a web page, renewed when due"},
       {"name": "search", "call": "(query, page)", "returns": "SongPage", "insert": "async search(query, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "搜索，page 从 1 开始", "en": "Search. page starts at 1"},
       {"name": "url", "call": "(song, quality)", "returns": "Stream", "insert": "async url(song, quality) {\n  $0\n  return { url: '' }\n}", "zh": "返回播放地址", "en": "Return the stream address"},
       {"name": "lyric", "call": "(song)", "returns": "Lyrics", "insert": "async lyric(song) {\n  $0\n  return { lyric: '' }\n}", "zh": "返回歌词", "en": "Return the lyrics"},
       {"name": "playlists", "call": "()", "returns": "PlaylistInput[]", "insert": "async playlists() {\n  $0\n  return []\n}", "zh": "媒体库里的歌单", "en": "Playlists in Library"},
       {"name": "playlist", "call": "(id, page)", "returns": "SongPage", "insert": "async playlist(id, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "打开一个歌单", "en": "Open a playlist"},
+      {"name": "create", "call": "(title)", "insert": "async create(title) {\n  $0\n  return ''\n}", "zh": "在你的平台新建歌单，返回它的 id", "en": "Create a playlist on your platform and return its id"},
+      {"name": "add", "call": "(id, songs)", "insert": "async add(id, songs) {\n  $0\n}", "zh": "往歌单里加歌。songs 都是你这个音源的歌，别处来的歌应用已经先找好了", "en": "Add songs to a playlist. They are all from your source, the app looked up the others first"},
+      {"name": "remove", "call": "(id, songs)", "insert": "async remove(id, songs) {\n  $0\n}", "zh": "从歌单里移出歌", "en": "Take songs out of a playlist"},
       {"name": "explore", "call": "()", "returns": "ExploreSection[]", "insert": "async explore() {\n  $0\n  return []\n}", "zh": "探索页的推荐", "en": "Recommendations in Explore"}
+    ]},
+    "Task": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "这件事的标识", "en": "Id of the task"},
+      {"name": "hours", "insert": "$0", "zh": "隔几小时，最短半小时，最长 30 天", "en": "Hours in between, from half an hour to 30 days"},
+      {"name": "run", "call": "()", "insert": "run: async () => {\n  $0\n}", "zh": "到时候做什么", "en": "What to do"}
+    ]},
+    "Server": {"members": [
+      {"name": "port", "insert": "$0", "zh": "1024 到 65535", "en": "From 1024 to 65535"},
+      {"name": "routes", "insert": "routes: {\n  'GET /$0': () => {\n    \n  },\n}", "zh": "哪个请求交给哪个函数，例如 'GET /songs/:id'。:id 的内容在 request.params 里", "en": "Which function answers what, for example 'GET /songs/:id'. The value of :id is in request.params"},
+      {"name": "onRequest", "call": "(request)", "input": "ServerRequest", "returns": "ServerAnswer", "insert": "onRequest: async (request) => {\n  $0\n}", "zh": "routes 里没有写到的请求", "en": "Requests that no route takes"},
+      {"name": "lan", "values": ["true"], "needs": "server.lan", "zh": "让同一网络里的其他设备也能访问，用户要另外同意", "en": "Also for other devices in the same network, which the user allows separately"},
+      {"name": "open", "values": ["true"], "zh": "不需要密钥，谁都能访问。应用会提醒用户", "en": "No key needed, anyone can use it. The app warns the user"},
+      {"name": "origins", "insert": "origins: ['https://$0']", "zh": "允许哪些网站的网页访问，默认都不允许", "en": "Websites whose pages may use it. None by default"}
+    ]},
+    "ServerRequest": {"variables": ["request"], "members": [
+      {"name": "method", "values": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], "zh": "请求方法", "en": "The method"},
+      {"name": "path", "zh": "路径，例如 /songs/1", "en": "The path, such as /songs/1"},
+      {"name": "params", "zh": "路径里 :名字 对应的内容", "en": "The values of :name in the path"},
+      {"name": "query", "zh": "问号后面的参数，都是文字", "en": "What follows the question mark, all texts"},
+      {"name": "headers", "zh": "请求头，名字一律小写。密钥不在里面", "en": "Headers, names in lowercase. The key is not among them"},
+      {"name": "remote", "zh": "对方的 IP 地址", "en": "The IP address of the other side"},
+      {"name": "text", "call": "()", "zh": "文本内容", "en": "Body as text"},
+      {"name": "json", "call": "()", "zh": "解析成 JSON，写错了的请求会自动得到 400", "en": "Body as JSON. A malformed one is answered with 400"},
+      {"name": "form", "call": "()", "zh": "解析成表单", "en": "Body as a form"},
+      {"name": "bytes", "call": "()", "zh": "二进制内容", "en": "Body as bytes"}
+    ]},
+    "ServerAnswer": {"members": [
+      {"name": "json", "zh": "回答一段 JSON", "en": "Answer with JSON"},
+      {"name": "html", "insert": "html: `$0`", "zh": "回答一个网页", "en": "Answer with a page"},
+      {"name": "text", "zh": "回答一段文字，直接返回字符串也一样", "en": "Answer with text. Returning a string does the same"},
+      {"name": "bytes", "zh": "回答二进制内容，用 type 说明是什么", "en": "Answer with bytes. Say what they are with type"},
+      {"name": "type", "zh": "内容类型，例如 image/png", "en": "Content type, such as image/png"},
+      {"name": "status", "insert": "$0", "zh": "状态码，默认 200", "en": "Status code, 200 by default"},
+      {"name": "headers", "insert": "{ $0 }", "zh": "响应头", "en": "Headers"},
+      {"name": "stream", "zh": "不马上结束，接着收 neri.server.push 发到这个频道的内容。浏览器里用 EventSource 接", "en": "Keep the answer open and pass on what neri.server.push sends to this channel. Read it with EventSource"},
+      {"name": "data", "zh": "和 stream 一起用，接上以后先发的第一条", "en": "With stream, the first message sent at once"}
+    ]},
+    "ServerAddress": {"variables": ["address"], "members": [
+      {"name": "local", "zh": "在这台手机上打开的地址", "en": "The address on this phone"},
+      {"name": "lan", "zh": "同一网络里的设备用的地址，没有开给它们时是 null", "en": "The address for devices in the same network, or null"},
+      {"name": "port", "zh": "端口", "en": "The port"},
+      {"name": "open", "values": ["true", "false"], "zh": "是不是不需要密钥", "en": "Whether it works without a key"},
+      {"name": "problem", "values": ["invalid", "reserved", "in-use", "failed"], "zh": "没有开成的原因，开着时是 null", "en": "Why it did not open, null while it is open"}
+    ]},
+    "Account": {"members": [
+      {"name": "name", "zh": "登录时返回的名字", "en": "The name returned at sign-in"},
+      {"name": "at", "zh": "登录或上次续期的时刻，毫秒", "en": "When it was signed in or last renewed, in milliseconds"},
+      {"name": "expired", "values": ["true", "false"], "zh": "续期没成功，正等着用户重新登录", "en": "It could not be renewed and waits for the user to sign in again"}
+    ]},
+    "Platform": {"members": [
+      {"name": "id", "words": "#platforms", "zh": "平台标识", "en": "Id of the platform"},
+      {"name": "name", "zh": "显示的名字", "en": "Name to show"},
+      {"name": "signedIn", "values": ["true", "false"], "zh": "用户登录了没有", "en": "Whether the user is signed in"}
+    ]},
+    "PlatformPlaylist": {"members": [
+      {"name": "id", "zh": "歌单标识", "en": "Id of the playlist"},
+      {"name": "title", "zh": "名字", "en": "Name"},
+      {"name": "songCount", "zh": "有几首", "en": "Number of songs"},
+      {"name": "liked", "zh": "是不是平台自己的“我喜欢的音乐”", "en": "Whether it is the platform's own list of liked songs"},
+      {"name": "coverUrl", "zh": "封面", "en": "Cover"}
+    ]},
+    "Match": {"members": [
+      {"name": "song", "shape": "Song", "zh": "那个平台上的歌，这一首没查成时是 null", "en": "The song on that platform, null when this one could not be looked up"},
+      {"name": "score", "zh": "有多像，满分 100", "en": "How close, up to 100"},
+      {"name": "sure", "values": ["true", "false"], "zh": "可以直接采用", "en": "Safe to use without asking"},
+      {"name": "error", "zh": "一组歌里有的没查成时，它的原因", "en": "Why this one of a list could not be looked up"}
+    ]},
+    "Closest": {"members": [
+      {"name": "index", "zh": "第几个，从 0 开始", "en": "Which one, from 0"},
+      {"name": "score", "zh": "有多像，满分 100", "en": "How close, up to 100"},
+      {"name": "sure", "values": ["true", "false"], "zh": "可以直接采用", "en": "Safe to use without asking"}
+    ]},
+    "Favorite": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "favorite", "values": ["true", "false"], "zh": "现在收藏了没有", "en": "Whether it is a favorite now"}
     ]},
     "MenuItem": {"members": [
       {"name": "id", "zh": "这一项的标识，同一个模组里不重复", "en": "Id, unique within the mod"},
@@ -470,6 +598,7 @@
       {"name": "lyrics.word", "needs": "player.read", "input": "LyricWord", "zh": "唱到了新的一个字，歌词要有逐字时间", "en": "Another word is being sung. The lyrics need times for each word"},
       {"name": "audio.analysis", "needs": "player.read", "input": "Analysis", "zh": "这首歌的节拍、情绪和高潮位置算好了", "en": "Tempo, mood and climaxes of the current song are known"},
       {"name": "library.changed", "needs": "library.read", "zh": "本地歌单有改动", "en": "Local playlists changed"},
+      {"name": "library.favorite", "needs": "library.read", "input": "Favorite", "zh": "收藏或取消收藏了一首歌。一次变了超过 20 首时不逐首通知", "en": "A song was added to or removed from the favorites. Not sent one by one when more than 20 change at once"},
       {"name": "download.finished", "needs": "downloads", "input": "SongInfo", "zh": "一首歌下载好了", "en": "A song finished downloading"},
       {"name": "settings.changed", "zh": "用户改了模组设置", "en": "The user changed a setting"}
     ],
@@ -489,13 +618,14 @@
     ],
     "#features": [
       {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "player.completed"}, {"name": "queue.changed"}, {"name": "lyrics.line"}, {"name": "lyrics.word"}, {"name": "audio.analysis"},
-      {"name": "library.changed"}, {"name": "download.finished"}, {"name": "settings.changed"},
+      {"name": "library.changed"}, {"name": "library.favorite"}, {"name": "download.finished"}, {"name": "settings.changed"},
       {"name": "playback.resolve"}, {"name": "lyrics.load"}, {"name": "search.results"}, {"name": "search.query"}, {"name": "player.beforePlay"}, {"name": "player.beforeNext"}, {"name": "queue.transform"},
       {"name": "playlist.load"}, {"name": "recommend.results"}, {"name": "metadata.load"}, {"name": "cover.load"}, {"name": "download.before"},
-      {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.login"},
+      {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"},
+      {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "library"},
-      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}
+      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}
     ],
     "#permissions": [
       {"name": "network", "insert": "network $0", "zh": "联网，后面写主机名，用空格分开", "en": "Internet access. List the hosts after it"},
@@ -513,6 +643,10 @@
       {"name": "downloads", "zh": "决定能不能下载，知道下载好了什么", "en": "Allow downloads and know what was downloaded"},
       {"name": "library.read", "zh": "读取本地歌单和收藏", "en": "Read local playlists and favorites"},
       {"name": "library.write", "zh": "新建歌单，添加或移出歌曲", "en": "Create playlists, add and remove songs"},
+      {"name": "platform.read", "zh": "读取内置平台账号里的歌单，在平台上搜歌", "en": "Read playlists of platform accounts and search there"},
+      {"name": "platform.write", "zh": "在内置平台的账号里建歌单、加歌和收藏", "en": "Create playlists, add songs and like songs in platform accounts"},
+      {"name": "server", "zh": "在这台手机上开放端口", "en": "Open a port on this phone"},
+      {"name": "server.lan", "zh": "让同一网络里的设备访问开放的端口", "en": "Let devices in the same network use the port"},
       {"name": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add song menu items"},
       {"name": "ui.toast", "zh": "弹出提示", "en": "Show messages"},
       {"name": "ui.dialog", "zh": "用户点了菜单或按钮以后弹窗", "en": "Dialogs after the user taps something"},
@@ -530,6 +664,11 @@
     "#places": [
       {"name": "player.overlay", "zh": "播放页最上层", "en": "On top of the player"}, {"name": "player.backdrop", "zh": "背景之上、封面和按钮之下", "en": "Above the background, below cover and buttons"},
       {"name": "player.cover", "zh": "封面图上", "en": "On the cover"}
+    ],
+    "#platforms": [
+      {"name": "netease", "zh": "网易云音乐", "en": "NetEase Cloud Music"},
+      {"name": "bilibili", "zh": "哔哩哔哩，歌单是收藏夹", "en": "Bilibili, playlists are favorite folders"},
+      {"name": "youtube", "zh": "YouTube Music", "en": "YouTube Music"}
     ],
     "#qualities": [
       {"name": "standard", "zh": "标准", "en": "Standard"}, {"name": "high", "zh": "高", "en": "High"}, {"name": "lossless", "zh": "无损", "en": "Lossless"}, {"name": "hires", "zh": "高解析", "en": "Hi-Res"}

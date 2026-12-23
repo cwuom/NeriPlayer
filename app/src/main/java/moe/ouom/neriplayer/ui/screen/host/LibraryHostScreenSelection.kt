@@ -224,7 +224,7 @@ private fun restoreModPlaylistItem(saved: Map<String, Any?>): LibrarySelectedIte
     val playlistId = saved.savedNonBlankString("playlistId") ?: return null
     return LibrarySelectedItem.ModSongs(
         modId, playlistId, saved.savedString("title").orEmpty(), saved.savedString("description").orEmpty(),
-        saved.savedString("coverUrl")
+        saved.savedString("coverUrl"), editable = saved["editable"] != false
     )
 }
 

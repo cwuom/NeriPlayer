@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.platform.youtube.api.parser
 
 import java.util.Locale
-import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubeBootstrapHtmlSource
+import moe.ouom.neriplayer.data.model.youtube.music.ParsedYouTubeMusicHomeShelf
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBootstrapConfig
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorBrowseEndpoint
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorDetail
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorHeader
@@ -16,15 +17,15 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeSongMetadata
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicLibraryPlaylist
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicLyrics
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistDetail
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistPage
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistTrack
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
-import moe.ouom.neriplayer.data.model.youtube.music.ParsedYouTubeMusicHomeShelf
+import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubeBootstrapHtmlSource
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicPlaylistRow
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_HOME_PLAYLIST_ITEM_LIMIT
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_SEARCH_ITEM_LIMIT
 import moe.ouom.neriplayer.platform.youtube.api.protocol.resolveWebRemixClientVersion
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBootstrapConfig
-import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistPage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -195,14 +196,24 @@ object YouTubeMusicParser {
             return null
         }
         val subtitle = extractText(renderer.optJSONObject("subtitle"))
+        val playlistId = playlistIdFromBrowseId(candidate.browseId)
         return YouTubeMusicLibraryPlaylist(
             browseId = candidate.browseId,
-            playlistId = playlistIdFromBrowseId(candidate.browseId),
+            playlistId = playlistId,
             title = candidate.title,
             subtitle = subtitle,
             coverUrl = extractMusicThumbnailUrl(renderer.optJSONObject("thumbnailRenderer")),
-            trackCount = parseTrackCount(subtitle)
+            trackCount = parseTrackCount(subtitle),
+            saved = isSavedPlaylist(renderer, playlistId)
         )
+    }
+
+    /** 只有自己的歌单，菜单里才有“编辑歌单”。没有菜单时看不出来 */
+    private fun isSavedPlaylist(renderer: JSONObject, playlistId: String): Boolean {
+        val menu = renderer.objectPath("menu", "menuRenderer")?.optJSONArray("items").asObjectSequence().toList()
+        return menu.isNotEmpty() && menu.none { item ->
+            item.objectPath("menuNavigationItemRenderer", "navigationEndpoint", "playlistEditorEndpoint")?.optString("playlistId") == playlistId
+        }
     }
 
     internal fun extractLibraryContinuation(root: JSONObject): String? {
@@ -353,6 +364,14 @@ object YouTubeMusicParser {
                 ?: extractContinuationTokenFromItems(contents)
         )
     }
+
+    /** 只有自己的歌单才带行号 */
+    internal fun parsePlaylistRows(root: JSONObject): List<YouTubeMusicPlaylistRow> =
+        findPlaylistPageItems(root).asObjectSequence()
+            .mapNotNull { it.optJSONObject("musicResponsiveListItemRenderer")?.optJSONObject("playlistItemData") }
+            .map { YouTubeMusicPlaylistRow(it.optString("videoId"), it.optString("playlistSetVideoId")) }
+            .filter { it.videoId.isNotBlank() }
+            .toList()
 
     private fun parsePlaylistTracks(contents: JSONArray?): List<YouTubeMusicPlaylistTrack> {
         return contents.asObjectSequence()

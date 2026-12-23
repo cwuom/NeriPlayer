@@ -16,7 +16,28 @@ data class ModContributions(
     val source: ModSourceSpec? = null,
     val lxSources: Map<String, LxSourceSpec> = emptyMap(),
     val menu: List<ModMenuItem> = emptyList(),
+    val tasks: List<ModTask> = emptyList(),
+    val server: ModServerSpec? = null,
     val ui: ModUiContributions = ModUiContributions()
+)
+
+/** 应用开着的时候每隔 [hours] 小时做一次的事 */
+@Serializable
+data class ModTask(val id: String, val hours: Float)
+
+/**
+ * 模组开放的端口，每个模组最多一个
+ *
+ * [lan] 是脚本希望同一网络里的设备也能连，要不要给由权限决定。[open] 表示不需要密钥。
+ * [origins] 是允许跨域访问的网页，[routes] 只用来展示和试运行，例如 `GET /songs/:id`
+ */
+@Serializable
+data class ModServerSpec(
+    val port: Int,
+    val lan: Boolean = false,
+    val open: Boolean = false,
+    val origins: List<String> = emptyList(),
+    val routes: List<String> = emptyList()
 )
 
 @Serializable
@@ -29,8 +50,19 @@ data class ModSourceSpec(
     fun supports(method: String): Boolean = method in methods
 }
 
+/** 填表、扫码和网页三种登录方式可以只提供一种，也可以都有，由用户挑 */
 @Serializable
-data class ModLoginSpec(val hint: String = "", val fields: List<ModLoginField> = emptyList())
+data class ModLoginSpec(
+    val hint: String = "",
+    val fields: List<ModLoginField> = emptyList(),
+    val form: Boolean = true,
+    val qr: Boolean = false,
+    val web: ModWebLogin? = null
+)
+
+/** 在网页上登录。出现 [done] 里的全部 Cookie 就算登录好了，没写时由用户自己点完成 */
+@Serializable
+data class ModWebLogin(val url: String, val done: List<String> = emptyList())
 
 @Serializable
 data class ModLoginField(

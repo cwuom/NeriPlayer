@@ -26,6 +26,28 @@ neri.settings.onChange
 neri.settings.onClick
 neri.account
 neri.account.session
+neri.account.state
+neri.account.renew
+neri.account.use
+neri.account.expired
+neri.platform
+neri.platform.list
+neri.platform.playlists
+neri.platform.songs
+neri.platform.search
+neri.platform.match
+neri.platform.create
+neri.platform.add
+neri.platform.remove
+neri.platform.setLiked
+neri.songs
+neri.songs.closest
+neri.every
+neri.server
+neri.server.listen
+neri.server.stop
+neri.server.address
+neri.server.push
 neri.player
 neri.player.current
 neri.player.queue
@@ -89,6 +111,7 @@ feature lyrics.line
 feature lyrics.word
 feature audio.analysis
 feature library.changed
+feature library.favorite
 feature download.finished
 feature settings.changed
 feature playback.resolve
@@ -109,7 +132,17 @@ feature source.lyric
 feature source.playlists
 feature source.playlist
 feature source.explore
+feature source.create
+feature source.add
+feature source.remove
 feature source.login
+feature source.login.qr
+feature source.login.web
+feature source.login.refresh
+feature account.renew
+feature platform
+feature songs.closest
+feature every
 feature menu
 feature ui.background
 feature ui.effect
@@ -132,6 +165,7 @@ feature crypto
 feature bytes
 feature zlib
 feature url
+feature server
 
 permission network
 permission network.lan
@@ -148,6 +182,10 @@ permission metadata.modify
 permission downloads
 permission library.read
 permission library.write
+permission platform.read
+permission platform.write
+permission server
+permission server.lan
 permission ui.menu
 permission ui.toast
 permission ui.dialog

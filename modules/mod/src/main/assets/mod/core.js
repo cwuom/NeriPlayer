@@ -17,7 +17,13 @@
   const boot = parse(host('boot'))
   const hostFunctions = new WeakSet()
 
-  const send = (method, value) => host(method, value === undefined ? null : stringify(value))
+  // 应用一次只收这么长，再长会把整个模组停下来。在这里拦住，只有这一次调用失败
+  const MAX_MESSAGE_CHARS = 8 * 1024 * 1024
+  const send = (method, value) => {
+    const text = value === undefined ? null : stringify(value)
+    if (text?.length > MAX_MESSAGE_CHARS) throw new RangeError('this is too much at once, at most 8 MB of JSON')
+    return host(method, text)
+  }
 
   const describe = (error) => {
     if (error instanceof Error) return error.message || error.name
@@ -118,7 +124,13 @@
   const request = (operation, value) => {
     const id = nextRequest++
     const promise = new Promise((resolve, reject) => pending.set(id, { resolve, reject, call: turn }))
-    send('request', { id, operation, value: value === undefined ? null : value, call: turn })
+    try {
+      send('request', { id, operation, value: value === undefined ? null : value, call: turn })
+    } catch (error) {
+      const { reject } = pending.get(id)
+      pending.delete(id)
+      reject(error)
+    }
     return { id, promise }
   }
   const settle = ({ id, ok, value, error, code }) => {

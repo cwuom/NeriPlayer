@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.sandbox.AndroidSandboxConnector
+import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.ModDrafts
 import moe.ouom.neriplayer.mod.store.ModStore
 import okhttp3.OkHttpClient
@@ -19,7 +20,9 @@ class ModHost(
     /** 只借用代理和 DNS 配置，Cookie 与拦截器会被去掉 */
     val httpClient: OkHttpClient,
     /** 当前网络是否经过 VPN，只在模组连到局域网地址时才会问 */
-    val tunnelled: () -> Boolean = { false }
+    val tunnelled: () -> Boolean = { false },
+    /** 模组开放的端口能开在哪里 */
+    val ports: ModPorts = ModPorts.Local
 )
 
 private fun modsDirectory(context: Context) = File(context.filesDir, "mods")
@@ -63,6 +66,7 @@ fun createModManager(context: Context, scope: CoroutineScope, host: ModHost): Mo
         bundle = BundledMods(installStamp(context)) { id -> readAsset(context, "bundled/$id.js") },
         connector = AndroidSandboxConnector(context),
         now = System::currentTimeMillis,
-        tunnelled = host.tunnelled
+        tunnelled = host.tunnelled,
+        ports = host.ports
     )
 )
