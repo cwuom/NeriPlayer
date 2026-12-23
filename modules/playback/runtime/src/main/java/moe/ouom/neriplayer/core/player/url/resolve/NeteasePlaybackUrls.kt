@@ -211,13 +211,13 @@ internal class NeteasePlaybackUrls(
     /** 预取刚确认服务端拒绝时沿用它的结论，提示和本轮解析失败时一致 */
     internal fun reportDefinitiveFailure(
         suppressError: Boolean,
-        sideEffects: RefreshResolverSideEffects
-    ): SongUrlResult = finishNeteaseFailure(
-        lastFailureReason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION,
-        suppressError = suppressError,
-        sideEffects = sideEffects,
-        retryFollows = { false }
-    )
+        sideEffects: RefreshResolverSideEffects,
+        limited: (PlaybackLimit) -> Unit = {}
+    ): SongUrlResult {
+        val reason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
+        refusalOf(requiresLogin = false, reason)?.let(limited)
+        return finishNeteaseFailure(reason, suppressError, sideEffects, retryFollows = { false })
+    }
 
     private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
         requiresLogin -> ModFailure.Login
