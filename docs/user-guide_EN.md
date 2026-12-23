@@ -104,10 +104,15 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Line and word level**: LRC / YRC / TTML with highlighting, translation, transliteration, offset, tap-to-seek, and full-screen lyrics.
 - **Generated word timing**: for Chinese (including Cantonese), English, and Japanese lyrics that only have line times, or no times at all, the app can listen to the song on the device and fill in when each word is sung. Off by default. Turning it on the first time downloads models of about 9 MB from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3), plus a runtime of about 4 MB if karaoke is not installed; you can also save these files and import them from the device. After that it works offline, and no audio is uploaded.
 - **Always calibrate lyric timing**: once enabled under generated word timing, lyrics that already have word times are also checked against the vocals. When one fixed offset explains the difference, the lyrics are only shifted; otherwise every word is timed again. The original times can be restored at any point.
-- **Line spacing**: set it between 50% and 200% in Settings → Lyrics → Lyrics and fonts. It applies to the player page, full-screen lyrics, and floating lyrics together and leaves the text size unchanged.
+- **Line spacing**: set it between 50% and 200% in Settings → Lyrics → Lyrics and fonts. It applies to the player page, full-screen lyrics, and floating lyrics together and leaves the text size unchanged. The side island keeps its own fixed layout.
 - **CC subtitle lyrics**: Bilibili songs can use the video's CC subtitles, with track selection and an auto-generated fallback.
 - **Sources and editing**: automatic source preference (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), plus manual matching and editing.
 - **External output**: floating lyrics, status-bar lyrics, SuperLyric, Lyricon, Bluetooth lyrics, and car display.
+- **Side island**: another way to show floating lyrics, under “Settings → Floating and external lyrics → Display”. Lyrics run down the side of the screen and light up as they are sung; lines without word times advance evenly over the line.
+  - Drag it to change its height or switch sides. Push it into the edge to fold it into a thin line in the cover color, and tap the line to open it again.
+  - Lines containing English or other horizontal scripts are shown upright on a small card instead.
+  - It folds into the thin line during intros, instrumental breaks and songs without lyrics, and opens again at the next line.
+  - On Android 12 and later, with window blur enabled by the system, it uses a glass look that follows the system light or dark mode. When blur is unavailable, for example in battery saver, it falls back to a solid cover color.
 - **ColorOS lock-screen lyrics**: experimental; needs Root or Shizuku and depends on ROM support.
 
 ### 🗂️ Library and local management

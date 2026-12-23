@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsMax
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsLyricAlpha
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsTranslationAlpha
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsTranslationOutlineWidthDp
+import moe.ouom.neriplayer.data.settings.lyrics.toFloatingLyricsSideIsland
 
 internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreferences {
     val outlineWidthDp = valueOr(SettingsKeys.FLOATING_LYRICS_OUTLINE_WIDTH_DP, 1.6f)
@@ -47,7 +48,8 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
         alignment = valueOr(SettingsKeys.FLOATING_LYRICS_ALIGNMENT, FLOATING_LYRICS_ALIGNMENT_CENTER),
         showTranslation = valueOr(SettingsKeys.FLOATING_LYRICS_SHOW_TRANSLATION, true),
         revealAnimationEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED, true),
-        lineSpacingScale = valueOr(SettingsKeys.LYRIC_LINE_SPACING_SCALE, DEFAULT_LYRIC_LINE_SPACING_SCALE)
+        lineSpacingScale = valueOr(SettingsKeys.LYRIC_LINE_SPACING_SCALE, DEFAULT_LYRIC_LINE_SPACING_SCALE),
+        sideIsland = toFloatingLyricsSideIsland()
     ).normalized()
 }
 
