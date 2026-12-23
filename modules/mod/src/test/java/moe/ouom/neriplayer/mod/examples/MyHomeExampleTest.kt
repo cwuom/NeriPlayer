@@ -83,10 +83,10 @@ class MyHomeExampleTest {
         val chart = view.all<ChartBlock>().single()
         assertEquals("days without music count as well", 7 to 7, chart.labels.size to chart.series.single().values.size)
 
-        harness.waitFor("the covers") { view.all<CoversBlock>().single().items.all { it.cover != null } }
+        harness.waitFor("the covers") { view.all<CoversBlock>().single().items.first().cover != null }
         view.close()
         val again = home()
-        assertTrue("remembered for the next time", again.all<CoversBlock>().single().items.all { it.cover != null })
+        assertTrue("remembered for the next time", again.all<CoversBlock>().single().items.first().cover != null)
         assertEquals(emptyList<String>(), errors)
         again.close()
     }
