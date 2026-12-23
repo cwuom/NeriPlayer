@@ -104,15 +104,23 @@ async function findRepeated() {
   return found
 }
 
+const MOST_ROWS = 500
+
 neri.settings.onClick('tidy', async () => {
   const found = await findRepeated()
   if (found === null) return
   if (found.length === 0) return neri.ui.toast('没有重复的歌')
-  // value 要能对应回哪个歌单的哪一首，同一首歌在两个歌单里都重复时才分得开
-  const options = found.flatMap(({ playlist, songs }, list) => [
-    { type: 'heading', title: playlist.title },
-    ...songs.map((song, index) => ({ title: song.title, detail: song.artist, value: `${list}/${index}` })),
-  ])
+  // 一个弹窗最多放 500 行，标题也算。放不下的等这些整理完再点一次
+  const options = []
+  for (const [list, { playlist, songs }] of found.entries()) {
+    const some = songs.slice(0, Math.max(0, MOST_ROWS - options.length - 1))
+    if (some.length === 0) break
+    // value 要能对应回哪个歌单的哪一首，同一首歌在两个歌单里都重复时才分得开
+    options.push(
+      { type: 'heading', title: playlist.title },
+      ...some.map((song, index) => ({ title: song.title, detail: song.artist, value: `${list}/${index}` })),
+    )
+  }
   const answer = await neri.ui.dialog({
     style: 'sheet',
     title: '移出重复的歌',

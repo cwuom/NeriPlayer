@@ -172,10 +172,11 @@ internal class AppDetailNavigator(
 
     /** 连点两下只打开一次。同一个模组的另一页要叠上去，不能替换现在这页 */
     fun navigateToModPage(link: ModPageLink) {
-        val opened = navController.currentBackStackEntry?.arguments?.getString("link")
-        if (opened == link.encode()) return
+        // 就在这一页上时，播放页可能正盖着它
         nowPlaying.showLyrics = false
         nowPlaying.show = false
+        val opened = navController.currentBackStackEntry?.arguments?.getString("link")
+        if (opened == link.encode()) return
         navController.navigate(modPageSourceRoute(link))
     }
 

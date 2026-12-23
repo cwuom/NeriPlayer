@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -133,5 +134,16 @@ class ModHapticPlayerTest {
         syncHapticFeedbackSetting(false)
         advanceUntilIdle()
         assertEquals(VibrationEffect.EFFECT_TICK, vibrator.effectId)
+    }
+
+    /** 震了多少是照模组写的算的，实际震的不能更久 */
+    @Test
+    fun aCurveNeverLastsLongerThanWritten() {
+        fun ended(vararg points: HapticPoint) = ModHapticPlayer.endingInSilence(points.toList(), shortest = 20L)
+        val loud = HapticPoint(1f, 0.5f, 100L)
+        assertEquals("the way back to silence comes out of the last point", listOf(loud, HapticPoint(0.4f, 0.2f, 60L), HapticPoint(0f, 0.2f, 20L)), ended(loud, HapticPoint(0.4f, 0.2f, 80L)))
+        assertEquals("it is silent already", listOf(loud, HapticPoint(0f, 0.2f, 30L)), ended(loud, HapticPoint(0f, 0.2f, 30L)))
+        assertNull("no room for the end", ended(HapticPoint(1f, 0.5f, 30L)))
+        assertNull("shorter than the motor can do", ended(HapticPoint(1f, 0.5f, 10L), loud))
     }
 }

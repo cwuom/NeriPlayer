@@ -17,6 +17,8 @@ internal object PlayerManagerPlaybackQualityPort : PlaybackQualityPort {
     override fun currentAudioSource(): PlaybackAudioSource? =
         PlayerManager.currentPlaybackAudioInfoFlow.value?.source
 
+    override fun forgetModChoice(): Boolean = PlayerManager.trafficAwarePlaybackQuality.forgetModChoice()
+
     override suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String) {
         if (source.hasFixedQuality) return
         if (source == PlaybackAudioSource.MOD) {

@@ -4,13 +4,18 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.consent.ModCaller
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
@@ -21,9 +26,13 @@ class ModPageViewTest {
     private val started = CompletableDeferred<Unit>()
     private val told = mutableListOf<String>()
     private var failure: IOException? = null
+    private var installed: InstalledMod? = null
+
+    /** 读一行歌要先等它 */
+    private var reading: CompletableDeferred<Unit>? = null
 
     private val host = object : PageHost {
-        override fun find(modId: String): InstalledMod? = null
+        override fun find(modId: String): InstalledMod? = installed
 
         override suspend fun call(
             modId: String, name: String, value: JsonElement, timeoutMillis: Long, caller: ModCaller?, ownRequests: Boolean
@@ -38,7 +47,10 @@ class ModPageViewTest {
         }
 
         override fun isRunning(modId: String) = started.isCompleted
-        override suspend fun songs(modId: String, values: List<JsonElement>) = emptyList<SongItem>()
+        override suspend fun songs(modId: String, values: List<JsonElement>): List<SongItem> {
+            reading?.await()
+            return emptyList()
+        }
         override suspend fun during(modId: String, trigger: ModTrigger, action: suspend () -> JsonElement) = action()
         override fun log(modId: String, message: String) = Unit
         override fun open(modId: String, target: ModPageTarget) = Unit
@@ -67,5 +79,24 @@ class ModPageViewTest {
         failure = IOException("offline")
         view.load()
         assertEquals("its timers may have been set before it failed", listOf("page.shown false", "page.shown false"), told)
+    }
+
+    /** 改动排队的时候整页换过了，同一个编号已经是另一页的东西 */
+    @Test
+    fun aChangeMeantForTheOldPageIsDropped() = runTest {
+        installed = InstalledMod(ModManifest("a.b", ModKind.Neri, "Demo"), "1", enabled = true, grants = emptySet())
+        fun page(revision: Int, vararg blocks: String) =
+            Json.parseToJsonElement("""{"revision":$revision,"title":"A","blocks":[${blocks.joinToString()}]}""") as JsonObject
+        val text = """{"type":"text","id":"words","text":"%s"}"""
+        view.show(page(1, """{"type":"songs","id":"songs","items":[]}""", text.format("one")))
+        val slow = CompletableDeferred<Unit>().also { reading = it }
+        val changes = """[{"id":"songs","change":{"items":[{"id":1}]}},{"id":"words","change":{"text":"late"}}]"""
+        val updating = launch(start = CoroutineStart.UNDISPATCHED) {
+            view.update(Json.parseToJsonElement("""{"revision":1,"blocks":$changes}""") as JsonObject)
+        }
+        val next = launch(start = CoroutineStart.UNDISPATCHED) { view.show(page(2, text.format("two"))) }
+        slow.complete(Unit)
+        listOf(updating, next).joinAll()
+        assertEquals("two", (view.state.value.blocks.single() as TextBlock).text)
     }
 }

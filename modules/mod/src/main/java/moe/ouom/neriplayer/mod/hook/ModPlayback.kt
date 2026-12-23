@@ -139,7 +139,7 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
     }
 
     private fun oneLine(text: String?): String? =
-        text?.replace(LINE_BREAKS, " ")?.trim()?.take(MAX_SHOWN_CHARS)?.ifEmpty { null }
+        text?.lineSequence()?.map(String::trim)?.filter(String::isNotEmpty)?.joinToString(" ")?.take(MAX_SHOWN_CHARS)?.ifEmpty { null }
 
     /** 分享出去的文字。[url] 是歌曲的链接，没有时是 null */
     suspend fun sharedText(song: SongItem, text: String, url: String?): String =
@@ -220,6 +220,5 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
         const val MAX_MORE_SONGS = 200
         const val MAX_SHOWN_CHARS = 200
         const val MAX_SHARED_CHARS = 4_000
-        val LINE_BREAKS = Regex("\\s*\\n\\s*")
     }
 }

@@ -43,13 +43,12 @@ internal class ModQualityChoice(private val gate: () -> ModGate?) {
         choice = gate.quality(song, modQualityLevel(source, usual(source)), network())?.let { Choice(keysOf(it), settings) }
     }
 
-    /** 没有模组选过时是 null */
+    /** 没有模组选过时是 null，选过以后停用或者收回了权限也不再算数 */
     fun keyFor(source: PlaybackAudioSource, settings: PreferredQualityKeys): String? =
-        choice?.takeIf { it.settings == settings }?.keys?.forSource(source)
+        choice?.takeIf { it.settings == settings && gate()?.choosesQuality == true }?.keys?.forSource(source)
 
-    fun forget() {
-        choice = null
-    }
+    /** 用户自己选了音质。返回刚才用的是不是模组选的 */
+    fun forget(): Boolean = (choice != null).also { choice = null }
 
     companion object {
         private fun sourceOf(song: SongItem): PlaybackAudioSource = when {
