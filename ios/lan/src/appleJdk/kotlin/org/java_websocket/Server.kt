@@ -18,6 +18,9 @@ import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_queue_create
 import platform.darwin.dispatch_set_target_queue
 
+/** 房间最多二十人，多留一些给正在重连和还没打完招呼的。再多就是有人在捣乱，会把整个应用能开的文件和连接占光 */
+private const val MAX_CONNECTIONS = 64
+
 /** 所有连接共用一条串行队列，不为每个成员开线程 */
 abstract class WebSocketServer(
     @Suppress("UNUSED_PARAMETER") address: InetSocketAddress,
@@ -52,7 +55,11 @@ abstract class WebSocketServer(
 
     private fun accept(fd: Int) {
         val connection = WebSocketImpl(this, drafts.first())
-        synchronized(this) { connections += connection }
+        val hasRoom = synchronized(this) { (connections.size < MAX_CONNECTIONS).also { if (it) connections += connection } }
+        if (!hasRoom) {
+            platform.posix.close(fd)
+            return
+        }
         connection.attach(fd, queue)
     }
 

@@ -27,12 +27,6 @@ private class Gate {
     }
 }
 
-class CountDownLatch(private var count: Int) {
-    private val gate = Gate()
-    fun countDown() = gate.locked { if (count > 0) count--; gate.changed() }
-    fun await(amount: Long, unit: TimeUnit): Boolean = gate.locked { gate.waitUntil(amount, unit) { count == 0 } }
-}
-
 class LinkedBlockingQueue<T> {
     private val gate = Gate()
     private val values = ArrayDeque<T>()
@@ -52,7 +46,8 @@ class ConcurrentLinkedQueue<T> : AbstractCollection<T>() {
     operator fun plusAssign(value: T) { gate.locked { values += value } }
 }
 
-class Future<T>(task: () -> T) {
+/** 名字不能和正式代码里的 Future 一样，不然两个会串在一起 */
+class FutureTask<T>(task: () -> T) {
     private val gate = Gate()
     private var outcome: Result<T>? = null
 
@@ -62,11 +57,7 @@ class Future<T>(task: () -> T) {
 }
 
 class ExecutorService {
-    fun <T> submit(task: () -> T): Future<T> = Future(task)
+    fun <T> submit(task: () -> T): FutureTask<T> = FutureTask(task)
     fun shutdown() = Unit
     fun shutdownNow() = Unit
-}
-
-object Executors {
-    fun newFixedThreadPool(@Suppress("UNUSED_PARAMETER") size: Int): ExecutorService = ExecutorService()
 }

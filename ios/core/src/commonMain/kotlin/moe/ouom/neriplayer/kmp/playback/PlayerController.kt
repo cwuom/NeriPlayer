@@ -147,7 +147,7 @@ class PlayerController internal constructor(
     /** 被接管之前自己的队列、位置和速度，离开房间时要还回来 */
     private var own: OwnPlayback? = null
 
-    private class OwnPlayback(val queue: PlayQueue, val positionMs: Long, val rate: Float)
+    private class OwnPlayback(var queue: PlayQueue, val positionMs: Long, val rate: Float)
 
     val current: PlayerState get() = mutableState.value
 
@@ -331,9 +331,11 @@ class PlayerController internal constructor(
     /** 一次改了很多首时，队列只换一遍、只存一遍 */
     fun updateSongs(songs: List<Song>) {
         val changed = songs.associateBy { it.key }
-        val queue = current.queue
-        if (queue.songs.none { old -> changed[old.key]?.let { it != old } == true }) return
-        update { it.copy(queue = queue.copy(songs = queue.songs.map { old -> changed[old.key] ?: old })) }
+        director?.refresh(songs)
+        own?.let { it.queue = it.queue.withDetails(changed) }
+        val queue = current.queue.withDetails(changed)
+        if (queue === current.queue) return if (own != null) persistQueue() else Unit
+        update { it.copy(queue = queue) }
         persistQueue()
     }
 
@@ -517,7 +519,7 @@ class PlayerController internal constructor(
         resumeMs = position
         lastPositionMs = position
         update {
-            val queue = if (restoresQueue) before.queue else it.queue
+            val queue = if (restoresQueue) before.queue else it.queue.continuing(before.queue)
             it.copy(
                 queue = queue, status = if (queue.current == null) PlaybackStatus.IDLE else PlaybackStatus.PAUSED, durationMs = queue.current?.durationMs ?: 0,
                 stream = null, error = null, rate = before.rate, seeks = it.seeks + 1

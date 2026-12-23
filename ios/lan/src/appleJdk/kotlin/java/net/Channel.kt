@@ -86,6 +86,7 @@ internal class Channel(private val fd: Int, private val queue: dispatch_queue_t,
                 if (errno == EAGAIN) return waitUntilWritable()
                 // 对方已经走了，读的那边马上会知道
                 pending.clear()
+                sent = 0
                 break
             }
             sent += count

@@ -54,6 +54,8 @@ struct RoomOutputTests {
         let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44_100 * seconds))!
         silence.frameLength = silence.frameCapacity
         try file.write(from: silence)
+        // 收好尾，文件头里才有正确的长度
+        file.close()
         let stream = ResolvedStream(
             url: url.path, headers: [:], mimeType: nil, fileExtension: "wav", contentLength: 0, bitrateKbps: 0, cacheKey: url.path, isLocalFile: true, isPreview: false,
             quality: nil, resolvedAtMs: 0, videoId: nil, videoPart: 0, replacement: nil, roomUrl: nil

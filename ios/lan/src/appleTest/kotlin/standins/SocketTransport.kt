@@ -100,7 +100,10 @@ object SocketTransport : Interceptor {
         override fun close() = socket.close()
     }
 
-    fun open(port: Int): Socket {
+    fun open(port: Int): Socket = Socket(dial(port))
+
+    /** 只要一条裸连接 */
+    fun dial(port: Int): Int {
         val fd = socket(AF_INET, SOCK_STREAM, 0)
         val connected = memScoped {
             val address = alloc<sockaddr_in>().apply {
@@ -111,7 +114,7 @@ object SocketTransport : Interceptor {
             }
             connect(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0
         }
-        if (connected) return Socket(fd)
+        if (connected) return fd
         platform.posix.close(fd)
         throw ConnectException("cannot connect to port $port")
     }

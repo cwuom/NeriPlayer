@@ -78,7 +78,8 @@ open class WebSocketImpl(private val server: WebSocketServer, private val draft:
     private fun read(bytes: ByteArray, offset: Int, count: Int) = frames.feed(bytes, offset, count) { opcode, payload ->
         when (opcode) {
             FrameReader.TEXT -> if (state == State.OPEN) server.onMessage(this, text(payload))
-            FrameReader.PING -> channel?.write(FrameReader.encode(FrameReader.PONG, payload))
+            // 上一句还没发出去就不再答，不然只问不收的人能让我们越攒越多
+            FrameReader.PING -> if (!hasBufferedData()) channel?.write(FrameReader.encode(FrameReader.PONG, payload))
             FrameReader.CLOSE -> {
                 val code = if (payload.size >= 2) (payload[0].toInt() and 0xff shl 8) or (payload[1].toInt() and 0xff) else FrameReader.NO_CODE
                 val reason = if (payload.size > 2) text(payload.copyOfRange(2, payload.size)) else ""

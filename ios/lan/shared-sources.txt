@@ -18,4 +18,3 @@ app/src/main/java/moe/ouom/neriplayer/core/mcp/ListeningStatsProtocol.kt
 app/src/main/java/moe/ouom/neriplayer/core/mcp/McpClientConfig.kt
 app/src/main/java/moe/ouom/neriplayer/core/mcp/McpExtension.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/report/ListeningReport.kt
-modules/model/src/main/java/moe/ouom/neriplayer/data/model/stats/PlaybackStatsModels.kt

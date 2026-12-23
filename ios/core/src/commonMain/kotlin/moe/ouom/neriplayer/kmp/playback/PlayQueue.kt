@@ -194,6 +194,22 @@ data class PlayQueue(
         return copy(songs = list, index = list.indexOfFirst { it.key == playing?.key })
     }
 
+    /** 歌名或封面改了的换成新的，没有变化时返回自己 */
+    fun withDetails(changed: Map<String, Song>): PlayQueue =
+        if (songs.none { old -> changed[old.key]?.let { it != old } == true }) this else copy(songs = songs.map { changed[it.key] ?: it })
+
+    /**
+     * 从局域网房间里出来，房间只记得有哪些歌。大半还是进去之前的那些，就把原来的顺序和从哪张歌单来的接回来；
+     * 在房间里换过一批歌的，和 [before] 就没有关系了
+     */
+    fun continuing(before: PlayQueue): PlayQueue {
+        val known = before.songs.mapTo(HashSet()) { it.key }
+        if (songs.count { it.key in known } * 2 <= songs.size) return this
+        val order = if (before.shuffled) before.naturalOrder else before.songs.map { it.key }
+        val left = songs.mapTo(HashSet()) { it.key }
+        return copy(naturalOrder = if (shuffled) order.filter { it in left } else emptyList(), playlistId = before.playlistId, source = before.source)
+    }
+
     /** 听过的留着，只去掉还没轮到的 */
     fun dropUpcoming(): PlayQueue {
         val kept = songs.take(index + 1)

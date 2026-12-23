@@ -169,11 +169,17 @@ final class AppModel {
             return
         }
         knownFavorites = try? await core.localFavoriteKeys()
+        // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
+        await lan.load()
         isReady = true
         mods.start()
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()
+        #if DEBUG
+        // 两台模拟器试局域网房间时，其中一台启动时带 -launch.room 地址:端口 就直接进房
+        if let address = UserDefaults.standard.string(forKey: "launch.room") { lan.join(address: address, as: "Guest") }
+        #endif
         // 小组件和邀请链接在等启动完成，新歌再多也不能让它们等着扫描
         Task {
             await downloads.restore()
