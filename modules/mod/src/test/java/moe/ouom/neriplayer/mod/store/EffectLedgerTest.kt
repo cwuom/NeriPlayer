@@ -80,8 +80,8 @@ class EffectLedgerTest {
         file.delete()
         file.writeText(saved)
         assertEquals("still on trial as far as the disk knows", setOf("a.a"), EffectLedger(file).trying())
-        ledger.finish("a.a/snow/1", passed = false)
-        assertEquals(emptySet<String>(), EffectLedger(file).trying())
+        assertTrue(ledger.begin("a.a/snow/1"))
+        assertEquals("shown again after it passed", emptySet<String>(), EffectLedger(file).trying())
         assertTrue(reopen().second.isEmpty())
     }
 

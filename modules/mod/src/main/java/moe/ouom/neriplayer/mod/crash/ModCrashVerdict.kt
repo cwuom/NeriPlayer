@@ -68,12 +68,13 @@ internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Se
         }
 
         private fun inNative(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict {
-            val drawing = clues.active[ModWork.Shader].orEmpty() + clues.active[ModWork.Compile].orEmpty() + trials
+            val compiling = clues.active[ModWork.Compile].orEmpty()
+            val drawing = clues.active[ModWork.Shader].orEmpty() + compiling + trials
             return when {
                 report.inSound -> clues.active[ModWork.Sound].orEmpty().let { pin(it, near = it) }
                 // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错。
-                // 试运行的记录可能是更早留下的，也可能还在编译，所以还要当时真的在画它
-                report.inDrawing -> pin(trials.intersect(clues.active[ModWork.Shader].orEmpty()), near = drawing)
+                // 试运行的记录可能是更早留下的，也可能那一个还在编译、画着的是同一个模组的另一个，所以还要当时真的在画它
+                report.inDrawing -> pin(trials.intersect(clues.active[ModWork.Shader].orEmpty()) - compiling, near = drawing)
                 report.inBackground -> ModCrashVerdict(suspects = drawing)
                 report.blank -> ModCrashVerdict(suspects = drawing + clues.active[ModWork.Sound].orEmpty())
                 else -> ModCrashVerdict()

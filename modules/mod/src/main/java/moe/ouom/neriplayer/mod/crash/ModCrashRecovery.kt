@@ -34,11 +34,8 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
         return if (settled) ModCrashOutcome.Settled else ModCrashOutcome.Open
     }
 
-    /** 用户看过了，上次的事到此为止。[running] 表示模组系统已经在运行，记录里是这一次正在用的，要留着 */
-    fun close(running: Boolean) {
-        remember(null)
-        if (!running) forget()
-    }
+    /** 用户看过了，以后别的事不能再提到这几个模组 */
+    fun forgetSuspects() = remember(null)
 
     /** 留着的话，以后会算到早就不在运行的模组头上 */
     private fun forget() {

@@ -44,7 +44,9 @@ internal class EffectLedger(private val file: File) {
     @Synchronized
     fun begin(key: String): Boolean {
         val before = record
-        if (key in before.passed || change(before.copy(trials = before.trials + key))) return true
+        // 早就通过了的不用再试，只是顺便把上次没写成的补上
+        if (key in before.passed) return true.also { change(before) }
+        if (change(before.copy(trials = before.trials + key))) return true
         record = before
         return false
     }

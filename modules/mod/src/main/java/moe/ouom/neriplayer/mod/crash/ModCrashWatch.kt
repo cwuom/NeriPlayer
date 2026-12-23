@@ -70,12 +70,12 @@ object ModCrashWatch {
     private val gate = Any()
     private var files: ModCrashFiles? = null
 
-    /** 最后写进磁盘的是哪些，[behind] 表示没有写成 */
+    /** 最后写进磁盘的是哪些，写完了才更新。[behind] 表示没有写成，为空表示这次运行还没写过，磁盘上的是上一次的 */
     @Volatile
     private var written: Map<ModWork, Set<String>> = emptyMap()
 
     @Volatile
-    private var behind = false
+    private var behind: Boolean? = null
 
     fun enter(work: ModWork, modId: String) = active.update { it.with(work) { mods -> mods + modId } }
 
@@ -85,16 +85,21 @@ object ModCrashWatch {
     /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回时已经写进磁盘，之后才能真的开始 */
     suspend fun join(work: ModWork, modIds: Collection<String>) {
         active.update { it.with(work) { mods -> (mods + modIds).distinct() } }
-        if (behind || written != active.value.kept) withContext(Dispatchers.IO) { catchUp(retry = true) }
+        settle()
+    }
+
+    /** 等到现在用着的都写进磁盘。之后才真的开始画，这样第一帧就出错也查得到 */
+    suspend fun settle() {
+        if (behind == true || written != active.value.kept) withContext(Dispatchers.IO) { catchUp(retry = true) }
     }
 
     /** 让磁盘上的跟上现在的样子。崩溃时写下的更完整，那以后 [files] 是空的，不会再被盖掉 */
     @PublishedApi
     internal fun catchUp(retry: Boolean = false) = synchronized(gate) {
         val now = active.value.kept
-        val target = files?.takeIf { now != written || behind && retry } ?: return@synchronized
-        written = now
+        val target = files?.takeIf { now != written || behind == true && retry } ?: return@synchronized
         behind = !save(target, ModCrashClues(now))
+        written = now
     }
 
     inline fun <T> during(work: ModWork, modId: String, block: () -> T): T {
@@ -129,10 +134,17 @@ object ModCrashWatch {
     }
 
     /** 从现在起记得下来了。不碰磁盘 */
-    internal fun open(target: ModCrashFiles) = synchronized(gate) { if (files?.directory != target.directory) files = target }
+    internal fun open(target: ModCrashFiles) = synchronized(gate) {
+        if (files?.directory == target.directory) return@synchronized
+        files = target
+        written = emptyMap()
+        behind = null
+    }
 
-    /** 磁盘上的那份说的是现在这一次运行，不是上一次的 */
-    internal val isOpen: Boolean get() = synchronized(gate) { files != null }
+    /** 用户看过上次的崩溃了，去掉那时的记录。模组系统可能已经启动，这次写过的话，磁盘上就是这次的，要留着 */
+    internal fun forgetLast(directory: File) = synchronized(gate) {
+        if (files?.directory != directory || behind == null) ModCrashFiles(directory).clues = null
+    }
 
     /** 应用马上要因为 [error] 退出了 */
     fun crashed(error: Throwable, onMain: Boolean) = synchronized(gate) {
@@ -175,7 +187,7 @@ object ModCrashWatch {
     internal fun reset() = synchronized(gate) {
         active.value = InUse()
         written = emptyMap()
-        behind = false
+        behind = null
         passed = null
         files = null
     }

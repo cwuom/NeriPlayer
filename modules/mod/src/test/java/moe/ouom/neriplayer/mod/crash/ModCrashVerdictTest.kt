@@ -51,6 +51,8 @@ class ModCrashVerdictTest {
         assertEquals("another one was drawn as well", suspects("a.b", "c.d"), judge(drawing, using(ModWork.Shader, "a.b", "c.d"), trials = setOf("a.b")))
         assertEquals("either of them could be it", suspects("a.b", "c.d"), judge(drawing, trials = setOf("a.b", "c.d")))
         assertEquals("it is still being compiled", suspects("a.b"), judge(drawing, using(ModWork.Compile, "a.b"), trials = setOf("a.b")))
+        val both = ModCrashClues(mapOf(ModWork.Compile to setOf("a.b"), ModWork.Shader to setOf("a.b")))
+        assertEquals("the one on trial is not drawn yet, another one of the mod is", suspects("a.b"), judge(drawing, both, trials = setOf("a.b")))
         assertEquals("it drew well before", suspects("a.b"), judge(drawing, using(ModWork.Shader, "a.b")))
     }
 
