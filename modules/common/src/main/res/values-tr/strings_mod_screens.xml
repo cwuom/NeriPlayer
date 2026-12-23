@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mod_permission_home">Ana sayfayı değiştirme</string>
-    <string name="mod_permission_home_desc">Ana sayfanın yerine kendi sayfasını koyabilir, bölümlerini yeniden sıralayabilir veya gizleyebilir. İstediğin zaman alışılmış ana sayfaya dönebilirsin</string>
 </resources>
