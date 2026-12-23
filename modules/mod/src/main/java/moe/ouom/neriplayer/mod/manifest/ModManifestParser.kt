@@ -193,9 +193,7 @@ object ModManifestParser {
         else -> element
     }
 
-    /** `zh-CN` 先找完整标签，再找主语言 */
-    private fun suffixes(language: String): List<String> =
-        if (language.isEmpty()) emptyList() else listOf(":$language", ":" + language.substringBefore('-')).distinct()
+    private fun suffixes(language: String): List<String> = modLanguages(language).map { ":$it" }
 
     private fun isValid(setting: ModSetting): Boolean {
         if (!settingKey.matches(setting.key) || setting.title.isBlank()) return false

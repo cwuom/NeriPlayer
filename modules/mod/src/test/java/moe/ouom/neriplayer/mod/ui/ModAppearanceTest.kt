@@ -63,6 +63,20 @@ class ModAppearanceTest {
     }
 
     @Test
+    fun languagesWithoutTheirOwnTextUseTheOneForAllAndThenEnglish() {
+        val texts = mapOf(
+            "en" to mapOf("a" to "en", "b" to "en"), "*" to mapOf("b" to "any"), "ja" to mapOf("c" to "ja"),
+            "zh-TW" to mapOf("a" to "tw"), "zh" to mapOf("a" to "zh", "c" to "zh")
+        )
+        val appearance = ModAppearance(texts = texts)
+        assertEquals(mapOf("a" to "en", "b" to "any", "c" to "ja"), appearance.texts("ja-JP"))
+        assertEquals(mapOf("a" to "en", "b" to "any"), appearance.texts("fr"))
+        assertEquals(mapOf("a" to "en", "b" to "en"), appearance.texts("en-US"))
+        assertEquals(mapOf("a" to "tw", "b" to "any", "c" to "zh"), appearance.texts("zh-Hant-HK"))
+        assertEquals(mapOf("a" to "zh", "b" to "any", "c" to "zh"), appearance.texts("zh-CN"))
+    }
+
+    @Test
     fun theModThatWasTurnedOnLastIsInFront() {
         val older = mod("a.a").copy(activatedAt = 1)
         val newer = mod("b.b", everything.copy(background = ModBackground(speed = 9f))).copy(activatedAt = 2)

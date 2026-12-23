@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.mod.manifest.ModBackground
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.modLanguages
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 data class OwnedBackground(val modId: String, val background: ModBackground) {
@@ -29,11 +30,12 @@ data class ModAppearance(
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, OwnedIcon> = emptyMap()
 ) {
-    /** 语言先按完整标签找，再退到主语言，最后用 `*` */
+    /** 越具体的语言越优先，见 [modLanguages]。`*` 写明了是给所有语言的，所以排在借用的英文前面 */
     fun texts(languageTag: String): Map<String, String> {
         if (texts.isEmpty()) return emptyMap()
-        val candidates = listOf("*", languageTag.substringBefore('-'), languageTag)
-        return candidates.distinct().fold(emptyMap()) { merged, tag -> merged + texts[tag].orEmpty() }
+        val candidates = modLanguages(languageTag)
+        val (borrowed, own) = candidates.partition { it == "en" && !languageTag.startsWith("en") }
+        return (borrowed + "*" + own.reversed()).fold(emptyMap()) { merged, tag -> merged + texts[tag].orEmpty() }
     }
 
     companion object {
