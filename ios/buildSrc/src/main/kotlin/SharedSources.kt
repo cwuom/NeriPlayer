@@ -111,5 +111,7 @@ fun Sync.useAppleTestNames() {
             .replace("@Test(expected = ", "@Test @kotlin.test.Ignore @ExpectedFailure(")
             .replace("File::getName", "File::name")
             .replace("override fun getUsableSpace() = free", "override val usableSpace get() = free")
+            // 系统的网络库会自己补请求头，正文也要攒一阵才给。换一种解析方式，请求就改走自己的套接字，和 OkHttp 一样
+            .replace("OkHttpClient.Builder().readTimeout(", "OkHttpClient.Builder().dns { okhttp3.Dns.SYSTEM.lookup(it) }.readTimeout(")
     }
 }

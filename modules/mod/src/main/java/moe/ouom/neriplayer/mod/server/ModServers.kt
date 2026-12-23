@@ -101,6 +101,15 @@ class ModServers internal constructor(
     /** 端口刚才被占着，再试一次 */
     suspend fun retry() = withContext(Dispatchers.IO) { changes.withLock { settle() } }
 
+    /** 有的系统会在应用被挂起时收走端口，监听的一方却看不出来。回到前台时全部关掉重开 */
+    suspend fun reopen() = withContext(Dispatchers.IO) {
+        changes.withLock {
+            listening.values.forEach { it.server.stop() }
+            listening.clear()
+            settle()
+        }
+    }
+
     /** 现在开着的端口能从哪里打开，没有开着时为空 */
     suspend fun address(modId: String): ModServerAddress? = withContext(Dispatchers.IO) {
         val status = states.value[modId]?.takeIf { it.problem == null } ?: return@withContext null

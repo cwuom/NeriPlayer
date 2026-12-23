@@ -122,6 +122,7 @@ class Request internal constructor(
         fun <T : Any> tag(type: KClass<in T>, tag: T?): Builder = apply { if (tag == null) tags.remove(type) else tags[type] = tag }
 
         fun get(): Builder = method("GET", null)
+        fun head(): Builder = method("HEAD", null)
         fun delete(): Builder = method("DELETE", null)
         fun put(body: RequestBody): Builder = method("PUT", body)
         fun post(body: RequestBody): Builder = method("POST", body)

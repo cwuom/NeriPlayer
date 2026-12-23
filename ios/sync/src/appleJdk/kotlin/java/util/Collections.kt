@@ -1,9 +1,17 @@
+@file:OptIn(kotlinx.cinterop.BetaInteropApi::class, kotlinx.cinterop.ExperimentalForeignApi::class)
 @file:Suppress("PackageDirectoryMismatch")
 
 package java.util
 
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
+import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import platform.Foundation.ISOCountryCodes
+import platform.Foundation.NSData
 import platform.Foundation.NSLocale
+import platform.Foundation.base64EncodedDataWithOptions
+import platform.Foundation.create
 import platform.Foundation.currentLocale
 import platform.Foundation.localeIdentifier
 
@@ -206,13 +214,23 @@ object Base64 {
 
     class Encoder internal constructor(private val format: kotlin.io.encoding.Base64) {
         fun withoutPadding(): Encoder = Encoder(format.withPadding(kotlin.io.encoding.Base64.PaddingOption.ABSENT))
-        fun encodeToString(bytes: ByteArray): String = format.encode(bytes)
-        fun encode(bytes: ByteArray): ByteArray = format.encodeToByteArray(bytes)
+        fun encodeToString(bytes: ByteArray): String = if (this === encoder) encode(bytes).decodeToString() else format.encode(bytes)
+
+        /** 几兆的封面和网络内容也走这里，系统的实现快得多 */
+        fun encode(bytes: ByteArray): ByteArray =
+            if (this === encoder) bytes.asData { it.base64EncodedDataWithOptions(0u).toByteArray() } else format.encodeToByteArray(bytes)
     }
 
     class Decoder internal constructor(format: kotlin.io.encoding.Base64) {
         private val format = format.withPadding(kotlin.io.encoding.Base64.PaddingOption.PRESENT_OPTIONAL)
-        fun decode(text: String): ByteArray = format.decode(text)
-        fun decode(bytes: ByteArray): ByteArray = format.decode(bytes)
+        fun decode(text: String): ByteArray = decode(text.encodeToByteArray())
+
+        /** 系统的实现不认没有补齐的写法，也不说哪里错了，它不认的再交给 Kotlin */
+        fun decode(bytes: ByteArray): ByteArray =
+            (if (this === decoder) bytes.asData { NSData.create(base64EncodedData = it, options = 0u)?.toByteArray() } else null) ?: format.decode(bytes)
     }
+
+    /** 只借用数组，不复制。[use] 里不能把它留到外面 */
+    private inline fun <T> ByteArray.asData(use: (NSData) -> T): T =
+        if (isEmpty()) use(NSData()) else usePinned { use(NSData.create(bytesNoCopy = it.addressOf(0), length = size.convert(), freeWhenDone = false)) }
 }

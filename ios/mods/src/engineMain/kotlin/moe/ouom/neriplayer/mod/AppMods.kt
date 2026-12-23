@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.sandbox.platformConnector
+import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.ModDrafts
 import moe.ouom.neriplayer.mod.store.ModStore
 import okhttp3.OkHttpClient
@@ -23,7 +24,8 @@ class ModHost(
     /** 每次安装都不同，自带模组的内容可能跟着应用一起变了 */
     val installStamp: String,
     /** 当前网络是否经过 VPN，只在模组连到局域网地址时才会问 */
-    val tunnelled: () -> Boolean = { false }
+    val tunnelled: () -> Boolean = { false },
+    val ports: ModPorts = ModPorts.Local
 )
 
 private fun modsDirectory(home: File) = File(home, "mods")
@@ -55,13 +57,11 @@ fun createModManager(scope: CoroutineScope, host: ModHost): ModManager = ModMana
         vault = host.vault,
         appVersion = host.appVersion,
         language = host.language,
-        readRuntimeScript = { name -> host.readAsset(name).withoutPorts() },
+        readRuntimeScript = host.readAsset,
         bundle = BundledMods(host.installStamp) { id -> host.readAsset("bundled/$id.js") },
         connector = platformConnector(),
         now = System::currentTimeMillis,
-        tunnelled = host.tunnelled
+        tunnelled = host.tunnelled,
+        ports = host.ports
     )
 )
-
-/** 这里开不了端口，`neri.has('server')` 要如实说没有，脚本才会走它准备的另一条路 */
-internal fun String.withoutPorts(): String = replaceFirst("'url', 'server',", "'url',")

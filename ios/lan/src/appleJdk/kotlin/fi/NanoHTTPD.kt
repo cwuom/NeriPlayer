@@ -17,7 +17,7 @@ import platform.darwin.dispatch_queue_create
 private const val MAX_HEADER_BYTES = 8 * 1024
 private const val COPY_BYTES = 64 * 1024
 
-/** 名字和行为都照着 NanoHTTPD，只留媒体服务器和听歌数据服务用到的部分：一条连接答一个请求，正文由收的人自己读。[port] 为 0 时由系统挑一个 */
+/** 名字和行为都照着 NanoHTTPD，只留媒体服务器、听歌数据服务和模组端口用到的部分：一条连接答一个请求，正文由收的人自己读。[port] 为 0 时由系统挑一个 */
 abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
     constructor(port: Int) : this(null, port)
 
@@ -30,6 +30,9 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
         val headers: Map<String, String>
         /** 从正文开头读起 */
         val inputStream: InputStream
+        /** 问号后面的内容，没有解码 */
+        val queryParameterString: String?
+        val remoteIpAddress: String
     }
 
     interface AsyncRunner {
@@ -80,11 +83,11 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
         runner.closeAll()
     }
 
-    fun newFixedLengthResponse(status: Response.Status, mimeType: String, data: InputStream, totalBytes: Long): Response = Response(status, mimeType, data, totalBytes)
-    fun newFixedLengthResponse(status: Response.Status, mimeType: String, text: String): Response =
+    fun newFixedLengthResponse(status: Response.IStatus, mimeType: String?, data: InputStream, totalBytes: Long): Response = Response(status, mimeType, data, totalBytes)
+    fun newFixedLengthResponse(status: Response.IStatus, mimeType: String?, text: String): Response =
         text.encodeToByteArray().let { Response(status, mimeType, ByteArrayInputStream(it), it.size.toLong()) }
     fun newFixedLengthResponse(text: String): Response = newFixedLengthResponse(Response.Status.OK, "text/html", text)
-    fun newChunkedResponse(status: Response.Status, mimeType: String, data: InputStream): Response = Response(status, mimeType, data, -1)
+    fun newChunkedResponse(status: Response.IStatus, mimeType: String?, data: InputStream): Response = Response(status, mimeType, data, -1)
 
     open inner class ClientHandler(private val input: InputStream, private val socket: Socket) : Runnable {
         fun close() = socket.close()
@@ -93,7 +96,7 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
             try {
                 val output = socket.getOutputStream()
                 val session = try {
-                    readRequest(input) ?: return
+                    readRequest(input, socket.inetAddress?.takeIf { !it.isLoopbackAddress }?.hostAddress ?: "127.0.0.1") ?: return
                 } catch (_: IllegalArgumentException) {
                     return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, Response.Status.BAD_REQUEST.description).send(output, Method.GET)
                 }
@@ -107,24 +110,39 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
         }
     }
 
-    open class Response(private val status: Status, private val mimeType: String, private val data: InputStream, private val totalBytes: Long) {
-        enum class Status(code: Int, text: String) {
-            OK(200, "OK"), ACCEPTED(202, "Accepted"), PARTIAL_CONTENT(206, "Partial Content"), BAD_REQUEST(400, "Bad Request"),
-            UNAUTHORIZED(401, "Unauthorized"), FORBIDDEN(403, "Forbidden"), NOT_FOUND(404, "Not Found"), METHOD_NOT_ALLOWED(405, "Method Not Allowed"),
-            LENGTH_REQUIRED(411, "Length Required"), PAYLOAD_TOO_LARGE(413, "Payload Too Large"), UNSUPPORTED_MEDIA_TYPE(415, "Unsupported Media Type"),
-            RANGE_NOT_SATISFIABLE(416, "Requested Range Not Satisfiable"),
-            INTERNAL_ERROR(500, "Internal Server Error"), SERVICE_UNAVAILABLE(503, "Service Unavailable");
+    open class Response(private val status: IStatus, private val mimeType: String?, private val data: InputStream, private val totalBytes: Long) {
+        interface IStatus {
+            fun getRequestStatus(): Int
+            fun getDescription(): String
+        }
+
+        enum class Status(private val code: Int, text: String) : IStatus {
+            OK(200, "OK"), CREATED(201, "Created"), ACCEPTED(202, "Accepted"), NO_CONTENT(204, "No Content"), PARTIAL_CONTENT(206, "Partial Content"),
+            REDIRECT(301, "Moved Permanently"), FOUND(302, "Found"), REDIRECT_SEE_OTHER(303, "See Other"), NOT_MODIFIED(304, "Not Modified"),
+            TEMPORARY_REDIRECT(307, "Temporary Redirect"), BAD_REQUEST(400, "Bad Request"), UNAUTHORIZED(401, "Unauthorized"), FORBIDDEN(403, "Forbidden"),
+            NOT_FOUND(404, "Not Found"), METHOD_NOT_ALLOWED(405, "Method Not Allowed"), NOT_ACCEPTABLE(406, "Not Acceptable"),
+            REQUEST_TIMEOUT(408, "Request Timeout"), CONFLICT(409, "Conflict"), GONE(410, "Gone"), LENGTH_REQUIRED(411, "Length Required"),
+            PRECONDITION_FAILED(412, "Precondition Failed"), PAYLOAD_TOO_LARGE(413, "Payload Too Large"), UNSUPPORTED_MEDIA_TYPE(415, "Unsupported Media Type"),
+            RANGE_NOT_SATISFIABLE(416, "Requested Range Not Satisfiable"), EXPECTATION_FAILED(417, "Expectation Failed"), TOO_MANY_REQUESTS(429, "Too Many Requests"),
+            INTERNAL_ERROR(500, "Internal Server Error"), NOT_IMPLEMENTED(501, "Not Implemented"), SERVICE_UNAVAILABLE(503, "Service Unavailable");
 
             val description: String = "$code $text"
+            override fun getRequestStatus(): Int = code
+            override fun getDescription(): String = description
+
+            companion object {
+                fun lookup(code: Int): Status? = entries.firstOrNull { it.code == code }
+            }
         }
 
         private val headers = LinkedHashMap<String, String>()
 
         fun addHeader(name: String, value: String) { headers[name] = value }
-        fun closeConnection(close: Boolean) = if (close) addHeader("Connection", "close") else Unit
+        fun closeConnection(close: Boolean) = if (close) addHeader("connection", "close") else Unit
 
         /** 返回正文实际要发多少 */
         protected open fun sendContentLengthHeaderIfNotAlreadyPresent(pw: PrintWriter, defaultSize: Long): Long {
+            headers.entries.firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }?.let { return it.value.toLongOrNull() ?: defaultSize }
             pw.print("Content-Length: $defaultSize\r\n")
             return defaultSize
         }
@@ -132,7 +150,8 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
         internal fun send(output: OutputStream, method: Method) {
             try {
                 val head = PrintWriter()
-                head.print("HTTP/1.1 ${status.description}\r\nContent-Type: $mimeType\r\n")
+                head.print("HTTP/1.1 ${status.getDescription()}\r\n")
+                if (mimeType != null) head.print("Content-Type: $mimeType\r\n")
                 for ((name, value) in headers) head.print("$name: $value\r\n")
                 val chunked = totalBytes < 0 && method != Method.HEAD
                 val length = if (chunked) { head.print("Transfer-Encoding: chunked\r\n"); Long.MAX_VALUE } else sendContentLengthHeaderIfNotAlreadyPresent(head, totalBytes)
@@ -164,7 +183,7 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
         const val MIME_PLAINTEXT = "text/plain"
 
         /** 对方什么都没说就断开时为空；看不懂的请求抛 [IllegalArgumentException] */
-        internal fun readRequest(input: InputStream): IHTTPSession? {
+        internal fun readRequest(input: InputStream, remote: String): IHTTPSession? {
             val bytes = ByteArray(MAX_HEADER_BYTES)
             var size = 0
             while (true) {
@@ -173,7 +192,7 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
                 size += count
                 val end = headerEnd(bytes, size)
                 // 正文的开头常常和请求头一起到
-                if (end > 0) return parse(bytes.decodeToString(0, end), Following(ByteArrayInputStream(bytes, end, size - end), input))
+                if (end > 0) return parse(bytes.decodeToString(0, end), Following(ByteArrayInputStream(bytes, end, size - end), input), remote)
                 require(size < bytes.size) { "header is too large" }
             }
         }
@@ -185,7 +204,7 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
             return 0
         }
 
-        internal fun parse(text: String, body: InputStream = ByteArrayInputStream(ByteArray(0))): IHTTPSession {
+        internal fun parse(text: String, body: InputStream = ByteArrayInputStream(ByteArray(0)), remote: String = "127.0.0.1"): IHTTPSession {
             val lines = text.trimEnd().split("\r\n")
             val words = lines.first().split(' ').filter { it.isNotEmpty() }
             require(words.size >= 2) { "malformed request line" }
@@ -197,6 +216,8 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
                 override val uri = uri
                 override val headers = headers
                 override val inputStream = body
+                override val queryParameterString = words[1].substringAfter('?', "").ifEmpty { null }
+                override val remoteIpAddress = remote
             }
         }
 
