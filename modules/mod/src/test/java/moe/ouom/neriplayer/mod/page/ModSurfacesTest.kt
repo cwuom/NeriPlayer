@@ -55,7 +55,7 @@ class ModSurfacesTest {
         """
         const show = (id, definition) => neri.menu({ id, title: id, onClick: async () => console.log(id, await neri.ui.snackbar(definition)) })
         show('plain', 'Saved')
-        show('undo', { text: 'Removed', icon: 'star', tone: 'success', duration: 'long', action: { title: 'Undo', onClick: () => console.log('undone') } })
+        show('undo', { text: 'Removed', icon: 'Star', tone: 'success', duration: 'long', action: { title: 'Undo', onClick: () => console.log('undone') } })
         show('page', { text: 'Done', duration: 99999, action: { title: 'Look', page: 'more', params: { a: 1 } } })
         show('broken', { text: 'x', action: { title: 'Go', onClick: () => { throw new Error('nope') } } })
         show('wrong', { text: 'x', tone: 'loud' })
@@ -304,12 +304,14 @@ class ModSurfacesTest {
         assertTrue(harness.log(ID), """inside "yes"""" in harness.log(ID))
         val twice = assertThrows(ModCallException::class.java) { runBlocking { press("twice") } }
         assertTrue(twice.message, "page.back()" in twice.message.orEmpty())
+        view.close()
         clicked.cancel()
         clicked.join()
+        harness.manager.setEnabled(ID, false)
+        harness.manager.setEnabled(ID, true)
         harness.services.answer = null
-        view.close()
         harness.click("ask")
-        assertEquals("the next one starts afresh", "Setup", harness.services.dialogs.last().title)
+        assertEquals("a dialog that went away with its mod blocks nothing", "Setup", harness.services.dialogs.last().title)
     }
 
     @Test

@@ -88,6 +88,7 @@
 | Hard-coding what `neri.platform.collections` can read per platform | Look at `neri.platform.offers` first. Asking for something a platform does not have throws |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | Calling `page.refresh()` again and again from a timer in a page | `page.interval` with `page.update('id', { … })`, which changes only that block and stops while the page cannot be seen |
+| `page.interval` or a string of `page.update` calls for an animation in a page | A `view` with `animate: true` and one `page.update('id', { style: { … } })`. The app draws the motion |
 | Calling `neri.ui.home` for the first time after an `await` or in an event | Call it at the top level of the script, otherwise Home changes back for a moment every time the script starts. Do not call it again and again after the user went back to the app's own Home, only they can choose the mod again |
 | A fixed `value` on a switch in a page, so it jumps back | Read `value` from `neri.storage` and save it in `onChange`, or leave `value` out when nothing has to be remembered |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |

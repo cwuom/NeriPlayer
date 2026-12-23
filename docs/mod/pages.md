@@ -8,6 +8,9 @@
 
 - [1. 最小的例子](#1-最小的例子)
 - [2. 内容块](#2-内容块)
+  - [图文混排的文字](#图文混排的文字)
+  - [大图、图表和格子](#大图图表和格子)
+  - [可以左右滑的标签](#可以左右滑的标签)
 - [3. 点击和控件](#3-点击和控件)
 - [4. 更新页面](#4-更新页面)
 - [5. 长列表](#5-长列表)
@@ -65,7 +68,7 @@ load: async () => ({
 | `type` | 可以写的内容 |
 |---|---|
 | `heading` | `text`、`detail`、`button`（放在右边） |
-| `text` | `text`、`style`（`body`、`title`、`caption`、`code`）、`centered`、`selectable` |
+| `text` | `text`、`style`（`body`、`title`、`caption`、`code`）、`centered`、`selectable`、`lines`（最多几行）、`size`、`weight`、`color`、`align`。粗体、链接和列表见[图文混排的文字](#图文混排的文字) |
 | `note` | `title`、`text`、`tone`（`info`、`success`、`warning`、`error`）、`button` |
 | `image` | `url`、`ratio`（宽除以高，默认 16 / 9）、`caption`、点击 |
 | `stats` | `items: [{ title, value, detail, icon }]`，几个数字 |
@@ -73,17 +76,35 @@ load: async () => ({
 | `progress` | `title`、`detail`、`value`（0 到 1，不写就一直在动） |
 | `empty` | `title`、`detail`、`icon`、`button`，什么都没有时的说明 |
 | `divider` `space` | 分隔线；空白，`size` 是高度 |
+| `hero` | `title`、`detail`、`facts`（几个短句）、`description`（太长时可以展开）、`coverUrl`、`backdropUrl`、`icon`、`shape`、`buttons`，页面最上面的大图 |
+| `chart` | `kind`（`line`、`area`、`donut`）、`series` 或 `items`、`labels`、`unit`、`height`，见[大图、图表和格子](#大图图表和格子) |
+| `icon` | `icon`、`size`、`color`、`title`（读屏念的名字）、点击 |
+| `view` | 自由排版，见[自由排版](./layout.md) |
 
 **列表**
 
 | `type` | 可以写的内容 |
 |---|---|
-| `list` | `items: [{ id, title, detail, icon, coverUrl, value, danger, enabled, 点击 }]`、`more` |
-| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`more` |
-| `playlists` | `items`：你的音源里的歌单，点了直接打开。`grid`、`more` |
-| `covers` | `items: [{ id, title, detail, coverUrl, icon, 点击 }]`、`shape`（`square`、`round`、`wide`）、`grid`、`more` |
+| `list` | `items: [{ id, title, detail, icon, coverUrl, value, danger, enabled, menu, buttons, swipe, 点击 }]`、`more` |
+| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`rows: 3` 改成三首一列、能左右滑的一排，`more` |
+| `playlists` | `items`：你的音源里的歌单，点了直接打开。`grid`、`rows`、`more` |
+| `covers` | `items: [{ id, title, detail, coverUrl, icon, badge, overlay, 点击 }]`、`shape`（`square`、`round`、`wide`）、`grid`、`rows`、`more` |
+| `grid` | `items`：任何内容块，一格一个。`columns` 是几列，不写就按 `minWidth`（默认 160）算出放得下几列，`gap` 是间隔 |
 
-`grid: true` 时封面铺成一片，每行几个由屏幕宽度决定；不写就是能左右滑的一行。
+`grid: true` 时封面铺成一片，每行几个由屏幕宽度决定；不写就是能左右滑的一行，`rows: 2` 时上下叠两行。
+
+列表里的一行除了点击，还可以带更多动作，每个动作的写法都和[按钮](#3-点击和控件)一样：
+
+```js
+{
+  title: '晴天', detail: '周杰伦',
+  menu: [{ title: '复制歌名', onClick: () => neri.ui.copy('晴天') }],              // 右边的三个点，最多 12 项
+  buttons: [{ title: '播放', icon: 'PlayCircle', onClick: () => play() }],              // 右边的小按钮，最多 3 个
+  swipe: { title: '移除', style: 'danger', onClick: (page) => remove(page) },     // 往左滑露出来，滑够了松手就做
+}
+```
+
+两边都想能滑时写 `swipe: { start: { … }, end: { … } }`。`overlay` 是封面右下角的圆按钮，点它不会打开封面，常用来直接播放。
 
 **控件**
 
@@ -91,7 +112,9 @@ load: async () => ({
 |---|---|
 | `button` | 单独一个按钮：`title`、`icon`、`style`（`primary`、`tonal`、`outline`、`text`、`danger`）、`enabled`、点击 |
 | `buttons` | `items`：几个按钮，排不下就换行 |
-| `tabs` | `options: [{ value, title }]`、`value`、`onChange` |
+| `tabs` | `options: [{ value, title }]`、`value`、`sticky`、`onChange` |
+| `chips` | 一排小圆角按钮：`options: [{ value, title, icon }]`、`multiple`、`wrap`（换行，不写就左右滑）、`value`、`sticky`、`onChange`。`multiple` 时值是一个数组 |
+| `pager` | 能左右滑动切换的几页，见[可以左右滑的标签](#可以左右滑的标签) |
 | `switch` | `title`、`detail`、`icon`、`value`、`enabled`、`onChange` |
 | `select` | 和 `switch` 一样，另外有 `options` |
 | `slider` | `title`、`detail`、`value`、`min`、`max`、`step`、`unit`、`enabled`、`onChange` |
@@ -100,9 +123,70 @@ load: async () => ({
 
 连着的 `list` 和控件会合成一张卡片，想分开就在中间放一个 `heading` 或 `space`。
 
-图标是 24×24 画布上的 SVG 路径，写法见[手册第 10 节](./guide.md#10-图标)。图片和封面的主机要写进 `@permission network`，也可以直接用 `data:` 图片。
+`heading`、`tabs`、`chips` 和 `pager` 写 `sticky: true` 时，滚到顶上就停在那里，下面的内容从它后面过去。装在 `pager` 和 `view` 里的不会停。
 
-以后的版本会有新的种类。旧版应用遇到不认识的 `type` 会跳过那一块，在日志里写一句，页面的其他部分照常显示。
+图标是 24×24 画布上的 SVG 路径，写法见[手册第 10 节](./guide.md#10-图标)。应用自带的图标可以只写名字，比如 `'PlayCircle'`，名单在[手册](./guide.md#换个样子)里。图片和封面的主机要写进 `@permission network`，也可以直接用 `data:` 图片。
+
+以后的版本会有新的种类。旧版应用遇到不认识的 `type` 会跳过那一块，在日志里写一句，页面的其他部分照常显示。`hero`、`chips`、`pager`、`grid`、`chart`、`icon`、`view` 和这一节里的图文混排是后来加的，`neri.has('ui.blocks')` 说明应用认识它们。
+
+### 图文混排的文字
+
+写了 `markdown: true` 时，应用认得标题、列表、引用、代码、粗体、斜体、删除线和链接：
+
+```js
+{ type: 'text', markdown: true, text: `
+## 更新内容
+- **搜索**快了很多
+- 看[完整说明](https://example.com/news)，或者[我听过的歌](page:history)
+` }
+```
+
+`https://` 的链接先给用户看网址再打开，要有权限 `ui.share`；`page:编号` 打开你自己的一页。没有闭合的记号当作普通文字，HTML 和图片不认。
+
+想逐段决定样子就写 `spans`：
+
+```js
+{ type: 'text', spans: [
+  { text: '今天听了 ' },
+  { text: '3 小时', bold: true, color: 'primary', size: 22 },
+  { text: ' 看看都有哪些', underline: true, onClick: (page) => page.open('history') },
+] }
+```
+
+每一段可以写 `bold`、`italic`、`underline`、`strike`、`code`、`color`、`size`、`url`、`onClick` 和 `open`。
+
+### 大图、图表和格子
+
+```js
+{
+  type: 'hero', title: '晚安电台', detail: '每天更新', coverUrl: COVER,
+  facts: ['128 首', '6 小时'], description: '适合睡前听的歌……',
+  buttons: [{ title: '播放', icon: 'PlayCircle', style: 'primary', onClick: () => play() }],
+}
+```
+
+没有写 `backdropUrl` 时，封面虚化以后铺在后面；两样都没有就用主题色。
+
+```js
+{ type: 'chart', kind: 'area', unit: ' 分钟', labels: ['周一', '周二', '周三'], series: [{ title: '本周', values: [32, 48, 20] }] }
+{ type: 'chart', kind: 'donut', center: '6 小时', items: [{ title: '流行', value: 60 }, { title: '摇滚', value: 40, color: 'tertiary' }] }
+```
+
+折线和面积图最多 6 条线，每条最多 400 个点，`min` 和 `max` 不写时按数据来。环形图最多 24 块，`center` 是中间的字，`legend: false` 不显示图例。
+
+### 可以左右滑的标签
+
+```js
+{
+  type: 'pager', id: 'kinds', sticky: true,
+  pages: [
+    { id: 'songs', title: '单曲', blocks: [{ type: 'songs', items: songs }] },
+    { id: 'albums', title: '专辑', blocks: [{ type: 'covers', grid: true, items: albums }] },
+  ],
+}
+```
+
+点标签或者左右滑都能换页，最多 20 页。所有页的内容一次交给应用，再长的列表也只画看得见的部分。想等用户翻到了再去取，就先放一个 `progress`，在 `onChange(value, page)` 里用 `page.update` 补上内容。
 
 ## 3. 点击和控件
 
@@ -127,7 +211,7 @@ load: async (params, page) => {
 }
 ```
 
-没有写 `value` 时，`switch` 从关着开始，`slider` 从最小值开始，`tabs` 从第一个开始。
+没有写 `value` 时，`switch` 从关着开始，`slider` 从最小值开始，`tabs` 和 `pager` 从第一个开始，`chips` 一个也不选。
 
 ## 4. 更新页面
 
@@ -137,7 +221,7 @@ load: async (params, page) => {
 |---|---|
 | `page.refresh()` | 重新运行 `load` |
 | `page.show(内容)` | 换掉整页，写法和 `load` 返回的一样 |
-| `page.update('id', { … })` | 只改一块里的几项，那一块要写 `id`。改进度、改文字用它最省 |
+| `page.update('id', { … })` | 只改一块里的几项，那一块要写 `id`，装在别的内容块里的也能改。改进度、改文字用它最省 |
 | `page.state` | 随便放点东西，页面关掉就没了。选中了哪个标签可以记在这里 |
 | `page.interval(毫秒, 函数)` | 页面看得见的时候定时运行，切走或者锁屏就停。最短 250 毫秒 |
 | `page.cleanup(函数)` | 重新载入之前和页面关掉时执行 |
@@ -237,7 +321,8 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: '新歌', params
 
 | 项目 | 限制 |
 |---|---|
-| 一页的内容块 | 200 块 |
+| 一页的内容块 | 200 块，装在里面的另外算，最多 1000 块、8 层 |
+| 装在 `view`、`grid` 和卡片里的列表 | 只画前 50 项，长列表直接写在页面上 |
 | 一次交出的列表项 | 1000 项，用 `more` 最多接到 10000 项 |
 | 一段文字 | 10000 个字符，标题和小字 512 个字符 |
 | `load` 和 `more` | 60 秒 |

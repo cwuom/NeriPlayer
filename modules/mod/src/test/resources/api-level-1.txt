@@ -276,6 +276,7 @@ feature server
 feature gesture
 feature ui.show
 feature ui.page
+feature ui.blocks
 feature ui.button
 feature ui.tab
 feature ui.home

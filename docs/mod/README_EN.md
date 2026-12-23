@@ -87,6 +87,7 @@ The mods that come with the app are written with the same API, and [their source
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
+| [block-gallery.js](./examples/block-gallery.js) | Free layouts, rich text, charts, cards and swiping on one page | Pages |
 | [home-order.js](./examples/home-order.js) | Changes the order of the parts of Home in the evening, puts the recommendations away and lists the parts Home has | Take over Home, dialogs |
 | [quick-notes.js](./examples/quick-notes.js) | A line of text for songs, playlists, albums and artists: cards on their pages, their menus, a button in the player | Pages, title bars and tabs, menus, dialogs, storage |
 | [my-home.js](./examples/my-home.js) | Takes over Home: a large picture, choices, songs, figures, a line chart and playlists, plus a playlist page of its own | Take over Home, Pages, Read your listening history, See playlists, Control playback, Store data |
@@ -148,7 +149,7 @@ The mods that come with the app are written with the same API, and [their source
 | Switches, lists, charts and other blocks inside a dialog that change while the user taps | `blocks` of `neri.ui.dialog`, see the [guide](./guide_EN.md#blocks-inside-a-dialog) | `ui.dialog`, `ui.page` |
 | Show a bar with a button at the bottom of the screen, for example "Undo" | `neri.ui.snackbar`, see the [guide](./guide_EN.md#snackbars) | `ui.toast` |
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
-| Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
+| Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md), for a look of your own see [Free layout](./layout_EN.md) | `ui.page` |
 | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |
 | Replace Home with a page of your own, or change the order of its parts and hide some | `neri.ui.home`, `neri.ui.homeSections`, see [Taking over Home](./home_EN.md) | `ui.home` |
 | Put a block of your own on Home, in Library, on a playlist or in the player, and buttons in the title bars of detail pages and the player | `neri.ui.card`, `neri.ui.button`, see [Inside the app's own pages](./places_EN.md) | `ui.bar`, cards also `ui.page` |

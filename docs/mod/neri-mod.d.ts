@@ -29,7 +29,7 @@ declare namespace Neri {
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
     | 'gesture' | 'ui.show'
-    | 'ui.page' | 'ui.button' | 'ui.tab'
+    | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.blocks'
     | 'ui.home' | 'ui.homeSections'
     | 'ui.card' | 'menu.targets'
 
@@ -1339,6 +1339,12 @@ declare namespace Neri {
     value?: string | number
     danger?: boolean
     enabled?: boolean
+    /** 右边三个点里的几项，最多 12 项 */
+    menu?: (PageButton | null | undefined | false)[] | null
+    /** 右边的小按钮，最多 3 个 */
+    buttons?: (PageButton | null | undefined | false)[] | null
+    /** 左右滑这一行。只写一个时是往左滑 */
+    swipe?: PageButton | { start?: PageButton; end?: PageButton } | null
   }
 
   interface PageCover extends PageAction {
@@ -1348,11 +1354,77 @@ declare namespace Neri {
     coverUrl?: string | null
     /** 没有封面时显示 */
     icon?: Icon
+    /** 封面角上的短文字，最多 24 个字 */
+    badge?: string | number | null
+    /** 封面上的圆按钮，点它不会打开封面 */
+    overlay?: PageButton | null
+  }
+
+  /** 主题色的名字，后面可以带透明度，例如 'primary/0.4'。也可以是 #RRGGBB 或 #AARRGGBB */
+  type PageColor =
+    | 'primary' | 'onPrimary' | 'primaryContainer' | 'onPrimaryContainer' | 'secondary' | 'onSecondary' | 'secondaryContainer' | 'onSecondaryContainer'
+    | 'tertiary' | 'onTertiary' | 'tertiaryContainer' | 'onTertiaryContainer' | 'error' | 'onError' | 'errorContainer' | 'onErrorContainer'
+    | 'background' | 'surface' | 'onSurface' | 'surfaceVariant' | 'onSurfaceVariant' | 'surfaceContainerLow' | 'surfaceContainer' | 'surfaceContainerHigh'
+    | 'outline' | 'outlineVariant' | 'transparent' | 'black' | 'white' | (string & {})
+
+  /** 数字，'fill' 占满，'50%' 占一半，不写由内容决定 */
+  type PageLength = number | 'fill' | 'wrap' | (string & {})
+
+  /** view、text、image 和 icon 的样子。page.update 只改写了的几项，写 null 恢复成没写过 */
+  interface PageStyle {
+    /** 一个数，[上下, 左右]，[上, 右, 下, 左]，或者分开写 */
+    padding?: number | number[] | { left?: number; top?: number; right?: number; bottom?: number; horizontal?: number; vertical?: number } | null
+    gap?: number | null
+    align?: 'start' | 'center' | 'end' | 'stretch' | null
+    justify?: 'start' | 'center' | 'end' | 'between' | 'around' | 'evenly' | null
+    width?: PageLength | null
+    height?: PageLength | null
+    /** 按比例分剩下的地方 */
+    weight?: number | null
+    /** 宽除以高 */
+    ratio?: number | null
+    color?: PageColor | null
+    /** 0 度从左到右，90 度从上到下 */
+    gradient?: PageColor[] | { colors: PageColor[]; angle?: number } | null
+    border?: number | { width: number; color?: PageColor } | null
+    /** 一个数，四个数从左上起顺时针，或者 'full' */
+    corner?: number | number[] | 'full' | null
+    /** 0 到 32 */
+    shadow?: number | null
+    alpha?: number | null
+    rotate?: number | null
+    scale?: number | null
+    /** [往右, 往下] */
+    offset?: [number, number] | null
+  }
+
+  type PageTextLook = 'body' | 'title' | 'caption' | 'code'
+
+  /** 一段文字里的一小段。url 要有权限 ui.share，会先给用户看网址 */
+  interface PageSpan extends PageAction {
+    text: string
+    bold?: boolean
+    italic?: boolean
+    underline?: boolean
+    strike?: boolean
+    code?: boolean
+    color?: PageColor
+    size?: number
+    url?: string
+  }
+
+  interface PagerPage {
+    id?: string
+    title: string
+    icon?: Icon
+    blocks: PageBlocks
   }
 
   interface PageOption {
     value: string | number | boolean
     title?: string
+    /** 只有 chips 会显示 */
+    icon?: Icon
   }
 
   /** 后面还有时取下一页，page 从 2 开始 */
@@ -1362,26 +1434,35 @@ declare namespace Neri {
 
   /** 一块内容。id 只在要用 page.update 改它时才需要写。以后会有新的种类，旧版应用跳过不认识的 */
   type PageBlock = { id?: string } & (
-    | { type: 'heading'; text: string; detail?: string; button?: PageButton }
-    | { type: 'text'; text: string; style?: 'body' | 'title' | 'caption' | 'code'; centered?: boolean; selectable?: boolean }
+    /** sticky 是滚到顶上就停住 */
+    | { type: 'heading'; text: string; detail?: string; button?: PageButton; sticky?: boolean }
+    /** 只写 text，写 markdown，或者用 spans 逐段写。spans 最多 200 段 */
+    | {
+        type: 'text'; text?: string; markdown?: boolean; spans?: (PageSpan | string)[]; centered?: boolean; selectable?: boolean
+        style?: PageTextLook | (PageStyle & { text?: PageTextLook }); size?: number; weight?: number; color?: PageColor; align?: 'start' | 'center' | 'end'; lines?: number
+      }
     | { type: 'note'; text?: string; title?: string; tone?: 'info' | 'success' | 'warning' | 'error'; button?: PageButton }
     /** ratio 是宽除以高，默认 16 / 9 */
-    | ({ type: 'image'; url: string | null; ratio?: number; caption?: string } & PageAction)
+    | ({ type: 'image'; url: string | null; ratio?: number; caption?: string; style?: PageStyle } & PageAction)
     | ({ type: 'button' } & PageButton)
     | { type: 'buttons'; items: PageButton[] }
     | { type: 'list'; items: PageRow[]; more?: PageMore<PageRow> | null | false }
     /** 点了从那一首开始放这一组。写了 onClick 就改由你处理 */
-    | { type: 'songs'; items: (Song | SongInput)[]; numbered?: boolean; onClick?(song: Song, page: Page): unknown; more?: PageMore<Song | SongInput> | null | false }
+    | { type: 'songs'; items: (Song | SongInput)[]; numbered?: boolean; rows?: number; onClick?(song: Song, page: Page): unknown; more?: PageMore<Song | SongInput> | null | false }
     /** 自己音源里的歌单，点了直接打开 */
-    | { type: 'playlists'; items: PlaylistInput[]; grid?: boolean; more?: PageMore<PlaylistInput> | null | false }
-    | { type: 'covers'; items: PageCover[]; grid?: boolean; shape?: 'square' | 'round' | 'wide'; more?: PageMore<PageCover> | null | false }
+    | { type: 'playlists'; items: PlaylistInput[]; grid?: boolean; rows?: number; more?: PageMore<PlaylistInput> | null | false }
+    | { type: 'covers'; items: PageCover[]; grid?: boolean; rows?: number; shape?: 'square' | 'round' | 'wide'; more?: PageMore<PageCover> | null | false }
     | { type: 'stats'; items: { title: string; value: string | number; detail?: string; icon?: Icon }[] }
     /** max 是满格的数值，省略时是最大的一条 */
     | { type: 'bars'; items: { title: string; value: number; label?: string }[]; max?: number }
     /** value 从 0 到 1，省略时一直在动 */
     | { type: 'progress'; title?: string; detail?: string; value?: number | null }
     /** 下面几种控件不写 value 时，由应用记着用户改成了什么 */
-    | { type: 'tabs'; options: PageOption[]; value?: PageOption['value']; onChange?: PageChange<any> }
+    | { type: 'tabs'; options: PageOption[]; value?: PageOption['value']; sticky?: boolean; onChange?: PageChange<any> }
+    /** multiple 时 value 是数组 */
+    | { type: 'chips'; options: PageOption[]; multiple?: boolean; wrap?: boolean; value?: PageOption['value'] | PageOption['value'][] | null; sticky?: boolean; onChange?: PageChange<any> }
+    /** 能左右滑动的几页，最多 20 页 */
+    | { type: 'pager'; pages: PagerPage[]; value?: string; sticky?: boolean; onChange?: PageChange<string> }
     | { type: 'input'; title?: string; value?: string; placeholder?: string; kind?: 'text' | 'number' | 'password' | 'multiline'; onChange?: PageChange<string>; onSubmit?: PageChange<string> }
     | { type: 'search'; value?: string; placeholder?: string; onChange?: PageChange<string>; onSubmit?: PageChange<string> }
     | { type: 'switch'; title: string; detail?: string; icon?: Icon; value?: boolean; enabled?: boolean; onChange?: PageChange<boolean> }
@@ -1390,6 +1471,25 @@ declare namespace Neri {
     | { type: 'divider' }
     | { type: 'space'; size?: number }
     | { type: 'empty'; title: string; detail?: string; icon?: Icon; button?: PageButton }
+    /** 页面最上面的大图 */
+    | {
+        type: 'hero'; title: string; detail?: string; facts?: string[]; description?: string; coverUrl?: string | null; backdropUrl?: string | null
+        icon?: Icon; shape?: 'square' | 'round' | 'wide'; buttons?: PageButton[]
+      }
+    /** 折线和面积图用 series，最多 6 条；环形图用 items，最多 24 块。center 是环形图中间的字 */
+    | {
+        type: 'chart'; kind?: 'line' | 'area' | 'donut'; series?: { title?: string; values: number[]; color?: PageColor }[]
+        items?: { title: string; value: number; label?: string; color?: PageColor }[]; labels?: string[]
+        height?: number; min?: number; max?: number; unit?: string; legend?: boolean; center?: string
+      }
+    | ({ type: 'icon'; icon: Icon; size?: number; color?: PageColor; title?: string; style?: PageStyle } & PageAction)
+    /** 一格一块。columns 不写时按 minWidth 算，默认 160 */
+    | { type: 'grid'; items: PageBlocks; columns?: number; minWidth?: number; gap?: number }
+    /** 自由排版。title 是读屏念的名字，bleed 是一直画到屏幕两边 */
+    | ({
+        type: 'view'; layout?: 'column' | 'row' | 'stack' | 'flow'; items?: PageBlocks; style?: PageStyle; title?: string
+        animate?: boolean; bleed?: boolean; onLongClick?(page: Page): unknown
+      } & PageAction)
   )
 
   interface BarButton {
