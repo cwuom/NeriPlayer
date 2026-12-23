@@ -76,7 +76,7 @@ internal class ModAttention(private val now: () -> Long) {
      */
     private fun refuseWhileTried(modId: String) {
         val trying = uses.getValue(ModTrigger.Trial)[modId].let { it != null && it.running > 0 }
-        if (trying && isRunning(modId, ModTrigger.Tap)) throw IOException("an AI tool is trying this mod right now, tap again when it is done")
+        if (trying && isRunning(modId, ModTrigger.Tap)) throw ModRefusedException("an AI tool is trying this mod right now, tap again when it is done")
     }
 
     /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
