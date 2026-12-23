@@ -185,4 +185,5 @@
     <string name="dlna_err_cached_format_unsupported">No se puede reproducir el formato en caché (%1$s) y no hay conexión</string>
     <string name="dlna_device_options">Abrir opciones del dispositivo</string>
     <string name="dlna_remove_manual_device">Quitar dispositivo manual</string>
+    <string name="player_queue_refused_by_mod">Un mod rechazó todas las canciones de la cola</string>
 </resources>

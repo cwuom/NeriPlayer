@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.mod.store.ModFile
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
+import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
@@ -439,7 +440,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             } else {
                 runtime.emitIfRunning(modId, SETTINGS_CHANGED, values)
             }
+            // 模组知道新的设置以后再说它变了，马上重新来问的才不会拿到旧答案
+            registry.change(modId) { it.copy(settingsRevision = it.settingsRevision + 1) }
         }
+    }
+
+    /** 现在会回答 [asked] 的模组。留着答案不再重复问的地方，要在它变了以后重新问 */
+    fun answering(vararg asked: ModHook): List<ModAnswerer> = mods.value.mapNotNull { mod ->
+        val answered = asked.filter { hooks.subscribes(mod.id, it) }.ifEmpty { return@mapNotNull null }
+        ModAnswerer(mod.id, mod.sha256, answered, mod.grants, mod.accountName, mod.settingsRevision)
     }
 
     /** 模组用 `neri.storage` 存下的内容 */
@@ -502,6 +511,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             put("completed", completed)
         }
     }
+
+    /** 模组交回来的歌对应到应用里真正的那几首，认不出来的不在结果里 */
+    internal suspend fun songsOf(modId: String, values: List<JsonElement>): List<SongItem> =
+        registry.find(modId)?.let { book.find(it, values, environment.services::everySong) }.orEmpty()
 
     /** [serverHosts] 是登录表单里的服务器地址，用户亲手填写即视为允许该模组访问 */
     suspend fun login(modId: String, values: Map<String, String>, serverHosts: List<String>): String {

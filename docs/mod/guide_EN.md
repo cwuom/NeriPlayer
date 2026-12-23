@@ -11,7 +11,7 @@ This page describes all of API level 1, feature by feature. If this is your firs
 - [5. Storing data](#5-storing-data)
 - [6. Music sources](#6-music-sources)
 - [7. Events, the player and playlists](#7-events-the-player-and-playlists)
-- [8. Hooks: changing stream addresses, lyrics and search results](#8-hooks-changing-stream-addresses-lyrics-and-search-results)
+- [8. Hooks: stepping in before the app acts](#8-hooks-stepping-in-before-the-app-acts)
 - [9. Menus, dialogs, messages and sharing](#9-menus-dialogs-messages-and-sharing)
 - [10. Icons](#10-icons)
 - [11. Dynamic background](#11-dynamic-background)
@@ -307,6 +307,11 @@ A field with `type: 'server'` is for the address of a self-hosted server. That h
 neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))   // another song
 neri.on('player.state', ({ playing }) => {})                                           // played or paused
 neri.on('player.finished', ({ song, playedMs, completed }) => {})                      // played to the end, or left early
+neri.on('player.completed', ({ song }) => {})                                          // reached its end by itself
+neri.on('queue.changed', ({ size, index }) => {})                                      // the queue changed
+neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // another line began
+neri.on('lyrics.word', ({ text, index, line }) => {})                                  // another word is being sung
+neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // tempo, mood and climaxes
 const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // the queue and the position in it
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }, all LRC text
@@ -324,6 +329,10 @@ await neri.player.skipTo(3)
 
 Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called. `playedMs` is the time really played, without pauses and seeking, so it suits statistics.
 
+The times in `lyrics.line` and `lyrics.word` are positions in the song and include the lyric offset set by the user. Between lines you receive an empty `text` once. The times of the words are sent once per line and the script counts by itself, following seeks and speed changes, so this costs little power. Without times for words in the lyrics there is no `lyrics.word`. While a mod listens, the app loads lyrics for every song, so unsubscribe when you do not need them.
+
+`audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result.
+
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
 
 ### The user's playlists
@@ -339,6 +348,8 @@ await neri.library.setFavorite(song, true)
 const id = await neri.library.create('Heard today', songs)  // returns the ID of the new playlist
 const added = await neri.library.add(id, songs)             // returns how many were really added. Songs already there are not repeated
 await neri.library.remove(id, song)
+
+neri.on('library.changed', () => {})                        // permission: library.read. Only says that something changed
 ```
 
 These are the local playlists only, not the ones in accounts on other platforms. The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
@@ -353,9 +364,26 @@ Wherever a song is needed you can pass one of three things:
 
 Songs that are not recognized are skipped, and the call fails when none is. At most 5000 songs at a time.
 
-## 8. Hooks: changing stream addresses, lyrics and search results
+## 8. Hooks: stepping in before the app acts
 
 With a hook, the app waits for your answer. Return new content to replace the original, or `undefined` or `null` to leave it as it is. Each mod can register a given hook only once.
+
+| Hook | When you are asked | What you return | Permission | Longest wait |
+|---|---|---|---|---|
+| `playback.resolve` | While looking for a stream address | A stream address | `playback.modify` | 15 seconds |
+| `player.beforePlay` | Before every song | `false` to skip it | `playback.modify` | 3 seconds |
+| `player.beforeNext` | About a second after a song started | The song to play next | `playback.modify` | 15 seconds |
+| `queue.transform` | After the user started a playlist | The whole queue | `playback.modify` | 10 seconds |
+| `lyrics.load` | Before lyrics are shown | LRC text | `lyrics.modify` | 15 seconds |
+| `search.query` | Before a search | The words to search for | `search.modify` | 3 seconds |
+| `search.results` | When results arrived | The list of results | `search.modify` | 5 seconds |
+| `playlist.load` | When a playlist or an album is opened | The list of songs | `lists.modify` | 10 seconds |
+| `recommend.results` | When Home has new recommendations, once per group | The list of that group | `lists.modify` | 5 seconds |
+| `metadata.load` | When a song starts, and ahead of time for the next one | `{ title, artist, coverUrl }` | `metadata.modify` | 15 seconds |
+| `cover.load` | Together with `metadata.load` | A cover address | `metadata.modify` | 15 seconds |
+| `download.before` | When the user downloads, song by song | `false` to refuse | `downloads` | 5 seconds |
+
+No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. For `playback.resolve`, `player.beforePlay`, `player.beforeNext` and `download.before`, the first answer wins. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
 
 ### playback.resolve
 
@@ -393,6 +421,60 @@ neri.hook('search.results', ({ query, items }) => items.filter((song) => !/ä¼´å¥
 ```
 
 The app waits at most 5 seconds. After that it shows the original results.
+
+### What plays, what comes next and the whole queue
+
+Permission: `playback.modify`.
+
+```js
+neri.hook('player.beforePlay', ({ song }) => !/karaoke/i.test(song.title))   // false skips the song
+
+neri.hook('player.beforeNext', async ({ song, next }) => pickSimilar(song))  // return nothing to keep the order. next is what would play
+
+neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(songs)])
+```
+
+- The song the user tapped starts right away. The queue from `queue.transform` takes over a moment later without interrupting it. If you leave out the song that is playing, the app puts it back in front.
+- `queue.transform` is only asked when the user starts a playlist. Queues that a mod starts with `neri.player.playSongs` are not asked about, so there is no endless loop.
+- When every song in the queue is refused, playback stops and the user is told.
+- In a shared room the queue belongs to everyone, so the last two hooks are not called. `player.beforeNext` is not asked while one song repeats.
+- `player.beforePlay` is also asked while casting. When a mod wants to be asked, the app does not hand the next song to the speaker ahead of time, so there is a slightly longer pause between songs.
+
+`player.beforeNext` and `queue.transform` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
+
+### Playlists and Home
+
+Permission: `lists.modify`. You can only pick and reorder what you were given. The app shows the original first and replaces it when you answer, so a slow answer does not hold the user up.
+
+```js
+neri.hook('playlist.load', ({ source, id, title, items }) => items.filter((song) => song.durationMs > 60000))
+
+neri.hook('recommend.results', ({ source, section, type, items }) => section === 'private_fm' ? [] : undefined)
+```
+
+`source` is `local` for local playlists. The `id` of a NetEase album starts with `album-`. Local playlists and video folders can only be filtered and reordered. In all others you can change titles and artists too. When you return an empty array for a group on Home, its title disappears with it. When `type` is `playlists`, each item only has `id`, `title` and `subtitle`.
+
+### Titles, artists and covers
+
+Permission: `metadata.modify`.
+
+```js
+neri.hook('metadata.load', ({ song }) => ({ title: song.title.replace(/\s*\(Official.*?\)/i, '') }))
+neri.hook('cover.load', ({ song }) => `https://covers.example.com/${song.id}.jpg`)
+```
+
+This changes what the queue shows. Notifications, floating lyrics, car displays and lyric searches all use the new names, which helps to find the right lyrics. Songs saved in playlists stay as they are, and turning the mod off restores everything. Names and covers the user edited in the app come first. The album cannot be changed. The host of the cover has to be listed after the `network` permission. The app remembers your answer for each song and does not ask again until the settings or the code change.
+
+### Downloads
+
+Permission: `downloads`.
+
+```js
+neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)
+neri.on('download.finished', ({ song }) => console.log(song.title))
+```
+
+A batch is asked about song by song. Retries and resumed downloads are not asked about again.
 
 ## 9. Menus, dialogs, messages and sharing
 
@@ -674,7 +756,7 @@ try {
 | Script size | 2 million characters |
 | Memory | 48 MB per mod |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
-| One call | 20 seconds. 5 minutes for menu items and buttons. 15 seconds for the `playback.resolve` and `lyrics.load` hooks. 5 seconds for the `search.results` hook |
+| One call | 20 seconds. 5 minutes for menu items and buttons. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |

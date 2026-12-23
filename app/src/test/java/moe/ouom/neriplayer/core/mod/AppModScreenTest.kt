@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.hook.ModRefusal
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +60,14 @@ class AppModScreenTest {
         val asking = async { screen.ask("a", ModDialog("first")) }
         asking.cancel()
         assertNull(shown())
+    }
+
+    @Test
+    fun refusalsAreMentionedOnceInAWhileHoweverManyThereAre() {
+        screen.refused(ModRefusal("mod", ModHook.BeforePlay, "nobody was looking"), now = 9_000L)
+        val mentioned = (10_000L..20_000L step 1_000L).filter { screen.mayMention(ModHook.BeforePlay, it) }
+        assertEquals(listOf(10_000L, 14_000L, 18_000L), mentioned)
+        assertTrue("downloads are counted on their own", screen.mayMention(ModHook.BeforeDownload, 18_500L))
     }
 
     @Test

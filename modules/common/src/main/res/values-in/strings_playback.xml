@@ -184,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">Perangkat ini tidak bisa memutar format tersimpan (%1$s), dan Anda offline</string>
     <string name="dlna_device_options">Buka opsi perangkat</string>
     <string name="dlna_remove_manual_device">Hapus perangkat manual</string>
+    <string name="player_queue_refused_by_mod">Mod menolak semua lagu di antrean</string>
 </resources>

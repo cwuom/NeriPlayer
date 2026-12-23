@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Neue Mod daraus</string>
     <string name="mod_reference_expanded">Ausgeklappt</string>
     <string name="mod_reference_collapsed">Eingeklappt</string>
+    <string name="mod_permission_lists">Playlists und Empfehlungen ordnen</string>
+    <string name="mod_permission_lists_desc">Sieht, was in den Playlists und Empfehlungen steht, die du öffnest, und kann Einträge ausblenden, umordnen oder anders benennen. Gespeicherte Playlists bleiben, wie sie sind</string>
+    <string name="mod_permission_metadata">Songinfos korrigieren</string>
+    <string name="mod_permission_metadata_desc">Kann Titel, Künstler und Cover des laufenden Songs ersetzen und bestimmen, was Benachrichtigungen, Sperrbildschirm und Autodisplays anzeigen. Titel und Cover, die du selbst bearbeitet hast, haben Vorrang</string>
+    <string name="mod_permission_downloads">Downloads steuern</string>
+    <string name="mod_permission_downloads_desc">Kann verhindern, dass ein Song heruntergeladen wird, Titel und Künstler in der Datei korrigieren und erfährt, wenn ein Download fertig ist</string>
+    <string name="mod_refused_play">Die Mod „%1$s“ hat „%2$s“ übersprungen</string>
+    <string name="mod_refused_download">Die Mod „%1$s“ hat den Download von „%2$s“ nicht zugelassen</string>
 </resources>

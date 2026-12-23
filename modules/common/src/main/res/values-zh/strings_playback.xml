@@ -193,4 +193,5 @@
     <string name="dlna_err_cached_format_unsupported">本机缓存音频格式（%1$s）不受当前 DLNA 设备支持，且离线状态下无法获取兼容音源</string>
     <string name="dlna_device_options">打开设备选项</string>
     <string name="dlna_remove_manual_device">删除手动设备</string>
+    <string name="player_queue_refused_by_mod">模组没有允许播放队列里的任何一首歌</string>
 </resources>

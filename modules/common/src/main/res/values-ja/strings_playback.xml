@@ -184,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">キャッシュの形式（%1$s）をこの機器は再生できず、オフラインです</string>
     <string name="dlna_device_options">機器オプションを開く</string>
     <string name="dlna_remove_manual_device">手動追加の機器を削除</string>
+    <string name="player_queue_refused_by_mod">Modがキューのすべての曲の再生を拒否しました</string>
 </resources>

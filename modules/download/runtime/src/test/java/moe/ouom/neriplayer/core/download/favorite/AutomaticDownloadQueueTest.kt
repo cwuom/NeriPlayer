@@ -7,6 +7,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,12 +40,15 @@ import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRun
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,7 +59,6 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
-import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -134,7 +137,7 @@ class AutomaticDownloadQueueTest {
 
         withTimeout(10_000L) {
             AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_000L)))
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
     }
 
@@ -159,7 +162,7 @@ class AutomaticDownloadQueueTest {
             manager.taskStore.currentTasks().associate { it.song.stableKey() to it.status }
         )
         assertNull(manager.networkPolicy.currentInterruptionRequest)
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
     }
 
     @Test
@@ -175,7 +178,7 @@ class AutomaticDownloadQueueTest {
         val operation = fixture.operationDao.findAll().single()
         assertEquals("QUEUED", operation.state)
         assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
     }
 
     @Test
@@ -186,7 +189,7 @@ class AutomaticDownloadQueueTest {
 
         withTimeout(10_000L) {
             downloadExistingFavorites(context, songs)
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
 
         assertEquals(
@@ -216,13 +219,13 @@ class AutomaticDownloadQueueTest {
     @Test
     fun `songs shown as waiting start once wifi is back`() = runBlocking {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_008L)))) }
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
 
         withTimeout(10_000L) {
             manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_wifi_restored")
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
     }
 
@@ -261,7 +264,7 @@ class AutomaticDownloadQueueTest {
             )
             assertTrue(manager.networkPolicy.mobileDataOverrideAllowed)
             assertNull(manager.networkPolicy.currentInterruptionRequest)
-            verifyNoInteractions(sources)
+            assertFalse("nothing is fetched", fetching())
         } finally {
             manager.networkPolicy.overrideMobileDataAllowedForTest(false)
         }
@@ -276,7 +279,7 @@ class AutomaticDownloadQueueTest {
 
         withTimeout(10_000L) {
             manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
 
         assertEquals("QUEUED", fixture.state(automatic))
@@ -376,7 +379,7 @@ class AutomaticDownloadQueueTest {
                 assertEquals(false, request.wifiOnly)
                 assertEquals(true, request.requiresWifiNetwork)
             }
-            verifyNoInteractions(sources)
+            assertFalse("nothing is fetched", fetching())
         } finally {
             manager.networkPolicy.dismissInterruptionRequest()
         }
@@ -477,6 +480,42 @@ class AutomaticDownloadQueueTest {
 
         assertEquals(listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
     }
+
+    @Test
+    fun `cancelling every download while a mod is thinking ends the submission`() = runBlocking {
+        val song = testSong(92_016L)
+        val gate = SlowGate()
+        `when`(sources.modGate).thenReturn(gate)
+        val submission = async(Dispatchers.Default) { AutomaticDownloadQueue.enqueue(context, listOf(song)) }
+        withTimeout(10_000L) {
+            gate.asked.await()
+            val admission = manager.downloadAdmissionGate
+            admission.runClear(admission.beginClear()) {}
+            gate.answer.complete(true)
+            assertTrue("handled, so the caller does not try again", submission.await())
+        }
+        assertEquals(emptyList<String>(), fixture.operationDao.findAll().map { it.stableKey })
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+        assertEquals("a later one counts", listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    private class SlowGate : ModGate {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Boolean>()
+        override val asksBeforePlay = false
+        override val asksBeforeDownload = true
+        override suspend fun mayPlay(song: SongItem) = true
+        override suspend fun mayDownload(song: SongItem): Boolean {
+            asked.complete(Unit)
+            return answer.await()
+        }
+
+        override fun downloaded(song: SongItem) = Unit
+    }
+
+    /** 排队前会先问有没有模组要过问，那一次不算开始下载 */
+    private fun fetching(): Boolean = mockingDetails(sources).invocations.any { it.method.name != "getModGate" }
 
     /** 清空开始时只作废旧票据，不等正在进行的提交 */
     private fun clearAllTasks() {

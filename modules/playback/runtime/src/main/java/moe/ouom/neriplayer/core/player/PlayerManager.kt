@@ -1243,19 +1243,18 @@ object PlayerManager {
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource)
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource)
+    }
 
     fun playLocalPlaylist(
         playlistId: Long,
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(
-        songs = songs,
-        startIndex = startIndex,
-        commandSource = commandSource,
-        localPlaylistId = playlistId
-    )
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource, localPlaylistId = playlistId)
+    }
 
     fun playBiliVideoParts(videoInfo: VideoBasicInfo, startIndex: Int, coverUrl: String) =
         playbackStartCommands.playBiliVideoPartsImpl(videoInfo, startIndex, coverUrl)

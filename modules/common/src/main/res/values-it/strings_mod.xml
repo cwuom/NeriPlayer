@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Nuova mod da questo</string>
     <string name="mod_reference_expanded">Espanso</string>
     <string name="mod_reference_collapsed">Compresso</string>
+    <string name="mod_permission_lists">Organizzare playlist e consigli</string>
+    <string name="mod_permission_lists_desc">Vede cosa c\'è nelle playlist e nei consigli che apri, e può nasconderne gli elementi, riordinarli o cambiarne il nome mostrato. Le playlist salvate restano come sono</string>
+    <string name="mod_permission_metadata">Correggere i dati dei brani</string>
+    <string name="mod_permission_metadata_desc">Può sostituire titolo, artista e copertina del brano in riproduzione, e decidere cosa mostrano notifiche, schermata di blocco e display dell\'auto. Titoli e copertine che hai modificato tu hanno la precedenza</string>
+    <string name="mod_permission_downloads">Controllare i download</string>
+    <string name="mod_permission_downloads_desc">Può impedire il download di un brano, correggere titolo e artista scritti nel file, e viene avvisata quando un download è completato</string>
+    <string name="mod_refused_play">La mod \"%1$s\" ha saltato \"%2$s\"</string>
+    <string name="mod_refused_download">La mod \"%1$s\" ha impedito il download di \"%2$s\"</string>
 </resources>

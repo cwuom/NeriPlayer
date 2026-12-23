@@ -184,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">이 기기는 캐시된 형식(%1$s)을 재생할 수 없으며 오프라인입니다</string>
     <string name="dlna_device_options">기기 옵션 열기</string>
     <string name="dlna_remove_manual_device">직접 추가한 기기 삭제</string>
+    <string name="player_queue_refused_by_mod">모드가 대기열의 모든 곡 재생을 거부했습니다</string>
 </resources>

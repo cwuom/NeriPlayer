@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -126,26 +127,35 @@ object ModSongs {
             artist = artists(song["artist"]).take(MAX_TEXT_CHARS),
             album = song.text("album").orEmpty().take(MAX_TEXT_CHARS),
             durationMs = durationMillis(song),
-            coverUrl = platformCover(platform, song) ?: cover(mod, song)
+            coverUrl = platformCover(platform.covers, song) ?: cover(mod, song)
         )
     }
 
-    /** 平台自己的图片服务器收不到任何对模组有用的信息，不必写进联网名单 */
-    private fun platformCover(platform: Platform, song: JsonObject): String? = song.text("coverUrl")?.takeIf { url ->
-        val host = url.toHttpUrlOrNull()?.host.orEmpty()
-        platform.covers.any { host.endsWith(it) }
+    /**
+     * 平台自己的图片服务器收不到任何对模组有用的信息，不必写进联网名单
+     *
+     * 只认专门放图片的主机和标准端口。同一个域名下还有谁都能租用的服务器，不能整个放行
+     */
+    private fun platformCover(hosts: List<Regex>, song: JsonObject): String? = song.text("coverUrl")?.takeIf { url ->
+        val address = url.toHttpUrlOrNull() ?: return@takeIf false
+        address.port == HttpUrl.defaultPort(address.scheme) && address.username.isEmpty() && address.password.isEmpty() &&
+            hosts.any { it.matches(address.host) }
     }
 
-    private class Platform(val source: String, val channel: String, val id: Regex, val covers: List<String>)
+    /** 给应用里已有的歌换封面，内置平台的图片和自己联网名单里的地址都可以 */
+    internal fun usableCover(mod: InstalledMod, value: JsonObject): String? =
+        platformCover(platforms.flatMap(Platform::covers), value) ?: cover(mod, value)
+
+    private class Platform(val source: String, val channel: String, val id: Regex, val covers: List<Regex>)
 
     private val numericId = Regex("\\d{1,18}")
     private val videoId = Regex("\\d{1,18}|BV[0-9A-Za-z]{10}")
     private val platforms = listOf(
-        Platform(SOURCE_NETEASE, ListenTogetherChannels.NETEASE, numericId, listOf(".music.126.net")),
-        Platform(SOURCE_BILIBILI, ListenTogetherChannels.BILIBILI, videoId, listOf(".hdslb.com")),
+        Platform(SOURCE_NETEASE, ListenTogetherChannels.NETEASE, numericId, listOf(Regex("[a-z0-9-]+\\.music\\.126\\.net"))),
+        Platform(SOURCE_BILIBILI, ListenTogetherChannels.BILIBILI, videoId, listOf(Regex("[a-z0-9-]+\\.hdslb\\.com"))),
         Platform(
             SOURCE_YOUTUBE, ListenTogetherChannels.YOUTUBE_MUSIC, Regex("[A-Za-z0-9_-]{6,20}"),
-            listOf(".ytimg.com", ".googleusercontent.com", ".ggpht.com")
+            listOf(Regex("[a-z0-9-]+\\.ytimg\\.com"), Regex("(lh|yt)\\d+\\.(googleusercontent|ggpht)\\.com"))
         )
     )
 

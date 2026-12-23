@@ -13,7 +13,6 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
-import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -73,35 +72,6 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         }.filter { it.playlists.isNotEmpty() || it.songs.isNotEmpty() }
     }
 
-    /**
-     * 让模组过滤、排序或改写平台的搜索结果
-     *
-     * 只认原来就有的歌：模组不能借这里塞进别的内容，要加歌请注册音源
-     */
-    suspend fun adjustSearch(source: String, query: String, songs: List<SongItem>): List<SongItem> {
-        if (!manager.hooks.isActive(ModHook.SearchResults) || songs.isEmpty()) return songs
-        val described = songs.map(manager.book::describe)
-        val original = buildJsonObject {
-            put("source", source)
-            put("query", query)
-            put("items", JsonArray(described))
-        }
-        val changed = manager.hooks.transform(ModHook.SearchResults, original, SEARCH_HOOK_MILLIS) { current, answer ->
-            val items = answer as? JsonArray ?: (answer as? JsonObject)?.get("items") as? JsonArray
-            if (items == null) current else JsonObject((current as JsonObject) + ("items" to items))
-        }
-        if (changed === original) return songs
-        val remaining = HashMap<String, SongItem>()
-        songs.forEachIndexed { index, song -> remaining[key(described[index])] = song }
-        return items(changed).filterIsInstance<JsonObject>().mapNotNull { item ->
-            remaining.remove(key(item))?.let { song ->
-                song.copy(name = item.text("title") ?: song.name, artist = item.text("artist") ?: song.artist)
-            }
-        }
-    }
-
-    private fun key(song: JsonObject): String = "${song.text("id")}|${song.text("partId").orEmpty()}"
-
     private fun require(modId: String): InstalledMod = manager.find(modId) ?: throw IOException("mod is not installed")
 
     private suspend fun call(
@@ -142,6 +112,5 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         const val MAX_ITEMS = 1000
         const val MAX_SECTIONS = 20
         const val MAX_TEXT_CHARS = 512
-        const val SEARCH_HOOK_MILLIS = 5_000L
     }
 }

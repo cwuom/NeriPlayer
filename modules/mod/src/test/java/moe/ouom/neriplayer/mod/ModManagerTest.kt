@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.mod
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -95,6 +97,20 @@ class ModManagerTest {
         assertEquals("HÉLLO 😀", changed.jsonObject["lyric"].text())
         val kept = buildJsonObject { put("lyric", "abc"); put("keep", true) }
         assertEquals(kept, transform( kept, 5_000))
+    }
+
+    @Test
+    fun whoeverSeesTheNewListAlsoSeesTheNewHooks() = runBlocking {
+        val seen = ArrayList<Boolean>()
+        val watching = launch(Dispatchers.Unconfined) { manager.mods.map { manager.hooks.isActive(ModHook.LoadLyrics) }.toList(seen) }
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'x' }))", "permission lyrics.modify"))
+        assertTrue(seen.last())
+        manager.setEnabled(ID, false)
+        assertFalse("switched off", seen.last())
+        manager.setEnabled(ID, true)
+        manager.setGranted(ID, ModPermission.LyricsModify, false)
+        assertFalse("permission taken back", seen.last())
+        watching.cancel()
     }
 
     @Test

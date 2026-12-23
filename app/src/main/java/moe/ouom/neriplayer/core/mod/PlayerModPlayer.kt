@@ -51,13 +51,13 @@ internal object PlayerModPlayer : ModPlayer {
     override suspend fun setRepeat(mode: ModRepeat) = onMain { PlayerScriptPort.setRepeatMode(modeOf(mode)) }
     override suspend fun setShuffle(enabled: Boolean) = onMain { PlayerManager.setShuffle(enabled) }
     override suspend fun setSpeed(speed: Float) = onMain { PlayerManager.setPlaybackSpeed(speed) }
-    override suspend fun playSongs(songs: List<SongItem>, index: Int) = onMain { PlayerManager.playPlaylist(songs, index) }
+    override suspend fun playSongs(songs: List<SongItem>, index: Int) = onMain { start(songs, index) }
     override suspend fun skipTo(index: Int) = onMain { PlayerManager.playFromQueue(index) }
 
     /** 排在下一首的要倒着加，最后加的那首离正在播放的最近 */
     override suspend fun enqueue(songs: List<SongItem>, next: Boolean): Int = withContext(Dispatchers.Main) {
         if (PlayerManager.currentQueueFlow.value.isEmpty()) {
-            PlayerManager.playPlaylist(songs, 0)
+            start(songs, 0)
             return@withContext if (PlayerScriptPort.queueIsRemote) songs.size else PlayerManager.currentQueueFlow.value.size
         }
         if (next) songs.asReversed().count { put(it, PlayerManager::addToQueueNext) }
@@ -70,6 +70,10 @@ internal object PlayerModPlayer : ModPlayer {
         add(song)
         return PlayerScriptPort.queueIsRemote || PlayerManager.currentQueueFlow.value !== before
     }
+
+    val started = StartedQueue()
+
+    private fun start(songs: List<SongItem>, index: Int) = PlayerScriptPort.startQueue(songs, index) { started.mark(songs) }
 
     private suspend inline fun onMain(crossinline action: () -> Unit) = withContext(Dispatchers.Main) { action() }
 }

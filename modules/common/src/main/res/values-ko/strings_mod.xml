@@ -340,4 +340,12 @@
     <string name="mod_reference_use">이 예시로 새 모드 만들기</string>
     <string name="mod_reference_expanded">펼쳐짐</string>
     <string name="mod_reference_collapsed">접힘</string>
+    <string name="mod_permission_lists">재생목록 및 추천 정리</string>
+    <string name="mod_permission_lists_desc">열어 본 재생목록과 추천에 무엇이 있는지 볼 수 있고, 항목을 숨기거나 순서와 표시 이름을 바꿀 수 있습니다. 저장된 재생목록은 그대로 유지됩니다</string>
+    <string name="mod_permission_metadata">곡 정보 수정</string>
+    <string name="mod_permission_metadata_desc">재생 중인 곡의 제목, 아티스트, 커버를 교체하고 알림, 잠금 화면, 차량 디스플레이에 표시할 내용을 정할 수 있습니다. 직접 편집한 제목과 커버가 우선합니다</string>
+    <string name="mod_permission_downloads">다운로드 제어</string>
+    <string name="mod_permission_downloads_desc">곡의 다운로드를 막고, 파일에 기록되는 제목과 아티스트를 수정할 수 있으며, 다운로드가 끝나면 모드에 알립니다</string>
+    <string name="mod_refused_play">\"%1$s\" 모드가 \"%2$s\"을(를) 건너뛰었습니다</string>
+    <string name="mod_refused_download">\"%1$s\" 모드가 \"%2$s\" 다운로드를 막았습니다</string>
 </resources>

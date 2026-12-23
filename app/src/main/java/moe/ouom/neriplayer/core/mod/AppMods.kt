@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.ModManager
@@ -22,6 +23,8 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModAuthoring
 import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
+import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
@@ -60,6 +63,8 @@ class AppMods(
     )
     val audio = ModAudio(manager, platforms, media)
     val catalog = ModCatalog(manager, platforms)
+    val lists = ModLists(manager)
+    val playback = ModPlayback(manager, screen::refused)
 
     /** 写模组用的资料、没写完的草稿和试运行，编辑器与连进来的 AI 工具共用 */
     val authoring = createModAuthoring(context) { appLanguageTag(context) }
@@ -71,6 +76,7 @@ class AppMods(
     fun start() {
         scope.launch(Dispatchers.IO) { manager.load() }
         scope.launch { reportPlayerEvents(manager) }
+        scope.launch { followPlaybackHooks(manager, playback) { LocalPlaylistRepository.getInstance(context).playlists } }
     }
 
     /** 用户同意了 AI 工具交上来的模组。安装期间页面可能已经关掉，所以不跟着页面走 */

@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Nuevo mod a partir de esto</string>
     <string name="mod_reference_expanded">Expandido</string>
     <string name="mod_reference_collapsed">Contraído</string>
+    <string name="mod_permission_lists">Organizar listas y recomendaciones</string>
+    <string name="mod_permission_lists_desc">Ve lo que hay en las listas y recomendaciones que abres, y puede ocultar elementos, reordenarlos o cambiar el nombre que se muestra. Las listas guardadas quedan como están</string>
+    <string name="mod_permission_metadata">Corregir datos de canciones</string>
+    <string name="mod_permission_metadata_desc">Puede sustituir el título, el artista y la portada de la canción que suena, y decidir qué dicen las notificaciones, la pantalla de bloqueo y la pantalla del coche. Los títulos y portadas que editaste tú tienen prioridad</string>
+    <string name="mod_permission_downloads">Controlar descargas</string>
+    <string name="mod_permission_downloads_desc">Puede impedir que se descargue una canción y corregir el título y el artista que se escriben en el archivo, y recibe un aviso cuando termina una descarga</string>
+    <string name="mod_refused_play">El mod \"%1$s\" saltó \"%2$s\"</string>
+    <string name="mod_refused_download">El mod \"%1$s\" no permitió descargar \"%2$s\"</string>
 </resources>

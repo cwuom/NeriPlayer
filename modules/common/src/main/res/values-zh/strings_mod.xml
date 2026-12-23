@@ -38,12 +38,12 @@
     <string name="mod_permission_player_read_desc">知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器</string>
     <string name="mod_permission_player_control">控制播放</string>
     <string name="mod_permission_player_control_desc">播放、暂停、切歌和调整进度</string>
-    <string name="mod_permission_playback">替换播放地址</string>
-    <string name="mod_permission_playback_desc">播放任何歌曲前都会问它，它可以换成别的音频</string>
+    <string name="mod_permission_playback">决定怎么播放</string>
+    <string name="mod_permission_playback_desc">播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列</string>
     <string name="mod_permission_lyrics">修改歌词</string>
     <string name="mod_permission_lyrics_desc">歌词显示前可以改写或补充</string>
     <string name="mod_permission_search">调整搜索结果</string>
-    <string name="mod_permission_search_desc">能看到你搜索的内容，可以过滤和重新排序。能联网的模组可以把这些发给它的服务器</string>
+    <string name="mod_permission_search_desc">能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器</string>
     <string name="mod_permission_menu">添加菜单项</string>
     <string name="mod_permission_menu_desc">在播放页的更多菜单里添加操作</string>
     <string name="mod_permission_toast">显示提示</string>
@@ -340,4 +340,12 @@
     <string name="mod_reference_use">用它新建模组</string>
     <string name="mod_reference_expanded">已展开</string>
     <string name="mod_reference_collapsed">已收起</string>
+    <string name="mod_permission_lists">整理歌单和首页推荐</string>
+    <string name="mod_permission_lists_desc">打开歌单和首页时能看到里面有什么，可以隐藏、重新排序、改显示的名字。存着的歌单不会变</string>
+    <string name="mod_permission_metadata">修正歌曲信息</string>
+    <string name="mod_permission_metadata_desc">正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先</string>
+    <string name="mod_permission_downloads">过问下载</string>
+    <string name="mod_permission_downloads_desc">下载前可以拦下一首歌，下载完会收到通知</string>
+    <string name="mod_refused_play">模组「%1$s」跳过了《%2$s》</string>
+    <string name="mod_refused_download">模组「%1$s」没让下载《%2$s》</string>
 </resources>

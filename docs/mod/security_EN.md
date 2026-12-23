@@ -25,7 +25,7 @@ Permissions marked "High" are not ticked for the user at install time.
 
 | Permission | Risk | With it, the mod can | Without it |
 |---|---|---|---|
-| `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted |
+| `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted. The image servers of NetEase Cloud Music, Bilibili and YouTube are exempt, since nothing useful to a mod ever reaches them |
 | `network *` | High | Reach any website | Same as above |
 | `network.lan` | High | Reach addresses on this device and the local network | Requests written directly to such addresses are refused. So are domain names that resolve to one, and song or cover addresses there |
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |
@@ -35,9 +35,12 @@ Permissions marked "High" are not ticked for the user at install time.
 | `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
 | `library.read` | Medium | Read the local playlists, the favorites and the songs in them | The matching calls throw an error |
 | `library.write` | High | Create playlists, and add or remove songs in playlists and favorites. It cannot delete or rename a playlist | The matching calls throw an error |
-| `playback.modify` | High | Swap the stream address for another one before playback | The hook is not called |
+| `playback.modify` | High | Swap the stream address for another one before playback, skip songs, choose the next one and rearrange the queue | The hooks are not called |
 | `lyrics.modify` | Low | Change lyrics | The hook is not called |
-| `search.modify` | Medium | See search terms, filter and sort results | The hook is not called |
+| `search.modify` | Medium | See search terms, change what is searched, filter and sort results | The hooks are not called |
+| `lists.modify` | Medium | See what is in the playlists and recommendations the user opens, and hide, reorder or relabel items. Saved playlists stay as they are | The hooks are not called |
+| `metadata.modify` | Medium | Change the title, artist and cover shown for the current song. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
+| `downloads` | Medium | Refuse to download certain songs and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
 | `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
 | `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
 | `ui.dialog` | Low | Open a window after the user tapped its menu item or button, with the mod's name on it | The call throws an error |
@@ -55,7 +58,7 @@ Permissions marked "High" are not ticked for the user at install time.
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read`, `library.read` or `search.modify` and can also use the network can send listening history, playlists and searches to its hosts.
+- A mod that has `player.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify` or `downloads` and can also use the network can send the listening history, playlists and searches it sees to its hosts.
 - A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back.
 - A mod with `playback.modify` can play audio that does not match the song title.
 

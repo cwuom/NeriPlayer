@@ -7,9 +7,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
-import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 
@@ -35,7 +36,8 @@ internal fun ModPlaylistDetailScreen(
             error = state.error?.asString(),
             onRetry = vm::retry,
             onLoadMore = if (state.hasMore) vm::loadMore else null,
-            onRefresh = vm::refresh
+            onRefresh = vm::refresh,
+            shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title)
         ),
         onBack, onSongClick, offlineMode
     )

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.text
 import okhttp3.OkHttpClient
@@ -271,7 +272,7 @@ class ModAudioTest {
         assertEquals("a!", audio.changeLyrics(netease, ModLyricKind.Original, "a"))
         assertNull(audio.changeLyrics(netease, ModLyricKind.Translation, "a"))
         val songs = listOf("one", "ad", "two").mapIndexed { index, name -> netease.copy(id = index.toLong(), name = name) }
-        val changed = catalog.adjustSearch("netease", "q", songs)
+        val changed = ModLists(harness.manager).search("netease", "q", songs)
         assertEquals(listOf("two*", "one*"), changed.map { it.name })
         assertEquals(songs[2].id, changed.first().id)
         assertEquals("lossless", audio.replace(netease, "standard", unavailable = false)?.quality)

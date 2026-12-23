@@ -59,10 +59,12 @@ The mods that come with the app are written with the same API, and [their source
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
 | [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in, search, Explore, Library, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
-| [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Replace stream addresses |
+| [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | Changing lyrics | Change lyrics |
 | [search-filter.js](./examples/search-filter.js) | Filtering and sorting search results | Adjust search results |
+| [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, rearranging the queue | Decide what plays |
+| [clean-names.js](./examples/clean-names.js) | Correcting titles and artists, relabelling the songs of a playlist | Correct song details, Arrange playlists and recommendations |
 | [background-tuner.js](./examples/background-tuner.js) | Adjusting the built-in dynamic background with settings | Change the dynamic background |
 | [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
 | [snow-effect.js](./examples/snow-effect.js) | Falling snow on the player page | Add visual effects |
@@ -80,7 +82,13 @@ The mods that come with the app are written with the same API, and [their source
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
-| Filter and sort search results | `neri.hook('search.results')` | `search.modify` |
+| Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |
+| Decide whether a song plays and what comes next, rearrange the queue | `neri.hook('player.beforePlay')`, `neri.hook('player.beforeNext')`, `neri.hook('queue.transform')` | `playback.modify` |
+| Arrange playlists and the recommendations on Home | `neri.hook('playlist.load')`, `neri.hook('recommend.results')` | `lists.modify` |
+| Correct titles, artists and covers | `neri.hook('metadata.load')`, `neri.hook('cover.load')` | `metadata.modify` |
+| Decide what may be downloaded and know what was | `neri.hook('download.before')`, `neri.on('download.finished')` | `downloads` |
+| Follow the lyrics line by line or word by word | `neri.on('lyrics.line')`, `neri.on('lyrics.word')` | `player.read` |
+| Know the tempo, mood and climaxes of a song | `neri.on('audio.analysis')` | `player.read` |
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |

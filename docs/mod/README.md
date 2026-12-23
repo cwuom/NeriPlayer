@@ -59,10 +59,12 @@ neri.menu({
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
 | [platform-source.js](./examples/platform-source.js) | 完整的音源：登录、搜索、探索、媒体库、播放、歌词、设置项 | 音源、联网、账号 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
-| [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、替换播放地址 |
+| [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | 改写歌词 | 修改歌词 |
 | [search-filter.js](./examples/search-filter.js) | 过滤和排序搜索结果 | 调整搜索结果 |
+| [smart-queue.js](./examples/smart-queue.js) | 决定放不放一首歌，重新安排播放队列 | 决定怎么播放 |
+| [clean-names.js](./examples/clean-names.js) | 修正歌名和歌手，改写歌单里显示的名字 | 修正歌曲信息、整理歌单和首页推荐 |
 | [background-tuner.js](./examples/background-tuner.js) | 用设置项调整内置动态背景 | 动态背景 |
 | [aurora-background.js](./examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
 | [snow-effect.js](./examples/snow-effect.js) | 播放页上的飘雪动效 | 动效 |
@@ -80,7 +82,13 @@ neri.menu({
 | 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
 | 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
-| 过滤、排序搜索结果 | `neri.hook('search.results')` | `search.modify` |
+| 过滤、排序搜索结果，改写要搜的文字 | `neri.hook('search.results')`、`neri.hook('search.query')` | `search.modify` |
+| 决定放不放、下一首放什么，重新安排播放队列 | `neri.hook('player.beforePlay')`、`neri.hook('player.beforeNext')`、`neri.hook('queue.transform')` | `playback.modify` |
+| 整理歌单和首页推荐 | `neri.hook('playlist.load')`、`neri.hook('recommend.results')` | `lists.modify` |
+| 修正歌名、歌手和封面 | `neri.hook('metadata.load')`、`neri.hook('cover.load')` | `metadata.modify` |
+| 决定能不能下载，知道下载好了什么 | `neri.hook('download.before')`、`neri.on('download.finished')` | `downloads` |
+| 跟着歌词逐行、逐字做点什么 | `neri.on('lyrics.line')`、`neri.on('lyrics.word')` | `player.read` |
+| 知道这首歌的节拍、情绪和高潮 | `neri.on('audio.analysis')` | `player.read` |
 | 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |

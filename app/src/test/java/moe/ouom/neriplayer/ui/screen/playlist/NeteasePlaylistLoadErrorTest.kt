@@ -39,7 +39,7 @@ class NeteasePlaylistLoadErrorTest {
         composeRule.setContent {
             MaterialTheme {
                 DetailScreen(
-                    ui = state,
+                    loaded = state,
                     playlistId = 11L,
                     playlistSource = "netease",
                     onRetry = { retries++ },

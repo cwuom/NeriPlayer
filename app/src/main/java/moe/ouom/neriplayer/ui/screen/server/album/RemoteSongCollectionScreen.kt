@@ -52,6 +52,8 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernPlaybackActions
@@ -79,7 +81,9 @@ internal class RemoteSongCollection(
     /** 还有下一页时不为空，滚到底部时调用 */
     val onLoadMore: (() -> Unit)? = null,
     /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
-    val onRefresh: () -> Unit = onRetry
+    val onRefresh: () -> Unit = onRetry,
+    /** 模组整理歌单时看到的来源和标识 */
+    val shown: ShownPlaylist = ShownPlaylist("server", key, title)
 )
 
 @Composable
@@ -102,7 +106,7 @@ internal fun RemoteSongCollectionScreen(
     val autoKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(false)
     val background by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsStateWithLifecycle(null)
     val presenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    val sourceSongs = collection.songs
+    val sourceSongs = rememberModPlaylist(collection.shown, collection.songs)
     val displaySnapshot by produceState<Pair<List<SongItem>, List<SongItem>>?>(
         null, sourceSongs, playlists, queue, currentSong
     ) {
@@ -262,8 +266,8 @@ internal fun RemoteSongCollectionScreen(
             if (collection.error != null) item(key = "album-error") {
                 ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
             }
-            else if (loadMore != null) item(key = "album-more:${sourceSongs.size}") {
-                LaunchedEffect(sourceSongs.size) { loadMore() }
+            else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
+                LaunchedEffect(collection.songs.size) { loadMore() }
             }
             else if (!collection.loading && songs.isEmpty()) item(key = "album-empty") {
                 ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))

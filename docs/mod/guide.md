@@ -11,7 +11,7 @@
 - [5. 保存数据](#5-保存数据)
 - [6. 音源](#6-音源)
 - [7. 事件、播放器和歌单](#7-事件播放器和歌单)
-- [8. 钩子：改写播放地址、歌词和搜索结果](#8-钩子改写播放地址歌词和搜索结果)
+- [8. 钩子：在应用做事之前插一手](#8-钩子在应用做事之前插一手)
 - [9. 菜单、弹窗、提示与分享](#9-菜单弹窗提示与分享)
 - [10. 图标](#10-图标)
 - [11. 动态背景](#11-动态背景)
@@ -307,6 +307,11 @@ login: {
 neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))   // 换歌
 neri.on('player.state', ({ playing }) => {})                                           // 播放或暂停
 neri.on('player.finished', ({ song, playedMs, completed }) => {})                      // 听完，或者没听完就换了歌
+neri.on('player.completed', ({ song }) => {})                                          // 自己放到了结尾
+neri.on('queue.changed', ({ size, index }) => {})                                      // 播放队列有改动
+neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // 唱到了新的一行
+neri.on('lyrics.word', ({ text, index, line }) => {})                                  // 唱到了新的一个字
+neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // 节拍、情绪、高潮位置
 const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
@@ -324,6 +329,10 @@ await neri.player.skipTo(3)
 
 事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。`playedMs` 是真正听了多久，暂停和拖动不算，适合做统计。
 
+`lyrics.line` 和 `lyrics.word` 的时刻都是歌曲里的位置，用户调过的歌词偏移已经算进去。没有在唱时会收到一次空的 `text`。逐字的时刻每行只送来一次，由脚本自己计时，拖动和变速后重新对准，所以不费电；歌词没有逐字时间时收不到 `lyrics.word`。有模组订阅时，应用会为每首歌加载歌词，不需要的时候请取消订阅。
+
+`audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。
+
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
 
 ### 用户的歌单
@@ -339,6 +348,8 @@ await neri.library.setFavorite(song, true)
 const id = await neri.library.create('今天听的', songs)  // 返回新歌单的 id
 const added = await neri.library.add(id, songs)         // 返回真正加进去的数量，已有的不会重复
 await neri.library.remove(id, song)
+
+neri.on('library.changed', () => {})                    // 权限：library.read。只说有改动，内容要重新读
 ```
 
 这里只有本地歌单，不包括各平台账号里的歌单。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
@@ -353,9 +364,26 @@ await neri.library.remove(id, song)
 
 认不出来的会跳过，一首都认不出来时报错。一次最多 5000 首。
 
-## 8. 钩子：改写播放地址、歌词和搜索结果
+## 8. 钩子：在应用做事之前插一手
 
 钩子会让应用等你的回答。返回新内容表示替换，返回 `undefined` 或 `null` 表示不改。同一个钩子每个模组只能登记一次。
+
+| 钩子 | 什么时候问你 | 返回什么 | 权限 | 最多等 |
+|---|---|---|---|---|
+| `playback.resolve` | 找播放地址时 | 播放地址 | `playback.modify` | 15 秒 |
+| `player.beforePlay` | 每首歌播放之前 | `false` 就跳过 | `playback.modify` | 3 秒 |
+| `player.beforeNext` | 一首歌开始播放大约一秒后 | 下一首要放的歌 | `playback.modify` | 15 秒 |
+| `queue.transform` | 用户点了一个歌单、开始播放以后 | 整个队列 | `playback.modify` | 10 秒 |
+| `lyrics.load` | 歌词显示之前 | LRC 文本 | `lyrics.modify` | 15 秒 |
+| `search.query` | 搜索之前 | 要搜的文字 | `search.modify` | 3 秒 |
+| `search.results` | 搜到结果以后 | 结果列表 | `search.modify` | 5 秒 |
+| `playlist.load` | 打开歌单、收藏夹或专辑时 | 歌曲列表 | `lists.modify` | 10 秒 |
+| `recommend.results` | 首页有了新的推荐时，每组一次 | 这一组的列表 | `lists.modify` | 5 秒 |
+| `metadata.load` | 一首歌开始播放时，下一首提前问 | `{ title, artist, coverUrl }` | `metadata.modify` | 15 秒 |
+| `cover.load` | 和 `metadata.load` 同时 | 封面地址 | `metadata.modify` | 15 秒 |
+| `download.before` | 用户点下载时，逐首问 | `false` 就不下载 | `downloads` | 5 秒 |
+
+到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容；`playback.resolve`、`player.beforePlay`、`player.beforeNext` 和 `download.before` 则是第一个给出答案的算数。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
 
 ### playback.resolve
 
@@ -393,6 +421,60 @@ neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴�
 ```
 
 最多等 5 秒，超时就显示原来的结果。
+
+### 放不放、下一首和整个队列
+
+权限：`playback.modify`。
+
+```js
+neri.hook('player.beforePlay', ({ song }) => !/伴奏/.test(song.title))       // 返回 false 就跳过
+
+neri.hook('player.beforeNext', async ({ song, next }) => pickSimilar(song))  // 不返回就照原来的顺序，next 是原来的下一首
+
+neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(songs)])
+```
+
+- 用户点的那首歌马上就会开始放，`queue.transform` 排好的队列随后换上，正在放的不断。漏掉了正在放的歌，应用会把它放回最前面。
+- 只有用户点歌单时才问 `queue.transform`。模组用 `neri.player.playSongs` 放的队列不会再来问，不用担心没完没了。
+- 整个队列都不让放时，播放会停下来并告诉用户。
+- 和别人一起听时队列是大家的，后两个钩子不会被调用；单曲循环时不问 `player.beforeNext`。
+- 投屏时也问 `player.beforePlay`。有模组要问时，应用不会提前把下一首交给音箱，所以两首歌之间会多停一下。
+
+`player.beforeNext` 和 `queue.transform` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
+
+### 歌单和首页
+
+权限：`lists.modify`。只能从给你的内容里挑选和排序，不能加进新的。应用先照原样显示，你答了再换上，所以慢一点也不会挡住用户。
+
+```js
+neri.hook('playlist.load', ({ source, id, title, items }) => items.filter((song) => song.durationMs > 60000))
+
+neri.hook('recommend.results', ({ source, section, type, items }) => section === 'private_fm' ? [] : undefined)
+```
+
+本地歌单的 `source` 是 `local`，网易云专辑的 `id` 前面带 `album-`。本地歌单和视频收藏夹只能挑选和排序，其他歌单还可以改写歌名和歌手。首页的一组返回空数组就连标题一起不显示，`type` 是 `playlists` 时每项只有 `id`、`title`、`subtitle`。
+
+### 歌名、歌手和封面
+
+权限：`metadata.modify`。
+
+```js
+neri.hook('metadata.load', ({ song }) => ({ title: song.title.replace(/\s*\(Official.*?\)/i, '') }))
+neri.hook('cover.load', ({ song }) => `https://covers.example.com/${song.id}.jpg`)
+```
+
+改的是播放队列里显示的内容，通知、桌面歌词、车机和搜索歌词用的都是改过的名字，能让找歌词更准。歌单里存的不动，模组关掉以后恢复原样。用户在应用里自己改过的名字和封面优先。专辑不能改。封面的主机要写在 `network` 权限后面。同一首歌的回答会记住，不会反复问你；改了设置或代码以后重新问。
+
+### 下载
+
+权限：`downloads`。
+
+```js
+neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)
+neri.on('download.finished', ({ song }) => console.log(song.title))
+```
+
+批量下载时逐首问，重试和继续下载时不再问。
 
 ## 9. 菜单、弹窗、提示与分享
 
@@ -674,7 +756,7 @@ try {
 | 脚本大小 | 200 万个字符 |
 | 内存 | 每个模组 48 MB |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
-| 一次调用 | 20 秒，菜单和按钮 5 分钟；`playback.resolve`、`lyrics.load` 钩子 15 秒；`search.results` 钩子 5 秒 |
+| 一次调用 | 20 秒，菜单和按钮 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
 | 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |

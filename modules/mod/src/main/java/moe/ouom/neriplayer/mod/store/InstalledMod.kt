@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
@@ -56,7 +57,9 @@ data class InstalledMod(
     /** 用户把它交给了连进来的 AI 工具，它们可以读写这个模组 */
     val assisted: Boolean = false,
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
-    @Transient val group: ModGroup? = null
+    @Transient val group: ModGroup? = null,
+    /** 设置改过几次。改过以后，这个模组之前的回答就不一定对了 */
+    @Transient val settingsRevision: Int = 0
 ) {
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
@@ -74,6 +77,15 @@ data class InstalledMod(
 }
 
 data class ModGroup(val running: Boolean, val grants: Set<String>)
+
+/**
+ * 正在回答某个钩子的模组。其中任何一样变了，它之前的回答就不一定对了，要重新问
+ *
+ * 换一个主题色之类的变化不在里面，不为它重新问
+ */
+data class ModAnswerer(
+    val id: String, val sha256: String, val hooks: List<ModHook>, val grants: Set<String>, val account: String?, val settingsRevision: Int
+)
 
 @Serializable
 data class ModUpdateNotice(val log: String, val url: String? = null)

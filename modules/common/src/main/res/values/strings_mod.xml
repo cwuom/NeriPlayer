@@ -38,12 +38,12 @@
     <string name="mod_permission_player_read_desc">Knows the current song, playback state and position. A mod with network access can send them to its server</string>
     <string name="mod_permission_player_control">Control playback</string>
     <string name="mod_permission_player_control_desc">Can play, pause, skip and seek</string>
-    <string name="mod_permission_playback">Replace stream addresses</string>
-    <string name="mod_permission_playback_desc">Asked before every song and may swap in different audio</string>
+    <string name="mod_permission_playback">Decide what plays</string>
+    <string name="mod_permission_playback_desc">Asked before any song plays. It may use other audio, refuse the song, choose the next one or rearrange the whole queue</string>
     <string name="mod_permission_lyrics">Change lyrics</string>
     <string name="mod_permission_lyrics_desc">Can rewrite or add to lyrics before they are shown</string>
     <string name="mod_permission_search">Adjust search results</string>
-    <string name="mod_permission_search_desc">Sees what you search for and can filter or reorder results. A mod with network access can send them to its server</string>
+    <string name="mod_permission_search_desc">Sees what you search for, and may change the words and filter or reorder the results. A mod with network access can send these to its server</string>
     <string name="mod_permission_menu">Add menu items</string>
     <string name="mod_permission_menu_desc">Adds actions to the player\'s More menu</string>
     <string name="mod_permission_toast">Show messages</string>
@@ -340,4 +340,12 @@
     <string name="mod_reference_use">New mod from this</string>
     <string name="mod_reference_expanded">Expanded</string>
     <string name="mod_reference_collapsed">Collapsed</string>
+    <string name="mod_permission_lists">Arrange playlists and recommendations</string>
+    <string name="mod_permission_lists_desc">Sees what is in the playlists and recommendations you open, and may hide, reorder or relabel items. Saved playlists stay as they are</string>
+    <string name="mod_permission_metadata">Correct song details</string>
+    <string name="mod_permission_metadata_desc">May replace the title, artist and cover of the playing song. What you edited yourself comes first</string>
+    <string name="mod_permission_downloads">Control downloads</string>
+    <string name="mod_permission_downloads_desc">May stop a song from being downloaded and is told when a download is done</string>
+    <string name="mod_refused_play">Mod \"%1$s\" skipped \"%2$s\"</string>
+    <string name="mod_refused_download">Mod \"%1$s\" did not let \"%2$s\" be downloaded</string>
 </resources>

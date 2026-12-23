@@ -184,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">DLNA 裝置不支援本機快取的音訊格式（%1$s），離線時也無法取得相容音源</string>
     <string name="dlna_device_options">開啟裝置選項</string>
     <string name="dlna_remove_manual_device">刪除手動裝置</string>
+    <string name="player_queue_refused_by_mod">模組拒絕了播放佇列中的每一首歌曲</string>
 </resources>

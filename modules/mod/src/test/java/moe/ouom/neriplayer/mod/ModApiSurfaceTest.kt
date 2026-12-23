@@ -81,4 +81,18 @@ class ModApiSurfaceTest {
         words.distinct().filterNot { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(types) }
             .let { assertTrue("missing in neri-mod.d.ts: $it", it.isEmpty()) }
     }
+
+    @Test
+    fun typeDeclarationsUseNoTypeThatIsNotDeclared() {
+        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
+            .replace(Regex("(?s)/\\*.*?\\*/|//[^\n]*|'[^'\n]*'"), "")
+        val declared = Regex("\\b(?:interface|type|class|namespace)\\s+(\\w+)").findAll(types).map { it.groupValues[1] } +
+            Regex("<([A-Z]\\w*)(?:\\s+extends|\\s*=|>)").findAll(types).map { it.groupValues[1] }.filter { it.length == 1 }
+        val used = Regex("(?<![\\w.])[A-Z]\\w*(?=\\s*(?:[|<>\\[\\]{})(,;&]|$))", RegexOption.MULTILINE).findAll(types).map { it.value }
+        assertEquals(emptySet<String>(), used.toSet() - declared.toSet() - BUILT_IN_TYPES)
+    }
+
+    private companion object {
+        val BUILT_IN_TYPES = setOf("Promise", "Record", "Partial", "Error", "Uint8Array", "ArrayBuffer", "ArrayBufferView", "URLSearchParams")
+    }
 }

@@ -157,6 +157,9 @@ internal class DownloadAdmission(
             keys.all { key -> !isDownloadClearFenceActive(context, stableKey = key) }
     }
 
+    /** 拿到 [admissionTicket] 以后，用户取消过全部下载 */
+    fun downloadsCancelledSince(admissionTicket: Long): Boolean = downloadAdmissionGate.ticket() != admissionTicket
+
     suspend fun awaitDownloadAdmissionTicketForStableKeys(
         context: Context,
         stableKeys: Collection<String>

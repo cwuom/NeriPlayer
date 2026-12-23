@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Bundan yeni mod oluştur</string>
     <string name="mod_reference_expanded">Genişletildi</string>
     <string name="mod_reference_collapsed">Daraltıldı</string>
+    <string name="mod_permission_lists">Listeleri ve önerileri düzenleme</string>
+    <string name="mod_permission_lists_desc">Açtığınız listelerde ve önerilerde ne olduğunu görür; öğeleri gizleyebilir, yeniden sıralayabilir veya görünen adlarını değiştirebilir. Kayıtlı listeler olduğu gibi kalır</string>
+    <string name="mod_permission_metadata">Şarkı bilgilerini düzeltme</string>
+    <string name="mod_permission_metadata_desc">Çalan şarkının adını, sanatçısını ve kapağını değiştirebilir, bildirimlerde, kilit ekranında ve araç ekranlarında ne yazacağına karar verebilir. Kendi düzenlediğiniz ad ve kapaklar önceliklidir</string>
+    <string name="mod_permission_downloads">İndirmeleri denetleme</string>
+    <string name="mod_permission_downloads_desc">Bir şarkının indirilmesini engelleyebilir, dosyaya yazılan şarkı adını ve sanatçıyı düzeltebilir, indirme bitince haberdar edilir</string>
+    <string name="mod_refused_play">\"%1$s\" modu \"%2$s\" şarkısını atladı</string>
+    <string name="mod_refused_download">\"%1$s\" modu \"%2$s\" şarkısının indirilmesine izin vermedi</string>
 </resources>

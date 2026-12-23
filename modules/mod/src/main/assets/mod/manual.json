@@ -23,7 +23,7 @@
   {
    "name": "hooks",
    "title": "{{改写和监听|Rewrite and listen}}",
-   "about": "{{换播放地址、改歌词、过滤搜索结果，或者在换歌、听完时做点什么|Replace stream addresses, change lyrics, filter search results, or react when songs change or end}}",
+   "about": "{{换播放地址、决定下一首、整理歌单和首页、修正歌名、改歌词，或者在换歌、换行时做点什么|Replace stream addresses, choose the next song, arrange playlists and Home, correct names, change lyrics, or react when songs and lines change}}",
    "topics": [
     {
      "name": "neri.hook",
@@ -49,6 +49,57 @@
      "code": "neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴奏|DJ|karaoke/i.test(song.title)))"
     },
     {
+     "name": "search.query",
+     "more": "{{每次搜索前都会来问，搜其他模组的音源时也问，返回要拿去搜的文字。输入框里仍然是用户写的那一句。最多等 3 秒。|Asked before every search, including searches in the sources of other mods. Return the words to search for. The search box keeps what the user typed. Waits at most 3 seconds.}}",
+     "code": "neri.hook('search.query', ({ query }) => query.replace(/[【】《》]/g, ' ').trim())"
+    },
+    {
+     "name": "player.beforePlay",
+     "more": "{{返回 false 就跳过这首歌，应用会告诉用户是哪个模组跳过的，其他任何回答都算允许。应用一边问一边找播放地址，最多等 3 秒。整个队列都不让放时会停下来并提示。打开应用后恢复的那首、投屏和一起听时不问。|Return false to skip the song, and the app tells the user which mod did it. Any other answer lets it play. The app looks up the address while it waits, for at most 3 seconds. When the whole queue is refused, playback stops with a message. Not asked for the song restored at launch, while casting or in a shared room.}}",
+     "code": "neri.hook('player.beforePlay', ({ song }) => song.durationMs === 0 || song.durationMs > 30000)"
+    },
+    {
+     "name": "player.beforeNext",
+     "more": "{{一首歌开始播放大约一秒后来问，有 15 秒可以想，所以两首歌之间不会断开。返回一首歌就把它排在下一首。单曲循环和一起听时不问。|Asked about a second after a song starts, with 15 seconds to answer, so there is no gap between songs. The song you return is played next. Not asked while repeating one song or in a shared room.}}",
+     "code": "neri.hook('player.beforeNext', async ({ song, next }) => {\n  const { items } = await neri.player.queue()\n  return items.find((other) => other.artist === song.artist && other.id !== song.id && other.id !== next?.id)\n})",
+     "header": [
+      "permission player.read"
+     ]
+    },
+    {
+     "name": "queue.transform",
+     "more": "{{用户点了一个歌单、开始播放以后来问。点的那首不会断，排好以后换上新的队列。可以少几首，也可以加进新的歌，写法和 neri.player.playSongs 一样。最多等 10 秒，期间用户改了队列就作废。模组自己放的队列不会再来问。|Asked after the user started a playlist. The tapped song keeps playing while the queue is replaced. You may drop songs and add new ones, written as for neri.player.playSongs. Waits at most 10 seconds, and the answer is dropped when the user changed the queue meanwhile. Queues started by a mod are not asked about.}}",
+     "code": "neri.hook('queue.transform', ({ songs, index }) => {\n  const played = songs[index]\n  return [played, ...songs.filter((song) => song !== played).sort((a, b) => a.durationMs - b.durationMs)]\n})"
+    },
+    {
+     "name": "playlist.load",
+     "more": "{{打开歌单、收藏夹和专辑时来问。先显示原来的样子，你答了再换上。只能从给你的歌里挑选和排序，自己存的歌单不会被改动。除了本地歌单和视频收藏夹，还可以改写显示的歌名和歌手。最多等 10 秒。|Asked when a playlist or an album is opened. The original is shown first and replaced when you answer. You can only pick and reorder the songs you were given, and nothing is written to the playlist. Except in local playlists and video folders you can relabel songs too. Waits at most 10 seconds.}}",
+     "code": "neri.hook('playlist.load', ({ source, items }) => {\n  if (source === 'local') return undefined\n  return items.filter((song) => !/伴奏|karaoke/i.test(song.title))\n})"
+    },
+    {
+     "name": "recommend.results",
+     "more": "{{首页的每一组推荐各问一次，同样的内容不重复问。返回空数组，这一组连标题一起不显示。最多等 5 秒。|Asked once for each group on Home, and not again for the same content. Return an empty array to hide the group with its title. Waits at most 5 seconds.}}",
+     "code": "neri.hook('recommend.results', ({ section, items }) => section === 'private_fm' ? [] : items.slice(0, 10))"
+    },
+    {
+     "name": "metadata.load",
+     "more": "{{开始播放时来问，下一首也会提前问好。只改播放队列里显示的内容，通知、桌面歌词和找歌词时用的都是改过的名字，歌单里存的不动，模组关掉就恢复。用户自己改过的名字优先。同一首歌不重复问，最多等 15 秒。|Asked when a song starts, and ahead of time for the next one. It only changes what the queue shows. Notifications, floating lyrics and lyric searches use the new names, playlists stay as they are, and turning the mod off restores everything. Names edited by the user win. Asked once per song, waits at most 15 seconds.}}",
+     "code": "neri.hook('metadata.load', ({ song }) => ({\n  title: song.title.replace(/\\s*[(\\[](official|mv|lyric)[^)\\]]*[)\\]]/gi, ''),\n  artist: song.artist.replace(/ - Topic$/, ''),\n}))"
+    },
+    {
+     "name": "cover.load",
+     "more": "{{和 metadata.load 同一时间来问，只能换封面。可以直接返回地址，主机要写在 network 权限后面，网易云、哔哩哔哩和 YouTube 自己的图片不用写。|Asked at the same moment as metadata.load, but can only change the cover. You can return the address itself. List its host after the network permission. Pictures of NetEase, Bilibili and YouTube themselves need no entry.}}",
+     "code": "neri.hook('cover.load', ({ song }) => song.coverUrl ? undefined : `https://covers.example.com/${encodeURIComponent(song.title)}.jpg`)",
+     "header": [
+      "permission network covers.example.com"
+     ]
+    },
+    {
+     "name": "download.before",
+     "more": "{{用户点下载时来问，返回 false 就不下载，应用会说明是哪个模组拦下的。批量下载时逐首问，重试和继续下载不再问。最多等 5 秒。|Asked when the user downloads something. Return false to refuse, and the app tells the user which mod did it. A batch is asked song by song. Retries and resumed downloads are not asked about. Waits at most 5 seconds.}}",
+     "code": "neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)"
+    },
+    {
      "name": "neri.on",
      "more": "{{事件只是通知，不能改变结果，也不会让播放等你。订阅了事件的模组闲置 10 分钟才会关闭。|Events only inform you. They cannot change anything and playback never waits for them. A mod with events is closed after 10 idle minutes instead of 2.}}",
      "code": "const stop = neri.on('player.track', ({ song }) => {\n  console.log(song?.title)\n  stop()\n})"
@@ -65,8 +116,43 @@
     },
     {
      "name": "player.finished",
-     "more": "{{听完一首，或者没听完就换了歌时收到。playedMs 是真正听了多久，暂停和拖动不算，适合做统计。|Sent when a song ends or is skipped. playedMs is the time it was really played, without pauses and seeking, which suits statistics.}}",
+     "more": "{{听完一首，或者没听完就换了歌时收到。playedMs 是真正听了多久，暂停和拖动不算，适合做统计。不到 1 秒的不算听过，不会通知。|Sent when a song ends or is skipped. playedMs is the time it was really played, without pauses and seeking, which suits statistics. Less than 1 second does not count and is not sent.}}",
      "code": "neri.on('player.finished', async ({ song, playedMs, completed }) => {\n  if (!completed) return\n  const count = (await neri.storage.get('count')) ?? 0\n  await neri.storage.set('count', count + 1)\n})"
+    },
+    {
+     "name": "player.completed",
+     "more": "{{一首歌自己放到了结尾，单曲循环的每一遍都算。手动切歌、拖到结尾之前离开都不算。要统计听了多久请用 player.finished。|A song played to its end, counting every round while it repeats. Skipping does not count. For listening time use player.finished.}}",
+     "code": "neri.on('player.completed', ({ song }) => console.log('completed', song.title))"
+    },
+    {
+     "name": "queue.changed",
+     "more": "{{只告诉你数量和位置，要看里面有什么用 neri.player.queue()。连续的改动合成一次。|Tells you the size and the position only. Read the songs with neri.player.queue(). Changes in a row are sent once.}}",
+     "code": "neri.on('queue.changed', ({ size, index }) => console.log(`${index + 1} / ${size}`))"
+    },
+    {
+     "name": "lyrics.line",
+     "more": "{{每换一行收到一次，时刻都是歌曲里的位置，用户调过的歌词偏移已经算进去。没有在唱时 index 是 -1，text 是空的。订阅以后，应用会为每首歌加载歌词。|Sent once per line. Times are positions in the song and include the lyric offset set by the user. Between lines index is -1 and text is empty. While you listen, the app loads lyrics for every song.}}",
+     "code": "neri.on('lyrics.line', ({ text, translation, startMs }) => {\n  if (text) console.log(startMs, text, translation ?? '')\n})"
+    },
+    {
+     "name": "lyrics.word",
+     "more": "{{每唱到一个字收到一次。应用每行只送来一次时刻表，由脚本自己计时，所以很省电，拖动和变速后会重新对准。歌词没有逐字时间时收不到。|Sent for every word. The app hands over the times once per line and the script counts by itself, which costs little power. Seeking and speed changes are followed. Not sent when the lyrics have no times for words.}}",
+     "code": "neri.on('lyrics.word', ({ text, index, line }) => console.log(index, text, line))"
+    },
+    {
+     "name": "audio.analysis",
+     "more": "{{节拍、情绪和高潮位置算好以后收到，有新的结论会再送一次。用户在设置里关掉了高潮或情绪时，那一项是空的。|Sent when tempo, mood and climaxes are known, and again when they improve. A part the user turned off in the settings stays empty.}}",
+     "code": "neri.on('audio.analysis', ({ bpm, climaxes, moods }) => {\n  console.log(bpm, moods[0]?.name, climaxes.map((part) => Math.round(part.startMs / 1000)))\n})"
+    },
+    {
+     "name": "library.changed",
+     "more": "{{新建、删除歌单或增减歌曲以后收到，连续的改动合成一次。不说改了什么，需要时用 neri.library 重新读取。|Sent after playlists were created, deleted or edited. Changes in a row are sent once. It does not say what changed, so read it again with neri.library.}}",
+     "code": "neri.on('library.changed', async () => console.log((await neri.library.playlists()).length))"
+    },
+    {
+     "name": "download.finished",
+     "more": "{{每下载好一首收到一次，不会给出文件的位置。|Sent for every finished download. It does not tell where the file is.}}",
+     "code": "neri.on('download.finished', ({ song }) => console.log('downloaded', song.title))"
     },
     {
      "name": "settings.changed",
@@ -827,6 +913,15 @@
     },
     {
      "name": "@permission search.modify"
+    },
+    {
+     "name": "@permission lists.modify"
+    },
+    {
+     "name": "@permission metadata.modify"
+    },
+    {
+     "name": "@permission downloads"
     },
     {
      "name": "@permission library.read"

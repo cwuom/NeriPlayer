@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -100,6 +101,19 @@ class PlaybackStatePersistenceSnapshotTest {
         assertThrows(IllegalArgumentException::class.java) {
             PlaybackStatePersistenceSnapshot(queue, PersistedPlaybackState(0, positionMs = -1L), null, -1)
         }
+    }
+
+    @Test
+    fun `what a mod only shows is not saved, neither in the queue nor in the order before shuffling`() {
+        val original = song(60_001L)
+        val shown = original.copy(name = "shown", coverUrl = "https://a.test/shown.jpg").also { SongLabels.remember(original, it) }
+        val state = PlaybackStatePersistenceSnapshot(
+            PlayerQueueSnapshot.from(listOf(shown, song(1L)), 0), PersistedPlaybackState(0, shuffleEnabled = true), listOf(song(1L), shown), 0
+        ).toPersistedState()
+
+        assertEquals(listOf(original.name, song(1L).name), state.playlist.map { it.name })
+        assertEquals(listOf(song(1L).coverUrl, original.coverUrl), state.shuffleRestorePlaylist?.map { it.coverUrl })
+        assertEquals(1, state.shuffleRestoreIndex)
     }
 
     @Test

@@ -10,14 +10,12 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
-import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModTrigger
-import moe.ouom.neriplayer.mod.broker.describe
+import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
@@ -29,7 +27,11 @@ class ModTrial internal constructor(val key: String, val label: String, val kind
     enum class Kind { Source, Menu, Button, Hook, Event }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
-    val takesText: Boolean get() = key == "source.search" || key == ModHook.SearchResults.id || key == ModHook.LoadLyrics.id
+    val takesText: Boolean get() = key in TAKES_TEXT
+
+    private companion object {
+        val TAKES_TEXT = setOf("source.search", ModHook.SearchResults.id, ModHook.SearchQuery.id, ModHook.LoadLyrics.id)
+    }
 }
 
 /** [value] 和 [error] 只有一个不为空。[line] 是出错的那一行，从 1 开始 */
@@ -46,6 +48,7 @@ class ModTrials(
     /** 上一次搜到的歌和歌单，接着试播放地址和歌单内容时用得上 */
     private val songs = ConcurrentHashMap<String, JsonObject>()
     private val playlists = ConcurrentHashMap<String, String>()
+    private val samples = HookSamples(manager.book)
 
     fun of(mod: InstalledMod): List<ModTrial> {
         val declared = mod.contributions
@@ -117,40 +120,9 @@ class ModTrials(
         modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject, trigger: ModTrigger
     ): JsonElement {
         val hook = ModHook.find(trial.key)
-        val input = when (trial.kind) {
-            ModTrial.Kind.Event -> eventInput(checkNotNull(hook), playing)
-            ModTrial.Kind.Hook -> hookInput(checkNotNull(hook), text, manager.book.describe(playing))
-            else -> sourceInput(modId, trial.label, text)
-        }
+        val input = if (hook == null) sourceInput(modId, trial.label, text) else samples.of(hook, playing, text)
         val permission = hook?.permission ?: ModPermission.Source
         return manager.call(modId, trial.key, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)
-    }
-
-    private fun eventInput(hook: ModHook, playing: SongItem): JsonObject =
-        if (hook == ModHook.TrackFinished) arguments {
-            put("song", manager.book.describe(playing))
-            put("playedMs", playing.durationMs)
-            put("completed", true)
-        } else ModPlayerState(playing, playing = true, positionMs = 0L).describe(manager.book)
-
-    private fun hookInput(hook: ModHook, text: String, playing: JsonObject) = arguments {
-        when (hook) {
-            ModHook.LoadLyrics -> {
-                put("song", playing)
-                put("kind", "original")
-                put("lyric", text.ifBlank { SAMPLE_LYRIC })
-            }
-            ModHook.SearchResults -> {
-                put("source", ModSongs.SOURCE_NETEASE)
-                put("query", text)
-                putJsonArray("items") { add(playing) }
-            }
-            else -> {
-                put("song", playing)
-                put("quality", "high")
-                put("reason", "play")
-            }
-        }
     }
 
     private fun sourceInput(modId: String, method: String, text: String) = arguments {
@@ -186,7 +158,6 @@ class ModTrials(
     private companion object {
         val SOURCE_METHODS = listOf("search", "url", "lyric", "explore", "playlists", "playlist")
         val SHADER_POSITION = Regex("""error: (\d+)""")
-        const val SAMPLE_LYRIC = "[00:01.00]Hello\n[00:05.00]World"
         val sampleSong = SongItem(
             id = 1L, name = "Sample", artist = "NeriPlayer", album = "", albumId = 0L, durationMs = 180_000L, coverUrl = null,
             channelId = ListenTogetherChannels.NETEASE, audioId = "1"

@@ -45,6 +45,14 @@ class PlayerEventReportsTest {
     }
 
     @Test
+    fun theMomentBetweenTwoSongsIsNotAnotherListen() {
+        assertTrue(at(0, first, true, 0).isEmpty())
+        assertEquals(listOf(Triple(1L, 200_000L, true)), at(200, first, false, 200_000) + at(200, first, true, 0))
+        now += 2
+        assertTrue("2 ms of the old song", finished.follow(second, true, 0).isEmpty())
+    }
+
+    @Test
     fun repeatModesGoBothWays() {
         for (mode in ModRepeat.entries) assertEquals(mode, repeatOf(modeOf(mode)))
         assertEquals(Player.REPEAT_MODE_ONE, modeOf(ModRepeat.One))

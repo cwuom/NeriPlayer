@@ -14,7 +14,11 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
+import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -45,9 +49,6 @@ import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
 
 internal fun cacheKeyToExportFileName(cacheKey: String, versionToken: String? = null): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray(Charsets.UTF_8))
@@ -107,6 +108,8 @@ internal class DlnaPlaybackBridge(
     private val playbackProgressOwner: PlaybackProgressOwner,
     private val externalLyricOutput: ExternalLyricOutputOwner,
     private val persistence: PlayerStatePersistence,
+    /** 有模组要在播放前决定放不放 */
+    private val asksBeforePlay: () -> Boolean,
     private val port: DlnaPlaybackBridgePort
 ) : PlayerSyncHost {
     override fun onSwitchToDlnaPauseLocal(willAutoPlay: Boolean) {
@@ -211,11 +214,14 @@ internal class DlnaPlaybackBridge(
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         if (DlnaCastManager.castStateFlow.value.currentGenerationId != generationId) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         port.handleTrackEnded()
     }
 
     override fun peekNextAutoTrack(): SongItem? {
         if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
+        // 提前交给渲染器的歌会自己接着放，来不及问。这时不预排，放完再走正常的切歌
+        if (asksBeforePlay()) return null
         val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             return null
@@ -251,6 +257,7 @@ internal class DlnaPlaybackBridge(
     override fun onDlnaGaplessTransitionedToNext(expectedSong: SongItem, audioInfo: PlaybackAudioInfo?) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             port.pause()
@@ -480,7 +487,8 @@ internal class DlnaPlaybackBridge(
         song: SongItem,
         resumePositionMs: Long,
         startPaused: Boolean,
-        requestToken: Long
+        requestToken: Long,
+        admit: suspend () -> Boolean
     ): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
         NPLogger.d("NERI-PlayerManager", "track start handed to renderer: id=${song.id}, token=$requestToken, positionMs=$resumePositionMs, startPaused=$startPaused")
@@ -498,7 +506,8 @@ internal class DlnaPlaybackBridge(
         DlnaCastManager.castSong(
             song = song,
             startPositionMs = resumePositionMs,
-            autoPlay = !startPaused
+            autoPlay = !startPaused,
+            admit = admit
         )
         moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock.release(
             requestToken,

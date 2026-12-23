@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Buat mod dari ini</string>
     <string name="mod_reference_expanded">Dibuka</string>
     <string name="mod_reference_collapsed">Diciutkan</string>
+    <string name="mod_permission_lists">Atur playlist dan rekomendasi</string>
+    <string name="mod_permission_lists_desc">Melihat isi playlist dan rekomendasi yang Anda buka, dan bisa menyembunyikan, mengurutkan ulang, atau mengganti label item. Playlist yang tersimpan tidak berubah</string>
+    <string name="mod_permission_metadata">Koreksi info lagu</string>
+    <string name="mod_permission_metadata_desc">Bisa mengganti judul, artis, dan sampul lagu yang diputar, serta menentukan teks di notifikasi, layar kunci, dan layar mobil. Judul dan sampul yang Anda edit sendiri tetap diutamakan</string>
+    <string name="mod_permission_downloads">Kendalikan unduhan</string>
+    <string name="mod_permission_downloads_desc">Bisa mencegah lagu diunduh, mengoreksi judul dan artis yang ditulis ke file, dan diberi tahu saat unduhan selesai</string>
+    <string name="mod_refused_play">Mod \"%1$s\" melewati \"%2$s\"</string>
+    <string name="mod_refused_download">Mod \"%1$s\" tidak mengizinkan \"%2$s\" diunduh</string>
 </resources>

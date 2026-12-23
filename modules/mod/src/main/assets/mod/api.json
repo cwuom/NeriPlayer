@@ -2,12 +2,12 @@
   "calls": [
     {"name": "neri.source", "call": "(definition)", "insert": "({\n  name: '$0',\n})", "args": ["Source"], "needs": "source", "zh": "登记一个音源，出现在探索页和媒体库", "en": "Register a music source. It appears in Explore and Library"},
     {"name": "neri.menu", "call": "(item)", "insert": "({\n  id: '$0',\n  title: '',\n  onClick: async (song) => {\n    \n  },\n})", "args": ["MenuItem"], "needs": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add an item to the song menu"},
-    {"name": "neri.hook", "call": "(name, handler)", "insert": "('$0', async (input) => {\n  return undefined\n})", "args": ["#hooks", "@handler"], "zh": "改写播放地址、歌词或搜索结果。返回 undefined 表示不改", "en": "Rewrite stream addresses, lyrics or search results. Return undefined to leave them alone"},
+    {"name": "neri.hook", "call": "(name, handler)", "insert": "('$0', async (input) => {\n  return undefined\n})", "args": ["#hooks", "@handler"], "zh": "在应用做某件事之前插一手：放不放、下一首放什么、歌词和列表显示成什么样。返回 undefined 表示不改", "en": "Step in before the app does something: whether to play, what comes next, how lyrics and lists look. Return undefined to leave it alone"},
     {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
     {"name": "neri.ui", "zh": "外观和提示", "en": "Looks and messages"},
     {"name": "neri.ui.toast", "call": "(message)", "insert": "('$0')", "needs": "ui.toast", "zh": "弹出一行提示", "en": "Show a short message"},
     {"name": "neri.ui.dialog", "call": "(dialog)", "insert": "({\n  title: '$0',\n})", "args": ["Dialog"], "needs": "ui.dialog", "zh": "弹窗：问一句话、从列表里选一项或填一张表单。用户关掉时得到 null。只能在用户点了菜单或按钮以后用", "en": "Ask a question, offer a list or show a form. Resolves to null when closed. Only after the user tapped a menu item or a button"},
-    {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
+    {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
@@ -317,6 +317,89 @@
       {"name": "query", "zh": "搜索的内容", "en": "What was searched"},
       {"name": "items", "shape": "Song[]", "zh": "结果，返回新的数组来替换", "en": "Results. Return a new array to replace them"}
     ]},
+    "SongInfo": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"}
+    ]},
+    "Completed": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放完的歌", "en": "The song that ended"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"}
+    ]},
+    "QueueChange": {"members": [
+      {"name": "size", "zh": "队列里有几首", "en": "Songs in the queue"},
+      {"name": "index", "zh": "正在播放第几首，从 0 开始", "en": "Index of the current song, from 0"}
+    ]},
+    "LyricWordTime": {"members": [
+      {"name": "text", "zh": "这个字或词", "en": "The word"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"}
+    ]},
+    "LyricLine": {"variables": ["line"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "index", "zh": "第几行，从 0 开始。没有在唱时是 -1", "en": "Which line, from 0. -1 between lines"},
+      {"name": "text", "zh": "这一行，没有在唱时是空的", "en": "The line, empty between lines"},
+      {"name": "translation", "zh": "翻译，没有时是 null", "en": "Translation or null"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"},
+      {"name": "words", "shape": "LyricWordTime[]", "zh": "逐字的时刻，没有时是空数组", "en": "Times of each word, empty without them"}
+    ]},
+    "LyricWord": {"variables": ["word"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "line", "zh": "这一行的文字", "en": "The whole line"},
+      {"name": "lineIndex", "zh": "第几行，从 0 开始", "en": "Which line, from 0"},
+      {"name": "index", "zh": "这一行的第几个字，从 0 开始", "en": "Which word of the line, from 0"},
+      {"name": "text", "zh": "这个字或词", "en": "The word"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"}
+    ]},
+    "TimeSpan": {"members": [
+      {"name": "startMs", "zh": "开始，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束，毫秒", "en": "End in milliseconds"}
+    ]},
+    "Mood": {"members": [
+      {"name": "name", "zh": "情绪的名字，例如 happy、calm、sad", "en": "Name of the mood, such as happy, calm or sad"},
+      {"name": "share", "zh": "占多少，全部加起来是 1", "en": "Its share. All of them add up to 1"},
+      {"name": "energy", "zh": "0 沉静，1 亢奋", "en": "0 is quiet, 1 is wild"},
+      {"name": "brightness", "zh": "0 低落，1 明快", "en": "0 is gloomy, 1 is bright"}
+    ]},
+    "Analysis": {"variables": ["analysis"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "bpm", "zh": "每分钟多少拍，不知道时是 null", "en": "Beats per minute or null"},
+      {"name": "climaxes", "shape": "TimeSpan[]", "zh": "高潮的位置，按时间排列", "en": "Where the climaxes are, in order"},
+      {"name": "moods", "shape": "Mood[]", "zh": "情绪，占得多的在前", "en": "Moods, the strongest first"},
+      {"name": "tags", "zh": "曲风之类的标签", "en": "Tags such as genres"}
+    ]},
+    "QueryInput": {"members": [
+      {"name": "source", "zh": "在哪个平台搜", "en": "The platform"},
+      {"name": "query", "zh": "用户输入的文字，返回新的文字来替换", "en": "What the user typed. Return other words to replace it"}
+    ]},
+    "Permit": {"members": [
+      {"name": "allow", "values": ["false"], "zh": "false 表示不行。直接返回 false 也可以", "en": "false refuses. A plain false works too"}
+    ]},
+    "NextInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "next", "shape": "Song", "zh": "本来的下一首，没有或者随机播放时是 null", "en": "The song that would come next. null without one or in shuffle mode"}
+    ]},
+    "QueueInput": {"members": [
+      {"name": "songs", "shape": "Song[]", "zh": "整个队列，返回新的数组来替换", "en": "The whole queue. Return a new array to replace it"},
+      {"name": "index", "zh": "用户点的是第几首", "en": "The song the user tapped"}
+    ]},
+    "PlaylistLoad": {"members": [
+      {"name": "source", "zh": "哪个平台的歌单，本地歌单是 local", "en": "The platform, local for local playlists"},
+      {"name": "id", "zh": "歌单标识", "en": "Playlist id"},
+      {"name": "title", "zh": "歌单名", "en": "Title"},
+      {"name": "items", "shape": "Song[]", "zh": "歌单里的歌，返回新的数组来替换", "en": "Songs. Return a new array to replace them"}
+    ]},
+    "RecommendInput": {"members": [
+      {"name": "source", "zh": "哪个平台的推荐", "en": "The platform"},
+      {"name": "section", "zh": "哪一组，例如 daily_recommend。YouTube 是这一组的标题", "en": "The group, for example daily_recommend. For YouTube it is the title"},
+      {"name": "type", "values": ["songs", "playlists"], "zh": "一组歌，还是一组歌单、专辑或视频", "en": "A group of songs, or of playlists, albums and videos"},
+      {"name": "items", "shape": "Song[]", "zh": "返回新的数组来替换。type 是 playlists 时每项有 id、title、subtitle", "en": "Return a new array to replace them. With playlists each has id, title and subtitle"}
+    ]},
+    "SongDetails": {"members": [
+      {"name": "title", "zh": "显示的歌名", "en": "Title to show"},
+      {"name": "artist", "zh": "显示的歌手", "en": "Artist to show"},
+      {"name": "coverUrl", "zh": "显示的封面，主机要在联网名单里", "en": "Cover to show. The host must be allowed"}
+    ]},
     "LxRequest": {"members": [
       {"name": "source", "values": ["kw", "kg", "tx", "wy", "mg"], "zh": "平台", "en": "Platform"},
       {"name": "action", "values": ["musicUrl", "lyric", "pic"], "zh": "要什么", "en": "What is wanted"},
@@ -381,15 +464,34 @@
       {"name": "player.track", "needs": "player.read", "input": "PlayerState", "zh": "换歌", "en": "The song changed"},
       {"name": "player.state", "needs": "player.read", "input": "PlayerState", "zh": "播放或暂停", "en": "Playing or paused"},
       {"name": "player.finished", "needs": "player.read", "input": "Finished", "zh": "一首歌听完或被切走，带有真正听了多久", "en": "A song ended or was skipped, with the time it was really played"},
+      {"name": "player.completed", "needs": "player.read", "input": "Completed", "zh": "一首歌自己放到了结尾，手动切歌不算", "en": "A song played to its end. Skipping does not count"},
+      {"name": "queue.changed", "needs": "player.read", "input": "QueueChange", "zh": "播放队列增减、换了顺序或换到另一首", "en": "Songs were added to, removed from or moved in the queue"},
+      {"name": "lyrics.line", "needs": "player.read", "input": "LyricLine", "zh": "唱到了新的一行", "en": "Another line of the lyrics began"},
+      {"name": "lyrics.word", "needs": "player.read", "input": "LyricWord", "zh": "唱到了新的一个字，歌词要有逐字时间", "en": "Another word is being sung. The lyrics need times for each word"},
+      {"name": "audio.analysis", "needs": "player.read", "input": "Analysis", "zh": "这首歌的节拍、情绪和高潮位置算好了", "en": "Tempo, mood and climaxes of the current song are known"},
+      {"name": "library.changed", "needs": "library.read", "zh": "本地歌单有改动", "en": "Local playlists changed"},
+      {"name": "download.finished", "needs": "downloads", "input": "SongInfo", "zh": "一首歌下载好了", "en": "A song finished downloading"},
       {"name": "settings.changed", "zh": "用户改了模组设置", "en": "The user changed a setting"}
     ],
     "#hooks": [
       {"name": "playback.resolve", "needs": "playback.modify", "input": "ResolveInput", "returns": "Stream", "zh": "换一个播放地址", "en": "Give another stream address"},
-      {"name": "lyrics.load", "needs": "lyrics.modify", "input": "LyricsInput", "returns": "Lyrics", "zh": "改写歌词", "en": "Rewrite lyrics"},
-      {"name": "search.results", "needs": "search.modify", "input": "SearchInput", "returns": "SearchInput", "zh": "过滤或重排搜索结果", "en": "Filter or reorder search results"}
+      {"name": "lyrics.load", "needs": "lyrics.modify", "input": "LyricsInput", "returns": "Lyrics", "zh": "改写歌词，去掉或补上几行", "en": "Rewrite lyrics, skip or add lines"},
+      {"name": "search.results", "needs": "search.modify", "input": "SearchInput", "returns": "SearchInput", "zh": "过滤或重排搜索结果", "en": "Filter or reorder search results"},
+      {"name": "search.query", "needs": "search.modify", "input": "QueryInput", "zh": "搜索之前改一下要搜的文字", "en": "Change the words before they are searched"},
+      {"name": "player.beforePlay", "needs": "playback.modify", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能放，返回 false 就跳过", "en": "Decide whether a song may play. false skips it"},
+      {"name": "player.beforeNext", "needs": "playback.modify", "input": "NextInput", "returns": "SongChoice", "zh": "决定下一首放什么", "en": "Decide which song comes next"},
+      {"name": "queue.transform", "needs": "playback.modify", "input": "QueueInput", "returns": "QueueInput", "zh": "用户点了一个歌单后重新安排整个播放队列", "en": "Rearrange the whole queue after the user starts a playlist"},
+      {"name": "playlist.load", "needs": "lists.modify", "input": "PlaylistLoad", "returns": "PlaylistLoad", "zh": "打开歌单时挑选、排序里面的歌", "en": "Pick and reorder the songs of a playlist when it is opened"},
+      {"name": "recommend.results", "needs": "lists.modify", "input": "RecommendInput", "returns": "RecommendInput", "zh": "挑选、排序首页的推荐，返回空数组就隐藏这一组", "en": "Pick and reorder what Home recommends. An empty array hides the group"},
+      {"name": "metadata.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "修正正在播放的歌显示的歌名、歌手和封面", "en": "Correct the title, artist and cover shown for the current song"},
+      {"name": "cover.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "换一张封面", "en": "Use another cover"},
+      {"name": "download.before", "needs": "downloads", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能下载", "en": "Decide whether a song may be downloaded"}
     ],
     "#features": [
-      {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "settings.changed"}, {"name": "playback.resolve"}, {"name": "lyrics.load"}, {"name": "search.results"},
+      {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "player.completed"}, {"name": "queue.changed"}, {"name": "lyrics.line"}, {"name": "lyrics.word"}, {"name": "audio.analysis"},
+      {"name": "library.changed"}, {"name": "download.finished"}, {"name": "settings.changed"},
+      {"name": "playback.resolve"}, {"name": "lyrics.load"}, {"name": "search.results"}, {"name": "search.query"}, {"name": "player.beforePlay"}, {"name": "player.beforeNext"}, {"name": "queue.transform"},
+      {"name": "playlist.load"}, {"name": "recommend.results"}, {"name": "metadata.load"}, {"name": "cover.load"}, {"name": "download.before"},
       {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.login"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "library"},
@@ -403,9 +505,12 @@
       {"name": "account", "zh": "登录你的音源", "en": "Sign in to your source"},
       {"name": "player.read", "zh": "知道正在放什么", "en": "Know what is playing"},
       {"name": "player.control", "zh": "播放、暂停、切歌", "en": "Play, pause and skip"},
-      {"name": "playback.modify", "zh": "替换播放地址", "en": "Replace stream addresses"},
+      {"name": "playback.modify", "zh": "替换播放地址，决定放不放、下一首放什么", "en": "Replace stream addresses, decide what plays and what comes next"},
       {"name": "lyrics.modify", "zh": "改写歌词", "en": "Rewrite lyrics"},
-      {"name": "search.modify", "zh": "改写搜索结果", "en": "Rewrite search results"},
+      {"name": "search.modify", "zh": "改写搜索的文字和结果", "en": "Rewrite searches and their results"},
+      {"name": "lists.modify", "zh": "整理歌单和首页推荐", "en": "Arrange playlists and Home"},
+      {"name": "metadata.modify", "zh": "修正歌名、歌手和封面", "en": "Correct titles, artists and covers"},
+      {"name": "downloads", "zh": "决定能不能下载，知道下载好了什么", "en": "Allow downloads and know what was downloaded"},
       {"name": "library.read", "zh": "读取本地歌单和收藏", "en": "Read local playlists and favorites"},
       {"name": "library.write", "zh": "新建歌单，添加或移出歌曲", "en": "Create playlists, add and remove songs"},
       {"name": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add song menu items"},

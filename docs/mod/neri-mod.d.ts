@@ -8,8 +8,10 @@
 declare namespace Neri {
   /** 能力的名字，用 neri.has() 查询 */
   type Feature =
-    | 'player.track' | 'player.state' | 'player.finished' | 'settings.changed'
-    | 'playback.resolve' | 'lyrics.load' | 'search.results'
+    | 'player.track' | 'player.state' | 'player.finished' | 'player.completed' | 'queue.changed' | 'lyrics.line' | 'lyrics.word'
+    | 'audio.analysis' | 'library.changed' | 'download.finished' | 'settings.changed'
+    | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
+    | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
     | 'source.login' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
@@ -18,7 +20,8 @@ declare namespace Neri {
   /** 写在清单里的 @permission */
   type Permission =
     | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
-    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'library.read' | 'library.write'
+    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
+    | 'library.read' | 'library.write'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
@@ -212,9 +215,73 @@ declare namespace Neri {
     'player.state': PlayerState
     /** 一首歌听完或被切走 */
     'player.finished': Finished
+    /** 一首歌自己放到了结尾，手动切歌不算 */
+    'player.completed': { song: Song; durationMs: number }
+    /** 播放队列有改动，内容用 player.queue() 读 */
+    'queue.changed': { size: number; index: number }
+    /** 唱到了新的一行 */
+    'lyrics.line': LyricLine
+    /** 唱到了新的一个字，歌词要有逐字时间 */
+    'lyrics.word': LyricWord
+    /** 节拍、情绪和高潮位置算好了，有新的结论会再送一次 */
+    'audio.analysis': Analysis
+    /** 本地歌单有改动 */
+    'library.changed': Record<string, never>
+    /** 一首歌下载好了 */
+    'download.finished': { song: Song }
     /** 用户改了模组设置，参数是全部设置 */
     'settings.changed': Record<string, boolean | number | string>
   }
+
+  /** 时刻都是歌曲里的位置，毫秒。没有在唱时 index 是 -1，text 是空的 */
+  interface LyricLine {
+    song: Song
+    index: number
+    text: string
+    translation: string | null
+    startMs: number
+    endMs: number
+    /** 没有逐字时间时是空数组 */
+    words: { text: string; startMs: number; endMs: number }[]
+    playing: boolean
+    positionMs: number
+    speed: number
+  }
+
+  interface LyricWord {
+    song: Song
+    /** 这一行的文字 */
+    line: string
+    lineIndex: number
+    /** 这一行的第几个字，从 0 开始 */
+    index: number
+    text: string
+    startMs: number
+    endMs: number
+  }
+
+  interface Analysis {
+    song: Song
+    bpm: number | null
+    /** 高潮的位置，毫秒 */
+    climaxes: { startMs: number; endMs: number }[]
+    /** share 加起来是 1；energy 0 沉静 1 亢奋；brightness 0 低落 1 明快 */
+    moods: { name: string; share: number; energy: number; brightness: number }[]
+    tags: string[]
+  }
+
+  /** 改写显示的内容，没有写的不变 */
+  interface SongDetails {
+    title?: string
+    artist?: string
+    /** 主机要在联网名单里 */
+    coverUrl?: string
+  }
+
+  /** 首页的一组。type 是 songs 时 items 是歌，是 playlists 时是歌单、专辑或视频 */
+  type Recommendations =
+    | { source: string; section: string; type: 'songs'; items: Song[] }
+    | { source: string; section: string; type: 'playlists'; items: { id: string; title: string; subtitle: string }[] }
 
   type Answer<T> = T | null | undefined | Promise<T | null | undefined>
 
@@ -223,6 +290,23 @@ declare namespace Neri {
     'playback.resolve'(input: { song: Song; quality: Quality; reason: 'play' | 'unavailable' }): Answer<string | Stream>
     'lyrics.load'(input: { song: Song; kind: 'original' | 'translation' | 'romanization'; lyric: string }): Answer<string | { lyric: string }>
     'search.results'(input: { source: string; query: string; items: Song[] }): Answer<Song[] | { items: Song[] }>
+    /** 真正拿去搜索的文字 */
+    'search.query'(input: { source: string; query: string }): Answer<string | { query: string }>
+    /** 返回 false 跳过这首歌 */
+    'player.beforePlay'(input: { song: Song }): Answer<boolean | { allow: boolean }>
+    /** 返回接下来要放的歌。next 是本来的下一首 */
+    'player.beforeNext'(input: { song: Song; next: Song | null }): Answer<Song | SongInput | { song: Song | SongInput }>
+    /** 用户点了一个歌单以后，返回重新安排的整个队列，只放一首也要写成数组 */
+    'queue.transform'(input: { songs: Song[]; index: number }): Answer<(Song | SongInput)[] | { songs: (Song | SongInput)[] }>
+    /** 只能从 items 里挑选和排序 */
+    'playlist.load'(input: { source: string; id: string; title: string; items: Song[] }): Answer<Song[] | { items: Song[] }>
+    /** 只能从 items 里挑选和排序，返回空数组就隐藏这一组 */
+    'recommend.results'(input: Recommendations): Answer<Recommendations['items'] | { items: Recommendations['items'] }>
+    /** 只改播放队列里显示的内容 */
+    'metadata.load'(input: { song: Song }): Answer<SongDetails>
+    'cover.load'(input: { song: Song }): Answer<string | { coverUrl: string }>
+    /** 返回 false 不下载 */
+    'download.before'(input: { song: Song }): Answer<boolean | { allow: boolean }>
   }
 
   interface RequestOptions {

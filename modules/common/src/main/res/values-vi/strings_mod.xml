@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Tạo mod mới từ đây</string>
     <string name="mod_reference_expanded">Đã mở rộng</string>
     <string name="mod_reference_collapsed">Đã thu gọn</string>
+    <string name="mod_permission_lists">Sắp xếp danh sách phát và đề xuất</string>
+    <string name="mod_permission_lists_desc">Thấy nội dung danh sách phát và đề xuất bạn mở, có thể ẩn, sắp xếp lại hoặc đổi nhãn các mục. Danh sách phát đã lưu vẫn giữ nguyên</string>
+    <string name="mod_permission_metadata">Sửa thông tin bài hát</string>
+    <string name="mod_permission_metadata_desc">Có thể thay tên bài, nghệ sĩ và ảnh bìa của bài đang phát, và quyết định thông báo, màn hình khóa và màn hình ô tô hiện gì. Tên bài và ảnh bìa bạn tự sửa được ưu tiên</string>
+    <string name="mod_permission_downloads">Kiểm soát việc tải nhạc</string>
+    <string name="mod_permission_downloads_desc">Có thể chặn không cho tải một bài, sửa tên bài và nghệ sĩ ghi vào tệp, và được báo khi tải xong</string>
+    <string name="mod_refused_play">Mod \"%1$s\" đã bỏ qua \"%2$s\"</string>
+    <string name="mod_refused_download">Mod \"%1$s\" không cho tải \"%2$s\"</string>
 </resources>

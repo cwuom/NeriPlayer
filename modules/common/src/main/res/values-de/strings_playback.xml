@@ -185,4 +185,5 @@
     <string name="dlna_err_cached_format_unsupported">Gerät kann das zwischengespeicherte Format (%1$s) nicht, und du bist offline</string>
     <string name="dlna_device_options">Geräteoptionen öffnen</string>
     <string name="dlna_remove_manual_device">Manuelles Gerät entfernen</string>
+    <string name="player_queue_refused_by_mod">Eine Mod hat jeden Song in der Warteschlange abgelehnt</string>
 </resources>

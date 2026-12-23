@@ -43,7 +43,8 @@
       "moe.ouom.neriplayer.common.R",
       "moe.ouom.neriplayer.api.ltw.http.ListenTogetherServiceAddressKt",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
-      "moe.ouom.neriplayer.data.model.extension.ModSongRefKt"
+      "moe.ouom.neriplayer.data.model.extension.ModSongRefKt",
+      "moe.ouom.neriplayer.data.model.extension.SongLabels"
     ],
     "bridges": {
       "moe.ouom.neriplayer.platform.youtube.api.transport.YouTubeRequestSupportKt": [
@@ -53,7 +54,8 @@
       ]
     },
     "reasons": {
-      "moe.ouom.neriplayer.data.model.extension.ModSongRefKt": "模组歌曲只能在装了同一个模组的设备上播放，一起听时要认出来并跳过"
+      "moe.ouom.neriplayer.data.model.extension.ModSongRefKt": "模组歌曲只能在装了同一个模组的设备上播放，一起听时要认出来并跳过",
+      "moe.ouom.neriplayer.data.model.extension.SongLabels": "模组改过的歌名和封面只给自己看，发到房间里之前要换回原来的"
     }
   },
   {

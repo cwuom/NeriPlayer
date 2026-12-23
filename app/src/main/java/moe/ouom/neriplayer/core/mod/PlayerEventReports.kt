@@ -54,6 +54,9 @@ private suspend fun reportFinishedSongs(manager: ModManager) {
     }
 }
 
+/** 歌放完到下一首真正开始之间，播放器会短暂地又报一次原来那首；被模组拦下的歌也只响一瞬间，都不算听过 */
+private const val HEARD_MILLIS = 1_000L
+
 /** 刚换歌时进度还停在上一首的片尾，不能算到新的这一首头上，等它动了再跟 */
 internal class FinishedSongs(private val tracker: PlatformPlayReportTracker) {
     private var key: String? = null
@@ -68,6 +71,6 @@ internal class FinishedSongs(private val tracker: PlatformPlayReportTracker) {
         if (positionMs != stalePositionMs) stalePositionMs = null
         val progress = if (stalePositionMs == null) tracker::onProgress else ({ emptyList() })
         return (tracker.onSongChanged(song) + tracker.onPlayingChanged(playing) + progress(positionMs))
-            .filterIsInstance<PlatformPlayReportEvent.Finished>()
+            .filterIsInstance<PlatformPlayReportEvent.Finished>().filter { it.completed || it.listenedMs >= HEARD_MILLIS }
     }
 }

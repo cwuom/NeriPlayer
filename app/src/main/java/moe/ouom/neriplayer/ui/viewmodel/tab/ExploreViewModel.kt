@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModSearchWords
 import moe.ouom.neriplayer.ui.viewmodel.mod.adjustedByMods
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager.biliClient
@@ -402,6 +403,7 @@ class ExploreViewModel @JvmOverloads constructor(
     private var highQualityLoadCookies: Map<String, String>? = null
     private var searchJob: Job? = null
     private var searchMoreJob: Job? = null
+    private val modSearchWords = ModSearchWords()
     private var ytMusicPlaylistsJob: Job? = null
     private var ytMusicPlaylistsPending = false
     private var searchRequestVersion = 0L
@@ -699,7 +701,8 @@ class ExploreViewModel @JvmOverloads constructor(
         page: Int,
         type: BilibiliExploreSearchType
     ): ExploreSearchFetchResult = withContext(Dispatchers.IO) {
-        biliClient.fetchExplorePage(keyword, matchQuery, page, type).adjustedByMods("bilibili", keyword)
+        val words = modSearchWords.of("bilibili", keyword, page)
+        biliClient.fetchExplorePage(words, if (words == keyword) matchQuery else words, page, type).adjustedByMods("bilibili", keyword)
     }
 
     private fun beginSearchRequest(keyword: String, displayQuery: String): Long {
@@ -1262,9 +1265,10 @@ class ExploreViewModel @JvmOverloads constructor(
         type: NeteaseExploreSearchType
     ): ExploreSearchFetchResult {
         val offset = (page - 1).coerceAtLeast(0) * NETEASE_SEARCH_PAGE_SIZE
+        val words = modSearchWords.of("netease", keyword, page)
         val raw = withContext(Dispatchers.IO) {
             neteaseClient.searchSongs(
-                keyword = keyword,
+                keyword = words,
                 limit = NETEASE_SEARCH_PAGE_SIZE,
                 offset = offset,
                 type = type.apiType,
@@ -1273,7 +1277,7 @@ class ExploreViewModel @JvmOverloads constructor(
         }
         val parsed = parseNeteaseSearchResults(raw, type)
         val items = if (type == NeteaseExploreSearchType.SONG) {
-            rankExploreSongSearchResults(matchQuery, parsed.items.mapNotNull {
+            rankExploreSongSearchResults(if (words == keyword) matchQuery else words, parsed.items.mapNotNull {
                 (it as? ExploreSearchResult.Song)?.song
             }).map { ExploreSearchResult.Song(it) }
         } else {
@@ -1316,24 +1320,25 @@ class ExploreViewModel @JvmOverloads constructor(
         cursor: YouTubeMusicSearchCursor? = null
     ): ExploreSearchFetchResult = withContext(Dispatchers.IO) {
         val client = AppContainer.youtubeMusicClient
+        val words = modSearchWords.of("youtube", keyword, page)
         fun <T> YouTubeMusicSearchPage<T>.asExplorePage(items: List<ExploreSearchResult>) =
             ExploreSearchFetchResult(items, page, next != null, next)
 
         when (type) {
             YouTubeExploreSearchType.SONG,
             YouTubeExploreSearchType.VIDEO -> {
-                val response = client.searchPage(keyword, requireNotNull(type.filter), cursor)
-                val songs = rankExploreSongSearchResults(matchQuery, response.items.map { it.toSongItem(app) })
+                val response = client.searchPage(words, requireNotNull(type.filter), cursor)
+                val songs = rankExploreSongSearchResults(if (words == keyword) matchQuery else words, response.items.map { it.toSongItem(app) })
                 response.asExplorePage(songs.map(ExploreSearchResult::Song)).adjustedByMods("youtube", keyword)
             }
             YouTubeExploreSearchType.ALBUM,
             YouTubeExploreSearchType.FEATURED_PLAYLIST,
             YouTubeExploreSearchType.COMMUNITY_PLAYLIST -> {
-                val response = client.searchCollectionsPage(keyword, requireNotNull(type.filter), cursor)
+                val response = client.searchCollectionsPage(words, requireNotNull(type.filter), cursor)
                 response.asExplorePage(response.items.mapNotNull { it.toCreatorPlaylist() }.map(ExploreSearchResult::YouTubePlaylist))
             }
             YouTubeExploreSearchType.CREATOR -> {
-                val response = client.searchCreatorsPage(keyword, cursor)
+                val response = client.searchCreatorsPage(words, cursor)
                 response.asExplorePage(response.items.map(ExploreSearchResult::YouTubeCreator))
             }
         }

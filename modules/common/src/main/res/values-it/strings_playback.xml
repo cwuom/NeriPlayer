@@ -185,4 +185,5 @@
     <string name="dlna_err_cached_format_unsupported">Il dispositivo non riproduce il formato in cache (%1$s) e sei offline</string>
     <string name="dlna_device_options">Apri opzioni dispositivo</string>
     <string name="dlna_remove_manual_device">Rimuovi dispositivo manuale</string>
+    <string name="player_queue_refused_by_mod">Una mod ha rifiutato tutti i brani della coda</string>
 </resources>

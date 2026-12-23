@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.net.toUri
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModScreen
+import moe.ouom.neriplayer.mod.hook.ModRefusal
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
@@ -34,12 +38,31 @@ internal class ModAsk(val modName: String, val dialog: ModDialog) {
 
 /** 模组要显示给用户的内容。同一时间只有一个弹窗，后来的排队 */
 internal class AppModScreen(private val context: Context) : ModScreen {
+    private val refusals = ConcurrentHashMap<ModHook, Long>()
     private val turn = Mutex()
     private val shown = MutableStateFlow<ModAsk?>(null)
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
 
     /** 带上模组名，用户才知道这句话不是应用说的 */
-    override fun toast(modName: String, message: String) = AppFeedback.show(message = "$modName: $message")
+    /** 浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */
+    override fun toast(modName: String, message: String) = AppFeedback.showToast(message = "$modName: $message")
+
+    /** 一次下载很多首时可能连着拦下好几首，说一次就够了。后台自动切歌时不弹到别的应用上 */
+    fun refused(refusal: ModRefusal, now: Long = SystemClock.elapsedRealtime()) {
+        if (!AppFeedback.isAppVisible || !mayMention(refusal.hook, now)) return
+        val text = if (refusal.hook == ModHook.BeforeDownload) CoreCommonR.string.mod_refused_download else CoreCommonR.string.mod_refused_play
+        AppFeedback.showToast(message = LanguageManager.applyLanguage(context).getString(text, refusal.modName, refusal.title))
+    }
+
+    /** 只有真的说了才重新计时，不然一直有歌被拦下时就再也不说了 */
+    internal fun mayMention(hook: ModHook, now: Long): Boolean {
+        var quiet = false
+        refusals.compute(hook) { _, last ->
+            quiet = last != null && now - last < REFUSAL_QUIET_MILLIS
+            if (quiet) last else now
+        }
+        return !quiet
+    }
 
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = turn.withLock {
         val request = ModAsk(modName, dialog)
@@ -73,4 +96,8 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     }
 
     private fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
+
+    private companion object {
+        const val REFUSAL_QUIET_MILLIS = 4_000L
+    }
 }

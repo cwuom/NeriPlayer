@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 internal object AndroidDownloadServices : DownloadSourceServices, DownloadLyricServices, DownloadCredentials {
     override val subsonicRepository get() = AppContainer.subsonicRepository
     override val modAudio get() = AppContainer.mods.audio
+    override val modGate get() = AppContainer.mods.playback
     override val neteaseClient get() = AppContainer.neteaseClient
     override val biliClient get() = AppContainer.biliClient
     override val biliPlaybackRepository get() = AppContainer.biliPlaybackRepository
