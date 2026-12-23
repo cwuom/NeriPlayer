@@ -125,7 +125,7 @@ class AutomaticDownloadQueueTest {
 
         withTimeout(10_000L) {
             AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_000L)))
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
     }
 
@@ -178,7 +178,7 @@ class AutomaticDownloadQueueTest {
 
         withTimeout(10_000L) {
             manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_wifi_restored")
-            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+            while (!fetching()) delay(20.milliseconds)
         }
     }
 
@@ -326,6 +326,9 @@ class AutomaticDownloadQueueTest {
 
         assertEquals(listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
     }
+
+    /** 排队前会先问有没有模组要过问，那一次不算开始下载 */
+    private fun fetching(): Boolean = mockingDetails(sources).invocations.any { it.method.name != "getModGate" }
 
     private fun managerJobs(): Set<Job> = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
 
