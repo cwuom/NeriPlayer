@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItemType
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicLibraryPlaylist
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistTrack
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter
 import moe.ouom.neriplayer.engine.account.AccountShelf
@@ -115,15 +116,15 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
         return FeedPage(shown, rows.next, if (shown.isEmpty() && rows.next == null) YouTubePages.notice(text) else null)
     }
 
-    suspend fun library(): List<CollectionRef> = everything(LIBRARY, YouTubePages::library).map { list ->
+    suspend fun library(): List<CollectionRef> = everything(LIBRARY, isWhole = false, YouTubePages::library).map { list ->
         CollectionRef(
             Platform.YOUTUBE, CollectionKind.PLAYLIST, list.browseId, list.title, list.subtitle, YouTubeApi.largeThumbnail(list.coverUrl),
             trackCount = list.trackCount ?: 0, ownerId = list.playlistId
         )
     }.distinctBy { it.key }
 
-    /** 账号里自己的和收藏来的歌单，平台怎么给就怎么给 */
-    suspend fun shelves(): List<AccountShelf> = everything(LIBRARY, YouTubePages::library).map { list ->
+    /** 账号里自己的和收藏来的歌单，平台怎么给就怎么给。没能读完就抛出 */
+    suspend fun shelves(): List<AccountShelf> = everything(LIBRARY, isWhole = true, YouTubePages::library).map { list ->
         AccountShelf(
             list.playlistId.ifBlank { list.browseId.removePrefix(PLAYLIST_PREFIX) }, list.title, list.trackCount ?: 0,
             YouTubeApi.largeThumbnail(list.coverUrl), list.saved
@@ -147,12 +148,13 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
         return songs
     }
 
-    suspend fun followed(): List<CollectionRef> = everything(FOLLOWED) { text ->
+    /** [isWhole] 时没能读完就抛出 */
+    suspend fun followed(isWhole: Boolean = false): List<CollectionRef> = everything(FOLLOWED, isWhole) { text ->
         YouTubePages.followed(text) ?: throw NeriException(ErrorKind.BAD_RESPONSE, "youtube gave no followed artists")
     }.map { it.toRef() }.distinctBy { it.key }
 
     /** 账号里的一整份列表。同一个续页标记出现第二次就停，免得平台出错时一直请求 */
-    private suspend fun <T> everything(id: String, parse: (String) -> YouTubeRows<T>): List<T> {
+    private suspend fun <T> everything(id: String, isWhole: Boolean, parse: (String) -> YouTubeRows<T>): List<T> {
         val items = ArrayList<T>()
         val seen = HashSet<String>()
         var cursor: String? = null
@@ -161,8 +163,24 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
             val rows = parse(api.music("browse", personal = true) { if (token == null) put("browseId", id) else put("continuation", token) })
             items += rows.items
             cursor = rows.next?.takeIf(seen::add)
+            if (isWhole && rows.next != null && (cursor == null || seen.size >= MAX_PAGES)) {
+                throw NeriException(ErrorKind.BAD_RESPONSE, "youtube did not send every page")
+            }
         } while (cursor != null && seen.size < MAX_PAGES)
         return items
+    }
+
+    /** 首页推荐的歌单。和安卓一样只看前两屏 */
+    suspend fun recommended(): List<YouTubeMusicLibraryPlaylist> {
+        val first = YouTubePages.homePlaylists(browse(HOME))
+        val second = first.next?.let { token -> YouTubePages.homePlaylists(api.music("browse") { put("continuation", token) }) }
+        return (first.items + second?.items.orEmpty()).distinctBy { it.browseId }
+    }
+
+    /** 平台自己的歌词，没有时间。没有歌词时是 null */
+    suspend fun lyrics(videoId: String): String? {
+        val page = YouTubePages.lyricsPage(api.music("next") { put("videoId", videoId); put("isAudioOnly", true) }) ?: return null
+        return YouTubePages.lyrics(browse(page))
     }
 
     private fun YouTubeMusicHomeItem.toRef(): CollectionRef? {

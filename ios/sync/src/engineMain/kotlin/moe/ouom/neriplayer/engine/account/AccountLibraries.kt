@@ -129,6 +129,11 @@ class AccountVideo(
     val aid: Long, val bvid: String, val title: String, val author: String, val durationMs: Long, val coverUrl: String?, val plays: Long?
 )
 
+internal fun AccountVideo.toSongItem() = SongItem(
+    id = aid, name = title, artist = author, albumId = 0L, durationMs = durationMs, coverUrl = coverUrl,
+    album = buildBiliSongAlbum(null, bvid), channelId = "bilibili", audioId = aid.toString()
+)
+
 interface BiliAccountRequests {
     val signedIn: Boolean
     suspend fun folders(): List<AccountPlaylist>
@@ -153,17 +158,17 @@ class BiliAccount(private val requests: BiliAccountRequests, private val pauseMs
 
     override suspend fun playlists(): List<AccountPlaylist> = ask { requests.folders() }
 
-    override suspend fun songs(playlistId: String): List<SongItem> = ask { requests.videos(playlistNumber(playlistId)).map(::song) }
+    override suspend fun songs(playlistId: String): List<SongItem> = ask { requests.videos(playlistNumber(playlistId)).map { it.toSongItem() } }
 
     override suspend fun find(playlistId: String, songs: List<SongItem>): List<SongItem> {
         val wanted = songs.map(::videoId).toHashSet()
         return songs(playlistId).filter { it.id in wanted }
     }
 
-    override suspend fun search(query: String): List<SongItem> = ask { requests.search(query, songsOnly = false).map(::song) }
+    override suspend fun search(query: String): List<SongItem> = ask { requests.search(query, songsOnly = false).map { it.toSongItem() } }
 
     override suspend fun match(wanted: ImportTrackCandidate): AccountSongMatch? = ask {
-        bestMatch(wanted, { requests.search(it, songsOnly = true) }, { entry, video -> scoreImportBiliVideo(entry, video.asResult()).score }, ::song)
+        bestMatch(wanted, { requests.search(it, songsOnly = true) }, { entry, video -> scoreImportBiliVideo(entry, video.asResult()).score }, { it.toSongItem() })
     }
 
     override suspend fun create(title: String): String = ask { requests.create(title).toString() }
@@ -194,11 +199,6 @@ class BiliAccount(private val requests: BiliAccountRequests, private val pauseMs
         val id = song.audioId ?: song.id.toString()
         return (id.toLongOrNull() ?: requests.aid(id))?.takeIf { it > 0L } ?: throw IOException("${song.name} is not a video from $BILIBILI")
     }
-
-    private fun song(video: AccountVideo) = SongItem(
-        id = video.aid, name = video.title, artist = video.author, albumId = 0L, durationMs = video.durationMs, coverUrl = video.coverUrl,
-        album = buildBiliSongAlbum(null, video.bvid), channelId = "bilibili", audioId = video.aid.toString()
-    )
 
     private fun AccountVideo.asResult() = SearchVideoItem(
         aid = aid, bvid = bvid, titleHtml = title, titlePlain = title, author = author, mid = 0L, coverUrl = coverUrl.orEmpty(),

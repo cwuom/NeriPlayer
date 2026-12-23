@@ -20911,6 +20911,16 @@
         }
       }
     },
+    "会直接改动你在这个音源的账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes your account at this source directly"
+          }
+        }
+      }
+    },
     "会直接改动你的%@账号，应用没法替你恢复": {
       "localizations": {
         "en": {
@@ -39941,6 +39951,16 @@
         }
       }
     },
+    "去允许": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    },
     "去找歌": {
       "localizations": {
         "en": {
@@ -44555,12 +44575,12 @@
         }
       }
     },
-    "可以新建歌单，往歌单和收藏里添加或移出歌曲。不能删除歌单": {
+    "可以新建歌单、改名和排序，往歌单和收藏里添加或移出歌曲，收藏或取消收藏歌单、专辑和歌手。删除歌单每次都会先问你": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can create playlists, and add or remove songs in playlists and favorites. It cannot delete a playlist"
+            "value": "Can create, rename and reorder playlists, add or remove songs in playlists and favorites, and save or remove playlists, albums and artists. You are asked every time before a playlist is deleted"
           }
         }
       }
@@ -44741,12 +44761,12 @@
         }
       }
     },
-    "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里建的歌单和歌曲，并在这些平台上搜索。拿不到登录凭据": {
+    "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里的歌单、收藏的专辑和歌手、每日推荐和稍后再看，并在这些平台上搜索。能联网的模组可以把这些发出去。拿不到登录凭据": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can see the playlists and songs in the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. It never gets your sign-in details"
+            "value": "Can see the playlists, saved albums and artists, daily picks and watch-later list of the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. A mod that can go online could send this away. It never gets your sign-in details"
           }
         }
       }
@@ -61701,6 +61721,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "คลังเพลงยังว่างอยู่"
+          }
+        }
+      }
+    },
+    "媒体库里也按这个顺序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library uses the same order"
           }
         }
       }
@@ -98791,6 +98821,16 @@
         }
       }
     },
+    "搜索%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search %@"
+          }
+        }
+      }
+    },
     "搜索歌名或歌手": {
       "localizations": {
         "en": {
@@ -124105,6 +124145,16 @@
         }
       }
     },
+    "模组没能取到内容：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod could not load this: %@"
+          }
+        }
+      }
+    },
     "模组由第三方编写，未经 NeriPlayer 审核。它只能做你允许的事": {
       "localizations": {
         "en": {
@@ -124161,6 +124211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mod settings"
+          }
+        }
+      }
+    },
+    "模组音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod sources"
           }
         }
       }
@@ -125931,94 +125991,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพลย์ลิสต์และประวัติ"
-          }
-        }
-      }
-    },
-    "歌单在哪里": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where the playlist is"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Emplacement de la playlist"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ablageort der Playlist"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Где лежит плейлист"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listenin yeri"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dónde está la lista"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onde está a playlist"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dove si trova la playlist"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "播放清單在哪裡"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレイリストの場所"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생목록 위치"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letak playlist"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vị trí danh sách phát"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เพลย์ลิสต์อยู่ที่ไหน"
           }
         }
       }
@@ -141965,16 +141937,6 @@
         }
       }
     },
-    "添加到%@歌单": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to a %@ playlist"
-          }
-        }
-      }
-    },
     "添加到取色盘": {
       "localizations": {
         "en": {
@@ -151129,6 +151091,16 @@
         }
       }
     },
+    "登录后这里会有你的歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your playlists will be here after you sign in"
+          }
+        }
+      }
+    },
     "登录后这里会有你的歌单、收藏的专辑、关注的歌手和云盘": {
       "localizations": {
         "en": {
@@ -151673,6 +151645,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ออกจากระบบแล้ว เข้าสู่ระบบอีกครั้ง"
+          }
+        }
+      }
+    },
+    "登录已过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in expired"
           }
         }
       }
@@ -172104,12 +172086,12 @@
         }
       }
     },
-    "读取你的歌单、收藏和里面的歌曲": {
+    "读取你的歌单和里面的歌曲，还有收藏的歌曲、歌单、专辑和歌手": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reads your playlists, favorites and the songs in them"
+            "value": "Reads your playlists and the songs in them, and your favorite songs, playlists, albums and artists"
           }
         }
       }
@@ -178034,6 +178016,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไฟล์นี้ต้องใส่รหัสผ่าน"
+          }
+        }
+      }
+    },
+    "这个来源只支持搜索，在上面输入关键词试试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This source only supports search. Type something above to try it"
           }
         }
       }

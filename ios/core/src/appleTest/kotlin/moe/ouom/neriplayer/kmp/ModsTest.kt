@@ -50,11 +50,11 @@ internal class ModsTest : ModTestCase() {
         until("the mod answers again") { surface.notices.size == 2 }
         assertEquals("晚安 歌 186016 2", surface.notices.last().text)
 
-        // 没给的权限先问一声，不同意就用不了，也说得清缺的是哪一项
+        // 没给的权限先问用户，不同意就用不了，也说得清缺的是哪一项
         core.mods.runMenu(core.mods.menu(song("186016"))[1], song("186016"))
-        until("the user is asked") { surface.question != null }
-        assertEquals("library.write", surface.question?.right)
-        surface.question?.dismiss()
+        until("the user is asked for the right") { surface.question?.kind == ModQuestionKind.GRANT_RIGHT }
+        assertEquals("library.write", surface.question!!.right)
+        surface.question!!.dismiss()
         until("the refusal is shown") { surface.notices.size == 3 }
         assertEquals(ModTroubleKind.MISSING_PERMISSION to "library.write", surface.notices.last().trouble!!.let { it.kind to it.detail })
         assertTrue(core.playlists().none { it.name == "模组歌单" })

@@ -63,8 +63,6 @@ private struct ModQuestionSheet: View {
         case .openPage: Text("要打开这个网页吗")
         case .removeFromPlaylist: Text("从「\(question.title)」移出 \(count) 首歌？")
         case .unlike: count == 1 ? Text("取消喜欢这首歌？") : Text("取消喜欢这 \(count) 首歌？")
-        case .pickPlaylist: Text("添加到\(question.modName)歌单")
-        case .namePlaylist: Text("歌单名称")
         case .grantRight: Text("模组「\(question.modName)」想要一项权限")
         case .turnOnOption: Text("模组「\(question.modName)」想打开它的一个选项")
         case .deletePlaylist: Text("删除歌单「\(question.title)」？")
@@ -116,11 +114,10 @@ private struct ModQuestionSheet: View {
                 Button { question.pick(index: Int32(index)) } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            if choice.title.isEmpty { Label("新建歌单", systemImage: "plus") } else { Text(verbatim: choice.title) }
+                            Text(verbatim: choice.title)
                             if !choice.detail.isEmpty { Text(verbatim: choice.detail).font(.footnote).foregroundStyle(.secondary) }
                         }
                         Spacer(minLength: 0)
-                        if choice.count >= 0 { Text(choice.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
                     }
                     .padding(14)
                     .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))

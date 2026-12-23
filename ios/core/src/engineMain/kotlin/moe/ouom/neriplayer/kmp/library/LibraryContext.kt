@@ -63,12 +63,13 @@ internal fun readSong(row: SQLiteStatement): Song? = decodeSong(row.getText(0))
 private fun songRow(song: Song): Array<Any?> =
     arrayOf(song.key, song.platform.name, song.title, song.artist, song.album, LenientJson.encodeToString(Song.serializer(), song))
 
+/** 模组改过的歌名只拿来显示，存进去的是原来的 */
 internal fun Database.Session.saveSongs(songs: List<Song>) {
     val edited = editedKeys()
-    val shown = if (edited.isEmpty()) songs else songs.map { song ->
+    writeSongRows(songs.map { shown ->
+        val song = ShownLabels.original(shown)
         if (song.key in edited) storedEdit(song.key)?.applyToFresh(song) ?: song else song
-    }
-    writeSongRows(shown)
+    })
 }
 
 internal fun Database.Session.writeSongRow(song: Song) = writeSongRows(listOf(song))

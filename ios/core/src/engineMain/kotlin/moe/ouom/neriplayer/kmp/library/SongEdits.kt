@@ -117,7 +117,7 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     /** 改之前的歌名、歌手和封面；没改过就是它自己 */
     suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
-        ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: song
+        ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: ShownLabels.original(song)
 
     /** 这些歌里改过的，连同改之前的样子 */
     suspend fun stored(keys: Collection<String>): Map<String, StoredEdit> = context.database.use {
@@ -126,22 +126,25 @@ internal class SongEditStore(private val context: LibraryContext) {
     }
 
     /** 返回改过之后的歌。[isQuiet] 时界面不跟着刷新，用在一次改很多首的时候 */
-    suspend fun save(song: Song, edit: SongEdit, isQuiet: Boolean = false): Song {
+    suspend fun save(shown: Song, wanted: SongEdit, isQuiet: Boolean = false): Song {
+        val song = ShownLabels.original(shown)
+        val edit = ShownLabels.untouched(shown, wanted)
         val updated = context.editQuietly { write(song, edit, storedEdit(song.key)).also { touchPlaylists(listOf(song)) } }
         remember(mapOf(song.key to edit))
         if (!isQuiet) context.notifyChanged()
-        return updated
+        return ShownLabels.edited(shown, updated)
     }
 
     /** 一批歌一起写，全部写完界面才刷新一次。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
     suspend fun saveAll(songs: List<Song>, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
         val saved = LinkedHashMap<String, SongEdit>()
         val updated = context.editQuietly {
-            songs.map { song ->
+            songs.map { shown ->
+                val song = ShownLabels.original(shown)
                 val before = storedEdit(song.key)
                 val edit = change(song, before)
                 saved[song.key] = edit
-                write(song, edit, before)
+                ShownLabels.edited(shown, write(song, edit, before))
             }.also { touchPlaylists(songs) }
         }
         // 界面一刷新就会来问改过的歌名，要先记好

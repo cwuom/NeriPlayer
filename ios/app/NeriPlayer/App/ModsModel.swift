@@ -7,10 +7,14 @@ extension Mods: @retroactive @unchecked Sendable {}
 extension ModLogins: @retroactive @unchecked Sendable {}
 // 数据不可变，或者只在主线程上改
 extension ModInfo: @retroactive @unchecked Sendable {}
+extension ModSource: @retroactive @unchecked Sendable {}
+extension ModSources: @retroactive @unchecked Sendable {}
+extension ModAdded: @retroactive @unchecked Sendable {}
 extension ModCandidate: @retroactive @unchecked Sendable {}
 extension ModField: @retroactive @unchecked Sendable {}
 extension ModQuestion: @retroactive @unchecked Sendable {}
 extension ModNotice: @retroactive @unchecked Sendable {}
+extension ModDownloadJob: @retroactive @unchecked Sendable {}
 extension ModCodeState: @retroactive @unchecked Sendable {}
 extension ModMenuEntry: @retroactive @unchecked Sendable {}
 extension ModInstallResult: @retroactive @unchecked Sendable {}
@@ -23,7 +27,7 @@ extension ModStrips: @retroactive @unchecked Sendable {}
 extension ModScene: @retroactive @unchecked Sendable {
     /// 没有模组改外观时的样子
     static var plain: ModScene {
-        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false)
+        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false, texts: [:])
     }
 }
 extension ModLayer: @retroactive @unchecked Sendable {}
@@ -37,6 +41,8 @@ extension ModPortAddress: @retroactive @unchecked Sendable {}
 extension ModOpenPorts: @retroactive @unchecked Sendable {}
 extension ModDownloads: @retroactive @unchecked Sendable {}
 extension ModLyricLines: @retroactive @unchecked Sendable {}
+extension ModListEdits: @retroactive @unchecked Sendable {}
+extension ModArranging: @retroactive @unchecked Sendable {}
 
 /// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
 @Observable
@@ -48,12 +54,17 @@ final class ModsModel {
     @ObservationIgnored private lazy var questions = ModQuestionWindow(model: self)
 
     private(set) var list: [ModInfo] = []
+    private var found: [ModSource] = []
+    /// 在应用里改过模组音源的歌单，正在看的列表据此重新取
+    private(set) var playlistRevision = 0
     /// 等着用户看过再装的模组
     var candidate: ModCandidate?
     private(set) var isBusy = false
     private(set) var question: ModQuestion?
     /// 哪个模组开着哪个端口，没有声明端口的不在里面
     private(set) var ports: [String: ModPort] = [:]
+    /// 有没有模组要整理歌单和首页，没有时是 0；数字变了要重新问
+    private(set) var arranging = ModArranging(playlists: 0, shelves: 0)
     /// 有新日志时加一
     private(set) var logRevision = 0
     /// 用户在询问里打开了模组的某个选项时加一
@@ -62,8 +73,14 @@ final class ModsModel {
     private(set) var scene = ModScene.plain
     @ObservationIgnored var onScene: ((ModScene) -> Void)?
     private var icons: [String: UIImage] = [:]
+    /// 模组换了界面文字时加一，界面据此重新查一遍
+    private(set) var textChanges = 0
 
-    init(core: Mods) { self.core = core }
+    init(core: Mods) {
+        self.core = core
+        // 模组要过一会儿才读出来，先用上次的，免得一打开又变一次
+        ReplacedTexts.restore()
+    }
 
     /// 脚本归“洛雪音源”管，在它的页面里列出
     var installed: [ModInfo] { list.filter { !$0.isBundled && !$0.isScript } }
@@ -81,6 +98,8 @@ final class ModsModel {
         listening = SoundListening(ears: core.ears, bridge: bridge)
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
+            core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
+            core.lists.observe { [weak self] now in MainActor.assumeIsolated { self?.arranging = now } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
             core.observeAgreed { [weak self] _ in MainActor.assumeIsolated { self?.agreedRevision += 1 } },
@@ -93,10 +112,51 @@ final class ModsModel {
         core.visibilityChanged(isShown: UIApplication.shared.applicationState != .background)
     }
 
+    // MARK: 音源
+
+    /// 能浏览的来源。用户排过的在前面，后来安装的接在末尾
+    var sources: [ModSource] {
+        guard let order = app?.settings.content.modOrder, !order.isEmpty else { return found }
+        return order.compactMap { id in found.first { $0.id == id } } + found.filter { !order.contains($0.id) }
+    }
+    var searchSources: [ModSource] { sources.filter { $0.canSearch || $0.canExplore } }
+    var librarySources: [ModSource] { sources.filter(\.hasPlaylists) }
+
+    func source(_ id: String) -> ModSource? { found.first { $0.id == id } }
+
+    func createPlaylist(in source: ModSource, name: String) async throws -> CollectionRef {
+        let made = try await core.sources.create(sourceId: source.id, title: name)
+        playlistRevision += 1
+        return made
+    }
+
+    /// 没有选歌单时按 `name` 先建一张
+    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource) {
+        app?.perform {
+            let target = if let playlist { playlist } else { try await self.createPlaylist(in: source, name: name) }
+            let result = try await self.core.sources.add(ref: target, songs: songs)
+            self.playlistRevision += 1
+            if result.added == 0 {
+                self.app?.show("这个音源里没有找到同一首歌", symbol: "exclamationmark.triangle")
+            } else if result.missing == 0 {
+                self.app?.show("已添加 \(Int(result.added)) 首到「\(target.title)」")
+            } else {
+                self.app?.show("已添加 \(Int(result.added)) 首，还有 \(Int(result.missing)) 首没有找到", symbol: "info.circle")
+            }
+        }
+    }
+
+    func remove(_ songs: [Song], from playlist: CollectionRef) async throws {
+        try await core.sources.remove(ref: playlist, songs: songs)
+        playlistRevision += 1
+        app?.show("已移出 \(songs.count) 首")
+    }
+
     // MARK: 外观
 
     private func sceneChanged(_ next: ModScene) {
         if next.icons != scene.icons { icons = drawIcons(next.icons) }
+        if ReplacedTexts.set(next.texts) { textChanges += 1 }
         scene = next
         onScene?(next)
     }
@@ -249,6 +309,18 @@ extension ModsModel: ModSurface {
     }
 
     nonisolated func share(text: String) { MainActor.assumeIsolated { questions.share(text) } }
+
+    nonisolated func startDownloads(job: ModDownloadJob) { MainActor.assumeIsolated { hand(job) { await $0.start($1) } } }
+
+    nonisolated func deleteDownloads(job: ModDownloadJob) { MainActor.assumeIsolated { hand(job) { await $0.delete($1) } } }
+
+    private func hand(_ job: ModDownloadJob, _ work: @escaping (DownloadManager, [Song]) async -> Int) {
+        Task {
+            var count = 0
+            if let app { count = await work(app.downloads, job.songs) }
+            job.finish(count: Int32(count))
+        }
+    }
 }
 
 /// 模组的弹窗放在单独一层，播放页、歌词页或别的面板开着时也看得到、答得了
@@ -312,7 +384,9 @@ extension ModsConfig {
         return ModsConfig(
             homePath: home(in: support),
             assetsPath: bundle.bundleURL.appending(path: "mod", directoryHint: .isDirectory).path,
-            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))", language: bundle.preferredLocalizations.first ?? "zh-Hans"
+            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))",
+            language: bundle.preferredLocalizations.first ?? "zh-Hans",
+            textsPath: bundle.path(forResource: "mod-texts", ofType: "json") ?? ""
         )
     }
 }

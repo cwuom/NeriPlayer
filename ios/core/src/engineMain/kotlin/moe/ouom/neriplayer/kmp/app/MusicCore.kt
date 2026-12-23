@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
 import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
 import moe.ouom.neriplayer.kmp.library.LibraryShelves
 import moe.ouom.neriplayer.kmp.library.ShelvedSong
+import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
@@ -127,7 +128,7 @@ class CoreConfig(
     val syncCachePath: String,
     /** 在其他设备的同步记录里显示的名字 */
     val deviceName: String,
-    val mods: ModsConfig = ModsConfig(homePath = "$syncPath-mods", assetsPath = "", appVersion = "", installStamp = "", language = "zh-CN")
+    val mods: ModsConfig = ModsConfig(homePath = "$syncPath-mods", assetsPath = "", appVersion = "", installStamp = "", language = "zh-CN", textsPath = "")
 )
 
 /** [savedAtMs] 是最近一次登录或确认有效的时间，[isExpired] 表示平台说登录已经失效 */
@@ -202,6 +203,7 @@ class MusicCore internal constructor(
     val player: PlayerController = PlayerController(
         source = ::resolveForPlayback,
         dress = { edits.decorate(it) },
+        plain = ShownLabels::original,
         skips = videoSkips.source,
         watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
         journal = object : PlaybackJournal {
@@ -310,10 +312,12 @@ class MusicCore internal constructor(
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
-        config.mods, vault, scope, mainDispatcher, player, library, insights, netease,
+        config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
         lyricTexts = { lyricsRepository.texts(it, null) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
+
+            override fun dressed(song: Song): Song = this@MusicCore.edits.decorate(song)
 
             override suspend fun setFavorite(song: Song, favorite: Boolean) {
                 if (!likesOnlyInCloud) return this@MusicCore.setFavorite(song, favorite)
@@ -328,9 +332,14 @@ class MusicCore internal constructor(
     ) { songs ->
         hostAccounts(
             songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
-            bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount
+            bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount,
+            catalog::youtubeVideo
         )
-    }.also { lyricsRepository.modLyrics = it.sounds::lyrics }
+    }.also {
+        lyricsRepository.modLyrics = it.sounds::lyrics
+        catalog.mods = it.sources
+        catalog.modLists = it.lists
+    }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 
@@ -753,7 +762,7 @@ class MusicCore internal constructor(
         }
     }
 
-    /** 登录后平台里的歌单与收藏夹 */
+    /** 登录后平台里的歌单与收藏夹，[serverId] 是哪台服务器或者模组的哪个来源 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun remotePlaylists(platform: Platform, serverId: String?): List<CollectionRef> = guarded {
         val state = accounts.value
@@ -762,7 +771,8 @@ class MusicCore internal constructor(
             Platform.BILIBILI -> state.bilibili?.let { bili.favoriteFolders(it.userId.toLong()) }.orEmpty()
             Platform.YOUTUBE -> if (state.youtube == null) emptyList() else withContext(Dispatchers.Default) { youtubeCatalog.library() }
             Platform.SUBSONIC -> serverId?.let { subsonic.playlists(it) }.orEmpty()
-            Platform.LOCAL, Platform.MOD -> emptyList()
+            Platform.MOD -> serverId?.let { mods.sources.playlists(it) }.orEmpty()
+            Platform.LOCAL -> emptyList()
         }
     }
 
@@ -971,6 +981,9 @@ class MusicCore internal constructor(
 
     /** 平台列表里给的是原始信息，换成这台设备上改过的歌名、歌手和封面 */
     fun asSaved(songs: List<Song>): List<Song> = edits.decorate(songs)
+
+    /** 模组改过的歌名、歌手和封面只拿来显示，下载之前换回原来的 */
+    fun originals(songs: List<Song>): List<Song> = songs.map(ShownLabels::original)
 
     /** 喜欢、歌单、本地和下载合在一起，再按歌手、专辑和文件夹归类 */
     @Throws(NeriException::class, CancellationException::class)

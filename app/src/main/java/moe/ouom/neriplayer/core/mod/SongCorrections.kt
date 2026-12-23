@@ -1,8 +1,19 @@
 package moe.ouom.neriplayer.core.mod
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
+
+// 这里和系统无关，iOS 版编的是同一份
+
+/** 连着切歌时不必每一首都去问 */
+internal const val SETTLE_MILLIS = 1_000L
+
+/** 放一个队列时，换歌和播放命令紧挨着来，等这么一下就只问一次 */
+private const val TOGETHER_MILLIS = 50L
 
 /**
  * 记住模组把哪些歌改成了什么样，同一首歌再次播放时不用再问。回答的模组变了就要换一个新的
@@ -20,15 +31,13 @@ internal class SongCorrections(
 
     private val changed = HashMap<String, Change>()
 
-    private val known = object : LinkedHashMap<String, Answer>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Answer>?) = size > MAX_KNOWN
-    }
+    private val known = LinkedHashMap<String, Answer>()
 
     suspend fun correct(song: SongItem) {
         val original = SongLabels.original(song)
         val key = original.stableKey()
         // 歌单刷新过，歌曲自己的信息变了就重新问
-        val answer = known[key]?.takeIf { original.looksLike(it.asked) } ?: Answer(original, ask(original)).also { known[key] = it }
+        val answer = known[key]?.takeIf { original.looksLike(it.asked) } ?: Answer(original, ask(original)).also { remember(key, it) }
         // 没有要改的就不动，它现在的名字可能是另一个模组在列表里改的
         if (answer.wanted.looksLike(original) || answer.wanted.looksLike(song)) return
         val earlier = changed[key]?.takeIf { song.looksLike(it.to) }
@@ -46,9 +55,25 @@ internal class SongCorrections(
         return SongLabels.remember(original, original.copy(name = from.name, artist = from.artist, coverUrl = from.coverUrl))
     }
 
+    private fun remember(key: String, answer: Answer) {
+        known[key] = answer
+        if (known.size > MAX_KNOWN) known.remove(known.keys.first())
+    }
+
     private fun SongItem.looksLike(other: SongItem) = name == other.name && artist == other.artist && coverUrl == other.coverUrl
 
     private companion object {
         const val MAX_KNOWN = 300
     }
 }
+
+/** 每次开始播放时改好这一首。重新放一个队列时，队列里又是歌单里原来的样子，放的还是同一首也要再改一次 */
+internal suspend fun SongCorrections.follow(starts: Flow<SongItem>, playing: suspend () -> Unit, next: () -> SongItem?) =
+    starts.collectLatest { song ->
+        playing()
+        delay(TOGETHER_MILLIS)
+        correct(song)
+        // 下一首提前问好，切过去时一开始就是对的
+        delay(SETTLE_MILLIS)
+        next()?.let { correct(it) }
+    }

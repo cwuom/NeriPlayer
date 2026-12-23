@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.engine.download.DownloadFiles
 import moe.ouom.neriplayer.engine.download.DownloadText
+import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.SongMapping
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
@@ -39,12 +40,15 @@ class SongFiles internal constructor(private val lyrics: LyricsRepository) {
     fun lyricTags(texts: LyricTexts): List<FileTag> =
         DownloadFiles.lyricTags(texts.lyric, texts.translation, texts.romanization).map { (name, value) -> FileTag(name, value) }
 
-    private fun text(song: Song) = DownloadText(
-        title = song.title, artist = song.artist, album = song.album,
-        source = when (song.platform) {
-            Platform.YOUTUBE -> "youtubeMusic"
-            else -> song.platform.name.lowercase()
-        },
-        songId = song.id, partId = song.partId.takeIf { it > 0 }?.toString().orEmpty(), identity = SongMapping.identityKey(song)
-    )
+    private fun text(shown: Song): DownloadText {
+        val song = ShownLabels.original(shown)
+        return DownloadText(
+            title = song.title, artist = song.artist, album = song.album,
+            source = when (song.platform) {
+                Platform.YOUTUBE -> "youtubeMusic"
+                else -> song.platform.name.lowercase()
+            },
+            songId = song.id, partId = song.partId.takeIf { it > 0 }?.toString().orEmpty(), identity = SongMapping.identityKey(song)
+        )
+    }
 }

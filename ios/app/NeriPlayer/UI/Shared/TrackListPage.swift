@@ -141,6 +141,12 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var order = SongOrder.original
     /// 排好序的歌。几千首时每次重画都排一遍会卡
     @State private var songs: [Song] = []
+    /// 这一页自己的歌，换上了这台设备上改过的名字
+    @State private var own: [Song] = []
+    /// `own` 每变一次加一，模组据此重新整理
+    @State private var edition = 0
+    /// 模组整理过的样子，回答之前先照原样显示
+    @State private var modded: [Song]?
     @State private var curable = CurableSongs()
     @State private var isSelecting = false
     @State private var inserting: Set<String>?
@@ -192,7 +198,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             case .loading:
                 SkeletonRows().listRowBackground(Color.clear)
             case .failed(let kind):
-                FailureView(kind: kind, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
             case .ready(let list) where list.isEmpty:
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
@@ -227,6 +233,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             withAnimation(Motion.snappy) { showsTitle = past }
         }
         .onChange(of: content.value, initial: true) { _, list in
+            readContent()
             songs = arranged
             curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [])
             if songs.isEmpty { stopSelecting() }
@@ -234,14 +241,43 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .onChange(of: order) { withAnimation(Motion.gentle) { songs = arranged } }
         // 平台列表不会因为改了歌名就重新载入，存好或还原以后在这里跟着变
         .onChange(of: app.libraryRevision) {
+            readContent()
             let next = arranged
             if next != songs { withAnimation(Motion.gentle) { songs = next } }
         }
+        .task(id: Arrangement(edition: edition, revision: arranging)) { await askMods() }
         .task(id: header.covers.first) { await loadPalette() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private var arranged: [Song] { order.sort(app.core.asSaved(songs: content.value ?? [])) }
+    private struct Arrangement: Equatable { let edition: Int; let revision: Int32 }
+
+    /// 有没有模组要整理这一页。下载、历史这些不是歌单，不问
+    private var arranging: Int32 { playlist != 0 || source != nil ? app.mods.arranging.playlists : 0 }
+
+    private func readContent() {
+        let next = app.core.asSaved(songs: content.value ?? [])
+        if next != own { (own, edition) = (next, edition + 1) }
+    }
+
+    /// 内容变了而模组还没答完时，仍是上一次整理好的样子，只去掉已经不在的，不来回闪
+    private var arranged: [Song] {
+        guard arranging != 0, let modded else { return order.sort(own) }
+        let kept = Set(own.map(\.key))
+        return order.sort(modded.filter { kept.contains($0.key) })
+    }
+
+    private func askMods() async {
+        var answer: [Song]?
+        if arranging != 0, !own.isEmpty {
+            let lists = app.mods.core.lists
+            answer = if let source { try? await lists.playlist(ref: source, songs: own) } else { try? await lists.localPlaylist(id: playlist, title: header.title, songs: own) }
+        }
+        guard !Task.isCancelled, answer != nil || modded != nil else { return }
+        modded = answer
+        let next = arranged
+        if next != songs { withAnimation(Motion.gentle) { songs = next } }
+    }
 
     // MARK: 顶部
 
@@ -394,13 +430,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var rows: some View {
         let words = words
         let shown = songs.enumerated().filter { isShown($0.element, words) }
-        // 筛选或换了排序时行号和原列表对不上，不能拖动
-        let move: ((IndexSet, Int) -> Void)? = words.isEmpty && order == .original && sorting?.label == nil && isSelecting && editing?.move != nil ? { source, target in
+        // 筛选、换了排序或者模组整理过时，行号和原列表对不上，不能拖动
+        let move: ((IndexSet, Int) -> Void)? = words.isEmpty && order == .original && arranging == 0 && sorting?.label == nil && isSelecting && editing?.move != nil ? { source, target in
             var keys = songs.map(\.key)
             keys.move(fromOffsets: source, toOffset: target)
             editing?.move?(keys)
         } : nil
-        if discs.count == songs.count, words.isEmpty, order == .original {
+        if discs.count == songs.count, words.isEmpty, order == .original, arranging == 0 {
             ForEach(Array(Set(discs)).sorted(), id: \.self) { disc in
                 titleRow(.init(text: "第 \(disc) 碟")).listRowBackground(Color.clear)
                 ForEach(shown.filter { discs[$0.offset] == disc }, id: \.element.key) { index, song in row(song, at: index) }
@@ -475,7 +511,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var selectionBar: some View {
         let picked = songs.filter { selection.contains($0.key) }
         return BatchBar(songs: picked, onDone: stopSelecting) {
-            if editing?.insert != nil, sorting?.label == nil, picked.count < songs.count {
+            if editing?.insert != nil, arranging == 0, sorting?.label == nil, picked.count < songs.count {
                 BatchButton("插入到…", symbol: "arrow.up.and.down.text.horizontal") { inserting = selection }
             }
             if let editing {

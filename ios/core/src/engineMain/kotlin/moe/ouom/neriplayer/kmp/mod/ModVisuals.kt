@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.kmp.mod
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,19 +70,21 @@ data class ModScene(
     /** `0xRRGGBB`，没有模组换主题色时为 null */
     val themeColor: Int? = null,
     /** 正在播放的封面取得到颜色时用封面的 */
-    val themeFollowsCover: Boolean = false
+    val themeFollowsCover: Boolean = false,
+    /** 换掉的界面文字，以中文为键 */
+    val texts: Map<String, String> = emptyMap()
 ) {
     /** 有画面跟着音乐动，要有人量音量。没有的话不用量，省电 */
     val followsMusic: Boolean get() = (backdrop + overlay + listOfNotNull(background, cover)).any(ModLayer::readsMusic)
 
     internal companion object {
-        fun of(look: ModAppearance) = ModScene(
+        fun of(look: ModAppearance, texts: Map<String, String>) = ModScene(
             look.background?.shader?.let(ModLayer::of), look.background?.background?.let(ModTuning::of),
             look.layers.filter { it.effect.slot == ModEffect.SLOT_BACKDROP }.map(ModLayer::of),
             look.layers.filter { it.effect.slot == ModEffect.SLOT_OVERLAY }.map(ModLayer::of),
             look.cover?.let(ModLayer::of),
             look.icons.map { (slot, owned) -> owned.icon.look(owned.modId, slot) },
-            look.theme?.seedHex?.toInt(16), look.theme?.followCover == true
+            look.theme?.seedHex?.toInt(16), look.theme?.followCover == true, texts
         )
 
         private fun ModIcon.look(modId: String, slot: String) =
@@ -91,9 +96,19 @@ data class ModScene(
  * 模组改的外观。着色器在应用自己的进程里画，写坏了可能把应用一起弄崩，
  * 所以画之前先 [prepare]：记录写进磁盘以后才给出能编译的源码，平稳画过一阵再报 [passed]
  */
-class ModVisuals internal constructor(private val manager: ModManager, private val ui: CoroutineScope) {
-    fun observe(onChange: (ModScene) -> Unit): Subscription =
-        Subscription(ui.launch { manager.appearance.map(ModScene::of).distinctUntilChanged().collect { onChange(it) } })
+class ModVisuals internal constructor(
+    private val manager: ModManager, private val ui: CoroutineScope, private val wording: ModWording, private val language: String
+) {
+    /** 模组还没读出来时外观也是空的，这时不报，不然上次留下的文字会先换掉再换回来 */
+    @OptIn(FlowPreview::class)
+    fun observe(onChange: (ModScene) -> Unit): Subscription = Subscription(ui.launch {
+        manager.mods.first { it.isNotEmpty() }
+        manager.appearance.debounce { if (it == ModAppearance.None) EMPTY_SETTLES_MILLIS else 0L }
+            .map { ModScene.of(it, texts(it)) }.distinctUntilChanged().collect { onChange(it) }
+    })
+
+    private suspend fun texts(look: ModAppearance): Map<String, String> =
+        if (look.texts.isEmpty()) emptyMap() else withContext(Dispatchers.Default) { wording.of(look.texts(language)) }
 
     /** 返回 null 时不要画：没能记下这次试运行，或者源码写错了，后一种已经写进模组的日志 */
     @Throws(NeriException::class, CancellationException::class)
@@ -120,4 +135,9 @@ class ModVisuals internal constructor(private val manager: ModManager, private v
 
     /** 图标画不出来时用回应用自己的，原因写进模组的日志 */
     fun reportIcon(icon: ModIconLook) = manager.reportIcon(icon.modId, icon.slot, "the path or the color is not valid")
+
+    private companion object {
+        /** 读出模组以后，合成外观还要一小会儿 */
+        const val EMPTY_SETTLES_MILLIS = 200L
+    }
 }

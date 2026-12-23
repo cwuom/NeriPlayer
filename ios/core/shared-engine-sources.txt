@@ -1,7 +1,9 @@
 # 与安卓共用、又要用到引擎或 JDK 的源码。编进这个模块才看得到里面的 internal, 路径相对仓库根目录
 app/src/main/java/moe/ouom/neriplayer/core/mod/AppModLive.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/ModReporting.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/SongCorrections.kt
 app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/mod/ModLiveStrips.kt
+app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/mod/ModSearchWords.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/output/ModLyricLineFeed.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/LyricLineIndex.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/ModLyricChanges.kt

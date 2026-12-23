@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.consent.ModWish
@@ -36,7 +37,9 @@ class ModsConfig(
     /** 每次安装都不同，自带模组的内容可能跟着应用一起变了 */
     val installStamp: String,
     /** 界面语言，自带模组的名字和说明跟着它走 */
-    val language: String
+    val language: String,
+    /** 界面文字的对照表，见 [ModWording] */
+    val textsPath: String
 )
 
 /** 安全模式专用：在 [MusicCore] 之前调用，只改索引，不运行任何模组。返回关掉了几个 */
@@ -57,12 +60,15 @@ class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
+    catalog: ModCatalog,
     internal val files: ModFiles,
     /** 改写显示出来的歌词 */
     internal val lyrics: ModLyricEdits,
     /** 告诉模组正在唱哪一行 */
     val lines: ModLyricLines,
     val downloads: ModDownloads,
+    /** 模组改的背景、动效、图标、文字和主题色 */
+    val visuals: ModVisuals,
     /** 模组对声音的处理 */
     val effects: ModEffects,
     /** 模组和画面听到的声音 */
@@ -71,8 +77,11 @@ class Mods internal constructor(
 ) {
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
 
-    /** 模组改的背景、动效、图标和主题色 */
-    val visuals: ModVisuals = ModVisuals(manager, ui)
+    /** 模组音源的搜索、推荐和歌单 */
+    val sources: ModSources = ModSources(manager, catalog, songs, ui)
+
+    /** 模组改的搜索、歌单和首页 */
+    val lists: ModListEdits = ModListEdits(manager, songs, ui)
 
     val ports: ModOpenPorts = ModOpenPorts(manager, ownPorts, ui)
 

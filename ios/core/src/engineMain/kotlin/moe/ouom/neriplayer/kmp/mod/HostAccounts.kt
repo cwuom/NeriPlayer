@@ -13,6 +13,9 @@ import moe.ouom.neriplayer.engine.account.NeteaseAccountEdits
 import moe.ouom.neriplayer.engine.account.NeteaseAccountRequests
 import moe.ouom.neriplayer.engine.account.YouTubeAccountPlaylists
 import moe.ouom.neriplayer.engine.account.YouTubeAccountRequests
+import moe.ouom.neriplayer.engine.account.biliShelf
+import moe.ouom.neriplayer.engine.account.neteaseShelf
+import moe.ouom.neriplayer.engine.account.youTubeShelf
 import moe.ouom.neriplayer.kmp.app.toOutcome
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
@@ -39,16 +42,25 @@ import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
 import moe.ouom.neriplayer.platform.library.AccountLibrary
 import moe.ouom.neriplayer.platform.library.AccountPlaylist
+import moe.ouom.neriplayer.platform.library.AccountShelf as PlatformShelf
 import moe.ouom.neriplayer.platform.library.closestSong
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistAddOutcome
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
 
 /** 模组眼里的一个内置平台，[name] 是平台自己的名字，各种语言里都一样 */
-internal class HostAccount(val id: String, val name: String, val library: AccountLibrary)
+internal class HostAccount(
+    val id: String, val name: String, val library: AccountLibrary, val shelf: PlatformShelf, val isAvailable: () -> Boolean = { true }
+)
+
+/** 用户没有开的平台当作没有 */
+internal fun List<HostAccount>.named(id: String): HostAccount {
+    val usable = filter { it.isAvailable() }
+    return usable.firstOrNull { it.id == id } ?: throw IOException("there is no platform called $id, use one of ${usable.joinToString { it.id }}")
+}
 
 /** 把用户登录的内置平台账号交给模组用。模组拿到的只有歌单和歌曲，登录凭据留在各平台的客户端里 */
 internal class HostPlatforms(private val platforms: List<HostAccount>) : ModPlatforms {
-    override suspend fun all(): List<ModPlatform> = platforms.map { ModPlatform(it.id, it.name, it.library.signedIn) }
+    override suspend fun all(): List<ModPlatform> = platforms.filter { it.isAvailable() }.map { ModPlatform(it.id, it.name, it.library.signedIn) }
 
     override suspend fun playlists(platform: String): List<ModPlatformPlaylist> = account(platform).playlists().map {
         ModPlatformPlaylist(it.id, it.title, it.songCount, it.liked, it.coverUrl)
@@ -81,20 +93,26 @@ internal class HostPlatforms(private val platforms: List<HostAccount>) : ModPlat
 
     private fun account(id: String): AccountLibrary = library(id).also { if (!it.signedIn) throw ModSignedOutException(id) }
 
-    private fun library(id: String): AccountLibrary = platforms.firstOrNull { it.id == id }?.library
-        ?: throw IOException("there is no platform called $id, use one of ${platforms.joinToString { it.id }}")
+    private fun library(id: String): AccountLibrary = platforms.named(id).library
 
     private fun ModSongFacts.asCandidate() = ImportTrackCandidate(title, artist, album, durationMs)
 }
 
-/** 三个平台的账号。[neteaseUser] 和 [biliUser] 是登录着的那个账号，没登录时是 null */
+/** 三个平台的账号。[neteaseUser] 和 [biliUser] 是登录着的那个账号，没登录时是 null。[video] 只凭编号查一个 YouTube 视频的名字 */
 internal fun hostAccounts(
     songs: SongBridge, transport: NeteaseTransport, netease: NeteaseApi, cloud: NeteaseLibrary, neteaseUser: () -> Long?,
-    bili: BiliApi, biliUser: () -> Long?, youtube: YouTubeApi, catalog: YouTubeCatalog, youtubeAccount: YouTubeAccount
+    bili: BiliApi, biliUser: () -> Long?, youtube: YouTubeApi, catalog: YouTubeCatalog, youtubeAccount: YouTubeAccount,
+    video: suspend (String) -> Song?
 ): List<HostAccount> = listOf(
-    HostAccount(ModSongs.SOURCE_NETEASE, "NetEase", NeteaseAccount(NeteaseRequests(songs, transport, netease, cloud, neteaseUser))),
-    HostAccount(ModSongs.SOURCE_BILIBILI, "Bilibili", BiliAccount(BiliRequests(bili, biliUser))),
-    HostAccount(ModSongs.SOURCE_YOUTUBE, "YouTube Music", YouTubeAccountPlaylists(YouTubeRequests(songs, youtube, catalog, youtubeAccount)))
+    HostAccount(
+        ModSongs.SOURCE_NETEASE, "NetEase", NeteaseAccount(NeteaseRequests(songs, transport, netease, cloud, neteaseUser)),
+        neteaseShelf(NeteaseShelfReads(songs, netease, cloud, neteaseUser))
+    ),
+    HostAccount(ModSongs.SOURCE_BILIBILI, "Bilibili", BiliAccount(BiliRequests(bili, biliUser)), biliShelf(BiliShelfReads(bili, biliUser))),
+    HostAccount(
+        ModSongs.SOURCE_YOUTUBE, "YouTube Music", YouTubeAccountPlaylists(YouTubeRequests(songs, youtube, catalog, youtubeAccount)),
+        youTubeShelf(YouTubeShelfReads(songs, catalog, youtubeAccount, video))
+    ) { youtube.preferences?.isEnabled != false }
 )
 
 internal class NeteaseRequests(

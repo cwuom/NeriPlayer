@@ -207,6 +207,12 @@ data class PlayQueue(
         return copy(songs = list, index = list.indexOfFirst { it.key == playing?.key })
     }
 
+    /** 只换显示的样子，还是原来那些歌。没有变化时返回自己 */
+    fun relabeled(change: (Song) -> Song): PlayQueue {
+        val changed = songs.map(change)
+        return if (changed.indices.all { changed[it] === songs[it] }) this else copy(songs = changed)
+    }
+
     /** 歌名或封面改了的换成新的，没有变化时返回自己 */
     fun withDetails(changed: Map<String, Song>): PlayQueue =
         if (songs.none { old -> changed[old.key]?.let { it != old } == true }) this else copy(songs = songs.map { changed[it.key] ?: it })

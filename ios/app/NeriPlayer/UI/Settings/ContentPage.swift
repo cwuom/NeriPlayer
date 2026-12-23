@@ -97,16 +97,30 @@ private struct SearchOrderPage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let shown = app.settings.content.searchPlatforms(hasServer: !app.accounts.servers.isEmpty)
+        let shown = app.searchPlatforms, sources = app.mods.sources
         List {
             Section {
-                ForEach(shown, id: \.name) { Text($0.displayName) }.onMove { source, target in
+                ForEach(shown, id: \.name) { app.title(of: $0) }.onMove { source, target in
                     var next = shown
                     next.move(fromOffsets: source, toOffset: target)
                     app.settings.content.setSearchOrder(next)
                 }
             } footer: { Text("拖动调整搜索页里各平台的顺序。") }
-            Section { Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.content.platformOrder = [] } }.disabled(app.settings.content.platformOrder.isEmpty) }
+            if sources.count > 1 {
+                Section {
+                    ForEach(sources, id: \.id) { Text(verbatim: $0.title) }.onMove { source, target in
+                        var next = sources.map(\.id)
+                        next.move(fromOffsets: source, toOffset: target)
+                        app.settings.content.setModOrder(next)
+                    }
+                } header: { Text("模组音源") } footer: { Text("媒体库里也按这个顺序") }
+            }
+            Section {
+                Button("恢复默认") {
+                    withAnimation(Motion.gentle) { (app.settings.content.platformOrder, app.settings.content.modOrder) = ([], []) }
+                }
+                .disabled(app.settings.content.platformOrder.isEmpty && app.settings.content.modOrder.isEmpty)
+            }
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("探索来源顺序")

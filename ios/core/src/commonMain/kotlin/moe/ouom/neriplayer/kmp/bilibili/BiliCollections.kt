@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.appendQuery
 import moe.ouom.neriplayer.kmp.net.bool
 import moe.ouom.neriplayer.kmp.net.get
@@ -19,8 +21,8 @@ import moe.ouom.neriplayer.kmp.net.string
 
 /** 自己建的收藏夹之外的几种列表：别人的收藏夹、合集、系列和稍后再看 */
 internal class BiliCollections(private val api: BiliApi) {
-    /** 收藏的合集和别人的收藏夹 */
-    suspend fun collected(mid: Long): List<CollectionRef> {
+    /** 收藏的合集和别人的收藏夹。[isWhole] 时失效的不算，没能读完就抛出 */
+    suspend fun collected(mid: Long, isWhole: Boolean = false): List<CollectionRef> {
         val found = ArrayList<CollectionRef>()
         var page = 1
         while (page <= MAX_PAGES) {
@@ -31,8 +33,10 @@ internal class BiliCollections(private val api: BiliApi) {
                 )
             ).requireBiliOk("collected folders")["data"]
             val folders = data.list("list")
-            folders.mapNotNullTo(found) { it.toCollected() }
-            if (folders.isEmpty() || page * FOLDER_PAGE >= (data.int("count") ?: 0)) break
+            folders.filter { !isWhole || (it.int("state") ?: 0) == 0 }.mapNotNullTo(found) { it.toCollected() }
+            if (page * FOLDER_PAGE >= (data.int("count") ?: 0)) break
+            if (isWhole && (folders.isEmpty() || page == MAX_PAGES)) throw incomplete()
+            if (folders.isEmpty()) break
             page++
             delay(BiliApi.PAGE_GAP_MS)
         }
@@ -54,15 +58,16 @@ internal class BiliCollections(private val api: BiliApi) {
         )
     }
 
-    suspend fun detail(ref: CollectionRef): CollectionDetail = when (ref.kind) {
-        CollectionKind.SEASON -> season(ref)
+    /** [isWhole] 时没能读完就抛出 */
+    suspend fun detail(ref: CollectionRef, isWhole: Boolean = false): CollectionDetail = when (ref.kind) {
+        CollectionKind.SEASON -> season(ref, isWhole)
         CollectionKind.SERIES -> series(ref)
-        else -> watchLater(ref)
+        else -> watchLater(ref, isWhole)
     }
 
-    private suspend fun season(ref: CollectionRef): CollectionDetail {
+    private suspend fun season(ref: CollectionRef, isWhole: Boolean): CollectionDetail {
         var info: JsonElement? = null
-        val songs = pages { page ->
+        val songs = pages(isWhole) { page ->
             val data = api.signed(
                 "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list",
                 mapOf(
@@ -99,8 +104,8 @@ internal class BiliCollections(private val api: BiliApi) {
         return CollectionDetail(ref.copy(coverUrl = ref.coverUrl ?: songs.firstOrNull()?.coverUrl, trackCount = songs.size), songs = songs)
     }
 
-    private suspend fun watchLater(ref: CollectionRef): CollectionDetail {
-        val songs = pages { page ->
+    private suspend fun watchLater(ref: CollectionRef, isWhole: Boolean): CollectionDetail {
+        val songs = pages(isWhole) { page ->
             val data = api.signed(
                 "https://api.bilibili.com/x/v2/history/toview/web",
                 mapOf(
@@ -132,16 +137,21 @@ internal class BiliCollections(private val api: BiliApi) {
     private class Page(val songs: List<Song>, val hasMore: Boolean)
 
     /** 连续翻页太快会触发 412 风控，每页之间停一下 */
-    private suspend fun pages(load: suspend (Int) -> Page): List<Song> {
+    private suspend fun pages(isWhole: Boolean = false, load: suspend (Int) -> Page): List<Song> {
         val songs = ArrayList<Song>()
         for (number in 1..MAX_PAGES) {
             if (number > 1) delay(BiliApi.PAGE_GAP_MS)
             val page = load(number)
             songs += page.songs
-            if (!page.hasMore || page.songs.isEmpty()) break
+            if (!page.hasMore) break
+            if (isWhole && number == MAX_PAGES) throw incomplete()
+            // 整页都是取不了音轨的内容时，后面还可能有
+            if (!isWhole && page.songs.isEmpty()) break
         }
         return songs.distinctBy { it.key }
     }
+
+    private fun incomplete() = NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not send every page")
 
     private companion object {
         const val SEASON_TYPE = 21

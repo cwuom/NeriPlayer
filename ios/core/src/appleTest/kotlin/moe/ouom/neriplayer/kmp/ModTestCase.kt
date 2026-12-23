@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.mod.ModCandidate
+import moe.ouom.neriplayer.kmp.mod.ModDownloadJob
 import moe.ouom.neriplayer.kmp.mod.ModInfo
 import moe.ouom.neriplayer.kmp.mod.ModNotice
 import moe.ouom.neriplayer.kmp.mod.ModQuestion
@@ -27,6 +28,7 @@ import moe.ouom.neriplayer.kmp.mod.ModsConfig
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
@@ -46,7 +48,8 @@ internal abstract class ModTestCase {
     }
     protected val surface = RecordingSurface()
     protected var answer = "{}"
-    protected val http = FakeHttp { answer }
+    protected val http = FakeHttp { reply(it) }
+    protected lateinit var database: Database
     protected lateinit var core: MusicCore
     protected var shown: List<ModInfo> = emptyList()
 
@@ -59,9 +62,10 @@ internal abstract class ModTestCase {
         File(folder).mkdirs()
         val config = CoreConfig(
             "$folder/library.db", "$folder/files", "$folder/downloads", "$folder/sync", "$folder/cache", "测试",
-            mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN")
+            mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN", TEXTS)
         )
-        core = MusicCore(config, vault, http, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
+        database = Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher())
+        core = MusicCore(config, vault, http, database, main)
         core.start()
         core.mods.start(surface)
         core.mods.visibilityChanged(isShown = true)
@@ -73,6 +77,8 @@ internal abstract class ModTestCase {
             watching.cancel()
         }
     }
+
+    protected open fun reply(request: HttpRequest): String = answer
 
     protected suspend fun until(what: String, check: suspend () -> Boolean) = try {
         withTimeout(10_000) { while (!check()) delay(20) }
@@ -99,6 +105,11 @@ internal abstract class ModTestCase {
         val error = assertFailsWith<NeriException> { action() }
         assertEquals(ErrorKind.MOD, error.kind)
         return assertNotNull(error.trouble).kind
+    }
+
+    private companion object {
+        /** 应用里带的那一份对照表 */
+        val TEXTS = testEnvironment("NERI_MOD_ASSETS")!!.substringBefore("/modules/") + "/ios/app/NeriPlayer/Resources/mod-texts.json"
     }
 }
 
@@ -156,6 +167,16 @@ internal class RecordingSurface : ModSurface {
     override fun copy(text: String) = Unit
     override fun open(url: String) = Unit
     override fun share(text: String) = Unit
+    val started = mutableListOf<Song>()
+    val deleted = mutableListOf<Song>()
+    override fun startDownloads(job: ModDownloadJob) {
+        started += job.songs
+        job.finish(job.songs.size)
+    }
+    override fun deleteDownloads(job: ModDownloadJob) {
+        deleted += job.songs
+        job.finish(job.songs.size)
+    }
     override fun vibrate(preset: String) = true
     override fun vibrate(pattern: List<Long>) = true
 }

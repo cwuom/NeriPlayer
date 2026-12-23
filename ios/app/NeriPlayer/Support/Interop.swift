@@ -153,7 +153,7 @@ extension Song {
 
 extension CollectionRef {
     static func make(platform: Platform, kind: CollectionKind, id: String, title: String, coverUrl: String?) -> CollectionRef {
-        CollectionRef(platform: platform, kind: kind, id: id, title: title, subtitle: "", coverUrl: coverUrl, trackCount: 0, playCount: 0, highlights: [], ownerId: "")
+        CollectionRef(platform: platform, kind: kind, id: id, title: title, subtitle: "", coverUrl: coverUrl, trackCount: 0, playCount: 0, highlights: [], ownerId: "", isEditable: false)
     }
 
     /// 没有封面时显示的图标

@@ -9,6 +9,7 @@ struct SearchView: View {
     @State private var query = ""
     @State private var kind = SearchKind.songs
     @State private var serverId: String?
+    @AppStorage("search.mods.source") private var chosenSource = ""
     @State private var results = Loadable<PagedResults>.ready(PagedResults())
     @State private var history: [String] = []
     @State private var suggestions: [String] = []
@@ -22,15 +23,19 @@ struct SearchView: View {
         var query: String
         var platform: Platform
         var kind: SearchKind
-        var server: String?
+        /// 哪台服务器，或者模组的哪个来源
+        var source: String?
         var attempt: Int
     }
 
-    private var platforms: [Platform] {
-        app.settings.content.searchPlatforms(hasServer: !app.accounts.servers.isEmpty)
-    }
-
+    private var platforms: [Platform] { app.searchPlatforms }
     private var platform: Platform { platforms.contains(app.settings.searchPlatform) ? app.settings.searchPlatform : platforms[0] }
+    private var modSource: ModSource? {
+        guard platform == .mod else { return nil }
+        let sources = app.mods.searchSources
+        return sources.first { $0.id == chosenSource } ?? sources.first
+    }
+    private var source: String? { platform == .mod ? modSource?.id : serverId }
     private var kinds: [SearchKind] {
         switch platform {
         case .netease: [.songs, .playlists, .albums, .artists]
@@ -47,6 +52,8 @@ struct SearchView: View {
                 filters.selectionDisabled().listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
                 if text != query, !typed.isEmpty {
                     suggestionSection
+                } else if let modSource, query.isEmpty || !modSource.canSearch {
+                    ModFrontPage(source: modSource, zoom: zoom).id(modSource.id).listRowInsets(.init(top: 6, leading: 0, bottom: 24, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
                 } else if query.isEmpty {
                     SearchLanding(history: history, submit: submit) { word in
                         app.perform {
@@ -79,7 +86,7 @@ struct SearchView: View {
         .onChange(of: platform) { _, _ in if !kinds.contains(kind) { kind = .songs } }
         .task { history = (try? await app.core.searchHistory()) ?? [] }
         .task(id: typed) { await suggest() }
-        .task(id: SearchKey(query: query, platform: platform, kind: kind, server: serverId, attempt: attempt)) { await search() }
+        .task(id: SearchKey(query: query, platform: platform, kind: kind, source: source, attempt: attempt)) { await search() }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 
@@ -120,7 +127,7 @@ struct SearchView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(platforms, id: \.name) { item in
-                        Chip(title: Text(item.displayName), isSelected: item == platform) { app.settings.searchPlatform = item }
+                        Chip(title: app.title(of: item), isSelected: item == platform) { app.settings.searchPlatform = item }
                     }
                 }
             }
@@ -133,6 +140,9 @@ struct SearchView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 20)
                 .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if let modSource, app.mods.searchSources.count > 1 {
+                ModSourceChips(sources: app.mods.searchSources, selected: modSource) { chosenSource = $0.id }.transition(.opacity.combined(with: .move(edge: .top)))
             }
             if platform == .subsonic, app.accounts.servers.count > 1 {
                 Picker("服务器", selection: $serverId) {
@@ -198,7 +208,10 @@ struct SearchView: View {
         case .loading:
             SkeletonRows()
         case .failed(let failure):
-            FailureView(kind: failure) { attempt += 1 }.listRowSeparator(.hidden)
+            if let modSource { ModSignInNotice(source: modSource).listRowSeparator(.hidden).listRowInsets(.init()) }
+            FailureView(kind: failure, source: modSource?.id) { attempt += 1 }.listRowSeparator(.hidden)
+        case .ready(let found) where found.isEmpty && found.isLoadingMore:
+            SkeletonRows()
         case .ready(let found) where found.isEmpty:
             ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
         case .ready(let found):
@@ -255,9 +268,12 @@ struct SearchView: View {
                 guard !Task.isCancelled else { return }
                 return open(content)
             }
+            guard modSource?.canSearch != false else { return results = .ready(PagedResults()) }
             let page = try await fetch(page: 0, cursor: nil)
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.gentle) { results = .ready(PagedResults(page)) }
+            let found = PagedResults(page)
+            withAnimation(Motion.gentle) { results = .ready(found) }
+            if found.goesOn { loadMore() }
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
             withAnimation(Motion.gentle) { results = .failed(error.kind) }
@@ -278,18 +294,19 @@ struct SearchView: View {
     private func loadMore() {
         guard case .ready(var value) = results, let next = value.startNext() else { return }
         results = .ready(value)
-        let asked = (query, platform, kind)
+        let asked = (query, platform, kind, source)
         Task {
             let page = try? await fetch(page: next.page, cursor: next.cursor)
             // 等结果期间可能已经换了关键词或平台
-            guard asked == (query, platform, kind), case .ready(var value) = results else { return }
+            guard asked == (query, platform, kind, source), case .ready(var value) = results else { return }
             if let page { value.append(page) } else { value.fail() }
             results = .ready(value)
+            if value.goesOn { loadMore() }
         }
     }
 
     private func fetch(page: Int32, cursor: String?) async throws -> SearchPage {
-        try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: serverId)
+        try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: source)
     }
 }
 

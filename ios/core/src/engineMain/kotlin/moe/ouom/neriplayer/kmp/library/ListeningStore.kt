@@ -11,7 +11,6 @@ import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.mergeRecordedPlaybackDates
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
-import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 
@@ -24,8 +23,9 @@ internal class ListeningStore(private val context: LibraryContext) {
      *
      * 一次播放听满 30 秒算播放一次；没听满，但累计时长又凑满一整首，也算一次
      */
-    suspend fun record(song: Song, heardMs: Long, session: ListeningSession) = database.transaction {
+    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) = database.transaction {
         if (heardMs <= 0) return@transaction
+        val song = ShownLabels.original(shown)
         saveSongs(listOf(song))
         val writer = Writer(this, song, context.now())
         val previous = writer.track()
@@ -98,13 +98,60 @@ internal class ListeningStore(private val context: LibraryContext) {
                     .thenByDescending { it.lastPlayedAt }.thenBy { it.song.key }
             )
 
-    suspend fun record(song: Song): SongRecord? = database.use {
-        trackStat(SongMapping.identityKey(song))?.let { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) }
+    suspend fun record(song: Song): SongRecord? = records(listOf(song)).single()
+
+    // region 一页一页地读
+
+    /** 数字和 [report] 里的一样，跳过前 [after] 首 */
+    suspend fun songs(range: ListeningRange?, order: ListeningOrder, after: Int, limit: Int): List<ListenedSong> = database.use {
+        if (order == ListeningOrder.FIRST) return@use withFirstPlay(heard(range), range).sortedBy(order).drop(after).take(limit)
+        withFirstPlay(heard(range).sortedBy(order).drop(after).take(limit), range)
     }
+
+    suspend fun artists(range: ListeningRange?, order: ListeningOrder): List<ListenedGroup> = rankable(range, order).artists(order)
+
+    suspend fun albums(range: ListeningRange?, order: ListeningOrder): List<ListenedGroup> = rankable(range, order).albums(order)
+
+    private suspend fun rankable(range: ListeningRange?, order: ListeningOrder): List<ListenedSong> =
+        database.use { heard(range).let { if (order == ListeningOrder.FIRST) withFirstPlay(it, range) else it } }
+
+    /** 哪天听了哪首，最近的在前。早期没按天记的不在里面 */
+    suspend fun daySongs(range: ListeningRange?, after: Int, limit: Int): List<ListenedDaySong> = database.use {
+        query(
+            "SELECT s.payload, l.local_day, SUM(l.heard_ms), SUM(l.play_count), MAX(l.last_played_at) FROM day_stats l JOIN songs s ON s.song_key = l.song_key " +
+                "WHERE ${days(range)} AND (l.heard_ms > 0 OR l.play_count > 0) AND $STILL_THERE " +
+                "GROUP BY l.local_day, l.song_key ORDER BY l.local_day DESC, MAX(l.last_played_at) DESC, l.song_key LIMIT ? OFFSET ?", limit, after
+        ) { row ->
+            readSong(row)?.let { ListenedDaySong(row.getLong(1), ListenedSong(it, row.getLong(2), row.getLong(3).toInt(), row.getLong(4))) }
+        }.filterNotNull().map { ListenedDaySong(it.day, withFirstPlay(listOf(it.listened), ListeningRange(it.day, it.day)).single()) }
+    }
+
+    suspend fun days(range: ListeningRange?, after: Int, limit: Int): List<ListenedDay> = database.use {
+        query(
+            "SELECT l.local_day, COUNT(DISTINCT l.song_key), SUM(l.play_count), SUM(l.heard_ms) FROM day_stats l " +
+                "WHERE ${days(range)} AND (l.heard_ms > 0 OR l.play_count > 0) GROUP BY l.local_day ORDER BY l.local_day DESC LIMIT ? OFFSET ?", limit, after
+        ) { ListenedDay(it.getLong(0), it.getLong(1).toInt(), it.getLong(2).toInt(), it.getLong(3)) }
+    }
+
+    /** 这段日子里第一次听歌是什么时候 */
+    suspend fun firstPlay(range: ListeningRange?): Long? = database.use {
+        if (range == null) firstPlayedAt()
+        else query("SELECT l.payload FROM day_stats l WHERE ${days(range)}") { DayFirstPlayOnly.serializer().unpack(it.getBlob(0))?.firstPlayedAt ?: 0L }
+            .filter { it > 0 }.minOrNull()
+    }
+
+    /** 和 [songs] 一一对应，没听过的是 null */
+    suspend fun records(songs: List<Song>): List<SongRecord?> = database.use {
+        songs.map { song -> trackStat(SongMapping.identityKey(song))?.let { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) } }
+    }
+
+    // endregion
+
+    private fun days(range: ListeningRange?): String = if (range == null) "1" else "l.local_day BETWEEN ${range.first} AND ${range.last}"
 
     /** 看全部时用每首歌的总账，里面有早期没按天记的部分 */
     private fun ledger(range: ListeningRange?): Pair<String, String> =
-        if (range == null) "track_stats" to "1" else "day_stats" to "l.local_day BETWEEN ${range.first} AND ${range.last}"
+        (if (range == null) "track_stats" else "day_stats") to days(range)
 
     private fun Database.Session.total(period: ListeningRange?): ListeningTotal {
         val (table, range) = ledger(period)
@@ -116,9 +163,8 @@ internal class ListeningStore(private val context: LibraryContext) {
     private fun Database.Session.heard(period: ListeningRange?): List<ListenedSong> {
         val (table, range) = ledger(period)
         return query(
-            // 已经删掉的本地文件仍计入时长，但不出现在可以点开播放的榜单里
             "SELECT s.payload, SUM(l.heard_ms), SUM(l.play_count), MAX(l.last_played_at) FROM $table l JOIN songs s ON s.song_key = l.song_key " +
-                "WHERE $range AND (s.platform != '${Platform.LOCAL.name}' OR l.song_key IN (SELECT song_key FROM local_songs)) " +
+                "WHERE $range AND $STILL_THERE " +
                 "GROUP BY l.song_key ORDER BY SUM(l.heard_ms) DESC, SUM(l.play_count) DESC, s.title"
         ) { row -> readSong(row)?.let { ListenedSong(it, row.getLong(1), row.getLong(2).toInt(), row.getLong(3)) } }.filterNotNull()
     }
@@ -135,7 +181,9 @@ internal class ListeningStore(private val context: LibraryContext) {
     private fun Database.Session.withFirstPlay(songs: List<ListenedSong>, period: ListeningRange?): List<ListenedSong> {
         val (table, range) = ledger(period)
         val first = HashMap<String, Long>()
-        query("SELECT l.song_key, l.payload FROM $table l WHERE $range") { it.getText(0) to it.getBlob(1) }.forEach { (key, bytes) ->
+        val few = songs.map { it.song.key }.takeIf { it.size <= MAX_KEYS }
+        val wanted = few?.let { " AND l.song_key IN (${it.joinToString(",") { "?" }})" }.orEmpty()
+        query("SELECT l.song_key, l.payload FROM $table l WHERE $range$wanted", *few.orEmpty().toTypedArray()) { it.getText(0) to it.getBlob(1) }.forEach { (key, bytes) ->
             val at = if (period == null) FirstPlayOnly.serializer().unpack(bytes)?.firstPlayedAt else DayFirstPlayOnly.serializer().unpack(bytes)?.firstPlayedAt
             if (at != null && at > 0) first[key] = minOf(first[key] ?: at, at)
         }
@@ -164,6 +212,10 @@ internal class ListeningStore(private val context: LibraryContext) {
 
     private companion object {
         const val COUNTED_AFTER_MS = 30_000L
+        const val MAX_KEYS = 500
+
+        /** 已经删掉的本地文件仍计入时长，但不出现在可以点开播放的榜单里 */
+        const val STILL_THERE = "(s.platform != 'LOCAL' OR l.song_key IN (SELECT song_key FROM local_songs))"
     }
 
     /** 只解出需要的一个字段，几万行也很快 */

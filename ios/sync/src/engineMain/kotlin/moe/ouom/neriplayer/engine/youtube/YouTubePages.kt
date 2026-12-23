@@ -73,5 +73,14 @@ object YouTubePages {
     fun followed(json: String): YouTubeRows<YouTubeMusicCreatorSummary>? =
         YouTubeMusicParser.parseFollowedArtistsPage(JSONObject(json))?.let { YouTubeRows(it.artists, it.continuation?.ifBlank { null }) }
 
+    /** 首页里能当歌单打开的那些卡片 */
+    fun homePlaylists(json: String): YouTubeRows<YouTubeMusicLibraryPlaylist> =
+        home(json).let { YouTubeRows(YouTubeMusicParser.parseHomePlaylistRecommendations(it.items, Int.MAX_VALUE), it.next) }
+
+    /** 播放页里歌词那一栏的编号，没有歌词时是 null */
+    fun lyricsPage(json: String): String? = YouTubeMusicParser.parseLyricsBrowseId(JSONObject(json))
+
+    fun lyrics(json: String): String? = YouTubeMusicParser.parseLyrics(JSONObject(json))?.lyrics
+
     private const val ALBUM_PREFIX = "MPRE"
 }

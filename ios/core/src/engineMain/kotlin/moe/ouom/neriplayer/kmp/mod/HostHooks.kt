@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +24,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.mod.LIBRARY_QUIET_MILLIS
+import moe.ouom.neriplayer.core.mod.SETTLE_MILLIS
+import moe.ouom.neriplayer.core.mod.SongCorrections
 import moe.ouom.neriplayer.core.mod.analysisOf
+import moe.ouom.neriplayer.core.mod.follow
 import moe.ouom.neriplayer.core.mod.reportFavoriteChanges
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.kmp.insight.SongInsights
@@ -73,6 +77,7 @@ internal class HostHooks(
         on(ModHook.AudioAnalysis) { reportAnalysis() }
         on(ModHook.BeforeNext) { chooseNextSongs() }
         on(ModHook.ArrangeQueue) { arrangeQueues() }
+        launch { correctSongs() }
     }
 
     private fun CoroutineScope.on(vararg hooks: ModHook, follow: suspend () -> Unit) = launch { manager.whileWanted(*hooks, follow = follow) }
@@ -128,9 +133,12 @@ internal class HostHooks(
 
     private suspend fun awaitPlaying() = player.state.first { it.status == PlaybackStatus.PLAYING }
 
-    /** 提前问，等到这首放完才问会让两首歌之间断开。重新放了一个队列时，即使放的还是同一首也重新问 */
+    /** 换歌，或者重新放了一个队列。放的还是同一首时，后面排的已经换了，也要重新问 */
+    private fun startedQueues(): Flow<Song> = merge(startedSongs(), player.queueStarts.mapNotNull { it.songs.getOrNull(it.index) })
+
+    /** 提前问，等到这首放完才问会让两首歌之间断开 */
     private suspend fun chooseNextSongs() =
-        merge(startedSongs(), player.queueStarts.mapNotNull { it.songs.getOrNull(it.index) }).collectLatest { song ->
+        startedQueues().collectLatest { song ->
             awaitPlaying()
             delay(SETTLE_MILLIS)
             // 队列还在排的时候先等着。这时插一首进去，队列和拿去问的就不一样了，排好的只能丢掉
@@ -158,10 +166,36 @@ internal class HostHooks(
 
     // endregion
 
+    // region 歌名和封面
+
+    /** 回答的模组装了新版本、改了设置或者停用了，都先改回原来的样子，再拿原来的歌名重新问 */
+    private suspend fun correctSongs() =
+        manager.mods.map { manager.answering(ModHook.LoadMetadata, ModHook.LoadCover) }.distinctUntilChanged().collectLatest { mods ->
+            if (mods.isEmpty()) return@collectLatest
+            val corrections = SongCorrections(playback::details) { asked, wanted ->
+                val key = songs.song(asked)?.key
+                withContext(main) { player.relabel { if (it.key == key) songs.relabeled(it, wanted) else it } }
+            }
+            try {
+                corrections.follow(startedQueues().map(songs::item), ::awaitPlaying) {
+                    player.current.queue.run { songs.getOrNull(index + 1) }?.let(songs::item)
+                }
+            } finally {
+                withContext(NonCancellable + main) { player.relabel { restored(it, corrections) } }
+            }
+        }
+
+    private fun restored(song: Song, corrections: SongCorrections): Song {
+        val item = songs.look(song)
+        val before = corrections.before(item)
+        return if (before === item) song else songs.relabeled(song, before)
+    }
+
+    // endregion
+
     private companion object {
         /** 一次加很多首歌时队列会连着变几次 */
         const val QUEUE_QUIET_MILLIS = 300L
-        const val SETTLE_MILLIS = 1_000L
 
         /** 被模组拦下的歌只响一瞬间，不算听过 */
         const val HEARD_MILLIS = 1_000L

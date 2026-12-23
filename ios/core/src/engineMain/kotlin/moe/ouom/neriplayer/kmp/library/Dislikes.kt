@@ -65,7 +65,8 @@ class Dislikes internal constructor(private val context: LibraryContext, private
     /** 返回标记之后是不是不喜欢 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun toggle(song: Song): Boolean = guarded {
-        toggle(song.key, DislikeKind.SONG, DislikeDisplay(song.title, song.artist, song.coverUrl))
+        val display = ShownLabels.original(song).run { DislikeDisplay(title, artist, coverUrl) }
+        toggle(song.key, DislikeKind.SONG, display)
     }
 
     @Throws(NeriException::class, CancellationException::class)

@@ -381,34 +381,47 @@ struct AddToPlaylistSheet: View {
     @State private var name = ""
     @State private var remote = Loadable<[CollectionRef]>.loading
     @State private var attempt = 0
-    @State private var showsNetease = false
+    @State private var place = Place.local
 
-    private var canCopy: Bool { app.accounts.netease != nil && songs.contains { $0.platform == .netease } }
+    /// 歌单在哪里。模组的写来源的标识
+    private enum Place: Hashable { case local, netease, mod(String) }
+
+    private var places: [Place] {
+        let canCopy = app.accounts.netease != nil && songs.contains { $0.platform == .netease }
+        return [.local] + (canCopy ? [.netease] : []) + app.mods.sources.filter(\.canAdd).map { .mod($0.id) }
+    }
+
+    /// 换了账号也要重新取
+    private var remoteKey: String {
+        switch place {
+        case .local: ""
+        case .netease: "netease-\(attempt)"
+        case .mod(let id): "\(app.mods.source(id)?.accountKey ?? id)-\(attempt)"
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if canCopy {
-                    Picker("歌单在哪里", selection: $showsNetease.animation(Motion.gentle)) {
-                        Text("本地歌单").tag(false)
-                        Text("网易云歌单").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowSeparator(.hidden)
-                }
-                if showsNetease {
+                if places.count > 1 { placeChips }
+                switch place {
+                case .local: local
+                case .netease:
                     NeteaseTargets(playlists: remote, retry: { attempt += 1 }) { target in
                         app.copyToNetease(songs, target: target)
                         dismiss()
                     }
-                } else { local }
+                case .mod(let id):
+                    if let source = app.mods.source(id) {
+                        ModPlaylistTargets(source: source, playlists: remote, retry: { attempt += 1 }) { target, name in
+                            app.mods.add(songs, to: target, or: name, in: source)
+                            dismiss()
+                        }
+                    }
+                }
             }
             .listStyle(.plain)
-            .task(id: "\(showsNetease)-\(attempt)") {
-                guard showsNetease, remote.value == nil else { return }
-                remote = .loading
-                do { remote = .ready(try await app.core.likes.ownPlaylists()) } catch { if !error.isCancellation { remote = .failed(error.kind) } }
-            }
+            .task(id: remoteKey) { await loadRemote() }
             .navigationTitle(songs.count == 1 ? "添加到歌单" : "添加 \(songs.count) 首到歌单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
@@ -427,6 +440,37 @@ struct AddToPlaylistSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var placeChips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(places, id: \.self) { item in Chip(title: title(item), isSelected: item == place) { withAnimation(Motion.gentle) { place = item } } }
+            }
+        }
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
+        .listRowSeparator(.hidden)
+    }
+
+    private func title(_ place: Place) -> Text {
+        switch place {
+        case .local: Text("本地歌单")
+        case .netease: Text("网易云歌单")
+        case .mod(let id): Text(verbatim: app.mods.source(id)?.title ?? "")
+        }
+    }
+
+    private func loadRemote() async {
+        guard place != .local else { return }
+        remote = .loading
+        do {
+            let list = if case .mod(let id) = place {
+                try await app.core.remotePlaylists(platform: .mod, serverId: id).filter(\.isEditable)
+            } else { try await app.core.likes.ownPlaylists() }
+            if !Task.isCancelled { remote = .ready(list) }
+        } catch { if !error.isCancellation, !Task.isCancelled { remote = .failed(error.kind) } }
     }
 
     @ViewBuilder

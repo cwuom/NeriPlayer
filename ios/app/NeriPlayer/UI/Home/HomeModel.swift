@@ -6,10 +6,36 @@ import SwiftUI
 @Observable
 final class HomeModel {
     private var shelves: [ShelfId: Loadable<Shelf>] = [:]
+    /// 模组整理过的样子，回答之前先照原样显示
+    private var arranged: [ShelfId: Shelf] = [:]
+    private var arranging: Int32 = 0
     @ObservationIgnored private var tokens: [ShelfId: String] = [:]
     @ObservationIgnored private var running: [ShelfId: Task<Void, Never>] = [:]
 
-    func state(_ id: ShelfId) -> Loadable<Shelf> { shelves[id] ?? .loading }
+    func state(_ id: ShelfId) -> Loadable<Shelf> {
+        let own = shelves[id] ?? .loading
+        guard own.value != nil, let shelf = arranged[id] else { return own }
+        return .ready(shelf)
+    }
+
+    /// 要整理首页的模组换了，之前的答案都不算了
+    func arrange(_ revision: Int32, by lists: ModListEdits) {
+        guard revision != arranging else { return }
+        arranging = revision
+        if revision == 0 { return withAnimation(Motion.gentle) { arranged = [:] } }
+        for id in shelves.keys { ask(id, lists) }
+    }
+
+    private func ask(_ id: ShelfId, _ lists: ModListEdits) {
+        guard arranging != 0, let shelf = shelves[id]?.value else { return }
+        let turn = arranging
+        Task {
+            let answer = (try? await lists.shelf(shelf: shelf)) ?? shelf
+            // 等的工夫内容或模组又换了，那边会再问一次
+            guard turn == arranging, shelf === shelves[id]?.value else { return }
+            withAnimation(Motion.gentle) { arranged[id] = answer }
+        }
+    }
 
     /// `token` 变了才重新请求，来回滚动不会重复加载
     func load(_ id: ShelfId, token: String, from core: MusicCore) async {
@@ -25,12 +51,16 @@ final class HomeModel {
     private func fetch(_ id: ShelfId, from core: MusicCore) async {
         if shelves[id]?.value == nil {
             shelves[id] = .loading
-            if let saved = try? await core.cachedShelf(id: id) { shelves[id] = .ready(saved) }
+            if let saved = try? await core.cachedShelf(id: id) {
+                shelves[id] = .ready(saved)
+                ask(id, core.mods.lists)
+            }
         }
         do {
             let fresh = try await core.shelf(id: id)
             guard fresh != shelves[id]?.value else { return }
             withAnimation(Motion.gentle) { shelves[id] = .ready(fresh) }
+            ask(id, core.mods.lists)
         } catch {
             guard !error.isCancellation else { return tokens[id] = nil }
             if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } }

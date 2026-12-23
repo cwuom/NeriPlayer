@@ -12,6 +12,8 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
 import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.mod.ModListEdits
+import moe.ouom.neriplayer.kmp.mod.ModSources
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -54,14 +56,21 @@ class Catalog internal constructor(
     private val library: LibraryStore,
     private val firstServer: () -> String?
 ) {
+    /** 模组系统创建得晚一些，建好以后接上 */
+    internal lateinit var mods: ModSources
+    internal lateinit var modLists: ModListEdits
     private val creators = BiliCreators(bili)
     private val folders = BiliCollections(bili)
     private val charts = BiliCharts(bili)
     private val shareLinks = ShareLinks(http)
 
-    /** 网易云、B 站和服务器按 [page] 翻页，YouTube 要带回上一页的 [cursor] */
+    /** 网易云、B 站和服务器按 [page] 翻页，YouTube 和模组要带回上一页的 [cursor]。[serverId] 是哪台服务器或者模组的哪个来源 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage = guarded {
+        modLists.search(platform, serverId, keyword, isFirstPage = page == 0 && cursor == null) { words -> find(platform, words, kind, page, cursor, serverId) }
+    }
+
+    private suspend fun find(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage =
         when (platform) {
             Platform.NETEASE -> netease.search(keyword, kind, page)
             Platform.BILIBILI -> if (kind == SearchKind.ARTISTS) creators.search(keyword, page) else bili.search(keyword, page)
@@ -69,7 +78,7 @@ class Catalog internal constructor(
             Platform.SUBSONIC -> subsonic.search(
                 serverId ?: firstServer() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "no music server"), keyword, kind, page
             )
-            Platform.MOD -> SearchPage()
+            Platform.MOD -> serverId?.let { mods.search(it, keyword, cursor) } ?: SearchPage()
             Platform.LOCAL -> {
                 val words = keyword.lowercase().split(' ').filter { it.isNotBlank() }
                 SearchPage(
@@ -80,7 +89,6 @@ class Catalog internal constructor(
                 )
             }
         }
-    }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun detail(ref: CollectionRef): CollectionDetail = guarded {
@@ -100,7 +108,8 @@ class Catalog internal constructor(
             }
             Platform.YOUTUBE -> youtube.detail(ref)
             Platform.SUBSONIC -> subsonic.detail(ref)
-            Platform.LOCAL, Platform.MOD -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for ${ref.platform.name}")
+            Platform.MOD -> mods.detail(ref)
+            Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for ${ref.platform.name}")
         }
     }
 
@@ -115,7 +124,8 @@ class Catalog internal constructor(
             Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let { if (isItems) netease.artistAlbums(ref.id, it) else netease.artistSongs(ref.id, it) }
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
-            Platform.SUBSONIC, Platform.LOCAL, Platform.MOD -> SearchPage()
+            Platform.MOD -> mods.more(ref, cursor)
+            Platform.SUBSONIC, Platform.LOCAL -> SearchPage()
         }
     }
 
@@ -171,7 +181,7 @@ class Catalog internal constructor(
         LinkKind.YOUTUBE_PLAYLIST -> LinkContent(
             null, CollectionRef(Platform.YOUTUBE, CollectionKind.PLAYLIST, YouTubeCatalog.PLAYLIST_PREFIX + id, "", ownerId = id)
         )
-        LinkKind.YOUTUBE_VIDEO -> LinkContent(youtubeSong(id), null)
+        LinkKind.YOUTUBE_VIDEO -> LinkContent(youtubeVideo(id) ?: Song(Platform.YOUTUBE, id, title = id, artist = "", coverUrl = youtubeCover(id)), null)
         LinkKind.SHORT -> null
     }
 
@@ -183,14 +193,15 @@ class Catalog internal constructor(
         return detail.songs.singleOrNull()?.let { LinkContent(it, null) } ?: LinkContent(null, detail.ref)
     }
 
-    private suspend fun youtubeSong(id: String): Song {
+    /** 只凭编号查一个视频的名字，查不到时是 null。这个接口不给时长 */
+    internal suspend fun youtubeVideo(id: String): Song? {
         val page = percentEncode("https://www.youtube.com/watch?v=$id")
         val info = runCatchingApi { parseJsonObject(http.execute(HttpRequest("https://www.youtube.com/oembed?format=json&url=$page")).text()) }
-        return Song(
-            Platform.YOUTUBE, id, title = info.string("title") ?: id, artist = info.string("author_name")?.removeSuffix(" - Topic").orEmpty(),
-            coverUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-        )
+        val title = info.string("title") ?: return null
+        return Song(Platform.YOUTUBE, id, title, artist = info.string("author_name")?.removeSuffix(" - Topic").orEmpty(), coverUrl = youtubeCover(id))
     }
+
+    private fun youtubeCover(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 
     private companion object {
         const val SERVER_PAGE = 40

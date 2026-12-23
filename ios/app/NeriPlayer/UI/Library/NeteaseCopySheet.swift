@@ -41,17 +41,25 @@ struct NeteaseTargets: View {
 
     var body: some View {
         Section {
-            Button { choose(nil) } label: { row(cover: nil, symbol: "heart.fill", title: String(localized: "我喜欢的音乐"), count: nil) }
+            Button { choose(nil) } label: { ShelfLabel(cover: nil, symbol: "heart.fill", title: String(localized: "我喜欢的音乐"), count: nil) }
             switch playlists {
             case .loading: HStack(spacing: 10) { ProgressView(); Text("正在拉取网易云歌单").foregroundStyle(.secondary) }
             case .failed(let kind): FailureView(kind: kind, retry: retry)
-            case .ready(let list): ForEach(list, id: \.key) { item in Button { choose(item) } label: { row(cover: item.coverUrl, symbol: "music.note.list", title: item.title, count: item.trackCount) } }
+            case .ready(let list): ForEach(list, id: \.key) { item in Button { choose(item) } label: { ShelfLabel(cover: item.coverUrl, symbol: "music.note.list", title: item.title, count: item.trackCount) } }
             }
         }
         .buttonStyle(.plain)
     }
+}
 
-    private func row(cover: String?, symbol: String, title: String, count: Int32?) -> some View {
+/// 往平台的歌单里加歌时，每张歌单的样子
+struct ShelfLabel: View {
+    let cover: String?
+    let symbol: String
+    let title: String
+    let count: Int32?
+
+    var body: some View {
         HStack(spacing: 14) {
             CoverImage(reference: cover, size: 46, cornerRadius: 8, symbol: symbol)
             VStack(alignment: .leading, spacing: 3) {
