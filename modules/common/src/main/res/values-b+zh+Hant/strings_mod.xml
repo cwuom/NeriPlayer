@@ -340,4 +340,12 @@
     <string name="mod_reference_use">以此建立模組</string>
     <string name="mod_reference_expanded">已展開</string>
     <string name="mod_reference_collapsed">已收起</string>
+    <string name="mod_permission_lists">整理播放清單和推薦內容</string>
+    <string name="mod_permission_lists_desc">看得到你開啟的播放清單和推薦內容，可以隱藏項目、重新排序或修改顯示名稱。已儲存的播放清單不會改變</string>
+    <string name="mod_permission_metadata">修正歌曲資訊</string>
+    <string name="mod_permission_metadata_desc">可以替換正在播放歌曲的歌名、藝人和封面，並決定通知、鎖定畫面和車機上顯示的文字。你自己編輯過的歌名和封面優先</string>
+    <string name="mod_permission_downloads">控管下載</string>
+    <string name="mod_permission_downloads_desc">可以阻止歌曲下載、修正寫入檔案的歌名和藝人，並在下載完成時收到通知</string>
+    <string name="mod_refused_play">模組「%1$s」跳過了《%2$s》</string>
+    <string name="mod_refused_download">模組「%1$s」不允許下載《%2$s》</string>
 </resources>

@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Новый мод из примера</string>
     <string name="mod_reference_expanded">Развёрнуто</string>
     <string name="mod_reference_collapsed">Свёрнуто</string>
+    <string name="mod_permission_lists">Упорядочивание плейлистов и рекомендаций</string>
+    <string name="mod_permission_lists_desc">Видит содержимое плейлистов и рекомендаций, которые вы открываете, может скрывать, переставлять и иначе подписывать элементы. Сохранённые плейлисты не меняются</string>
+    <string name="mod_permission_metadata">Исправление сведений о треках</string>
+    <string name="mod_permission_metadata_desc">Может заменить название, исполнителя и обложку играющего трека и решать, что написано в уведомлениях, на экране блокировки и на дисплее машины. Названия и обложки, которые вы изменили сами, в приоритете</string>
+    <string name="mod_permission_downloads">Контроль загрузок</string>
+    <string name="mod_permission_downloads_desc">Может не дать скачать трек, исправить название и исполнителя, которые записываются в файл, и узнаёт, когда загрузка завершена</string>
+    <string name="mod_refused_play">Мод «%1$s» пропустил «%2$s»</string>
+    <string name="mod_refused_download">Мод «%1$s» не дал скачать «%2$s»</string>
 </resources>

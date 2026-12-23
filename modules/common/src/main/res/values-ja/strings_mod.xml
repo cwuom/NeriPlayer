@@ -340,4 +340,12 @@
     <string name="mod_reference_use">これを元にModを作成</string>
     <string name="mod_reference_expanded">展開中</string>
     <string name="mod_reference_collapsed">折りたたみ中</string>
+    <string name="mod_permission_lists">プレイリストとおすすめの整理</string>
+    <string name="mod_permission_lists_desc">開いたプレイリストとおすすめの中身を見ることができ、項目を隠す、並べ替える、表示名を変えることができます。保存したプレイリストは変わりません</string>
+    <string name="mod_permission_metadata">曲情報の修正</string>
+    <string name="mod_permission_metadata_desc">再生中の曲の曲名、アーティスト、アートワークを差し替え、通知、ロック画面、車載画面に出る文字を決められます。自分で編集した曲名とアートワークが優先されます</string>
+    <string name="mod_permission_downloads">ダウンロードの制御</string>
+    <string name="mod_permission_downloads_desc">曲のダウンロードを止めたり、ファイルに書き込む曲名とアーティストを修正したりできます。ダウンロードが終わるとModに通知されます</string>
+    <string name="mod_refused_play">Mod「%1$s」が「%2$s」をスキップしました</string>
+    <string name="mod_refused_download">Mod「%1$s」が「%2$s」のダウンロードを止めました</string>
 </resources>

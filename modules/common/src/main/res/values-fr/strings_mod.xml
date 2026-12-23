@@ -340,4 +340,12 @@
     <string name="mod_reference_use">Nouveau mod à partir de ceci</string>
     <string name="mod_reference_expanded">Développé</string>
     <string name="mod_reference_collapsed">Réduit</string>
+    <string name="mod_permission_lists">Organiser playlists et recommandations</string>
+    <string name="mod_permission_lists_desc">Voit le contenu des playlists et recommandations que vous ouvrez, et peut en masquer des éléments, les réordonner ou changer leur nom affiché. Les playlists enregistrées restent telles quelles</string>
+    <string name="mod_permission_metadata">Corriger les infos des titres</string>
+    <string name="mod_permission_metadata_desc">Peut remplacer le nom, l’artiste et la pochette du titre en cours, et décider de ce qu’affichent les notifications, l’écran verrouillé et les écrans de voiture. Les noms et pochettes que vous avez modifiés vous-même sont prioritaires</string>
+    <string name="mod_permission_downloads">Contrôler les téléchargements</string>
+    <string name="mod_permission_downloads_desc">Peut empêcher le téléchargement d’un titre, corriger le nom et l’artiste écrits dans le fichier, et est averti quand un téléchargement est terminé</string>
+    <string name="mod_refused_play">Le mod « %1$s » a sauté « %2$s »</string>
+    <string name="mod_refused_download">Le mod « %1$s » a empêché le téléchargement de « %2$s »</string>
 </resources>

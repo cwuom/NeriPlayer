@@ -340,4 +340,12 @@
     <string name="mod_reference_use">สร้างม็อดจากตัวอย่างนี้</string>
     <string name="mod_reference_expanded">ขยายแล้ว</string>
     <string name="mod_reference_collapsed">ย่อแล้ว</string>
+    <string name="mod_permission_lists">จัดเพลย์ลิสต์และรายการแนะนำ</string>
+    <string name="mod_permission_lists_desc">เห็นสิ่งที่อยู่ในเพลย์ลิสต์และรายการแนะนำที่คุณเปิด และอาจซ่อน จัดลำดับ หรือเปลี่ยนชื่อที่แสดงของรายการ เพลย์ลิสต์ที่บันทึกไว้จะไม่เปลี่ยน</string>
+    <string name="mod_permission_metadata">แก้ข้อมูลเพลง</string>
+    <string name="mod_permission_metadata_desc">อาจเปลี่ยนชื่อเพลง ศิลปิน และปกของเพลงที่กำลังเล่น และกำหนดข้อความในการแจ้งเตือน หน้าจอล็อก และหน้าจอรถยนต์ ชื่อเพลงและปกที่คุณแก้เองจะมาก่อนเสมอ</string>
+    <string name="mod_permission_downloads">ควบคุมการดาวน์โหลด</string>
+    <string name="mod_permission_downloads_desc">อาจห้ามไม่ให้ดาวน์โหลดเพลง แก้ชื่อเพลงและศิลปินที่เขียนลงไฟล์ และได้รับแจ้งเมื่อดาวน์โหลดเสร็จ</string>
+    <string name="mod_refused_play">ม็อด \"%1$s\" ข้าม \"%2$s\"</string>
+    <string name="mod_refused_download">ม็อด \"%1$s\" ไม่ให้ดาวน์โหลด \"%2$s\"</string>
 </resources>
