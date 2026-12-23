@@ -144,7 +144,7 @@ Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdi
 
 ### Scheduled tasks
 
-`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once. Different mods do not wait for each other, and a slow one does not hold up the rest.
+`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other, and a slow one does not hold up the rest.
 
 ### Asked for when needed
 

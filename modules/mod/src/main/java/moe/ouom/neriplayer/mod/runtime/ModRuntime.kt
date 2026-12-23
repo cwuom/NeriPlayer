@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -107,6 +108,8 @@ internal class ModRuntime(
     private val traces: ModTraces,
     private val loadBoot: suspend (modId: String) -> IsolateBoot,
     private val idleMillis: (modId: String) -> Long,
+    /** 试运行时要不要和平时分开。只有真的试运行过才会问 */
+    private val readsHistory: (modId: String) -> Boolean,
     private val now: () -> Long
 ) {
     private val sessions = ConcurrentHashMap<String, Session>()
@@ -193,17 +196,39 @@ internal class ModRuntime(
     val activeModIds: Set<String> get() = sessions.keys.toSet()
 
     private suspend fun ready(modId: String): Session {
-        val session = sessions[modId] ?: lifecycle.withLock { sessions[modId] ?: launchSession(modId) }
+        val trial = currentCoroutineContext()[ModRehearsal] != null
+        val session = sessions[modId]?.takeIf { it.suits(trial) } ?: sessionFor(modId, trial)
         session.touch()
         withTimeoutOrNull(START_TIMEOUT_MILLIS) { session.started.await() }
             ?: throw ModTimeoutException("mod did not finish starting")
         return session
     }
 
-    private suspend fun launchSession(modId: String): Session {
+    /**
+     * 能读收听记录的模组，试运行和平时各用各的会话：平时读到的留在脚本的变量里，试运行会把它交给 AI；
+     * 试运行里定好时间以后才做的事，也不能等到平时去读真的。脚本怎么说都不算，只看是谁启动的这一次
+     */
+    private suspend fun sessionFor(modId: String, trial: Boolean): Session {
+        if (trial) withTimeoutOrNull(TRIAL_WAIT_MILLIS) {
+            while (sessions[modId]?.let { it.suits(true) || it.isQuiet } == false) delay(TRIAL_POLL_MILLIS)
+        }
+        return lifecycle.withLock {
+            val current = sessions[modId] ?: return@withLock launchSession(modId, trial)
+            if (current.suits(trial)) return@withLock current
+            if (current.isBusy) {
+                if (trial) throw IOException("the mod is in use right now, try again when it is done")
+                // 试运行到一半时来了别的事，只能跟着用编出来的记录
+                return@withLock current
+            }
+            retire(current, "a trial run starts over")
+            launchSession(modId, trial, resume = trial)
+        }
+    }
+
+    private suspend fun launchSession(modId: String, trial: Boolean, resume: Boolean = false): Session {
         val boot = loadBoot(modId)
         val connected = connected()
-        val session = Session(modId, connected)
+        val session = Session(modId, connected, trial && readsHistory(modId), resume)
         sessions[modId] = session
         connected.start(modId, boot, session)
         watchIdle()
@@ -223,10 +248,21 @@ internal class ModRuntime(
                 val current = now()
                 sessions.values.filter { it.isIdle(current, idleMillis(it.modId)) }
                     .forEach { retire(it, "idle") }
+                sessions.values.filter { it.isLeft(current) }.forEach { leaveTrial(it) }
                 releaseIfUnused()
                 sandbox == null
             }
             if (finished) return
+        }
+    }
+
+    /** 试完了就换回平时的那一次，不然它自己定时更新的内容会一直是编出来的 */
+    private suspend fun leaveTrial(session: Session) {
+        retire(session, "the trial run is over")
+        if (session.resume) try {
+            launchSession(session.modId, trial = false)
+        } catch (error: IOException) {
+            events.onLog(session.modId, 'e', "could not start again after a trial run: ${error.message}")
         }
     }
 
@@ -259,19 +295,46 @@ internal class ModRuntime(
         }
     }
 
-    private inner class Session(val modId: String, val sandbox: Sandbox) : IsolateOutbox {
+    /** [trial] 是为试运行启动的，它提出的请求都算试运行。[resume] 表示试完以后要换回平时的 */
+    private inner class Session(val modId: String, val sandbox: Sandbox, val trial: Boolean, val resume: Boolean) : IsolateOutbox {
         val started = CompletableDeferred<Unit>()
         private val calls = ConcurrentHashMap<Int, Call>()
         private val requests = ConcurrentHashMap<Long, Request>()
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
 
+        @Volatile
+        private var lastCall = now()
+
+        /** 关掉以后同一个模组可能马上又启动了，晚到的内容不能送进新的那一个 */
+        private val gate = Any()
+        private var closed = false
+
+        /** 有人在等它 */
+        val isBusy: Boolean get() = !started.isCompleted || calls.isNotEmpty()
+
+        /** 收到通知以后做的事没有人等，但也还没做完 */
+        val isQuiet: Boolean get() = !isBusy && requests.isEmpty()
+
+        fun suits(trial: Boolean): Boolean = this.trial == trial || !readsHistory(modId)
+
+        /** 试运行过了一会儿。它自己定时做的事不算，不然就一直换不回来 */
+        fun isLeft(current: Long): Boolean = trial && !isBusy && current - lastCall >= TRIAL_KEEP_MILLIS
+
         fun touch() = lastUsed.set(now())
 
         fun isIdle(current: Long, limit: Long): Boolean =
             calls.isEmpty() && requests.isEmpty() && current - lastUsed.get() >= limit
 
+        fun seal() = synchronized(gate) { closed = true }
+
+        private fun deliver(type: String, payload: JsonObject): Boolean = synchronized(gate) {
+            if (!closed) sandbox.deliver(modId, type, payload.toString())
+            !closed
+        }
+
         fun close(cause: IOException) {
+            seal()
             started.completeExceptionally(cause)
             calls.values.forEach { it.answer.completeExceptionally(cause) }
             calls.clear()
@@ -285,24 +348,26 @@ internal class ModRuntime(
 
         fun emit(name: String, value: JsonElement) {
             touch()
-            sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
+            deliver("event", buildJsonObject { put("name", name); put("value", value) })
         }
 
         suspend fun invoke(name: String, value: JsonElement, call: Call, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
             calls[id] = call
             try {
-                sandbox.deliver(modId, "invoke", buildJsonObject {
+                val sent = deliver("invoke", buildJsonObject {
                     put("id", id)
                     put("name", name)
                     put("value", value)
-                }.toString())
+                })
+                if (!sent) throw ModStoppedException()
                 return call.answer.await()
             } catch (left: CancellationException) {
                 if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
                 throw left
             } finally {
                 calls.remove(id)
+                lastCall = now()
                 touch()
             }
         }
@@ -313,6 +378,7 @@ internal class ModRuntime(
             started.completeExceptionally(ModCallException(message))
             if (failure == ScriptFailure.Script) return
             // 超时或内存耗尽后脚本内部状态已不可信，关掉这一个。先摘掉再清理，下一次调用才不会落到它上面
+            seal()
             sessions.remove(modId, this)
             close(IOException(message))
             scope.launch { discard(this@Session) }
@@ -372,10 +438,11 @@ internal class ModRuntime(
             val cause = causeOf(message)
             // 编号由脚本带回来，它最多只能指向这个模组自己还没答完的调用
             val caller = message.long("call")?.toInt()?.let(calls::get)?.caller
-            val job = scope.launch(caller ?: EmptyCoroutineContext, start = CoroutineStart.LAZY) {
+            val context = (caller ?: EmptyCoroutineContext) + if (trial) ModRehearsal else EmptyCoroutineContext
+            val job = scope.launch(context, start = CoroutineStart.LAZY) {
                 try {
                     val permission = broker.permissionOf(operation)
-                    settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input) }, null)
+                    settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input, it) }, null)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -413,13 +480,13 @@ internal class ModRuntime(
 
         /** 请求的编号每次启动都从头数，旧会话的结果不能交给新会话里同号的请求 */
         private fun settle(id: Long, value: JsonElement?, error: Throwable?) {
-            if (isCurrent()) sandbox.deliver(modId, "settle", buildJsonObject {
+            if (isCurrent()) deliver("settle", buildJsonObject {
                 put("id", id)
                 put("ok", error == null)
                 if (error == null) put("value", value ?: JsonNull)
                 else put("error", error.message ?: error.javaClass.simpleName)
                 codeOf(error)?.let { put("code", it) }
-            }.toString())
+            })
         }
     }
 
@@ -440,6 +507,13 @@ internal class ModRuntime(
         const val CHECK_ID = "check"
         const val CHECK_TIMEOUT_MILLIS = 10_000L
         const val CHECK_KEEP_MILLIS = 60_000L
+
+        /** 正在做别的事时，试运行等它这么久，还没做完就请用户稍后再试 */
+        const val TRIAL_WAIT_MILLIS = 5_000L
+        const val TRIAL_POLL_MILLIS = 20L
+
+        /** 试完以后留一会儿，接着试不用再启动，定时做的事也看得到结果 */
+        const val TRIAL_KEEP_MILLIS = 60_000L
         const val MAX_CONCURRENT_REQUESTS = 32
         val json = Json { ignoreUnknownKeys = true }
 

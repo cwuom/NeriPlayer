@@ -226,6 +226,9 @@ class PlatformOperationsTest {
         assertTrue(calls.isEmpty())
         click()
         assertEquals("the user can still do it", listOf("create:netease:同步"), calls.toList())
+        val late = trials.run(ID, trials.find(mod, "task.sync")!!, "", null, JsonObject(emptyMap()), ModTrigger.Trial)
+        assertTrue("a tap from before is no answer to this run", "started by an AI tool cannot change an account" in late.error.orEmpty())
+        assertEquals(1, calls.size)
     }
 
     @Test

@@ -55,7 +55,7 @@ internal class ModHttpServer(
             val admission = guard.admit(headers, session.queryParameterString.orEmpty())
             val request = describe(session, admission.query, readBody(session))
             allow(limits.answerMillis + limits.writeMillis)
-            val response = respond(session, answer("${session.method} ${session.uri}", request))
+            val response = respond(session, answer("${session.method} ${session.uri}", request), admission)
             allow(limits.writeMillis)
             response.apply { admission.addTo(this) }
         }
@@ -126,11 +126,11 @@ internal class ModHttpServer(
         }
     }
 
-    private fun respond(session: IHTTPSession, answer: ServerAnswer): Response {
+    private fun respond(session: IHTTPSession, answer: ServerAnswer, admission: Admission): Response {
         val response = when {
             answer.stream != null && session.method == Method.GET -> newChunkedResponse(
                 status(answer.status), "text/event-stream; charset=utf-8",
-                streams.join(answer.stream, answer.first) ?: throw RequestRefused(503, "too many open streams")
+                streams.join(answer.stream, answer.first, admission.recheck) ?: throw RequestRefused(503, "too many open streams")
             )
             session.method == Method.HEAD -> empty(answer).apply { addHeader("Content-Length", answer.body.size.toString()) }
             else -> newFixedLengthResponse(status(answer.status), answer.type, answer.body.inputStream(), answer.body.size.toLong())

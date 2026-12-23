@@ -217,6 +217,22 @@ class ServerPortsTest {
         assertTrue("the reason stays in the log", "returned no answer" !in refused && log.last() == "GET / failed: the handler returned no answer")
     }
 
+    @Test
+    fun aRequestFromBeforeTheKeyWasRenewedCannotKeepListening() = runBlocking {
+        show(mod("a", ModServerSpec(port)))
+        fun first(key: String?) = Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.getOutputStream().write("GET /?key=$key HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray())
+            status(socket.getInputStream().bufferedReader().readLine())
+        }
+        val stream = buildJsonObject { put("stream", "news") }
+        // 脚本还在想的时候用户换了密钥
+        answer = { stream.also { servers.renewKey("a") } }
+        assertEquals("401", first(vault.sessions["a/server"]))
+        answer = { stream }
+        assertEquals("200", first(vault.sessions["a/server"]))
+    }
+
     /** 这台机器自己的局域网地址。有的虚拟网卡有地址却连不上，先试一下。VPN 会替任何地址接通连接，不能用来试 */
     private fun lanAddress(): String? = ServerSocket(0).use { probe ->
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }

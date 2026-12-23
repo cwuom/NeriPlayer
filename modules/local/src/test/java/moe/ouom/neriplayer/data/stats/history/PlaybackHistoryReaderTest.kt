@@ -101,6 +101,26 @@ class PlaybackHistoryReaderTest {
     }
 
     @Test
+    fun `artists and albums can be sorted by when they were played`() = withReader { reader, database ->
+        val old = track(1, "A", 900, 9, from = monday, to = monday.plusDays(1))
+        val back = track(2, "B", 100, 1, from = monday.plusDays(1), to = monday.plusDays(4))
+        val new = track(3, "C", 500, 5, from = monday.plusDays(3), to = monday.plusDays(3))
+        val early = track(4, "C", 10, 1, from = monday.minusDays(1), to = monday.minusDays(1))
+        val undated = track(5, "D", 700, 7, from = monday, to = monday.plusDays(2)).copy(firstPlayedAt = 0L)
+        database.store(listOf(old, back, new, early, undated), listOf(bucket(back, monday.plusDays(4), 100, 1), bucket(new, monday.plusDays(3), 500, 5)))
+        val recent = PlaybackStatsQuery(sort = PlaybackStatsSort.RECENT)
+        val first = PlaybackStatsQuery(sort = PlaybackStatsSort.FIRST_PLAYED)
+
+        assertEquals(listOf("B", "C", "D", "A"), reader.artists(recent, everything).map { it.name })
+        assertEquals("the unknown start comes last", listOf("C", "A", "B", "D"), reader.artists(first, everything).map { it.name })
+        assertEquals(listOf("Album 2", "Album 3", "Album 5", "Album 1", "Album 4"), reader.albums(recent, everything).map { it.name })
+        assertEquals(listOf("Album 4", "Album 1", "Album 2", "Album 3", "Album 5"), reader.albums(first, everything).map { it.name })
+        assertEquals("a page is cut from the same order", listOf("C", "D"), reader.artists(recent, PlaybackHistorySlice(1, 2)).map { it.name })
+        val lately = on(monday.plusDays(3), monday.plusDays(4)).copy(sort = PlaybackStatsSort.FIRST_PLAYED)
+        assertEquals("only what happened in these days counts", listOf("C", "B"), reader.artists(lately, everything).map { it.name })
+    }
+
+    @Test
     fun `nothing is read before the statistics are ready`(): Unit = runTest {
         val database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).build()
         try {

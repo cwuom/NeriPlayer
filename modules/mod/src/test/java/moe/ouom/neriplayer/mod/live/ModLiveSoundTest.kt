@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.mod.live
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
@@ -62,7 +64,7 @@ class ModLiveSoundTest {
         assertEquals("""{"live":false,"reason":"idle"}""", harness.press("stop"))
         harness.waitFor("the end") { harness.services.live.listening.isEmpty() }
         val count = harness.press("count")
-        kotlinx.coroutines.delay(200)
+        delay(200)
         assertEquals(count, harness.press("count"))
     }
 
@@ -97,10 +99,54 @@ class ModLiveSoundTest {
         neri.menu({ id: 'count', title: 'c', onClick: () => ({ count, most }) })
         """.trimIndent()
     ) { harness ->
-        kotlinx.coroutines.delay(1_500)
+        delay(1_500)
         val answer = harness.press("count")
         assertTrue(answer, answer.endsWith("\"most\":1}"))
         assertTrue(answer, Regex("\\d+").find(answer)!!.value.toInt() in 3..8)
+    }
+
+    private val slowListener = """
+        let count = 0
+        let busy = 0
+        let most = 0
+        const hear = async (millis) => {
+          count++
+          most = Math.max(most, ++busy)
+          await new Promise((resolve) => setTimeout(resolve, millis))
+          busy--
+        }
+        neri.menu({ id: 'count', title: 'c', onClick: () => ({ count, most }) })
+        """.trimIndent()
+
+    private suspend fun ModTestHarness.firstFrame() = passed("\"count\":0,")
+
+    /** 等到第二帧开始处理，看它是不是等到了前一帧结束 */
+    private suspend fun ModTestHarness.secondFrame(): String = passed("\"count\":1,")
+
+    private suspend fun ModTestHarness.passed(state: String): String = withTimeout(20_000) {
+        while (state in press("count")) delay(10)
+        press("count")
+    }
+
+    @Test
+    fun aFrameThatTakesManySecondsIsNotFollowedByASecondOneMeanwhile() = listening(
+        "$slowListener\nneri.audio.listen(() => hear(5_500))"
+    ) { harness ->
+        harness.firstFrame()
+        assertEquals("""{"count":2,"most":1}""", harness.secondFrame())
+        assertFalse(harness.log(ID), "audio.listen" in harness.log(ID))
+    }
+
+    /** 收回权限时应用不再等，脚本里的那一次却还在跑 */
+    @Test
+    fun startingOverWaitsForTheFrameThatIsStillBeingHandled() = listening(
+        "$slowListener\nneri.audio.listen(() => hear(1_000))"
+    ) { harness ->
+        harness.firstFrame()
+        harness.manager.setGranted(ID, ModPermission.AudioRead, false)
+        harness.waitFor("the end") { harness.services.live.listening.isEmpty() }
+        harness.manager.setGranted(ID, ModPermission.AudioRead, true)
+        assertEquals("""{"count":2,"most":1}""", harness.secondFrame())
     }
 
     @Test

@@ -12,6 +12,9 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+/** 对着的那个歌单。[platform] 为空的是用户的本地歌单，编号相同也和平台上的不是一回事 */
+internal data class TracePlaylist(val id: String, val platform: String? = null)
+
 /**
  * 从交接的内容里认出“对着什么做的”
  *
@@ -23,6 +26,9 @@ internal object TraceSubject {
 
     /** 一秒钟可能有好几次的，不分是哪首歌，全部合并在一起 */
     private val STREAMS = setOf(ModHook.LyricLine.id, ModHook.LyricWord.id, "audio.frame")
+
+    /** 说的是收藏下来的平台内容，不是本地歌单 */
+    private val COLLECTIONS = setOf("library.save", "library.unsave", "library.isSaved", "library.savedSongs")
     private val SWITCHES = listOf("favorite", "liked", "enabled")
 
     fun read(kind: TraceKind, name: String, value: JsonElement, permission: ModPermission?): TraceEntry {
@@ -44,12 +50,18 @@ internal object TraceSubject {
         else -> (fields["song"] as? JsonObject)?.text("title")
     }
 
-    /** 对着哪个歌单，没有时为空 */
-    fun playlistId(name: String, value: JsonElement): String? =
-        if (name.startsWith("library.") || name.startsWith("platform.")) (value as? JsonObject)?.text("id") else null
+    /** 对着哪个歌单，没有时为空。来自哪里由操作的名字决定，给本地歌单的操作多写一个平台也不会被当成平台的 */
+    fun playlist(name: String, value: JsonElement, id: String? = (value as? JsonObject)?.text("id")): TracePlaylist? {
+        if (id == null) return null
+        if (name.startsWith("platform.") || name in COLLECTIONS) return (value as? JsonObject)?.text("platform")?.let { TracePlaylist(id, it) }
+        return if (name.startsWith("library.")) TracePlaylist(id) else null
+    }
 
     /** 模组改歌单时只给编号，歌单叫什么要从它之前读到的列表里认 */
-    fun titlesIn(name: String, value: JsonElement, answer: JsonElement): Map<String, String> = when {
+    fun titlesIn(name: String, value: JsonElement, answer: JsonElement): Map<TracePlaylist, String> =
+        titlesById(name, value, answer).mapNotNull { (id, title) -> playlist(name, value, id)?.let { it to title } }.toMap()
+
+    private fun titlesById(name: String, value: JsonElement, answer: JsonElement): Map<String, String> = when {
         name.endsWith(".playlists") -> (answer as? JsonArray).orEmpty().mapNotNull { playlist ->
             val fields = playlist as? JsonObject
             fields?.text("id")?.let { id -> fields.text("title")?.let { id to it } }

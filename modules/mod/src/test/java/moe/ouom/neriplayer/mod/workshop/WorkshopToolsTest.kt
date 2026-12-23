@@ -120,6 +120,28 @@ class WorkshopToolsTest {
         assertTrue("a run by a tool is not a tap", run.trial)
     }
 
+    /** 平台歌单的名字是模组自己读到的，本地歌单的是应用查到的。编号相同也不能把后者带出去 */
+    @Test
+    fun theActivityHidesNamesOfTheLibraryWhereverTheyWouldShow() = runBlocking {
+        val code = """
+            neri.menu({ id: 'go', title: 'Go', onClick: async (song) => {
+              await neri.platform.playlists('netease')
+              await neri.library.add('2', [song])
+              await neri.library.songs('2').catch(() => {})
+              await neri.platform.songs('netease', '2').catch(() => {})
+              await neri.platform.songs('netease', '5')
+            } })
+        """.trimIndent()
+        val permissions = listOf("ui.menu", "library.read", "library.write", "platform.read")
+        call("mod_write", "source" to ModTestHarness.neri(code, *permissions.map { "permission $it" }.toTypedArray()))
+        workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.LibraryWrite, ModPermission.PlatformRead))
+        assertNull(call("mod_run", "id" to ModTestHarness.ID, "part" to "menu.go").string("error"))
+        val hidden = call("mod_trace", "id" to ModTestHarness.ID).text
+        assertTrue(hidden, "歌单 5" in hidden && "歌单 2" !in hidden)
+        harness.manager.setGranted(ModTestHarness.ID, ModPermission.LibraryRead, true)
+        assertTrue("歌单 2" in call("mod_trace", "id" to ModTestHarness.ID).text)
+    }
+
     /** 接口名写错的脚本跑起来必然出错，不该拿去问用户 */
     @Test
     fun codeThatCannotRunNeverReachesTheUser() = runBlocking {

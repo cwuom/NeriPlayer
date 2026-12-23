@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -218,12 +219,13 @@ private fun McpDialogSwitch(title: Int, description: Int, checked: Boolean, onCh
 internal fun rememberMcpSwitch(repository: SettingsRepository, setting: AutoSettingSpec<Boolean>): (Boolean) -> Unit {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     return { value ->
         scope.launch {
             try {
                 repository.setSetting(setting, value)
             } catch (error: IOException) {
-                AppFeedback.showToast(context, context.getString(R.string.toast_save_failed, error.localizedMessage.orEmpty()))
+                AppFeedback.showToast(context, resources.getString(R.string.toast_save_failed, error.localizedMessage.orEmpty()))
             }
         }
     }

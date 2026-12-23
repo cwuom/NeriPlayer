@@ -99,6 +99,18 @@ class ModWebLoginActivityTest {
     }
 
     @Test
+    fun thePathsThePageWentThroughAreKeptWithoutWhatFollowsThem() {
+        val controller = open()
+        val web = controller.get().view<WebView>()
+        fun visited() = Bundle().also { controller.saveInstanceState(it) }.getStringArrayList("visited").orEmpty()
+        web.webViewClient.doUpdateVisitedHistory(web, "https://example.com/auth/back?code=secret#top", false)
+        assertEquals("https://example.com/auth/back", visited().last())
+        for (page in 1..200) web.webViewClient.doUpdateVisitedHistory(web, "https://example.com/$page", false)
+        assertEquals("a page that changes its address all the time", 50, visited().size)
+        assertEquals("https://example.com/200", visited().last())
+    }
+
+    @Test
     fun theEndOfALongAddressStaysVisible() {
         val activity = open().get()
         val web = activity.view<WebView>()

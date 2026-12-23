@@ -69,26 +69,28 @@ internal class ModLiveTextures private constructor(private val spectrum: Strip?,
     }
 
     private fun upload() {
-        spectrum?.show { index, put -> put(bands[index], peaks[index]) }
-        waveform?.show { index, put -> put(wave[index] * 0.5f + 0.5f, 0f) }
+        spectrum?.show({ bands[it] }, { peaks[it] })
+        waveform?.show({ wave[it] * 0.5f + 0.5f }, { 0f })
     }
 
     private class Strip(private val shader: RuntimeShader, private val name: String, private val width: Int) {
         /** 上一张可能还在画，所以两张轮流用 */
         private val bitmaps = List(2) { Bitmap.createBitmap(width, 1, Bitmap.Config.RGBA_F16) }
-        private val pixels: ShortBuffer = ShortBuffer.allocate(width * CHANNELS)
+        private val pixels = ShortArray(width * CHANNELS)
+        private val buffer = ShortBuffer.wrap(pixels)
         private var turn = 0
 
-        fun show(fill: (index: Int, put: (Float, Float) -> Unit) -> Unit) {
-            pixels.clear()
-            val put = { red: Float, green: Float ->
-                pixels.put(Half.toHalf(red)).put(Half.toHalf(green)).put(0).put(OPAQUE)
-                Unit
+        /** 每一帧都要做，内联以后不用新建任何回调 */
+        inline fun show(red: (index: Int) -> Float, green: (index: Int) -> Float) {
+            repeat(width) { index ->
+                val at = index * CHANNELS
+                pixels[at] = half(red(index))
+                pixels[at + 1] = half(green(index))
+                pixels[at + 3] = OPAQUE
             }
-            repeat(width) { fill(it, put) }
-            pixels.flip()
+            buffer.rewind()
             turn = 1 - turn
-            val bitmap = bitmaps[turn].apply { copyPixelsFromBuffer(pixels) }
+            val bitmap = bitmaps[turn].apply { copyPixelsFromBuffer(buffer) }
             // 里面是数值而不是颜色，不能跟着屏幕的色域换算
             shader.setInputBuffer(name, BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                 filterMode = BitmapShader.FILTER_MODE_LINEAR
@@ -107,7 +109,10 @@ internal class ModLiveTextures private constructor(private val spectrum: Strip?,
         private const val FADE = 0.12f
         private const val PEAK_FALL = 0.006f
         private const val SILENT_NANOS = 250_000_000L
-        private val OPAQUE = Half.toHalf(1f)
+        private val OPAQUE = half(1f)
+
+        /** 直接把 [Half.toHalf] 的结果写进数组，lint 会当成转换成了别的类型 */
+        private fun half(value: Float): Short = Half.toHalf(value)
 
         fun of(shader: RuntimeShader, declared: ShaderUniforms): ModLiveTextures? {
             val spectrum = if (SPECTRUM in declared.inputs) Strip(shader, SPECTRUM, BANDS) else null

@@ -83,9 +83,9 @@ Beats are guessed from the sound. They are reliable in songs with clear drums. S
 
 ### If your function is slow
 
-The app sends the next frame only after your function, including the promise it returns, has finished with the last one. A slow function simply gets fewer frames and never a backlog, so you do not have to skip frames yourself. A beat that was missed in between is counted in the next frame.
+The app sends the next frame only after your function, including the promise it returns, has finished with the last one. A slow function simply gets fewer frames and never a backlog, so you do not have to skip frames yourself. A beat that was missed in between is counted in the next frame. Being slow is not an error, and the same function never runs twice at the same time.
 
-After 5 errors in a row the app stops sending, and the log names the line. It starts again when you change the script or turn the mod off and on.
+The app stops sending after 5 errors in a row, or when one frame is still not finished after 5 minutes, which usually means it waits for a promise that never settles. The log names the reason. It starts again when you change the script or turn the mod off and on.
 
 ### Why nothing arrives
 

@@ -98,13 +98,14 @@ internal fun ModAssistantDialog(context: AssistantContext?, onAnswer: (String) -
 @Composable
 private fun rememberPromptCopier(): (AssistantTask) -> Unit {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     return { task ->
         scope.launch {
             val authoring = AppContainer.mods.authoring
             val text = withContext(Dispatchers.IO) { authoring.prompt().build(task, authoring.example()) }
             val copied = context.getSystemService(ClipboardManager::class.java)?.copyPlainTextSafely("mod_prompt", text)
-            copied?.let { AppFeedback.show(context, context.getString(it.copyMessageRes())) }
+            copied?.let { AppFeedback.show(context, resources.getString(it.copyMessageRes())) }
         }
     }
 }

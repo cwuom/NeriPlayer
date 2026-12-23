@@ -62,9 +62,9 @@ internal class ModAttention(private val now: () -> Long) {
     /** 真的有人刚点过，不是 AI 工具在试 */
     fun isTapped(modId: String): Boolean = isUsing(modId, ModTrigger.Tap)
 
-    /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做 */
+    /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
-        if (isUsing(modId, ModTrigger.Trial) && !isUsing(modId, ModTrigger.Tap)) {
+        if (isUsing(modId, ModTrigger.Trial) && !isRunning(modId, ModTrigger.Tap)) {
             throw ModRefusedException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
         }
     }

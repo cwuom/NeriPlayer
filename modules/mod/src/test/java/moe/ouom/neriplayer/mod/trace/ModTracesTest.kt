@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.mod.trace
 
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -12,8 +15,10 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +137,60 @@ class ModTracesTest {
         assertEquals(TraceProblem.OUTSIDE to "other.example.com", refused.getValue(ModTraces.FETCH).run { problem to subject })
         assertEquals("nobody tapped it", TraceProblem.UNASKED, refused.getValue("ui.copy").problem)
         assertTrue("a refused host was never reached", read().none { it.kind == TraceKind.Host })
+    }
+
+    /** 没有权限的模组不能借这份记录打听本地歌单叫什么，AI 工具看得到它 */
+    @Test
+    fun aRefusedRequestLeavesOnlyTheNumberItWasGiven() = runBlocking {
+        install(
+            menu(
+                """
+                await neri.library.songs('2').catch(() => {})
+                await neri.platform.songs('netease', '2').catch(() => {})
+                await neri.platform.playlists('netease')
+                await neri.platform.songs('netease', '5')
+                await neri.library.songs('5').catch(() => {})
+                """
+            ), "ui.menu", "platform.read", "library.read", without = setOf(ModPermission.LibraryRead)
+        )
+        tap().getOrThrow()
+        fun subjects(trace: List<TraceEntry>, name: String) = trace.filter { it.name == name }.map { it.subject to it.local }.toSet()
+        assertEquals(setOf("2" to false, "5" to false), subjects(read(), "library.songs"))
+        assertEquals("a name of the platform is only for that platform", setOf("2" to false, "歌单 5" to false), subjects(read(), "platform.songs"))
+
+        manager.setGranted(ID, ModPermission.LibraryRead, true)
+        tap().getOrThrow()
+        assertTrue(subjects(read(), "library.songs").contains("歌单 2" to true))
+        assertEquals("the same number on a platform is something else", setOf("2", "歌单 5"), subjects(read(), "platform.songs").map { it.first }.toSet())
+    }
+
+    /** 做的时候才同意的，名字也要记下来 */
+    @Test
+    fun aPlaylistIsNamedOnceTheUserAgreed() = runBlocking {
+        install(menu("await neri.library.add('2', [song])"), "ui.menu", "library.write", without = setOf(ModPermission.LibraryWrite))
+        harness.services.consent = { ModConsentAnswer.Allow }
+        tap().getOrThrow()
+        assertEquals("歌单 2" to true, read().single { it.name == "library.add" }.run { subject to local })
+    }
+
+    /** 清空的时候，前一次保存可能刚拿到内容、还没有写完 */
+    @Test
+    fun whatWasClearedIsNotWrittenBackByASaveThatWasStillWaiting() = runBlocking {
+        install(menu(""), "ui.menu")
+        val file = TraceFile(ModStore(File(folder.root, "other"))) { true }
+        val traces = ModTraces(file, this, manager::find, { null }, { 0L })
+        repeat(5) {
+            traces.note(ID, ModTraces.GRANTED)
+            val both = synchronized(file) {
+                val saving = launch(Dispatchers.Default) { traces.save(ID) }
+                Thread.sleep(50)
+                val clearing = launch(Dispatchers.Default) { traces.clear(ID) }
+                Thread.sleep(50)
+                listOf(saving, clearing)
+            }
+            both.joinAll()
+            assertEquals(emptyList<TraceEntry>(), file.read(ID).entries)
+        }
     }
 
     @Test

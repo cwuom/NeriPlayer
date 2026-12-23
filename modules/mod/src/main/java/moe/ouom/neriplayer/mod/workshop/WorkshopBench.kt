@@ -55,13 +55,13 @@ class WorkshopBench internal constructor(
     /** [after] 之后的日志，传 0 取全部 */
     fun logs(id: String, after: Long): List<ModLogLine> = newLines(open(id).id, after)
 
-    /** 它做过什么，新的在前面。模组不能读歌单时，歌单和歌的名字是应用自己查到的，不能从这里漏给 AI */
+    /** 它做过什么，新的在前面。模组不能读歌单时，歌单的名字是应用自己查到的，不能从这里漏给 AI */
     suspend fun trace(id: String, group: TraceGroup?, refused: Boolean, since: Long): List<TraceEntry> {
         val mod = open(id)
         val named = mod.isGranted(ModPermission.LibraryRead)
         return manager.traces.view(mod.id).refresh().orEmpty().filter { entry ->
             (group == null || entry.group == group) && (!refused || entry.result == TraceResult.Refused) && entry.until > since
-        }.map { entry -> if (named || !entry.name.startsWith("library.")) entry else entry.copy(subject = null) }
+        }.map { entry -> if (named || !entry.local) entry else entry.copy(subject = null) }
     }
 
     // ---------- 外观 ----------

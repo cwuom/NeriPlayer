@@ -112,7 +112,23 @@ class TraceListTest {
         // 逐字歌词带着歌名也不记，不然每首歌都是单独一条
         assertNull(TraceSubject.read(TraceKind.Event, "lyrics.word", buildJsonObject { put("song", song) }, null).subject)
         val playlists = JsonArray(listOf(buildJsonObject { put("id", "5"); put("title", "常听") }, JsonNull))
-        assertEquals(mapOf("5" to "常听"), TraceSubject.titlesIn("platform.playlists", JsonNull, playlists))
+        val netease = buildJsonObject { put("platform", "netease") }
+        assertEquals(mapOf(TracePlaylist("5", "netease") to "常听"), TraceSubject.titlesIn("platform.playlists", netease, playlists))
+        assertEquals(mapOf(TracePlaylist("5") to "常听"), TraceSubject.titlesIn("library.playlists", JsonNull, playlists))
+    }
+
+    /** 编号相同的两个歌单不是同一个。脚本多写或少写一个平台，都不能让本地歌单看起来像平台的 */
+    @Test
+    fun aPlaylistBelongsToWhereTheOperationLooksForIt() {
+        val both = buildJsonObject { put("id", "2"); put("platform", "netease") }
+        val id = buildJsonObject { put("id", "2") }
+        assertEquals(TracePlaylist("2", "netease"), TraceSubject.playlist("platform.songs", both))
+        assertEquals(TracePlaylist("2"), TraceSubject.playlist("library.songs", both))
+        assertEquals("a saved one is on the platform", TracePlaylist("2", "netease"), TraceSubject.playlist("library.unsave", both))
+        assertNull(TraceSubject.playlist("platform.songs", id))
+        assertNull(TraceSubject.playlist("downloads.start", id))
+        assertNull(TraceSubject.playlist("library.playlists", JsonNull))
+        assertEquals(emptyMap<TracePlaylist, String>(), TraceSubject.titlesIn("platform.create", buildJsonObject { put("title", "x") }, JsonPrimitive("7")))
     }
 
     @Test

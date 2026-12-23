@@ -37,6 +37,20 @@ class RequestGuardTest {
     }
 
     @Test
+    fun aRequestThatGotInWithTheOldKeyIsRefusedLater() {
+        val admitted = listOf(
+            guard.admit(headers(), "key=secret"),
+            guard.admit(headers("authorization" to "Bearer secret"), ""),
+            guard.admit(headers("cookie" to "neri_key_8790=secret"), "")
+        )
+        admitted.forEach { it.recheck() }
+        key = "renewed"
+        for (admission in admitted) assertEquals(401, assertThrows(RequestRefused::class.java) { admission.recheck() }.status)
+        guard.admit(headers(), "key=renewed").recheck()
+        open.admit(headers(), "").recheck()
+    }
+
+    @Test
     fun aWebsiteCannotPointItsNameAtThisDevice() {
         for (host in listOf("evil.example", "evil.example:8790", "", "127.0.0.1.evil.example")) {
             assertEquals(host, 403, assertThrows(RequestRefused::class.java) { open.admit(mapOf("host" to host), "") }.status)

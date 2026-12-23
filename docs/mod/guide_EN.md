@@ -324,7 +324,7 @@ login: {
 
 The app opens the page in a window of its own and the user signs in there. The mod does not see the password that is typed. It only receives the result at the end:
 
-- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. Only cookies that are valid for the whole site can be read, not those limited to a path. With `network *` you only get the cookies of the host of the sign-in page.
+- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
 - `url` is the address the page ended on, and `userAgent` is the browser identity it used. Some platforms expect later requests to carry the same one.
 - Without `done`, the user taps **Done** at the top right after signing in.
 
@@ -569,7 +569,7 @@ Register tasks at the top level. No permission is needed. A mod can have up to 1
 - Tasks run only while the app is open. They never wake the phone at night. A task that was missed while the app was closed runs once after the app is opened, no matter how many times it was missed.
 - The first run comes after one full interval. If something should happen right away, add a button to the settings.
 - A run may take up to 5 minutes. Split larger work over several runs and keep your place in `neri.storage`.
-- The tasks of one mod run one after another, so they never change the same data at once. Different mods do not wait for each other.
+- The tasks of one mod run one after another, so they never change the same data at once. If the last run of a task has not finished or is still waiting when the next one is due, the next one is skipped. Different mods do not wait for each other.
 - No user is involved, so a task cannot open dialogs, copy, share, remove songs from platform accounts or take back likes. Use `neri.ui.toast` to tell the user something.
 - After a failure the task waits for the next interval. Do not rely on it for anything where timing matters.
 
@@ -650,7 +650,7 @@ const plays = await neri.history.of(song)                                       
 - Except for `summary` and `of`, you get one page at a time, 100 entries unless you say otherwise and 500 at most. Pass `next` on as `after`. `null` means there is no more. `neri.collect` reads every page for you and also works with `neri.downloads.list`.
 - A song has one entry per day, there is no finer log. Some very old records have no day. `undated` is `true` then, and numbers by day add up to less.
 - The database does the sums, so do not read every record to add them up. Each mod can read 1200 times an hour.
-- A trial run in the editor or by an AI tool gets made-up sample records. AI tools can see what you write to the log, so do not print real records.
+- A trial run in the editor or by an AI tool gets made-up sample records. If the mod asks for `history.read`, the script is started separately for the trial. Variables and timers begin from scratch and never mix with normal use, and the app goes back to a normal start a little later or on the next use. Only `neri.storage` is shared by both. AI tools can see what you write to the log, so do not print real records.
 
 ### Downloaded songs
 

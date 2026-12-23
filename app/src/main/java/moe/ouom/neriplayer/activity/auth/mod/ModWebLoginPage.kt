@@ -24,12 +24,20 @@ internal class ModWebLoginPage(
     fun mayOpen(address: String): Boolean =
         address == BLANK || address.toHttpUrlOrNull()?.let { it.isHttps || belongs(it) } == true
 
-    /** 去这些地址各取一次 Cookie，登录页自己的排在最前面 */
+    /**
+     * 去这些地址各取一次 Cookie，登录页自己的排在最前面
+     *
+     * 限定在某个路径下的 Cookie 只有拿那个路径去问才给，所以去过的网页还要按原来的路径再问一遍。
+     * 它们排在后面，同名时以整个网站都能用的那个为准
+     */
     fun cookieAddresses(visited: Collection<String>): List<String> {
         val declared = hosts.filter { it != NetworkRule.ANY }.map { "https://${it.replaceFirst("*.", "www.")}/" }
-        return (listOfNotNull(start) + visited.mapNotNull { it.toHttpUrlOrNull() } + declared.mapNotNull { it.toHttpUrlOrNull() })
-            .filter(::belongs).map { it.newBuilder().encodedPath("/").query(null).fragment(null).build().toString() }.distinct()
+        val pages = (listOf(url) + visited).mapNotNull { it.toHttpUrlOrNull() }.filter(::belongs)
+        val sites = pages + declared.mapNotNull { it.toHttpUrlOrNull() }.filter(::belongs)
+        return (sites.map { it.at("/") } + pages.map { it.at(it.encodedPath) }).distinct()
     }
+
+    private fun HttpUrl.at(path: String): String = newBuilder().encodedPath(path).query(null).fragment(null).build().toString()
 
     /** 没有写要等哪些 Cookie 时，由用户自己点完成 */
     fun isDone(cookies: Map<String, String>): Boolean = done.isNotEmpty() && done.all { !cookies[it].isNullOrEmpty() }

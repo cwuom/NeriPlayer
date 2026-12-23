@@ -45,22 +45,23 @@ internal class SampleHistory(private val today: LocalDate) : ModHistory {
             .map { (key, plays) -> ModPlayedSong(key.second, plays.total(), key.first.toString()) }.slice(query)
 
     override suspend fun songs(query: ModHistoryQuery): List<ModPlayedSong> =
-        plays(query).groupBy { it.song }.map { (song, plays) -> ModPlayedSong(song, plays.total()) }.sortedWith(
-            when (query.order) {
-                ModHistoryOrder.Plays -> compareByDescending { it.plays.count }
-                ModHistoryOrder.Time -> compareByDescending { it.plays.listenMs }
-                ModHistoryOrder.Recent -> compareByDescending { it.plays.lastAt }
-                ModHistoryOrder.First -> compareBy { it.plays.firstAt }
-            }
-        ).slice(query)
+        ranked(query, Play::song).map { (song, plays) -> ModPlayedSong(song, plays.total()) }
 
     override suspend fun artists(query: ModHistoryQuery): List<ModPlayedGroup> = groups(query, SongItem::artist)
     override suspend fun albums(query: ModHistoryQuery): List<ModPlayedGroup> = groups(query, SongItem::album)
 
     private fun groups(query: ModHistoryQuery, name: (SongItem) -> String): List<ModPlayedGroup> =
-        plays(query).groupBy { name(it.song) }.map { (name, plays) ->
-            ModPlayedGroup(name, plays.songs(), plays.count(), plays.listened(), null)
-        }.sortedByDescending { if (query.order == ModHistoryOrder.Time) it.listenMs else it.plays }.slice(query)
+        ranked(query) { name(it.song) }.map { (name, plays) -> ModPlayedGroup(name, plays.songs(), plays.count(), plays.listened(), null) }
+
+    private fun <K> ranked(query: ModHistoryQuery, key: (Play) -> K): List<Map.Entry<K, List<Play>>> =
+        plays(query).groupBy(key).entries.sortedByDescending { (_, plays) ->
+            when (query.order) {
+                ModHistoryOrder.Plays -> plays.count()
+                ModHistoryOrder.Time -> plays.listened()
+                ModHistoryOrder.Recent -> plays.maxOf(Play::at)
+                ModHistoryOrder.First -> -plays.minOf(Play::at)
+            }
+        }.slice(query)
 
     override suspend fun days(query: ModHistoryQuery): List<ModPlayedDay> =
         plays(query).groupBy { it.day }.toSortedMap(reverseOrder()).map { (day, plays) ->
