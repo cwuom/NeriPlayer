@@ -37,7 +37,12 @@ class ModsConfig(
 )
 
 /** 安全模式专用：在 [MusicCore] 之前调用，只改索引，不运行任何模组。返回关掉了几个 */
-fun turnOffAllMods(homePath: String): Int = disableAllModsOffline(File(homePath))
+@Throws(NeriException::class)
+fun turnOffAllMods(homePath: String): Int = try {
+    disableAllModsOffline(File(homePath))
+} catch (error: IOException) {
+    throw error.toModException()
+}
 
 data class ModInstallResult(val name: String, val failedToRun: Boolean)
 

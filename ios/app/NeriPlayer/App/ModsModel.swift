@@ -258,12 +258,15 @@ final class ModQuestionWindow {
 }
 
 extension ModsConfig {
+    /// 脚本、设置和模组自己存的数据都在这下面
+    nonisolated static func home(in support: URL) -> String { support.appending(path: "mods-home", directoryHint: .isDirectory).path }
+
     static func app(support: URL) -> ModsConfig {
         let bundle = Bundle.main
         let built = bundle.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return ModsConfig(
-            homePath: support.appending(path: "mods-home", directoryHint: .isDirectory).path,
+            homePath: home(in: support),
             assetsPath: bundle.bundleURL.appending(path: "mod", directoryHint: .isDirectory).path,
             appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))", language: bundle.preferredLocalizations.first ?? "zh-Hans"
         )

@@ -138155,6 +138155,16 @@
         }
       }
     },
+    "没有正在用的模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No mods are on"
+          }
+        }
+      }
+    },
     "没有登录任何平台可能导致搜索、歌单和播放资源访问受限。你可以现在返回连接，也可以继续，之后再到设置中登录。": {
       "localizations": {
         "en": {
@@ -139119,6 +139129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่มีเพลงลำดับนั้น มีทั้งหมด %lld เพลง"
+          }
+        }
+      }
+    },
+    "没能停用，可能是存储空间不够。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't turn them off. Storage may be full."
           }
         }
       }
@@ -148679,6 +148699,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ใช้คุณภาพการเล่นที่ตั้งไว้สำหรับ Wi‑Fi"
+          }
+        }
+      }
+    },
+    "用了模组的话先试这个。设置都会留着，之后可以逐个打开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you use mods, try this first. Their settings are kept, and you can turn them back on one by one."
           }
         }
       }
