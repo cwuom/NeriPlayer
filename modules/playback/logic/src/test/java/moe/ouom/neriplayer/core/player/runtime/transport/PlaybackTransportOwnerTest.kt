@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.runtime.transport
 
 
+import android.media.AudioManager
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -203,6 +204,7 @@ class PlaybackTransportOwnerTest {
             effectiveNativePath = true, sinkPlaying = true, nativeOpened = true,
             nativeStreaming = true, nativeTransportHealthy = true
         )
+        port.transport = port.transport.copy(playWhenReady = true)
         port.usb = healthy
         assertTrue(owner.isUsbNativePlaybackStable())
         assertTrue(owner.shouldUseUsbFocusGuard())
@@ -247,6 +249,94 @@ class PlaybackTransportOwnerTest {
     }
 
     @Test
+    fun `USB playback resumes once when a short focus loss ends`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+        var awaitingDuringPause = false
+        port.onFocusLossPause = { awaitingDuringPause = owner.isAwaitingUsbFocusReturn() }
+
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        assertTrue(awaitingDuringPause)
+        assertTrue(owner.isAwaitingUsbFocusReturn())
+        owner.resumeAfterUsbFocusReturn()
+        owner.resumeAfterUsbFocusReturn()
+        assertEquals(1, port.focusReturnResumes)
+        assertFalse(owner.isAwaitingUsbFocusReturn())
+    }
+
+    @Test
+    fun `USB playback stays paused after a permanent focus loss`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS), port.focusLossPauses)
+        assertFalse(owner.isAwaitingUsbFocusReturn())
+        owner.resumeAfterUsbFocusReturn()
+        assertEquals(0, port.focusReturnResumes)
+    }
+
+    @Test
+    fun `permanent loss during a short one cancels the pending USB resume`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+
+        owner.resumeAfterUsbFocusReturn()
+        assertEquals(0, port.focusReturnResumes)
+    }
+
+    @Test
+    fun `moving the position while focus is away keeps the pending USB resume`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        port.transport = port.transport.copy(currentPositionMs = 42_000L)
+
+        assertTrue(owner.isAwaitingUsbFocusReturn())
+        owner.resumeAfterUsbFocusReturn()
+        assertEquals(1, port.focusReturnResumes)
+    }
+
+    @Test
+    fun `user commands and output changes cancel the pending USB resume`() = runTest {
+        val changes = mapOf<String, RecordingPort.() -> Unit>(
+            "user paused or switched song" to { transport = transport.copy(requestToken = transport.requestToken + 1) },
+            "user already resumed" to { transport = transport.copy(resumeRequested = true) },
+            "USB exclusive turned off" to { usb = usb.copy(enabled = false) },
+            "mixed playback turned on" to { usb = usb.copy(mixedPlayback = true) }
+        )
+        changes.forEach { (name, change) ->
+            val port = playingUsbPort()
+            val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+            owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            port.change()
+
+            assertFalse(name, owner.isAwaitingUsbFocusReturn())
+            owner.resumeAfterUsbFocusReturn()
+            assertEquals(name, 0, port.focusReturnResumes)
+        }
+    }
+
+    @Test
+    fun `paused USB stream does not ask for the focus guard while its sink is still stopping`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+        assertTrue(owner.shouldUseUsbFocusGuard())
+
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+
+        assertFalse(owner.shouldUseUsbFocusGuard())
+        owner.applyAudioFocusPolicyOnMainThread()
+        assertEquals(listOf(false), port.foregroundGuardEnabled)
+    }
+
+    @Test
     fun `network wake lock is held only while the current stream loads`() = runTest {
         val port = RecordingPort()
         val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
@@ -274,6 +364,14 @@ class PlaybackTransportOwnerTest {
         owner.onMediaLoadingChanged(false)
 
         assertEquals(listOf(C.WAKE_MODE_NETWORK, C.WAKE_MODE_LOCAL), port.wakeModes)
+    }
+
+    private fun playingUsbPort(): RecordingPort = RecordingPort().apply {
+        transport = transport.copy(resumeRequested = true, playWhenReady = true, isPlaying = true)
+        usb = usb().copy(
+            effectiveNativePath = true, sinkPlaying = true, nativeOpened = true,
+            nativeStreaming = true, nativeTransportHealthy = true
+        )
     }
 
     private fun usb(): UsbFocusSnapshot = UsbFocusSnapshot(
@@ -305,7 +403,8 @@ class PlaybackTransportOwnerTest {
             playerPlaybackState = Player.STATE_IDLE,
             currentPositionMs = 0L,
             restoredPlaybackCanAutoResume = false,
-            playerInitialized = true
+            playerInitialized = true,
+            requestToken = 1L
         )
         var usb = UsbFocusSnapshot(
             enabled = false,
@@ -324,6 +423,8 @@ class PlaybackTransportOwnerTest {
         val audioFocusEnabled = mutableListOf<Boolean>()
         val foregroundGuardEnabled = mutableListOf<Boolean>()
         val focusLossPauses = mutableListOf<Int>()
+        var focusReturnResumes = 0
+        var onFocusLossPause: () -> Unit = {}
         override fun ensureInitialized() { ensureCalls++ }
         override fun transportSnapshot(includePosition: Boolean, includeRestore: Boolean): PlaybackTransportSnapshot = transport
         override fun usbFocusSnapshot(includeHealth: Boolean, includeOpenGate: Boolean): UsbFocusSnapshot = usb
@@ -336,7 +437,17 @@ class PlaybackTransportOwnerTest {
             mixedPlayback: Boolean,
             transportActive: Boolean
         ) { foregroundGuardEnabled += enabled }
-        override fun pauseForUsbFocusLoss(change: Int) { focusLossPauses += change }
+        override fun pauseForUsbFocusLoss(change: Int) {
+            focusLossPauses += change
+            onFocusLossPause()
+            transport = transport.copy(
+                resumeRequested = false,
+                playWhenReady = false,
+                isPlaying = false,
+                requestToken = transport.requestToken + 2
+            )
+        }
+        override fun resumeAfterUsbFocusReturn() { focusReturnResumes++ }
         val wakeModes = mutableListOf<Int>()
         override fun setWakeMode(wakeMode: Int) { wakeModes += wakeMode }
     }

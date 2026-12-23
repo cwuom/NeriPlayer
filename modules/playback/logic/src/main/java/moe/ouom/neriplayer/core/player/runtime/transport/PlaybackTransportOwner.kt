@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.runtime.transport
 
+import android.media.AudioManager
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -21,7 +22,8 @@ data class PlaybackTransportSnapshot(
     val playerPlaybackState: Int,
     val currentPositionMs: Long,
     val restoredPlaybackCanAutoResume: Boolean,
-    val playerInitialized: Boolean
+    val playerInitialized: Boolean,
+    val requestToken: Long
 )
 
 data class UsbFocusSnapshot(
@@ -49,6 +51,7 @@ interface PlaybackTransportPort {
     fun updateForegroundFocusGuard(enabled: Boolean, usbEnabled: Boolean, mixedPlayback: Boolean,
                                    transportActive: Boolean)
     fun pauseForUsbFocusLoss(change: Int)
+    fun resumeAfterUsbFocusReturn()
     fun setWakeMode(wakeMode: Int)
 }
 
@@ -60,6 +63,11 @@ class PlaybackTransportOwner(
     private var lastAutoTrackAdvanceAtMs = 0L
     @Volatile
     private var lastUsbFocusDisruptionAtMs = 0L
+    /** 因短暂失去焦点而暂停时的请求令牌；用户按暂停、播放或切歌会推进令牌，记录随之失效 */
+    @Volatile
+    private var shortFocusLossToken: Long? = null
+    @Volatile
+    private var pausingForShortFocusLoss = false
     private var currentWakeMode = DEFAULT_PLAYBACK_WAKE_MODE
     private var mediaWakeMode = DEFAULT_PLAYBACK_WAKE_MODE
     private var mediaLoading = true
@@ -70,6 +78,7 @@ class PlaybackTransportOwner(
 
     fun resetForRelease() {
         lastAutoTrackAdvanceAtMs = 0L
+        shortFocusLossToken = null
     }
 
     fun markAutoTrackAdvance() {
@@ -191,13 +200,46 @@ class PlaybackTransportOwner(
             mainScope.launch { pauseForUsbFocusLoss(change) }
             return
         }
+        if (change == AudioManager.AUDIOFOCUS_LOSS) shortFocusLossToken = null
         if (!state.hasPlaybackIntent()) return
         NPLogger.w(
             "NERI-PlayerManager",
             "pause USB exclusive playback after audio focus loss: change=$change " +
                 "playWhenReady=${state.playWhenReady} isPlaying=${state.isPlaying}"
         )
-        port.pauseForUsbFocusLoss(change)
+        if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pauseUntilUsbFocusReturns(change)
+        else port.pauseForUsbFocusLoss(change)
+    }
+
+    // 播放线程可能在暂停返回前就来归还焦点，先立标记再暂停
+    private fun pauseUntilUsbFocusReturns(change: Int) {
+        pausingForShortFocusLoss = true
+        try {
+            port.pauseForUsbFocusLoss(change)
+            shortFocusLossToken = port.transportSnapshot().requestToken
+        } finally {
+            pausingForShortFocusLoss = false
+        }
+    }
+
+    /**
+     * 播放因短暂失去焦点而停下，且用户之后没有按暂停、播放或切歌；这期间要保留焦点申请才能收到归还回调
+     * 拖动进度只改变接着放的位置，不取消恢复，与系统输出一致
+     */
+    fun isAwaitingUsbFocusReturn(): Boolean {
+        if (pausingForShortFocusLoss) return true
+        val token = shortFocusLossToken ?: return false
+        return port.transportSnapshot().isStillPausedAt(token) && port.usbFocusSnapshot().isExclusive()
+    }
+
+    private fun PlaybackTransportSnapshot.isStillPausedAt(token: Long): Boolean =
+        requestToken == token && !hasPlaybackIntent()
+
+    fun resumeAfterUsbFocusReturn() {
+        if (!isAwaitingUsbFocusReturn()) return
+        shortFocusLossToken = null
+        NPLogger.i("NERI-PlayerManager", "resume USB exclusive playback after audio focus returned")
+        port.resumeAfterUsbFocusReturn()
     }
 
     private fun UsbFocusSnapshot.isExclusive(): Boolean = enabled && !mixedPlayback
@@ -216,7 +258,8 @@ class PlaybackTransportOwner(
     fun applyAudioFocusPolicyOnMainThread() {
         if (!port.transportSnapshot().playerInitialized) return
         val usb = port.usbFocusSnapshot()
-        val useGuard = usb.shouldUseFocusGuard()
+        val transportActive = isTransportActiveWithoutInitialization()
+        val useGuard = usb.shouldGuardFocus(transportActive)
         val handleFocus = !usb.mixedPlayback && !usb.shouldBypassPlatformFocus()
         port.logFocusPolicy(usb.enabled, usb.mixedPlayback, handleFocus)
         port.setAudioAttributes(handleFocus)
@@ -224,11 +267,12 @@ class PlaybackTransportOwner(
             enabled = useGuard,
             usbEnabled = usb.enabled,
             mixedPlayback = usb.mixedPlayback,
-            transportActive = isTransportActiveWithoutInitialization()
+            transportActive = transportActive
         )
     }
 
-    fun shouldUseUsbFocusGuard(): Boolean = port.usbFocusSnapshot().shouldUseFocusGuard()
+    fun shouldUseUsbFocusGuard(): Boolean =
+        port.usbFocusSnapshot().shouldGuardFocus(isTransportActiveWithoutInitialization())
 
     fun shouldBypassPlatformFocus(): Boolean = port.usbFocusSnapshot().shouldBypassPlatformFocus()
 
@@ -288,6 +332,10 @@ class PlaybackTransportOwner(
 
     private fun PlaybackTransportSnapshot.hasTransportIntent(): Boolean =
         resumeRequested || playJobActive || pendingPauseJobActive || playWhenReady || isPlaying
+
+    // 刚暂停时输出还没停稳，此时再申请会把焦点从别的应用手里抢回来
+    private fun UsbFocusSnapshot.shouldGuardFocus(transportActive: Boolean): Boolean =
+        transportActive && shouldUseFocusGuard()
 
     private fun UsbFocusSnapshot.shouldUseFocusGuard(): Boolean = enabled && !mixedPlayback &&
         effectiveNativePath && sinkPlaying && nativeSource == "player_pcm" && nativeStreaming
