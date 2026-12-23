@@ -87,7 +87,10 @@ kotlin {
 // 两边互连的测试各占一个进程，用同一个目录碰头
 val meetingPlaces = listOf("NERI_LAN_SERVE", "NERI_LAN_VISIT").associateWith { providers.environmentVariable(it).orElse("") }
 
-tasks.withType<Test>().configureEach { inputs.properties(meetingPlaces) }
+tasks.withType<Test>().configureEach {
+    inputs.properties(meetingPlaces)
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
     environment("NERI_TEST_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/ltwlan/src/test/resources").asFile.path)
