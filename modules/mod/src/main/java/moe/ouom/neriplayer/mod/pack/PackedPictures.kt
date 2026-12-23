@@ -1,10 +1,9 @@
-package moe.ouom.neriplayer.mod.audio
+package moe.ouom.neriplayer.mod.pack
 
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.mod.ModManager
-import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
