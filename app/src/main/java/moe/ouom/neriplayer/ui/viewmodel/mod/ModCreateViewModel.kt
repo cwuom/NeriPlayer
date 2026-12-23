@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +92,7 @@ internal fun modCreateSteps(starter: ModStarter): List<ModCreateStep> = buildLis
 /** 新建引导：选一个起点，再一步一步填好 */
 internal class ModCreateViewModel(
     private val authoring: ModAuthoring = AppContainer.mods.authoring,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     var open by mutableStateOf(false)
@@ -117,9 +119,9 @@ internal class ModCreateViewModel(
         open = true
         // 每次都重新读，换过界面语言以后说明也跟着换
         viewModelScope.launch {
-            starters = withContext(Dispatchers.IO) { authoring.starters() }
+            starters = withContext(io) { authoring.starters() }
             chinese = authoring.chinese
-            glyphs = withContext(Dispatchers.IO) { authoring.glyphs() }
+            glyphs = withContext(io) { authoring.glyphs() }
         }
     }
 
