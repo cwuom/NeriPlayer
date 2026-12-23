@@ -219,6 +219,8 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
 
+A page can also take the place of Home with `neri.ui.home`, see [Taking over Home](./home_EN.md).
+
 ## 9. Trying it out
 
 - In the **Run panel of the editor** every page has **Open page**. It is the real page: tap it, scroll it, and pages opened from it stay inside the editor. Tapping its name runs `load` once and lists what is shown as text.

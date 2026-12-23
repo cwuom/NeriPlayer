@@ -12,4 +12,5 @@
     <string name="mod_home_from">Início de %1$s</string>
     <string name="mod_home_settings">Configurações do Início</string>
     <string name="mod_home_settings_of">Configurações de %1$s</string>
+    <string name="mod_trace_home_sections">Ler as seções do Início</string>
 </resources>

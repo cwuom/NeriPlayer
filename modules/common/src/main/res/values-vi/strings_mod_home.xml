@@ -12,4 +12,5 @@
     <string name="mod_home_from">Trang chủ từ %1$s</string>
     <string name="mod_home_settings">Cài đặt Trang chủ</string>
     <string name="mod_home_settings_of">Cài đặt của %1$s</string>
+    <string name="mod_trace_home_sections">Đọc các mục trên Trang chủ</string>
 </resources>

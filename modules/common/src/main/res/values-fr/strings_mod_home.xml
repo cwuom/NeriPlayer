@@ -12,4 +12,5 @@
     <string name="mod_home_from">Accueil fourni par %1$s</string>
     <string name="mod_home_settings">Paramètres de l’accueil</string>
     <string name="mod_home_settings_of">Paramètres de %1$s</string>
+    <string name="mod_trace_home_sections">Consultation des sections de l’accueil</string>
 </resources>

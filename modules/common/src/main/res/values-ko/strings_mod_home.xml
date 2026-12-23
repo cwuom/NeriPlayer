@@ -12,4 +12,5 @@
     <string name="mod_home_from">%1$s의 홈</string>
     <string name="mod_home_settings">홈 설정</string>
     <string name="mod_home_settings_of">%1$s 설정</string>
+    <string name="mod_trace_home_sections">홈 섹션 읽기</string>
 </resources>

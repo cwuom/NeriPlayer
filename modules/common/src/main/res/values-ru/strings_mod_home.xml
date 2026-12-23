@@ -12,4 +12,5 @@
     <string name="mod_home_from">Главная от %1$s</string>
     <string name="mod_home_settings">Настройки главной</string>
     <string name="mod_home_settings_of">Настройки %1$s</string>
+    <string name="mod_trace_home_sections">Чтение разделов главной</string>
 </resources>

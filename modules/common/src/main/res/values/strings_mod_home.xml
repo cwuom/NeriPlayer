@@ -12,4 +12,5 @@
     <string name="mod_home_from">Home comes from %1$s</string>
     <string name="mod_home_settings">Home settings</string>
     <string name="mod_home_settings_of">Settings of %1$s</string>
+    <string name="mod_trace_home_sections">Read the sections of Home</string>
 </resources>

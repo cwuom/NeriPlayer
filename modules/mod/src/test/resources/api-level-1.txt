@@ -135,6 +135,8 @@ neri.ui.page
 neri.ui.openPage
 neri.ui.button
 neri.ui.tab
+neri.ui.home
+neri.ui.homeSections
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -254,6 +256,8 @@ feature ui.show
 feature ui.page
 feature ui.button
 feature ui.tab
+feature ui.home
+feature ui.homeSections
 feature audio.chain
 feature audio.gain
 feature audio.peak
@@ -316,6 +320,7 @@ permission history.modify
 permission ui.gesture
 permission ui.page
 permission ui.bar
+permission ui.home
 
 setting switch
 setting select

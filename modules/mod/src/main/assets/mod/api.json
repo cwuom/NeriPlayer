@@ -25,6 +25,8 @@
     {"name": "neri.ui.openPage", "call": "(page, params)", "insert": "('$0')", "needs": "ui.page", "zh": "打开自己的一个页面，参数会交给它的 load", "en": "Open a page of your own. The params go to its load"},
     {"name": "neri.ui.button", "call": "(button)", "insert": "({\n  id: '$0',\n  place: 'library.top',\n  title: '',\n  page: 'main',\n})", "args": ["BarButton"], "needs": "ui.bar", "zh": "在首页、媒体库或探索页的顶栏放一个按钮。返回一个函数，调用它就收回按钮", "en": "Put a button in the title bar of Home, Library or Explore. Returns a function that removes it"},
     {"name": "neri.ui.tab", "call": "(tab)", "insert": "({ place: 'library', page: '$0' })", "args": ["PageTab"], "needs": "ui.bar", "zh": "把一个页面放进媒体库或探索页，成为那里的一个标签。返回一个函数，调用它就收回", "en": "Show a page as a tab in Library or Explore. Returns a function that removes it"},
+    {"name": "neri.ui.home", "call": "(home)", "insert": "({ page: '$0' })", "args": ["HomeSpec"], "needs": "ui.home", "zh": "把首页换成自己的一页，或者只调整首页各部分的先后、藏起几个。传 null 还回去", "en": "Make a page of yours Home, or only change the order of its parts and hide some. null gives Home back"},
+    {"name": "neri.ui.homeSections", "call": "()", "returns": "HomeSection[]", "needs": "ui.home", "zh": "首页现在有哪些部分，按用户排的先后，关掉的也在里面", "en": "The parts Home has now, in the order of the user, with those that are turned off"},
     {"name": "neri.http", "zh": "联网", "en": "Network"},
     {"name": "neri.http.fetch", "call": "(url, options?)", "args": ["", "RequestOptions"], "returns": "Response", "needs": "network", "zh": "发起请求。主机要写在 @permission network 后面", "en": "Send a request. List the host after @permission network"},
     {"name": "neri.gesture", "call": "(definition)", "insert": "({\n  area: 'cover',\n  kind: '$0',\n  replace: true,\n  onGesture: async () => {\n    \n  },\n})", "args": ["Gesture"], "needs": "ui.gesture", "zh": "听播放页、封面和歌词上的手势，或者由你接手", "en": "Listen to gestures on the player page, its cover and lyrics, or take them over"},
@@ -1083,6 +1085,17 @@
       {"name": "title", "insert": "'$0'", "zh": "标签的名字，省略时是页面的标题", "en": "Name of the tab. The title of the page when left out"},
       {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
       {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"}
+    ]},
+    "HomeSpec": {"members": [
+      {"name": "page", "insert": "'$0'", "zh": "首页换成自己的哪一页，还要有 ui.page", "en": "Which page of yours becomes Home. Also needs ui.page"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"},
+      {"name": "order", "words": "#homeSections", "insert": "['$0']", "zh": "没写 page 时：先放哪几个部分，没写到的跟在后面", "en": "Without page: which parts come first, the rest follows"},
+      {"name": "hidden", "words": "#homeSections", "insert": "['$0']", "zh": "没写 page 时：不显示哪几个部分", "en": "Without page: which parts are not shown"}
+    ]},
+    "HomeSection": {"members": [
+      {"name": "id", "zh": "这个部分的编号，写进 order 和 hidden", "en": "Id of the part, for order and hidden"},
+      {"name": "title", "zh": "设置里显示的名字", "en": "Name shown in Settings"},
+      {"name": "visible", "zh": "用户有没有开着它", "en": "Whether the user has it turned on"}
     ]}
   },
   "words": {
@@ -1146,6 +1159,7 @@
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"},
+      {"name": "ui.home"}, {"name": "ui.homeSections"},
       {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
     ],
     "#audioNodes": [
@@ -1210,7 +1224,17 @@
       {"name": "history.modify", "zh": "决定听过的歌要不要记进最近播放", "en": "Decide which songs go into Recent"},
       {"name": "ui.gesture", "zh": "听播放页上的手势，或者由你接手", "en": "Listen to gestures on the player page or take them over"},
       {"name": "ui.page", "zh": "自己的页面", "en": "Pages of your own"},
-      {"name": "ui.bar", "zh": "首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签", "en": "Buttons in the title bars of Home, Library and Explore, tabs in Library and Explore"}
+      {"name": "ui.bar", "zh": "首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签", "en": "Buttons in the title bars of Home, Library and Explore, tabs in Library and Explore"},
+      {"name": "ui.home", "zh": "把首页换成自己的页面，或者调整首页各部分", "en": "Replace Home with a page of your own or arrange its parts"}
+    ],
+    "#homeSections": [
+      {"name": "continue", "zh": "继续播放", "en": "Continue"},
+      {"name": "radar", "zh": "雷达，中国大陆的首页", "en": "Radar, on the Home for mainland China"},
+      {"name": "trending", "zh": "热力与榜单，中国大陆的首页", "en": "Trending and charts, on the Home for mainland China"},
+      {"name": "recommended", "zh": "推荐歌单，中国大陆的首页", "en": "Recommended playlists, on the Home for mainland China"},
+      {"name": "bilibili", "zh": "哔哩哔哩音乐，中国大陆的首页", "en": "Bilibili music, on the Home for mainland China"},
+      {"name": "spotlight", "zh": "今日精选，其他地区的首页", "en": "Spotlight, on the Home for other regions"},
+      {"name": "feed", "zh": "为你推荐，其他地区的首页", "en": "Your recommendations, on the Home for other regions"}
     ],
     "#vibrations": [
       {"name": "tick", "zh": "又轻又脆，像拨过一格", "en": "Light and crisp, like one notch"}, {"name": "soft", "zh": "轻而闷的一下", "en": "Light and dull"},

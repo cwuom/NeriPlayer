@@ -12,4 +12,5 @@
     <string name="mod_home_from">首页来自 %1$s</string>
     <string name="mod_home_settings">首页设置</string>
     <string name="mod_home_settings_of">%1$s 的设置</string>
+    <string name="mod_trace_home_sections">查看首页有哪些部分</string>
 </resources>

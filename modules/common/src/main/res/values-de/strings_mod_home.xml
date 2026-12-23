@@ -12,4 +12,5 @@
     <string name="mod_home_from">Startseite von %1$s</string>
     <string name="mod_home_settings">Einstellungen der Startseite</string>
     <string name="mod_home_settings_of">Einstellungen von %1$s</string>
+    <string name="mod_trace_home_sections">Startbereiche lesen</string>
 </resources>

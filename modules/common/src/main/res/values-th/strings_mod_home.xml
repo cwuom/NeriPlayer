@@ -12,4 +12,5 @@
     <string name="mod_home_from">หน้าแรกจาก %1$s</string>
     <string name="mod_home_settings">ตั้งค่าหน้าแรก</string>
     <string name="mod_home_settings_of">การตั้งค่าของ %1$s</string>
+    <string name="mod_trace_home_sections">อ่านส่วนต่าง ๆ ของหน้าแรก</string>
 </resources>

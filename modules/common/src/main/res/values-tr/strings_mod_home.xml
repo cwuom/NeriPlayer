@@ -12,4 +12,5 @@
     <string name="mod_home_from">Ana sayfa: %1$s</string>
     <string name="mod_home_settings">Ana sayfa ayarları</string>
     <string name="mod_home_settings_of">%1$s ayarları</string>
+    <string name="mod_trace_home_sections">Ana sayfa bölümlerini okuma</string>
 </resources>

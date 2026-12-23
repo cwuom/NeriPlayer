@@ -12,4 +12,5 @@
     <string name="mod_home_from">%1$s のホーム</string>
     <string name="mod_home_settings">ホームの設定</string>
     <string name="mod_home_settings_of">%1$s の設定</string>
+    <string name="mod_trace_home_sections">ホームの項目を読み取り</string>
 </resources>

@@ -70,8 +70,9 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `ui.gesture` | High | Know which gesture the user made on the player page, the cover or the lyrics, or handle it instead of the app. It does not learn where the finger was | The app handles the gesture as usual |
 | `ui.page` | Low | Add pages of its own. The mod writes the content and the app draws it. Below a password field the app says which mod gets the text | Pages do not open, and buttons and tabs that lead to them do not appear |
 | `ui.bar` | Low | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | Buttons and tabs do not appear |
+| `ui.home` | High | Replace Home with a page of its own, or change the order of the parts of Home and hide some. The user can go back to the app's own Home at any time, from the top right corner of Home or in Settings, and this button cannot be removed | Home stays the app's own |
 
-`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
+`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. `ui.home` is high risk because Home is the first thing people see in the app. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
 ## How sign-ins and accounts are isolated
 
