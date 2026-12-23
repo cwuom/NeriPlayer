@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.mod.authoring
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 通读一遍得到的结果。[suggestions] 只在知道光标位置时才有 */
-class ScriptGlance(val text: String, val reading: ScriptReading, val suggestions: List<ScriptSuggestion>, val columns: Int)
+class ScriptGlance(val text: String, val reading: ScriptReading, val suggestions: List<ScriptSuggestion>, val columns: Int) {
+    /** 从别的文件拿了什么。第一次用到时才整理，大文件要在后台先取一次 */
+    val links: ScriptLinks by lazy { ScriptLinks.of(text, reading.tokens) }
+}
 
 /** 停下来以后再查的内容 */
 class ScriptReview(val problems: List<ScriptProblem>, val outline: List<OutlineItem>)
@@ -20,7 +23,9 @@ class ScriptDesk(val api: ScriptApi, private val chinese: Boolean, private val l
 
     /** 正在写的是 [project] 里的 [path] 时，补全还会给出别的文件里的内容 */
     fun glance(text: String, caret: Int = -1, explicit: Boolean = false, project: ScriptProject? = null, path: String = PackPaths.ENTRY): ScriptGlance {
+        if (!PackPaths.isScript(path)) return plain(text, path)
         val reading = ScriptReader(text, api).read(ScriptScanner(text).scan(), caret)
+        if (project != null) shelf.keep(ScriptFile(path, text, reading))
         val suggestions = if (caret < 0) emptyList() else {
             val around = project?.let { ScriptSurroundings(path, it, language, shelf.open(it)) }
             completion.suggest(text, reading, caret, explicit, around)
@@ -28,11 +33,22 @@ class ScriptDesk(val api: ScriptApi, private val chinese: Boolean, private val l
         return ScriptGlance(text, reading, suggestions, longestLine(text))
     }
 
+    /** 数据和着色器只上色，别的文字原样显示。都不给补全，里面写的不是脚本 */
+    private fun plain(text: String, path: String): ScriptGlance {
+        val tokens = if (PackPaths.extension(path) in COLORED) ScriptScanner(text).scan() else ScriptTokens.None
+        val reading = ScriptReading(tokens, emptyList(), emptyList(), emptyList(), emptyList(), emptyMap(), emptyMap(), ScriptPlace.Nowhere, 0, emptyList())
+        return ScriptGlance(text, reading, emptyList(), longestLine(text))
+    }
+
     fun review(glance: ScriptGlance): ScriptReview =
         ScriptReview(inspector.inspect(glance.text, glance.reading), ScriptOutline.of(glance.text))
 
     /** 整个模组一起查，文件之间对不上的地方也会说。没改过的文件不会重新读 */
     fun review(project: ScriptProject): List<ScriptProblem> = inspector.inspect(project, shelf.open(project))
+
+    private companion object {
+        val COLORED = setOf("json", "agsl", "glsl")
+    }
 }
 
 /** 最长一行占多少个半角字符的宽度，汉字按两个算 */

@@ -29,6 +29,9 @@ class ModPackage private constructor(
     /** 能直接交给别人安装的一份：单个脚本，或者 ZIP */
     fun toBytes(): ByteArray = if (isPackage) ModArchive.write(contents) else contents.getValue(PackPaths.ENTRY)
 
+    /** 拿去接着写的 ZIP。[extras] 是 `neri-mod.d.ts` 这类只给电脑上的编辑器用的文件，装进来时会跳过 */
+    fun toArchive(extras: Map<String, String> = emptyMap()): ByteArray = ModArchive.write(contents + extras.mapValues { it.value.toByteArray() })
+
     companion object {
         const val MAX_FILES = 512
         const val MAX_FILE_BYTES = 16 * 1024 * 1024

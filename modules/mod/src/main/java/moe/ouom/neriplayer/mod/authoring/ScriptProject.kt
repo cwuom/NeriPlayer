@@ -21,12 +21,17 @@ class ScriptProject(val texts: Map<String, String>, val paths: Set<String> = tex
 
 /** 通读过的一个脚本 */
 internal class ScriptFile(val path: String, val text: String, val reading: ScriptReading) {
-    val links = ScriptLinks.of(text, reading.tokens)
+    val links: ScriptLinks by lazy { ScriptLinks.of(text, reading.tokens) }
 }
 
 /** 只重新读改过的那个文件，别的沿用上一次的结果 */
 internal class ScriptShelf(private val read: (String) -> ScriptReading) {
     private val files = ConcurrentHashMap<String, ScriptFile>()
+
+    /** 刚通读过的，不用再读一遍 */
+    fun keep(file: ScriptFile) {
+        files[file.path] = file
+    }
 
     fun open(project: ScriptProject): List<ScriptFile> {
         files.keys.retainAll(project.texts.keys)

@@ -2,9 +2,14 @@ package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
-enum class SuggestionKind { Call, Value, Key, Word, Local, Keyword, Snippet }
+enum class SuggestionKind {
+    Call, Value, Key, Word, Local, Keyword, Snippet,
 
-/** 接受以后把 [from] 到 [to] 换成 [text]，光标放在 [caret] */
+    /** 另一个文件导出的名字，接受时顺便把 import 写好 */
+    Import
+}
+
+/** 接受以后把 [from] 到 [to] 换成 [text]，光标放在 [caret]。[also] 是同一个文件里要一起改的另一处，总在前面，位置按改之前的算 */
 class ScriptSuggestion internal constructor(
     val kind: SuggestionKind,
     val label: String,
@@ -15,7 +20,8 @@ class ScriptSuggestion internal constructor(
     val from: Int,
     val to: Int,
     val text: String,
-    val caret: Int
+    val caret: Int,
+    val also: ScriptEdit? = null
 )
 
 /** 根据光标处的内容给出补全。[explicit] 表示用户主动要，这时什么都没输入也给 */
@@ -30,6 +36,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
             ScriptPlace.Nowhere -> null
             is ScriptPlace.Header -> header(text, reading, caret, around)
             is ScriptPlace.Quoted -> Request(text, place.from, caret, quoted(place, reading, around), joined = if (place.list == ScriptApi.FILES) PATH_JOINERS else WORD_JOINERS)
+            is ScriptPlace.Word -> Request(text, place.from, caret, words(place, reading) + offers(place, text, reading, caret, around))
             else -> Request(text, place.from, caret, candidates(place, reading))
         }
         if (request == null || (!explicit && request.isIdle)) return emptyList()
@@ -37,10 +44,20 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
     }
 
     private fun candidates(place: ScriptPlace, reading: ScriptReading): Sequence<Candidate> = when (place) {
-        ScriptPlace.Nowhere, is ScriptPlace.Header, is ScriptPlace.Quoted -> emptySequence()
         is ScriptPlace.Member -> members(place, reading)
         is ScriptPlace.Key -> keys(place)
-        is ScriptPlace.Word -> words(place, reading)
+        else -> emptySequence()
+    }
+
+    /** 别的文件导出、这里还没有引用的名字。什么都没输入时不给，几百个名字没法挑 */
+    private fun offers(place: ScriptPlace, text: String, reading: ScriptReading, caret: Int, around: ScriptSurroundings?): Sequence<Candidate> {
+        val prefix = text.substring(place.from, caret)
+        if (around == null || prefix.isEmpty()) return emptySequence()
+        val importer = ScriptImporter(text, reading.tokens, around.path)
+        return around.offers().filter { (name, _) -> rank(name, prefix, SuggestionKind.Import) != null && !importer.has(name) }.map { (name, file) ->
+            val note = "from ${PackPaths.relative(around.path, file)}"
+            Candidate(ApiEntry(name, zh = note, en = note), SuggestionKind.Import, name) { importer.add(name, file) }
+        }
     }
 
     // ---------- 各处能写什么 ----------
@@ -151,7 +168,10 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         return hosts.asSequence().distinct().filterNot { it in written.dropLast(1) }.map(::word)
     }
 
-    private class Candidate(val entry: ApiEntry, val kind: SuggestionKind, val insert: String, val label: String = entry.name, val unlikely: Boolean = false)
+    private class Candidate(
+        val entry: ApiEntry, val kind: SuggestionKind, val insert: String, val label: String = entry.name, val unlikely: Boolean = false,
+        val also: () -> ScriptEdit? = { null }
+    )
 
     private inner class Request(
         private val text: String, private val from: Int, caret: Int,
@@ -194,10 +214,12 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
             val mark = indented.indexOf(CARET)
             val clean = indented.replace(CARET, "")
             return ScriptSuggestion(
-                kind, label, entry.call ?: entry.values.joinToString(" | "), entry.about(chinese), entry.needs,
-                from, end, clean, from + if (mark < 0) clean.length else mark
+                kind, label, detail(), entry.about(chinese), entry.needs, from, end, clean, from + if (mark < 0) clean.length else mark, also()
             )
         }
+
+        private fun Candidate.detail(): String =
+            if (kind == SuggestionKind.Import) entry.about(chinese) else entry.call ?: entry.values.joinToString(" | ")
 
         private fun lineStart(offset: Int): Int = text.lastIndexOf('\n', offset - 1) + 1
 
@@ -236,6 +258,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         fun weight(candidate: Candidate): Int = when (candidate.kind) {
             SuggestionKind.Key, SuggestionKind.Word -> 0
             SuggestionKind.Local -> if (candidate.unlikely) 3 else 1
+            SuggestionKind.Import -> 2
             SuggestionKind.Call, SuggestionKind.Value -> if (candidate.label.startsWith("lx.")) 3 else 2
             SuggestionKind.Snippet -> 3
             SuggestionKind.Keyword -> 4

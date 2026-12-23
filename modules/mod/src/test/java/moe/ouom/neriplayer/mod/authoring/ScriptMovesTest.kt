@@ -1,0 +1,178 @@
+package moe.ouom.neriplayer.mod.authoring
+
+import moe.ouom.neriplayer.mod.HostEngine
+import moe.ouom.neriplayer.mod.pack.PackPaths
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 改名、自动写 import、跳到写着它的地方 */
+class ScriptMovesTest {
+    private val desk = ScriptDesk(ScriptCompletionTest.api, chinese = true, language = "zh")
+    private val header = "/**\n * @neri 1\n * @id com.example.a\n * @name A\n * @icon assets/logo.png\n */\n"
+    private val project = ScriptProject(
+        mapOf(
+            "mod.js" to header + "import { a } from './lib/a.js'\nimport './lib/deep/b.js'\nconst later = () => import(\"/lib/a.js\")\n" +
+                "const LOGO = 'assets/logo.png'\n// './lib/a.js'\nneri.log('lib/a.js is nice')",
+            "lib/a.js" to "import { b } from './deep/b.js'\nimport words from '../data/words.json'\nexport const a = b",
+            "lib/deep/b.js" to "import { a } from '../a.js'\nexport const b = 1",
+            "data/words.json" to "[]"
+        ),
+        setOf("mod.js", "lib/a.js", "lib/deep/b.js", "data/words.json", "assets/logo.png")
+    )
+
+    private fun moved(from: String, to: String): Map<String, String> = ScriptMoves.edits(project, from, to).mapValues { (path, edits) ->
+        edits.foldRight(project.texts.getValue(path)) { edit, text -> text.replaceRange(edit.from, edit.to, edit.text) }
+    }
+
+    @Test
+    fun everythingThatPointsToAFileFollowsIt() {
+        val texts = moved("lib/a.js", "parts/new/a2.js")
+        assertTrue(texts.getValue("mod.js"), "import { a } from './parts/new/a2.js'\nimport './lib/deep/b.js'\nconst later = () => import(\"/parts/new/a2.js\")" in texts.getValue("mod.js"))
+        assertTrue("comments and other texts stay", "// './lib/a.js'\nneri.log('lib/a.js is nice')" in texts.getValue("mod.js"))
+        assertEquals("import { a } from '../../parts/new/a2.js'\nexport const b = 1", texts["lib/deep/b.js"])
+        assertEquals("import { b } from '../../lib/deep/b.js'\nimport words from '../../data/words.json'\nexport const a = b", texts["lib/a.js"])
+        assertEquals("only the name changes", setOf("mod.js", "lib/deep/b.js"), moved("lib/a.js", "lib/c.js").keys)
+        assertEquals(setOf("lib/a.js"), moved("data/words.json", "data/list.json").keys)
+    }
+
+    @Test
+    fun picturesAreFollowedToo() {
+        val texts = moved("assets/logo.png", "assets/mark.png")
+        assertEquals(setOf("mod.js"), texts.keys)
+        assertTrue("@icon assets/mark.png\n" in texts.getValue("mod.js") && "const LOGO = 'assets/mark.png'" in texts.getValue("mod.js"))
+        assertEquals(emptyMap<String, String>(), moved("assets/none.png", "x.png"))
+    }
+
+    // ---------- 自动引用 ----------
+
+    /** `|` 是光标的位置，返回接受 [label] 以后的代码 */
+    private fun accept(path: String, code: String, label: String, others: ScriptProject = project): String? {
+        val text = code.replace("|", "")
+        val around = ScriptProject(others.texts + (path to text), others.paths + path)
+        val found = desk.glance(text, code.indexOf('|'), project = around, path = path).suggestions
+            .firstOrNull { it.label == label && it.kind == SuggestionKind.Import } ?: return null
+        val done = text.replaceRange(found.from, found.to, found.text)
+        return found.also?.let { done.replaceRange(it.from, it.to, it.text) } ?: done
+    }
+
+    private val library = ScriptProject(
+        mapOf("mod.js" to "", "lib/api.js" to "export const load = 1, save = 2\nexport default 3\nexport { more } from './deep/more.js'", "lib/deep/more.js" to "export function more() {}")
+    )
+
+    @Test
+    fun aNameFromAnotherFileBringsItsImport() {
+        assertEquals("${header.trimEnd()}\n\nimport { load } from './lib/api.js'\nload", accept("mod.js", "${header}lo|", "load", library))
+        assertEquals("import { load } from './api.js'\n\nload", accept("lib/x.js", "lo|", "load", library))
+        assertEquals("import { save, load } from './lib/api.js'\nload", accept("mod.js", "import { save } from './lib/api.js'\nlo|", "load", library))
+        assertEquals("import x, {\n  save, load\n} from \"./lib/api.js\"\nload", accept("mod.js", "import x, {\n  save,\n} from \"./lib/api.js\"\nlo|", "load", library))
+        assertEquals("import a from \"./a.json\";\nimport { load } from \"./lib/api.js\";\nload", accept("mod.js", "import a from \"./a.json\";\nlo|", "load", library))
+        assertEquals("import * as api from './lib/api.js'\nimport { load } from './lib/api.js'\nload", accept("mod.js", "import * as api from './lib/api.js'\nlo|", "load", library))
+        assertEquals(
+            "an export is no import", "import { load } from './api.js'\n\nexport { save } from './api.js'\nload",
+            accept("lib/y.js", "export { save } from './api.js'\nlo|", "load", library)
+        )
+    }
+
+    @Test
+    fun whatIsAlreadyThereIsNotOfferedAgain() {
+        assertNull(accept("mod.js", "import { load } from './lib/api.js'\nlo|", "load", library))
+        assertNull(accept("mod.js", "import { other as load } from './z.js'\nlo|", "load", library))
+        assertNull("declared here", accept("mod.js", "function load() {}\nlo|", "load", library))
+        assertNull("nothing typed yet", accept("mod.js", "|", "load", library))
+        assertNull("a member of something", accept("mod.js", "x.lo|", "load", library))
+        assertNull("written as something else", accept("mod.js", "import { load as x } from './lib/api.js'\nlo|", "default", library))
+        val offered = desk.glance("mo", 2, project = library).suggestions.filter { it.kind == SuggestionKind.Import }
+        assertEquals("only from the file that has it", listOf("more from ./lib/deep/more.js"), offered.map { "${it.label} ${it.detail}" })
+    }
+
+    // ---------- 跳过去 ----------
+
+    private fun jump(path: String, code: String): String? {
+        val text = code.replace("|", "")
+        val glance = desk.glance(text, project = project, path = path)
+        return ScriptJumps.at(text, glance.reading.tokens, glance.links, code.indexOf('|'), path, project.paths)?.let { "${it.file} ${it.name}" }
+    }
+
+    @Test
+    fun importsLeadToTheirFiles() {
+        assertEquals("lib/a.js null", jump("mod.js", "import { a } from './lib/|a.js'"))
+        assertEquals("lib/a.js a", jump("mod.js", "import { a as x } from './lib/a.js'\nx|()"))
+        assertEquals("lib/a.js default", jump("mod.js", "import x from './lib/a.js'\nfoo(|x)"))
+        assertEquals("lib/a.js null", jump("mod.js", "import * as all from './lib/a.js'\n|all.a"))
+        assertEquals("assets/logo.png null", jump("lib/a.js", "neri.assets.bytes('assets/lo|go.png')"))
+        assertNull(jump("mod.js", "import { a } from './lib/a.js'\nz.a|"))
+        assertNull(jump("mod.js", "import { a } from './lib/none.js'\na|"))
+        assertNull(jump("mod.js", "'|'"))
+        assertNull(jump("mod.js", "const b = 1 |"))
+    }
+
+    @Test
+    fun theLineOfADefinitionIsFound() {
+        val text = "// load\nconst x = 1\nexport async function load() {}\nexport default { load }\nexport { x as y,\n z }\n"
+        assertEquals(listOf(3, 2, 4, 5, 1, 1), listOf("load", "x", "default", "y", "nothing", null).map { ScriptJumps.lineOf(text, it) })
+    }
+
+    @Test
+    fun otherFilesAreOnlyColoured() {
+        val data = desk.glance("""{"a": "登录", "b": 1}""", 3, project = project, path = "i18n/zh.json")
+        assertTrue(data.reading.tokens.size > 0)
+        assertEquals(emptyList<ScriptSuggestion>(), data.suggestions)
+        val notes = desk.glance("# neri.st", 9, explicit = true, project = project, path = "README.md")
+        assertEquals(0, notes.reading.tokens.size)
+        assertEquals(9, notes.columns)
+    }
+
+    // ---------- AI 的回答 ----------
+
+    @Test
+    fun anAnswerWithSeveralFilesIsRead() {
+        val answer = """
+            好的，改了两个文件：
+
+            ```js mod.js
+            /** @neri 1 */
+            import './lib/api.js'
+            ```
+
+            ### `lib/api.js`
+            ```javascript
+            export const a = 1
+            ```
+
+            ````md README.md
+            # A
+            ```js
+            x()
+            ```
+            ````
+
+            ```json title="i18n/zh.json"
+            {}
+            ```
+
+            ```bash
+            adb push mod.zip
+            ```
+
+            ```js lib/half.js
+            export const
+        """.trimIndent()
+        val files = extractFiles(answer)
+        assertEquals(listOf("mod.js", "lib/api.js", "README.md", "i18n/zh.json"), files.keys.toList())
+        assertEquals("/** @neri 1 */\nimport './lib/api.js'\n", files["mod.js"])
+        assertEquals("# A\n```js\nx()\n```\n", files["README.md"])
+        assertEquals(emptyMap<String, String>(), extractFiles("```js\n/** @neri 1 */\n```"))
+        assertEquals("the one with the header is the entry", setOf(PackPaths.ENTRY, "a.js"), extractFiles("```\n/**\n * @neri 1\n */\n```\n1. a.js：\n```js\n1\n```").keys)
+        assertEquals(emptyMap<String, String>(), extractFiles("```js ../a.js\n1\n```\n```png x.png\n1\n```"))
+    }
+
+    @Test
+    fun severalFilesGoIntoThePrompt() {
+        val task = AssistantTask("x", files = mapOf("mod.js" to "/** mine */", "lib/a.js" to "let a"), others = listOf("assets/a.png"))
+        val text = ModAuthoring({ if (it == "neri-mod.d.ts") "" else HostEngine.runtimeScript(it) }, { "en" }).prompt().build(task, "/** example */")
+        assertTrue("```js mod.js\n/** mine */\n```" in text && "```js lib/a.js\nlet a\n```" in text && "- `assets/a.png`" in text)
+        assertTrue("/** example */" !in text)
+    }
+}

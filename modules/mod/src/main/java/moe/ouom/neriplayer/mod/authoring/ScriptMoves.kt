@@ -1,0 +1,53 @@
+package moe.ouom.neriplayer.mod.authoring
+
+import moe.ouom.neriplayer.mod.pack.PackPaths
+
+/** 文件换了名字或位置以后，写着它的地方跟着改 */
+object ScriptMoves {
+    private val iconLine = Regex("""@icon(?::\S+)?[ \t]+(\S+)""")
+
+    /** 每个文件里要改的地方，从前往后排，不用改的文件不在里面。路径和位置都按改名以前的算 */
+    fun edits(project: ScriptProject, from: String, to: String): Map<String, List<ScriptEdit>> = project.texts
+        .filterKeys(PackPaths::isScript)
+        .mapValues { (path, text) -> Move(project.paths, from, to, path, text).edits() }
+        .filterValues(List<ScriptEdit>::isNotEmpty)
+
+    private class Move(private val paths: Set<String>, private val from: String, private val to: String, private val path: String, private val text: String) {
+        private val here = if (path == from) to else path
+
+        fun edits(): List<ScriptEdit> {
+            // 绝大多数文件里根本没有提到它
+            if (path != from && from.substringAfterLast('/') !in text) return emptyList()
+            val tokens = ScriptScanner(text).scan()
+            val imports = ScriptLinks.of(text, tokens).imports
+            val found = imports.mapNotNull(::import) + texts(tokens, imports.mapTo(HashSet()) { it.offset }) + icon()
+            return found.sortedBy(ScriptEdit::from)
+        }
+
+        /** 自己搬走时，引用别人的写法也要变 */
+        private fun import(link: ScriptImport): ScriptEdit? {
+            val target = PackPaths.resolve(path, link.path)?.takeIf { it in paths } ?: return null
+            val moved = if (target == from) to else target
+            if (moved == target && here == path) return null
+            return edit(link.offset, link.path, if (link.path.startsWith("/")) "/$moved" else PackPaths.relative(here, moved))
+        }
+
+        /** 一整段文本正好是它的路径，就是在说它，例如 `neri.assets.text('assets/help.txt')` */
+        private fun texts(tokens: ScriptTokens, imports: Set<Int>): List<ScriptEdit> = (0 until tokens.size).mapNotNull { index ->
+            val start = tokens.start(index) + 1
+            if (tokens.style(index) != ScriptStyle.Text || start in imports || tokens.end(index) - start < from.length) return@mapNotNull null
+            val written = text.substring(start, tokens.end(index) - 1)
+            if (PackPaths.clean(written) == from) edit(start, written, written.removeSuffix(from) + to) else null
+        }
+
+        /** 清单里的图标也可以是包里的图片 */
+        private fun icon(): List<ScriptEdit> {
+            if (path != PackPaths.ENTRY) return emptyList()
+            return iconLine.findAll(text.substring(0, headerEnd(text))).mapNotNull { it.groups[1] }
+                .filter { PackPaths.clean(it.value) == from }.mapNotNull { edit(it.range.first, it.value, to) }.toList()
+        }
+
+        private fun edit(at: Int, written: String, next: String): ScriptEdit? =
+            if (written == next) null else ScriptEdit(at, at + written.length, next, path)
+    }
+}

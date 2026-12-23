@@ -5,8 +5,15 @@ import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 
-/** 要让 AI 做的事，以及它需要知道的现状 */
-class AssistantTask(val goal: String, val source: String = "", val problems: List<String> = emptyList(), val logs: List<String> = emptyList())
+/**
+ * 要让 AI 做的事，以及它需要知道的现状
+ *
+ * 单个脚本放在 [source] 里。几个文件的模组用 [files]，是路径和内容；没有给出内容的文件只在 [others] 里写名字，例如图片
+ */
+class AssistantTask(
+    val goal: String, val source: String = "", val problems: List<String> = emptyList(), val logs: List<String> = emptyList(),
+    val files: Map<String, String> = emptyMap(), val others: List<String> = emptyList()
+)
 
 /**
  * 教 AI 写模组的说明
@@ -33,12 +40,21 @@ class AssistantPrompt(private val api: ScriptApi, private val declarations: Stri
         add(types())
         val related = manual.related(task.goal, MAX_EXAMPLES).filter { it.isCode }
         if (related.isNotEmpty()) add(pick("## 可能用得上的接口\n", "## APIs you may need\n") + related.joinToString("\n\n") { manual.describe(it) })
-        if (task.source.isBlank()) add(pick("## 可以参考的写法\n", "## A working example\n") + code(example))
-        else add(pick("## 现在的代码\n", "## Current code\n") + code(task.source))
+        val current = current(task)
+        if (current.isEmpty()) add(pick("## 可以参考的写法\n", "## A working example\n") + code(example))
+        else add(pick("## 现在的代码\n", "## Current code\n") + current)
         if (task.problems.isNotEmpty()) add(pick("## 编辑器查出的问题\n", "## Problems found by the editor\n") + bullets(task.problems))
         if (task.logs.isNotEmpty()) add(pick("## 最近的日志\n", "## Recent log\n") + code(task.logs.joinToString("\n"), ""))
         addAll(sections("check", "answer"))
     }.joinToString("\n\n")
+
+    private fun current(task: AssistantTask): String {
+        if (task.files.isEmpty()) return if (task.source.isBlank()) "" else code(task.source)
+        val blocks = task.files.map { (path, text) -> CodeBlocks.block(path, text) }
+        val rest = if (task.others.isEmpty()) emptyList()
+        else listOf(pick("包里还有这些文件，需要看内容就告诉我：\n", "The package also has these files. Tell me if you need to see one:\n") + bullets(task.others.map { "`$it`" }))
+        return (blocks + rest).joinToString("\n\n")
+    }
 
     private fun sections(vararg names: String): List<String> = names.map(sections::getValue)
 

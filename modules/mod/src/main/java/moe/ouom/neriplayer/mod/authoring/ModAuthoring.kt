@@ -31,8 +31,28 @@ class ModAuthoring(private val read: (String) -> String, private val language: (
     /** 类型声明，电脑上的编辑器和 AI 都认得 */
     fun declarations(): String = read("neri-mod.d.ts")
 
+    /** 和代码放在一起，在电脑上打开这个文件夹就有补全和检查 */
+    fun editorFiles(): Map<String, String> = mapOf("neri-mod.d.ts" to declarations(), "jsconfig.json" to JS_CONFIG)
+
     fun prompt(): AssistantPrompt = AssistantPrompt(api, declarations(), manual(), read("assistant/${if (chinese) "zh" else "en"}.md"))
 
     /** 结构完整、处处都有检查的范本，给 AI 当例子 */
     fun example(): String = read("template.js")
+
+    private companion object {
+        val JS_CONFIG = """
+            {
+              "compilerOptions": {
+                "checkJs": true,
+                "target": "ES2023",
+                "module": "ES2022",
+                "moduleResolution": "bundler",
+                "resolveJsonModule": true,
+                "lib": ["ES2023"],
+                "types": []
+              },
+              "include": ["**/*.js", "neri-mod.d.ts"]
+            }
+        """.trimIndent() + "\n"
+    }
 }

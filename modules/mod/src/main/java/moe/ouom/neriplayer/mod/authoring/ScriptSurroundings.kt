@@ -30,8 +30,14 @@ internal class ScriptSurroundings(val path: String, private val project: ScriptP
 
     fun words(): Map<String, String> = project.words(language)
 
+    private val exports = ScriptExports(files)
+
     /** 从这里引用 [written] 能拿到的名字 */
-    fun exports(written: String): Set<String> = PackPaths.resolve(path, written)?.let(ScriptExports(files)::of).orEmpty()
+    fun exports(written: String): Set<String> = PackPaths.resolve(path, written)?.let(exports::of).orEmpty()
+
+    /** 别的脚本里自己写的名字，和它在哪个文件里。转手导出的只算原来那个，不然同一个名字会出现好几次 */
+    fun offers(): Sequence<Pair<String, String>> = files.asSequence().filter { it.path != path }
+        .flatMap { file -> file.links.exports.asSequence().filter { it != ScriptLinks.DEFAULT && it !in file.links.brought }.map { it to file.path } }
 }
 
 /** 写坏的语言文件由 [LinkInspector] 去说，这里当作没有 */

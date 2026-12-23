@@ -1,12 +1,23 @@
 package moe.ouom.neriplayer.mod.authoring
 
-/** 从别的文件引用。[path] 是引号里写的，[offset] 是它开始的位置，[names] 是要的名字，默认导出叫 `default` */
-class ScriptImport internal constructor(val path: String, val offset: Int, val names: List<ScriptMention>)
+/**
+ * 从别的文件引用。[path] 是引号里写的，[offset] 是它开始的位置，[names] 是要的名字，默认导出叫 `default`。
+ * [bindings] 是在这个文件里叫什么，到那边叫什么；`* as a` 要的是全部，记成 `*`
+ */
+class ScriptImport internal constructor(
+    val path: String, val offset: Int, val names: List<ScriptMention>, val bindings: Map<String, String> = emptyMap()
+)
 
-/** 一个文件从别处拿什么、给别人什么。[exports] 在转手导出另一个文件的全部内容时不完整，这时 [passesOn] 是那些文件 */
-class ScriptLinks internal constructor(val imports: List<ScriptImport>, val exports: Set<String>, val passesOn: Set<String>) {
+/**
+ * 一个文件从别处拿什么、给别人什么。[exports] 在转手导出另一个文件的全部内容时不完整，这时 [passesOn] 是那些文件。
+ * [brought] 是 [exports] 里从别的文件转手来的
+ */
+class ScriptLinks internal constructor(
+    val imports: List<ScriptImport>, val exports: Set<String>, val passesOn: Set<String>, val brought: Set<String> = emptySet()
+) {
     companion object {
         const val DEFAULT = "default"
+        const val ALL = "*"
 
         internal fun of(text: String, tokens: ScriptTokens): ScriptLinks = LinkReader(text, tokens).read()
     }
@@ -22,6 +33,10 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
     private val imports = ArrayList<ScriptImport>()
     private val exports = LinkedHashSet<String>()
     private val passesOn = LinkedHashSet<String>()
+    private val brought = LinkedHashSet<String>()
+
+    /** 正在读的这一句 import 在本文件里起的名字 */
+    private var bindings = HashMap<String, String>()
 
     fun read(): ScriptLinks {
         while (at < tokens.size) {
@@ -32,7 +47,7 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
                 "export" -> export()
             }
         }
-        return ScriptLinks(imports, exports, passesOn)
+        return ScriptLinks(imports, exports, passesOn, brought)
     }
 
     private fun peek(): String? = tokens.getOrNull(at)?.text
@@ -43,15 +58,18 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
             at++
             source(emptyList())
         }
-        else -> source(clause())
+        else -> {
+            bindings = HashMap()
+            source(clause(), bindings)
+        }
     }
 
     /** 引号里的路径。写到一半还没有路径时什么都不记 */
-    private fun source(names: List<ScriptMention>): String? {
+    private fun source(names: List<ScriptMention>, bindings: Map<String, String> = emptyMap()): String? {
         val token = tokens.getOrNull(at)?.takeIf { it.style == ScriptStyle.Text && it.text.length > 1 && it.text[0] != '`' } ?: return null
         at++
         val path = token.text.substring(1).removeSuffix(token.text.take(1))
-        imports += ScriptImport(path, token.start + 1, names)
+        imports += ScriptImport(path, token.start + 1, names, bindings)
         return path
     }
 
@@ -62,10 +80,19 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
             val token = tokens[at]
             when {
                 token.style == ScriptStyle.Text -> return names
-                token.text == "{" -> list().forEach { names += it.first }
-                token.text == "*" -> at += 2
+                token.text == "{" -> list().forEach { (mention, local) ->
+                    names += mention
+                    bindings[local] = mention.name
+                }
+                token.text == "*" -> {
+                    at += 2
+                    tokens.getOrNull(at)?.let { bindings[it.text] = ScriptLinks.ALL }
+                }
                 token.text == "from" || token.text == "," -> Unit
-                token.style == ScriptStyle.Name -> names += ScriptMention(ScriptLinks.DEFAULT, token.start)
+                token.style == ScriptStyle.Name -> {
+                    names += ScriptMention(ScriptLinks.DEFAULT, token.start)
+                    bindings[token.text] = ScriptLinks.DEFAULT
+                }
                 else -> return names
             }
             at++
@@ -108,12 +135,16 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         at++
         if (peek() != "from") return
         at++
+        items.mapTo(brought) { it.second }
         source(items.map { it.first })
     }
 
     private fun all() {
         val name = tokens.getOrNull(at + 2)?.text.takeIf { tokens.getOrNull(at + 1)?.text == "as" }
-        if (name != null) exports += name
+        if (name != null) {
+            exports += name
+            brought += name
+        }
         at += if (name == null) 2 else 4
         val path = source(emptyList()) ?: return
         if (name == null) passesOn += path
