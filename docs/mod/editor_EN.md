@@ -19,8 +19,8 @@ Open **Settings → Mods → New mod** and pick the starting point that is close
 
 | Group | Starting points |
 |---|---|
-| Music | Music source, source with sign-in, LX script |
-| Behavior | Menu action, page of your own, playlist tools, lyrics, search results, streams, player events, web remote, sound effects |
+| Music | Music source, source with sign-in, full music platform, LX script |
+| Behavior | Menu action, page of your own, Home of your own, playlist tools, lyrics, search results, streams, player events, web remote, sound effects |
 | Looks | Theme color, animated background, effect, spectrum that follows the sound, icons, holiday look |
 | From scratch | Empty |
 
