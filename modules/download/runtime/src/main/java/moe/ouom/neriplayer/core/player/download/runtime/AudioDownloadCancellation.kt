@@ -153,12 +153,10 @@ internal class AudioDownloadCancellation(
             operationRegistry.snapshotActiveCalls()
         }
         cancelled.value = true
-        progressStore.invalidateBatchSession()
         calls.forEach { call ->
             call.cancel()
         }
         progressStore.clearVisibleProgress()
-        progressStore.clearBatchProgress()
         progressStore.clearAllPublished()
     }
 
@@ -326,7 +324,7 @@ internal class AudioDownloadCancellation(
         if (!shouldAbortDownloadWork(
                 // 后台补齐复用已提交音频，不应继承上一轮全局取消标志
                 allDownloadsCancelled = cancelled.value && requireActiveAttempt,
-                batchSessionCurrent = progressStore.isBatchSessionCurrent(batchSessionId),
+                batchSessionCurrent = batchSessionId == null,
                 songCancelled = GlobalDownloadManager.isSongCancelled(songKey),
                 networkPolicyPaused = operationRegistry.isNetworkPolicyPaused(songKey),
                 attemptAllowsWork = attemptAllowsWork,
@@ -389,7 +387,7 @@ internal class AudioDownloadCancellation(
             } ?: clearFenceAllowsWork
             shouldAbortDownloadWork(
                 allDownloadsCancelled = cancelled.value,
-                batchSessionCurrent = progressStore.isBatchSessionCurrent(batchSessionId),
+                batchSessionCurrent = batchSessionId == null,
                 songCancelled = GlobalDownloadManager.isSongCancelled(songKey),
                 networkPolicyPaused = operationRegistry.isNetworkPolicyPaused(songKey),
                 attemptAllowsWork = GlobalDownloadManager.isDownloadAttemptActive(songKey, attemptId),

@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">下載目錄沒有可用存取權限，已跳過還原</string>
     <string name="config_import_warning_invalid_setting_values">部分設定項不可辨識或值不合法，已跳過或還原到安全範圍</string>
     <string name="playlist_backup_date">備份時間：%s</string>
-    <string name="playlist_analyzing">正在分析差異…</string>
-    <string name="playlist_analysis_failed">分析失敗：%s</string>
     <string name="sync_title">同步</string>
     <string name="sync_database_version_title">同步資料庫版本</string>
     <string name="sync_database_version_legacy">傳統</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">切換省流量模式？</string>
     <string name="sync_data_saver_warning_message">切換後可能導致同步不一致，請確認繼續。</string>
     <string name="sync_data_saver_warning_confirm">繼續切換</string>
-    <string name="sync_diff_failed">差異分析失敗</string>
-    <string name="sync_analysis_progress">分析進度</string>
     <string name="backup_import_failed">播放清單匯入失敗</string>
     <string name="backup_export_failed">播放清單匯出失敗</string>
     <string name="sync_config_desc">點按設定權杖和儲存庫</string>

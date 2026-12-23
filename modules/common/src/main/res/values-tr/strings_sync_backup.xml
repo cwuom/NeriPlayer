@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">İndirme klasörüne erişilemediği için atlandı</string>
     <string name="config_import_warning_invalid_setting_values">Bazı ayarlar geçersizdi; atlandı veya düzeltildi</string>
     <string name="playlist_backup_date">Yedek tarihi: %s</string>
-    <string name="playlist_analyzing">Farklar analiz ediliyor…</string>
-    <string name="playlist_analysis_failed">Analiz başarısız: %s</string>
     <string name="sync_title">Senkronizasyon</string>
     <string name="sync_database_version_title">Senkronizasyon veritabanı sürümü</string>
     <string name="sync_database_version_legacy">Eski</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Veri tasarrufu değiştirilsin mi?</string>
     <string name="sync_data_saver_warning_message">Bu, senkronizasyon tutarsızlıklarına yol açabilir. Devam edilsin mi?</string>
     <string name="sync_data_saver_warning_confirm">Devam</string>
-    <string name="sync_diff_failed">Fark analizi başarısız</string>
-    <string name="sync_analysis_progress">Analiz ilerlemesi</string>
     <string name="backup_import_failed">Liste içe aktarılamadı</string>
     <string name="backup_export_failed">Liste dışa aktarılamadı</string>
     <string name="sync_config_desc">Senkronizasyonu yapılandır</string>
