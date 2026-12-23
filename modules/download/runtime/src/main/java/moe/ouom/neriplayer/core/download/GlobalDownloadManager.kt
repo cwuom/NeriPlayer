@@ -117,7 +117,6 @@ import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
-import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
@@ -638,7 +637,7 @@ object GlobalDownloadManager {
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
     ) =
-        catalogMetadata.syncDownloadedSongMetadataImpl(SongLabels.original(song), clearRestorableOverrides)
+        catalogMetadata.syncDownloadedSongMetadataImpl(song, clearRestorableOverrides)
 
     /**
      * 从 Managed root 读取恢复基线，避免把当前 Room 或 filesDir 状态当作权威
@@ -661,7 +660,7 @@ object GlobalDownloadManager {
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
     ): DownloadedSongMetadataSyncOutcome =
-        catalogMetadata.syncDownloadedSongMetadataNowImpl(SongLabels.original(song), clearRestorableOverrides)
+        catalogMetadata.syncDownloadedSongMetadataNowImpl(song, clearRestorableOverrides)
 
     internal suspend fun buildDownloadedSong(
         context: Context,
@@ -808,10 +807,9 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
-    fun startBatchDownload(context: Context, songs: List<SongItem>, wifiOnly: Boolean = false) =
-        startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) { allowed ->
-            runtimeWiring.downloadBatchStartup.startBatchDownload(context, allowed, skipTrafficRiskPrompt = wifiOnly, deferForNetworkPolicy = wifiOnly, wifiOnly = wifiOnly)
-        }
+    fun startBatchDownload(context: Context, songs: List<SongItem>, wifiOnly: Boolean = false) = startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) {
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, it, skipTrafficRiskPrompt = wifiOnly, deferForNetworkPolicy = wifiOnly, wifiOnly = wifiOnly)
+    }
 
     fun confirmTrafficRiskDownload(
         context: Context,
