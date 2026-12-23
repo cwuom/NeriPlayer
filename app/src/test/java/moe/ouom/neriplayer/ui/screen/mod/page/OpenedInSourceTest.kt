@@ -40,6 +40,21 @@ class OpenedInSourceTest {
         assertEquals(OpenedInSource.Section(section), open(ModPageTarget(section = section.link())))
     }
 
+    /** 从播放队列回来时，要知道地址里的名字是哪一次登录看到的 */
+    @Test
+    fun aPlaylistRemembersWhoSawIt() {
+        val playlist = ModPlaylist("a.b", "1", "List", editable = true)
+        val link = ModPageLink("a.b", ModPageTarget(playlist = playlist.link()))
+        assertNull(link.seenBy)
+        assertEquals(link, link.seenBy(null))
+        val again = ModPageLink.decode(link.seenBy("7").encode())!!
+        assertEquals("7", again.seenBy)
+        assertEquals("the later one counts", "null", again.seenBy("null").seenBy)
+        assertEquals(OpenedInSource.Playlist(playlist), open(again.target))
+        val report = ModPageLink("a.b", ModPageTarget("report"))
+        assertEquals(report, report.seenBy("7"))
+    }
+
     @Test
     fun nothingOpensWithoutTheModOrAnAddress() {
         assertNull(open(ModPageTarget("report")))

@@ -260,6 +260,24 @@ class PageBlocksTest {
         listOf("专辑", "歌手").forEach { verify(fake.view, never()).edit("p", JsonPrimitive(it)) }
     }
 
+    /** 没写编号的页按位置编号，少了中间一页，后面那页的编号就和它一样了 */
+    @Test
+    fun aPageThatTookTheNumberOfAnotherOneIsNotOpened() {
+        fun numbered(vararg titles: String) = PagerBlock(
+            "p", titles.mapIndexed { at, title -> PagerPage("p/$at", ModPageOption(JsonPrimitive(at), title), listOf(text("$title 的内容"))) }, null, sticky = true
+        )
+        show(HeadingBlock("h", "标题"), numbered("单曲", "专辑", "歌手"))
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("单曲 的内容").performTouchInput { swipeLeft() }
+        put(HeadingBlock("h", "标题"), numbered("单曲", "歌手"))
+        rule.mainClock.autoAdvance = true
+        settle(2_000)
+        verify(fake.view, never()).edit("p", JsonPrimitive(1))
+        rule.onNodeWithText("单曲 的内容").assertIsDisplayed().performTouchInput { swipeLeft() }
+        settle(2_000)
+        verify(fake.view).edit("p", JsonPrimitive(1))
+    }
+
     @Test
     fun aRowOffersItsMenuButtonsAndSwipe() {
         val row = PageRow(

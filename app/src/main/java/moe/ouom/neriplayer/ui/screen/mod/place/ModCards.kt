@@ -111,9 +111,10 @@ private fun ModCards(
     if (cards.isEmpty()) return
     val desk = viewModel(key = "mod-cards") { ModCardDesk() }
     val offline = offlineMode ?: rememberOfflineModeState().value
+    val signIn = signInOf(about, mods)
     Column(Modifier.fillMaxWidth()) {
         cards.forEach { card ->
-            val name = remember(place, card, about) { cardKey(place, card, about) }
+            val name = remember(place, card, about, signIn) { cardKey(place, card, about, signIn) }
             key(name) {
                 val kept = remember(desk) { desk.of(name) { ModPageLink(card.modId, mods.manager.pageFor(card.target, about)) } }
                 DisposableEffect(desk, kept) {
@@ -126,6 +127,14 @@ private fun ModCards(
             }
         }
     }
+}
+
+/** [about] 是哪一次登录看到的，不是模组音源里的东西时为空 */
+@Composable
+private fun signInOf(about: ModSubject?, mods: AppMods): Long? {
+    val installed by mods.manager.mods.collectAsStateWithLifecycle()
+    val source = (about as? ModSubject.Collection)?.platform ?: return null
+    return installed.firstOrNull { it.id == source }?.signIn
 }
 
 /** 歌单、专辑和歌手页里的卡片。平板侧栏的底色跟着封面走，卡片自己垫一层，字才看得清 */
