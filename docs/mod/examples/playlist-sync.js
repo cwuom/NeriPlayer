@@ -107,7 +107,6 @@ async function compare({ sides, links, missed }, again) {
     throw new Error(`「${sides[empty].title}」里一首歌都没有，先不同步。确实是你清空的，请重新选择歌单`)
   }
   const known = links.filter((link) => link.some((key, side) => songs[side].has(key)))
-  const removed = [0, 1].map((side) => known.filter((link) => !songs[1 - side].has(link[1 - side])).map((link) => songs[side].get(link[side])))
   const unknown = (side) => {
     const linked = new Set(known.map((link) => link[side]))
     return [...songs[side].values()].filter((song) => !linked.has(keyOf(song)))
@@ -140,6 +139,14 @@ async function compare({ sides, links, missed }, again) {
       else adds[to].push({ song: same, link })
     })
   }
+
+  // 一首歌可能对着另一边的好几首，只要还有一首在，或者马上要加过去，就不算移出了。所以要等上面都对完了再看
+  const removed = [0, 1].map((side) => {
+    const other = new Set([...songs[1 - side].keys(), ...adds[1 - side].map(({ song }) => keyOf(song))])
+    const alone = new Set(known.map((link) => link[side]))
+    known.filter((link) => other.has(link[1 - side])).forEach((link) => alone.delete(link[side]))
+    return [...alone].map((key) => songs[side].get(key))
+  })
   const stillThere = [...failed].filter((key) => songs.some((all) => all.has(key)))
   return { links: known, adds, removed: removed.map((songs) => songs.slice(0, MAX_REMOVALS)), missed: stillThere.slice(-2000), later }
 }
