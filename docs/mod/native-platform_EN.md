@@ -214,7 +214,7 @@ qualities: [
 
 Write them from low to high. When the app tries lower, it follows this order.
 
-`like` says which common level it corresponds to. Most people never choose a quality for your platform, and then the app goes by its general setting: with `hires` there, it picks the master level with `like: 'hires'`. A level without `like` counts as about the same as the one below it. `compact` above is the lowest and has no `like`, so it is only used when someone picks it.
+`like` says which common level it corresponds to. Most people never choose a quality for your platform, and then the app goes by its general setting: with `hires` there, it picks the master level with `like: 'hires'`. A level without `like` counts as about the same as the one below it. `compact` above is the lowest and has no `like`, so it is only used when someone picks it, or when no higher level works and the app has tried all the way down.
 
 The `id` is stored in people's settings, so do not change it after publishing. To rename a level, change its `title`.
 
