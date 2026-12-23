@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -73,7 +72,12 @@ class AppMods internal constructor(
     )
     val audio = ModAudio(manager, platforms, media)
     val catalog = ModCatalog(manager, platforms)
-    internal val playlists = ModPlaylistKeeper(context, manager, catalog, ModPlaylistEdits(manager, catalog), screen)
+    private val mutableEdited = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** 刚改过歌单的模组，正在看歌单列表或者那个歌单的页面据此重新取一次 */
+    internal val editedPlaylists = mutableEdited.asSharedFlow()
+    internal val playlists =
+        ModPlaylistKeeper(context, manager, catalog, ModPlaylistEdits(manager, catalog), screen, onCreated = mutableEdited::emit)
     val lists = ModLists(manager)
     val playback = ModPlayback(manager, screen::refused)
 
@@ -127,20 +131,12 @@ class AppMods internal constructor(
         onDone()
     }
 
-    private val mutableEdited = MutableSharedFlow<String>(extraBufferCapacity = 8)
-
-    /** 刚改过歌单的模组，媒体库据此重新取一次，歌曲数才不会停在原来的 */
-    internal val editedPlaylists = mutableEdited.asSharedFlow()
-
-    /** 做完以后在主线程调用 [onDone]，让正在看的页面重新取一次 */
-    internal fun editPlaylists(modId: String, onDone: () -> Unit = {}, edit: suspend ModPlaylistKeeper.() -> String?) =
-        act(modId, "playlist edit") {
-            playlists.edit()?.let {
-                AppFeedback.showToast(message = it)
-                mutableEdited.emit(modId)
-                withContext(Dispatchers.Main) { onDone() }
-            }
+    internal fun editPlaylists(modId: String, edit: suspend ModPlaylistKeeper.() -> String?) = act(modId, "playlist edit") {
+        playlists.edit()?.let {
+            AppFeedback.showToast(message = it)
+            mutableEdited.emit(modId)
         }
+    }
 
     private fun act(modId: String, what: String, action: suspend () -> Unit) {
         scope.launch {

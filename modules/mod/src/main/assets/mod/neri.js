@@ -200,10 +200,12 @@
       throw error?.code === EXPIRED ? reason : error
     }
     if (!again) throw Object.assign(new Error('the sign-in was renewed, please try again'), { code: 'account-renewed' })
+    // 等回答的时候用户可能换了账号，说失效的是现在这一个，不是换上来的那个
+    const state = await call('account.state')
     try {
       return await run(input)
     } catch (error) {
-      return error?.code === EXPIRED ? giveUp(await call('account.state'), error) : Promise.reject(error)
+      return error?.code === EXPIRED ? giveUp(state, error) : Promise.reject(error)
     }
   }
   const accountOf = (account, what) => {
@@ -352,15 +354,18 @@
       if (!/^https?:\/\/[^/?#\s*]+$/i.test(origin)) throw new TypeError(`origins look like 'https://example.com': ${origin}`)
       return origin.toLowerCase()
     })
+    const routeFor = (method, path) => {
+      for (const route of table) {
+        const found = route.method === method && route.pattern.exec(path)
+        if (found) return { run: route.run, params: Object.fromEntries(route.names.map((name, index) => [name, found[index + 1]])) }
+      }
+      return null
+    }
     handlers.set('server.request', async (message) => {
-      const method = message.method === 'HEAD' ? 'GET' : message.method
       try {
-        for (const route of table) {
-          const found = (route.method === method || route.method === message.method) && route.pattern.exec(message.path)
-          if (!found) continue
-          const params = Object.fromEntries(route.names.map((name, index) => [name, found[index + 1]]))
-          return answerOf(await route.run(requestOf(message, params)))
-        }
+        // 没有单独写 HEAD 的，交给 GET 那一个
+        const route = routeFor(message.method, message.path) ?? (message.method === 'HEAD' ? routeFor('GET', message.path) : null)
+        if (route) return answerOf(await route.run(requestOf(message, route.params)))
         return onRequest ? answerOf(await onRequest(requestOf(message, {}))) : { status: 404, ...CONTENT.text('there is nothing here') }
       } catch (error) {
         // 请求本身有问题时把原因告诉对方，其他错误只写进日志

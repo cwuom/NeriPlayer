@@ -28,6 +28,7 @@ import org.junit.Test
 class BiliAccountLibraryTest {
     private val writes = mutableListOf<Pair<String, Map<String, String>>>()
     private var refusedVideo: String? = null
+    private var refusal = """{"code":-403,"message":"no access"}"""
     private val repeatable = mutableListOf<Boolean>()
     private val answers = HashMap<String, String>()
     private var cookies = mapOf("SESSDATA" to "session", "bili_jct" to "token", "DedeUserID" to "42")
@@ -39,7 +40,7 @@ class BiliAccountLibraryTest {
             writes += path to form(request)
             repeatable += chain.retryOnConnectionFailure || chain.followRedirects
         }
-        val body = REFUSAL.takeIf { request.method == "POST" && form(request)["rid"].let { it != null && it == refusedVideo } }
+        val body = refusal.takeIf { request.method == "POST" && form(request)["rid"].let { it != null && it == refusedVideo } }
             ?: answers["$path?pn=${request.url.queryParameter("pn")}"] ?: answers[path]
             ?: """{"code":0,"data":{"wbi_img":{"img_url":"$WBI","sub_url":"$WBI"}}}"""
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -118,6 +119,9 @@ class BiliAccountLibraryTest {
         assertEquals(2, library.add("1001", listOf(video("11"), video("12"), video("13"), video("14"))))
         assertEquals("nothing goes out after the refusal", listOf("11", "12", "13"), writes.map { it.second["rid"] })
         assertEquals("the network layer repeats nothing", listOf(false, false, false), repeatable)
+        refusal = "<html>slow down</html>"
+        assertEquals("an answer nobody can read is a refusal", 2, library.add("1001", listOf(video("11"), video("12"), video("13"))))
+        assertRefused("unexpected answer") { library.add("1001", listOf(video("13"))) }
     }
 
     @Test
@@ -163,7 +167,6 @@ class BiliAccountLibraryTest {
     }
 
     private companion object {
-        const val REFUSAL = """{"code":-403,"message":"no access"}"""
         const val WBI = "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png"
     }
 }

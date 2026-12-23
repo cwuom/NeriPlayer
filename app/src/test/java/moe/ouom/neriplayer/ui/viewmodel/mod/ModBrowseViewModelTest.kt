@@ -115,4 +115,20 @@ class ModBrowseViewModelTest {
         edited.emit("a.b")
         assertEquals(2, shown())
     }
+
+    @Test
+    fun anOpenPlaylistShowsWhatWasJustPutIntoIt() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        val mine = ModPlaylist("a.b", "1", "我的")
+        var ids = listOf(1L)
+        `when`(catalog.playlistSongs(mine, 1)).thenAnswer { ModSongPage(ids.map(::song), hasMore = false) }
+        val edited = MutableSharedFlow<String>()
+        val vm = ModBrowseViewModel(catalog, lists, edited)
+        vm.show(ModBrowseRequest.Songs(mine))
+        ids = listOf(1L, 2L)
+        edited.emit("other.mod")
+        assertEquals(listOf(1L), vm.state.value.songs.map { it.id })
+        edited.emit("a.b")
+        assertEquals(listOf(1L, 2L), vm.state.value.songs.map { it.id })
+    }
 }

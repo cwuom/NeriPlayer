@@ -225,8 +225,15 @@ class ModBrokerTest {
             for (call in listOf("ui.copy", "ui.share")) assertEquals(
                 call, "a run started by an AI tool cannot copy or share, the user has to tap it on the phone", refusal(call, json("""{"text":"a"}"""))
             )
-            attention.during(manifest.id, ModTrigger.Tap) { broker.handle(manifest.id, "ui.copy", json("""{"text":"b"}""")) }
+            attention.during(manifest.id, ModTrigger.Tap) {
+                assertEquals(
+                    "nobody can tell which of the two asked", "an AI tool is trying this mod right now, tap again when it is done",
+                    refusal("ui.copy", json("""{"text":"b"}"""))
+                )
+                broker.handle(manifest.id, "ui.dialog", question)
+            }
         }
+        attention.during(manifest.id, ModTrigger.Tap) { broker.handle(manifest.id, "ui.copy", json("""{"text":"b"}""")) }
         assertEquals(listOf("copy:Test:b"), services.calls)
         val copy = json("""{"text":"c"}""")
         attention.end(manifest.id)
@@ -252,6 +259,7 @@ class ModBrokerTest {
             assertEquals(JsonNull, broker.handle(manifest.id, "ui.dialog", json("""{"title":"确定吗"}""")))
             refused()
             assertThrows(IOException::class.java) { send("ui.dialog", json("""{"title":"再问一次"}""")) }
+            attention.during(manifest.id, ModTrigger.Tap) { refused() }
         }
         refused()
         attention.during(manifest.id, ModTrigger.Tap) { attention.requirePerson(manifest.id) }

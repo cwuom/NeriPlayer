@@ -50,14 +50,13 @@ class ModAccounts internal constructor(
      * 登录成了才换掉原来的，没成时原来登录着的那个账号照常能用
      */
     suspend fun login(modId: String, values: Map<String, String>, serverHosts: List<String>): String = logins.withLock {
-        var hosts = registry.find(modId)?.serverHosts.orEmpty()
-        registry.change(modId) { it.copy(serverHosts = (hosts + serverHosts).distinct()) }
+        registry.change(modId) { it.copy(signingInHosts = serverHosts) }
         try {
             signIn(modId, call(modId, "source.login", buildJsonObject {
                 putJsonObject("values") { values.forEach { (key, value) -> put(key, value) } }
-            })).also { hosts = serverHosts }
+            }), serverHosts)
         } finally {
-            registry.change(modId) { it.copy(serverHosts = hosts) }
+            registry.change(modId) { it.copy(signingInHosts = emptyList()) }
         }
     }
 
@@ -107,22 +106,26 @@ class ModAccounts internal constructor(
     private suspend fun call(modId: String, method: String, input: JsonElement): JsonElement =
         send(modId, method, input, SIGN_IN_TIMEOUT_MILLIS)
 
-    private suspend fun signIn(modId: String, answer: JsonElement): String {
+    /** [serverHosts] 为空表示不换服务器 */
+    private suspend fun signIn(modId: String, answer: JsonElement, serverHosts: List<String>? = null): String {
         val account = answer as? JsonObject
         val name = account.content("name")?.take(MAX_NAME_CHARS) ?: throw IOException("login returned no account")
-        keep(modId, name, account?.get("session") ?: JsonNull)
+        writes.withLock { store(modId, name, account?.get("session") ?: JsonNull, serverHosts) }
         return name
     }
 
     internal suspend fun keep(modId: String, name: String, session: JsonElement) = writes.withLock { store(modId, name, session) }
 
-    private suspend fun store(modId: String, name: String, session: JsonElement) {
+    private suspend fun store(modId: String, name: String, session: JsonElement, serverHosts: List<String>? = null) {
         val text = session.toString()
         if (text.length > MAX_SESSION_CHARS) throw IOException("the session is too large")
         if (registry.find(modId) == null) throw ModStoppedException("mod is not installed")
         withContext(Dispatchers.IO) { vault.write(modId, text) }
         registry.change(modId) {
-            it.copy(accountName = name, accountAt = maxOf(now(), it.accountAt + 1), accountExpired = false)
+            it.copy(
+                accountName = name, accountAt = maxOf(now(), it.accountAt + 1), accountExpired = false,
+                serverHosts = serverHosts ?: it.serverHosts
+            )
         }
     }
 

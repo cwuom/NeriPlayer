@@ -272,11 +272,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         withContext(Dispatchers.IO) { servers.follow(registry.mods) }
     }
 
-    /** 立即做一次，编辑器里试运行也用它 */
-    internal suspend fun runTask(modId: String, taskId: String): JsonElement {
+    /** 立即做一次，编辑器里试运行也用它。[trigger] 为空表示到了时间自己做的 */
+    internal suspend fun runTask(modId: String, taskId: String, trigger: ModTrigger? = null): JsonElement {
         // 排到它的时候模组可能刚被停用
         if (registry.find(modId)?.running != true) throw ModStoppedException()
-        return runtime.invoke(modId, "task.$taskId", JsonNull, ACTION_TIMEOUT_MILLIS)
+        return runtime.invoke(modId, "task.$taskId", JsonNull, ACTION_TIMEOUT_MILLIS, ownRequests = trigger == ModTrigger.Trial)
     }
 
     /** 整个 [action] 都算在 [trigger] 头上，包括任务和钩子这些平时没人看着的 */

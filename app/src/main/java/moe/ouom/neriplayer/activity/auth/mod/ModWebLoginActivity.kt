@@ -15,6 +15,7 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,6 +33,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
+import java.io.ByteArrayInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R
@@ -186,9 +188,14 @@ class ModWebLoginActivity : ComponentActivity() {
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (isAllowedMainFrameRequest(request) { page.mayOpen(it.toString()) }) return false
-            page.secured(request.url.toString())?.takeIf(secured::add)?.let(view::loadUrl)
+            page.secured(request.url.toString())?.takeIf { page.mayOpen(it) && secured.add(it) }?.let(view::loadUrl)
             return true
         }
+
+        /** 在后台线程上调用，返回空表示照常去取 */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (page.mayReach(request.url.host)) null
+            else WebResourceResponse("text/plain", "utf-8", REFUSED, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             val address = Uri.parse(url)
@@ -222,6 +229,7 @@ class ModWebLoginActivity : ComponentActivity() {
         const val MAX_VISITED = 50
         const val PROGRESS_DP = 2
         const val DONE = 100
+        const val REFUSED = 403
 
         /** 网站存储没有清完的通知，多等一会儿 */
         const val QUIT_DELAY_MILLIS = 2_000L

@@ -192,21 +192,28 @@ async function sync(asking) {
   const { sides } = pair
   const links = [...change.links]
   const save = () => neri.storage.set('pair', { sides, links, missed: change.missed })
+  let undone = 0
   for (const side of [0, 1]) {
     const adding = change.adds[side]
     if (!adding.length) continue
     await placeOf(sides[side].place).add(sides[side].id, adding.map(({ song }) => song))
     const now = await read(sides[side])
-    links.push(...adding.filter(({ song }) => now.has(keyOf(song))).map(({ link }) => link))
+    const added = adding.filter(({ song }) => now.has(keyOf(song)))
+    links.push(...added.map(({ link }) => link))
+    undone += adding.length - added.length
     await save()
   }
   await save()
   // 账号里的歌移出之前，应用会再列一次请用户确认。不同意时这里抛出错误，后面的就不做了
   for (const side of [0, 1]) {
-    if (removing[side].length) await placeOf(sides[side].place).remove(sides[side].id, removing[side])
+    if (!removing[side].length) continue
+    await placeOf(sides[side].place).remove(sides[side].id, removing[side])
+    const now = await read(sides[side])
+    undone += removing[side].filter((song) => now.has(keyOf(song))).length
   }
-  if (asking) await neri.ui.toast(plan ? '同步好了' : explain(change))
-  else if (plan) console.log(plan)
+  const result = undone ? `还有 ${undone} 首没有改成，再同步一次接着做` : '同步好了'
+  if (asking) await neri.ui.toast(plan ? result : explain(change))
+  else if (plan) console.log(`${plan}\n\n${result}`)
 }
 
 /**

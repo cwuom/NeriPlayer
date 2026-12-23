@@ -493,7 +493,7 @@ const best = await neri.songs.closest(song, candidates)             // { index, 
 
 The platforms are `netease`, `bilibili` and `youtube`. `list()` only names those available right now. Every other call requires the user to be signed in to that platform, so look at `signedIn` first.
 
-**Reading.** You see the playlists the user created, not those of other people they follow. The one with `liked: true` is the platform's own list of liked songs. On `bilibili`, playlists are favorite folders and there is nothing to like, so `setLiked` throws an error.
+**Reading.** You see the playlists the user created, not those of other people they follow. The one with `liked: true` is the platform's own list of liked songs. The `id` of a playlist belongs to the account that was signed in at the time. Take it from `playlists` instead of writing it yourself. After the user switches accounts an `id` you stored throws an error, so ask the user to choose again. On `bilibili`, playlists are favorite folders and there is nothing to like, so `setLiked` throws an error.
 
 **Finding the same song.** `match` compares title, artist, album and length and gives up to 100 points. Only a result with `sure: true` is safe to use as it is. Otherwise let the user choose, or skip the song.
 

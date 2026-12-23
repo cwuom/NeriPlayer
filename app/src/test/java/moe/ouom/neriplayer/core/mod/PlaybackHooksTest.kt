@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.mod
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
@@ -35,6 +37,25 @@ class PlaybackHooksTest {
         ask = { asked++; names += it.name; it.copy(name = it.name.substringBefore(" ("), artist = it.artist.removeSuffix(" - Topic")) },
         apply = { from, wanted -> queue.replaceAll { if (it == from) wanted.also { shown -> SongLabels.remember(from, shown) } else it } }
     )
+
+    /** 歌单刚读出来就点了收藏，也要告诉模组 */
+    @Test
+    fun aFavoriteRightAfterTheListsWereReadIsReported() = runTest {
+        val other = song.copy(id = 2L, name = "Other")
+        val lists = listOf(LocalPlaylist(id = 1L, name = "a", songs = mutableListOf()))
+        val playlists = MutableStateFlow(PlaylistSnapshot(emptyList(), emptyList()))
+        val reported = mutableListOf<Pair<String, Boolean>>()
+        backgroundScope.launch { reportFavoriteChanges(playlists) { song, favorite -> reported += song.name to favorite } }
+        runCurrent()
+        playlists.value = PlaylistSnapshot(lists, listOf(song))
+        runCurrent()
+        playlists.value = PlaylistSnapshot(lists, listOf(song, other))
+        advanceTimeBy(5_000)
+        assertEquals("what was there when they were read is no news", listOf("Other" to true), reported)
+        playlists.value = PlaylistSnapshot(lists, listOf(other))
+        advanceTimeBy(5_000)
+        assertEquals(song.name to false, reported.last())
+    }
 
     @Test
     fun wordsAreCutFromTheLineAndUseTheTimeOfTheSong() {
