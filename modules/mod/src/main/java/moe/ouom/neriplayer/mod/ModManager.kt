@@ -525,7 +525,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 撤销“不再提示”，模组下次用到时重新从头问起 */
-    fun askAgain(modId: String, wish: ModWish) = forgetQuestions(modId, wish.key)
+    fun askAgain(modId: String, wish: ModWish) {
+        forgetQuestions(modId, wish.key)
+        questions.forget(modId, wish)
+    }
 
     /** 没有问过就不动它，不为此多写一次索引 */
     private fun forgetQuestions(modId: String, key: String) {
