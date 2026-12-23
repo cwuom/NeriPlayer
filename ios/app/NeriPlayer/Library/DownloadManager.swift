@@ -308,7 +308,7 @@ final class DownloadManager {
             let job = DownloadJob(
                 key: song.key, song: core.encodeSong(song: song),
                 fileName: fileName(song, extension: stream.fileExtension),
-                mimeType: stream.mimeType, quality: stream.quality?.name
+                mimeType: stream.mimeType, quality: stream.quality?.name, isFromMod: ModMediaProtocol.handles(url)
             )
             // 听过一遍的歌已经完整在缓存里，直接拷贝，不再花流量
             if let cached = cache.completeFile(key: stream.cacheKey) {
@@ -332,16 +332,32 @@ final class DownloadManager {
     private func fileName(_ song: Song, extension suffix: String) -> String {
         let clean = suffix.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         let wanted = core.files.fileName(song: song, template: settings.download.nameTemplate, extension: clean.isEmpty ? "mp3" : clean)
+        return reserve(wanted, for: song.key)
+    }
+
+    private func reserve(_ wanted: String, for key: String) -> String {
         let base = (wanted as NSString).deletingPathExtension, ending = (wanted as NSString).pathExtension
-        names[song.key] = nil
+        names[key] = nil
         let taken = Set(names.values)
         var name = wanted, count = 1
         while taken.contains(name) || FileManager.default.fileExists(atPath: Self.folder.appending(path: name).path) {
             name = "\(base) (\(count)).\(ending)"
             count += 1
         }
-        names[song.key] = name
+        names[key] = name
         return name
+    }
+
+    /// 模组给的地址不一定写着是什么文件，收完以后按内容改正后缀，不然播放器和别的应用打不开
+    private func corrected(_ job: DownloadJob) -> DownloadJob {
+        let file = Self.folder.appending(path: job.fileName)
+        guard job.isFromMod == true, let handle = try? FileHandle(forReadingFrom: file) else { return job }
+        defer { try? handle.close() }
+        guard let ending = (try? handle.read(upToCount: 16)).flatMap(audioExtension(startingWith:)), ending != file.pathExtension else { return job }
+        var job = job
+        job.fileName = reserve(file.deletingPathExtension().appendingPathExtension(ending).lastPathComponent, for: job.key)
+        do { try FileManager.default.moveItem(at: file, to: Self.folder.appending(path: job.fileName)) } catch { job.fileName = file.lastPathComponent }
+        return job
     }
 
     private static func size(of url: URL) -> Int64 {
@@ -360,11 +376,17 @@ final class DownloadManager {
             active[key] = nil
             update(key, .waiting)
             startNext()
+        case .interrupted(let key):
+            guard active[key] != nil else { return }
+            active[key] = nil
+            update(key, .waiting)
+            startNext()
         case .drained: hasDrained = true
         }
     }
 
     private func finished(_ job: DownloadJob, bytes: Int64) async {
+        let job = corrected(job)
         active[job.key] = nil
         names[job.key] = nil
         renewed.remove(job.key)
@@ -462,6 +484,7 @@ nonisolated struct DownloadJob: Codable, Sendable {
     var fileName: String
     var mimeType: String?
     var quality: String?
+    var isFromMod: Bool?
 }
 
 /// 后台会话的回调在系统线程上，搬完文件再回主线程通知
@@ -472,6 +495,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         case failed(String, ErrorKind)
         /// 服务器不认这个地址了
         case refused(String)
+        /// 应用被挂起，自己收的那种断在了半路
+        case interrupted(String)
         /// 应用不在时攒下的结果都已经送完
         case drained
     }
@@ -480,9 +505,12 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
 
     @MainActor var onEvent: ((Event) -> Void)?
     private var session: URLSession!
+    /// 模组给的地址要由应用自己核对，交不出去，只在应用醒着时收
+    private var own: URLSession!
     private let lock = NSLock()
-    private var lastFraction: [Int: Double] = [:]
+    private var lastFraction: [ObjectIdentifier: Double] = [:]
     private var tasks: [String: URLSessionTask] = [:]
+    private var suspended: Set<ObjectIdentifier> = []
 
     override init() {
         super.init()
@@ -495,10 +523,20 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         configuration.httpCookieStorage = nil
         configuration.httpMaximumConnectionsPerHost = DownloadSettings.parallelLimit
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        let awake = URLSessionConfiguration.ephemeral
+        awake.httpShouldSetCookies = false
+        awake.httpCookieStorage = nil
+        ModMediaProtocol.prepare(awake)
+        own = URLSession(configuration: awake, delegate: self, delegateQueue: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    }
+
+    @objc private func wentToBackground() {
+        own.getAllTasks { tasks in self.lock.withLock { self.suspended.formUnion(tasks.map { ObjectIdentifier($0) }) } }
     }
 
     func start(_ request: URLRequest, job: DownloadJob) {
-        let task = session.downloadTask(with: request)
+        let task = (job.isFromMod == true ? own! : session!).downloadTask(with: request)
         task.taskDescription = (try? JSONEncoder().encode(job)).map { String(decoding: $0, as: UTF8.self) }
         lock.withLock { tasks[job.key] = task }
         task.resume()
@@ -553,8 +591,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         let shouldSend = lock.withLock {
             // 界面上看不出 2% 以内的差别
-            guard fraction - (lastFraction[downloadTask.taskIdentifier] ?? -1) >= 0.02 else { return false }
-            lastFraction[downloadTask.taskIdentifier] = fraction
+            guard fraction - (lastFraction[ObjectIdentifier(downloadTask)] ?? -1) >= 0.02 else { return false }
+            lastFraction[ObjectIdentifier(downloadTask)] = fraction
             return true
         }
         if shouldSend { send(.progress(job.key, fraction)) }
@@ -562,14 +600,15 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         let job = Self.job(task)
-        lock.withLock {
-            lastFraction[task.taskIdentifier] = nil
+        let wasSuspended = lock.withLock {
+            lastFraction[ObjectIdentifier(task)] = nil
             if let key = job?.key, tasks[key] === task { tasks[key] = nil }
+            return suspended.remove(ObjectIdentifier(task)) != nil
         }
         guard let error, let job else { return }
         let code = (error as? URLError)?.code
         guard code != .cancelled else { return }
-        send(.failed(job.key, code == .timedOut ? .timeout : .offline))
+        send(wasSuspended ? .interrupted(job.key) : .failed(job.key, code == .timedOut ? .timeout : .offline))
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

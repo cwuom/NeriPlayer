@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.disableAllModsOffline
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.audio.ModSongs
@@ -54,6 +55,7 @@ class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
+    internal val files: ModFiles,
     private val work: CoroutineScope, private val main: CoroutineDispatcher
 ) {
     private val ui = CoroutineScope(SupervisorJob() + main)
@@ -172,6 +174,9 @@ class Mods internal constructor(
     fun observeLogs(onChange: () -> Unit): Subscription = Subscription(ui.launch { manager.logs.revision.collect { onChange() } })
 
     // endregion
+
+    /** 这首歌最近一次放不了是因为什么，播放器只说得出是模组的问题 */
+    fun trouble(song: Song): ModTrouble? = sounds.trouble(song)
 
     // region 歌曲菜单
 

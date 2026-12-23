@@ -264,7 +264,7 @@ struct NowPlayingView: View {
             }
             Group {
                 if let failure = app.player.failure {
-                    Text(failure.text)
+                    Text(app.reason(failure, for: app.player.song))
                 } else if app.player.awaitsHost {
                     Text("正在等房主的播放地址")
                 } else {

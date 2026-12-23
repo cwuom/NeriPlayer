@@ -129,6 +129,7 @@ final class AppModel {
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
         mods = ModsModel(core: core.mods)
         mods.app = self
+        ModMediaProtocol.start(core.mods)
         wallpaper.load(blur: settings.look.wallpaperBlur)
         mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
         observe()
@@ -254,7 +255,7 @@ final class AppModel {
             if reason == .unknown {
                 self?.show("已跳过《\(song.title)》，这首暂时放不了", symbol: "forward.end")
             } else {
-                self?.show("已跳过《\(song.title)》：\(String(localized: reason.text))", symbol: "forward.end")
+                self?.show("已跳过《\(song.title)》：\(self?.reason(reason, for: song) ?? "")", symbol: "forward.end")
             }
         }
         bridge.onDetails = { [weak self] details in self?.player.details = details }
@@ -266,7 +267,7 @@ final class AppModel {
         lan.onLyricsChanged = { [weak self] in self?.lyrics.roomLyricsChanged() }
         downloads.onFailures = { [weak self] failures in
             if failures.count == 1, let only = failures.first {
-                self?.show("《\(only.song.title)》没下成：\(String(localized: only.kind.downloadText))", symbol: "exclamationmark.triangle")
+                self?.show("《\(only.song.title)》没下成：\(self?.downloadReason(only.kind, for: only.song) ?? "")", symbol: "exclamationmark.triangle")
             } else {
                 self?.show("\(failures.count) 首没下成，在下载页能看到原因", symbol: "exclamationmark.triangle")
             }
@@ -470,6 +471,14 @@ final class AppModel {
             let marked = try await self.core.dislikes.toggle(song: song).boolValue
             self.show(marked ? "已标记不喜欢" : "已移出不喜欢名单", symbol: marked ? "hand.thumbsdown" : "checkmark")
         }
+    }
+
+    /// 这首歌为什么放不了。模组的歌要问模组，分类只说得出是它的问题
+    func reason(_ kind: ErrorKind, for song: Song?) -> String { modReason(kind, song) ?? String(localized: kind.text) }
+    func downloadReason(_ kind: ErrorKind, for song: Song) -> String { modReason(kind, song) ?? String(localized: kind.downloadText) }
+    private func modReason(_ kind: ErrorKind, _ song: Song?) -> String? {
+        guard kind == .mod, let song, let trouble = core.mods.trouble(song: song) else { return nil }
+        return String(localized: trouble.text)
     }
 
     func toggleDislike(_ artist: ArtistRef, coverUrl: String?) {

@@ -1,17 +1,41 @@
 package moe.ouom.neriplayer.kmp.mod
 
 import java.io.IOException
+import kotlin.concurrent.Volatile
 import moe.ouom.neriplayer.data.model.extension.ModStream
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModFiles
 
 /** 播放和下载从模组拿地址。地址里的模组标识要原样留着，取文件时凭它核对这个模组能去哪里 */
-internal class ModSounds(private val audio: ModAudio, private val songs: SongBridge, private val now: () -> Long) {
+internal class ModSounds(
+    private val audio: ModAudio, private val files: ModFiles, private val songs: SongBridge, private val now: () -> Long
+) {
+    /** 最近放不了的歌各是什么原因。播放器只记得错误的种类，说给用户听还要这句话 */
+    @Volatile
+    private var troubles = emptyList<Pair<String, ModTrouble>>()
+
+    fun trouble(song: Song): ModTrouble? = troubles.lastOrNull { it.first == song.key }?.second
+
     /** 模组自己的歌 */
-    suspend fun resolve(song: Song, quality: AudioQuality): ResolvedStream = modGuarded { playable(audio.resolve(songs.item(song), quality.forMods)) }
+    suspend fun resolve(song: Song, quality: AudioQuality): ResolvedStream = try {
+        modGuarded { playable(audio.resolve(songs.item(song), quality.forMods)) }
+    } catch (error: NeriException) {
+        error.trouble?.let { trouble ->
+            val told = if (trouble.kind == ModTroubleKind.OTHER) trouble.copy(kind = ModTroubleKind.UNPLAYABLE) else trouble
+            troubles = troubles.takeLast(MAX_TROUBLES) + (song.key to told)
+        }
+        throw error
+    }
+
+    /** 模组自己的歌带的歌词，没有时为空 */
+    suspend fun lyrics(song: Song): LyricTexts? =
+        audio.lyrics(songs.item(song))?.let { LyricTexts(it.lyric, it.translated.orEmpty(), it.romanized.orEmpty()) }
 
     /** 给平台的歌换源。没有模组能换时只做一次内存判断，换不到就当没问过 */
     suspend fun replacement(song: Song, quality: AudioQuality, unavailable: Boolean): ResolvedStream? {
@@ -25,11 +49,15 @@ internal class ModSounds(private val audio: ModAudio, private val songs: SongBri
     }
 
     private fun playable(stream: ModStream): ResolvedStream {
-        // 播放列表只是一张清单，还不会把它列出的分片接成一首歌
-        val file = (listOf(stream.url) + stream.candidateUrls).firstOrNull { it !in stream.playlistUrls }
-            ?: throw IOException("segmented audio (m3u8) is not supported on iOS yet")
+        val all = listOf(stream.url) + stream.candidateUrls
+        // 有整个文件的地址就不用播放列表：那要把所有分片都接完才放得了
+        val (lists, whole) = all.partition { it in stream.playlistUrls }
+        val usable = whole.ifEmpty { lists }
+        val file = usable.first()
+        files.remember(file, usable.drop(1))
+        val extension = if (whole.isEmpty()) "aac" else extensionOf(file.substringBefore('#').substringBefore('?'), stream.mimeType)
         return ResolvedStream(
-            url = file, mimeType = stream.mimeType, fileExtension = extensionOf(file.substringBefore('#').substringBefore('?'), stream.mimeType),
+            url = file, mimeType = stream.mimeType.takeIf { whole.isNotEmpty() }, fileExtension = extension,
             // 同一首歌换了来路就不是同一个文件，不能接着用上次的缓存
             cacheKey = "${stream.cacheKey}-${stream.origin}", quality = qualities[stream.quality], resolvedAtMs = now()
         )
@@ -50,6 +78,7 @@ internal class ModSounds(private val audio: ModAudio, private val songs: SongBri
     }
 
     private companion object {
+        const val MAX_TROUBLES = 50
         val qualities = mapOf(
             "standard" to AudioQuality.STANDARD, "exhigh" to AudioQuality.HIGH, "lossless" to AudioQuality.LOSSLESS, "hires" to AudioQuality.HIRES
         )

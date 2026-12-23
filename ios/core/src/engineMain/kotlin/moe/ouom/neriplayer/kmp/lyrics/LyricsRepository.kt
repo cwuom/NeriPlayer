@@ -56,6 +56,9 @@ internal class LyricsRepository(
 ) {
     var preferences = LyricPreferences()
 
+    /** 模组自己的歌带的歌词，模组系统建好以后接上 */
+    var modLyrics: suspend (Song) -> LyricTexts? = { null }
+
     /** 刚找过但哪里都没有的歌，短时间内不再逐家去问 */
     private val missing = HashMap<String, Long>()
 
@@ -136,6 +139,7 @@ internal class LyricsRepository(
             Platform.NETEASE -> fromNetease(song.id)
             Platform.SUBSONIC -> runCatchingApi { subsonic.lyrics(song) }?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.SERVER) }
             Platform.BILIBILI -> if (wanted.usesSubtitles) subtitles(song, wanted) else null
+            Platform.MOD -> modLyrics(song)?.let { LyricsAssembler.fromText(it.lyric, song.durationMs, it.translation, it.romanization).copy(source = LyricSource.MOD) }
             else -> null
         }?.takeIf { it.lines.isNotEmpty() }
         if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return lyrics
@@ -230,7 +234,7 @@ internal val LyricSource.matchSource: EditableLyricMatchSource?
         LyricSource.QQ -> EditableLyricMatchSource.QQ_MUSIC
         LyricSource.LRCLIB -> EditableLyricMatchSource.LRCLIB
         LyricSource.AMLL -> EditableLyricMatchSource.AMLL_TTML
-        LyricSource.SUBTITLE, LyricSource.SERVER, LyricSource.FILE, LyricSource.ROOM -> null
+        LyricSource.SUBTITLE, LyricSource.SERVER, LyricSource.FILE, LyricSource.ROOM, LyricSource.MOD -> null
     }
 
 internal val EditableLyricMatchSource.lyricSource: LyricSource

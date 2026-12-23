@@ -70,6 +70,7 @@ extension LyricSource {
         case .subtitle: "视频字幕"
         case .server: "音乐服务器"
         case .room: "房主"
+        case .mod: "模组"
         default: "歌曲文件"
         }
     }
