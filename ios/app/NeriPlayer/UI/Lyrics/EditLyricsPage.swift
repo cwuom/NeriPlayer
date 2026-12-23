@@ -64,8 +64,9 @@ struct EditLyricsPage: View {
             ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true } }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘", systemImage: "keyboard.chevron.compact.down") { isTyping = false } }
         }
-        .confirmationDialog("恢复平台的歌词？", isPresented: $asksReset, titleVisibility: .visible) {
+        .alert("恢复平台的歌词？", isPresented: $asksReset) {
             Button("恢复", role: .destructive) { finish("已恢复") { try await app.core.lyrics.reset(song: song); return nil } }
+            Button("取消", role: .cancel) {}
         } message: { Text("你换过的歌词和做过的修改都会去掉。") }
         .interactiveDismissDisabled(original != nil && texts != original)
         .task {

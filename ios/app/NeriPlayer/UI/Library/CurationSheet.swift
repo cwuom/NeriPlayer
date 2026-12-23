@@ -269,48 +269,66 @@ private struct CurationReview: View {
     @State private var group = SyncCurationGroup.all
     @State private var opened: String?
     @State private var confirms = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let shown = state.rows.filter { $0.belongs(group: group) }
+        let writable = state.ready + state.failed
         List {
             Section {
-                CurationCounts(state: state).listRowInsets(.init(top: 4, leading: 16, bottom: 8, trailing: 16))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(writable > 0 ? "找到 \(writable) 首可以补" : "没有找到能补的").font(.title2.weight(.bold))
+                    Text(writable > 0 ? "核对一下，没问题就写进文件" : "歌名或歌手写错时常常找不到，改对以后再试一次").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 4)
                 if state.wasStopped { Label("已停止分析，可以先处理已分析的歌曲", systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
                 groups
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
             Section {
                 if shown.isEmpty { Text("这一类没有歌曲").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 90).listRowSeparator(.hidden) }
                 ForEach(shown, id: \.key) { row in
                     CurationSongRow(model: model, row: row, isOpen: opened == row.key) {
                         withAnimation(Motion.gentle) { opened = opened == row.key ? nil : row.key }
                     }
+                    .listRowBackground(Color.clear)
                 }
             } header: {
-                HStack {
-                    Text("已选 \(state.selected) 首")
-                    if state.bytesDelta != 0 {
-                        let size = abs(state.bytesDelta).formatted(.byteCount(style: .file))
-                        Text(state.bytesDelta > 0 ? "· 预计增加 \(size)" : "· 预计减少 \(size)")
+                if writable > 0 {
+                    HStack {
+                        Text("已选 \(state.selected) 首")
+                        if state.bytesDelta != 0 {
+                            let size = abs(state.bytesDelta).formatted(.byteCount(style: .file))
+                            Text(state.bytesDelta > 0 ? "· 预计增加 \(size)" : "· 预计减少 \(size)")
+                        }
+                        Spacer()
+                        Button(state.isAllSelected ? "取消全选" : "全选") { model.selectAll(!state.isAllSelected) }
                     }
-                    Spacer()
-                    if state.ready + state.failed > 0 { Button(state.isAllSelected ? "取消全选" : "全选") { model.selectAll(!state.isAllSelected) } }
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .textCase(nil)
                 }
-                .font(.subheadline)
-                .monospacedDigit()
-                .textCase(nil)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
             CurationBar {
-                Button { model.close() } label: { Text("放弃").curationLabel() }.buttonStyle(.bordered)
-                Button { confirms = true } label: { Text("写入 \(state.selected) 首").curationLabel() }.buttonStyle(.borderedProminent).disabled(state.selected == 0)
+                if writable > 0 {
+                    Button { model.close() } label: { Text("放弃").curationLabel() }.buttonStyle(.bordered)
+                    Button { confirms = true } label: { Text("写入 \(state.selected) 首").curationLabel() }.buttonStyle(.borderedProminent).disabled(state.selected == 0)
+                        .confirmationDialog("写入 \(state.selected) 首歌曲？", isPresented: $confirms, titleVisibility: .visible) {
+                            Button("写入") { model.apply() }
+                        } message: { Text("将直接修改音频文件的标签。原封面会自动备份，可在编辑歌曲信息中恢复；正在播放的歌曲会放到最后写入。") }
+                } else {
+                    Button {
+                        model.close()
+                        dismiss()
+                    } label: { Text("完成").curationLabel() }.buttonStyle(.borderedProminent)
+                }
             }
         }
-        .confirmationDialog("写入 \(state.selected) 首歌曲？", isPresented: $confirms, titleVisibility: .visible) {
-            Button("写入") { model.apply() }
-        } message: { Text("将直接修改音频文件的标签。原封面会自动备份，可在编辑歌曲信息中恢复；正在播放的歌曲会放到最后写入。") }
     }
 
     private var groups: some View {
@@ -378,7 +396,7 @@ private struct CurationSongRow: View {
         switch row.phase {
         case .queued: Text("等待分析")
         case .complete: Text("歌词和封面都有了")
-        case .noMatch: Text("没有找到可信结果")
+        case .noMatch: Text("没有找到合适的")
         case .unsupported: Text("无法读取标签，格式不支持或文件不可读")
         case .applied: Text("已写入")
         case .failed: Text(row.failure.curationText)
@@ -495,9 +513,11 @@ private struct CurationResult: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 24)
             .listRowSeparator(.hidden)
-            ForEach(failed, id: \.key) { CurationSongRow(model: model, row: $0, isOpen: false) {} }
+            .listRowBackground(Color.clear)
+            ForEach(failed, id: \.key) { CurationSongRow(model: model, row: $0, isOpen: false) {}.listRowBackground(Color.clear) }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .haptic(.success, trigger: state.applied)
         .safeAreaInset(edge: .bottom) {
             CurationBar {

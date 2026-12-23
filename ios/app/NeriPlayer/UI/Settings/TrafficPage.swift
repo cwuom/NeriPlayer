@@ -60,16 +60,16 @@ struct TrafficPage: View {
                 }
             } footer: { Text("再听一遍听过的歌时直接从本机读，不重新下载。这些数字只存在这台设备上，和运营商的计费会有出入。") }
             Section { Button("清空流量统计", role: .destructive) { asksClear = true }.disabled(days.isEmpty) }
+                .confirmationDialog("清空流量统计？", isPresented: $asksClear, titleVisibility: .visible) {
+                    Button("清空", role: .destructive) {
+                        TrafficMeter.shared.clear()
+                        withAnimation(Motion.gentle) { days = [] }
+                    }
+                }
         }
         .animation(Motion.gentle, value: span)
         .navigationTitle("流量统计")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("清空流量统计？", isPresented: $asksClear, titleVisibility: .visible) {
-            Button("清空", role: .destructive) {
-                TrafficMeter.shared.clear()
-                withAnimation(Motion.gentle) { days = [] }
-            }
-        }
         .onAppear {
             app.saveTraffic()
             days = TrafficMeter.shared.snapshot()

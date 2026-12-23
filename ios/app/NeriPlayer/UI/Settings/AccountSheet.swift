@@ -28,17 +28,17 @@ struct AccountSheet: View {
                         signInAgain()
                     }
                     Button("退出登录", role: .destructive) { asksSignOut = true }
+                        .confirmationDialog("退出登录？", isPresented: $asksSignOut, titleVisibility: .visible) {
+                            Button("退出\(String(localized: site.platform.displayName))", role: .destructive) {
+                                app.perform { try await app.core.signOut(platform: site.platform) }
+                                dismiss()
+                            }
+                        }
                 } footer: { Text("登录信息只存在这台设备的钥匙串里。") }
             }
             .navigationTitle(site.platform.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .confirmationDialog("退出登录？", isPresented: $asksSignOut, titleVisibility: .visible) {
-                Button("退出\(String(localized: site.platform.displayName))", role: .destructive) {
-                    app.perform { try await app.core.signOut(platform: site.platform) }
-                    dismiss()
-                }
-            }
         }
         .presentationDetents([.medium, .large])
     }

@@ -35,13 +35,13 @@ struct ModelDownload<Model: Sendable>: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
+                        .confirmationDialog("现在用的是移动网络，要下载 \(size) 吗？", isPresented: $confirmsCellular, titleVisibility: .visible) {
+                            Button("开始下载") { installer.install() }
+                        }
                 }
             }
         }
         .animation(Motion.gentle, value: installer.state)
-        .confirmationDialog("现在用的是移动网络，要下载 \(size) 吗？", isPresented: $confirmsCellular, titleVisibility: .visible) {
-            Button("开始下载") { installer.install() }
-        }
     }
 
     private func text(_ failure: ModelInstallFailure) -> LocalizedStringKey {

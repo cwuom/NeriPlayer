@@ -31,9 +31,6 @@ struct SyncPage: View {
         .sheet(item: $connecting) { target in
             if target == .github { GitHubForm() } else { WebDavForm() }
         }
-        .confirmationDialog("断开这个同步？", isPresented: .init(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { item in
-            Button("断开", role: .destructive) { app.perform { try await app.core.sync.disconnect(target: item.target) } }
-        } message: { _ in Text("云端和这台设备上的数据都会留着，只是不再互相同步") }
     }
 
     private func section(_ target: SyncTarget) -> some View {
@@ -56,6 +53,9 @@ struct SyncPage: View {
                 .disabled(item.isRunning)
                 Toggle("自动同步", isOn: .init(get: { item.isAutomatic }, set: { on in app.perform { try await app.core.sync.setAutomatic(target: target, enabled: on) } }))
                 Button("断开", role: .destructive) { disconnecting = item }.disabled(item.isRunning)
+                    .confirmationDialog("断开这个同步？", isPresented: .init(get: { disconnecting?.target == target }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { item in
+                        Button("断开", role: .destructive) { app.perform { try await app.core.sync.disconnect(target: item.target) } }
+                    } message: { _ in Text("云端和这台设备上的数据都会留着，只是不再互相同步") }
             } else {
                 Button { connecting = target } label: {
                     Label { Text("连接 \(target.displayName)") } icon: { Image(systemName: target.symbol) }

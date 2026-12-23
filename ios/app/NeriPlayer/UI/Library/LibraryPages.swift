@@ -135,9 +135,10 @@ struct LocalSongsPage: View {
             case .failure(let error): app.report(error)
             }
         }
-        .confirmationDialog(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible, presenting: deleting) { list in
+        .alert(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), presenting: deleting) { list in
             Button("只从列表里移除") { app.removeFromLibrary(list) }
             Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
+            Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
         .task(id: app.libraryRevision) {
             do {
@@ -366,8 +367,9 @@ struct HistoryPage: View {
             .moveDisabled(true)
             .deleteDisabled(true)
         }
-        .confirmationDialog("清空播放记录？", isPresented: $confirmsClear, titleVisibility: .visible) {
+        .alert("清空播放记录？", isPresented: $confirmsClear) {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearHistory() } }
+            Button("取消", role: .cancel) {}
         }
         .task(id: "\(app.libraryRevision)-\(byCount)") { await load() }
     }

@@ -30,13 +30,13 @@ struct WordAlignSection: View {
             if !showsProgress, installer.isInstalled {
                 LabeledContent("歌词对齐模型", value: installer.bytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
                 Button("删除模型", role: .destructive) { confirmsRemoval = true }
+                    .confirmationDialog("删除歌词对齐模型？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                        Button("删除", role: .destructive) { installer.remove() }
+                    } message: { Text("已经对好的歌词会一起清掉。") }
             }
         } header: { if !showsProgress { Text("逐字对齐") } } footer: {
             if !showsProgress { Text("全程在本机听，不出声也不上传。支持中文、粤语、英文和日文。模型按 CC BY-NC-SA 4.0 提供，只能用于非商业用途。") }
         }
-        .confirmationDialog("删除歌词对齐模型？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { installer.remove() }
-        } message: { Text("已经对好的歌词会一起清掉。") }
     }
 
     private var note: LocalizedStringKey {

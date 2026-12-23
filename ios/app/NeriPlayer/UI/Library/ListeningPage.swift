@@ -64,8 +64,9 @@ struct ListeningPage: View {
             }
         }
         .sheet(isPresented: $picksDates) { DateRangeSheet { period = .dates($0) } }
-        .confirmationDialog("清空所有听歌统计？", isPresented: $confirmsClear, titleVisibility: .visible) {
+        .alert("清空所有听歌统计？", isPresented: $confirmsClear) {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearListening() } }
+            Button("取消", role: .cancel) {}
         } message: { Text("时长、次数和排行都会清零，不能恢复。连接了同步的其他设备也会一起清掉。") }
         .task(id: Query(period: period, order: order, revision: app.libraryRevision)) { await load() }
     }

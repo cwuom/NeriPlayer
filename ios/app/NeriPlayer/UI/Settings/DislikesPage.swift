@@ -38,8 +38,9 @@ struct DislikesPage: View {
         .toolbar { toolbar(shown) }
         .toolbar(editMode == .active ? .hidden : .automatic, for: .tabBar)
         .sheet(item: $editing) { DislikeRuleSheet(request: $0) { finishEditing() } }
-        .confirmationDialog("移出名单？", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { ids in
+        .alert("移出名单？", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { ids in
             Button("移出 \(ids.count) 项", role: .destructive) { remove(ids) }
+            Button("取消", role: .cancel) {}
         } message: { _ in Text("移出后，心动模式可能会重新推荐它们。") }
         .task { await loadStandard() }
     }

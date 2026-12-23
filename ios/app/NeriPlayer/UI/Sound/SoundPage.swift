@@ -252,13 +252,13 @@ private struct SoundAdvancedPage: View {
             } footer: { Text("扬声器、有线耳机、蓝牙各记各的音效，换设备时自动切换。蓝牙、USB 和 HDMI 还能按设备名称单独保存。") }
             Section {
                 Button("重置当前音效", role: .destructive) { confirmsReset = true }
+                    .confirmationDialog("恢复为原声并清除当前设备的所有调整？", isPresented: $confirmsReset, titleVisibility: .visible) {
+                        Button("重置", role: .destructive) { withAnimation(Motion.gentle) { sound.profile = SoundProfile() } }
+                    } message: { Text("“我的”里保存的音效不会删除。") }
             }
         }
         .navigationTitle("高级与功耗")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("恢复为原声并清除当前设备的所有调整？", isPresented: $confirmsReset, titleVisibility: .visible) {
-            Button("重置", role: .destructive) { withAnimation(Motion.gentle) { sound.profile = SoundProfile() } }
-        } message: { Text("“我的”里保存的音效不会删除。") }
     }
 
     private var modeNote: Text {

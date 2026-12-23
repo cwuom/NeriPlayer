@@ -78,6 +78,12 @@ struct ServerEditView: View {
                 } footer: { Text("密码留空就不变。要换地址或用户名，请另外添加一个服务器，已经收藏的歌不会自动跟过去。") }
                 if let failure { Label(String(localized: failure.text), systemImage: failure.symbol).foregroundStyle(.red) }
                 Section { Button("移除服务器", role: .destructive) { confirmsRemoval = true } }
+                    .confirmationDialog("移除“\(server.name)”？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                        Button("移除", role: .destructive) {
+                            app.perform { try await app.core.removeServer(id: server.id) }
+                            dismiss()
+                        }
+                    } message: { Text("在线歌曲不能再播放，已下载的会留着，服务器上的音乐不受影响。") }
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -87,12 +93,6 @@ struct ServerEditView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { if isSaving { ProgressView() } else { Button("保存", action: save) } }
             }
-            .confirmationDialog("移除“\(server.name)”？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-                Button("移除", role: .destructive) {
-                    app.perform { try await app.core.removeServer(id: server.id) }
-                    dismiss()
-                }
-            } message: { Text("在线歌曲不能再播放，已下载的会留着，服务器上的音乐不受影响。") }
         }
         .interactiveDismissDisabled(isSaving)
         .onAppear { name = server.name }

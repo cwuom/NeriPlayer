@@ -151,16 +151,18 @@ struct ImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    if model.step != .done { Button("取消") { if model.step == .review { confirmsLeave = true } else { dismiss() } } }
+                    if model.step != .done {
+                        Button("取消") { if model.step == .review { confirmsLeave = true } else { dismiss() } }
+                            .confirmationDialog("放弃本次导入？", isPresented: $confirmsLeave, titleVisibility: .visible) {
+                                Button("放弃", role: .destructive) {
+                                    model.stop()
+                                    dismiss()
+                                }
+                                Button("继续导入", role: .cancel) {}
+                            } message: { Text("已完成的匹配结果将不会保留。") }
+                    }
                 }
             }
-            .confirmationDialog("放弃本次导入？", isPresented: $confirmsLeave, titleVisibility: .visible) {
-                Button("放弃", role: .destructive) {
-                    model.stop()
-                    dismiss()
-                }
-                Button("继续导入", role: .cancel) {}
-            } message: { Text("已完成的匹配结果将不会保留。") }
         }
         .presentationDetents([.large])
         .interactiveDismissDisabled(model.step == .review || model.isOpening)

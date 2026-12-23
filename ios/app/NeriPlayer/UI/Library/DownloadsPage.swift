@@ -25,15 +25,15 @@ struct DownloadsPage: View {
         } extra: {
             if isBusy { PendingSection(cancelAll: { clearsAll = true }) }
         }
-        .confirmationDialog(
-            "删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting
-        ) { songs in
+        .alert("删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { songs in
             Button("删除 \(songs.count) 首", role: .destructive) {
                 app.perform { for song in songs { try await app.downloads.delete(song) } }
             }
+            Button("取消", role: .cancel) {}
         } message: { _ in Text("文件会从这台设备上删掉，歌单里的歌不受影响。") }
-        .confirmationDialog("取消全部下载？", isPresented: $clearsAll, titleVisibility: .visible) {
+        .alert("取消全部下载？", isPresented: $clearsAll) {
             Button("全部取消", role: .destructive) { app.downloads.cancelAll() }
+            Button("取消", role: .cancel) {}
         } message: { Text("排队和正在下的都会取消，已经下好的不会删。") }
         .toolbar { if !list.isEmpty { ToolbarItem(placement: .topBarTrailing) { CurationButton { isCurating = true } } } }
         .sheet(isPresented: $isCurating) { CurationSheet(songs: list.map(\.song)) }
