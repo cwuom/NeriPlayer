@@ -121,6 +121,16 @@ A mod can read the queue and the playlists, and hand songs back to be played or 
 
 `ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
 
+### Inside the app's own pages
+
+Cards, buttons and menu items must not slow down the pages of the app, and people without mods must not pay for them:
+
+- **Without a mod that needs it there is nothing.** `LocalModMenu` is null then, every row of a list is a plain `clickable`, nothing listens to the list of mods and no layout is added.
+- **What to show comes from the snapshot alone**, no script starts. The script runs once a card is drawn. `ModCardDesk` keeps its page, so scrolling away and back does not ask again, and only 4 cards out of sight are kept.
+- **A card is 0 high until it is ready**, and also when it fails or has nothing to show. Its content is shortened and at most 480 dp high, the rest is on the whole page.
+- **The space of the player belongs to the app.** Cards are in the More menu, and `player.top` is drawn only when there is one more slot, worked out from the size of the buttons, not by clipping.
+- **`ModSubjects` alone writes which one it is about.** Albums and artists on the phone and everything on a music server become a digest. Cover addresses with sign-in data and the id of Bilibili's Watch Later are never handed out.
+
 ### Sign-ins of mods and their renewal
 
 `ModAccounts` keeps the `session` of every mod, encrypted with the system keystore. The screens and the snapshots only hold the account name and its state. When a script meets credentials that are no longer valid, it throws `neri.account.expired()`. The renewal itself is arranged by `neri.js` in the isolated process: only one runs at a time, and afterwards the interrupted function runs again. `create`, `add` and `remove` of a source do not run again. The call that broke off may already have written a part, so it fails with `account-renewed` and the user taps once more. When the main process stores the new `session`, it checks which sign-in it was renewed from. If the user has signed out or switched accounts in the meantime, it is dropped, so an old account cannot come back.
