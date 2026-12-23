@@ -15,8 +15,9 @@ import moe.ouom.neriplayer.mod.audio.ModAddition
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
-import moe.ouom.neriplayer.mod.broker.ModDialog
-import moe.ouom.neriplayer.mod.broker.ModDialogItem
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModDialogField
+import moe.ouom.neriplayer.mod.dialog.ModDialogItem
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -56,14 +57,15 @@ internal class ModPlaylistKeeper(
         }
         val offered = if (edits.canCreate(mod)) listOf(ModDialogItem(fresh, value = JsonPrimitive(NEW))) + items else items
         if (offered.isEmpty()) throw IOException("there is no playlist to add to")
-        val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_add_to), items = offered)
+        val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_add_to), items = offered, owner = mod.manifest)
         val index = (screen.ask(mod.manifest.name, dialog) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: return null
         return if (index == NEW) createFor(mod) else playlists.getOrNull(index)
     }
 
     private suspend fun createFor(mod: InstalledMod): ModPlaylist? {
         val name = ModSetting(TITLE, ModSettingType.Text, strings.getString(CoreCommonR.string.mod_playlist_name))
-        val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_create), fields = listOf(name))
+        val fields = listOf(ModDialogField.Control(name))
+        val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_create), fields = fields, owner = mod.manifest)
         val answer = screen.ask(mod.manifest.name, dialog) as? JsonObject ?: return null
         val title = (answer[TITLE] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { return null }
         return edits.create(mod.id, title).also { onCreated(mod.id) }

@@ -28,13 +28,6 @@ import okhttp3.Request
 internal class ModHooksTest : ModPlayerCase() {
     private val queue: List<String> get() = core.player.current.queue.songs.map { it.title }
 
-    private suspend fun listen(seconds: IntRange) = withContext(main) {
-        for (second in seconds) {
-            speaker.position = second * 1_000L
-            core.player.onProgress(speaker.loaded.last().token, speaker.position, 200_000)
-        }
-    }
-
     @Test
     fun aRefusedSongIsSkippedAndTheUserIsTold() = withPlayer {
         install(script("gate", listOf("playback.modify"), "neri.hook('player.beforePlay', ({ song }) => !/伴奏/.test(song.title))"), "playback.modify")

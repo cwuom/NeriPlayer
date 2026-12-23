@@ -560,6 +560,7 @@
     <string name="mod_consent_more">Mais %1$d</string>
     <string name="mod_permission_vibrate">Vibrar</string>
     <string name="mod_permission_vibrate_desc">Toques, um batimento cardíaco, uma vibração que cresce e outras sensações que você pode sentir. Um segundo no máximo, e não pode vibrar sem parar</string>
+    <string name="mod_reference_feel">Toque para sentir</string>
     <string name="mod_permission_volume">Mudar o volume</string>
     <string name="mod_permission_volume_desc">Pode ler e mudar o volume de mídia do celular. O volume sobe um pequeno passo por segundo e nunca fica alto de repente</string>
     <string name="mod_consent_title">O mod “%1$s” pede uma permissão</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Estes itens estão desativados, e o mod não os pede mais</string>
     <string name="mod_muted_option">Uma opção deste mod</string>
     <string name="mod_muted_restore">Voltar a perguntar</string>
+    <string name="mod_dialog_search">Buscar opções</string>
+    <string name="mod_dialog_pick_least">Escolha pelo menos %1$d</string>
+    <string name="mod_dialog_picked">Selecionados: %1$d</string>
+    <string name="mod_dialog_picked_of">Selecionados: %1$d de no máximo %2$d</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">Conhecer o estado do celular</string>
+    <string name="mod_permission_device_desc">Sabe se você usa Wi-Fi ou dados móveis, se o celular está carregando, se o app está aberto e se está no modo escuro. Não conhece nem o nome do Wi-Fi nem o nível da bateria</string>
+    <string name="mod_permission_history">Decidir o que fica em Recentes</string>
+    <string name="mod_permission_history_desc">É consultado antes de uma música entrar em Recentes e pode deixá-la de fora. Não pode ver nem mudar o que já está lá</string>
+    <string name="mod_permission_gesture">Assumir os gestos do player</string>
+    <string name="mod_permission_gesture_desc">O mod pode cuidar, no lugar do app, dos toques duplos, dos toques longos, dos deslizes e do arraste da capa no player, na capa e na letra. Ele sabe qual gesto você fez, não onde estava o seu dedo</string>
+    <string name="mod_pages_title">Páginas</string>
+    <string name="mod_page_gone">Esta página não está mais disponível. O mod pode estar desativado ou não ter mais permissão para adicionar páginas</string>
+    <string name="mod_page_failed">Não foi possível abrir esta página</string>
+    <string name="mod_page_more_failed">Não foi possível carregar o restante</string>
+    <string name="mod_page_preview">Abrir página</string>
+    <string name="mod_permission_page">Adicionar páginas</string>
+    <string name="mod_permission_page_desc">Pode ter páginas próprias. O mod decide o que há nelas e o app as desenha. Os títulos são escritos pelo mod, então nunca digite ali a senha de outro app</string>
+    <string name="mod_permission_bar">Adicionar acessos ao Início, à Biblioteca e ao Explorar</string>
+    <string name="mod_permission_bar_desc">Pode colocar botões na barra de título dessas páginas e abas na Biblioteca e no Explorar. Os que sobram vão para um menu e nunca tiram os botões do app do lugar</string>
+    <string name="mod_page_password_note">O que você digita é entregue a %1$s. Não digite a senha de outro app</string>
 </resources>

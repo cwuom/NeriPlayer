@@ -242,9 +242,9 @@ class ServerPortsTest {
         assertEquals("200", first(vault.sessions["a/server"]))
     }
 
-    /** 这台机器自己的局域网地址。有的虚拟网卡有地址却连不上，先试一下 */
+    /** 这台机器自己的局域网地址。有的虚拟网卡有地址却连不上，先试一下。VPN 会替任何地址接通连接，不能用来试 */
     private fun lanAddress(): String? = ServerSocket(0).use { probe ->
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
             .flatMap { it.inetAddresses.toList() }.filter { it.isSiteLocalAddress && it.address.size == 4 }
             .firstOrNull { address -> runCatching { Socket(address, probe.localPort).close() }.isSuccess }?.hostAddress
     }

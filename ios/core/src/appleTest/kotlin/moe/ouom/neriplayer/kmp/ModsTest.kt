@@ -76,7 +76,7 @@ internal class ModsTest : ModTestCase() {
         until("the question is shown") { surface.question != null }
         val question = surface.question!!
         assertEquals(ModQuestionKind.DIALOG to "选一个", question.kind to question.title)
-        assertEquals(listOf(ModFieldKind.TEXT, ModFieldKind.TOGGLE), question.fields.map { it.kind })
+        assertEquals(listOf(ModFieldKind.TEXT, ModFieldKind.TOGGLE), question.parts.mapNotNull { it.field?.kind })
         question.setText("name", "夜")
         question.setSwitch("loud", true)
         question.confirm()

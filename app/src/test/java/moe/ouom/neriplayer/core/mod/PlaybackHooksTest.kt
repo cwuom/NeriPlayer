@@ -1,19 +1,17 @@
 package moe.ouom.neriplayer.core.mod
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
-import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
-import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.InsightSource
@@ -24,12 +22,23 @@ import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.runtime.ModHooks
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackHooksTest {
@@ -76,6 +85,42 @@ class PlaybackHooksTest {
             assertEquals(-1, silent.index)
             assertTrue(silent.text.isEmpty() && silent.words.isEmpty())
         }
+    }
+
+    @Test
+    fun whatAModShowedIsTakenBackWhenItLeaves() = runTest {
+        fun mod(id: String, sha256: String = "1") = InstalledMod(ModManifest(id, ModKind.Neri, id), sha256, enabled = true)
+        val installed = MutableStateFlow(listOf(mod("a"), mod("b"), mod("quiet")))
+        val hooks = mock(ModHooks::class.java)
+        `when`(hooks.listeners(ModHook.NotificationText)).thenAnswer { installed.value.map { it.id } - "quiet" }
+        val manager = mock(ModManager::class.java)
+        `when`(manager.mods).thenReturn(installed)
+        `when`(manager.hooks).thenReturn(hooks)
+        val steps = mutableListOf<String>()
+        val job = launch {
+            manager.whileAnswered(ModHook.NotificationText) {
+                steps += "ask"
+                try {
+                    awaitCancellation()
+                } finally {
+                    steps += "clear"
+                }
+            }
+        }
+        fun changed(vararg mods: InstalledMod): List<String> {
+            steps.clear()
+            installed.value = mods.toList()
+            runCurrent()
+            return steps.toList()
+        }
+
+        runCurrent()
+        assertEquals(listOf("ask"), steps)
+        assertEquals("a mod that does not answer", emptyList<String>(), changed(mod("a"), mod("b")))
+        assertEquals("one of two was switched off", listOf("clear", "ask"), changed(mod("b")))
+        assertEquals("a new version", listOf("clear", "ask"), changed(mod("b", sha256 = "2")))
+        assertEquals("nobody is left", listOf("clear"), changed(mod("quiet")))
+        job.cancel()
     }
 
     @Test

@@ -14,6 +14,8 @@ import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModQueue
 import moe.ouom.neriplayer.mod.broker.ModRepeat
 
+internal val repeats = mapOf(RepeatMode.OFF to ModRepeat.Off, RepeatMode.ALL to ModRepeat.All, RepeatMode.ONE to ModRepeat.One)
+
 /** 模组操作播放器的入口，走的都是用户点按钮的那条路，一起听房间的限制同样有效 */
 internal class HostPlayer(
     private val player: PlayerController, private val songs: SongBridge, private val main: CoroutineDispatcher,
@@ -80,8 +82,4 @@ internal class HostPlayer(
     }
 
     private suspend fun <T> onMain(action: suspend () -> T): T = withContext(main) { action() }
-
-    private companion object {
-        val repeats = mapOf(RepeatMode.OFF to ModRepeat.Off, RepeatMode.ALL to ModRepeat.All, RepeatMode.ONE to ModRepeat.One)
-    }
 }

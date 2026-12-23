@@ -211,12 +211,13 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     // region 播放历史
 
-    suspend fun recordPlay(song: Song): Unit = context.change {
+    /** [playedAt] 是什么时候放的 */
+    suspend fun recordPlay(song: Song, playedAt: Long = context.now()): Unit = context.change {
         saveSongs(listOf(song))
         execute(
             "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
                 "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = 0",
-            song.key, now()
+            song.key, playedAt
         )
         keepEdits(listOf(song))
         removeSyncRows(SyncRowKind.PLAY_DELETION, listOfNotNull(SongMapping.toSync(song)?.stableKey()))

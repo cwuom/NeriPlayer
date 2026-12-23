@@ -32,6 +32,7 @@ modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/change/*.kt
 modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/codec/*.kt
 modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/dataset/**/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/extension/*.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/traffic/TrafficStatsModels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/PlaybackAudioInfo.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/locale/LocalizedPlaceholders.kt
 modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/identity/*.kt

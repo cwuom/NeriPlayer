@@ -33,6 +33,13 @@ data class PlaybackOptions(
         else -> netease
     }
 
+    /** 只换 [platform] 的音质 */
+    internal fun with(platform: Platform, quality: AudioQuality): PlaybackOptions = when (platform) {
+        Platform.BILIBILI -> copy(bilibili = quality)
+        Platform.YOUTUBE -> copy(youtube = quality)
+        else -> copy(netease = quality)
+    }
+
     internal val sources: List<Any> get() = listOf(netease, bilibili, youtube, findsLocalSource, findsBiliSource)
 }
 

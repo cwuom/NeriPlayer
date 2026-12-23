@@ -22,6 +22,17 @@ class ModDownloads internal constructor(private val playback: ModPlayback, priva
         }.filterNotNull()
     }
 
+    /** 写进文件的歌名和歌手。没有模组要改时就是 [song] 自己，应用里显示的不变 */
+    suspend fun tagged(song: Song): Song {
+        if (!playback.changesTags) return song
+        val item = songs.item(ShownLabels.original(song))
+        val tagged = playback.tagged(item)
+        if (tagged === item) return song
+        return song.copy(
+            title = if (tagged.name == item.name) song.title else tagged.name, artist = if (tagged.artist == item.artist) song.artist else tagged.artist
+        )
+    }
+
     fun finished(song: Song) = playback.downloaded(songs.item(ShownLabels.original(song)))
 
     private companion object {

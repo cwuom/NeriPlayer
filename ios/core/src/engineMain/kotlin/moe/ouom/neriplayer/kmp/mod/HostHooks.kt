@@ -34,7 +34,6 @@ import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.model.Song
-import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
@@ -47,13 +46,6 @@ import moe.ouom.neriplayer.mod.hook.reportLibrary
 import moe.ouom.neriplayer.mod.hook.reportQueue
 import moe.ouom.neriplayer.mod.manifest.ModHook
 
-/** 开始播放前先问模组 */
-internal class HostGate(private val playback: ModPlayback, private val songs: SongBridge, private val screen: HostScreen) : PlaybackGate {
-    override val asks: Boolean get() = playback.asksBeforePlay
-    override suspend fun mayPlay(song: Song): Boolean = playback.mayPlay(songs.item(song))
-    override fun onAllRefused() = screen.say(ModNotice(ModNoticeKind.REFUSED_QUEUE))
-}
-
 /** 跟着播放器走的钩子和事件，规则和安卓一样。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 internal class HostHooks(
@@ -65,7 +57,7 @@ internal class HostHooks(
     private val arranging = Mutex()
 
     suspend fun follow(): Unit = coroutineScope {
-        launch { manager.mods.map { playback.asksBeforePlay }.distinctUntilChanged().drop(1).collect { withContext(main) { player.onGateChanged() } } }
+        launch { manager.mods.map { playback.asksBeforePlay to playback.choosesQuality }.distinctUntilChanged().drop(1).collect { withContext(main) { player.onGateChanged() } } }
         on(ModHook.TrackChanged) { reportTracks() }
         on(ModHook.StateChanged) { reportStates() }
         on(ModHook.TrackFinished) { reportFinishedSongs() }

@@ -7,7 +7,11 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
 
 /** 播放前问模组放不放。边问边找播放地址，允许播放时听歌的人不用多等 */
-internal class ModPlaybackGate(private val gate: () -> ModGate?) {
+internal class ModPlaybackGate(
+    /** 找播放地址之前先问好用什么音质，null 表示不问 */
+    val chooseQuality: (suspend (song: SongItem, asks: Boolean) -> Unit)? = null,
+    private val gate: () -> ModGate?
+) {
     /** 这一轮连着跳过的歌。[roundToken] 是跳过上一首以后接着放的那次请求，别的请求都是新的一轮 */
     private val refused = HashSet<String>()
     private var roundToken: Long? = null

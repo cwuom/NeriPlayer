@@ -2,8 +2,10 @@
 app/src/main/java/moe/ouom/neriplayer/core/mod/AppModLive.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/ModReporting.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/SongCorrections.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/signal/ModStates.kt
 app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/mod/ModLiveStrips.kt
 app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/mod/ModSearchWords.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/output/ModLyricLineFeed.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/LyricLineIndex.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/ModLyricChanges.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/mods/ModFailureGate.kt

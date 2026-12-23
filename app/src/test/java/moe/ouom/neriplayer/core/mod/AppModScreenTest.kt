@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.mod
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
@@ -14,15 +15,18 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
+import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.After
@@ -100,6 +104,22 @@ class AppModScreenTest {
     }
 
     @Test
+    fun progressStaysUntilItIsOver() = runTest(dispatcher) {
+        fun progress(title: String) =
+            ModProgress(title, icon = null, cancel = "", ModManifest("com.example.dlg", ModKind.Neri, "我的模组"), ModProgressStep(null, ""))
+
+        fun titles() = screen.working.value.map { it.progress.title }
+        val first = async { screen.progress("a", progress("first")) }
+        val second = async { screen.progress("b", progress("second")) }
+        assertEquals(listOf("first", "second"), titles())
+        screen.working.value.last().cancel()
+        second.await()
+        assertEquals(listOf("first"), titles())
+        first.cancel()
+        assertEquals(emptyList<String>(), titles())
+    }
+
+    @Test
     fun aRemovalShowsWhatGoesAndWhere() = runTest(dispatcher) {
         val asking = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", "跑步", listOf(song("晴天"), song("稻香")))) }
         val dialog = shown()!!.dialog
@@ -130,5 +150,24 @@ class AppModScreenTest {
         assertTrue(agreed.await())
         val intent = shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW to address, intent.action to intent.dataString)
+    }
+
+    @Test
+    fun thePageOpensWhereTheUserIs() {
+        val opened = mutableListOf<String>()
+        fun open(page: String) {
+            screen.openPage("a.b", ModPageTarget(page))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        open("nobody listens")
+        val app = screen.onOpenPage { opened += "app ${it.modId} ${it.target.page}" }
+        open("one")
+        val editor = screen.onOpenPage { opened += "editor ${it.target.page}" }
+        open("two")
+        editor.close()
+        open("three")
+        app.close()
+        open("four")
+        assertEquals(listOf("app a.b one", "editor two", "app a.b three"), opened)
     }
 }

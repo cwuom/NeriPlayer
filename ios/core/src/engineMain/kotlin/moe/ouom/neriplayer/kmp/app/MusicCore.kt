@@ -207,14 +207,24 @@ class MusicCore internal constructor(
         skips = videoSkips.source,
         watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
         journal = object : PlaybackJournal {
+            /** 模组还没答应记下的那首。长音频边放边记位置，这时也不能替它记 */
+            private var withheld: String? = null
+
             override suspend fun recordPlay(song: Song) {
-                library.recordPlay(song)
+                // 回答有快有慢，按开始放的时间记，先放的才不会排到后放的前面
+                val playedAt = libraryContext.now()
+                withheld = song.key
+                if (!mods.mayRemember(song)) return
+                if (withheld == song.key) withheld = null
+                library.recordPlay(song, playedAt)
                 sync.syncHistory()
             }
             override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = statistics.record(song, heardMs, session)
             override suspend fun save(name: String, value: String?) = library.setValue(name, value)
             override suspend fun load(name: String): String? = library.value(name)
-            override suspend fun rememberPosition(song: Song, positionMs: Long) = library.rememberPosition(song, positionMs)
+            override suspend fun rememberPosition(song: Song, positionMs: Long) {
+                if (song.key != withheld) library.rememberPosition(song, positionMs)
+            }
             override suspend fun rememberedPosition(song: Song): Long = library.rememberedPosition(song)
         },
         dispatcher = mainDispatcher

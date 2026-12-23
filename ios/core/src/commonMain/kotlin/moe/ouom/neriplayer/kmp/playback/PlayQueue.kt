@@ -112,6 +112,14 @@ data class PlayQueue(
             else -> null
         }
 
+    /** 隔着 [distance] 首的那一首，正数往后。到头以后接着从另一头数；下一轮要重新洗牌时还不知道是哪一首 */
+    fun beside(distance: Int): Song? {
+        val target = index + distance
+        if (distance == 0 || index < 0 || songs.size < 2) return null
+        if (target in songs.indices) return songs[target]
+        return if (shuffled && distance > 0) null else songs[target.mod(songs.size)]
+    }
+
     fun jumpTo(target: Int): PlayQueue? = if (target in songs.indices) copy(index = target) else null
 
     fun insertNext(items: List<Song>): PlayQueue {

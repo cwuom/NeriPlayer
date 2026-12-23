@@ -2,22 +2,25 @@ package moe.ouom.neriplayer.kmp.mod
 
 import java.io.IOException
 import moe.ouom.neriplayer.mod.broker.ModDevice
-import moe.ouom.neriplayer.mod.broker.ModVibration
 import moe.ouom.neriplayer.mod.broker.ModVolume
+import moe.ouom.neriplayer.mod.haptic.HapticFeel
+import moe.ouom.neriplayer.mod.haptic.ModHaptics
+import moe.ouom.neriplayer.mod.haptic.ModVibration
 
 /** 震动由界面来做。系统音量在 iOS 上只有用户自己能调，应用没有这个入口 */
 internal class HostDevice(private val screen: HostScreen) : ModDevice {
-    override fun vibrate(vibration: ModVibration): Boolean = screen.surface?.run {
-        when (vibration) {
-            is ModVibration.Preset -> vibrate(vibration.id)
-            is ModVibration.Pattern -> vibrate(vibration.millis)
-        }
-    } == true
+    override fun vibrate(vibration: ModVibration): Boolean =
+        vibration.beats().let { beats -> beats.isNotEmpty() && screen.surface?.vibrate(beats) == true }
+
+    override fun haptics(): ModHaptics {
+        val isOn = screen.surface?.canVibrate() == true
+        return ModHaptics(isOn, strength = isOn, curve = isOn, tuned = if (isOn) HapticFeel.entries.toSet() else emptySet())
+    }
 
     override fun volume(): ModVolume = throw IOException(FIXED)
     override fun setVolume(level: Int) = throw IOException(FIXED)
 
     private companion object {
-        const val FIXED = "iOS does not let apps read or change the volume of the device"
+        const val FIXED = "iOS does not let apps change the volume of the device"
     }
 }

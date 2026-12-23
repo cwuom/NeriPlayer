@@ -33,6 +33,14 @@ internal suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: susp
     mods.map { wanted.any(hooks::isActive) }.distinctUntilChanged().collectLatest { if (it) follow() }
 }
 
+/** 同 [whileWanted]，订阅的模组换了一批或者更新了也从头来过，被关掉的那个留下的东西由 [follow] 收走 */
+internal suspend fun ModManager.whileAnswered(hook: ModHook, follow: suspend () -> Unit) =
+    listenersOf(hook).distinctUntilChanged().collectLatest { if (it.isNotEmpty()) follow() }
+
+/** 订阅了 [hook] 的模组，各自是哪个版本 */
+internal fun ModManager.listenersOf(hook: ModHook): Flow<List<Any>> =
+    mods.map { all -> hooks.listeners(hook).map { id -> id to all.firstOrNull { it.id == id }?.sha256 } }
+
 /** [lists] 里的第一份是原来就收藏着的，不算变化 */
 @OptIn(FlowPreview::class)
 internal suspend fun reportFavoriteChanges(lists: Flow<List<SongItem>>, report: suspend (SongItem, Boolean) -> Unit) {

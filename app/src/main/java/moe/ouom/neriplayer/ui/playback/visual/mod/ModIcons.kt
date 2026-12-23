@@ -29,6 +29,13 @@ import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.ui.ModColors
 import moe.ouom.neriplayer.navigation.Destinations
 
+/** 模组运行时给的图标没有核对过，画不出来就当作没有给 */
+internal fun usableIconArt(icon: ModIcon): ModIconArt? = try {
+    ModIconArt(icon)
+} catch (_: IllegalArgumentException) {
+    null
+}
+
 /** 解析好的图标，路径只解析一次，之后每次绘制只换颜色和大小 */
 internal class ModIconArt(icon: ModIcon) {
     private val layers = parse(icon.layers)

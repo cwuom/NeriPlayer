@@ -7,6 +7,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,6 +24,8 @@ import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
+import moe.ouom.neriplayer.kmp.playback.FailedPlay
+import moe.ouom.neriplayer.kmp.playback.FailureAnswer
 import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 import moe.ouom.neriplayer.kmp.playback.PlaySession
@@ -134,6 +137,17 @@ class PlayerControllerTest {
             return song.id !in refused
         }
         override fun onAllRefused() { allRefused++ }
+        var quality: AudioQuality? = null
+        override val choosesQuality: Boolean get() = quality != null
+        override suspend fun chosen(song: Song, options: PlaybackOptions): PlaybackOptions = quality?.let { options.copy(netease = it) } ?: options
+        val failed = mutableListOf<FailedPlay>()
+        var onFailed: ((Int) -> FailureAnswer?)? = null
+        override fun onFailure(scope: CoroutineScope, failure: FailedPlay, failuresInRow: Int, decide: (FailureAnswer) -> Unit): Boolean {
+            failed += failure
+            val answer = onFailed?.invoke(failed.size) ?: return false
+            scope.launch { decide(answer) }
+            return true
+        }
     }
 
     private fun Rig.guard(vararg refused: String) = FakeGate(refused.toSet()).also { player.gate = it }
@@ -148,6 +162,63 @@ class PlayerControllerTest {
         assertEquals(1, rig.engine.loaded.size)
         assertEquals(0, gate.allRefused)
         assertNull(rig.state.error)
+    }
+
+    @Test
+    fun aGateChoosesTheQualityUntilTheUserDoes() = rig { rig ->
+        val gate = rig.guard()
+        gate.quality = AudioQuality.LOSSLESS
+        playing(rig)
+        assertEquals("${rig.state.song?.key}:LOSSLESS", rig.engine.last.stream.cacheKey)
+        // 模组改了主意，正在放的这首不跟着重来，下一首才用新的
+        gate.quality = AudioQuality.STANDARD
+        rig.player.next()
+        runCurrent()
+        assertEquals("${rig.state.song?.key}:STANDARD", rig.engine.last.stream.cacheKey)
+    }
+
+    @Test
+    fun aGateMayTryAgainOrStopAtASongThatFails() = rig { rig ->
+        val gate = rig.guard()
+        gate.onFailed = { if (it < 3) FailureAnswer.RETRY else FailureAnswer.STOP }
+        rig.failures = mapOf("1" to ErrorKind.UNAVAILABLE)
+        val heard = mutableListOf<FailedPlay>()
+        val listening = launch { rig.player.failures.collect { heard += it } }
+        runCurrent()
+        rig.player.play(songs(3), 0, shuffle = false)
+        advanceTimeBy(5_000)
+        assertEquals(listOf("1", "1", "1"), rig.resolved)
+        assertEquals("1", rig.state.song?.id)
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        assertEquals(3, heard.size)
+        assertFalse(heard.first().hadStream)
+        listening.cancel()
+    }
+
+    @Test
+    fun aGateThatSkipsMovesOnToTheNextSong() = rig { rig ->
+        val gate = rig.guard()
+        gate.onFailed = { FailureAnswer.SKIP }
+        rig.failures = mapOf("1" to ErrorKind.UNAVAILABLE)
+        rig.player.play(songs(3), 0, shuffle = false)
+        advanceTimeBy(5_000)
+        assertEquals("2", rig.state.song?.id)
+        // 断网不是这首歌的错，不问
+        rig.failures = mapOf("3" to ErrorKind.OFFLINE)
+        rig.player.next()
+        advanceTimeBy(5_000)
+        assertEquals(listOf("1"), gate.failed.map { it.song.id })
+    }
+
+    @Test
+    fun theSongsBesideAreKnownBeforeTheyPlay() = rig { rig ->
+        playing(rig, count = 3, index = 0)
+        assertEquals("2", rig.player.songBeside(1)?.id)
+        assertEquals("3", rig.player.songBeside(-1)?.id)
+        assertTrue(rig.player.canStep)
+        rig.player.play(songs(1), 0, shuffle = false)
+        assertNull(rig.player.songBeside(1))
+        assertFalse(rig.player.canStep)
     }
 
     @Test

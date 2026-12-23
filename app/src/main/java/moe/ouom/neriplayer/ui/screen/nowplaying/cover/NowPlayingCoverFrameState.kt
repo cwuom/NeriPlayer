@@ -135,6 +135,22 @@ private data class NowPlayingCoverRequestIdentity(
 private fun NowPlayingCoverFrame.requestIdentity(): NowPlayingCoverRequestIdentity =
     NowPlayingCoverRequestIdentity(coverUrl, cacheKey, ownerSongKey, requestToken)
 
+internal data class NowPlayingCoverRequestInput(
+    val coverUrl: String?,
+    val songKey: String?,
+    val cacheKey: String?,
+    val clearCover: Boolean = false
+)
+
+internal data class NowPlayingCoverSource(
+    val coverUrl: String?,
+    val songKey: String?,
+    val songKeyAliases: List<String>,
+    val cacheKey: String,
+    val contentDescription: String,
+    val clearCover: Boolean = false
+)
+
 internal data class NowPlayingCoverHandoff(
     val bitmap: ImageBitmap,
     val decodedTargetPx: Int?

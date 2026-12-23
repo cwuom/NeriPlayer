@@ -4,16 +4,15 @@ import java.io.IOException
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.kmp.model.Song
-import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
@@ -21,11 +20,12 @@ import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
-import moe.ouom.neriplayer.mod.manifest.ModSetting
-import moe.ouom.neriplayer.mod.manifest.ModSettingType
 
 enum class ModNoticeKind {
     /** 模组说的话，[ModNotice.modName] 一定要一起显示，用户才知道不是应用在说 */
@@ -59,60 +59,6 @@ enum class ModQuestionKind {
     START_DOWNLOADS
 }
 
-data class ModChoice(val title: String, val detail: String = "")
-
-/** 等用户回答的一个弹窗。每个只能答一次，之后再调用什么也不做 */
-class ModQuestion internal constructor(
-    val kind: ModQuestionKind, val modName: String, private val dialog: ModDialog, val platform: String = "", val lines: List<String> = emptyList(),
-    val choices: List<ModChoice> = dialog.items.map { ModChoice(it.title, it.detail) },
-    val count: Int = lines.size, val right: String = "", val reason: String = "",
-    /** 问过几次以后才给出“不再提示” */
-    val canMute: Boolean = false
-) {
-    val title: String get() = dialog.title
-    val message: String get() = dialog.message
-    val confirmLabel: String get() = dialog.confirm
-    val cancelLabel: String get() = dialog.cancel
-    private val values = HashMap(dialog.defaults())
-    val fields: List<ModField> = dialog.fields.map { ModField.of(it, values[it.key]) }
-    private val answer = CompletableDeferred<JsonElement?>()
-
-    fun setText(key: String, value: String) {
-        values[key] = JsonPrimitive(value.take(ModField.MAX_TEXT_CHARS))
-    }
-
-    fun setSwitch(key: String, isOn: Boolean) {
-        values[key] = JsonPrimitive(isOn)
-    }
-
-    fun setNumber(key: String, value: Double) {
-        dialog.fields.firstOrNull { it.key == key }?.let { values[key] = JsonPrimitive(ModField.rounded(it, value)) }
-    }
-
-    fun confirm() {
-        answer.complete(if (dialog.fields.isEmpty()) JsonPrimitive(true) else JsonObject(values.toMap()))
-    }
-
-    fun pick(index: Int) {
-        dialog.items.getOrNull(index)?.let { answer.complete(it.answer) }
-    }
-
-    fun dismiss() {
-        answer.complete(null)
-    }
-
-    /** 不同意，以后也别再问 */
-    fun mute() {
-        answer.complete(MUTED)
-    }
-
-    internal suspend fun await(): JsonElement? = answer.await()
-
-    internal companion object {
-        val MUTED = JsonPrimitive("never")
-    }
-}
-
 /** 交给下载管理做的一件事，用户已经同意了。做完调用一次 [finish]，说成了几首 */
 class ModDownloadJob internal constructor(val songs: List<Song>) {
     private val result = CompletableDeferred<Int>()
@@ -140,16 +86,27 @@ interface ModSurface {
     /** 连同文件一起删 */
     fun deleteDownloads(job: ModDownloadJob)
 
-    /** 应用自己的几种震动：tick、click、confirm、heavy。返回这台设备有没有震。可能在任何线程上调用，下面那个也是 */
-    fun vibrate(preset: String): Boolean
+    /** 新的一次接替还没有震完的。返回有没有震。可能在任何线程上调用，下面那个也是 */
+    fun vibrate(beats: List<ModBuzzBeat>): Boolean
 
-    /** 震、停、震……各多少毫秒 */
-    fun vibrate(pattern: List<Long>): Boolean
+    /** 这台设备能震，用户也没有关掉震动 */
+    fun canVibrate(): Boolean
+
+    /** 正在做的一件事，null 表示收起。盖着它的弹窗关掉以后还要看得到 */
+    fun showWork(work: ModWork?)
+
+    fun open(page: ModPageLink)
+
+    /** 打开播放页的某一处。没有歌时什么也不做 */
+    fun open(spot: ModPlayerSpot)
 }
+
+/** 模组能打开的应用自己的页面。[COVER] 是全屏看封面 */
+enum class ModPlayerSpot { PLAYER, COVER, LYRICS, QUEUE }
 
 /** 同一时间只有一个弹窗，后来的排队 */
 internal class HostScreen(
-    private val main: CoroutineDispatcher, private val nowMs: () -> Long, private val launch: (suspend () -> Unit) -> Unit
+    private val main: CoroutineDispatcher, private val ui: CoroutineScope, private val nowMs: () -> Long, private val launch: (suspend () -> Unit) -> Unit
 ) : ModScreen {
     /** 界面还没准备好时，模组的弹窗按关掉处理 */
     @Volatile
@@ -219,6 +176,25 @@ internal class HostScreen(
         return job.await()
     }
 
+    /** 每个模组最多一个，只画最后开的那个 */
+    private val works = ArrayList<ModWork>()
+
+    override suspend fun progress(modName: String, progress: ModProgress) = withContext(main) {
+        val work = ModWork(modName, progress, ui)
+        works += work
+        surface?.showWork(work)
+        try {
+            work.awaitCancel()
+        } finally {
+            works -= work
+            surface?.showWork(works.lastOrNull())
+        }
+    }
+
+    override fun show(page: AppPage) = launch { withContext(main) { surface?.open(ModPlayerSpot.entries[page.ordinal]) } }
+
+    override fun openPage(modId: String, target: ModPageTarget) = launch { withContext(main) { surface?.open(ModPageLink(modId, target)) } }
+
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModQuestion(ModQuestionKind.DIALOG, modName, dialog))
 
     suspend fun ask(question: ModQuestion): JsonElement? = turn.withLock {
@@ -259,41 +235,5 @@ internal class HostScreen(
     private companion object {
         const val REFUSAL_QUIET_MS = 4_000L
         const val CONSENT_WAIT_MS = 60_000L
-    }
-}
-
-enum class ModFieldKind { TOGGLE, SELECT, SLIDER, TEXT, BUTTON }
-
-data class ModOption(val value: String, val title: String)
-
-/** 模组声明的一个设置项和它现在的值 */
-data class ModField(
-    val key: String, val kind: ModFieldKind, val title: String, val detail: String, val options: List<ModOption>,
-    val min: Double, val max: Double, val step: Double, val text: String, val isOn: Boolean, val number: Double
-) {
-    internal companion object {
-        const val MAX_TEXT_CHARS = 2_000
-        private const val FREE_STEPS = 10_000
-
-        fun of(setting: ModSetting, saved: JsonPrimitive?): ModField {
-            val value = saved ?: setting.default
-            return ModField(
-                setting.key, ModFieldKind.entries[setting.type.ordinal], setting.title, setting.description,
-                setting.options.map { ModOption(it.value, it.title) }, setting.min, setting.max, setting.step,
-                text = value?.content.orEmpty(), isOn = value?.content == "true",
-                number = value?.content?.toDoubleOrNull()?.takeIf { setting.type == ModSettingType.Slider && it.isFinite() }
-                    ?.coerceIn(setting.min, setting.max) ?: setting.min
-            )
-        }
-
-        /** 按步长取整，避免把 0.30000001 这样的数交给模组。没有步长时分成一万份 */
-        fun rounded(setting: ModSetting, value: Double): Double {
-            val step = if (setting.step > 0.0) setting.step else (setting.max - setting.min) / FREE_STEPS
-            if (step <= 0.0) return setting.min
-            val stepped = setting.min + kotlin.math.round((value - setting.min) / step) * step
-            val digits = (kotlin.math.ceil(-kotlin.math.log10(step)).toInt() + 2).coerceIn(0, 12)
-            val scale = (1..digits).fold(1.0) { product, _ -> product * 10 }
-            return (kotlin.math.round(stepped * scale) / scale).coerceIn(setting.min, setting.max)
-        }
     }
 }

@@ -560,6 +560,7 @@
     <string name="mod_consent_more">%1$d lagi</string>
     <string name="mod_permission_vibrate">Getar</string>
     <string name="mod_permission_vibrate_desc">Klik, detak jantung, getaran yang makin kuat, dan efek haptik lainnya. Paling lama satu detik, dan tidak bisa bergetar terus-menerus</string>
+    <string name="mod_reference_feel">Ketuk untuk merasakan</string>
     <string name="mod_permission_volume">Ubah volume</string>
     <string name="mod_permission_volume_desc">Bisa membaca dan mengubah volume media ponsel. Volume naik satu tingkat kecil per detik, tidak pernah tiba-tiba keras</string>
     <string name="mod_consent_title">Mod “%1$s” meminta izin</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Semua ini nonaktif, dan mod tidak lagi memintanya</string>
     <string name="mod_muted_option">Opsi mod ini</string>
     <string name="mod_muted_restore">Tanya lagi</string>
+    <string name="mod_dialog_search">Cari opsi</string>
+    <string name="mod_dialog_pick_least">Pilih minimal %1$d</string>
+    <string name="mod_dialog_picked">%1$d dipilih</string>
+    <string name="mod_dialog_picked_of">%1$d dari maksimal %2$d dipilih</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">Ketahui status ponsel</string>
+    <string name="mod_permission_device_desc">Mengetahui apakah Anda memakai Wi-Fi atau data seluler, apakah ponsel sedang diisi daya, apakah aplikasi terbuka, dan apakah temanya gelap. Mod tidak mengetahui nama Wi-Fi maupun level baterai</string>
+    <string name="mod_permission_history">Tentukan isi “Baru diputar”</string>
+    <string name="mod_permission_history_desc">Ditanya sebelum lagu masuk ke “Baru diputar”, dan bisa membuatnya tidak dicatat. Mod tidak bisa melihat atau mengubah yang sudah ada di sana</string>
+    <string name="mod_permission_gesture">Ambil alih gestur di Sedang Diputar</string>
+    <string name="mod_permission_gesture_desc">Ketuk dua kali, tekan lama, geseran, dan seretan sampul di Sedang Diputar, sampul, dan lirik bisa ditangani mod, bukan aplikasi. Mod tahu gestur apa yang Anda lakukan, bukan posisi jari Anda</string>
+    <string name="mod_pages_title">Halaman</string>
+    <string name="mod_page_gone">Halaman ini sudah tidak tersedia. Mungkin mod nonaktif, atau tidak lagi diizinkan menambah halaman</string>
+    <string name="mod_page_failed">Halaman ini tidak bisa dibuka</string>
+    <string name="mod_page_more_failed">Sisanya tidak bisa dimuat</string>
+    <string name="mod_page_preview">Buka halaman</string>
+    <string name="mod_permission_page">Tambah halaman</string>
+    <string name="mod_permission_page_desc">Bisa punya halaman sendiri. Mod menentukan isinya dan aplikasi yang menggambarnya. Judulnya ditulis oleh mod, jadi jangan pernah memasukkan sandi aplikasi lain di sana</string>
+    <string name="mod_permission_bar">Tambah entri ke Beranda, Koleksi, dan Jelajahi</string>
+    <string name="mod_permission_bar_desc">Bisa menaruh tombol di bilah judul halaman-halaman ini dan tab di Koleksi dan Jelajahi. Kelebihannya dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi</string>
+    <string name="mod_page_password_note">Yang Anda ketik dikirim ke %1$s. Jangan masukkan sandi aplikasi lain</string>
 </resources>

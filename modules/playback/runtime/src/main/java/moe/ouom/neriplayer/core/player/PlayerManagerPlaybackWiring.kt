@@ -185,7 +185,7 @@ internal object PlayerManagerPlaybackWiring {
         progressUpdates = progressUpdates,
         eventChannels = eventChannels,
         failureRecovery = playbackFailureRecoveryOwner,
-        modGate = ModPlaybackGate { PlayerDependencies.repositories.modGate },
+        modGate = ModPlaybackGate(PlayerManager.trafficAwarePlaybackQuality::chooseFor) { PlayerDependencies.repositories.modGate },
         lifecycle = PlayerManagerPlaybackLifecyclePort,
         songPublication = PlayerManagerPlaybackSongPublicationPort,
         transportPort = PlayerManagerSongPlaybackStartTransportPort

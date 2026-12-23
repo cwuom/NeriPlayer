@@ -75,7 +75,7 @@ internal suspend fun followPlaybackHooks(
 /** 正在播放的歌。打开应用时恢复的上一首要等真的开始播放才算，不为它启动模组 */
 private fun startedSongs() = PlayerManager.currentSongFlow.filterNotNull().distinctUntilChangedBy(SongItem::stableKey)
 
-private suspend fun awaitPlaying() = PlayerManager.isPlayingFlow.first { it }
+internal suspend fun awaitPlaying() = PlayerManager.isPlayingFlow.first { it }
 
 @OptIn(FlowPreview::class)
 private suspend fun reportQueueChanges(manager: ModManager) =

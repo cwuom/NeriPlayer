@@ -166,6 +166,8 @@ internal class RoomPlayer(
         return false
     }
 
+    override val acceptsControl: Boolean get() = blockReason() == null
+
     fun blockReason(): String? {
         val state = room ?: return null
         return when {

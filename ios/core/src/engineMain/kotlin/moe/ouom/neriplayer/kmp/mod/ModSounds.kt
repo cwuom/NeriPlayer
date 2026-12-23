@@ -12,6 +12,19 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModFiles
 
+/** 模组那边沿用网易云的档位键 */
+internal val AudioQuality.forMods: String
+    get() = when (this) {
+        AudioQuality.LOW, AudioQuality.STANDARD -> "standard"
+        AudioQuality.HIGHER, AudioQuality.HIGH -> "exhigh"
+        AudioQuality.LOSSLESS -> "lossless"
+        else -> "hires"
+    }
+
+internal val qualitiesForMods = mapOf(
+    "standard" to AudioQuality.STANDARD, "exhigh" to AudioQuality.HIGH, "lossless" to AudioQuality.LOSSLESS, "hires" to AudioQuality.HIRES
+)
+
 /** 播放和下载从模组拿地址。地址里的模组标识要原样留着，取文件时凭它核对这个模组能去哪里 */
 internal class ModSounds(
     private val audio: ModAudio, private val files: ModFiles, private val songs: SongBridge, private val now: () -> Long
@@ -59,7 +72,7 @@ internal class ModSounds(
         return ResolvedStream(
             url = file, mimeType = stream.mimeType.takeIf { whole.isNotEmpty() }, fileExtension = extension,
             // 同一首歌换了来路就不是同一个文件，不能接着用上次的缓存
-            cacheKey = "${stream.cacheKey}-${stream.origin}", quality = qualities[stream.quality], resolvedAtMs = now()
+            cacheKey = "${stream.cacheKey}-${stream.origin}", quality = qualitiesForMods[stream.quality], resolvedAtMs = now()
         )
     }
 
@@ -69,19 +82,8 @@ internal class ModSounds(
         return types.entries.firstOrNull { it.key in type.orEmpty().lowercase() }?.value ?: "mp3"
     }
 
-    /** 模组那边沿用网易云的档位键 */
-    private val AudioQuality.forMods: String get() = when (this) {
-        AudioQuality.LOW, AudioQuality.STANDARD -> "standard"
-        AudioQuality.HIGHER, AudioQuality.HIGH -> "exhigh"
-        AudioQuality.LOSSLESS -> "lossless"
-        else -> "hires"
-    }
-
     private companion object {
         const val MAX_TROUBLES = 50
-        val qualities = mapOf(
-            "standard" to AudioQuality.STANDARD, "exhigh" to AudioQuality.HIGH, "lossless" to AudioQuality.LOSSLESS, "hires" to AudioQuality.HIRES
-        )
         val extensions = setOf("mp3", "flac", "m4a", "aac", "mp4", "wav", "ogg", "opus")
         val types = mapOf("flac" to "flac", "mp4" to "m4a", "aac" to "aac", "wav" to "wav", "ogg" to "ogg")
     }

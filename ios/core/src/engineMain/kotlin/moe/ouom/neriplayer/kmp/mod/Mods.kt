@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.disableAllModsOffline
+import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.audio.ModSongs
@@ -67,6 +68,9 @@ class Mods internal constructor(
     /** 告诉模组正在唱哪一行 */
     val lines: ModLyricLines,
     val downloads: ModDownloads,
+    private val playback: ModPlayback, private val questions: HostQuestions,
+    /** 手机的状态，由界面告诉这里 */
+    val device: ModDeviceFacts,
     /** 模组改的背景、动效、图标、文字和主题色 */
     val visuals: ModVisuals,
     /** 模组对声音的处理 */
@@ -75,10 +79,17 @@ class Mods internal constructor(
     val ears: ModEars,
     readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
+    private val acts = ModActs(manager, screen, work)
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
 
     /** 模组音源的搜索、推荐和歌单 */
     val sources: ModSources = ModSources(manager, catalog, songs, ui)
+
+    /** 模组的页面和它放在各处的入口 */
+    val places: ModPlaces = ModPlaces(manager, sources, songs, screen, ui, acts)
+
+    /** 播放页上由模组认的手势 */
+    val gestures: ModGestures = ModGestures(manager, ui, acts)
 
     /** 模组改的搜索、歌单和首页 */
     val lists: ModListEdits = ModListEdits(manager, songs, ui)
@@ -111,6 +122,19 @@ class Mods internal constructor(
 
     /** 用户在询问里打开了一个选项，正显示着这个模组设置的页面要重新读一次 */
     fun observeAgreed(onChange: (String) -> Unit): Subscription = Subscription(ui.launch { manager.agreedOptions.collect { onChange(it) } })
+
+    /** 锁屏和控制中心上写什么。null 表示照旧，放的不是 [ModShownText.songKey] 那首时也照旧 */
+    fun observeShownText(onChange: (ModShownText?) -> Unit): Subscription = Subscription(ui.launch { questions.shownText.collect { onChange(it) } })
+
+    /** 有模组要改分享出去的文字。没有时不用等 [sharedText] */
+    val changesSharedText: Boolean get() = manager.hooks.isActive(ModHook.ShareText)
+
+    /** 分享 [song] 时附带的文字。[url] 是歌曲的链接，没有时为空 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun sharedText(song: Song, text: String, url: String?): String = modGuarded { playback.sharedText(songs.item(song), text, url) }
+
+    /** 要不要记进最近播放 */
+    internal suspend fun mayRemember(song: Song): Boolean = !manager.hooks.isActive(ModHook.RecordHistory) || playback.mayRemember(songs.item(song))
 
     /** 撤销“不再提示”，模组下次用到时重新从头问起 */
     fun askAgain(id: String, wish: ModMuted) {
@@ -205,6 +229,10 @@ class Mods internal constructor(
     /** 设置里的按钮。可能要联网，离开页面以后也继续做完，失败时提示是哪个模组 */
     fun press(id: String, key: String) = act(id, "button $key") { manager.pressSetting(id, key) }
 
+    private fun act(id: String, what: String, action: suspend () -> Unit) {
+        acts.run(id, what, action)
+    }
+
     // endregion
 
     // region 日志
@@ -238,15 +266,4 @@ class Mods internal constructor(
 
     /** 歌曲来自哪个模组，不是模组的歌时为 null */
     fun modName(song: Song): String? = ModSongRef.from(songs.item(song))?.let { manager.find(it.modId)?.manifest?.name }
-
-    private fun act(id: String, what: String, action: suspend () -> Unit) {
-        work.launch {
-            try {
-                action()
-            } catch (error: IOException) {
-                manager.logs.append(id, 'e', "$what failed: ${error.message.orEmpty()}")
-                if (!error.isDeclined) screen.say(ModNotice(ModNoticeKind.FAILED, manager.find(id)?.manifest?.name.orEmpty(), trouble = troubleOf(error)))
-            }
-        }
-    }
 }

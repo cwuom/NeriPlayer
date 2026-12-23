@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -26,6 +27,7 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.audio.ModSongPage
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 这个音源现在需不需要用户去登录。[NOT_ALLOWED] 是能登录，但用户还没有给它登录的权限 */
@@ -42,7 +44,9 @@ data class ModSource(
     val family: String = name,
     val canSearch: Boolean = false, val canExplore: Boolean = false, val hasPlaylists: Boolean = false,
     val canCreate: Boolean = false, val canAdd: Boolean = false, val canRemove: Boolean = false,
-    val accountName: String? = null, val login: ModSourceLogin = ModSourceLogin.NOT_NEEDED
+    val accountName: String? = null, val login: ModSourceLogin = ModSourceLogin.NOT_NEEDED,
+    /** 不为空时这个标签是模组自己的一个页面，没有上面那些 */
+    val page: ModPageLink? = null, val shapes: List<ModShape> = emptyList()
 )
 
 /** [missing] 是在这个音源里没找到同一首的有几首 */
@@ -68,7 +72,16 @@ class ModSources internal constructor(
 
     private fun sources(mods: List<InstalledMod>): List<ModSource> {
         val usable = mods.filter { it.running && it.isGranted(ModPermission.Source) }
-        return usable.mapNotNull(::own) + scripted(usable.filter { it.contributions.lxSources.isNotEmpty() })
+        return usable.mapNotNull(::own) + scripted(usable.filter { it.contributions.lxSources.isNotEmpty() }) + tabs(mods, ModBars.LIBRARY_TAB) +
+            tabs(mods, ModBars.EXPLORE_TAB)
+    }
+
+    /** 模组放在媒体库和探索页里的标签，和音源排在一起 */
+    private fun tabs(mods: List<InstalledMod>, place: String): List<ModSource> = ModBars.tabs(mods, place).map {
+        ModSource(
+            "${it.modId}/$place/${it.id}", it.title, canExplore = place == ModBars.EXPLORE_TAB, hasPlaylists = place == ModBars.LIBRARY_TAB,
+            page = ModPageLink(it.modId, it.target), shapes = it.icon?.shapes().orEmpty()
+        )
     }
 
     private fun own(mod: InstalledMod): ModSource? {
@@ -153,6 +166,8 @@ class ModSources internal constructor(
         Platform.MOD, CollectionKind.PLAYLIST, "${playlist.modId}:${playlist.id}", playlist.title, playlist.description, playlist.coverUrl,
         playlist.songCount ?: 0, isEditable = playlist.editable
     )
+
+    internal fun playlist(modId: String, given: JsonElement): CollectionRef? = catalog.playlistOf(modId, given)?.let(::ref)
 
     /** 模组标识里没有冒号，第一个冒号后面都是歌单自己的编号 */
     private fun playlist(ref: CollectionRef) = ModPlaylist(ref.id.substringBefore(':'), ref.id.substringAfter(':'), ref.title, editable = ref.isEditable)

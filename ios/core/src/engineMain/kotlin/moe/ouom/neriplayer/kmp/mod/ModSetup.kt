@@ -40,7 +40,7 @@ internal fun createMods(
     val songs = SongBridge(library, edits::dressed)
     val now = { Clock.System.now().toEpochMilliseconds() }
     val ui = CoroutineScope(SupervisorJob() + main)
-    val screen = HostScreen(main, now) { action -> work.launch { action() } }
+    val screen = HostScreen(main, ui, now) { action -> work.launch { action() } }
     val ports = HostPorts()
     val ears = ModEars(screen, player, work, ui)
     val effects = ModEffects(ui)
@@ -76,14 +76,18 @@ internal fun createMods(
     effects.connect(manager)
     val playback = ModPlayback(manager, screen::refused)
     val lines = ModLyricLines(manager, player, songs, main, ui)
+    val facts = ModDeviceFacts(ui)
+    val questions = HostQuestions(manager, playback, player, songs, lines, facts, main)
     return Mods(
         manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, ModLyricEdits(manager, audio, songs), lines,
-        ModDownloads(playback, songs), ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears,
+        ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears,
         { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
-        ui.launch { player.gate = HostGate(playback, songs, screen) }
+        ui.launch { player.gate = HostGate(playback, songs, screen, facts) }
         ears.start()
         work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main).follow() }
+        work.launch { questions.follow() }
+        work.launch { HostSignals(manager, player, songs, screen, facts).follow() }
     }
 }

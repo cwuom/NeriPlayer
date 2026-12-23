@@ -60,6 +60,8 @@ import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayCover
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
+import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
+import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreen
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -118,8 +120,10 @@ internal fun NeriAppScene(
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
-        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled
+        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
+        LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }
     ) {
+    ModPageOpener(detail::navigateToModPage)
     AppGlassHost(sceneTheme.glass, activeAdvancedGlassOwners, prefs.hasCustomBackground) {
         Box(modifier = Modifier.fillMaxSize().then(interactionQuiet.observer)) {
             AppSceneBackground(

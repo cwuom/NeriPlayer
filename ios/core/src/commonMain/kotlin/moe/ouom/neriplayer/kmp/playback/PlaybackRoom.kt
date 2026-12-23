@@ -19,6 +19,9 @@ internal interface PlaybackRoom {
     /** 当前用户能不能操作，[song] 是准备放的那首。不能时由房间给出提示 */
     fun allows(song: Song? = null): Boolean
 
+    /** 当前用户能不能操作，只看一眼，不给提示 */
+    val acceptsControl: Boolean get() = isController
+
     fun onAction(action: LocalAction, state: PlayerState, positionMs: Long)
 
     /** 一首放完了，接下来放哪首由房间决定 */

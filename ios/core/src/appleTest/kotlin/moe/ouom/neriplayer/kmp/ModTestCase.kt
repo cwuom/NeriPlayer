@@ -17,13 +17,17 @@ import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.mod.ModBuzzBeat
 import moe.ouom.neriplayer.kmp.mod.ModCandidate
 import moe.ouom.neriplayer.kmp.mod.ModDownloadJob
 import moe.ouom.neriplayer.kmp.mod.ModInfo
 import moe.ouom.neriplayer.kmp.mod.ModNotice
+import moe.ouom.neriplayer.kmp.mod.ModPageLink
+import moe.ouom.neriplayer.kmp.mod.ModPlayerSpot
 import moe.ouom.neriplayer.kmp.mod.ModQuestion
 import moe.ouom.neriplayer.kmp.mod.ModSurface
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
+import moe.ouom.neriplayer.kmp.mod.ModWork
 import moe.ouom.neriplayer.kmp.mod.ModsConfig
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
@@ -84,6 +88,12 @@ internal abstract class ModTestCase {
         withTimeout(10_000) { while (!check()) delay(20) }
     } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
         throw AssertionError("timed out waiting until $what; notices ${surface.notices}; logs ${shown.associate { it.id to core.mods.logs(it.id).map { line -> line.message } }.filterValues { it.isNotEmpty() }}")
+    }
+
+    /** 菜单要等脚本登记好才有 */
+    protected suspend fun runOnlyMenu(song: Song) {
+        until("the menu is there") { core.mods.menu(song).isNotEmpty() }
+        core.mods.runMenu(core.mods.menu(song).single(), song)
     }
 
     protected fun mod(id: String) = shown.first { it.id == id }
@@ -147,6 +157,14 @@ internal abstract class ModPlayerCase : ModTestCase() {
 
     protected suspend fun play(vararg names: String, index: Int = 0) = withContext(main) { core.player.play(names.map(::file), index, shuffle = false) }
 
+    /** 一秒一秒地放过去 */
+    protected suspend fun listen(seconds: IntRange) = withContext(main) {
+        for (second in seconds) {
+            speaker.position = second * 1_000L
+            core.player.onProgress(speaker.loaded.last().token, speaker.position, 200_000)
+        }
+    }
+
     protected suspend fun playing(name: String) = until("$name is playing") { core.player.current.let { it.song?.title == name && it.status == PlaybackStatus.PLAYING } }
 
     protected fun said(id: String): List<String> = core.mods.logs(id).asReversed().map { it.message }
@@ -177,6 +195,19 @@ internal class RecordingSurface : ModSurface {
         deleted += job.songs
         job.finish(job.songs.size)
     }
-    override fun vibrate(preset: String) = true
-    override fun vibrate(pattern: List<Long>) = true
+    val beats = mutableListOf<ModBuzzBeat>()
+    override fun vibrate(beats: List<ModBuzzBeat>): Boolean = this.beats.addAll(beats)
+    override fun canVibrate() = true
+    var work: ModWork? = null
+    override fun showWork(work: ModWork?) {
+        this.work = work
+    }
+    val pages = mutableListOf<ModPageLink>()
+    override fun open(page: ModPageLink) {
+        pages += page
+    }
+    val spots = mutableListOf<ModPlayerSpot>()
+    override fun open(spot: ModPlayerSpot) {
+        spots += spot
+    }
 }

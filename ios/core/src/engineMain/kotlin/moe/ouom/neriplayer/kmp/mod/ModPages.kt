@@ -7,9 +7,11 @@ import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.mod.ModInstallPreview
@@ -25,6 +27,9 @@ data class ModShape(
         )
     }
 }
+
+/** 模组的一页。[link] 用来打开它 */
+data class ModPageEntry(val link: ModPageLink, val title: String, val detail: String, val shapes: List<ModShape>)
 
 /** 列表里代表一个模组的小方块：有图标画图标，没有就写名字的第一个字。[hue] 只取色相，深浅跟着主题 */
 data class ModLook(val initial: String, val hue: Double, val shapes: List<ModShape>)
@@ -64,7 +69,9 @@ data class ModInfo(
     val look: ModLook, val rights: List<ModRight>, val hosts: List<String>, val hasSettings: Boolean, val login: ModLogin?,
     /** 每首歌都先问洛雪源，只对“洛雪音源”有意义 */
     val asksScriptsFirst: Boolean,
-    val muted: List<ModMuted>
+    val muted: List<ModMuted>,
+    /** 现在能打开的页面 */
+    val pages: List<ModPageEntry>
 )
 
 /** 等用户看过再装的一份脚本 */
@@ -111,7 +118,7 @@ private fun ModManifest.info(rights: List<ModRight>, isOn: Boolean) = ModInfo(
     id, name, version, author, description, homepage, isScript = kind == ModKind.Lx, isScriptHost = id == BundledMods.LX_HOST,
     isBundled = false, isEdited = false, isOn = isOn, isRunning = isOn, haltReason = null, canCheckUpdate = updateUrl.isNotEmpty(),
     updateNotice = null, updateLink = null, look = look(), rights = rights, hosts = networkHosts, hasSettings = settings.isNotEmpty(), login = null,
-    asksScriptsFirst = false, muted = emptyList()
+    asksScriptsFirst = false, muted = emptyList(), pages = emptyList()
 )
 
 internal fun InstalledMod.info(): ModInfo = manifest.info(
@@ -119,7 +126,8 @@ internal fun InstalledMod.info(): ModInfo = manifest.info(
 ).copy(
     isBundled = bundled, isEdited = edited, isRunning = running, haltReason = if (halt == null) null else haltMessage,
     updateNotice = updateNotice?.log, updateLink = updateNotice?.url, hosts = manifest.networkHosts + serverHosts, login = login(),
-    asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish)
+    asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish),
+    pages = ModBars.pages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) }
 )
 
 private fun mutedWish(wish: ModWish) = when (wish) {
@@ -137,7 +145,7 @@ private fun InstalledMod.login(): ModLogin? {
     )
 }
 
-private fun ModManifest.look() = ModLook(
+internal fun ModManifest.look() = ModLook(
     initial = name.firstOrNull(Char::isLetterOrDigit)?.let { first ->
         val start = name.indexOf(first)
         if (first.isHighSurrogate() && start + 1 < name.length) name.substring(start, start + 2) else first.uppercase()

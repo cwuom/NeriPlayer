@@ -43,7 +43,12 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     DownloadsRead("downloads.read", ModPermissionRisk.Medium),
     DownloadsWrite("downloads.write", ModPermissionRisk.High),
     Vibrate("ui.vibrate", ModPermissionRisk.Low),
-    Volume("player.volume", ModPermissionRisk.Medium);
+    Volume("player.volume", ModPermissionRisk.Medium),
+    Device("device.state", ModPermissionRisk.Low),
+    HistoryModify("history.modify", ModPermissionRisk.Low),
+    Gesture("ui.gesture", ModPermissionRisk.High),
+    Page("ui.page", ModPermissionRisk.Low),
+    Bar("ui.bar", ModPermissionRisk.Low);
 
     companion object {
         private val byId = entries.associateBy(ModPermission::id)
@@ -76,10 +81,28 @@ enum class ModHook(val id: String, val permission: ModPermission) {
     LoadCover("cover.load", ModPermission.MetadataModify),
     LoadMetadata("metadata.load", ModPermission.MetadataModify),
     SearchQuery("search.query", ModPermission.SearchModify),
-    BeforeDownload("download.before", ModPermission.Downloads);
+    BeforeDownload("download.before", ModPermission.Downloads),
+    QueueEnding("queue.ending", ModPermission.PlaybackModify),
+    RecoverPlayback("player.recover", ModPermission.PlaybackModify),
+    ChooseQuality("playback.quality", ModPermission.PlaybackModify),
+    RecordHistory("history.record", ModPermission.HistoryModify),
+    NotificationText("notification.text", ModPermission.MetadataModify),
+    ShareText("share.text", ModPermission.Share),
+    DownloadTags("download.tags", ModPermission.Downloads),
+    PlayerError("player.error", ModPermission.PlayerRead),
+    PlayerSeeked("player.seeked", ModPermission.PlayerRead),
+    PlayerMode("player.mode", ModPermission.PlayerRead),
+    PlayerQuality("player.quality", ModPermission.PlayerRead),
+    OutputChanged("output.changed", ModPermission.PlayerRead),
+    VolumeChanged("volume.changed", ModPermission.PlayerRead),
+    TimerChanged("timer.changed", ModPermission.PlayerRead),
+    NetworkChanged("network.changed", ModPermission.Device),
+    PowerChanged("power.changed", ModPermission.Device),
+    AppVisible("app.visible", ModPermission.Device),
+    AppTheme("app.theme", ModPermission.Device);
 
-    /** 位掩码是 32 位的，钩子多到放不下时要换成 Long */
-    val bit: Int get() = 1 shl ordinal
+    /** 位掩码是 64 位的，最多放得下 64 个 */
+    val bit: Long get() = 1L shl ordinal
 
     companion object {
         private val byId = entries.associateBy(ModHook::id)
