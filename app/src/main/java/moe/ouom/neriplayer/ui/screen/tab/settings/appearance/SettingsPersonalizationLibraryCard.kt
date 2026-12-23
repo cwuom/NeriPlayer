@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.rememberModSources
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabDisplayOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabLabel
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import sh.calvin.reorderable.ReorderableItem
@@ -81,12 +82,15 @@ internal fun SettingsPersonalizationLibraryCard(
             }
         }
     }
+    val signedOutTabs by rememberSignedOutLibraryTabs()
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, modsEnabled) {
-            libraryTabDisplayOrder(internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), modsEnabled)
+        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, modsEnabled, signedOutTabs) {
+            libraryTabDisplayOrder(
+                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), modsEnabled, signedOutTabs.orEmpty()
+            )
         },
         customized = !savedOrder.isNullOrEmpty(),
-        reorderEnabled = savedOrder != null,
+        reorderEnabled = savedOrder != null && signedOutTabs != null,
         onReorder = { reordered ->
             libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
         },

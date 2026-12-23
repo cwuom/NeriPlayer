@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">ส่งออกการกำหนดค่า</string>
+    <string name="settings_config_export_options_description">เลือกสิ่งที่จะรวมและวิธีป้องกันไฟล์ โดยค่าเริ่มต้นจะไม่รวมการเข้าสู่ระบบ</string>
+    <string name="settings_config_include_login_state">รวมสถานะการเข้าสู่ระบบ</string>
+    <string name="settings_config_include_login_state_description">คุกกี้ของแพลตฟอร์ม โทเค็น GitHub และรหัสผ่าน WebDAV ใช้กับอุปกรณ์ของคุณเท่านั้น</string>
+    <string name="settings_config_encrypt_file">เข้ารหัสด้วยรหัสผ่าน</string>
+    <string name="settings_config_encrypt_file_description">ต้องใช้ในการนำเข้าไฟล์ หากลืมจะกู้คืนไม่ได้</string>
+    <string name="settings_config_plaintext_login_warning">การเข้าสู่ระบบจะบันทึกเป็นข้อความธรรมดา ผู้ที่มีไฟล์นี้อาจเข้าถึงบัญชีของคุณได้</string>
+    <string name="settings_config_password">รหัสผ่าน</string>
+    <string name="settings_config_confirm_password">ยืนยันรหัสผ่าน</string>
+    <string name="settings_config_password_requirements">8–1024 อักขระ ห้ามเป็นช่องว่างทั้งหมด</string>
+    <string name="settings_config_password_mismatch">รหัสผ่านไม่ตรงกัน</string>
+    <string name="settings_config_import_password_title">ป้อนรหัสผ่านการกำหนดค่า</string>
+    <string name="settings_config_import_password_description">ไฟล์นี้เข้ารหัสไว้ ป้อนรหัสผ่านที่ใช้ตอนส่งออก</string>
+    <string name="settings_config_password_invalid">รหัสผ่านผิดหรือไฟล์เสียหาย</string>
+    <string name="settings_config_export_options_expired">ตัวเลือกการส่งออกหมดอายุ เลือกใหม่อีกครั้ง</string>
+</resources>

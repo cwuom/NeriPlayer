@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">Activité</string>
+    <string name="playlist_history_open">Activité des playlists</string>
+    <string name="playlist_history_subtitle">Enregistré sur cet appareil uniquement · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="one">%1$d entrée</item>
+        <item quantity="other">%1$d entrées</item>
+    </plurals>
+    <string name="playlist_history_clear">Effacer</string>
+    <string name="playlist_history_clear_confirm_title">Effacer l’activité ?</string>
+    <string name="playlist_history_clear_confirm_message">Cette action est irréversible. Vos playlists restent telles quelles.</string>
+    <string name="playlist_history_empty_title">Aucune activité</string>
+    <string name="playlist_history_empty_message">Les changements de playlists (appareil et synchro) s’affichent ici pendant 30 jours. Tous peuvent être annulés.</string>
+    <string name="playlist_history_today">Aujourd’hui</string>
+    <string name="playlist_history_yesterday">Hier</string>
+    <string name="playlist_history_undo">Annuler</string>
+    <string name="playlist_history_redo">Rétablir</string>
+    <string name="playlist_history_reverted">Annulé</string>
+    <string name="playlist_history_rollback">Revenir avant cette action</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="one">Annuler %1$d action ? Vous pourrez la rétablir.</item>
+        <item quantity="other">Annuler %1$d actions, des plus récentes aux plus anciennes ? Vous pourrez les rétablir.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">Restaurer la playlist ?</string>
+    <string name="playlist_history_undo_create_title">Annuler sa création ?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="one">« %2$s » contient %1$d titre. L’annulation supprime la playlist.</item>
+        <item quantity="other">« %2$s » contient %1$d titres. L’annulation supprime la playlist.</item>
+    </plurals>
+    <string name="playlist_history_confirm">OK</string>
+    <string name="playlist_history_result_done">Annulé</string>
+    <string name="playlist_history_result_partial">Certains éléments ont changé depuis. Annulation partielle.</string>
+    <string name="playlist_history_result_nothing">Déjà revenu à l’état précédent</string>
+    <string name="playlist_history_result_missing">Cette entrée n’est plus disponible</string>
+    <string name="playlist_history_result_unreadable">Entrées endommagées, rien n’a été modifié</string>
+    <string name="playlist_history_action_create">« %1$s » créée</string>
+    <string name="playlist_history_action_delete">« %1$s » supprimée</string>
+    <string name="playlist_history_action_rename">« %1$s » renommée « %2$s »</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="one">%1$d titre ajouté</item>
+        <item quantity="other">%1$d titres ajoutés</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="one">%1$d titre retiré</item>
+        <item quantity="other">%1$d titres retirés</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="one">%1$d titre déplacé</item>
+        <item quantity="other">%1$d titres déplacés</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="one">%1$d titre déplacé à une position</item>
+        <item quantity="other">%1$d titres déplacés à une position</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">Tri appliqué définitivement</string>
+    <string name="playlist_history_action_shuffle">Ordre mélangé</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="one">%1$d titre analysé importé</item>
+        <item quantity="other">%1$d titres analysés importés</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">Importé depuis une sauvegarde</string>
+    <string name="playlist_history_action_edit">Playlist modifiée</string>
+    <string name="playlist_history_action_undo">Action annulée</string>
+    <string name="playlist_history_action_undo_named">Annulé : %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="one">Retour de %1$d action</item>
+        <item quantity="other">Retour de %1$d actions</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s (%2$d titres au total)</string>
+    <string name="playlist_history_songs_more">%1$d de plus</string>
+    <string name="playlist_history_section_added">Ajoutés</string>
+    <string name="playlist_history_section_removed">Retirés</string>
+    <string name="playlist_history_section_moved">Déplacés</string>
+    <string name="playlist_history_multi_playlist">%1$s (%2$d playlists au total)</string>
+    <string name="playlist_history_filter_all">Tout</string>
+    <string name="playlist_history_source_local">Sur cet appareil</string>
+    <string name="playlist_history_source_sync">Synchro cloud</string>
+    <string name="playlist_history_category_playlist">Playlists</string>
+    <string name="playlist_history_category_songs">Titres</string>
+    <string name="playlist_history_category_order">Ordre</string>
+    <string name="playlist_history_category_import">Importations</string>
+    <string name="playlist_history_category_undo">Annulations et retours</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">Aucun résultat avec ces filtres</string>
+    <string name="playlist_history_clear_playlist_confirm_message">Efface seulement l’historique de cette playlist. La playlist est conservée.</string>
+    <string name="playlist_history_action_redo_named">Rétabli : %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="one">L’annulation supprime %3$d playlists, dont « %2$s » (%1$d titre au total).</item>
+        <item quantity="other">L’annulation supprime %3$d playlists, dont « %2$s » (%1$d titres au total).</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">Impossible d’effacer l’activité. Réessayez</string>
+    <string name="playlist_history_redo_delete_title">Rétablir la suppression ?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="one">« %2$s » contient %1$d titre. Le rétablissement supprime la playlist.</item>
+        <item quantity="other">« %2$s » contient %1$d titres. Le rétablissement supprime la playlist.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="one">Le rétablissement supprime %3$d playlists, dont « %2$s » (%1$d titre au total).</item>
+        <item quantity="other">Le rétablissement supprime %3$d playlists, dont « %2$s » (%1$d titres au total).</item>
+    </plurals>
+</resources>

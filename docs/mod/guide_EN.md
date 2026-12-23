@@ -58,7 +58,7 @@ The comment block at the very top of the file is the manifest. From this comment
 | `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. With `stroke=1.8 ` in front, only the lines are drawn. Without it, the first character of the name is shown |
 | `@color` | No | The icon color, written as `#RRGGBB`. Only the hue is used. The app picks the lightness to suit the light or dark theme |
 
-**Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), and falls back to the one without a language. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
+**Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), then `:en` when the interface is not in Chinese, and falls back to the one without a language. The app has 15 interface languages; Chinese and English texts are enough for everyone to understand a mod. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
 
 **How to write hosts.**
 
@@ -1201,7 +1201,7 @@ neri.ui.text('zh', { home_greeting_evening: '晚上好呀' })
 neri.ui.text('*', { home_greeting_evening: 'Good evening' })
 ```
 
-The first argument is the language: a tag such as `zh` or `zh-TW`, or `*` for all languages. The more specific one takes priority.
+The first argument is the language: a tag such as `zh` or `zh-TW`, or `*` for all languages. The more specific one takes priority. A language that is not covered uses `*` first and then `en`.
 
 The keys in the second argument are the names of text resources, which you can look up in [`modules/common/src/main/res/values`](../../modules/common/src/main/res/values). The rules:
 

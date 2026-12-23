@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">Đã nhập: %d danh sách phát</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">%d mục danh sách không thích</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">Đã gộp thông minh: %d danh sách phát</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">Đã bỏ qua trùng: %d danh sách phát</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">%d danh sách phát</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">Đã gộp danh sách phát \'%1$s\', thêm %2$d bài hát</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">Đã tạo danh sách phát \'%1$s\' với %2$d bài hát</item>
+    </plurals>
+</resources>

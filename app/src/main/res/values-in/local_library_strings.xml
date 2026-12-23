@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Album</string>
+    <string name="local_library_tab_folders">Folder</string>
+    <string name="local_library_album_search_hint">Cari album, artis, atau lagu</string>
+    <string name="local_library_folder_search_hint">Cari folder</string>
+    <string name="local_library_album_empty">Belum ada album lokal</string>
+    <string name="local_library_album_hint">Tambahkan musik di Folder untuk melihat album di sini</string>
+    <string name="local_library_folder_empty">Belum ada folder lokal</string>
+    <string name="local_library_folder_hint">Tambahkan folder musik untuk melihat lagunya di sini</string>
+    <string name="local_library_search_empty">Tidak ada yang cocok</string>
+    <string name="local_library_search_empty_hint">Coba kata kunci lain</string>
+    <string name="local_library_sort">Urutkan</string>
+    <string name="local_library_folder_menu">Tambah folder dan urutkan</string>
+    <string name="local_library_sort_name">Urutkan menurut nama</string>
+    <string name="local_library_sort_artist">Urutkan menurut artis</string>
+    <string name="local_library_sort_year">Urutkan menurut tahun rilis</string>
+    <string name="local_library_sort_count">Urutkan menurut jumlah lagu</string>
+    <string name="local_library_sort_recent">Urutkan menurut baru ditambahkan</string>
+    <string name="local_library_indexing">Membaca info lagu %1$d / %2$d</string>
+    <string name="local_album_unknown">Album tidak dikenal</string>
+    <string name="local_album_various_artists">Berbagai artis</string>
+    <string name="local_album_disc">Disk %1$d</string>
+    <string name="local_album_search_hint">Cari di album ini</string>
+    <string name="local_album_empty">Album ini tidak lagi berisi lagu lokal</string>
+    <string name="local_folder_search_hint">Cari di folder ini</string>
+    <string name="local_folder_empty">Folder ini tidak lagi berisi lagu lokal</string>
+    <string name="local_folder_internal_storage">Penyimpanan internal</string>
+    <string name="local_folder_removable_storage">Kartu SD %1$s</string>
+    <string name="local_folder_all_storage">Semua lokasi</string>
+    <string name="local_folder_other_locations">Lokasi lain</string>
+    <string name="local_folder_other_locations_hint">Lagu yang foldernya tidak bisa ditentukan</string>
+    <string name="local_folder_section_folders">Folder</string>
+    <string name="local_folder_section_songs">Lagu</string>
+    <string name="local_audio_import_undone">Impor diurungkan</string>
+    <string name="local_audio_import_undo_failed">Tidak bisa mengurungkan impor</string>
+    <string name="local_library_remove">Hapus dari koleksi</string>
+    <string name="local_library_remove_action">Hapus</string>
+    <string name="local_library_remove_from_playlists">Lagu ini ada di playlist lain. Hapus dari sana.</string>
+    <string name="local_songs_already_downloaded">Sudah ada di perangkat ini, tidak perlu diunduh lagi</string>
+    <string name="moved_local_songs_title">Lagu yang ditambahkan manual dipindah ke Folder</string>
+    <string name="moved_local_songs_confirm">Oke</string>
+    <string name="local_song_view_artist">Buka artis</string>
+    <string name="local_song_view_album">Buka album</string>
+    <string name="local_song_view_folder">Buka folder</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d folder</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">Hapus %1$d lagu? File audio tetap disimpan.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">%1$d lagu di “%2$s” akan dihapus dari koleksi. Folder dan filenya tetap ada di perangkat.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">%1$d lagu dihapus dari koleksi</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">%1$d lagu dihapus. %2$d masih ada di playlist lain.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">%1$d lagu impor hanya dihapus dari koleksi. Filenya tetap disimpan.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">%1$d lagu yang Anda tambahkan kini ada di Koleksi → Lokal → Folder. Filenya tidak diubah.\n\nDaftar ini sekarang hanya menampilkan unduhan, termasuk lagu tambahan yang dicocokkan ke NetEase.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Kembali ke urutan default</string>
+    <string name="local_library_sort_switched">Beralih ke urutan kustom</string>
+    <string name="local_library_sort_save_failed">Tidak bisa menyimpan urutan. Coba lagi</string>
+</resources>

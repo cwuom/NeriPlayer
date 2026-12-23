@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">Deine Inhaltseinstellungen blenden hier alle Songs aus</string>
+    <string name="youtube_tracks_empty">Keine Songs in dieser Sammlung</string>
+</resources>

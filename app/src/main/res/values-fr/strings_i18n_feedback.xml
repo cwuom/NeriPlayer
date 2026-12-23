@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">Historique indisponible. Réessayez plus tard.</string>
+    <string name="feedback_stats_not_ready">Statistiques indisponibles. Réessayez plus tard.</string>
+    <string name="feedback_backup_input_unavailable">Impossible d’ouvrir la sauvegarde</string>
+    <string name="feedback_backup_exceeds_memory">Mémoire insuffisante pour restaurer la sauvegarde. Redémarrez l’appli et réessayez.</string>
+    <string name="feedback_backup_no_playlists">La sauvegarde ne contient aucune playlist</string>
+    <string name="feedback_value">%1$s : %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Serveur introuvable. Vérifiez le réseau ou le proxy.</string>
+    <string name="failure_connect">Connexion au serveur impossible. Réessayez plus tard.</string>
+    <string name="failure_timeout">Délai de connexion dépassé. Réessayez plus tard.</string>
+    <string name="failure_secure_connection">Échec de la connexion sécurisée. Vérifiez l’heure et le proxy.</string>
+    <string name="failure_connection_lost">Connexion interrompue. Réessayez.</string>
+    <string name="failure_file_missing">Fichier manquant ou inaccessible.</string>
+    <string name="failure_permission">Autorisation refusée.</string>
+    <string name="failure_unknown">Erreur inconnue</string>
+    <string name="server_failure_authentication">Session serveur expirée. Reconnectez-vous.</string>
+    <string name="server_failure_forbidden">Ce compte n’a pas l’autorisation.</string>
+    <string name="server_failure_not_found">Élément introuvable sur le serveur de musique.</string>
+    <string name="server_failure_rate_limited">Trop de requêtes. Réessayez plus tard.</string>
+    <string name="server_failure_unavailable">Serveur de musique temporairement indisponible.</string>
+    <string name="server_failure_unsupported">Le serveur de musique ne le prend pas en charge.</string>
+    <string name="server_failure_invalid_response">Réponse incomplète du serveur de musique.</string>
+    <string name="server_failure_account">Compte serveur indisponible. Vérifiez les paramètres.</string>
+    <string name="server_failure_changed">Paramètres du serveur modifiés. Réessayez.</string>
+</resources>

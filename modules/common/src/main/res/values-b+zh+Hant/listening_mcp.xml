@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">區域網路 MCP</string>
+    <string name="mcp_desc">開啟服務後，將提示詞複製到同一區域網路內的 AI 用戶端，即可查詢任意時段的聽歌統計。</string>
+    <string name="mcp_port">連接埠</string>
+    <string name="mcp_starting">正在啟動…</string>
+    <string name="mcp_running">區域網路 MCP 已開啟</string>
+    <string name="mcp_start">開啟服務</string>
+    <string name="mcp_stop">停止服務</string>
+    <string name="mcp_copy_prompt">複製提示詞</string>
+    <string name="mcp_prompt">請使用 Streamable HTTP 連線 NeriPlayer 的 MCP 服務。\n服務位址：%1$s\n要求標頭：Authorization: Bearer %2$s\n請呼叫 get_listening_stats，依我指定的時段總結聽歌情況。查近幾天時請傳入正整數 days，例如近 14 天傳 days=14，包含今天。回覆時請勿顯示存取權杖。</string>
+    <string name="mcp_reset">重設權杖</string>
+    <string name="mcp_reset_done">存取權杖已重設</string>
+    <string name="mcp_unavailable">無法連上區域網路，請檢查 Wi-Fi 或熱點</string>
+    <string name="mcp_failed">服務啟動失敗，請檢查連接埠或更換連接埠後重試</string>
+    <string name="mcp_token_failed">無法讀取或儲存存取權杖，請重試</string>
+    <string name="mcp_share">MCP 分享</string>
+</resources>

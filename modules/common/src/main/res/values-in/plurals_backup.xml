@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">Berhasil diimpor: %d playlist</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">%d entri daftar tidak suka</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">Digabung cerdas: %d playlist</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">Duplikat dilewati: %d playlist</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">%d playlist</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">Playlist \'%1$s\' digabung, %2$d lagu ditambahkan</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">Playlist \'%1$s\' dibuat dengan %2$d lagu</item>
+    </plurals>
+</resources>

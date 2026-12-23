@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">Confirmar exclusão</string>
+    <string name="dialog_confirm_clear">Confirmar limpeza</string>
+    <string name="dialog_hint">Dica</string>
+</resources>

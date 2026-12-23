@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Quản lý lưu lượng</string>
+    <string name="settings_traffic_management_desc">Mức dùng dữ liệu và cảnh báo dữ liệu di động</string>
+    <string name="settings_mobile_data_high_risk_prompt">Cảnh báo thao tác rủi ro khi dùng dữ liệu di động</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Hỏi trước khi tải bằng dữ liệu di động hoặc khi mất Wi-Fi</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Dùng cài đặt chất lượng hiện có trên dữ liệu di động</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Dùng cùng chất lượng như Wi-Fi</string>
+    <string name="settings_mobile_data_netease_audio_quality">Chất lượng NetEase khi dùng dữ liệu</string>
+    <string name="settings_mobile_data_youtube_audio_quality">Chất lượng YouTube khi dùng dữ liệu</string>
+    <string name="settings_mobile_data_bili_audio_quality">Chất lượng Bilibili khi dùng dữ liệu</string>
+    <string name="settings_mobile_data_downgrade_quality">Chất lượng hạ xuống khi dùng dữ liệu</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Dùng chất lượng thấp hơn khi dùng dữ liệu di động hoặc chuyển vùng</string>
+    <string name="traffic_period_empty">Chưa có thống kê lưu lượng trong kỳ này</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">Dữ liệu di động</string>
+    <string name="traffic_roaming">Chuyển vùng</string>
+    <string name="traffic_playback_network">Lưu lượng mạng khi phát</string>
+    <string name="traffic_download_network">Lưu lượng mạng khi tải</string>
+    <string name="traffic_cache_hit_bytes">Số byte lấy từ bộ nhớ đệm</string>
+    <string name="traffic_cache_hit_rate">Tỷ lệ trúng bộ nhớ đệm</string>
+    <string name="traffic_total_network">Tổng lưu lượng mạng</string>
+    <string name="traffic_stats_clear">Xóa thống kê lưu lượng</string>
+    <string name="traffic_stats_clear_title">Xóa thống kê lưu lượng?</string>
+    <string name="traffic_stats_clear_message">Xóa mọi thống kê dùng dữ liệu?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">dữ liệu di động</string>
+    <string name="traffic_risk_network_roaming">mạng chuyển vùng</string>
+    <string name="traffic_risk_download_title">Xác nhận tải</string>
+    <string name="traffic_risk_download_single_message">Bạn đang dùng %1$s. Tải “%2$s” có thể tốn nhiều dữ liệu.</string>
+    <string name="traffic_risk_download_confirm">Tiếp tục tải</string>
+    <string name="mobile_data_download_interruption_title">Đã mất Wi-Fi</string>
+    <string name="mobile_data_download_wait_wifi">Đợi Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">Hủy mọi tác vụ</string>
+</resources>

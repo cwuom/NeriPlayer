@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">ローカル曲%d曲</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">%d曲を選択中</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">%d曲に書き込む</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">%d曲に書き込みますか？</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">%d曲に書き込みました</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">%d曲のフォルダにアクセスできないため、アートワーク画像を読み込めません</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">失敗%d曲</item>
+    </plurals>
+</resources>

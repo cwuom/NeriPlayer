@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">App-Updates</string>
+    <string name="settings_app_update_desc">Automatische Prüfung, Kanäle und Delta-Updates</string>
+    <string name="settings_app_update_check">Automatisch prüfen</string>
+    <string name="settings_app_update_check_desc">Beim Start nach neuen Releases suchen</string>
+    <string name="settings_app_update_channel">Update-Kanal</string>
+    <string name="settings_app_update_channel_desc">Welche Builds du erhältst</string>
+    <string name="settings_app_update_delta">Delta-Updates</string>
+    <string name="settings_app_update_delta_desc">Nur Änderungen herunterladen</string>
+</resources>

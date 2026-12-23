@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Cập nhật ứng dụng</string>
+    <string name="settings_app_update_desc">Tự kiểm tra, kênh và cập nhật vi sai</string>
+    <string name="settings_app_update_check">Tự động kiểm tra</string>
+    <string name="settings_app_update_check_desc">Kiểm tra bản mới khi mở ứng dụng</string>
+    <string name="settings_app_update_channel">Kênh cập nhật</string>
+    <string name="settings_app_update_channel_desc">Loại bản dựng bạn nhận</string>
+    <string name="settings_app_update_delta">Cập nhật vi sai</string>
+    <string name="settings_app_update_delta_desc">Chỉ tải phần thay đổi</string>
+</resources>

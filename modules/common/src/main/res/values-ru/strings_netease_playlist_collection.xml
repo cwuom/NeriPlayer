@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">В плейлист NetEase</string>
+    <string name="nowplaying_netease_playlist_adding">Добавление в «%1$s»</string>
+    <string name="nowplaying_netease_playlist_added">Добавлено в «%1$s»</string>
+    <string name="nowplaying_netease_playlist_existing">Трек уже есть в «%1$s»</string>
+    <string name="nowplaying_netease_playlist_failed">Не удалось добавить в «%1$s». Повторите позже.</string>
+    <string name="nowplaying_netease_playlist_login_required">Войдите в NetEase, чтобы добавлять треки в плейлист</string>
+    <string name="nowplaying_netease_playlist_offline">Нет сети. Подключитесь, чтобы добавить трек в плейлист NetEase.</string>
+</resources>
