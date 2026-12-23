@@ -9,24 +9,19 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        Group {
-            if let failure = app.startupFailure {
-                FailureView(kind: failure) { Task { await app.start() } }
-            } else if app.settings.hasConsented {
-                tabs
-            } else {
-                // 同意使用说明之前不建首页，免得它先去各平台取内容
-                Color(.systemGroupedBackground).ignoresSafeArea()
-            }
-        }
-        .overlay(alignment: .top) {
-            if let toast = app.toast, !router.showsPlayer {
-                // 平板的标签栏在顶上，提示要让开它
-                ToastView(toast: toast).padding(.top, sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad ? 58 : 6).transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
+            // 标签页和导航栏由系统排版，不理会外面加的留白，要真的占掉一行才会往下让
             if app.isOffline, app.settings.hasConsented { OfflineNotice().transition(.move(edge: .top).combined(with: .opacity)) }
+            Group {
+                if let failure = app.startupFailure {
+                    FailureView(kind: failure) { Task { await app.start() } }
+                } else if app.settings.hasConsented {
+                    tabs
+                } else {
+                    // 同意使用说明之前不建首页，免得它先去各平台取内容
+                    Color(.systemGroupedBackground).ignoresSafeArea()
+                }
+            }
         }
         .fullScreenCover(isPresented: $router.showsPlayer) {
             NowPlayingView()
@@ -44,6 +39,8 @@ struct RootView: View {
         }
     }
 
+    private var hasTopTabs: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
+
     private var tabs: some View {
         @Bindable var router = router
         return TabView(selection: $router.tab) {
@@ -60,7 +57,7 @@ struct RootView: View {
                 NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
             }
             // 平板的侧栏里把本地歌单也列出来，一点就到。折叠屏没有侧栏，列了会多出一个“更多”页
-            if sizeClass == .regular, UIDevice.current.userInterfaceIdiom == .pad {
+            if hasTopTabs {
                 TabSection("本地歌单") {
                     ForEach(app.playlists, id: \.id) { playlist in
                         Tab(playlist.displayName, systemImage: playlist.symbol, value: AppTab.playlist(playlist.id)) {
@@ -78,8 +75,7 @@ struct RootView: View {
     }
 }
 
-/// 断网时顶上的一小条，恢复以后自己收起
-/// 没网时说清楚还能听什么，点一下就到
+/// 没网时顶上的一条，说清楚还能听什么，点一下就到。恢复以后自己收起
 private struct OfflineNotice: View {
     @Environment(Router.self) private var router
 
@@ -95,7 +91,7 @@ private struct OfflineNotice: View {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 32)
+            .frame(maxWidth: .infinity, minHeight: 36)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

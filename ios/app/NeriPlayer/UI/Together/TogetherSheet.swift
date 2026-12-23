@@ -20,9 +20,6 @@ struct TogetherSheet: View {
                 ToolbarItem(placement: .primaryAction) { NavigationLink { TogetherSettingsPage() } label: { Label("设置", systemImage: "gearshape") } }
             }
         }
-        .overlay(alignment: .top) {
-            if let toast = app.toast { ToastView(toast: toast).padding(.top, 52).transition(.move(edge: .top).combined(with: .opacity)) }
-        }
         .presentationDetents([.fraction(0.72), .large])
         .presentationDragIndicator(.visible)
         .task { await app.together.loadProfile() }

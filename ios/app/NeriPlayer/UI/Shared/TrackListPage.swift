@@ -244,7 +244,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     titles.multilineTextAlignment(.leading)
                     chips
-                    buttons.frame(maxWidth: 460)
+                    buttons.frame(maxWidth: 460, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }
@@ -319,7 +319,16 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             ContentUnavailableView {
                 Label("这里还没有歌", systemImage: header.symbol)
             } description: { Text(text) } actions: {
-                Button(action: emptyAction.run) { Label(emptyAction.title, systemImage: emptyAction.symbol).fontWeight(.semibold).padding(.horizontal, 10).padding(.vertical, 4) }
+                // 这里的 Label 会被当成占位图，只剩一个没有字的圆
+                Button(action: emptyAction.run) {
+                    HStack(spacing: 7) {
+                        Image(systemName: emptyAction.symbol)
+                        Text(emptyAction.title)
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
             }

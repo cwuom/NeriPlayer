@@ -48,6 +48,7 @@ final class AppModel {
     @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private let toasts = ToastLayer()
     @ObservationIgnored private var starting: Task<Void, Never>?
 
     private(set) var isReady = false
@@ -459,12 +460,16 @@ final class AppModel {
 
     func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil) {
         toastTask?.cancel()
+        toasts.raise(for: self)
         withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol, action: action) }
+        AccessibilityNotification.Announcement(String(localized: text)).post()
         toastTask = Task {
             // 有按钮的多留一会儿，来得及点
             try? await Task.sleep(for: .seconds(action == nil ? 2.6 : 6))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { toast = nil }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { toasts.lower() }
         }
     }
 

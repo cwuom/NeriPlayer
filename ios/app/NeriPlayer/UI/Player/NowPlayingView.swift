@@ -43,11 +43,6 @@ struct NowPlayingView: View {
         .environment(\.colorScheme, .dark)
         // 上面那行管不到状态栏，时间和电量会是黑字；这行只作用于播放页这一层
         .preferredColorScheme(.dark)
-        .overlay(alignment: .top) {
-            if let toast = app.toast {
-                ToastView(toast: toast).padding(.top, 44).transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
         .sheet(isPresented: $showsSleepTimer) { SleepTimerSheet() }
         .sheet(isPresented: $showsSound) { SoundSheet() }
         .sheet(isPresented: $showsVocals) { VocalSheet() }

@@ -43,9 +43,6 @@ struct WelcomeView: View {
         .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { isShort = $0 }
         .background { WelcomeBackdrop(step: step) }
         .overlay { if isLeaving { Confetti().ignoresSafeArea() } }
-        .overlay(alignment: .top) {
-            if let toast = app.toast { ToastView(toast: toast).padding(.top, 52).transition(.move(edge: .top).combined(with: .opacity)) }
-        }
         .interactiveDismissDisabled()
         .haptic(.selection, trigger: step)
         .haptic(.success, trigger: isLeaving) { _, isLeaving in isLeaving }
