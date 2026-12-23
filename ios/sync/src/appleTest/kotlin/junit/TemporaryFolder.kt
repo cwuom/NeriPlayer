@@ -14,6 +14,12 @@ class TemporaryFolder {
     fun newFile(name: String): File = root.resolve(name).also { check(it.createNewFile()) { "$it already exists" } }
 
     private companion object {
-        val home: File = File(platform.Foundation.NSTemporaryDirectory(), "neri-sync-tests").also { it.deleteRecursively(); it.mkdirs() }
+        /** 几组测试会同时跑，每个进程用自己的；上次留下的由下一次清掉 */
+        val home: File = File(platform.Foundation.NSTemporaryDirectory(), "neri-sync-tests").let { all ->
+            all.listFiles()?.filterNot { isRunning(it.name) }?.forEach { it.deleteRecursively() }
+            File(all, platform.posix.getpid().toString()).also { it.deleteRecursively(); it.mkdirs() }
+        }
+
+        private fun isRunning(process: String) = process.toIntOrNull()?.let { platform.posix.kill(it, 0) == 0 } ?: false
     }
 }
