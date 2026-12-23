@@ -6,53 +6,11 @@ plugins {
 }
 
 // 安卓同步用到的 JDK 类在苹果平台由 src/appleJdk 提供同名实现, 归档格式和合并规则因此只有一份代码
-val repositoryRoot = rootProject.layout.projectDirectory.dir("..")
-
-fun registerSharedSources(name: String, list: String, configure: Sync.() -> Unit = {}) = tasks.register<Sync>("sync${name}Sources") {
-    val listFile = layout.projectDirectory.file(list)
-    val patterns = providers.fileContents(listFile).asText.get().lines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
-    inputs.file(listFile)
-    from(repositoryRoot) {
-        include(patterns.filterNot { it.startsWith("!") })
-        exclude(patterns.filter { it.startsWith("!") }.map { it.drop(1) })
-    }
-    into(layout.buildDirectory.dir("shared-sources/$name"))
-    eachFile { path = path.substringAfter("/java/").substringAfter("/kotlin/") }
-    includeEmptyDirs = false
-    configure()
-}
-
-// 接在 package 后面而不是另起一行, 报错的行号仍与原文件一致
-fun Sync.useAppleNames() {
-    // 替换规则写在这个文件里，改了规则要重新生成
-    inputs.file(project.buildFile)
-    filter { line ->
-        if (line.startsWith("package ")) "$line; import moe.ouom.neriplayer.kmp.jdk.*"
-        // 原生编译器要求挂起函数的 @Throws 带上取消异常, 这个注解只对 Java 调用方有意义
-        else if (line.trim() == "@Throws(IOException::class)") ""
-        else line.replace("kotlin.io.path.createTempDirectory", "createTempDirectory").replace("javaClass.simpleName", "javaClass.simpleName.orEmpty()")
-    }
-}
-
 val commonSharedSources = registerSharedSources("CommonShared", "shared-common.txt")
 val jvmSharedSources = registerSharedSources("JvmShared", "shared-sources.txt")
 val appleSharedSources = registerSharedSources("AppleShared", "shared-sources.txt") { useAppleNames() }
-// 自己写的 JVM 风格代码同样两边各编一遍, 改源码要改 src/engineMain
-val appleEngineSources = tasks.register<Sync>("syncAppleEngineSources") {
-    from("src/engineMain/kotlin")
-    into(layout.buildDirectory.dir("shared-sources/AppleEngine"))
-    useAppleNames()
-}
-val appleSharedTests = registerSharedSources("AppleSharedTest", "shared-tests.txt") {
-    useAppleNames()
-    // 几处只有 JVM 才有的写法；苹果平台的测试名不能带逗号
-    filter { line ->
-        (if (line.trimStart().startsWith("fun `")) line.replace(",", "") else line).replace(Regex("@Test\\(timeout = [\\d_]+L?\\)"), "@Test")
-            .replace("@Test(expected = ", "@Test @kotlin.test.Ignore @ExpectedFailure(")
-            .replace("File::getName", "File::name")
-            .replace("override fun getUsableSpace() = free", "override val usableSpace get() = free")
-    }
-}
+val appleEngineSources = registerAppleEngineSources()
+val appleSharedTests = registerSharedSources("AppleSharedTest", "shared-tests.txt") { useAppleTestNames() }
 
 kotlin {
     compilerOptions {
@@ -106,5 +64,5 @@ kotlin {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("NERI_SYNC_FIXTURES", repositoryRoot.dir("modules/sync/src/test/resources").asFile.path)
+    environment("NERI_SYNC_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
 }

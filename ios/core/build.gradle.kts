@@ -5,19 +5,7 @@ plugins {
     kotlin("plugin.serialization")
 }
 
-// 与安卓共用的源码只登记路径, 不复制进仓库, 两端永远编译同一份实现
-val repositoryRoot = rootProject.layout.projectDirectory.dir("..")
-val sharedSourceList = layout.projectDirectory.file("shared-sources.txt")
-val syncSharedSources = tasks.register<Sync>("syncSharedSources") {
-    val patterns = providers.fileContents(sharedSourceList).asText.map { text ->
-        text.lineSequence().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
-    }
-    inputs.file(sharedSourceList)
-    from(repositoryRoot) { include(patterns.get()) }
-    into(layout.buildDirectory.dir("shared-sources"))
-    eachFile { path = path.substringAfter("/java/").substringAfter("/kotlin/") }
-    includeEmptyDirs = false
-}
+val syncSharedSources = registerSharedSources("Shared", "shared-sources.txt")
 
 kotlin {
     compilerOptions {
