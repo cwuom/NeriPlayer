@@ -62,6 +62,7 @@ internal interface LikePlatform {
 }
 
 internal interface LikeBook {
+    /** 没有记录时返回空的，读不出来时抛 IOException，两种情况不能混在一起 */
     suspend fun read(): LikeLedger
     suspend fun write(ledger: LikeLedger)
 }
@@ -79,7 +80,10 @@ internal class LikeSync(
     private var source: List<SongItem>? = null
     private var mine: Map<String, SongItem> = emptyMap()
 
-    private suspend fun ledger(): LikeLedger = loaded ?: book.read().also { loaded = it }
+    private fun ledger(): LikeLedger = checkNotNull(loaded)
+
+    /** 记录读不出来时先不同步，下次再读。当成没有记录的话，早就喜欢了的歌会全部重新送一遍 */
+    private suspend fun ready(): Boolean = loaded != null || quietly { loaded = book.read() }
 
     private suspend fun local(): Map<String, SongItem>? {
         val songs = favorites.current() ?: return null
@@ -92,6 +96,7 @@ internal class LikeSync(
 
     /** 把用户改了的告诉平台 */
     suspend fun push() {
+        if (!ready()) return
         val changes = ledger().changes((local() ?: return).keys, resting).ifEmpty { return }
         val round = Round()
         try {
@@ -148,29 +153,33 @@ internal class LikeSync(
 
     /** 问平台收藏着的歌还在不在，后来在别处取消了的，应用里也拿掉。没问成时返回 false */
     suspend fun check(): Boolean {
+        if (!ready()) return false
         val songs = (local() ?: return false).values.take(MAX_CHECKED)
-        val answers = HashMap<String, Boolean>()
-        try {
+        return quietly {
+            val answers = HashMap<String, Boolean>()
             songs.chunked(CHUNK).forEach { answers += ask(it) }
-        } catch (error: IOException) {
-            platform.note("liked: ${error.message}")
-            return false
+            absorb(answers.filterNot { (id, liked) -> !liked && id in written }, songs)
+            written.clear()
         }
-        absorb(answers.filterNot { (id, liked) -> !liked && id in written }, songs)
-        written.clear()
-        return true
     }
 
     /** 正在放的这首在平台那边是不是已经喜欢了。没问成或者中途切了歌的，下次放到时再问 */
     suspend fun look(song: SongItem) {
         val id = songIdOf(song, platform.modId)?.takeIf { it !in written } ?: return
-        if (id in seen || id in (local() ?: return)) return
-        try {
+        if (id in seen || !ready() || id in (local() ?: return)) return
+        quietly {
             absorb(ask(listOf(song)), listOf(song))
             seen += id
-        } catch (error: IOException) {
-            platform.note("liked: ${error.message}")
         }
+    }
+
+    /** 没问成、应用里的收藏没改成，都只写进日志，下次再来 */
+    private suspend fun quietly(work: suspend () -> Unit): Boolean = try {
+        work()
+        true
+    } catch (error: IOException) {
+        platform.note("liked: ${error.message}")
+        false
     }
 
     private suspend fun ask(songs: List<SongItem>): Map<String, Boolean> {

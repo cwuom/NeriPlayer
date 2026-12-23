@@ -107,6 +107,18 @@ class ModRadioStationTest {
     }
 
     @Test
+    fun anotherServerEndsItEvenWithTheSameName() = runTest {
+        val station = station()
+        station.start(seeded)
+        runCurrent()
+        mod = mod?.copy(serverHosts = listOf("other.example"))
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertNull(station.state.value.mode)
+        assertEquals("nothing of the other server is added", 6, port.queue.value.size)
+    }
+
+    @Test
     fun aFailureNamesTheSource() = runTest {
         offline = true
         val station = station()

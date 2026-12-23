@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.source
 
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +109,19 @@ class ModLikesTest {
         favorites.add(listOf(song("1")))
         harness.waitFor("the new favorite") { "like 1 true" in harness.log(ID) }
         assertFalse("what the other account liked is not undone in this one", "like old false" in harness.log(ID))
+    }
+
+    @Test
+    fun aRecordThatCannotBeReadIsReadAgainLater() = runBlocking {
+        install()
+        // 换成同名的目录，读的时候就会出错
+        val broken = File(folder.root, "$ID/likes.json").apply { mkdirs() }
+        harness.manager.accounts.login(ID, emptyMap(), emptyList())
+        harness.manager.setSynced(ID, ModSync.Likes, true)
+        harness.waitFor("the read that fails") { "likes.json" in harness.log(ID) }
+        assertTrue(broken.delete())
+        favorites.add(listOf(song("1")))
+        harness.waitFor("the sync goes on") { "like 1 true" in harness.log(ID) }
     }
 
     @Test

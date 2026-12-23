@@ -35,8 +35,9 @@ internal class ModRadioStation(
 
     fun stop() = station.stop()
 
-    /** 模组停用以后返回 null，和没有登录的音源分得开 */
-    private fun accountOf(mode: ModRadioMode): String? = manager.find(mode.modId)?.takeIf { canStart(mode) }?.let { "account:${it.accountName.orEmpty()}" }
+    /** 模组停用以后返回 null，和没有登录的音源分得开。两台服务器上可能有同名的账号，所以服务器也算在里面 */
+    private fun accountOf(mode: ModRadioMode): String? = manager.find(mode.modId)?.takeIf { canStart(mode) }
+        ?.let { "account:${(listOf(it.accountName.orEmpty()) + it.serverHosts).joinToString("\n")}" }
 
     /** 刚开始时队列里还是别的歌，和这个电台无关 */
     private suspend fun fetch(mode: ModRadioMode): List<SongItem> {
