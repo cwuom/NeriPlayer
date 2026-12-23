@@ -29,8 +29,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.ScriptProblem
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.pack.PackPaths

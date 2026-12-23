@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 /** 把 [from] 到 [to] 换成 [text]，然后选中 [selectionStart] 到 [selectionEnd]。位置都按改完以后算 */
 class ScriptChange(val from: Int, val to: Int, val text: String, val selectionStart: Int, val selectionEnd: Int = selectionStart)

@@ -23,8 +23,8 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModSessionVault
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
-import moe.ouom.neriplayer.mod.authoring.SuggestionKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.SuggestionKind
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.engine.ScriptPosition

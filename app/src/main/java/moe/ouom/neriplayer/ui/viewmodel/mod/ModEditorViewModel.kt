@@ -25,7 +25,7 @@ import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
 import moe.ouom.neriplayer.mod.authoring.project.ScriptMoves
 import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph

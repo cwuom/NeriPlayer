@@ -26,10 +26,11 @@ import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptProblem
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.project.ScriptMoves
 import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
-import moe.ouom.neriplayer.mod.authoring.syntaxProblem
+import moe.ouom.neriplayer.mod.authoring.script.syntaxProblem
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
@@ -123,7 +124,7 @@ class ModWorkshop(
     suspend fun rename(id: String, from: String, to: String): WorkshopWrite = change(id) { code ->
         requireMovable(code, from)
         if (to in code.sizes) throw WorkshopRefusal("There is already a file $to. Delete it first or choose another name.")
-        FileMove.apply(code, from, to)
+        ScriptMoves.apply(code, from, to)
     }
 
     suspend fun delete(id: String, path: String): WorkshopWrite = change(id) { code ->

@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 /** 代码里的一次调用，例如 `neri.hook('lyrics.load', …)`。[first] 是第一个参数里的文本 */
 class ScriptCall internal constructor(val path: String, val offset: Int) {

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
+import moe.ouom.neriplayer.mod.authoring.script.headerEnd
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser

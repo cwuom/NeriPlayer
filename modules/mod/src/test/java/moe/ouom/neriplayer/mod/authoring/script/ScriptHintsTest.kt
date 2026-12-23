@@ -1,6 +1,6 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
-import moe.ouom.neriplayer.mod.authoring.ScriptCompletionTest.Companion.api
+import moe.ouom.neriplayer.mod.authoring.script.ScriptCompletionTest.Companion.api
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

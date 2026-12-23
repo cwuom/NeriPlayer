@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.mod.authoring.project
 
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
-import moe.ouom.neriplayer.mod.authoring.ScriptStyle
-import moe.ouom.neriplayer.mod.authoring.ScriptTokens
-import moe.ouom.neriplayer.mod.authoring.headerEnd
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.script.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.script.headerEnd
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 文件换了名字或位置以后，写着它的地方跟着改 */
@@ -14,10 +15,19 @@ object ScriptMoves {
     /** 每个文件里要改的地方，从前往后排，不用改的文件不在里面。路径和位置都按改名以前的算 */
     fun edits(project: ScriptProject, from: String, to: String): Map<String, List<ScriptEdit>> = project.texts
         .filterKeys(PackPaths::isScript)
-        .mapValues { (path, text) -> Move(project.paths, from, to, path, text).edits() }
+        .mapValues { (path, text) -> Move(from, to, path, text).edits() }
         .filterValues(List<ScriptEdit>::isNotEmpty)
 
-    private class Move(private val paths: Set<String>, private val from: String, private val to: String, private val path: String, private val text: String) {
+    /** 连文件一起搬。[from] 要在包里，[to] 要还没有人用。新路径写得不对时抛出 `ManifestException` */
+    fun apply(code: ModPackage, from: String, to: String): ModPackage {
+        val moved = code.without(from).with(to, checkNotNull(code.read(from)))
+        return edits(ScriptProject.of(code), from, to).entries.fold(moved) { result, (path, edits) ->
+            val text = edits.foldRight(code.text(path).orEmpty()) { edit, text -> text.replaceRange(edit.from, edit.to, edit.text) }
+            result.with(if (path == from) to else path, text)
+        }
+    }
+
+    private class Move(private val from: String, private val to: String, private val path: String, private val text: String) {
         private val here = if (path == from) to else path
 
         fun edits(): List<ScriptEdit> {
@@ -29,9 +39,9 @@ object ScriptMoves {
             return found.sortedBy(ScriptEdit::from)
         }
 
-        /** 自己搬走时，引用别人的写法也要变 */
+        /** 自己搬走时，引用别人的写法也要变，那个文件还没有写也一样 */
         private fun import(link: ScriptImport): ScriptEdit? {
-            val target = PackPaths.resolve(path, link.path)?.takeIf { it in paths } ?: return null
+            val target = PackPaths.resolve(path, link.path) ?: return null
             val moved = if (target == from) to else target
             if (moved == target && here == path) return null
             return edit(link.offset, link.path, if (link.path.startsWith("/")) "/$moved" else PackPaths.relative(here, moved))

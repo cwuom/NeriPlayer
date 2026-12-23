@@ -20,8 +20,8 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import java.util.Locale
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
 
 /** 画在代码下面的标记，全部按字符位置或行号给出 */
 internal class ModCodeMarks {

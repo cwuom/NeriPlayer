@@ -11,8 +11,8 @@ import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import okhttp3.OkHttpClient

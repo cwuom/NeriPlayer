@@ -7,8 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import moe.ouom.neriplayer.mod.authoring.ScriptProblem
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModPermission

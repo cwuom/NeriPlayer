@@ -31,8 +31,8 @@ import java.text.DateFormat
 import java.util.Date
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.mod.authoring.OutlineItem
-import moe.ouom.neriplayer.mod.authoring.OutlineKind
+import moe.ouom.neriplayer.mod.authoring.script.OutlineItem
+import moe.ouom.neriplayer.mod.authoring.script.OutlineKind
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.ui.screen.mod.trace.ModTraceHost

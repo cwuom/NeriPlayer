@@ -15,12 +15,12 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
-import moe.ouom.neriplayer.mod.authoring.ScriptGlance
-import moe.ouom.neriplayer.mod.authoring.ScriptTokens
-import moe.ouom.neriplayer.mod.authoring.longestLine
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptGlance
+import moe.ouom.neriplayer.mod.authoring.script.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.script.longestLine
 
 /** 编辑框里发生的事 */
 internal interface ModCodeEvents {

@@ -34,8 +34,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
-import moe.ouom.neriplayer.mod.authoring.SuggestionKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.script.SuggestionKind
 
 /** 一眼看出补全出来的是函数、对象的一项还是一段代码 */
 @Composable

@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 /** 前五种需要着色，后两种只供分析代码使用 */
 enum class ScriptStyle {

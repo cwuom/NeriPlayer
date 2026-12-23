@@ -12,10 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.time.Duration
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptDesk
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

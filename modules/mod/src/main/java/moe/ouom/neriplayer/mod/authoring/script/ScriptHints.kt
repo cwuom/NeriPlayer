@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 /** 光标正写在 [entry] 的括号里，写到第 [argument] 个参数，从 0 开始 */
 class ScriptHint internal constructor(val entry: ApiEntry, val argument: Int) {

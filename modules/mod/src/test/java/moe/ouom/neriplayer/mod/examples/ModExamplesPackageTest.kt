@@ -16,8 +16,8 @@ import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
-import moe.ouom.neriplayer.mod.authoring.ScriptCompletionTest
-import moe.ouom.neriplayer.mod.authoring.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptCompletionTest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
 import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.hook.reportFavorite

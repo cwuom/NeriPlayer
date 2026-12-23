@@ -22,8 +22,8 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModSessionVault
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.authoring.icon.IconShape
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.broker.ModHostServices

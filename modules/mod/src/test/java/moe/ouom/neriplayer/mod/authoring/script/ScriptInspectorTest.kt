@@ -1,13 +1,13 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 import java.io.File
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Manifest
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.MissingHost
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.MissingPermission
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.UndeclaredSetting
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.UnknownCall
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.UnknownTag
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.UnusedPermission
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.Manifest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.MissingHost
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.MissingPermission
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.UndeclaredSetting
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.UnknownCall
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.UnknownTag
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.UnusedPermission
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

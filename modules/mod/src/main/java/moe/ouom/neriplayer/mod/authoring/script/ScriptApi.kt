@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

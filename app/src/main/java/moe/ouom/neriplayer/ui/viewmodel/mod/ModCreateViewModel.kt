@@ -13,9 +13,9 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModIdentity
 import moe.ouom.neriplayer.mod.authoring.ModStarter
-import moe.ouom.neriplayer.mod.authoring.OutlineItem
-import moe.ouom.neriplayer.mod.authoring.OutlineKind
-import moe.ouom.neriplayer.mod.authoring.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.script.OutlineItem
+import moe.ouom.neriplayer.mod.authoring.script.OutlineKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptOutline
 import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice

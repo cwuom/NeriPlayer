@@ -2,9 +2,9 @@ package moe.ouom.neriplayer.ui.screen.mod.editor.files
 
 import java.io.File
 import java.io.IOException
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptProblem
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths

@@ -3,10 +3,10 @@ package moe.ouom.neriplayer.mod.authoring.manual
 import kotlin.math.ln
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import moe.ouom.neriplayer.mod.authoring.ApiEntry
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptDesk
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths

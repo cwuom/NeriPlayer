@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.mod.workshop
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import moe.ouom.neriplayer.mod.authoring.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.script.ScriptOutline
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths

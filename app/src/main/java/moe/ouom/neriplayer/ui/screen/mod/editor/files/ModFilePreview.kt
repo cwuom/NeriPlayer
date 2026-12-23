@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
-import moe.ouom.neriplayer.mod.authoring.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ScriptTokens
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.pack.WorkingFile

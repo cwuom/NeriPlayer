@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.mod.authoring.project
 
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
-import moe.ouom.neriplayer.mod.authoring.ScriptStyle
-import moe.ouom.neriplayer.mod.authoring.ScriptTokens
-import moe.ouom.neriplayer.mod.authoring.headerEnd
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.script.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.script.headerEnd
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 替用户引用整个文件 */

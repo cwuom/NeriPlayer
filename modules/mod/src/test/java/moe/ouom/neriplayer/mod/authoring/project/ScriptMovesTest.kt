@@ -1,14 +1,20 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.project
 
 import moe.ouom.neriplayer.mod.HostEngine
-import moe.ouom.neriplayer.mod.authoring.project.ScriptImports
-import moe.ouom.neriplayer.mod.authoring.project.ScriptJumps
-import moe.ouom.neriplayer.mod.authoring.project.ScriptMoves
-import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
-import moe.ouom.neriplayer.mod.authoring.project.extractFiles
+import moe.ouom.neriplayer.mod.authoring.AssistantTask
+import moe.ouom.neriplayer.mod.authoring.ModAuthoring
+import moe.ouom.neriplayer.mod.authoring.script.ScriptCompletionTest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.script.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.script.SuggestionKind
+import moe.ouom.neriplayer.mod.manifest.ManifestException
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +54,44 @@ class ScriptMovesTest {
         assertEquals(setOf("mod.js"), texts.keys)
         assertTrue("@icon assets/mark.png\n" in texts.getValue("mod.js") && "const LOGO = 'assets/mark.png'" in texts.getValue("mod.js"))
         assertEquals(emptyMap<String, String>(), moved("assets/none.png", "x.png"))
+    }
+
+    private val code = ModPackage.of(
+        mapOf(
+            "mod.js" to "import { a } from './lib/a.js'\nimport './lib/deep/b.js'\nconst later = () => import(\"/lib/a.js\")\nneri.assets.text('data/x.csv')\n// './lib/a.js'",
+            "lib/a.js" to "import { b } from './deep/b.js'\nimport words from '../data/words.json'\nexport const a = b",
+            "lib/deep/b.js" to "import { a } from '../a.js'\nimport './later.js'\nexport const b = 1",
+            "data/words.json" to "[]", "data/x.csv" to "1"
+        ).mapValues { it.value.toByteArray() }
+    )
+
+    @Test
+    fun aMovedFileKeepsWhatItHoldsAndIsFound() {
+        val moved = ScriptMoves.apply(code, "lib/a.js", "parts/new/a2.js")
+        assertFalse("lib/a.js" in moved.sizes)
+        assertEquals(
+            "import { a } from './parts/new/a2.js'\nimport './lib/deep/b.js'\nconst later = () => import(\"/parts/new/a2.js\")\nneri.assets.text('data/x.csv')\n// './lib/a.js'",
+            moved.text("mod.js")
+        )
+        assertEquals("import { a } from '../../parts/new/a2.js'\nimport './later.js'\nexport const b = 1", moved.text("lib/deep/b.js"))
+        assertEquals("what it imports itself is still found", "import { b } from '../../lib/deep/b.js'\nimport words from '../../data/words.json'\nexport const a = b", moved.text("parts/new/a2.js"))
+        val deeper = ScriptMoves.apply(code, "lib/deep/b.js", "lib/b.js")
+        assertEquals("a file nobody has written yet stays where it was meant to be", "import { a } from './a.js'\nimport './deep/later.js'\nexport const b = 1", deeper.text("lib/b.js"))
+    }
+
+    @Test
+    fun thePathsOfDataFollowToo() {
+        val moved = ScriptMoves.apply(ScriptMoves.apply(code, "data/x.csv", "assets/y.csv"), "data/words.json", "assets/words.json")
+        assertTrue(moved.script, "neri.assets.text('assets/y.csv')" in moved.script)
+        assertTrue("import words from '../assets/words.json'" in checkNotNull(moved.text("lib/a.js")))
+        assertEquals("[]", moved.text("assets/words.json"))
+    }
+
+    @Test
+    fun aPathThatCannotBeUsedChangesNothing() {
+        assertThrows(ManifestException::class.java) { ScriptMoves.apply(code, "lib/a.js", "../a.js") }
+        assertThrows(ManifestException::class.java) { ScriptMoves.apply(code, "lib/a.js", "lib/文件.js") }
+        assertThrows(ManifestException::class.java) { ScriptMoves.apply(code, "lib/a.js", "lib/a.exe") }
     }
 
     // ---------- 自动引用 ----------

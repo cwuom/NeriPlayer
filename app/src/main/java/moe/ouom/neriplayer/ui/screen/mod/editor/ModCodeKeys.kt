@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.editor
 
 import android.view.KeyEvent
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
 
 /** 外接键盘的快捷键，和常见的代码编辑器一致。Mac 键盘上用 ⌘ 代替 Ctrl */
 internal object ModCodeKeys {

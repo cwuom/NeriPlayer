@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 /**
  * 顺着分词结果走一遍，记下每一层括号属于谁，由此知道光标处该写什么

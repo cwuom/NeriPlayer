@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.script
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

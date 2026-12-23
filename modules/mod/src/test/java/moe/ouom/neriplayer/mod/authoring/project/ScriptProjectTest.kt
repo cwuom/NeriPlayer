@@ -1,11 +1,15 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.project
 
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Manifest
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.MissingFile
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Syntax
-import moe.ouom.neriplayer.mod.authoring.project.ScriptImport
-import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
-import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.script.ScriptCompletionTest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptMention
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.Manifest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.MissingFile
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.Syntax
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.script.syntaxProblem
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import org.junit.Assert.assertEquals

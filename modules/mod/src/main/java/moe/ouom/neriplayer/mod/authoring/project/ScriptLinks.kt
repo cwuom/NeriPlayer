@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.mod.authoring.project
 
-import moe.ouom.neriplayer.mod.authoring.ScriptMention
-import moe.ouom.neriplayer.mod.authoring.ScriptStyle
-import moe.ouom.neriplayer.mod.authoring.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.script.ScriptMention
+import moe.ouom.neriplayer.mod.authoring.script.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.script.ScriptTokens
 
 /**
  * 从别的文件引用。[path] 是引号里写的，[offset] 是它开始的位置，[names] 是要的名字，默认导出叫 `default`。

@@ -13,14 +13,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.mod.ModPageLink
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
-import moe.ouom.neriplayer.mod.authoring.ScriptHint
-import moe.ouom.neriplayer.mod.authoring.ScriptHints
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptHint
+import moe.ouom.neriplayer.mod.authoring.script.ScriptHints
 import moe.ouom.neriplayer.mod.authoring.project.ScriptJumps
-import moe.ouom.neriplayer.mod.authoring.ScriptProblem
-import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.script.ScriptSuggestion
 import moe.ouom.neriplayer.mod.authoring.project.ScriptTarget
 import moe.ouom.neriplayer.mod.authoring.project.extractFiles
 import moe.ouom.neriplayer.mod.authoring.extractScript

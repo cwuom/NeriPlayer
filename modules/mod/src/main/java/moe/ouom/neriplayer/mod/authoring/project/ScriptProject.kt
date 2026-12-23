@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring.project
 
 import java.util.concurrent.ConcurrentHashMap
-import moe.ouom.neriplayer.mod.authoring.ScriptReading
+import moe.ouom.neriplayer.mod.authoring.script.ScriptReading
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
