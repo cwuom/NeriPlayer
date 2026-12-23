@@ -359,6 +359,26 @@ class DownloadedSongCatalogDurableBackupTest {
     }
 
     @Test
+    fun `pending changes survive when the full backup itself cannot be read`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(song())))
+        val edited = song().copy(name = "edited", originalLyric = "full lyric")
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(edited)))
+        val writtenAt = backup.lastModified()
+        backup.writeBytes(ByteArray(backup.length().toInt()) { 'x'.code.toByte() })
+        assertTrue(backup.setLastModified(writtenAt))
+        val older = song().copy(id = 7L, stableKey = "7|local|", filePath = "content://audio/7", downloadTime = 0L)
+
+        assertNull(readManagedCatalogBackupWithPending(backup, "root"))
+        assertEquals(
+            setOf(edited, older),
+            mergePendingCatalogBackup(backup, "root", listOf(song(), older)).toSet()
+        )
+        assertEquals(listOf(edited), readPendingCatalogBackup(backup, "root"))
+        assertTrue(readPendingCatalogBackup(File(temporaryFolder.root, "missing.json"), "root").isEmpty())
+    }
+
+    @Test
     fun `changes are never deferred without a full backup to complete`() {
         val backup = File(temporaryFolder.root, "catalog.json.managed-v1.json")
 

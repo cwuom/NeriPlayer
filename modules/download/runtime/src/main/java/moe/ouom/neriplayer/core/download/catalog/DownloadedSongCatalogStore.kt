@@ -157,6 +157,7 @@ internal class DownloadedSongCatalogStore(
             NPLogger.w(loggerTag, "完整下载目录备份无效，回退旧下载歌曲目录: ${backupFile.name}")
         }
         return restoreLegacyCatalog(appContext, rootKey)
+            ?.let { songs -> mergePendingCatalogBackup(backupFile, rootKey, songs) }
     }
 
     private fun restoreLegacyCatalog(

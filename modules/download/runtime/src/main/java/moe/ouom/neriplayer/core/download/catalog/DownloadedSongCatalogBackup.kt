@@ -102,13 +102,31 @@ internal fun readManagedCatalogBackupWithPending(
     rootKey: String
 ): List<DownloadedSong>? {
     val backupSongs = readManagedCatalogBackupFile(backupFile, rootKey) ?: return null
-    val pendingSongs = readManagedCatalogBackupFile(
+    return mergePendingCatalogBackup(backupFile, rootKey, backupSongs)
+}
+
+/** 待写文件单独成一份，完整备份读不出来时仍然可用 */
+internal fun readPendingCatalogBackup(backupFile: File, rootKey: String): List<DownloadedSong> {
+    if (!backupFile.isFile) return emptyList()
+    return readManagedCatalogBackupFile(
         file = pendingCatalogBackupFile(backupFile),
         rootKey = pendingCatalogCacheKey(backupFile, rootKey)
-    )
-    if (pendingSongs.isNullOrEmpty()) return backupSongs
-    val pendingByKey = pendingSongs.associateBy(::downloadedSongCatalogEntryKey)
-    return backupSongs
+    ).orEmpty()
+}
+
+/**
+ * 用待写文件里的变化更新 [songs]
+ *
+ * 退回旧目录时也要并进来：接着会重写完整备份并删掉待写文件，没并入的记录就再也找不回来
+ */
+internal fun mergePendingCatalogBackup(
+    backupFile: File,
+    rootKey: String,
+    songs: List<DownloadedSong>
+): List<DownloadedSong> {
+    val pendingByKey = readPendingCatalogBackup(backupFile, rootKey).associateBy(::downloadedSongCatalogEntryKey)
+    if (pendingByKey.isEmpty()) return songs
+    return songs
         .filterNot { song -> downloadedSongCatalogEntryKey(song) in pendingByKey }
         .plus(pendingByKey.values)
         .sortedWith(downloadedSongNewestFirstComparator)
