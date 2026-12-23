@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
@@ -151,6 +152,15 @@ class ModHookTest {
             "playback.modify", id = "b.second"
         )
         assertEquals(listOf("b", "c"), playback.arrange(songs("a", "b", "c"), 1).map(SongItem::name))
+    }
+
+    @Test
+    fun anOwnSongFromAPlaylistIsNotTakenForAnotherOneWhenItComesBack() = runBlocking {
+        install("neri.hook('queue.transform', ({ songs }) => songs)", "playback.modify")
+        val own = ModSongRef(ID, "7").let { ref ->
+            song.copy(id = ref.numericId, name = "own", album = "", mediaUri = ref.mediaUri, channelId = ModSongRef.CHANNEL, audioId = ref.audioId, addedAt = 5L)
+        }
+        assertEquals(listOf("own", "other"), playback.arrange(listOf(own) + songs("other"), 0).map(SongItem::name))
     }
 
     @Test
