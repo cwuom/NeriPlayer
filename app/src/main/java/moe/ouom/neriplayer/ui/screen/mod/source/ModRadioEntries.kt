@@ -1,12 +1,15 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,7 +47,11 @@ internal fun ModRadioRow(mods: AppMods, modId: String, offlineMode: Boolean) =
         ModRow(
             stringResource(if (playing) CoreCommonR.string.roaming_stop else CoreCommonR.string.roaming_start),
             description = stringResource(CoreCommonR.string.mod_play_similar_about),
-            leading = { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio) }, onClick = toggle
+            // 和下面歌单的封面占一样宽，标题也一样重，两边的字才对得齐
+            leading = {
+                Box(Modifier.size(CoverSlot), Alignment.Center) { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio, CoverSlot) }
+            },
+            titleStyle = MaterialTheme.typography.titleMedium, onClick = toggle
         ) {
             if (playing && starting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
@@ -66,3 +73,5 @@ private fun ModRadioEntry(
 }
 
 internal fun ModRadioStation.toggle(mode: ModRadioMode, playing: Boolean) = if (playing) stop() else start(mode)
+
+private val CoverSlot = 50.dp

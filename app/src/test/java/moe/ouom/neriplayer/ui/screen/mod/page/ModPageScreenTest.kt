@@ -239,7 +239,7 @@ class ModPageScreenTest {
         rule.onNodeWithContentDescription("报告", useUnmergedTree = true).performClick()
         verify(fake.mods).pressBar("a.b", "报告")
         rule.onNodeWithText("清单").assertDoesNotExist()
-        rule.onNodeWithContentDescription(rule.activity.getString(CoreCommonR.string.cd_more_actions)).performClick()
+        rule.onNodeWithContentDescription(rule.activity.getString(CoreCommonR.string.mod_page_title)).performClick()
         settle()
         rule.onNodeWithText("随机", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("清单", useUnmergedTree = true).performClick()

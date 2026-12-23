@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.mod.account
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,9 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,10 +44,14 @@ internal fun ModAccountCards() {
     var loginId by rememberSaveable { mutableStateOf<String?>(null) }
     OriginalAppText {
         sources.forEach { mod ->
-            SettingsAccountCardSurface {
+            // 每一行自己带着边距，加起来和别的账号卡片一样是 20
+            SettingsAccountCardSurface(padding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
                 Column {
-                    ModAccountRow(mod, { ModAvatar(mod.id, mod.contributions.source?.name.orEmpty(), 44.dp) }, onLogin = { loginId = mod.id })
-                    ModSyncRows(mod)
+                    ModAccountRow(
+                        mod, { ModAvatar(mod.id, mod.contributions.source?.name.orEmpty(), AvatarSize) }, onLogin = { loginId = mod.id },
+                        titleStyle = MaterialTheme.typography.titleMedium
+                    )
+                    ModSyncRows(mod, Modifier.width(AvatarSize))
                 }
             }
         }
@@ -53,13 +62,13 @@ internal fun ModAccountCards() {
 @Composable
 internal fun ModAccountRow(
     mod: InstalledMod, leading: @Composable () -> Unit, onLogin: () -> Unit,
-    vm: ModLoginViewModel = viewModel { ModLoginViewModel() }
+    vm: ModLoginViewModel = viewModel { ModLoginViewModel() }, titleStyle: TextStyle = MaterialTheme.typography.bodyLarge
 ) {
     val allowed = mod.isGranted(ModPermission.Account)
     val logout = rememberLogout(mod, vm)
     ModRow(
         title = mod.contributions.source?.name ?: mod.manifest.name, description = accountText(mod, allowed),
-        warning = allowed && mod.accountExpired, leading = { ModAccountAvatar(mod, leading) },
+        warning = allowed && mod.accountExpired, titleStyle = titleStyle, leading = { ModAccountAvatar(mod, leading) },
         below = { if (mod.accountName != null) ModAccountFacts(mod.accountCard) }
     ) {
         // 过期的账号先提供重新登录，要退出可以在登录窗口里退
@@ -86,3 +95,5 @@ private fun accountText(mod: InstalledMod, allowed: Boolean): String {
         else -> stringResource(CoreCommonR.string.mod_account_signed_in, account)
     }
 }
+
+private val AvatarSize = 44.dp

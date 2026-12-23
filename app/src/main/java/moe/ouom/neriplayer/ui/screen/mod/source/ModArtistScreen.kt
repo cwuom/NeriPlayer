@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -49,6 +50,9 @@ import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonCorner
+import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonHeight
+import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonPadding
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailAdaptiveLayout
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailProfileCard
 import moe.ouom.neriplayer.ui.screen.artist.CreatorExpandableText
@@ -59,6 +63,7 @@ import moe.ouom.neriplayer.ui.screen.artist.ErrorBlock
 import moe.ouom.neriplayer.ui.screen.artist.LoadingBlock
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModArtistState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModArtistViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
@@ -164,7 +169,7 @@ private fun ModArtistHeader(page: ModArtistPage, player: ModArtistPlayer?, offli
             title = artist.name, subtitle = artist.detail.ifBlank { null }, summaryItems = page.facts,
             trailing = player?.let { { ArtistPlayButton(it) } }
         ) { ArtistBackdrop(page, offlineMode, Modifier.matchParentSize()) }
-        ArtistButtons(page, player, follow)
+        ArtistButtons(page, player, follow, Modifier.padding(top = 14.dp))
         ArtistDescription(page.description, maxLines = 3)
         ModSubjectCards(artist.modSubject(), offlineMode = offlineMode)
     }
@@ -185,8 +190,8 @@ private fun ModArtistProfile(
     val artist = page.artist
     val facts = (listOf(artist.detail) + page.facts).filter(String::isNotBlank).joinToString(" · ")
     CreatorDetailProfileCard(artist.name, artist.coverUrl, facts, offlineMode, tabletProfile = true)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ArtistButtons(page, player, follow, Modifier.weight(1f))
+    Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        ArtistButtons(page, player, follow, Modifier.weight(1f), narrow = true)
         if (player != null) ArtistPlayButton(player)
     }
     ArtistDescription(page.description, maxLines = 6)
@@ -198,15 +203,20 @@ private fun ArtistPlayButton(player: ModArtistPlayer) = HapticFilledIconButton(
     onClick = { player.play(false) }, enabled = player.songs.isNotEmpty(), modifier = Modifier.size(56.dp), shape = CircleShape
 ) { Icon(Icons.Filled.PlayArrow, stringResource(CoreCommonR.string.player_play_all), Modifier.size(30.dp)) }
 
-/** 关注按钮在最前面，和内置平台的位置一样 */
+/** 关注按钮在最前面，和内置平台的位置一样。平板那一栏窄，[narrow] 时随机播放只画图标，字不会挤成两行 */
 @Composable
 private fun ArtistButtons(
-    page: ModArtistPage, player: ModArtistPlayer?, follow: @Composable (ModArtistPage) -> Unit, modifier: Modifier = Modifier
-) = Row(modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    page: ModArtistPage, player: ModArtistPlayer?, follow: @Composable (ModArtistPage) -> Unit, modifier: Modifier = Modifier, narrow: Boolean = false
+) = Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     follow(page)
-    if (player != null) HapticOutlinedButton(onClick = { player.play(true) }, enabled = player.songs.isNotEmpty()) {
-        Icon(Icons.Outlined.Shuffle, contentDescription = null, Modifier.size(18.dp))
-        Text(stringResource(CoreCommonR.string.player_shuffle_play), Modifier.padding(start = 8.dp))
+    if (player != null) HapticOutlinedButton(
+        onClick = { player.play(true) }, if (narrow) Modifier.size(CreatorButtonHeight) else Modifier.heightIn(min = CreatorButtonHeight),
+        enabled = player.songs.isNotEmpty(), shape = neriRoundedShape(CreatorButtonCorner),
+        contentPadding = if (narrow) PaddingValues(0.dp) else CreatorButtonPadding
+    ) {
+        val label = stringResource(CoreCommonR.string.player_shuffle_play)
+        Icon(Icons.Outlined.Shuffle, contentDescription = label.takeIf { narrow }, Modifier.size(20.dp))
+        if (!narrow) Text(label, Modifier.padding(start = 8.dp))
     }
 }
 

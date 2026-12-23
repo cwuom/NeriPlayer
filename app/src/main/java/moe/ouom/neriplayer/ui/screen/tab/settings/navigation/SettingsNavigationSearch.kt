@@ -120,7 +120,7 @@ private fun LazyListScope.settingsHomeSearchFieldItem(navigation: SettingsNaviga
             onQueryChange = { navigation.searchQueryState.value = it }
         )
         // 和搜索框放在同一项里，卡片没有内容时不会多出一段空白
-        if (navigation.searchQueryState.value.isBlank()) ModCards(ModCardPlaces.SETTINGS, Modifier.padding(start = 4.dp, end = 4.dp, top = 16.dp))
+        if (navigation.searchQueryState.value.isBlank()) ModCards(ModCardPlaces.SETTINGS, Modifier.padding(top = 16.dp))
     }
 }
 

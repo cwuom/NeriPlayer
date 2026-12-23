@@ -64,7 +64,10 @@ internal fun rememberModShelf(): ModShelf {
 internal fun ModShelfTabs(source: ModSourceEntry, shelf: ModShelf) {
     val kinds = remember(source) { ModShelf.kindsOf(source) }
     if (kinds.size < 2) return
-    LibrarySecondaryTabs(kinds.map { stringResource(shelfLabel(it)) }, kinds.indexOf(shelf.kindOf(source)), { shelf.select(kinds[it]) })
+    // 别的页把标签放在列表里，两边已经有 8，这里没有，自己补上
+    LibrarySecondaryTabs(
+        kinds.map { stringResource(shelfLabel(it)) }, kinds.indexOf(shelf.kindOf(source)), { shelf.select(kinds[it]) }, Modifier.padding(horizontal = 8.dp)
+    )
 }
 
 private fun shelfLabel(kind: ModTargetKind): Int = when (kind) {

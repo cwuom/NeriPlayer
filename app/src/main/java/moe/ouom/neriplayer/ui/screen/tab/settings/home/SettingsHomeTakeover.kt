@@ -130,7 +130,7 @@ private fun HomeTakeoverCard(takeover: HomeTakeover, onChoose: (String?) -> Unit
 private fun HomeModRow(mod: InstalledMod, isOwner: Boolean, onChoose: (() -> Unit)?) = ModRow(
     mod.manifest.name,
     if (onChoose == null) Modifier else Modifier.semantics { selected = isOwner; role = Role.RadioButton },
-    mod.manifest.description, descriptionLines = 2, leading = { ModAvatar(mod.manifest, 40.dp) }, onClick = onChoose
+    mod.manifest.description, descriptionLines = 3, leading = { ModAvatar(mod.manifest, 40.dp) }, onClick = onChoose
 ) { if (onChoose != null) RadioButton(selected = isOwner, onClick = null) }
 
 /** 看得到，改不了。[reason] 为空时照常可用，读屏只念这一句，键盘和手柄也走不进去 */

@@ -184,7 +184,8 @@ internal fun PageSongRow(block: SongsBlock, index: Int, rows: ModSongRows, scene
         ExploreSongRowState(
             index + 1, song, rows.isFavorite(song), rows.favoriteEnabled, scene.offlineMode, reserveCoverSlot = true, numbered = block.numbered
         ),
-        block.action?.let { action -> actions.withClick { scene.page.act(action, ModSongs.describe(song)) } } ?: actions
+        block.action?.let { action -> actions.withClick { scene.page.act(action, ModSongs.describe(song)) } } ?: actions,
+        inset = LocalPageInset.current
     )
 }
 

@@ -104,7 +104,7 @@ const tile = (color, icon, big, small) => ({
   items: [
     { type: 'icon', icon, size: 22 },
     { type: 'text', text: big, size: 21, weight: 600, lines: 1 },
-    { type: 'text', style: 'caption', text: small, lines: 1 },
+    { type: 'text', style: 'caption', text: small, lines: 2 },
   ],
 })
 

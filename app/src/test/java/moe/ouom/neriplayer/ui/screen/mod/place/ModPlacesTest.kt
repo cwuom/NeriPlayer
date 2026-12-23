@@ -171,7 +171,8 @@ class ModPlacesTest {
         )
         show { Row { ModSubjectActions(playlist) } }
         for (title in listOf("看报告", "问脚本", "算一算")) {
-            more().performClick()
+            // 都是模组加的，用模组的图标，和应用自己的三个点分得开
+            rule.onNodeWithContentDescription("模组").performClick()
             settle()
             rule.onNodeWithText(title).performClick()
             settle()

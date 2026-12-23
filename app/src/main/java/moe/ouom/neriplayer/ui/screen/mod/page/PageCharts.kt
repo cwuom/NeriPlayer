@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,13 +32,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import moe.ouom.neriplayer.mod.page.ChartBlock
 import moe.ouom.neriplayer.mod.page.ChartKind
 import moe.ouom.neriplayer.mod.page.PageColor
@@ -78,16 +82,18 @@ private fun LineChart(block: ChartBlock) {
     val range = block.range()
     val grid = scheme.onSurface.copy(alpha = 0.08f)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Canvas(Modifier.weight(1f).height(block.height.dp)) {
-            for (step in 0..GRID_LINES) (size.height * step / GRID_LINES).let { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
-            block.series.forEachIndexed { index, line -> drawSeries(line.values, range, inks[index], block.kind == ChartKind.Area, rise.value) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(block.height.dp)) {
+                for (step in 0..GRID_LINES) (size.height * step / GRID_LINES).let { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+                block.series.forEachIndexed { index, line -> drawSeries(line.values, range, inks[index], block.kind == ChartKind.Area, rise.value) }
+            }
+            if (block.labels.isNotEmpty()) ChartLabels(block.labels)
         }
         Column(Modifier.height(block.height.dp), Arrangement.SpaceBetween) {
             ChartNote(chartNumber(range.endInclusive) + block.unit)
             ChartNote(chartNumber(range.start) + block.unit)
         }
     }
-    if (block.labels.isNotEmpty()) ChartLabels(block.labels)
     if (block.legend && block.series.any { it.title.isNotEmpty() }) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         block.series.forEachIndexed { index, line -> if (line.title.isNotEmpty()) ChartLegend(line.title, "", inks[index]) }
     }
@@ -97,13 +103,27 @@ private fun LineChart(block: ChartBlock) {
 private fun ChartNote(text: String) =
     Text(text, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-/** 横轴上最多写几个，太多会叠在一起 */
+/** 每个字写在自己那个点的正下方，头尾的稍微伸出去一点。放不下时隔几个写一个，最后一个一定在 */
 @Composable
-private fun ChartLabels(labels: List<String>) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { sampled(labels, MAX_LABELS).forEach { ChartNote(it) } }
+private fun ChartLabels(labels: List<String>) = Layout({ labels.forEach { ChartNote(it) } }, Modifier.fillMaxWidth()) { notes, constraints ->
+    val placed = notes.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
+    val width = constraints.maxWidth
+    val out = LabelOut.roundToPx()
+    val widest = placed.maxOf { it.width }
+    val step = labelStep(placed.size, widest + (widest / 2 - out).coerceAtLeast(0) + LabelGap.roundToPx(), width)
+    layout(width, placed.maxOf { it.height }) {
+        placed.forEachIndexed { index, note ->
+            val x = pointX(index, placed.size, width.toFloat()) - note.width / 2f
+            if ((placed.lastIndex - index) % step == 0) note.placeRelative(x.toInt().coerceIn(-out, maxOf(width - note.width, 0) + out), 0)
+        }
+    }
+}
 
-/** 均匀地留下几个，头尾一定在 */
-internal fun sampled(labels: List<String>, limit: Int): List<String> =
-    if (labels.size <= limit) labels else List(limit) { labels[it * (labels.size - 1) / (limit - 1)] }
+/** 每隔几个写一个才不会叠在一起。[each] 是一个字连同空隙要占的宽度 */
+internal fun labelStep(count: Int, each: Int, width: Int): Int = if (count < 2) 1 else ceil(each.toFloat() * (count - 1) / width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+
+/** 只有一个点时在正中间 */
+private fun pointX(index: Int, count: Int, width: Float): Float = if (count == 1) width / 2 else width * index / (count - 1)
 
 private fun DrawScope.drawSeries(values: List<Float>, range: ClosedFloatingPointRange<Float>, ink: Color, filled: Boolean, rise: Float) {
     val points = chartPoints(values, range, size, rise)
@@ -126,8 +146,7 @@ private fun DrawScope.drawSeries(values: List<Float>, range: ClosedFloatingPoint
 internal fun chartPoints(values: List<Float>, range: ClosedFloatingPointRange<Float>, size: Size, rise: Float): List<Offset> {
     val tall = range.endInclusive - range.start
     return values.mapIndexed { index, value ->
-        val x = if (values.size == 1) size.width / 2 else size.width * index / (values.size - 1)
-        Offset(x, size.height * (1f - ((value - range.start) / tall).coerceIn(0f, 1f) * rise))
+        Offset(pointX(index, values.size, size.width), size.height * (1f - ((value - range.start) / tall).coerceIn(0f, 1f) * rise))
     }
 }
 
@@ -152,7 +171,7 @@ private fun DonutChart(block: ChartBlock) = Row(horizontalArrangement = Arrangem
             overflow = TextOverflow.Ellipsis
         )
     }
-    if (block.legend) Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+    if (block.legend) Column(Modifier.weight(1f, fill = false).widthIn(max = MAX_LEGEND_WIDTH), Arrangement.spacedBy(8.dp)) {
         block.slices.take(MAX_LEGEND).forEachIndexed { index, slice ->
             ChartLegend(slice.title, slice.label.ifEmpty { chartNumber(slice.value) + block.unit }, inks[index], Modifier.fillMaxWidth())
         }
@@ -184,8 +203,10 @@ private fun ChartLegend(title: String, value: String, ink: Color, modifier: Modi
     }
 
 private const val GRID_LINES = 3
-private const val MAX_LABELS = 6
+private val LabelGap = 8.dp
+private val LabelOut = 8.dp
 private const val MAX_DOTS = 14
 private const val MAX_LEGEND = 8
+private val MAX_LEGEND_WIDTH = 280.dp
 private const val MAX_DONUT = 168f
 private const val DONUT_GAP = 2.5f

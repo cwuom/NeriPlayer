@@ -84,8 +84,9 @@ class BlockLogicTest {
         assertEquals("one value stands in the middle", listOf(Offset(150f, 50f)), chartPoints(listOf(5f), 0f..10f, size, 1f))
         assertEquals("out of range stays inside", listOf(Offset(0f, 100f), Offset(300f, 0f)), chartPoints(listOf(-9f, 99f), 0f..10f, size, 1f))
         assertEquals("the line rises from the ground", listOf(Offset(150f, 100f)), chartPoints(listOf(5f), 0f..10f, size, 0f))
-        assertEquals(listOf("1", "3", "5"), sampled(listOf("1", "2", "3", "4", "5"), 3))
-        assertEquals(listOf("1", "2"), sampled(listOf("1", "2"), 3))
+        assertEquals("seven days fit", 1, labelStep(7, 40, 300))
+        assertEquals("a month is written every few days", 4, labelStep(30, 40, 300))
+        assertEquals("one name is always there", 1, labelStep(1, 400, 300))
         assertEquals(listOf("3", "2.5", "-4"), listOf(3f, 2.5f, -4f).map(::chartNumber))
     }
 

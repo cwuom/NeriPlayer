@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -324,6 +325,8 @@ private fun ScrollableCapsuleTabs(
         if (selectedIndex !in labels.indices) return@LaunchedEffect
         // 拖动选中的标签时下标会变，此时自动滚动会让整行在手指下乱跑
         if (reorder?.draggingKey != null) return@LaunchedEffect
+        // 模组的标签来得晚，下标刚变的时候排版还是上一次的，等这一帧排好再看
+        withFrameNanos { }
         val layout = listState.layoutInfo
         val item = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
         val viewportStart = layout.viewportStartOffset

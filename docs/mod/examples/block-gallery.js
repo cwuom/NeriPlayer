@@ -45,9 +45,9 @@ function layouts(state) {
       style: { height: 168, justify: 'end', padding: 24, gradient: { colors: ['primary', 'tertiary'], angle: 25 } },
       items: [
         { type: 'view', layout: 'row', style: { width: 'fill', justify: 'end' }, items: [
-          { type: 'icon', icon: 'Album', size: 132, color: 'white/0.22', style: { rotate: -14, offset: [18, 20] } },
+          { type: 'icon', icon: 'Album', size: 132, color: 'onPrimary/0.22', style: { rotate: -14, offset: [18, 20] } },
         ] },
-        { type: 'text', text: '一直画到屏幕两边', size: 26, weight: 700, color: 'white' },
+        { type: 'text', text: '一直画到屏幕两边', size: 26, weight: 700, color: 'onPrimary' },
       ],
     },
     heading('排不下就换行'),

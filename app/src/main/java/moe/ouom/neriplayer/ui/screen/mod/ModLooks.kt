@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -232,6 +233,7 @@ internal fun ModRow(
     below: @Composable () -> Unit = {},
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     trailing: @Composable RowScope.() -> Unit = {}
 ) = Row(
     modifier = modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(enabled, onClick = onClick))
@@ -242,7 +244,7 @@ internal fun ModRow(
     leading()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val colors = MaterialTheme.colorScheme
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (warning) colors.error else colors.onSurface)
+        Text(title, style = titleStyle, color = if (warning) colors.error else colors.onSurface)
         if (description.isNotBlank()) {
             Text(
                 description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,

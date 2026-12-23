@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -184,10 +183,12 @@ private fun ColumnScope.ModSourceContent(
     ModSourceLoginNotice(selected, look.library)
     look.shelf?.let { ModShelfTabs(selected, it) }
     ModRefreshLine(state.loading && state.hasContent && !state.hasMore)
+    // 平板上搜索框两边留得多一些，列表跟着一起往里
+    val aside = (look.headerPadding - ModHeaderPadding).coerceAtLeast(0.dp)
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
+        contentPadding = PaddingValues(start = aside, top = 4.dp, end = aside, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
         val only = state.onlySection
         if (only == null) state.sections.forEachIndexed { index, section -> modSection(selected.id, index, section, rows, opener) } else {
@@ -301,7 +302,7 @@ private fun modEmptyMessage(request: ModBrowseRequest?): Int =
 @Composable
 private fun ModTagChips(source: ModSourceEntry, state: ModTabState, modifier: Modifier) {
     val selected = state.tagOf(source)
-    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ModChipRow(modifier) {
         items(source.tags, key = { it.id }) { tag ->
             ModChip(tag.title, tag.id == selected) { state.tag = tag.id.takeUnless { it == selected } }
         }

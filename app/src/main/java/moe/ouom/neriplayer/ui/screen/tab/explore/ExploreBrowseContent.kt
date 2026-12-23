@@ -231,7 +231,10 @@ internal fun ExploreTagChip(
     icon: ImageVector? = null
 ) {
     if (NeriDesign.isClean) {
-        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) })
+        FilterChip(
+            selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) },
+            leadingIcon = icon?.let { { Icon(it, contentDescription = null, Modifier.size(16.dp)) } }
+        )
         return
     }
     ExploreGlassPillSurface(
