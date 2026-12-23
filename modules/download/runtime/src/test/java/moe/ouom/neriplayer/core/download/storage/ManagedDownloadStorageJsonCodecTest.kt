@@ -70,6 +70,10 @@ class ManagedDownloadStorageJsonCodecTest {
         assertEquals("op-1", merged.getString("operationId"))
         assertEquals("\"new\"", merged.getJSONObject("resumeFingerprint").getString("etag"))
         assertFalse(merged.getJSONObject("resumeFingerprint").has("expectedContentLength"))
+        assertFalse(merged.getJSONObject("resumeFingerprint").has("contentId"))
+        val named = WorkingResumeFingerprint(sourceUrl = "https://a", contentId = "mod:a.b:f1")
+        val stored = ManagedDownloadStorageJsonCodec.mergeWorkingResumeFingerprint(null, named).toString()
+        assertEquals(named, ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(stored))
         assertEquals(
             WorkingResumeFingerprint(etag = "\"new\""),
             ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(merged.toString())

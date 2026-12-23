@@ -4,7 +4,7 @@
  * @name 示例平台
  * @version 1.0.0
  * @author NeriPlayer
- * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、播放和歌词
+ * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、播放和歌词，试听、放不了的歌和自己的音质档位
  * @permission source
  * @permission network api.example.com www.example.com cdn.example.com
  * @permission account
@@ -22,8 +22,17 @@
 const BASE = 'https://api.example.com'
 const PAGE_SIZE = 30
 
-/** 应用的四个音质档位对应到这个平台自己的写法 */
-const QUALITY = { standard: 'mp3_128', high: 'mp3_320', lossless: 'flac', hires: 'flac_hi' }
+/** 应用的四个音质档位，加上自己的“母带”，对应到这个平台自己的写法 */
+const QUALITY = { standard: 'mp3_128', high: 'mp3_320', lossless: 'flac', hires: 'flac_hi', master: 'flac_master' }
+const levelOf = (name) => Object.keys(QUALITY).find((level) => QUALITY[level] === name)
+
+/** 这个平台说一首歌放不了时，告诉用户为什么、该怎么办。文字和按钮都由模组决定，应用照着显示 */
+const REFUSALS = {
+  login: { reason: 'login', message: '登录以后才能听这首歌', action: { title: '去登录', login: true } },
+  // 要会员的多半是音质，先试低一档的，都不行才提示
+  member: { reason: 'member', message: '开通会员才能听', action: { title: '看看会员', url: 'https://www.example.com/member' }, tryLower: true },
+  region: { reason: 'region', message: '你所在的地区听不了这首歌' },
+}
 
 /** 统一的请求入口：带上登录后的 token 和地区，非 2xx 一律当作失败。登录时传 session: null，表示还没有 token */
 async function api(path, { params = {}, body, session } = {}) {
@@ -71,7 +80,11 @@ const toPage = (result) => ({ items: result.items.map(toSong), hasMore: result.h
 
 neri.source({
   name: '示例平台',
-  qualities: ['standard', 'high', 'lossless', 'hires'],
+  // 低的在前。四个通用档位写名字就行，自己的要起名字，用户在音质设置和播放页里看到的就是它
+  qualities: [
+    'standard', 'high', 'lossless', 'hires',
+    { id: 'master', title: '母带', 'title:en': 'Master', detail: '192 kHz / 24 bit', like: 'hires' },
+  ],
 
   // 网页、表单和扫码三种登录方式，写平台支持的就行，至少写一种
   login: {
@@ -139,14 +152,27 @@ neri.source({
   add: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/add`, { body: { tracks: songs.map((song) => song.id) } }),
   remove: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/remove`, { body: { tracks: songs.map((song) => song.id) } }),
 
-  async url(song, quality) {
-    const result = await api(`/tracks/${encodeURIComponent(song.id)}/stream`, { params: { quality: QUALITY[quality] } })
-    if (!result.url) throw new Error(result.reason ?? '这首歌暂时无法播放')
+  async url(song, quality, { rejected }) {
+    // 刚才那个地址放不出来时，请平台换一台服务器
+    const avoid = rejected ? { avoid: new URL(rejected.url).hostname } : {}
+    const result = await api(`/tracks/${encodeURIComponent(song.id)}/stream`, { params: { quality: QUALITY[quality], ...avoid } })
+    if (!result.url) throw neri.source.refused(REFUSALS[result.reason] ?? { message: result.message ?? '这首歌暂时无法播放' })
     return {
       url: result.url,
       mimeType: result.mimeType,
       // 平台可能给不了用户想要的音质，如实写出来，界面会显示实际音质
-      quality: Object.keys(QUALITY).find((name) => QUALITY[name] === result.quality) ?? quality,
+      quality: levelOf(result.quality) ?? quality,
+      // 这首歌有哪几档，播放页的音质面板只列出这些
+      available: result.qualities?.map(levelOf).filter(Boolean),
+      // 只有一段时写清楚是哪一段，不会当成整首歌缓存和下载
+      ...(result.clip && {
+        preview: { startMs: result.clip.start * 1000, endMs: result.clip.end * 1000 },
+        notice: { text: '正在试听，开通会员听完整版', action: REFUSALS.member.action },
+      }),
+      // 地址几分钟就过期。有了文件的编号，换了地址也能接着缓存和下载，大小用来核对下载得全不全
+      expiresInMs: result.expiresIn && result.expiresIn * 1000,
+      fileId: result.file,
+      size: result.size,
     }
   },
 

@@ -14,6 +14,14 @@
      ]
     },
     {
+     "name": "neri.source.refused",
+     "more": "{{在 url 里抛出它，说明这首歌为什么不能放。message 照原样给用户看，action 是旁边的按钮：打开登录窗口、你的一个页面或者一个网页。reason 可以用自己的词，应用只认得 login。写了 tryLower，应用会接着要低一档的音质，都不行才提示。应用不知道你的平台有哪些规则，要不要会员、能不能试听都由你说。|Throw it from url to say why a song cannot be played. message is shown as it is. action is a button that opens your sign-in, one of your pages or a web page. reason may be a word of your own, and login is the only one the app knows. With tryLower the app asks for the next lower quality and shows the message only when none works. The app knows nothing about the rules of your platform. Memberships and clips are for you to explain.}}",
+     "code": "const answers = {\n  1: { url: 'https://media.example.com/1.flac', fileId: 'f1' },\n  2: { url: 'https://media.example.com/2-clip.mp3', preview: { startMs: 30000, endMs: 90000 }, notice: '{{只能试听 60 秒|Only a 60 second clip}}' },\n}\n\nneri.source({\n  name: '{{分会员的音源|Source with members}}',\n  qualities: ['standard', { id: 'master', title: '{{母带|Master}}', detail: '192 kHz / 24 bit', like: 'hires' }],\n  search: async () => ['1', '2', '3'].map((id) => ({ id, title: `{{歌曲|Song}} ${id}` })),\n  url: async (song, quality, { reason, rejected }) => {\n    console.log(quality, reason, rejected?.status)\n    if (quality === 'master') throw neri.source.refused({ reason: 'member', message: '{{母带要会员才能听|Master is for members}}', tryLower: true })\n    if (answers[song.id]) return answers[song.id]\n    throw neri.source.refused({\n      reason: 'purchase',\n      message: '{{这首歌要单独购买|This song has to be bought}}',\n      action: { title: '{{去看看|Have a look}}', url: 'https://www.example.com/buy' },\n    })\n  },\n})",
+     "header": [
+      "permission network media.example.com"
+     ]
+    },
+    {
      "name": "neri.account.session",
      "more": "{{用户在你的音源里登录以后才有内容。session 由应用加密保存，退出登录或卸载时删除。|Available after the user signed in to your source. The app stores it encrypted and deletes it on sign-out or uninstall.}}",
      "code": "neri.source({\n  name: '{{要登录的音源|Source with sign-in}}',\n  login: {\n    fields: [\n      { key: 'user', title: '{{用户名|User name}}' },\n      { key: 'password', title: '{{密码|Password}}', type: 'password' },\n    ],\n    submit: async ({ user, password }) => ({ name: user, session: { token: neri.crypto.sha256(password) } }),\n  },\n  search: async (query, page) => {\n    const session = await neri.account.session()\n    if (!session) throw new Error('{{请先登录|Please sign in first}}')\n    return []\n  },\n})"
@@ -276,6 +284,11 @@
      "code": "neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' && song.durationMs > 600000 ? 'standard' : quality)"
     },
     {
+     "name": "playback.limited",
+     "more": "{{一首歌只有一段试听，或者来源不让放时来问，内置平台和模组音源都一样。返回 play 照放，skip 跳过，stop 停下并提示，不返回就照应用自己的办法。kind 是 preview 或 refused，reason 是来源写的原因。最多等 3 秒。投屏、和别人一起听，以及提前准备下一首时不问。|Asked when a song is only a clip or its source will not play it, for built-in platforms and mod sources alike. Return play to go on, skip, or stop to stop and show the message. Return nothing to let the app decide. kind is preview or refused, and reason is what the source says. Waits at most 3 seconds. Not asked while casting, in a shared room, or when the next song is prepared in advance.}}",
+     "code": "neri.hook('playback.limited', ({ song, kind, reason }) => {\n  console.log(song.title, kind, reason)\n  if (kind === 'preview') return 'skip'\n})"
+    },
+    {
      "name": "history.record",
      "more": "{{一首歌放了一会儿、要记进最近播放时来问，返回 false 就不记。不影响播放，已有的记录看不到也改不了。最多等 5 秒。|Asked when a song has played for a moment and is about to go into Recent. Return false to leave it out. Playback is not affected, and existing entries can be neither seen nor changed. Waits at most 5 seconds.}}",
      "code": "neri.hook('history.record', ({ song }) => !/白噪音|white noise/i.test(song.title))"
@@ -362,7 +375,7 @@
     },
     {
      "name": "player.error",
-     "more": "{{一首歌放不了时收到，应用会不会接着重试或跳过都不影响。要决定怎么办用 player.recover。|Sent when a song cannot be played, whatever the app does next. To decide what happens use player.recover.}}",
+     "more": "{{一首歌放不了时收到，应用会不会接着重试或跳过都不影响。要决定怎么办用 player.recover。模组音源说了原因时，reason 是它自己的词，message 是它给用户看的话。|Sent when a song cannot be played, whatever the app does next. To decide what happens use player.recover. When a mod source says why, reason is its own word and message is what it tells the user.}}",
      "code": "neri.on('player.error', ({ song, reason }) => console.warn(reason, song.title))"
     },
     {
@@ -377,7 +390,7 @@
     },
     {
      "name": "player.quality",
-     "more": "{{一首歌的地址拿到以后收到。quality 只有按档位给音频的平台才有，其他几项不知道时是 null。|Sent once the address of a song is known. quality only exists on platforms with levels, and the others are null when unknown.}}",
+     "more": "{{一首歌的地址拿到以后收到。quality 只有按档位给音频的平台才有，其他几项不知道时是 null。level 是模组音源自己的那一档。放的只是一段试听时 preview 有内容。|Sent once the address of a song is known. quality only exists on platforms with levels, and the others are null when unknown. level is a quality a mod source made up. preview is set while only a clip is playing.}}",
      "code": "neri.on('player.quality', ({ quality, codec, bitrateKbps }) => console.log(quality, codec, bitrateKbps))"
     },
     {

@@ -215,7 +215,7 @@ neri.source({
 | `explore()` | 探索页 | 分区列表 |
 | `playlists()` | 媒体库里它自己的标签；有多个音源时合在“模组”标签里 | 歌单列表 |
 | `playlist(id, 页码)` | 点开歌单 | 歌曲列表 |
-| `url(歌曲, 音质)` | 播放、下载、预加载 | 播放地址 |
+| `url(歌曲, 音质, 情况)` | 播放、下载、预加载 | 播放地址 |
 | `lyric(歌曲)` | 播放页 | 歌词 |
 | `create(标题)`、`add(id, 歌曲)`、`remove(id, 歌曲)` | 媒体库、歌曲的菜单、歌单页 | 见[让用户修改歌单](#让用户修改歌单) |
 | `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
@@ -271,10 +271,77 @@ async url(song, quality) {
 | `mimeType` | 例如 `audio/flac`。能写就写，省去一次探测 |
 | `quality` | 实际给出的音质，和用户要的不同时一定要写，界面会如实显示 |
 | `durationMs` | 实际时长 |
+| `preview`、`notice` | 只有一段试听，以及要提示的话，见[试听、会员和放不了的歌](#试听会员和放不了的歌) |
+| `available` | 这首歌有哪几档音质，例如 `['standard', 'high']`。写了以后，播放页的音质面板只列出这几档 |
+| `expiresInMs` | 地址还能用多久，毫秒。到时间应用会先来要新的，不会放到一半断掉 |
+| `fileId` | 文件的编号。地址换了、编号没变，缓存和下到一半的文件就能接着用 |
+| `size`、`md5` | 文件大小（字节）和 MD5，下载好以后会核对。不确定就不要写，写错了下载会失败 |
+| `codec`、`bitrateKbps`、`sampleRateHz`、`bitDepth` | 编码、码率、采样率和位深，只用来显示 |
 
-播放地址可以是会过期的，每次播放都会重新问。
+播放地址可以是会过期的，每次播放都会重新问。第三个参数说明这一次为什么来要：
+
+```js
+async url(song, quality, { reason, network, rejected }) {
+  // reason：play 马上放，next 提前取下一首，refresh 换一个新地址，download 下载，cast 投屏
+  // network：wifi、cellular、offline，不知道时是 null
+  // rejected：刚才放不出来的地址 { url, status }，没有时是 null
+  const skip = rejected && new URL(rejected.url).hostname
+  return pickServer(await serversOf(song, quality), skip)
+}
+```
+
+服务器不认地址时，应用先试 `urls` 里的，再带着 `rejected` 来要一次新的。新的还是不行就当作放不了，不会没完没了地问，所以请换一个地址，不要把原来那个再给一遍。没连上网和放歌用的服务器断开时，应用会像对内置平台一样自己多试几次，脚本里不用再写重试。
+
+投屏和局域网里一起听都要整个文件的地址，只有 `.m3u8` 的歌会告诉用户放不了。
 
 `.m3u8` 播放列表也能播放。列表里分片、密钥所在的主机同样要写进联网名单，没写的取不到，日志里会说明是哪一个；`headers` 只用在列表本身的地址上。下载时只能拼没有加密的纯音频分片（AAC、MP3），能给整个文件的地址就放进 `urls`，下载会优先用它。
+
+### 试听、会员和放不了的歌
+
+应用不知道你的平台有哪些规则。能不能听、为什么不能听、该去哪里办，都由你说，应用照着显示。
+
+只有一段试听时写上 `preview`：
+
+```js
+return {
+  url: clip.url,
+  preview: { startMs: 60000, endMs: 90000 },     // 不知道是歌里的哪一段就写 true
+  notice: { text: '试听 30 秒，开通会员听完整版', action: { title: '去开通', page: 'member' } },
+}
+```
+
+放起来时会提示 `notice`，只写一句话也可以，不写就用应用自己的说法。试听单独缓存，以后能听整首时不会放出那一段，也不会当成整首歌下载。
+
+放不了时抛出 `neri.source.refused`，不要返回空的地址：
+
+```js
+throw neri.source.refused({
+  reason: 'member',                               // login、member、purchase、region、unavailable、limit，或者你自己的一个英文词
+  message: '这首歌要会员才能听',                    // 照原样给用户看
+  action: { title: '去开通', page: 'member', params: { from: song.id } },
+  tryLower: true,                                 // 接着要低一档的音质，都不行才提示
+})
+```
+
+`action` 是提示里的按钮，三种写法选一种：`{ title, page, params }` 打开你自己的一个[页面](./pages.md)（要有页面的权限），`{ title, url }` 打开网页，应用会先给用户看地址，`{ title, login: true }` 打开你的登录窗口。`reason` 里应用只认得 `login`：没有写按钮时会替你配上登录的那个。登录失效时照旧抛出 `neri.account.expired()`，续不上的话应用会请用户去登录。
+
+以前那样抛出一个普通的错误也可以，它的文字会显示给用户，应用会再试一次。说过原因的不重试。
+
+### 自己的音质档位
+
+平台的档位和四个通用的对不上时，可以自己起名字，低的在前：
+
+```js
+qualities: [
+  'standard',
+  { id: 'hq', title: '高品质', 'title:en': 'High quality', detail: '320 kbps', like: 'high' },
+  { id: 'master', title: '母带', 'title:en': 'Master', detail: '192 kHz / 24 bit', like: 'hires' },
+]
+```
+
+用户会在音质设置里看到你的音源，在线播放、移动网络和下载可以分开选，播放页的音质面板里也是这些名字。选中的 `id` 原样交给 `url`。用户没有单独选过时，应用照通用的设置，用 `like` 挑一档最接近的。`id` 只能有字母、数字、点、横线和下划线，会存进用户的设置，定了就不要再改。一共最多 16 档。
+
+`url` 返回的 `quality` 写实际给出的那一档的 `id`。只用四个通用档位的音源不会多出这些选项。
 
 ### 歌词
 
@@ -424,9 +491,9 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // 唱到了新的一行
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // 唱到了新的一个字
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // 节拍、情绪、高潮位置
-neri.on('player.error', ({ song, reason }) => {})                                      // 放不了，reason 是 login、unavailable 或 playback
+neri.on('player.error', ({ song, reason, message }) => {})                             // 放不了，reason 是 login、unavailable 或 playback，模组音源可以有自己的词
 neri.on('player.seeked', ({ song, positionMs }) => {})                                 // 拖动了进度
-const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed, preview } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
 
@@ -474,7 +541,7 @@ neri.on('app.theme', ({ dark }) => {})                                          
 
 这几个事件会先送来现在的样子，之后有变化才送，不用自己再问一遍。模组增减以后，原来就在听的也会再收到一次，请按“现在是什么样”来写，不要数次数。应用没有打开、也没有在放歌时先不送，等用起来再说。
 
-只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
+只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。`level` 是模组音源自己的那一档。放的只是一段试听时，`player.quality` 和 `neri.player.current()` 里的 `preview` 是 `{ startMs, endMs }`，`reason` 和 `message` 是来源说的原因，平时都是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
 
 ### 用户的歌单
 
@@ -689,12 +756,13 @@ const deleted = await neri.downloads.delete(songs)            // 最多 500 首�
 | `queue.ending` | 开始放队列的最后一首时 | 接着放的歌 | `playback.modify` | 15 秒 |
 | `player.recover` | 一首歌放不了时 | `'retry'`、`'skip'` 或 `'stop'` | `playback.modify` | 5 秒 |
 | `playback.quality` | 每首歌找播放地址之前 | 音质 | `playback.modify` | 2 秒 |
+| `playback.limited` | 一首歌只有试听，或者来源不让放时 | `'play'`、`'skip'` 或 `'stop'` | `playback.modify` | 3 秒 |
 | `history.record` | 一首歌记进最近播放之前 | `false` 就不记，长音频也不再记住放到哪里 | `history.modify` | 5 秒 |
 | `notification.text` | 换歌、唱到新的一行、换出声的设备时 | `{ title, subtitle }` | `metadata.modify` | 2 秒 |
 | `share.text` | 用户分享一首歌时 | 分享的文字 | `ui.share` | 3 秒 |
 | `download.tags` | 歌名写进下载的文件之前 | `{ title, artist }` | `downloads` | 10 秒 |
 
-到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
+到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`playback.limited`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
 
 ### playback.resolve
 
@@ -767,12 +835,15 @@ neri.hook('player.recover', ({ song, reason, attempt }) => {
 })
 
 neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+
+neri.hook('playback.limited', ({ song, kind, reason, message, preview }) => kind === 'preview' ? 'skip' : undefined)   // play、skip 或 stop
 ```
 
 - `queue.ending` 在最后一首开始大约两秒后来问，返回的歌接在队列后面，队列里已经有的会跳过。正在循环、遥控别的设备，或者用户设了“放完就停”时不问。
 - `player.recover` 在应用打算跳过或停下以前来问。同一首歌最多重试 3 次，`attempt` 是第几次来问。
 - `playback.quality` 只管这一次播放，不改用户的设置。`quality` 是照设置会用的音质，可以返回 `standard`、`high`、`lossless` 或 `hires`，平台没有这一档时用最接近的。用户在播放页自己换了音质，就听用户的。本地文件、自建服务器的歌和投屏时不问。它每首歌都会问，里面不要联网。
-- 和别人一起听时，这三个都不会被调用。
+- `playback.limited` 在一首歌只有试听（`kind` 是 `preview`）或者来源不让放（`refused`）时来问，内置平台也一样。`play` 照放，放不了的就照应用自己的办法；`skip` 跳过，不提示；`stop` 停下并提示。投屏时不问。
+- 和别人一起听时，这四个都不会被调用。
 
 `queue.ending` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
 
@@ -1357,12 +1428,14 @@ try {
 | 一次交给应用的内容 | 处理函数的返回值和接口的参数，写成 JSON 以后 8 MB。超过时只有这一次调用失败 |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
 | 一次调用 | 20 秒，菜单、按钮、接手的手势和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
-| 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
+| 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟。它的歌正在放或者马上要放时不关 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
 | 开放的端口 | 每个模组 1 个；同时 12 个连接；请求 2 MB；回答 5 MB、20 秒内；详见[开放端口](./server.md#限制) |
 | 保存的数据 | 1 MB |
 | 设置项 | 64 个 |
+| 音质档位 | 16 档；名字 40 个字符，小字 80 个 |
+| 放不了时的提示 | 300 个字符，按钮 40 个 |
 | 一页歌曲或歌单 | 1000 条 |
 | 探索页分区 | 20 个 |
 | 歌名、歌手等文字 | 512 个字符 |

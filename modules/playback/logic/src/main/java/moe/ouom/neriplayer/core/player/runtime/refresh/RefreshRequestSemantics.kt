@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.runtime.refresh
 
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 
 data class RefreshRequestSemantics(
@@ -14,7 +15,9 @@ data class RefreshRequestSemantics(
     val resumedPlaybackCommandSource: PlaybackCommandSource?,
     val youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy? = null,
     val cacheKeyToInvalidateBeforeResolve: String? = null,
-    val failedNeteaseAutoBiliCandidateId: String? = null
+    val failedNeteaseAutoBiliCandidateId: String? = null,
+    /** 因为地址不能用才刷新时，告诉模组是哪一个 */
+    val rejected: ModRejectedUrl? = null
 )
 
 data class YouTubePlaybackRecoveryStrategy(

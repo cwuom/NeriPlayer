@@ -1010,8 +1010,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                             showDialog = true
                         }
 
-                        is PlayerEventPresentation.Notice ->
-                            AppFeedback.show(this@MainActivity, presentation.message)
+                        is PlayerEventPresentation.ModDialog -> presentation.show(AppContainer.mods)
+                        is PlayerEventPresentation.Notice -> presentation.show(this@MainActivity, AppContainer.mods)
 
                         is PlayerEventPresentation.StoragePermission ->
                             storagePermissionPromptState.offerFromEvent(

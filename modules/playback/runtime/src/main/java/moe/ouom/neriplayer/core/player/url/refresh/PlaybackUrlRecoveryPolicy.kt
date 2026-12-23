@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
 
 internal fun shouldAttemptCachedPlaybackRepair(
     error: PlaybackException,
@@ -140,6 +141,15 @@ private fun PlaybackException.forbiddenStreamUrl(): String? =
         ?.dataSpec
         ?.uri
         ?.toString()
+
+/** 播放器用不了的地址。只是没连上时地址可能还是好的，返回 null */
+internal fun rejectedUrlOf(error: PlaybackException, currentUrl: String?): ModRejectedUrl? {
+    val lost = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+    if (lost || currentUrl == null) return null
+    val refused = generateSequence(error.cause) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+    return ModRejectedUrl(currentUrl, refused?.responseCode)
+}
 
 internal fun youtubePlaybackRecoveryStrategyForSeek(): YouTubePlaybackRecoveryStrategy {
     return YouTubePlaybackRecoveryStrategy(

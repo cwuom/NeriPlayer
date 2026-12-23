@@ -13,12 +13,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModQuality
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
+import moe.ouom.neriplayer.mod.hook.ModNetwork
 import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
@@ -213,7 +217,12 @@ class ModTrials(
             }
             "url", "lyric" -> {
                 put("song", songs[modId] ?: JsonObject(ModSongs.describe(sampleSong) + ("source" to JsonPrimitive(modId))))
-                if (method == "url") put("quality", "high")
+                if (method == "url") {
+                    put("quality", ModLevels.of(manager.find(modId)?.contributions?.source).candidates(ModQuality.High.key).first().id)
+                    put("reason", ModUrlReason.Play.id)
+                    put("network", ModNetwork.Wifi.id)
+                    put("rejected", JsonNull)
+                }
             }
         }
     }

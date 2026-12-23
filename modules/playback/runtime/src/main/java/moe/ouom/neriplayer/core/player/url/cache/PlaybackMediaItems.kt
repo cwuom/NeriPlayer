@@ -31,7 +31,7 @@ internal class PlaybackMediaItems(
         },
         youtubeQuality = trafficAwarePlaybackQuality::effectiveYouTubeQuality,
         biliQuality = trafficAwarePlaybackQuality::effectiveBiliQuality,
-        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality
+        neteaseQuality = { trafficAwarePlaybackQuality.effectiveQualityFor(song) }
     )
 
     internal fun buildMediaItem(

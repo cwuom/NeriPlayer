@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import org.junit.Assert.assertEquals
@@ -54,6 +55,20 @@ class PlayerManagerUrlRefreshCooldownTest {
             manager.playbackAttempt.advanceRequestToken()
 
             assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, biliSong, isOfflineCache = false))
+        }
+    }
+
+    @Test
+    fun `a mod that keeps giving the same broken address is asked only once more`() = runTest {
+        withPlaybackState {
+            val ref = ModSongRef("a.b", "1")
+            val modSong = song(518L).copy(id = ref.numericId, mediaUri = ref.mediaUri, channelId = "mod", audioId = ref.audioId)
+            manager.currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.MOD))
+
+            assertTrue(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, modSong, isOfflineCache = false))
+            assertFalse(manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, modSong, isOfflineCache = false))
+            manager.currentMedia.publishAudioInfo(null)
+            assertFalse("known from the song too", manager.urlRefresher.tryBeginUrlRefreshAfterPlaybackError(badHttpStatus, modSong, isOfflineCache = false))
         }
     }
 
@@ -259,7 +274,7 @@ class PlayerManagerUrlRefreshCooldownTest {
         val previousResumeRequested = manager.resumePlaybackRequested
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
         val previousRefreshAt = manager.urlRefresh.lastRefreshAtMs
-        val previousBiliHttpErrorRefreshRequestToken = manager.urlRefresh.biliHttpErrorRefreshRequestToken
+        val previousHttpErrorRefreshRequestToken = manager.urlRefresh.httpErrorRefreshRequestToken
         val previousMediaUrl = manager.currentMedia.mediaUrl.value
         val previousAudioInfo = manager.currentMedia.audioInfo.value
         val previousIndex = manager.currentIndex
@@ -294,7 +309,7 @@ class PlayerManagerUrlRefreshCooldownTest {
                     manager.computeCacheKey(requireNotNull(manager.currentSongFlow.value)),
                     SystemClock.elapsedRealtime()
                 )
-                manager.urlRefresh.resetBiliHttpErrorRefresh()
+                manager.urlRefresh.resetHttpErrorRefresh()
                 fake.check()
             } finally {
                 backgroundScope.coroutineContext.cancelChildren()
@@ -303,8 +318,8 @@ class PlayerManagerUrlRefreshCooldownTest {
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
                 manager.playbackResume.updateResumeRequested(previousResumeRequested)
                 manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshAt)
-                manager.urlRefresh.resetBiliHttpErrorRefresh()
-                previousBiliHttpErrorRefreshRequestToken?.let(manager.urlRefresh::tryClaimBiliHttpErrorRefresh)
+                manager.urlRefresh.resetHttpErrorRefresh()
+                previousHttpErrorRefreshRequestToken?.let(manager.urlRefresh::tryClaimHttpErrorRefresh)
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)
                 manager.currentMedia.publishAudioInfo(previousAudioInfo)
                 manager.selectQueueIndex(previousIndex)

@@ -355,7 +355,8 @@ internal class DownloadOperationSettlement(
                 expectedAttemptId = attemptId,
                 expectedLeaseId = acquiredLeaseId,
                 requestGeneration = requestGeneration,
-                failureReason = error.failureReason
+                failureReason = error.failureReason,
+                failureMessage = error.userMessage
             )
         }
         if (!settled) {
@@ -508,7 +509,8 @@ internal class DownloadOperationSettlement(
         expectedAttemptId: Long?,
         expectedLeaseId: String?,
         requestGeneration: Long,
-        failureReason: DownloadFailureReason = DownloadFailureReason.SOURCE_UNAVAILABLE
+        failureReason: DownloadFailureReason = DownloadFailureReason.SOURCE_UNAVAILABLE,
+        failureMessage: String? = null
     ): Boolean {
         val appContext = context.applicationContext
         val songKey = song.stableKey()
@@ -600,7 +602,8 @@ internal class DownloadOperationSettlement(
             status = DownloadStatus.FAILED,
             expectedAttemptId = attemptGuard,
             operationId = normalizedOperationId,
-            failureReason = failureReason
+            failureReason = failureReason,
+            failureMessage = failureMessage
         )
         if (normalizedOperationId == null) {
             batchRequests.forgetPendingDownloadQueueEntriesIfCurrent(

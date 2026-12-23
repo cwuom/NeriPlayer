@@ -19,6 +19,12 @@ internal class CurrentPlaybackMediaOwner {
     var resolvedAtMs: Long = 0L
         private set
 
+    private var expiresAtMs: Long? = null
+
+    /** 暂停久了，地址可能已经失效。来源没有说能用多久时，过了 [usualMs] 就算 */
+    fun isStale(nowMs: Long, usualMs: Long): Boolean =
+        resolvedAtMs <= 0L || nowMs >= (expiresAtMs ?: (resolvedAtMs + usualMs))
+
     fun publishMediaUrl(url: String?) {
         mediaUrlState.value = url
     }
@@ -36,8 +42,9 @@ internal class CurrentPlaybackMediaOwner {
     fun replaceAudioInfo(expected: PlaybackAudioInfo, updated: PlaybackAudioInfo): Boolean =
         audioInfoState.compareAndSet(expected, updated)
 
-    fun markResolvedAt(resolvedAtMs: Long) {
+    fun markResolvedAt(resolvedAtMs: Long, expiresAtMs: Long? = null) {
         this.resolvedAtMs = resolvedAtMs
+        this.expiresAtMs = expiresAtMs
     }
 
     fun clearResolvedAt() {
@@ -57,7 +64,7 @@ internal class CurrentPlaybackMediaOwner {
 
     fun restore(mediaUrl: String?, resolvedAtMs: Long, audioInfo: PlaybackAudioInfo?) {
         mediaUrlState.value = mediaUrl
-        this.resolvedAtMs = resolvedAtMs
+        markResolvedAt(resolvedAtMs)
         audioInfoState.value = audioInfo
     }
 }

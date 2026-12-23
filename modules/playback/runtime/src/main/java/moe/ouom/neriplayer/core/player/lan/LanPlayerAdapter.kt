@@ -136,6 +136,8 @@ internal interface LanPlayerHost {
     val currentPlaybackCache: Cache?
     fun isPlaybackCacheKeyUnsafe(key: String): Boolean
     suspend fun readVerifiedCacheForRoom(key: String, song: SongItem): SongUrlResult.Success?
+    /** 模组的歌只有主控有，由主控取地址再转发 */
+    suspend fun resolveModStream(song: SongItem, forceRefresh: Boolean): SongUrlResult
     suspend fun resolveRoomStreamUrls(
         song: SongItem,
         firstQualityOnly: Boolean = false,
@@ -355,7 +357,7 @@ class LanPlayerAdapter internal constructor(
         // 队列确认先于音源准备，旧歌曲的地址和进度不能随新选择落盘
         displayedMediaId = null
         playerHost.clearMediaUrl()
-        playerHost.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
+        playerHost.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track, selected)))
         playerHost.setCurrentSongForPlayback(selected)
         playerHost.publishRoomPosition(0)
         playerHost.setPlaybackDuration(track.durationMs)
@@ -525,7 +527,7 @@ class LanPlayerAdapter internal constructor(
         playerHost.stopLocalPlayback()
         playerHost.clearLocalMediaItems()
         playerHost.clearMediaUrl()
-        playerHost.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track.channelId)))
+        playerHost.publishAudioInfo(PlaybackAudioInfo(lanAudioSource(track, song)))
         engine?.audioFormat?.let(::updateAudioFormat)
         playerHost.setCurrentSongForPlayback(song)
         playerHost.publishRoomPosition(positionMs)
@@ -594,7 +596,8 @@ class LanPlayerAdapter internal constructor(
     private fun updateAudioFormat(format: Format) {
         val source = incoming ?: return
         playerHost.publishAudioInfo(lanStreamingAudioMetadata(source.track.channelId,
-            source.resource.qualityKey, format) { playerHost.application.getString(it) })
+            source.resource.qualityKey, format) { playerHost.application.getString(it) }
+            .copy(source = lanAudioSource(source.track, playerHost.currentSongFlow.value)))
     }
 
     override fun ready(track: ListenTogetherTrack): Boolean = incoming?.takeIf { it.track.stableKey == track.stableKey }

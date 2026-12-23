@@ -1,6 +1,7 @@
 {
   "calls": [
     {"name": "neri.source", "call": "(definition)", "insert": "({\n  name: '$0',\n})", "args": ["Source"], "needs": "source", "zh": "登记一个音源，出现在探索页和媒体库", "en": "Register a music source. It appears in Explore and Library"},
+    {"name": "neri.source.refused", "call": "(refusal)", "insert": "({\n  reason: '$0',\n  message: '',\n})", "args": ["Refusal"], "needs": "source", "zh": "在 url 里抛出它，说明这首歌为什么不能放，可以带一个按钮。应用照你写的显示", "en": "Throw it from url to say why a song cannot be played, with a button if you like. The app shows your words"},
     {"name": "neri.menu", "call": "(item)", "insert": "({\n  id: '$0',\n  title: '',\n  onClick: async (song) => {\n    \n  },\n})", "args": ["MenuItem"], "needs": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add an item to the song menu"},
     {"name": "neri.hook", "call": "(name, handler)", "insert": "('$0', async (input) => {\n  return undefined\n})", "args": ["#hooks", "@handler"], "zh": "在应用做某件事之前插一手：放不放、下一首放什么、歌词和列表显示成什么样。返回 undefined 表示不改", "en": "Step in before the app does something: whether to play, what comes next, how lyrics and lists look. Return undefined to leave it alone"},
     {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
@@ -278,7 +279,54 @@
       {"name": "headers", "zh": "播放器请求时附加的请求头", "en": "Headers the player sends"},
       {"name": "mimeType", "zh": "例如 audio/flac", "en": "For example audio/flac"},
       {"name": "quality", "words": "#qualities", "zh": "实际给出的音质", "en": "The quality actually given"},
-      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"}
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
+      {"name": "preview", "insert": "true", "shape": "PreviewPart", "zh": "只有一段试听时写 true，知道是哪一段就写 { startMs, endMs }。试听不会当成整首歌缓存和下载", "en": "true when this is only a clip, or { startMs, endMs } when the part is known. A clip is never cached or downloaded as the song"},
+      {"name": "notice", "shape": "Notice", "insert": "'$0'", "zh": "放起来时提示的一句话，或者 { text, action }", "en": "A message shown when it starts, or { text, action }"},
+      {"name": "available", "words": "#qualities", "insert": "['$0']", "zh": "这首歌有哪几档音质，不写就是全部", "en": "The qualities this song has. All of them when left out"},
+      {"name": "expiresInMs", "insert": "$0", "zh": "地址还能用多久，毫秒。到时间应用会先来要新的", "en": "How long the address works, in milliseconds. The app asks for a new one in time"},
+      {"name": "size", "insert": "$0", "zh": "文件有多大，字节。下载好以后会核对", "en": "Size of the file in bytes, checked after a download"},
+      {"name": "fileId", "insert": "'$0'", "zh": "文件的编号。地址换了、编号没变，下到一半的就能接着下", "en": "An id of the file. When the address changes and the id does not, a half finished download goes on"},
+      {"name": "md5", "insert": "'$0'", "zh": "文件的 MD5，下载好以后会核对", "en": "MD5 of the file, checked after a download"},
+      {"name": "codec", "insert": "'$0'", "zh": "编码，例如 FLAC，只用来显示", "en": "The codec, such as FLAC, only shown"},
+      {"name": "bitrateKbps", "insert": "$0", "zh": "码率，只用来显示", "en": "Bit rate in kbps, only shown"},
+      {"name": "sampleRateHz", "insert": "$0", "zh": "采样率，只用来显示", "en": "Sample rate, only shown"},
+      {"name": "bitDepth", "insert": "$0", "zh": "位深，只用来显示", "en": "Bit depth, only shown"}
+    ]},
+    "UrlRequest": {"members": [
+      {"name": "reason", "values": ["play", "next", "refresh", "download", "cast"], "zh": "为什么来要地址：马上放、提前取下一首、换一个新地址、下载、投屏", "en": "Why the address is needed: playing now, the next song in advance, a new address, a download, casting"},
+      {"name": "network", "values": ["wifi", "cellular", "offline"], "zh": "现在用的网络，不知道时是 null", "en": "The current network, or null"},
+      {"name": "rejected", "shape": "RejectedUrl", "zh": "刚才放不出来的那个地址，没有时是 null。请换一个给应用", "en": "The address that did not work, or null. Give the app another one"}
+    ]},
+    "RejectedUrl": {"variables": ["rejected"], "members": [
+      {"name": "url", "zh": "你给过的地址", "en": "An address you gave"},
+      {"name": "status", "zh": "服务器的回答，例如 403，没有时是 null", "en": "What the server answered, such as 403, or null"}
+    ]},
+    "PreviewPart": {"members": [
+      {"name": "startMs", "zh": "试听从歌的哪里开始，毫秒", "en": "Where the clip starts in the song, in milliseconds"},
+      {"name": "endMs", "zh": "到哪里结束，毫秒", "en": "Where it ends, in milliseconds"}
+    ]},
+    "Notice": {"members": [
+      {"name": "text", "zh": "给用户看的一句话", "en": "What the user reads"},
+      {"name": "action", "shape": "SongAction", "insert": "{ title: '$0' }", "zh": "旁边的按钮", "en": "The button next to it"}
+    ]},
+    "Refusal": {"members": [
+      {"name": "reason", "values": ["login", "member", "purchase", "region", "unavailable", "limit"], "zh": "原因，也可以写你自己的一个英文词。应用只认得 login，会带用户去登录", "en": "The reason, or a short word of your own. The app only knows login, which offers to sign in"},
+      {"name": "message", "insert": "'$0'", "zh": "照原样给用户看的一句话", "en": "Shown to the user as it is"},
+      {"name": "action", "shape": "SongAction", "insert": "{ title: '$0' }", "zh": "提示里的按钮", "en": "The button in the message"},
+      {"name": "tryLower", "insert": "true", "zh": "写 true，应用就接着要低一档的音质，都不行才提示", "en": "true lets the app ask for the next lower quality, and only show the message when none works"}
+    ]},
+    "SongAction": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的字", "en": "Text of the button"},
+      {"name": "login", "insert": "true", "zh": "打开你的登录窗口", "en": "Opens your sign-in"},
+      {"name": "page", "insert": "'$0'", "zh": "打开你的一个页面，写它的 id", "en": "Opens one of your pages, by id"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那个页面的内容", "en": "Handed to that page"},
+      {"name": "url", "insert": "'https://$0'", "zh": "打开网页，应用先给用户看地址", "en": "Opens a web page after the user has seen its address"}
+    ]},
+    "QualityLevel": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "原样交给 url 的编号，只能有字母、数字、点、横线和下划线", "en": "Handed to url as it is. Letters, digits, dots, dashes and underscores only"},
+      {"name": "title", "insert": "'$0'", "zh": "显示的名字，另外的语言写成 title:en", "en": "Name shown to the user. For other languages add title:en"},
+      {"name": "detail", "insert": "'$0'", "zh": "名字下面的小字，例如 192 kHz / 24 bit", "en": "Small text below, such as 192 kHz / 24 bit"},
+      {"name": "like", "words": "#qualities", "zh": "最接近四个通用档位里的哪一个，用户没有单独选过时靠它挑", "en": "The closest of the four common levels, used until the user picks one"}
     ]},
     "Lyrics": {"members": [
       {"name": "lyric", "zh": "LRC 歌词", "en": "Lyrics as LRC"},
@@ -330,10 +378,10 @@
     ]},
     "Source": {"members": [
       {"name": "name", "zh": "显示在探索页和媒体库的名字", "en": "Name shown in Explore and Library"},
-      {"name": "qualities", "words": "#qualities", "insert": "['$0']", "zh": "支持的音质", "en": "Supported qualities"},
+      {"name": "qualities", "words": "#qualities", "shape": "QualityLevel[]", "insert": "['$0']", "zh": "支持的音质，低的在前。也可以用自己的：{ id, title, detail, like }，用户在音质设置和播放页里看到的就是这些名字", "en": "Supported qualities, lowest first. You can add your own as { id, title, detail, like }, and the user sees these names in the quality settings and on the player page"},
       {"name": "login", "shape": "Login", "needs": "account", "zh": "登录：表单、扫码、网页，到期自动续期", "en": "Sign-in with a form, a QR code or a web page, renewed when due"},
       {"name": "search", "call": "(query, page)", "returns": "SongPage", "insert": "async search(query, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "搜索，page 从 1 开始", "en": "Search. page starts at 1"},
-      {"name": "url", "call": "(song, quality)", "returns": "Stream", "insert": "async url(song, quality) {\n  $0\n  return { url: '' }\n}", "zh": "返回播放地址", "en": "Return the stream address"},
+      {"name": "url", "call": "(song, quality, request)", "returns": "Stream", "insert": "async url(song, quality) {\n  $0\n  return { url: '' }\n}", "zh": "返回播放地址。放不了就抛出 neri.source.refused。request 说明为什么来要、用什么网络、哪个地址刚才失败了", "en": "Return the stream address, or throw neri.source.refused. request says why it is needed, on which network, and which address has just failed"},
       {"name": "lyric", "call": "(song)", "returns": "Lyrics", "insert": "async lyric(song) {\n  $0\n  return { lyric: '' }\n}", "zh": "返回歌词", "en": "Return the lyrics"},
       {"name": "playlists", "call": "()", "returns": "PlaylistInput[]", "insert": "async playlists() {\n  $0\n  return []\n}", "zh": "媒体库里的歌单", "en": "Playlists in Library"},
       {"name": "playlist", "call": "(id, page)", "returns": "SongPage", "insert": "async playlist(id, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "打开一个歌单", "en": "Open a playlist"},
@@ -678,7 +726,10 @@
       {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
       {"name": "repeat", "words": "#repeats", "zh": "循环方式", "en": "Repeat mode"},
       {"name": "shuffle", "zh": "是不是随机播放", "en": "Whether shuffle is on"},
-      {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"}
+      {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"},
+      {"name": "reason", "zh": "为什么受限，是来源自己的一个词，例如 member", "en": "Why the song is limited, a word of the source such as member"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
     ]},
     "Vibration": {"element": "Vibration", "members": [
       {"name": "feel", "words": "#vibrations", "zh": "哪一种触感", "en": "Which feel"},
@@ -836,6 +887,13 @@
       {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是地址有了却放不出来", "en": "login: not signed in or expired. unavailable: no address. playback: there is an address, but it does not play"},
       {"name": "attempt", "zh": "同一首歌第几次来问，从 1 开始", "en": "How often this song was asked about, from 1"}
     ]},
+    "LimitInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "kind", "values": ["preview", "refused"], "zh": "preview 是只有一段试听，refused 是不让放", "en": "preview: only a clip. refused: it may not be played"},
+      {"name": "reason", "zh": "来源说的原因，例如 login、unavailable，或者模组音源自己的词，没有时是 null", "en": "The reason, such as login or unavailable, or a word of a mod source, or null"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"}
+    ]},
     "QualityInput": {"members": [
       {"name": "song", "shape": "Song", "zh": "要播放的歌", "en": "The song to play"},
       {"name": "quality", "words": "#qualities", "zh": "照用户的设置会用的音质", "en": "The quality the settings would give"},
@@ -862,7 +920,8 @@
     ]},
     "Failure": {"members": [
       {"name": "song", "shape": "Song", "zh": "放不了的歌", "en": "The song that failed"},
-      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是放不出来", "en": "login, unavailable (no address) or playback (it does not play)"}
+      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是放不出来。模组音源自己说了原因时是它写的那个词", "en": "login, unavailable (no address) or playback (it does not play). A mod source can say a word of its own"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
     ]},
     "Seek": {"members": [
       {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
@@ -879,7 +938,11 @@
       {"name": "codec", "zh": "编码，例如 FLAC，不知道时是 null", "en": "The codec, such as FLAC, or null"},
       {"name": "bitrateKbps", "zh": "码率，不知道时是 null", "en": "Bit rate in kbps, or null"},
       {"name": "sampleRateHz", "zh": "采样率，不知道时是 null", "en": "Sample rate, or null"},
-      {"name": "bitDepth", "zh": "位深，不知道时是 null", "en": "Bit depth, or null"}
+      {"name": "bitDepth", "zh": "位深，不知道时是 null", "en": "Bit depth, or null"},
+      {"name": "level", "zh": "模组音源自己的那一档的 id，没有时是 null", "en": "The id of the level a mod source made up, or null"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"},
+      {"name": "reason", "zh": "为什么受限，是来源自己的一个词，例如 member", "en": "Why the song is limited, a word of the source such as member"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
     ]},
     "OutputState": {"members": [
       {"name": "output", "words": "#outputs", "zh": "声音从哪里出来，不说设备的名字", "en": "Where the sound comes out. The device is not named"}
@@ -1127,6 +1190,7 @@
       {"name": "queue.ending", "needs": "playback.modify", "input": "EndingInput", "returns": "SongChoice[]", "zh": "队列快放完了，决定接着放哪些歌", "en": "The queue is about to end. Decide which songs follow"},
       {"name": "player.recover", "needs": "playback.modify", "input": "RecoverInput", "zh": "一首歌放不了时怎么办：返回 'retry' 重试、'skip' 跳过或 'stop' 停下", "en": "What to do when a song cannot be played: return 'retry', 'skip' or 'stop'"},
       {"name": "playback.quality", "needs": "playback.modify", "input": "QualityInput", "zh": "决定这首歌用什么音质，返回 'standard'、'high'、'lossless' 或 'hires'", "en": "Choose the quality of this song: 'standard', 'high', 'lossless' or 'hires'"},
+      {"name": "playback.limited", "needs": "playback.modify", "input": "LimitInput", "zh": "只有试听或者不让放时怎么办：返回 'play' 照放、'skip' 跳过或 'stop' 停下", "en": "What to do with a song that is only a clip or may not be played: return 'play', 'skip' or 'stop'"},
       {"name": "history.record", "needs": "history.modify", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌要不要记进最近播放", "en": "Decide whether a song goes into Recent"},
       {"name": "notification.text", "needs": "metadata.modify", "input": "ShownInput", "returns": "ShownText", "zh": "决定通知、锁屏和车机上写什么", "en": "Decide what notifications, the lock screen and car displays say"},
       {"name": "share.text", "needs": "ui.share", "input": "ShareInput", "zh": "改一下分享歌曲时带的文字", "en": "Change the text that is shared with a song"},
@@ -1146,7 +1210,8 @@
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"},
-      {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
+      {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"},
+      {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

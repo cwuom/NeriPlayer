@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Bu şarkıyı çalmak için oturum açın</string>
+    <string name="mod_play_refused">Bu şarkı şu anda çalınamıyor</string>
+    <string name="mod_cast_no_file">Bu şarkının kaynağı yayınlanamıyor</string>
+    <string name="mod_quality_follow">Uygulamayla aynı</string>
+</resources>

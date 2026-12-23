@@ -333,6 +333,7 @@ fun NowPlayingQualityOptionsDialog(
                 options.forEach { option ->
                     ListItem(
                         headlineContent = { Text(option.label) },
+                        supportingContent = option.detail?.let { detail -> { Text(detail) } },
                         trailingContent = {
                             if (option.key == selectedKey) {
                                 Text(

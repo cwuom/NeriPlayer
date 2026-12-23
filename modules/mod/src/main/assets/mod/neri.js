@@ -21,6 +21,7 @@
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
     'queue.ending', 'player.recover', 'playback.quality', 'history.record', 'notification.text', 'share.text', 'download.tags',
+    'playback.limited',
   ]
   const SWIPES = ['swipeLeft', 'swipeRight', 'twoFingerTap', 'twoFingerSwipeLeft', 'twoFingerSwipeRight', 'twoFingerSwipeUp', 'twoFingerSwipeDown']
   const GESTURES = {
@@ -45,6 +46,7 @@
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
+    'source.refused', 'source.qualities',
   ])
 
   const listeners = new Map()
@@ -617,7 +619,7 @@
     has: (feature) => FEATURES.has(feature),
     on,
     hook,
-    source: sources.register,
+    source: Object.assign(sources.register, { refused: core.sources.refused }),
     menu: addMenuItem,
     gesture: addGesture,
     every,

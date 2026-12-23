@@ -4,6 +4,14 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.download.ResolvedDownloadSource
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadFailureReason
+import moe.ouom.neriplayer.data.model.extension.ModFileInfo
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
@@ -21,7 +29,13 @@ class ModDownloadSourceTest {
     private class Mods(val before: String? = null, val after: String? = null, val answer: ModStream? = null) : ModAudioProvider {
         override val revision = 0
         override val changesLyrics = false
-        override suspend fun resolve(song: SongItem, quality: String) = stream("https://own")
+        val asked = mutableListOf<Pair<String, ModUrlRequest>>()
+        override fun qualityFor(song: SongItem, general: String, use: ModQualityUse) = if (use == ModQualityUse.Download) "mod:master" else general
+        override suspend fun resolve(song: SongItem, quality: String, request: ModUrlRequest): ModStream {
+            asked += quality to request
+            return answer ?: stream("https://own")
+        }
+
         override fun canReplace(song: SongItem, unavailable: Boolean) = (if (unavailable) after else before) != null
         override suspend fun replace(song: SongItem, quality: String, unavailable: Boolean) =
             answer ?: (if (unavailable) after else before)?.let(::stream)
@@ -71,9 +85,55 @@ class ModDownloadSourceTest {
         assertEquals("aac", list.fileExtensionHint)
     }
 
+    private fun stream(change: ModStream.() -> ModStream = { this }) =
+        ModStream("https://own", quality = "exhigh", sourceName = "m", cacheKey = "k", origin = "com.example.demo").change()
+
+    @Test
+    fun theModLearnsThatItIsADownloadAndWhatFailed() {
+        val mods = Mods()
+        val rejected = ModRejectedUrl("https://old", 410)
+        runBlocking {
+            resolveModSong(song, "exhigh", mods = mods)
+            resolveModSong(song, "exhigh", ModQualityUse.Stream, rejected, mods)
+        }
+        assertEquals(listOf("mod:master" to ModUrlRequest(ModUrlReason.Download), "exhigh" to ModUrlRequest(ModUrlReason.Download, rejected)), mods.asked)
+    }
+
+    @Test
+    fun aClipIsNotSavedAsTheSong() {
+        val clip = Mods(before = "x", after = "x", answer = stream { copy(preview = ModPreview(), notice = "60 seconds only") })
+        val refused = assertThrows(DownloadSourceUnavailableException::class.java) { runBlocking { resolveModSong(song, "exhigh", mods = clip) } }
+        assertEquals(DownloadFailureReason.PREVIEW_ONLY to "60 seconds only", refused.failureReason to refused.userMessage)
+        assertEquals("a clip never replaces the platform's file", "https://platform", url(clip) { platform })
+        assertNull(url(clip) { null })
+    }
+
+    @Test
+    fun aRefusalKeepsTheWordsOfTheMod() {
+        val refusing = object : ModAudioProvider by Mods() {
+            override suspend fun resolve(song: SongItem, quality: String, request: ModUrlRequest): ModStream =
+                throw ModSongRefusedException("member", "Members only")
+        }
+        val refused = assertThrows(DownloadSourceUnavailableException::class.java) { runBlocking { resolveModSong(song, "exhigh", mods = refusing) } }
+        assertEquals("Members only", refused.userMessage)
+        assertEquals(DownloadFailureReason.SOURCE_UNAVAILABLE, refused.failureReason)
+    }
+
+    @Test
+    fun whatTheModKnowsAboutTheFileIsChecked() {
+        fun source(change: ModStream.() -> ModStream) = runBlocking { resolveModSong(song, "exhigh", mods = Mods(answer = stream(change))) }
+        val known = source { copy(file = ModFileInfo("f1", 5_000, "ab")) }
+        assertEquals(listOf(5_000L, "ab", "mod:com.example.demo:f1"), listOf(known.contentLength, known.contentMd5, known.contentId))
+        assertEquals("mod:com.example.demo:ab", source { copy(file = ModFileInfo(md5 = "ab")) }.contentId)
+        assertNull(source { this }.contentId)
+        val list = source { copy(playlistUrls = setOf(url), file = ModFileInfo("f1", 900, "ab")) }
+        assertNull("this describes the list, not the sound", list.contentLength)
+        assertNull(list.contentId)
+    }
+
     @Test
     fun songOfAMissingModFailsForGood() {
-        val own = runBlocking { resolveModSong(song, "exhigh", Mods()) }
+        val own = runBlocking { resolveModSong(song, "exhigh", mods = Mods()) }
         assertEquals("https://own", own.url)
         assertEquals(listOf("https://own/spare"), own.candidateUrls)
         assertThrows(DownloadSourceUnavailableException::class.java) {

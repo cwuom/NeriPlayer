@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResume
+import moe.ouom.neriplayer.core.player.network.isPlaybackNetworkUsable
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
@@ -65,8 +66,8 @@ internal object PlayerManagerUrlWiring {
         listenTogetherStreams: ListenTogetherStreams
     ): PlatformPlaybackUrls {
         val mods = ModPlaybackUrls(
-            { PlayerDependencies.repositories.modAudio }, trafficAwarePlaybackQuality::effectiveNeteaseQuality,
-            PlayerManagerPlaybackUrlEventsPort
+            { PlayerDependencies.repositories.modAudio }, trafficAwarePlaybackQuality::effectiveQualityFor,
+            { isPlaybackNetworkUsable(engine.application) }, PlayerManagerPlaybackUrlEventsPort
         )
         return PlatformPlaybackUrls(
             netease = NeteasePlaybackUrls(

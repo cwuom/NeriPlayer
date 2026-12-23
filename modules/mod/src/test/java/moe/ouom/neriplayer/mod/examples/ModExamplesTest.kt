@@ -14,7 +14,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
@@ -224,6 +226,12 @@ class ModExamplesTest {
         assertEquals("the tapped song stays in front", queue[3], arranged.first())
         assertEquals(queue.take(12).toSet(), arranged.toSet())
         assertTrue("no long runs of one artist", arranged.map(SongItem::artist).zipWithNext().zipWithNext().none { (a, b) -> a.first == a.second && b.first == b.second })
+
+        val clip = PlaybackLimit(PlaybackLimit.Kind.Preview)
+        assertNull("clips play until the user turns this on", playback.limited(song, clip))
+        manager.setSetting(mod.id, "clips", JsonPrimitive(true))
+        harness.waitFor("the setting") { runBlocking { playback.limited(song, clip) } == ModLimitAnswer.Skip }
+        assertNull(playback.limited(song, PlaybackLimit(PlaybackLimit.Kind.Refused, "member")))
         assertNoErrors(mod.id)
     }
 

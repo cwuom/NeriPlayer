@@ -33,6 +33,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.mod.account.ModAccounts
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
@@ -94,6 +96,7 @@ import moe.ouom.neriplayer.mod.sound.SoundOperations
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
+import moe.ouom.neriplayer.mod.store.ModQualityPicks
 import moe.ouom.neriplayer.mod.store.ModFile
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.mod.store.ModRegistry
@@ -498,6 +501,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             accountAt = previous?.accountAt ?: 0L,
             accountExpired = previous?.accountExpired == true,
             lxMode = previous?.lxMode ?: LxMode.Fallback,
+            quality = previous?.quality ?: ModQualityPicks(),
             installedAt = environment.now(),
             bundled = previous?.bundled == true,
             edited = previous?.bundled == true,
@@ -558,6 +562,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     fun setAssisted(modId: String, assisted: Boolean) = registry.change(modId) { it.copy(assisted = assisted) }
 
     fun setLxMode(modId: String, mode: LxMode) = registry.change(modId) { it.copy(lxMode = mode) }
+
+    /** [level] 是档位的编号，null 表示跟着应用的音质设置走 */
+    fun setQuality(modId: String, use: ModQualityUse, level: String?) =
+        registry.change(modId) { it.copy(quality = it.quality.with(use, level)) }
 
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return
@@ -795,9 +803,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }.toMap()
     }
 
-    /** 每首歌都要先问的洛雪脚本也留久一点，一首歌往往比两分钟长，不然每次切歌都得重新启动它 */
-    private fun idleMillis(modId: String): Long {
-        if (pages.isWatching(modId)) return Long.MAX_VALUE
+    /**
+     * 正在放的和下一首是谁的，谁就一直留着，地址失效和切歌时才不用等它重新启动
+     *
+     * 每首歌都要先问的洛雪脚本也留久一点，一首歌往往比两分钟长，不然每次切歌都得重新启动它
+     */
+    internal fun idleMillis(modId: String): Long {
+        val playing = environment.services.player.upcoming().any { ModSongRef.from(it)?.modId == modId }
+        if (playing || pages.isWatching(modId)) return Long.MAX_VALUE
         val mod = registry.find(modId) ?: return IDLE_MILLIS
         val asked = mod.manifest.kind == ModKind.Lx && mod.lxMode == LxMode.Always
         val follows = mod.contributions.events.isNotEmpty() || mod.contributions.live != null

@@ -605,7 +605,7 @@ private fun DownloadTaskProgressSection(task: DownloadTask) {
         return
     }
     Text(
-        text = stringResource(statusLabel),
+        text = task.failureMessage ?: stringResource(statusLabel),
         style = MaterialTheme.typography.bodySmall,
         color = downloadTaskStatusTint(task.status, MaterialTheme.colorScheme)
     )

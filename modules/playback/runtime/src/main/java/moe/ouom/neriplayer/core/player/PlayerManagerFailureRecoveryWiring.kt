@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.extension.ModFailure
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 private val modFailureGate = ModFailureGate { PlayerDependencies.repositories.modGate }
@@ -74,9 +75,12 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
         override fun holdForNetwork(reason: String): Boolean =
             PlayerManager.holdPlaybackForNetworkIfOffline(reason)
 
+        override fun tellMods(failure: ModFailure, limit: PlaybackLimit?) {
+            PlayerManager.currentSongFlow.value?.let { PlayerModSignals.onSongFailed(it, failure, limit) }
+        }
+
         override fun askMods(failure: ModFailure, decide: (ModRecovery) -> Unit): Boolean {
             val song = PlayerManager.currentSongFlow.value ?: return false
-            PlayerModSignals.onSongFailed(song, failure)
             // 和别人一起听时放什么是大家的事，不问模组
             if (PlayerScriptPort.queueIsShared) return false
             return modFailureGate.ask(PlayerManager.mainScope, song, failure, PlayerManager.playbackAttempt.consecutivePlayFailures, decide)

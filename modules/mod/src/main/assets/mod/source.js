@@ -15,8 +15,14 @@
     search: (run, { query, page, kind }) => run(query, page, kind ?? 'songs'),
     suggest: (run, { text }) => run(text),
     url: async (run, { song, quality, ...request }) => {
-      const result = await run(song, quality, request)
-      return typeof result === 'string' ? { url: result } : result
+      try {
+        const result = await run(song, quality, request)
+        return typeof result === 'string' ? { url: result } : result
+      } catch (error) {
+        // 不让放也是一种回答，原因和按钮要一起带回去，抛出去就只剩一句话
+        if (error?.refusal) return { refused: error.refusal }
+        throw error
+      }
     },
     lyric: async (run, { song }) => {
       const result = await run(song)
@@ -51,6 +57,15 @@
   }
   /** 做到一半断掉时，说不定已经写进去了，重做会写两遍 */
   const ONCE = new Set(['create', 'add', 'remove', 'rename', 'delete', 'comment'])
+
+  /** 在 url 里抛出它，说明这首歌为什么不能放。只写一句话也行 */
+  const refused = (given) => {
+    const { reason, message, action, tryLower } = Object(typeof given === 'string' ? { message: given } : given)
+    const refusal = {
+      reason: String(reason ?? 'unavailable'), message: message == null ? null : String(message), action: action ?? null, tryLower: Boolean(tryLower),
+    }
+    return Object.assign(new Error(refusal.message ?? `refused: ${refusal.reason}`), { code: 'refused', refusal })
+  }
 
   const create = ({ call, publish, iconOf, requireText, requireFunction, language }) => {
     let source = null
@@ -188,8 +203,12 @@
       if (!types.includes(type)) throw new TypeError(`unknown type: ${type}`)
       return { id, title: wordOf(kind, 'title'), type }
     }
+    const levelIdOf = (id) => {
+      if (!/^[\w.-]{1,40}$/.test(requireText(id, 'quality id'))) throw new TypeError(`a quality id may only have letters, digits, . _ and -: ${id}`)
+      return id
+    }
     const levelOf = (level) => (typeof level === 'string' ? { id: level } : {
-      id: requireText(level?.id, 'quality id'), title: requireText(wordOf(level, 'title'), 'quality title'),
+      id: levelIdOf(level?.id), title: requireText(wordOf(level, 'title'), 'quality title'),
       detail: wordOf(level, 'detail'), like: level.like == null ? null : String(level.like),
     })
     const LISTS = ['songs', 'albums', 'artists', 'playlists']
@@ -220,5 +239,5 @@
     return { snapshot: () => source, register, renew, expired, signedIn }
   }
 
-  core.sources = { METHODS: Object.keys(METHODS), create }
+  core.sources = { METHODS: Object.keys(METHODS), create, refused }
 })()

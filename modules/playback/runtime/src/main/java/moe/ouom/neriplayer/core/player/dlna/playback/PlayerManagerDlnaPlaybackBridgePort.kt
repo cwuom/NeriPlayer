@@ -4,7 +4,10 @@ package moe.ouom.neriplayer.core.player.dlna.playback
 
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -50,7 +53,11 @@ internal object PlayerManagerDlnaPlaybackBridgePort : DlnaPlaybackBridgePort {
         PlayerManager.tryReadVerifiedOfflineCacheResult(cacheKey, song)
 
     override suspend fun resolveSongUrl(song: SongItem, forceRefresh: Boolean, sideEffects: RefreshResolverSideEffects, allowGenericPrefetchCache: Boolean, preferYouTubeM4a: Boolean, requireYouTubeDirect: Boolean): SongUrlResult =
-        PlayerManager.resolveSongUrl(song, forceRefresh, sideEffects = sideEffects, allowGenericPrefetchCache = allowGenericPrefetchCache, preferYouTubeM4a = preferYouTubeM4a, requireYouTubeDirect = requireYouTubeDirect)
+        PlayerManager.songUrlResolver.resolveSongUrl(
+            song, forceRefresh, sideEffects = sideEffects, allowGenericPrefetchCache = allowGenericPrefetchCache,
+            preferYouTubeM4a = preferYouTubeM4a, requireYouTubeDirect = requireYouTubeDirect,
+            retryBudget = SongUrlRetryBudget(modRequest = ModUrlRequest(ModUrlReason.Cast))
+        )
 
     override fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long) =
         PlayerManager.persistLongFormPlaybackProgress(song, positionMs, durationMs)

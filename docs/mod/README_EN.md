@@ -60,13 +60,13 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | Changing lyrics | Change lyrics |
 | [search-filter.js](./examples/search-filter.js) | Filtering and sorting search results | Adjust search results |
-| [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, rearranging the queue | Decide what plays |
+| [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, skipping clips, rearranging the queue | Decide what plays |
 | [endless-queue.js](./examples/endless-queue.js) | More songs of the same artist when the queue ends, lower quality on mobile data | Decide what plays, See your platform accounts |
 | [car-lyrics.js](./examples/car-lyrics.js) | The line being sung on car displays and the lock screen over Bluetooth | Correct song details |
 | [cover-gestures.js](./examples/cover-gestures.js) | Drag the cover to change songs with a choice of eight movements, long-press it for the full screen, double-tap the lyrics to pause | Take over gestures on the player page, Control playback, Add visual effects |
@@ -97,11 +97,12 @@ The mods that come with the app are written with the same API, and [their source
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
 | Let users create and edit playlists on that platform from the app | `create`, `add` and `remove` of `neri.source` | `source` |
+| Say that there is only a clip or why a song cannot be played, with a button, and use quality levels of your own | `url` and `qualities` of `neri.source`, `neri.source.refused` | `source` |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |
 | Decide whether a song plays and what comes next, rearrange the queue | `neri.hook('player.beforePlay')`, `neri.hook('player.beforeNext')`, `neri.hook('queue.transform')` | `playback.modify` |
-| Keep playing when the queue ends, decide what happens to failed songs, choose the quality of each song | `neri.hook('queue.ending')`, `neri.hook('player.recover')`, `neri.hook('playback.quality')` | `playback.modify` |
+| Keep playing when the queue ends, decide what happens to failed songs and clips, choose the quality of each song | `neri.hook('queue.ending')`, `neri.hook('player.recover')`, `neri.hook('playback.limited')`, `neri.hook('playback.quality')` | `playback.modify` |
 | Arrange playlists and the recommendations on Home | `neri.hook('playlist.load')`, `neri.hook('recommend.results')` | `lists.modify` |
 | Correct titles, artists and covers | `neri.hook('metadata.load')`, `neri.hook('cover.load')` | `metadata.modify` |
 | Decide what notifications, the lock screen and car displays say | `neri.hook('notification.text')` | `metadata.modify` |
