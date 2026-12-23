@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import java.io.File
@@ -75,6 +76,9 @@ class ModTraceScreenTest {
     /** 最上面的数字，和下面同名的筛选不是一个 */
     private fun tile(label: String) = rule.onAllNodes(hasText(label) and hasClickAction()).onFirst()
 
+    /** 筛选一直停在顶上，照名字滚的话停在它那里，数字可能只露出一半 */
+    private fun reachNumbers() = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToIndex(0)
+
     private fun reach(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
 
     @Test
@@ -90,14 +94,14 @@ class ModTraceScreenTest {
         reach("昨天")
 
         // 点数字只看那一类
-        reach("被拒绝")
+        reachNumbers()
         tile("被拒绝").performClick()
         rule.waitForIdle()
         assertEquals(ModTraceFilter.Refused, state.filter)
         reach("连接 other.example.com")
         rule.onNodeWithText("这个网站不在它说明过的名单里").assertIsDisplayed()
         rule.onNodeWithText("往「常听」加歌").assertDoesNotExist()
-        reach("被拒绝")
+        reachNumbers()
         tile("被拒绝").performClick()
         rule.waitForIdle()
         assertEquals(ModTraceFilter.All, state.filter)
