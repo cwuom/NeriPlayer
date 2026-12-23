@@ -115,6 +115,20 @@ class SongCompletionPolicyTest {
     }
 
     @Test
+    fun `the lyric sources are asked for lyrics or for a cover the library lacks`() {
+        val bare = found(null).copy(tracks = listOf(track(coverUrl = null)))
+        assertTrue(bare.copy(wanted = setOf(LYRICS)).looksUpLyrics)
+        assertTrue(bare.copy(wanted = setOf(COVER)).looksUpLyrics)
+        assertTrue("no song was found yet", bare.copy(wanted = setOf(COVER), tracks = emptyList()).looksUpLyrics)
+        assertFalse(bare.copy(wanted = setOf(NAMES)).looksUpLyrics)
+        assertFalse("the library has the cover", found(null).copy(wanted = setOf(COVER)).looksUpLyrics)
+
+        val timed = bare.copy(timesOwnLyrics = true)
+        assertTrue("its own lyrics stay, the cover is still missing", timed.copy(wanted = setOf(COVER, LYRICS)).looksUpLyrics)
+        assertFalse(timed.copy(wanted = setOf(LYRICS)).looksUpLyrics)
+    }
+
+    @Test
     fun `a result that changes nothing is not offered`() {
         val same = video(1, "晴天").copy(artist = "周杰伦")
         assertEquals(setOf(COVER), found(null).copy(song = same).offered)
