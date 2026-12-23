@@ -92,22 +92,7 @@ internal class ConnectionPool {
  * 网络拦截器执行时已经连上、还没有发出任何内容，可以先看清对面是谁再决定要不要继续。只支持 HTTP/1.1
  */
 internal class SocketExchange(private val client: ClientSettings, private val call: Call) {
-    fun run(request: Request): Response = Chain(client.interceptors, 0, request, null, ::follow).proceed(request)
-
-    private class Chain(
-        private val interceptors: List<Interceptor>,
-        private val index: Int,
-        private val request: Request,
-        private val connection: Connection?,
-        private val last: (Request) -> Response
-    ) : Interceptor.Chain {
-        override fun request(): Request = request
-        override fun connection(): Connection? = connection
-        override fun proceed(request: Request): Response {
-            val next = interceptors.getOrNull(index) ?: return last(request)
-            return next.intercept(Chain(interceptors, index + 1, request, connection, last))
-        }
-    }
+    fun run(request: Request): Response = InterceptorChain(client.interceptors, request, null, ::follow).proceed(request)
 
     private fun follow(first: Request): Response {
         var request = first
@@ -173,7 +158,7 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
     private fun talk(connection: PooledConnection, request: Request, onAnswer: () -> Unit): Response {
         var kept = false
         try {
-            val response = Chain(client.networkInterceptors, 0, request, connection) { sent -> transfer(connection, sent, onAnswer) }.proceed(request)
+            val response = InterceptorChain(client.networkInterceptors, request, connection) { sent -> transfer(connection, sent, onAnswer) }.proceed(request)
             kept = true
             return response
         } finally {

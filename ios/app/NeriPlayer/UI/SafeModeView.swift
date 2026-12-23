@@ -57,8 +57,9 @@ struct SafeModeView: View {
             }
             .navigationTitle("安全模式")
             .fileMover(isPresented: .init(get: { exported != nil }, set: { if !$0 { exported = nil } }), file: exported) { _ in }
-            .confirmationDialog(question == .settings ? "确认重置所有设置项？" : "确认重置登录状态？", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { question in
+            .alert(question == .settings ? "确认重置所有设置项？" : "确认重置登录状态？", isPresented: .init(get: { question != nil }, set: { if !$0 { question = nil } }), presenting: question) { question in
                 Button("重置", role: .destructive) { if question == .settings { resetSettings() } else { resetLogins() } }
+                Button("取消", role: .cancel) {}
             } message: { question in
                 Text(question == .settings ? "将所有应用设置恢复为默认值，不会清除登录状态和 Cookie。" : "此操作会清空本机保存的 Cookie 和网页登录存储，之后需要重新登录。")
             }

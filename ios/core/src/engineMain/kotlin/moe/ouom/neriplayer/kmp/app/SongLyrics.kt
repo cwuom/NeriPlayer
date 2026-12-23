@@ -37,12 +37,17 @@ data class LyricMatch(
 data class SubtitleChoice(val language: String, val name: String, val isAiGenerated: Boolean)
 
 /** 歌词的读取、来源偏好、手动匹配和编辑 */
-class SongLyrics internal constructor(private val repository: LyricsRepository, private val edits: SongEditStore) {
+class SongLyrics internal constructor(
+    private val repository: LyricsRepository,
+    private val edits: SongEditStore,
+    /** 跟着别人听的歌，用房间里传来的那份 */
+    private val fromRoom: suspend (Song) -> Lyrics? = { null }
+) {
     fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
 
     /** [embedded] 是本机文件里自带的歌词 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { repository.load(song, embedded) }
+    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { fromRoom(song) ?: repository.load(song, embedded) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<LyricMatch> = guarded {

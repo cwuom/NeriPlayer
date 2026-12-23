@@ -3,29 +3,8 @@
 package moe.ouom.neriplayer.kmp.jdk
 
 import java.io.File
-import platform.Foundation.NSThread
 
 /* 只有模组用到的那几个不用 import 的名字，其余在同步模块里 */
-
-fun interface Runnable {
-    fun run()
-}
-
-class Thread(@Suppress("UNUSED_PARAMETER") group: Nothing?, private val task: Runnable, private val name: String, private val stackBytes: Long) {
-    constructor(task: Runnable, name: String) : this(null, task, name, 0)
-
-    /** 应用退出时系统会结束所有线程，这个开关没有区别 */
-    var isDaemon: Boolean = false
-
-    fun start() {
-        val native = NSThread { task.run() }
-        native.name = name
-        if (stackBytes > 0) native.stackSize = stackBytes.toULong()
-        native.start()
-    }
-
-    companion object
-}
 
 /**
  * 可以按最近使用排序、也可以在放进新的一条之后淘汰最旧的一条。标准库自带的那个在苹果平台上不能继承

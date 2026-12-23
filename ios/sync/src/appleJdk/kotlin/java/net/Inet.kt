@@ -137,6 +137,8 @@ class Inet6Address internal constructor(address: ByteArray) : InetAddress(addres
 
 class InetSocketAddress private constructor(private val name: String?, private val resolved: InetAddress?, val port: Int) {
     constructor(address: InetAddress, port: Int) : this(null, address, port)
+    /** 监听本机的所有地址 */
+    constructor(port: Int) : this(Inet4Address(ByteArray(4)), port)
 
     /** 还没解析的只有名字。核对局域网时宁可当场出错，也不能当成普通地址放行 */
     val address: InetAddress get() = checkNotNull(resolved) { "unresolved address: $name" }

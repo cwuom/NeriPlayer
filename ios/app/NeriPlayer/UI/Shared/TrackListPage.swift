@@ -91,6 +91,12 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let open: () -> Void
     }
 
+    struct EmptyAction {
+        let title: LocalizedStringKey
+        let symbol: String
+        let run: () -> Void
+    }
+
     let header: Header
     let content: Loadable<[Song]>
     /// 从本地歌单里播放时记下是哪一张，用来统计歌单的播放次数
@@ -103,10 +109,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     var discs: [Int] = []
     /// 没有歌但有别的内容可看时不写
     var emptyText: LocalizedStringKey? = "这里还没有歌"
+    /// 空着的时候接下来能做什么，写了它时 `emptyText` 是说明
+    var emptyAction: EmptyAction?
     /// 每首歌第三行的小字，键是歌曲标识
     var notes: [String: String] = [:]
     /// 代替“歌手 · 专辑”的那一行
     var details: [String: String] = [:]
+    /// 列的都是存在本机的文件，平台上的歌也补进文件里
+    var listsFiles = false
     var songsTitle: SongsTitle?
     /// 额外内容排在歌曲后面
     var extraFollowsSongs = false
@@ -131,6 +141,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var order = SongOrder.original
     /// 排好序的歌。几千首时每次重画都排一遍会卡
     @State private var songs: [Song] = []
+    @State private var curable = CurableSongs()
     @State private var isSelecting = false
     @State private var inserting: Set<String>?
     @State private var selection: Set<String> = []
@@ -183,7 +194,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             case .failed(let kind):
                 FailureView(kind: kind, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
             case .ready(let list) where list.isEmpty:
-                if let emptyText { ContentUnavailableView(emptyText, systemImage: header.symbol).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+                if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows
                 if let more, filter.isEmpty { footer(more).listRowBackground(Color.clear) }
@@ -202,6 +213,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
+        .modifier(CurationEntry(songs: curable, isHidden: isSelecting))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) { if isSelecting { selectionBar } }
@@ -215,13 +227,21 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             withAnimation(Motion.snappy) { showsTitle = past }
         }
         .onChange(of: content.value, initial: true) { _, list in
-            songs = order.sort(list ?? [])
+            songs = arranged
+            curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [])
             if songs.isEmpty { stopSelecting() }
         }
-        .onChange(of: order) { withAnimation(Motion.gentle) { songs = order.sort(content.value ?? []) } }
+        .onChange(of: order) { withAnimation(Motion.gentle) { songs = arranged } }
+        // 平台列表不会因为改了歌名就重新载入，存好或还原以后在这里跟着变
+        .onChange(of: app.libraryRevision) {
+            let next = arranged
+            if next != songs { withAnimation(Motion.gentle) { songs = next } }
+        }
         .task(id: header.covers.first) { await loadPalette() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
+
+    private var arranged: [Song] { order.sort(app.core.asSaved(songs: content.value ?? [])) }
 
     // MARK: 顶部
 
@@ -236,7 +256,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     titles.multilineTextAlignment(.leading)
                     chips
-                    buttons.frame(maxWidth: 460)
+                    buttons.frame(maxWidth: 460, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }
@@ -297,7 +317,34 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @ViewBuilder
     private var buttons: some View {
         // 只有专辑没有歌的歌手页，几个按钮都用不上
-        if !songs.isEmpty || emptyText != nil { playButtons }
+        if case .ready(let list) = content, list.isEmpty {
+            // 没有歌可放，只留下管这张列表的操作
+            if Actions.self != EmptyView.self {
+                Menu { actions } label: { CircleGlyph(symbol: "ellipsis") }.buttonStyle(.borderless).accessibilityLabel("更多操作").padding(.top, 2)
+            }
+        } else if !songs.isEmpty || emptyText != nil { playButtons }
+    }
+
+    @ViewBuilder
+    private func emptiness(_ text: LocalizedStringKey) -> some View {
+        if let emptyAction {
+            ContentUnavailableView {
+                Label("这里还没有歌", systemImage: header.symbol)
+            } description: { Text(text) } actions: {
+                // 这里的 Label 会被当成占位图，只剩一个没有字的圆
+                Button(action: emptyAction.run) {
+                    HStack(spacing: 7) {
+                        Image(systemName: emptyAction.symbol)
+                        Text(emptyAction.title)
+                    }
+                    .font(.body.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            }
+        } else { ContentUnavailableView(text, systemImage: header.symbol) }
     }
 
     private var playButtons: some View {
@@ -459,10 +506,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 extension TrackListPage where Extra == EmptyView {
     init(
         header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, discs: [Int] = [], emptyText: LocalizedStringKey? = "这里还没有歌",
-        retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, @ViewBuilder actions: () -> Actions
+        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, @ViewBuilder actions: () -> Actions
     ) {
         self.init(
-            header: header, content: content, playlist: playlist, showsCovers: showsCovers, discs: discs, emptyText: emptyText, retry: retry,
+            header: header, content: content, playlist: playlist, showsCovers: showsCovers, discs: discs, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
             editing: editing, sorting: sorting, actions: actions, extra: { EmptyView() }
         )
     }
@@ -471,10 +518,10 @@ extension TrackListPage where Extra == EmptyView {
 extension TrackListPage where Actions == EmptyView, Extra == EmptyView {
     init(
         header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, emptyText: LocalizedStringKey? = "这里还没有歌",
-        retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil
+        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil
     ) {
         self.init(
-            header: header, content: content, playlist: playlist, showsCovers: showsCovers, emptyText: emptyText, retry: retry,
+            header: header, content: content, playlist: playlist, showsCovers: showsCovers, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
             editing: editing, sorting: sorting, actions: { EmptyView() }, extra: { EmptyView() }
         )
     }

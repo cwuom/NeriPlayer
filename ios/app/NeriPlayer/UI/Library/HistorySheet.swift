@@ -37,6 +37,7 @@ struct PlaylistHistorySheet: View {
     }
 
     @State private var changes: [PlaylistChange]?
+    @State private var failure: ErrorKind?
     @State private var source = Source.all
     @State private var category: Category?
     @State private var expanded: Int64?
@@ -55,7 +56,9 @@ struct PlaylistHistorySheet: View {
                 if let changes, !changes.isEmpty {
                     filters(counts: counts, total: inSource.count, selected: category).listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 8, trailing: 0))
                 }
-                if changes == nil {
+                if let failure, changes == nil {
+                    FailureView(kind: failure) { Task { await load() } }.listRowSeparator(.hidden)
+                } else if changes == nil {
                     SkeletonRows(count: 5)
                 } else if changes?.isEmpty == true {
                     ContentUnavailableView {
@@ -87,8 +90,10 @@ struct PlaylistHistorySheet: View {
     }
 
     private func load() async {
-        guard let list = try? await app.core.history.list(playlistId: playlistId) else { return changes = changes ?? [] }
-        changes = list
+        do {
+            changes = try await app.core.history.list(playlistId: playlistId)
+            failure = nil
+        } catch { failure = error.kind }
     }
 
     // MARK: 筛选

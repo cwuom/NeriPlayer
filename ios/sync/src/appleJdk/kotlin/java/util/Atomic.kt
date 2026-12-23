@@ -15,11 +15,19 @@ class AtomicReference<T>(initial: T) {
     fun compareAndSet(expected: T, value: T): Boolean = state.compareAndSet(expected, value)
 }
 
+class AtomicBoolean(initial: Boolean = false) {
+    private val state = kotlin.concurrent.atomics.AtomicBoolean(initial)
+    fun get(): Boolean = state.load()
+    fun set(value: Boolean) = state.store(value)
+    fun getAndSet(value: Boolean): Boolean = state.exchange(value)
+    fun compareAndSet(expected: Boolean, value: Boolean): Boolean = state.compareAndSet(expected, value)
+}
+
 class AtomicLong(initial: Long = 0) {
     private val state = kotlin.concurrent.atomics.AtomicLong(initial)
-    fun addAndGet(delta: Long): Long = state.addAndFetch(delta)
     fun get(): Long = state.load()
     fun set(value: Long) = state.store(value)
     fun incrementAndGet(): Long = state.addAndFetch(1)
     fun getAndIncrement(): Long = state.fetchAndAdd(1)
+    fun addAndGet(change: Long): Long = state.addAndFetch(change)
 }

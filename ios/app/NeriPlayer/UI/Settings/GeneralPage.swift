@@ -25,14 +25,14 @@ struct GeneralPage: View {
             }
             Section {
                 Button("重置所有设置项", role: .destructive) { asksReset = true }
+                    .confirmationDialog("确认重置所有设置项？", isPresented: $asksReset, titleVisibility: .visible) {
+                        Button("重置", role: .destructive) {
+                            withAnimation(Motion.gentle) { settings.reset() }
+                            app.settingsRestored()
+                            app.show("所有设置项已重置")
+                        }
+                    } message: { Text("歌单、下载、账号和同步连接都会留着。") }
             } footer: { Text("将所有应用设置恢复为默认值，不会清除登录状态和 Cookie。") }
-            .confirmationDialog("确认重置所有设置项？", isPresented: $asksReset, titleVisibility: .visible) {
-                Button("重置", role: .destructive) {
-                    withAnimation(Motion.gentle) { settings.reset() }
-                    app.settingsRestored()
-                    app.show("所有设置项已重置")
-                }
-            } message: { Text("歌单、下载、账号和同步连接都会留着。") }
         }
         .navigationTitle("通用")
         .navigationBarTitleDisplayMode(.inline)

@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NeriPlayer-iOS"
 
-include(":core", ":mods", ":sync")
+include(":core", ":lan", ":mods", ":sync")

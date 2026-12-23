@@ -2,8 +2,8 @@ import Foundation
 import NeriCore
 import Security
 
-/// 登录凭据只进钥匙串：不随备份转移到别的设备，锁屏后台播放时也能读
-nonisolated final class KeychainVault: CredentialVault {
+/// 登录凭据只进钥匙串：不随备份转移到别的设备，锁屏后台播放时也能读。只记着服务名，哪条线程都能用
+nonisolated final class KeychainVault: CredentialVault, @unchecked Sendable {
     private let service: String
 
     init(service: String = "moe.ouom.neriplayer.credentials") { self.service = service }

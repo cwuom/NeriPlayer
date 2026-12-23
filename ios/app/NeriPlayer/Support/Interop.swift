@@ -42,6 +42,10 @@ extension TimingRequest: @retroactive @unchecked Sendable {}
 extension WordTimes: @retroactive @unchecked Sendable {}
 extension HeardTimes: @retroactive @unchecked Sendable {}
 extension SyncLyricAlignPlan: @retroactive @unchecked Sendable {}
+extension CompletionState: @retroactive @unchecked Sendable {}
+extension CompletionRow: @retroactive @unchecked Sendable {}
+extension CompletionSongs: @retroactive @unchecked Sendable {}
+extension SongCompleter: @retroactive @unchecked Sendable {}
 extension CurationState: @retroactive @unchecked Sendable {}
 extension CurationRow: @retroactive @unchecked Sendable {}
 extension SongCuration: @retroactive @unchecked Sendable {}
@@ -86,8 +90,13 @@ extension TogetherMember: @retroactive @unchecked Sendable {}
 extension TogetherRules: @retroactive @unchecked Sendable {}
 extension TogetherProfile: @retroactive @unchecked Sendable {}
 extension TogetherInvite: @retroactive @unchecked Sendable {}
+extension LanState: @retroactive @unchecked Sendable {}
+extension LanPerson: @retroactive @unchecked Sendable {}
+extension LanRules: @retroactive @unchecked Sendable {}
+extension LanNearbyRoom: @retroactive @unchecked Sendable {}
 // 对外只有挂起函数和线程安全的状态流
 extension ListenTogether: @retroactive @unchecked Sendable {}
+extension LanTogether: @retroactive @unchecked Sendable {}
 extension MusicCore: @retroactive @unchecked Sendable {}
 extension Catalog: @retroactive @unchecked Sendable {}
 extension SongComments: @retroactive @unchecked Sendable {}

@@ -340,13 +340,14 @@ struct PlaylistPrompts: ViewModifier {
                     app.perform { try await app.core.renamePlaylist(id: playlist.id, name: title) }
                 }
             }
-            .confirmationDialog("删除歌单？", isPresented: .init(get: { edit.deleting != nil }, set: { if !$0 { edit.deleting = nil } }), titleVisibility: .visible, presenting: edit.deleting) { playlist in
+            .alert("删除歌单？", isPresented: .init(get: { edit.deleting != nil }, set: { if !$0 { edit.deleting = nil } }), presenting: edit.deleting) { playlist in
                 Button("删除「\(playlist.name)」", role: .destructive) {
                     app.perform {
                         try await app.core.deletePlaylists(ids: [playlist.kotlinId])
                         onDelete()
                     }
                 }
+                Button("取消", role: .cancel) {}
             } message: { _ in Text("歌单里的歌和下载的文件不会被删除") }
     }
 }
@@ -393,17 +394,17 @@ private struct ManagePlaylistsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
                 ToolbarItem(placement: .bottomBar) {
                     Button("删除", systemImage: "trash", role: .destructive) { confirmsDelete = true }.disabled(selection.isEmpty)
+                        .confirmationDialog("删除 \(selection.count) 张歌单？", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button("删除", role: .destructive) {
+                                let ids = playlists.filter { selection.contains($0.id) }.map(\.kotlinId)
+                                app.perform { try await app.core.deletePlaylists(ids: ids) }
+                                withAnimation(Motion.gentle) { playlists.removeAll { selection.contains($0.id) } }
+                                selection = []
+                                if playlists.isEmpty { dismiss() }
+                            }
+                        } message: { Text("歌单里的歌和下载的文件不会被删除") }
                 }
             }
-            .confirmationDialog("删除 \(selection.count) 张歌单？", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("删除", role: .destructive) {
-                    let ids = playlists.filter { selection.contains($0.id) }.map(\.kotlinId)
-                    app.perform { try await app.core.deletePlaylists(ids: ids) }
-                    withAnimation(Motion.gentle) { playlists.removeAll { selection.contains($0.id) } }
-                    selection = []
-                    if playlists.isEmpty { dismiss() }
-                }
-            } message: { Text("歌单里的歌和下载的文件不会被删除") }
         }
         .presentationDetents([.medium, .large])
     }

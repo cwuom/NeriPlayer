@@ -22,6 +22,22 @@ fun interface Interceptor {
     }
 }
 
+/** 依次执行 [interceptors]，都放行以后交给 [last] */
+internal class InterceptorChain(
+    private val interceptors: List<Interceptor>,
+    private val request: Request,
+    private val connection: Connection?,
+    private val last: (Request) -> Response
+) : Interceptor.Chain {
+    override fun request(): Request = request
+    override fun connection(): Connection? = connection
+
+    override fun proceed(request: Request): Response {
+        val next = interceptors.firstOrNull() ?: return last(request)
+        return next.intercept(InterceptorChain(interceptors.drop(1), request, connection, last))
+    }
+}
+
 /** 已经连上的服务器。[handshake] 不为空说明证书已经核对过 */
 interface Connection {
     fun route(): Route

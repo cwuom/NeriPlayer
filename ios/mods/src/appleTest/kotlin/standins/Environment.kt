@@ -39,10 +39,3 @@ fun Buffer.writeString(text: String, charset: Charset): Buffer = write(text.toBy
 /** JVM 上参数是平台类型，可空的值也能直接传 */
 @Suppress("FunctionName")
 fun BigInteger(text: String?, radix: Int): BigInteger = BigInteger(checkNotNull(text), radix)
-
-@Suppress("FunctionName")
-fun Thread(task: () -> Unit): Thread = Thread(Runnable(task), "test")
-
-fun Thread.Companion.sleep(millis: Long) {
-    platform.posix.usleep((millis * 1_000).toUInt())
-}

@@ -4,18 +4,19 @@ import SwiftUI
 /// 正在下的和下好的歌
 struct DownloadsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @State private var records = Loadable<[DownloadRecord]>.loading
     @State private var details: [String: String] = [:]
     @State private var deleting: [Song]?
     @State private var clearsAll = false
-    @State private var isCurating = false
 
     var body: some View {
         let list = records.value ?? []
         let isBusy = !app.downloads.pending.isEmpty
         TrackListPage(
             header: .init(title: String(localized: "下载"), subtitle: summary(list), covers: distinctCovers(list.map(\.song)), symbol: "arrow.down.circle"),
-            content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听", details: details,
+            content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: details, listsFiles: true,
             retry: { Task { await load() } },
             editing: .init(removeTitle: "删除下载", remove: { deleting = $0 })
         ) {
@@ -23,18 +24,16 @@ struct DownloadsPage: View {
         } extra: {
             if isBusy { PendingSection(cancelAll: { clearsAll = true }) }
         }
-        .confirmationDialog(
-            "删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting
-        ) { songs in
+        .alert("删除下载的歌？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { songs in
             Button("删除 \(songs.count) 首", role: .destructive) {
                 app.perform { for song in songs { try await app.downloads.delete(song) } }
             }
+            Button("取消", role: .cancel) {}
         } message: { _ in Text("文件会从这台设备上删掉，歌单里的歌不受影响。") }
-        .confirmationDialog("取消全部下载？", isPresented: $clearsAll, titleVisibility: .visible) {
+        .alert("取消全部下载？", isPresented: $clearsAll) {
             Button("全部取消", role: .destructive) { app.downloads.cancelAll() }
+            Button("取消", role: .cancel) {}
         } message: { Text("排队和正在下的都会取消，已经下好的不会删。") }
-        .toolbar { if !list.isEmpty { ToolbarItem(placement: .topBarTrailing) { CurationButton { isCurating = true } } } }
-        .sheet(isPresented: $isCurating) { CurationSheet(songs: list.map(\.song)) }
         .task(id: app.libraryRevision) { await load() }
     }
 
@@ -82,7 +81,7 @@ private struct PendingSection: View {
                             Button("清除没下成的", systemImage: "xmark.circle") { withAnimation(Motion.snappy) { downloads.clearFailed() } }
                         }
                         if downloads.pending.count > failed { Button("全部取消", systemImage: "trash", role: .destructive, action: cancelAll) }
-                    } label: { Image(systemName: "ellipsis").frame(width: 36, height: 30).contentShape(.rect) }
+                    } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.padding(.vertical, -7)
                         .accessibilityLabel("更多操作")
                 }
                 if downloads.round.total > 0 { ProgressView(value: downloads.progress).animation(.linear(duration: 0.3), value: downloads.progress) }
@@ -105,6 +104,15 @@ private struct PendingSection: View {
     }
 }
 
+/// 图标不大，点得到的范围要够大
+private struct RoomyIcon: ViewModifier {
+    func body(content: Content) -> some View { content.labelStyle(RoomyLabel()) }
+
+    private struct RoomyLabel: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View { Label(configuration).labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect) }
+    }
+}
+
 private struct PendingRow: View {
     let entry: DownloadManager.Entry
     @Environment(AppModel.self) private var app
@@ -121,10 +129,12 @@ private struct PendingRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if entry.state.isFailed { Button("重试", systemImage: "arrow.clockwise") { app.downloads.add([entry.song]) } }
-            Button("取消", systemImage: "xmark") { withAnimation(Motion.snappy) { app.downloads.cancel([entry.id]) } }
+            HStack(spacing: 0) {
+                if entry.state.isFailed { Button("重试", systemImage: "arrow.clockwise") { app.downloads.add([entry.song]) }.modifier(RoomyIcon()) }
+                Button("取消", systemImage: "xmark") { withAnimation(Motion.snappy) { app.downloads.cancel([entry.id]) } }.modifier(RoomyIcon())
+            }
+            .padding(.trailing, -12)
         }
-        .labelStyle(.iconOnly)
         .listRowInsets(.init(top: 7, leading: 20, bottom: 7, trailing: 16))
     }
 

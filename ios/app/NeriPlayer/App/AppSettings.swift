@@ -23,13 +23,14 @@ final class AppSettings {
     var keepScreenOn: Bool { didSet { store.set(keepScreenOn, forKey: Key.keepScreenOn) } }
     /// 点网易云歌曲的红心时，收藏到哪里
     var favoriteTarget: SyncFavoriteTarget { didSet { store.set(favoriteTarget.name, forKey: Key.favoriteTarget) } }
-    /// 收藏网易云歌单时，账号里也收藏
     /// 听完歌以后隔多久才同步一次听歌记录，0 是每次都同步
     var historySyncMinutes: Int { didSet { store.set(historySyncMinutes, forKey: Key.historySyncMinutes) } }
     static let historySyncChoices = [0, 10, 15, 30]
+    /// 收藏网易云歌单时，账号里也收藏
     var syncsNeteasePlaylists: Bool { didSet { store.set(syncsNeteasePlaylists, forKey: Key.syncsNeteasePlaylists) } }
     var content: ContentSettings { didSet { save(content, Key.content) } }
     var network: NetworkSettings { didSet { save(network, Key.network) } }
+    var dataServer: DataServerSettings { didSet { save(dataServer, Key.dataServer) } }
     var insight: InsightSettings { didSet { save(insight, Key.insight) } }
     var remembersSearches: Bool { didSet { store.set(remembersSearches, forKey: Key.remembersSearches) } }
     /// 关了 YouTube 时，媒体库里也没有它的标签
@@ -81,6 +82,7 @@ final class AppSettings {
         let content = SettingsCoder.decode(store.data(forKey: Key.content), fallback: ContentSettings())
         self.content = content
         network = SettingsCoder.decode(store.data(forKey: Key.network), fallback: NetworkSettings())
+        dataServer = SettingsCoder.decode(store.data(forKey: Key.dataServer), fallback: DataServerSettings())
         insight = SettingsCoder.decode(store.data(forKey: Key.insight), fallback: InsightSettings())
         remembersSearches = store.bool(forKey: Key.remembersSearches)
         hasOnboarded = store.bool(forKey: Key.onboarded)
@@ -128,6 +130,7 @@ final class AppSettings {
         if let minutes = values[Key.historySyncMinutes] as? Int, Self.historySyncChoices.contains(minutes) { historySyncMinutes = minutes }
         content = group(Key.content, content)
         network = group(Key.network, network)
+        dataServer = group(Key.dataServer, dataServer)
         remembersSearches = values[Key.remembersSearches] as? Bool ?? remembersSearches
     }
 
@@ -158,6 +161,7 @@ final class AppSettings {
         chosenSearchPlatform = nil
         store.removeObject(forKey: Key.searchPlatform)
         network = fresh.network
+        dataServer = fresh.dataServer
         insight = fresh.insight
         remembersSearches = fresh.remembersSearches
     }
@@ -181,6 +185,7 @@ final class AppSettings {
         static let historySyncMinutes = "sync.history.minutes"
         static let content = "content"
         static let network = "network"
+        static let dataServer = "data.server"
         static let insight = "insight"
         static let remembersSearches = "search.history"
         static let searchPlatform = "search.platform"
@@ -189,7 +194,7 @@ final class AppSettings {
         /// 写进备份文件的
         static let all = [
             playback, download, cacheLimit, lyrics, lyricCard, look, home, accent, appearance, sound, vocals, librarySources,
-            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, insight, remembersSearches
+            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, dataServer, insight, remembersSearches
         ]
     }
 }

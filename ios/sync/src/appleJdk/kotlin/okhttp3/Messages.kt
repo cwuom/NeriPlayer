@@ -144,7 +144,7 @@ class ResponseBody internal constructor(
     private val source: BufferedSource,
     private val length: Long,
     private val type: String?,
-    private val release: () -> Unit = {}
+    private val release: () -> Unit = source::close
 ) : Closeable {
     internal constructor(bytes: ByteArray, length: Long, type: String?) : this(Buffer().write(bytes), length, type)
 
@@ -163,6 +163,12 @@ class ResponseBody internal constructor(
     }
 
     override fun close() = release()
+
+    companion object {
+        fun String.toResponseBody(contentType: MediaType? = null): ResponseBody =
+            encodeToByteArray().let { ResponseBody(it, it.size.toLong(), contentType?.toString()) }
+        fun BufferedSource.asResponseBody(contentType: MediaType? = null, contentLength: Long = -1L): ResponseBody = ResponseBody(this, contentLength, contentType?.toString())
+    }
 }
 
 class Response internal constructor(
@@ -181,12 +187,26 @@ class Response internal constructor(
     fun newBuilder(): Builder = Builder(this)
     override fun close() = body.close()
 
-    class Builder internal constructor(private val response: Response) {
-        private var code = response.code
-        private var body = response.body
+    class Builder internal constructor(response: Response?) {
+        constructor() : this(null)
+
+        private var request = response?.request
+        private var code = response?.code ?: 200
+        private var message = response?.message.orEmpty()
+        private val headers = response?.headers?.pairs.orEmpty().toMutableList()
+        private var body = response?.body
+        fun request(request: Request): Builder = apply { this.request = request }
+        fun protocol(@Suppress("UNUSED_PARAMETER") protocol: Protocol): Builder = this
         fun code(code: Int): Builder = apply { this.code = code }
+        fun message(message: String): Builder = apply { this.message = message }
+
+        fun header(name: String, value: String): Builder = apply {
+            headers.removeAll { it.first.equals(name, ignoreCase = true) }
+            headers += name to value
+        }
+
         fun body(body: ResponseBody): Builder = apply { this.body = body }
-        fun build(): Response = Response(response.request, code, response.message, response.headers, body)
+        fun build(): Response = Response(checkNotNull(request) { "request == null" }, code, message, Headers(headers.toList()), checkNotNull(body) { "body == null" })
     }
 }
 

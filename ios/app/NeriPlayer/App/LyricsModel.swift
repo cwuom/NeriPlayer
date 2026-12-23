@@ -81,6 +81,9 @@ final class LyricsModel {
         }
     }
 
+    /// 局域网里房主的歌词到了或者撤走了，看着歌词的人换成新的
+    func roomLyricsChanged() { if loadedKey != nil { reload() } }
+
     /// 换上按歌声定的时间
     func show(_ retimed: Lyrics) { display(retimed, isRetimed: true) }
 

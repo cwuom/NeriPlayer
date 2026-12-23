@@ -9,12 +9,13 @@ struct PlaylistPage: View {
     @State private var songs = Loadable<[Song]>.loading
     @State private var order: LocalPlaylistSortOrder?
     @State private var panel: Panel?
+    @Environment(Router.self) private var router
     @State private var edit = PlaylistEdit()
     @State private var attempt = 0
     @Environment(\.dismiss) private var dismiss
 
     private enum Panel: Identifiable {
-        case sort, history, netease, curation
+        case sort, history, netease
         var id: Self { self }
     }
 
@@ -25,7 +26,8 @@ struct PlaylistPage: View {
                 title: playlist?.displayName ?? name, covers: songs.value.map { Array(distinctCovers($0).prefix(1)) } ?? playlist?.covers ?? [],
                 symbol: playlist?.symbol ?? "music.note.list", playCount: playlist?.playCount
             ),
-            content: songs, playlist: id, emptyText: "在歌曲菜单里选“添加到歌单”",
+            content: songs, playlist: id, emptyText: playlist?.isFavorites == true ? "点亮歌曲的爱心，它就会出现在这里" : "找到喜欢的歌，在它的菜单里选“添加到歌单”",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() },
             retry: { attempt += 1 },
             editing: .init(
                 move: { keys in
@@ -47,7 +49,6 @@ struct PlaylistPage: View {
             ),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
         ) {
-            Button("补全歌词和封面", systemImage: "wand.and.sparkles") { panel = .curation }
             Button("操作记录", systemImage: "clock.arrow.circlepath") { panel = .history }
             if app.accounts.netease != nil { Button("同步到网易云歌单…", systemImage: "icloud.and.arrow.up") { panel = .netease } }
             if let playlist, !playlist.isSystem {
@@ -63,11 +64,7 @@ struct PlaylistPage: View {
             case .sort: SortSheet(playlistId: id, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false))
             case .history: PlaylistHistorySheet(playlistId: id)
             case .netease: NeteaseCopySheet(songs: songs.value ?? [])
-            case .curation: CurationSheet(songs: songs.value ?? [])
             }
-        }
-        .toolbar {
-            if app.curation.isRunning { ToolbarItem(placement: .topBarTrailing) { CurationButton { panel = .curation } } }
         }
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -91,14 +88,14 @@ struct LocalSongsPage: View {
     @State private var hidden = 0
     @State private var isSorting = false
     @State private var isImporting = false
-    @State private var isCurating = false
     @State private var deleting: [Song] = []
 
     var body: some View {
         let playlist = app.playlists.first(where: \.isLocalFiles)
         TrackListPage(
             header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
-            content: songs, playlist: playlist?.id ?? 0, emptyText: "点右上角导入，或用“文件”应用拷到 NeriPlayer 文件夹",
+            content: songs, playlist: playlist?.id ?? 0, emptyText: "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹",
+            emptyAction: .init(title: "导入音乐", symbol: "plus") { isImporting = true },
             retry: { rescan() },
             editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
@@ -114,13 +111,7 @@ struct LocalSongsPage: View {
             }
         }
         .sheet(isPresented: $isSorting) { SortSheet(playlistId: LocalPlaylist.filesId, canOrganize: false, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false)) }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("导入", systemImage: "plus") { isImporting = true }
-                CurationButton { isCurating = true }
-            }
-        }
-        .sheet(isPresented: $isCurating) { CurationSheet(songs: songs.value ?? []) }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("导入", systemImage: "plus") { isImporting = true } } }
         .refreshable { _ = try? await app.local.scan() }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: LocalLibrary.importTypes, allowsMultipleSelection: true) { result in
             switch result {
@@ -132,9 +123,10 @@ struct LocalSongsPage: View {
             case .failure(let error): app.report(error)
             }
         }
-        .confirmationDialog(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible, presenting: deleting) { list in
+        .alert(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), presenting: deleting) { list in
             Button("只从列表里移除") { app.removeFromLibrary(list) }
             Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
+            Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
         .task(id: app.libraryRevision) {
             do {
@@ -165,6 +157,7 @@ struct FixedSongsPage: View {
     var subtitle = ""
     var symbol = "music.note.list"
     var emptyText: LocalizedStringKey = "这里还没有歌"
+    var emptyAction: TrackListPage<EmptyView, EmptyView>.EmptyAction?
     let load: @Sendable (MusicCore) async throws -> [Song]
     @Environment(AppModel.self) private var app
     @State private var songs = Loadable<[Song]>.loading
@@ -173,7 +166,7 @@ struct FixedSongsPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: title, subtitle: subtitle, covers: distinctCovers(songs.value ?? []), symbol: symbol),
-            content: songs, emptyText: emptyText, retry: { attempt += 1 }
+            content: songs, emptyText: emptyText, emptyAction: emptyAction, retry: { attempt += 1 }
         )
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -187,8 +180,13 @@ struct FixedSongsPage: View {
 
 /// 喜欢、歌单、本地和下载合在一起的全部歌曲
 struct SongsPage: View {
+    @Environment(Router.self) private var router
+
     var body: some View {
-        FixedSongsPage(title: String(localized: "全部歌曲"), symbol: "music.note", emptyText: "喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里") {
+        FixedSongsPage(
+            title: String(localized: "全部歌曲"), symbol: "music.note", emptyText: "喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }
+        ) {
             try await $0.libraryIndex().songs
         }
     }
@@ -332,6 +330,7 @@ func matches(_ text: String, _ filter: String) -> Bool {
 
 struct HistoryPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @State private var songs = Loadable<[Song]>.loading
     @State private var counts: [String: String] = [:]
     @State private var byCount = false
@@ -340,7 +339,8 @@ struct HistoryPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
-            content: songs, emptyText: "听满十秒的歌会记在这里", details: byCount ? counts : [:], retry: { Task { await load() } },
+            content: songs, emptyText: "听满十秒的歌会记在这里",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: byCount ? counts : [:], retry: { Task { await load() } },
             editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
         ) {
             Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
@@ -355,8 +355,9 @@ struct HistoryPage: View {
             .moveDisabled(true)
             .deleteDisabled(true)
         }
-        .confirmationDialog("清空播放记录？", isPresented: $confirmsClear, titleVisibility: .visible) {
+        .alert("清空播放记录？", isPresented: $confirmsClear) {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearHistory() } }
+            Button("取消", role: .cancel) {}
         }
         .task(id: "\(app.libraryRevision)-\(byCount)") { await load() }
     }

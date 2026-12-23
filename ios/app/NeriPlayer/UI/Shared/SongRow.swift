@@ -187,6 +187,18 @@ struct SongMenu: View {
     @Environment(Router.self) private var router
 
     var body: some View {
+        // 在别人手机里的歌，这边收不进歌单，也下不了
+        if song.isBorrowed { copyButton } else { actions }
+    }
+
+    private var copyButton: some View {
+        Button("复制歌名和歌手", systemImage: "doc.on.doc") {
+            copyText([song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "), app: app)
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
         if showsQueueActions {
             Section {
                 Button("立刻播放，保留列表", systemImage: "play") { app.player.playNow(song) }
@@ -200,7 +212,12 @@ struct SongMenu: View {
             Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
             if song.isRemote {
                 if app.downloads.isDownloaded(song) {
-                    Button("删除下载", systemImage: "trash", role: .destructive) { app.perform { try await app.downloads.delete(song) } }
+                    Button("删除下载", systemImage: "trash", role: .destructive) {
+                        app.perform {
+                            try await app.downloads.delete(song)
+                            app.show("已删除下载", symbol: "trash", action: .init(title: "重新下载") { app.download([song]) })
+                        }
+                    }
                 } else {
                     Button("下载歌曲", systemImage: "arrow.down.circle") { app.download([song]) }
                 }
@@ -228,9 +245,7 @@ struct SongMenu: View {
                 sheet("情绪与高潮", "waveform.path.ecg", .insight)
                 if song.platform == .netease { sheet("歌曲百科", "book.closed", .encyclopedia) }
                 sheet("编辑歌曲信息", "pencil", .edit)
-                Button("复制歌名和歌手", systemImage: "doc.on.doc") {
-                    copyText([song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "), app: app)
-                }
+                copyButton
             }
             if let url = song.shareURL { ShareLink("分享", item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) }
         }

@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.ViewWeek
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WidthFull
@@ -76,11 +78,13 @@ internal fun SettingsFloatingLyricsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FloatingLyricsPreview(
-            preferences = current,
-            isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+        if (!current.sideIsland.enabled) {
+            FloatingLyricsPreview(
+                preferences = current,
+                isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         FloatingLyricsSwitchListItem(
             title = stringResource(CoreCommonR.string.settings_floating_lyrics_enable),
             description = if (overlayPermissionGranted) {
@@ -103,7 +107,27 @@ internal fun SettingsFloatingLyricsSection(
                 onGrant = { FloatingLyricsOverlayManager.openOverlayPermissionSettings(context) }
             )
         }
-        if (openSettingsPage != null) {
+        FloatingLyricsSegmentedListItem(
+            title = stringResource(CoreCommonR.string.settings_floating_lyrics_mode),
+            icon = Icons.Outlined.ViewWeek,
+            labels = listOf(
+                stringResource(CoreCommonR.string.settings_floating_lyrics_mode_text),
+                stringResource(CoreCommonR.string.settings_floating_lyrics_mode_side_island)
+            ),
+            selectedIndex = if (current.sideIsland.enabled) 1 else 0,
+            onSelectedIndexChange = { index ->
+                editor.update { it.copy(sideIsland = it.sideIsland.copy(enabled = index == 1)) }
+            }
+        )
+        AnimatedVisibility(visible = current.sideIsland.enabled) {
+            Text(
+                text = stringResource(CoreCommonR.string.settings_floating_lyrics_side_island_guide),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+        if (openSettingsPage != null && !current.sideIsland.enabled) {
             FloatingLyricsNavigationListItem(
                 title = stringResource(SettingsPage.FloatingLyricsStyle.titleRes),
                 description = current.styleSummary(),
@@ -124,28 +148,36 @@ internal fun SettingsFloatingLyricsSection(
             checked = current.hideInApp,
             onCheckedChange = { hideInApp -> editor.update { it.copy(hideInApp = hideInApp) } }
         )
+        if (!current.sideIsland.enabled) FloatingLyricsTouchSettings(current, editor::update)
+    }
+}
+
+@Composable
+private fun ColumnScope.FloatingLyricsTouchSettings(
+    current: FloatingLyricsPreferences,
+    onUpdate: ((FloatingLyricsPreferences) -> FloatingLyricsPreferences) -> Unit
+) {
+    FloatingLyricsSwitchListItem(
+        title = stringResource(CoreCommonR.string.settings_floating_lyrics_long_press_drag),
+        description = stringResource(CoreCommonR.string.settings_floating_lyrics_long_press_drag_desc),
+        icon = Icons.Outlined.OpenWith,
+        checked = current.longPressDragEnabled,
+        onCheckedChange = { enabled -> onUpdate { it.copy(longPressDragEnabled = enabled) } }
+    )
+    AnimatedVisibility(visible = !current.longPressDragEnabled) {
         FloatingLyricsSwitchListItem(
-            title = stringResource(CoreCommonR.string.settings_floating_lyrics_long_press_drag),
-            description = stringResource(CoreCommonR.string.settings_floating_lyrics_long_press_drag_desc),
-            icon = Icons.Outlined.OpenWith,
-            checked = current.longPressDragEnabled,
-            onCheckedChange = { enabled -> editor.update { it.copy(longPressDragEnabled = enabled) } }
+            title = stringResource(CoreCommonR.string.settings_floating_lyrics_click_through),
+            description = stringResource(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    CoreCommonR.string.settings_floating_lyrics_click_through_desc
+                } else {
+                    CoreCommonR.string.settings_floating_lyrics_click_through_desc_legacy
+                }
+            ),
+            icon = Icons.Outlined.TouchApp,
+            checked = current.clickThroughEnabled,
+            onCheckedChange = { enabled -> onUpdate { it.copy(clickThroughEnabled = enabled) } }
         )
-        AnimatedVisibility(visible = !current.longPressDragEnabled) {
-            FloatingLyricsSwitchListItem(
-                title = stringResource(CoreCommonR.string.settings_floating_lyrics_click_through),
-                description = stringResource(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        CoreCommonR.string.settings_floating_lyrics_click_through_desc
-                    } else {
-                        CoreCommonR.string.settings_floating_lyrics_click_through_desc_legacy
-                    }
-                ),
-                icon = Icons.Outlined.TouchApp,
-                checked = current.clickThroughEnabled,
-                onCheckedChange = { enabled -> editor.update { it.copy(clickThroughEnabled = enabled) } }
-            )
-        }
     }
 }
 

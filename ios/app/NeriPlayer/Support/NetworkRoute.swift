@@ -16,8 +16,8 @@ struct NetworkSettings: Codable, Equatable {
 /// 让整个应用的连接走自定义代理、用加密解析。系统按这里的设置处理核心、播放、下载和图片的每一条新连接
 enum NetworkRoute {
     static let rules = NetworkRoutes.shared.rules
-    /// 本机和同一个 Wi‑Fi 里按名字找的设备不经过代理
-    private static let direct = ["localhost", "127.0.0.1", "::1", "local"]
+    /// 本机和同一个网络里的设备不经过代理，外面的代理多半连不到家里的音乐服务器
+    private static let direct = ["localhost", "127.0.0.1", "::1", "local", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]
 
     /// 后台下载和网页登录在别的进程里连接，要单独交代一遍
     nonisolated static var proxies: [ProxyConfiguration] { chosen.withLock { $0 } }

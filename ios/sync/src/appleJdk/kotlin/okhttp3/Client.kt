@@ -11,6 +11,12 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import moe.ouom.neriplayer.kmp.jdk.synchronized
 import moe.ouom.neriplayer.engine.network.SessionRoute
+import moe.ouom.neriplayer.kmp.jdk.toByteArray
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import platform.Foundation.NSCondition
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -42,6 +48,7 @@ import platform.darwin.DISPATCH_TIME_NOW
 import platform.darwin.NSEC_PER_MSEC
 import platform.darwin.NSObject
 import platform.darwin.dispatch_after
+import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_time
 import platform.posix.memcpy
@@ -60,6 +67,8 @@ internal data class ClientSettings(
     val followsRedirects: Boolean = true,
     /** 只管长连接：隔多久问一次对面还在不在，0 表示不问 */
     val pingMs: Long = 0L,
+    /** 局域网里直接连，不走系统代理；正文不等收全，边收边读 */
+    val isDirect: Boolean = false,
     val interceptors: List<Interceptor> = emptyList(),
     val networkInterceptors: List<Interceptor> = emptyList(),
     val cookies: CookieJar = CookieJar.NO_COOKIES,
@@ -68,15 +77,15 @@ internal data class ClientSettings(
     val pool: ConnectionPool = ConnectionPool(),
     val wires: WireFactory = WireFactory(::NetworkWire)
 ) {
-    /** 系统网络栈不给看连到了哪个地址，也不能插手中间的步骤。装了拦截器的客户端自己走套接字 */
-    val usesSockets: Boolean get() = interceptors.isNotEmpty() || networkInterceptors.isNotEmpty() || dns !== Dns.SYSTEM
+    /** 系统网络栈不给看连到了哪个地址，也不让换解析方式。要用到这些的客户端自己走套接字 */
+    val usesSockets: Boolean get() = networkInterceptors.isNotEmpty() || dns !== Dns.SYSTEM || cookies !== CookieJar.NO_COOKIES
 }
 
 class OkHttpClient internal constructor(internal val settings: ClientSettings) {
     constructor() : this(ClientSettings())
 
     fun newCall(request: Request): Call = Call(settings, request)
-    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(request, listener, settings.pingMs)
+    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(request, listener, settings.pingMs, settings.isDirect)
     fun newBuilder(): Builder = Builder(settings)
 
     class Builder internal constructor(private var settings: ClientSettings) {
@@ -94,6 +103,10 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
         fun pingInterval(amount: Long, unit: TimeUnit): Builder = change { copy(pingMs = unit.toMillis(amount)) }
         fun followRedirects(follow: Boolean): Builder = change { copy(followsRedirects = follow) }
         fun followSslRedirects(@Suppress("UNUSED_PARAMETER") follow: Boolean): Builder = this
+        fun proxy(proxy: java.net.Proxy): Builder = change {
+            require(proxy.type() == java.net.Proxy.Type.DIRECT) { "the proxy comes from the system settings" }
+            copy(isDirect = true)
+        }
         fun interceptors(): MutableList<Interceptor> = interceptors
         fun networkInterceptors(): MutableList<Interceptor> = networkInterceptors
         fun addInterceptor(interceptor: Interceptor): Builder = apply { interceptors += interceptor }
@@ -111,11 +124,10 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
 
 class Call internal constructor(private val client: ClientSettings, private val request: Request) {
     private val timeout = CallTimeout()
-    /** 正在进行的那一段，取消时从别的线程掐断 */
+    /** 正在进行的那一段，取消和超时都从别的线程掐断。正文读完之前一直算在进行 */
     private var active: (() -> Unit)? = null
 
     @Volatile private var cancelled = false
-    @Volatile private var finished = false
     @Volatile private var expired = false
 
     fun timeout(): CallTimeout = timeout
@@ -142,10 +154,14 @@ class Call internal constructor(private val client: ClientSettings, private val 
     }
 
     fun execute(): Response {
-        if (client.usesSockets) return watched { SocketExchange(client, this).run(request) }
+        limitTime()
+        return if (client.usesSockets) SocketExchange(client, this).run(request) else InterceptorChain(client.interceptors, request, null, ::transfer).proceed(request)
+    }
+
+    private fun transfer(request: Request): Response {
         val condition = NSCondition()
         var outcome: Result<Response>? = null
-        start { result ->
+        send(request, 0) { result ->
             condition.lock()
             outcome = result
             condition.signal()
@@ -154,59 +170,48 @@ class Call internal constructor(private val client: ClientSettings, private val 
         condition.lock()
         while (outcome == null) condition.wait()
         condition.unlock()
-        return outcome!!.getOrThrow()
+        return outcome!!.inTime().getOrThrow()
     }
 
     fun enqueue(callback: Callback) {
-        if (!client.usesSockets) return start { result ->
-            result.fold({ callback.onResponse(this, it) }, { callback.onFailure(this, it as IOException) })
+        if (!client.usesSockets && client.interceptors.isEmpty()) {
+            limitTime()
+            return send(request, 0) { result ->
+                val report = { result.inTime().fold({ callback.onResponse(this, it) }, { callback.onFailure(this, it as IOException) }) }
+                // 直连时正文还在路上，这里是收数据的那条队列，在里面读正文会等死自己
+                if (client.isDirect) dispatch_async(dispatch_get_global_queue(0, 0u), report) else report()
+            }
         }
         client.dispatcher.enqueue(request.url.host) {
-            watched {
-                runCatching { SocketExchange(client, this).run(request) }.fold(
-                    { callback.onResponse(this, it) },
-                    { callback.onFailure(this, it as? IOException ?: IOException(it.message ?: "request failed", it)) }
-                )
-            }
+            runCatching(::execute).fold(
+                { callback.onResponse(this, it) },
+                { callback.onFailure(this, it as? IOException ?: IOException(it.message ?: "request failed", it)) }
+            )
         }
     }
 
-    private inline fun <T> watched(block: () -> T): T {
-        limitTime()
-        try {
-            return block()
-        } finally {
-            finished = true
-        }
-    }
+    /** 超时是用取消来实现的，换回调用方认得的错误 */
+    private fun Result<Response>.inTime(): Result<Response> = if (expired && isFailure) Result.failure(java.net.SocketTimeoutException("timeout")) else this
 
     private fun limitTime() {
         val budget = timeout.milliseconds.takeIf { it > 0 } ?: client.callMs
         if (budget <= 0) return
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, budget * NSEC_PER_MSEC.toLong()), dispatch_get_global_queue(0, 0u)) {
-            if (!finished) {
-                expired = true
-                abort()
-            }
-        }
-    }
-
-    private fun start(finish: (Result<Response>) -> Unit) {
-        limitTime()
-        send(request, 0) { result ->
-            finished = true
-            finish(if (expired && result.isFailure) Result.failure(java.net.SocketTimeoutException("timeout")) else result)
+            expired = true
+            abort()
         }
     }
 
     private fun send(request: Request, redirects: Int, finish: (Result<Response>) -> Unit) {
         val native = request.toNative(client.idleMs) ?: return finish(Result.failure(IOException("invalid url")))
-        Transport.start(native, onStarted = { started -> attach(started::cancel) }) { result ->
+        (if (client.isDirect) Transport.direct else Transport.shared).start(native, onStarted = { started -> attach(started::cancel) }) { result ->
             val reply = result.getOrElse { return@start finish(Result.failure(it)) }
             val headers = Headers(reply.headers.toList())
             val response = Response(request, reply.code, "", headers, ResponseBody(reply.body, reply.length, headers["Content-Type"]))
             val next = if (client.followsRedirects && redirects < MAX_REDIRECTS) redirect(request, response) else null
-            if (next == null) finish(Result.success(response)) else send(next, redirects + 1, finish)
+            if (next == null) return@start finish(Result.success(response))
+            response.close()
+            send(next, redirects + 1, finish)
         }
     }
 }
@@ -236,13 +241,62 @@ private fun Request.toNative(idleMs: Long): NSURLRequest? {
     }
 }
 
-private class Reply(val code: Int, val headers: Map<String, String>, val body: ByteArray, val length: Long)
+private class Reply(val code: Int, val headers: Map<String, String>, val body: BufferedSource, val length: Long)
+
+/** 边收边读的正文。读得慢时先让系统停一停，内存里最多攒一两兆 */
+private class StreamedBody(private val task: NSURLSessionTask) : Source {
+    private val condition = NSCondition()
+    private val arrived = Buffer()
+    private var ended = false
+    private var paused = false
+    private var failure: IOException? = null
+
+    fun append(bytes: ByteArray) = locked {
+        arrived.write(bytes)
+        if (!paused && arrived.size > HIGH_WATER) {
+            paused = true
+            task.suspend()
+        }
+        condition.signal()
+    }
+
+    fun end(error: IOException?) = locked {
+        ended = true
+        failure = error
+        condition.signal()
+    }
+
+    override fun read(sink: Buffer, byteCount: Long): Long = locked {
+        while (arrived.size == 0L && !ended) condition.wait()
+        val count = arrived.read(sink, byteCount)
+        if (paused && arrived.size < LOW_WATER) {
+            paused = false
+            task.resume()
+        }
+        if (count < 0) failure?.let { throw it }
+        count
+    }
+
+    override fun timeout(): Timeout = Timeout.NONE
+    override fun close() = task.cancel()
+
+    private inline fun <T> locked(block: () -> T): T {
+        condition.lock()
+        try { return block() } finally { condition.unlock() }
+    }
+
+    private companion object {
+        const val HIGH_WATER = 1L shl 20
+        const val LOW_WATER = 256L shl 10
+    }
+}
 
 /** 系统网络栈的薄封装：不存 Cookie 和缓存，不自动跳转，收到多少正文自己数着 */
-private object Transport {
+private class Transport(private val isDirect: Boolean) {
     private class Exchange(val finish: (Result<Reply>) -> Unit) {
         var response: NSHTTPURLResponse? = null
         val body = ByteArrayOutputStream()
+        var streamed: StreamedBody? = null
         var oversized = false
     }
 
@@ -253,12 +307,19 @@ private object Transport {
             completionHandler(null)
 
         override fun URLSession(session: NSURLSession, dataTask: NSURLSessionDataTask, didReceiveResponse: NSURLResponse, completionHandler: (NSURLSessionResponseDisposition) -> Unit) {
-            find(dataTask)?.response = didReceiveResponse as? NSHTTPURLResponse
+            val exchange = find(dataTask)
+            val response = didReceiveResponse as? NSHTTPURLResponse
+            exchange?.response = response
+            if (isDirect && exchange != null && response != null) {
+                val body = StreamedBody(dataTask).also { exchange.streamed = it }
+                exchange.finish(Result.success(Reply(response.statusCode.toInt(), response.headers(), body.buffer(), response.expectedContentLength)))
+            }
             completionHandler(NSURLSessionResponseAllow)
         }
 
         override fun URLSession(session: NSURLSession, dataTask: NSURLSessionDataTask, didReceiveData: NSData) {
             val exchange = find(dataTask) ?: return
+            exchange.streamed?.let { return it.append(didReceiveData.toByteArray()) }
             val size = didReceiveData.length.toInt()
             if (size > 0 && !exchange.oversized) {
                 val chunk = ByteArray(size)
@@ -273,14 +334,14 @@ private object Transport {
 
         override fun URLSession(session: NSURLSession, task: NSURLSessionTask, didCompleteWithError: NSError?) {
             val exchange = synchronized(exchanges) { exchanges.remove(task.taskIdentifier.toULong()) } ?: return
+            exchange.streamed?.let { return it.end(didCompleteWithError?.let(::networkFailure)) }
             val response = exchange.response
             if (response == null || (didCompleteWithError != null && !exchange.oversized)) {
                 exchange.finish(Result.failure(networkFailure(didCompleteWithError)))
                 return
             }
-            val headers = response.allHeaderFields.entries.associate { (name, value) -> name.toString() to value.toString() }
             val body = exchange.body.toByteArray()
-            exchange.finish(Result.success(Reply(response.statusCode.toInt(), headers, body, if (exchange.oversized) MAX_BODY_BYTES else body.size.toLong())))
+            exchange.finish(Result.success(Reply(response.statusCode.toInt(), response.headers(), Buffer().write(body), if (exchange.oversized) MAX_BODY_BYTES else body.size.toLong())))
         }
     }
 
@@ -293,7 +354,8 @@ private object Transport {
             URLCache = null
             URLCredentialStorage = null
             requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
-            HTTPMaximumConnectionsPerHost = 6
+            HTTPMaximumConnectionsPerHost = if (isDirect) 24 else 6
+            if (isDirect) connectionProxyDictionary = emptyMap<Any?, Any?>()
         },
         delegate, null
     )
@@ -306,7 +368,14 @@ private object Transport {
         onStarted(task)
         task.resume()
     }
+
+    companion object {
+        val shared by lazy { Transport(isDirect = false) }
+        val direct by lazy { Transport(isDirect = true) }
+    }
 }
+
+private fun NSHTTPURLResponse.headers(): Map<String, String> = allHeaderFields.entries.associate { (name, value) -> name.toString() to value.toString() }
 
 internal fun networkFailure(error: NSError?): IOException {
     val message = error?.localizedDescription ?: "no response"

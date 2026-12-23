@@ -41,34 +41,50 @@ private val appleNames = listOf(
     "\\p{IsHan}" to HAN
 )
 
-/** 苹果平台的对象没有自带的锁，把 `@Synchronized` 函数的函数体整个包进 `synchronized`，行数不变 */
+private val synchronizedMark = Regex("@(?:[gs]et:)?Synchronized\\b ?")
+
+/** 苹果平台的对象没有自带的锁，把 `@Synchronized` 函数的函数体整个包进 `synchronized`，行数不变。认不出的写法直接停下，不能悄悄漏掉一把锁 */
 private class SynchronizedFunctions : (String) -> String {
     private var pending = false
+    private var inHead = false
     private var depth = 0
 
     override fun invoke(line: String): String {
-        val code = line.trimEnd()
-        if (code.trim() == "@Synchronized") return "".also { require(!pending) { "two @Synchronized in a row" }; pending = true; depth = 0 }
+        val text = line.trimStart()
+        val isComment = text.startsWith("/") || text.startsWith("*")
         // 所有文件共用这一个对象，上一个文件里没认完的不能带到下一个
         require(!pending || !line.startsWith("package ")) { "@Synchronized without a function" }
-        // 函数前面可能还有别的注解和注释
-        if (!pending || depth == 0 && "fun " !in code && !code.endsWith("{") && !code.trimStart().startsWith(")")) return line
+        if (isComment || synchronizedMark !in line) return if (pending && !isComment) lock(line) else line
+        require(!pending && "@Synchronized" in line) { "unknown use of @Synchronized: $line" }
+        pending = true
+        inHead = false
+        depth = 0
+        return line.replaceFirst(synchronizedMark, "").let { if (it.isBlank()) "" else lock(it) }
+    }
+
+    private fun lock(line: String): String {
+        val code = line.trimEnd()
+        if (!inHead) {
+            inHead = Regex("\\bfun ").containsMatchIn(code)
+            // 函数前面可能还有别的注解
+            require(inHead || code.isEmpty() || code.trimStart().startsWith("@")) { "@Synchronized is only known on functions: $line" }
+            if (!inHead) return line
+        }
+        // 参数的默认值也有等号，括号里的不算
         val body = code.indices.firstOrNull { place ->
             if (code[place] == '(') depth++ else if (code[place] == ')') depth--
-            // 参数的默认值也有等号，括号里的不算
-            depth == 0 && place > 0 && code[place] == '=' && code[place - 1] == ' '
-        }
-        if (body != null) {
-            val value = code.substring(body + 1).trim()
-            // 分成几行写的认不出在哪里结束，宁可停下，也不能悄悄漏掉这把锁
-            require(value.isNotEmpty() && value.count { it == '{' } == value.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
-            pending = false
-            return "${code.substring(0, body)}= synchronized(this) { $value }"
-        }
-        if (depth > 0 || !code.endsWith("{")) return line
+            depth == 0 && (code[place] == '{' || code[place] == '=' && place > 0 && code[place - 1] == ' ')
+        } ?: return line
         pending = false
-        val head = code.dropLast(1).trimEnd()
-        return head + (if (head.endsWith(")")) ": Unit" else "") + " = synchronized(this) {"
+        val isBlock = code[body] == '{'
+        val head = code.substring(0, body).trimEnd()
+        val start = head + (if (isBlock && head.endsWith(")")) ": Unit" else "") + " = synchronized(this) {"
+        val rest = code.substring(body + 1).trim()
+        if (isBlock && rest.isEmpty()) return start
+        // 分成几行写的认不出在哪里结束
+        val opened = rest.count { it == '{' } + (if (isBlock) 1 else 0)
+        require(rest.isNotEmpty() && opened == rest.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
+        return if (isBlock) "$start $rest" else "$start $rest }"
     }
 }
 

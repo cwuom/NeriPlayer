@@ -43,6 +43,21 @@ class LocalPlaylistShownNamesTest : LocalPlaylistRepositoryTestSupport() {
         assertEquals("My name" to song.name, saved.customName to saved.originalName)
     }
 
+    @Test
+    fun `saving many shown songs at once does not carry the shown names along`() = runTest {
+        val other = remoteNeteaseSong(id = 90_002L, name = "Other (Live)")
+        val otherShown = other.copy(name = "Other").also { SongLabels.remember(other, it) }
+        val repository = repository()
+        repository.updatePlaylists(listOf(playlist(5L, "Mine", song, other)))
+
+        repository.updateSongsMetadata(listOf(shown, otherShown).map { it to it.copy(customArtist = "Me") }, triggerSync = false)
+
+        val saved = repository.playlists.value.single().songs
+        assertOriginal(saved.first())
+        assertEquals(listOf(song.name, other.name), saved.map { it.name })
+        assertEquals(listOf("Me", "Me"), saved.map { it.customArtist })
+    }
+
     private fun assertOriginal(saved: SongItem) =
         assertEquals(listOf(song.name, song.artist, song.coverUrl), listOf(saved.name, saved.artist, saved.coverUrl))
 

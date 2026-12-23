@@ -31,9 +31,6 @@ struct SyncPage: View {
         .sheet(item: $connecting) { target in
             if target == .github { GitHubForm() } else { WebDavForm() }
         }
-        .confirmationDialog("断开这个同步？", isPresented: .init(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { item in
-            Button("断开", role: .destructive) { app.perform { try await app.core.sync.disconnect(target: item.target) } }
-        } message: { _ in Text("云端和这台设备上的数据都会留着，只是不再互相同步") }
     }
 
     private func section(_ target: SyncTarget) -> some View {
@@ -56,6 +53,9 @@ struct SyncPage: View {
                 .disabled(item.isRunning)
                 Toggle("自动同步", isOn: .init(get: { item.isAutomatic }, set: { on in app.perform { try await app.core.sync.setAutomatic(target: target, enabled: on) } }))
                 Button("断开", role: .destructive) { disconnecting = item }.disabled(item.isRunning)
+                    .confirmationDialog("断开这个同步？", isPresented: .init(get: { disconnecting?.target == target }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { item in
+                        Button("断开", role: .destructive) { app.perform { try await app.core.sync.disconnect(target: item.target) } }
+                    } message: { _ in Text("云端和这台设备上的数据都会留着，只是不再互相同步") }
             } else {
                 Button { connecting = target } label: {
                     Label { Text("连接 \(target.displayName)") } icon: { Image(systemName: target.symbol) }
@@ -107,7 +107,7 @@ private struct WebDavForm: View {
     @State private var password = ""
 
     var body: some View {
-        ConnectForm(title: "连接 WebDAV", canConnect: !address.isEmpty && !username.isEmpty) {
+        ConnectForm(title: "连接 WebDAV", canConnect: !address.isEmpty && !username.isEmpty, hasInput: !(address + folder + username + password).isEmpty) {
             Section {
                 TextField("地址，例如 https://dav.example.com/dav", text: $address).keyboardType(.URL).textContentType(.URL)
                 TextField("目录（可不填）", text: $folder)
@@ -132,7 +132,7 @@ private struct GitHubForm: View {
     @State private var repository = "neriplayer-backup"
 
     var body: some View {
-        ConnectForm(title: "连接 GitHub", canConnect: !token.isEmpty && !repository.isEmpty) {
+        ConnectForm(title: "连接 GitHub", canConnect: !token.isEmpty && !repository.isEmpty, hasInput: !token.isEmpty) {
             Section {
                 SecureField("访问令牌", text: $token)
                 TextField("仓库名", text: $repository)
@@ -147,18 +147,20 @@ private struct GitHubForm: View {
 private struct ConnectForm<Fields: View>: View {
     let title: LocalizedStringKey
     let canConnect: Bool
+    /// 填过东西就不让一划就关
+    let hasInput: Bool
     @ViewBuilder let fields: Fields
     let connect: () async throws -> SyncTrouble?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var isConnecting = false
-    @State private var trouble: SyncTrouble?
+    @State private var problem: LocalizedStringResource?
 
     var body: some View {
         NavigationStack {
             Form {
                 fields
-                if let trouble { Label(String(localized: trouble.text), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                if let problem { Label(String(localized: problem), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -171,16 +173,16 @@ private struct ConnectForm<Fields: View>: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isConnecting)
+        .interactiveDismissDisabled(isConnecting || hasInput)
     }
 
     private func run() {
         isConnecting = true
-        trouble = nil
+        problem = nil
         Task {
             defer { isConnecting = false }
-            trouble = (try? await connect()) ?? nil
-            guard trouble == nil else { return }
+            do { problem = try await connect()?.text } catch { problem = error.kind.text }
+            guard problem == nil else { return }
             app.show("已连接，正在同步", symbol: "arrow.triangle.2.circlepath")
             dismiss()
         }

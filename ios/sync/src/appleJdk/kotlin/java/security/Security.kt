@@ -134,15 +134,20 @@ class MessageDigest private constructor(private val engine: Engine) {
             }
         )
 
-        fun isEqual(left: ByteArray, right: ByteArray): Boolean = left.contentEquals(right)
+        /** 比较口令用，不管在哪一位不同都花一样的时间 */
+        fun isEqual(left: ByteArray, right: ByteArray): Boolean {
+            var difference = left.size xor right.size
+            for (index in left.indices) difference = difference or (left[index].toInt() xor (right.getOrNull(index)?.toInt() ?: 0))
+            return difference == 0
+        }
     }
 }
 
 class DigestInputStream(source: InputStream, val messageDigest: MessageDigest) : FilterInputStream(source) {
-    override fun read(): Int = input.read().also { if (it >= 0) messageDigest.update(it.toByte()) }
+    override fun read(): Int = `in`.read().also { if (it >= 0) messageDigest.update(it.toByte()) }
 
     override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
-        input.read(bytes, offset, length).also { if (it > 0) messageDigest.update(bytes, offset, it) }
+        `in`.read(bytes, offset, length).also { if (it > 0) messageDigest.update(bytes, offset, it) }
 
     override fun skip(count: Long): Long {
         val buffer = ByteArray(minOf(count, 8192L).toInt().coerceAtLeast(1))

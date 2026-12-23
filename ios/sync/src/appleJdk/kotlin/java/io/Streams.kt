@@ -93,12 +93,12 @@ internal fun checkRange(bytes: ByteArray, offset: Int, length: Int) {
     if (offset < 0 || length < 0 || length > bytes.size - offset) throw IndexOutOfBoundsException()
 }
 
-open class FilterInputStream(protected val input: InputStream) : InputStream() {
-    override fun read(): Int = input.read()
-    override fun read(bytes: ByteArray, offset: Int, length: Int): Int = input.read(bytes, offset, length)
-    override fun skip(count: Long): Long = input.skip(count)
-    override fun available(): Int = input.available()
-    override fun close() = input.close()
+open class FilterInputStream(protected val `in`: InputStream) : InputStream() {
+    override fun read(): Int = `in`.read()
+    override fun read(bytes: ByteArray, offset: Int, length: Int): Int = `in`.read(bytes, offset, length)
+    override fun skip(count: Long): Long = `in`.skip(count)
+    override fun available(): Int = `in`.available()
+    override fun close() = `in`.close()
 }
 
 open class FilterOutputStream(protected val out: OutputStream) : OutputStream() {
@@ -250,14 +250,14 @@ open class DataInputStream(input: InputStream) : FilterInputStream(input), DataI
         checkRange(bytes, offset, length)
         var done = 0
         while (done < length) {
-            val count = input.read(bytes, offset + done, length - done)
+            val count = `in`.read(bytes, offset + done, length - done)
             if (count < 0) throw EOFException()
             done += count
         }
     }
 
-    fun skipBytes(count: Int): Int = input.skip(count.toLong()).toInt()
-    override fun readUnsignedByte(): Int = input.read().also { if (it < 0) throw EOFException() }
+    fun skipBytes(count: Int): Int = `in`.skip(count.toLong()).toInt()
+    override fun readUnsignedByte(): Int = `in`.read().also { if (it < 0) throw EOFException() }
     override fun readByte(): Byte = readUnsignedByte().toByte()
     fun readBoolean(): Boolean = readUnsignedByte() != 0
     fun readUnsignedShort(): Int = readNumber(2).toInt()

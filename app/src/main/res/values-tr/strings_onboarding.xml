@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Değişiklikleri canlı görmek için mini oynatıcıya dokunun veya yukarı kaydırın</string>
     <string name="onboarding_preview_hint_lyrics_desc">Sözler sayfasındaki değişiklikleri görmek için mini oynatıcıya dokunun</string>
     <string name="onboarding_preview_hint_open">Aç</string>
+    <string name="onboarding_preview_button_notice">%1$s: kurulum bitince kullanılabilir</string>
     <string name="onboarding_controls_preview_lyric_1">Dün gece yine doğudan yel esti</string>
     <string name="onboarding_controls_preview_lyric_2">Doğuya akan bir ırmak gibi</string>
     <string name="onboarding_controls_preview_lyric_3">Bir kalp ne kadar keder taşır</string>

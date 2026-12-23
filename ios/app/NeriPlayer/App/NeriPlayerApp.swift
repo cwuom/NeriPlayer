@@ -67,6 +67,7 @@ private struct PlayerCommands: Commands {
 private extension AppModel {
     func sceneChanged(_ phase: ScenePhase) {
         together.sceneChanged(phase)
+        lan.sceneChanged(phase)
         vocals.sceneChanged(phase)
         // 随时可能被系统结束，进后台先把进度存好
         if phase == .background {
@@ -78,6 +79,7 @@ private extension AppModel {
         }
         if phase == .active {
             surfaces?.refreshWidgets()
+            Task { await dataServer.resume() }
             surfaces?.updateActivity()
             if isReady {
                 core.sync.syncIfStale()

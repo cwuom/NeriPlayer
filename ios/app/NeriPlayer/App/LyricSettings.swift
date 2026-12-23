@@ -25,6 +25,8 @@ nonisolated struct LyricSettings: Codable, Equatable, Sendable {
     var usesAiSubtitles = true
     /// 没有逐字时间的歌词，在本机听一遍补上。要先下载模型
     var alignsWords = false
+    /// 自带逐字时间的也听一遍再校准
+    var alwaysCalibrates = false
     /// 各家来源默认提前多少，只记改过的
     var offsets: [String: Int64] = [:]
 

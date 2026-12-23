@@ -60,9 +60,6 @@ struct VocalSheet: View {
         }
         .presentationDetents([.fraction(0.72), .large])
         .presentationDragIndicator(.visible)
-        .confirmationDialog("删除人声分离模型？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { vocals.installer.remove() }
-        } message: { Text("以后要用时需要重新下载。") }
     }
 
     private var hero: some View {
@@ -154,6 +151,9 @@ struct VocalSheet: View {
         Section {
             LabeledContent("人声分离模型", value: app.vocals.installer.bytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
             Button("删除模型", role: .destructive) { confirmsRemoval = true }
+                .confirmationDialog("删除人声分离模型？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                    Button("删除", role: .destructive) { app.vocals.installer.remove() }
+                } message: { Text("以后要用时需要重新下载。") }
         } footer: { Text("分离在本机完成，不上传音频。模型按 CC BY-NC-SA 4.0 提供，只能用于非商业用途。") }
     }
 

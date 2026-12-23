@@ -47,6 +47,13 @@ data class Song(
             Platform.SUBSONIC -> "subsonic:$id"
             Platform.MOD -> "mod:$id"
         }
+
+    /** 在局域网里跟着别人的手机听的歌，这台设备上没有，不能收藏、下载，也不进历史 */
+    val isBorrowed: Boolean get() = platform == Platform.LOCAL && id.startsWith(BORROWED)
+
+    companion object {
+        internal const val BORROWED = "lan-session:"
+    }
 }
 
 @Serializable

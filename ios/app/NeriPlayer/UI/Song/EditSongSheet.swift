@@ -20,6 +20,7 @@ struct EditSongSheet: View {
     @State private var target: SongFileWriter.Target?
     @State private var asksWhere = false
     @State private var isSaving = false
+    @State private var failure: LocalizedStringResource?
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,11 @@ struct EditSongSheet: View {
                     } else {
                         Text("平台上的歌不会动。保存时可以选要不要一起写进这台设备上的文件。")
                     }
+                }
+                if let failure {
+                    Section {
+                        Button("重试", systemImage: "arrow.clockwise") { Task { await load() } }
+                    } header: { Text("原来的信息没有载入，暂时不能保存") } footer: { Text(failure) }
                 }
                 Section {
                     Button("按歌名自动补全", systemImage: "text.magnifyingglass") { isMatching = true }
@@ -91,7 +97,12 @@ struct EditSongSheet: View {
         .alert("图片链接", isPresented: $isAskingLink) {
             TextField("https://", text: $link).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
             Button("取消", role: .cancel) {}
-            Button("使用") { if let url = URL(string: link.trimmed), url.scheme?.hasPrefix("http") == true { cover = url.absoluteString } }
+            Button("使用") {
+                guard let url = URL(string: link.trimmed), url.scheme?.hasPrefix("http") == true else {
+                    return app.show("这个链接打不开，要以 https:// 开头", symbol: "exclamationmark.triangle")
+                }
+                cover = url.absoluteString
+            }
         }
         .interactiveDismissDisabled(isDirty)
     }
@@ -134,8 +145,12 @@ struct EditSongSheet: View {
     private var isDirty: Bool { title != song.title || artist != song.artist || cover != song.coverUrl }
 
     private func load() async {
-        (title, artist, cover) = (song.title, song.artist, song.coverUrl)
-        original = try? await app.core.details.original(song: song)
+        // 重试时已经改过的字要留着
+        if failure == nil { (title, artist, cover) = (song.title, song.artist, song.coverUrl) }
+        do {
+            original = try await app.core.details.original(song: song)
+            failure = nil
+        } catch { failure = error.kind.text }
         edit = try? await app.core.details.edit(song: song)
         target = await writer.target(of: song)
     }

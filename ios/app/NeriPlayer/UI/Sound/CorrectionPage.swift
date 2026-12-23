@@ -14,13 +14,13 @@ struct CorrectionPage: View {
         Form {
             Section {
                 Toggle("启用耳机校正", isOn: $sound.shape.parametricEnabled).disabled(bands.isEmpty)
-            } footer: { Text("按耳机型号把声音调得更接近标准，换风格预设时会保留。") }
+            } footer: { Text(bands.isEmpty ? "先按型号找到你的耳机，或者自己加一个频段，就能打开。" : "按耳机型号把声音调得更接近标准，换风格预设时会保留。") }
             Section {
-                NavigationLink { HeadphoneSearchPage().pageBackdrop(hasBackdrop) } label: { Label("在线查询 AutoEq", systemImage: "magnifyingglass") }
+                NavigationLink { HeadphoneSearchPage().pageBackdrop(hasBackdrop) } label: { Label("按型号找耳机", systemImage: "magnifyingglass") }
                 Button("导入 AutoEq 文本", systemImage: "doc.plaintext") { asksText = true }
             }
             Section {
-                SoundSlider(title: "整体音量（前级）", note: "均衡器提升太多出现破音时，在这里整体调低一点", value: $sound.shape.preampDb, range: -12...6, step: 0.5, format: SoundFormat.decibels)
+                SoundSlider(title: "整体音量", note: "均衡器提升太多出现破音时，在这里整体调低一点", value: $sound.shape.preampDb, range: -12...6, step: 0.5, format: SoundFormat.decibels)
             }
             Section {
                 ForEach(bands.indices, id: \.self) { index in
@@ -38,12 +38,14 @@ struct CorrectionPage: View {
                 }
                 if !bands.isEmpty {
                     Button("清空", systemImage: "trash", role: .destructive) {
+                        let before = sound.shape
                         withAnimation(Motion.gentle) {
                             var shape = sound.shape
                             shape.parametricBands = []
                             shape.parametricEnabled = false
                             sound.shape = shape
                         }
+                        app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") { withAnimation(Motion.gentle) { app.sound.shape = before } })
                     }
                 }
             } header: { Text("校正频段") }
@@ -184,7 +186,9 @@ private struct HeadphoneSearchPage: View {
     @State private var phase = Phase.idle
     @State private var applying: String?
 
-    private enum Phase: Equatable { case idle, loading, loaded, failed }
+    @State private var attempt = 0
+
+    private enum Phase: Equatable { case idle, loading, loaded, failed(ErrorKind) }
 
     var body: some View {
         List(results, id: \.path) { item in
@@ -205,7 +209,7 @@ private struct HeadphoneSearchPage: View {
         .overlay {
             switch phase {
             case .loading where results.isEmpty: ProgressView()
-            case .failed: ContentUnavailableView("无法加载耳机列表", systemImage: "wifi.exclamationmark", description: Text("检查一下网络，稍后再试。"))
+            case .failed(let kind): FailureView(kind: kind) { attempt += 1 }
             case .loaded where results.isEmpty: ContentUnavailableView("没有找到匹配的耳机", systemImage: "headphones", description: Text("换个型号试试，比如只输入数字和字母。"))
             case .idle: ContentUnavailableView("搜索耳机型号", systemImage: "headphones", description: Text("应用后会替换现在的校正频段和前级音量。"))
             default: EmptyView()
@@ -214,9 +218,9 @@ private struct HeadphoneSearchPage: View {
         .searchable(text: $keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索耳机型号")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .navigationTitle("在线查询 AutoEq")
+        .navigationTitle("按型号找耳机")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: keyword) {
+        .task(id: "\(attempt)-\(keyword)") {
             let wanted = keyword.trimmed
             guard !wanted.isEmpty else {
                 results = []
@@ -229,7 +233,7 @@ private struct HeadphoneSearchPage: View {
             do {
                 results = try await app.core.sound.headphones(keyword: wanted)
                 phase = .loaded
-            } catch { if !Task.isCancelled { phase = .failed } }
+            } catch { if !Task.isCancelled { phase = .failed(error.kind) } }
         }
     }
 

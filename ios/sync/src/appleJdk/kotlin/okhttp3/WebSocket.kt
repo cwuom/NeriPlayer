@@ -3,10 +3,12 @@
 package okhttp3
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import moe.ouom.neriplayer.kmp.jdk.synchronized
 import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import moe.ouom.neriplayer.kmp.jdk.toNSData
 import moe.ouom.neriplayer.engine.network.SessionRoute
+import okio.Buffer
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
@@ -33,6 +35,8 @@ private const val HANDSHAKE_TIMEOUT_SECONDS = 20.0
 
 interface WebSocket {
     fun send(text: String): Boolean
+    /** 交给系统但还没发出去的字节数 */
+    fun queueSize(): Long
     fun close(code: Int, reason: String?): Boolean
     fun cancel()
 }
@@ -40,15 +44,17 @@ interface WebSocket {
 abstract class WebSocketListener {
     open fun onOpen(webSocket: WebSocket, response: Response) = Unit
     open fun onMessage(webSocket: WebSocket, text: String) = Unit
+    open fun onClosing(webSocket: WebSocket, code: Int, reason: String) = Unit
     open fun onClosed(webSocket: WebSocket, code: Int, reason: String) = Unit
     open fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = Unit
 }
 
 /** 收到关闭或出错后只报一次，之后的回调都不再传出去 */
-private class NativeWebSocket(private val request: Request, private val listener: WebSocketListener, private val pingMs: Long) : WebSocket {
+private class NativeWebSocket(private val request: Request, private val listener: WebSocketListener, private val pingMs: Long, private val isDirect: Boolean) : WebSocket {
     private var task: NSURLSessionWebSocketTask? = null
     private var finished = false
     private var awaitsPong = false
+    private val queued = AtomicLong()
 
     fun open() {
         val address = NSURL.URLWithString(request.url.toString().replaceFirst("http", "ws"))
@@ -57,7 +63,7 @@ private class NativeWebSocket(private val request: Request, private val listener
             setTimeoutInterval(HANDSHAKE_TIMEOUT_SECONDS)
             request.headers.pairs.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
         }
-        val started = WebSockets.start(native, this)
+        val started = (if (isDirect) WebSockets.direct else WebSockets.shared).start(native, this)
         synchronized(this) { task = started }
         started.resume()
         receive(started)
@@ -94,7 +100,10 @@ private class NativeWebSocket(private val request: Request, private val listener
     }
 
     fun closed(code: Int, reason: NSData?) {
-        if (finish()) listener.onClosed(this, code, reason?.toByteArray()?.decodeToString().orEmpty())
+        if (!finish()) return
+        val text = reason?.toByteArray()?.decodeToString().orEmpty()
+        listener.onClosing(this, code, text)
+        listener.onClosed(this, code, text)
     }
 
     fun completed(task: NSURLSessionTask, error: NSError?) {
@@ -112,9 +121,13 @@ private class NativeWebSocket(private val request: Request, private val listener
 
     override fun send(text: String): Boolean {
         val open = synchronized(this) { task.takeUnless { finished } } ?: return false
-        open.sendMessage(NSURLSessionWebSocketMessage(text)) { }
+        val size = text.length.toLong()
+        queued.addAndGet(size)
+        open.sendMessage(NSURLSessionWebSocketMessage(text)) { queued.addAndGet(-size) }
         return true
     }
+
+    override fun queueSize(): Long = queued.get()
 
     override fun close(code: Int, reason: String?): Boolean {
         val open = synchronized(this) { task.takeUnless { finished } } ?: return false
@@ -125,10 +138,10 @@ private class NativeWebSocket(private val request: Request, private val listener
     override fun cancel() { synchronized(this) { task }?.cancel() }
 }
 
-internal fun openWebSocket(request: Request, listener: WebSocketListener, pingMs: Long): WebSocket =
-    NativeWebSocket(request, listener, pingMs).also { it.open() }
+internal fun openWebSocket(request: Request, listener: WebSocketListener, pingMs: Long, isDirect: Boolean): WebSocket =
+    NativeWebSocket(request, listener, pingMs, isDirect).also { it.open() }
 
-private object WebSockets {
+private class WebSockets(isDirect: Boolean) {
     private val sockets = HashMap<ULong, NativeWebSocket>()
 
     private val delegate = object : NSObject(), NSURLSessionWebSocketDelegateProtocol {
@@ -153,6 +166,7 @@ private object WebSockets {
             HTTPCookieStorage = null
             URLCache = null
             URLCredentialStorage = null
+            if (isDirect) connectionProxyDictionary = emptyMap<Any?, Any?>()
         },
         delegate, null
     )
@@ -164,5 +178,10 @@ private object WebSockets {
         task.maximumMessageSize = MAX_MESSAGE_BYTES
         synchronized(sockets) { sockets[task.taskIdentifier.toULong()] = socket }
         return task
+    }
+
+    companion object {
+        val shared by lazy { WebSockets(isDirect = false) }
+        val direct by lazy { WebSockets(isDirect = true) }
     }
 }

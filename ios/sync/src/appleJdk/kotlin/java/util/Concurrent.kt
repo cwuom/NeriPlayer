@@ -7,7 +7,7 @@ import moe.ouom.neriplayer.kmp.jdk.synchronized
 typealias CancellationException = kotlin.coroutines.cancellation.CancellationException
 
 /** 元素很少、访问不频繁，整张表共用一把锁就够。遍历看到的是那一刻的快照，之后的改动看不到 */
-class ConcurrentHashMap<K, V : Any> : AbstractMutableMap<K, V>() {
+open class ConcurrentHashMap<K, V : Any> : AbstractMutableMap<K, V>() {
     private val table = HashMap<K, V>()
 
     private class Slot<K, V>(override val key: K, override val value: V, private val change: (K, V) -> Unit) : MutableMap.MutableEntry<K, V> {

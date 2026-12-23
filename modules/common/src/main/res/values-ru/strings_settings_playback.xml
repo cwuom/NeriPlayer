@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">Ниже мягко следует перевод</string>
     <string name="settings_floating_lyrics_enable">Включить плавающий текст</string>
     <string name="settings_floating_lyrics_enable_desc">Показывать плавающий текст при воспроизведении</string>
+    <string name="settings_floating_lyrics_mode">Способ отображения</string>
+    <string name="settings_floating_lyrics_mode_text">По горизонтали</string>
+    <string name="settings_floating_lyrics_mode_side_island">Боковой остров</string>
+    <string name="settings_floating_lyrics_side_island_guide">Текст идёт вертикально у края экрана. Тяните, чтобы сдвинуть его выше, ниже или на другую сторону. Задвиньте его за край, чтобы свернуть в тонкую линию, и нажмите на линию, чтобы развернуть.</string>
     <string name="settings_floating_lyrics_permission_required">Нужен показ поверх других приложений</string>
     <string name="settings_floating_lyrics_hide_in_app">Скрывать в приложении</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Показывать только вне NeriPlayer</string>

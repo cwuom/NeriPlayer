@@ -44,3 +44,6 @@ internal expect fun testEnvironment(name: String): String?
 
 /** 用来认出“主线程” */
 internal expect fun currentThreadId(): Long
+
+/** 测试里开的房间不往外广播，免得同一个网络里的手机看到 */
+internal expect fun keepRoomsPrivate()

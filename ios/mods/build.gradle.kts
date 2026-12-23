@@ -93,5 +93,5 @@ tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
     workingDir = android.dir("modules/mod").asFile.path
     environment("NERI_MOD_ASSETS", runtimeScripts.asFile.path)
     environment("NERI_MOD_DOCS", documentation.asFile.path)
-    environment("NERI_SYNC_FIXTURES", android.dir("modules/mod/src/test/resources").asFile.path)
+    environment("NERI_TEST_FIXTURES", android.dir("modules/mod/src/test/resources").asFile.path)
 }

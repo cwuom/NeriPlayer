@@ -6,13 +6,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Used to connect to the music server on your home network"
+            "value": "Used to connect to the music server on your home network and to listen together with devices on the same Wi-Fi"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用来连接你家里的音乐服务器"
+            "value": "用来连接你家里的音乐服务器，和同一个 Wi-Fi 里的设备一起听"
           }
         },
         "fr": {

@@ -48,6 +48,9 @@ struct PhoneLoginView: View {
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
                         .disabled(isBusy || wait > 0 || number.trimmed.isEmpty)
+                            .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
+                                Button("发送验证码", action: sendCode)
+                            } message: { Text("将发送验证码到 +\(country.trimmed) \(number.trimmed)") }
                     }
                 }
             } footer: { Text("手机号和密码只发送给网易云音乐官方接口，本机不保存密码") }
@@ -72,9 +75,6 @@ struct PhoneLoginView: View {
                 wait -= 1
             }
         }
-        .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
-            Button("发送验证码", action: sendCode)
-        } message: { Text("将发送验证码到 +\(country.trimmed) \(number.trimmed)") }
     }
 
     private func sendCode() {

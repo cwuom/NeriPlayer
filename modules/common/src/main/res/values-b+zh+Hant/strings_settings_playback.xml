@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">翻譯會更輕地跟在下面</string>
     <string name="settings_floating_lyrics_enable">啟用懸浮歌詞</string>
     <string name="settings_floating_lyrics_enable_desc">開啟後播放時使用懸浮歌詞樣式</string>
+    <string name="settings_floating_lyrics_mode">顯示方式</string>
+    <string name="settings_floating_lyrics_mode_text">橫排文字</string>
+    <string name="settings_floating_lyrics_mode_side_island">直排小島</string>
+    <string name="settings_floating_lyrics_side_island_guide">歌詞直排顯示在螢幕側邊，拖曳可以調整高度或換到另一側。往螢幕邊緣推會收成一條細線，點一下細線再展開。</string>
     <string name="settings_floating_lyrics_permission_required">需要允許「顯示在其他應用程式上層」，開啟時會跳至系統授權頁</string>
     <string name="settings_floating_lyrics_hide_in_app">應用程式內隱藏</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">開啟 NeriPlayer 時隱藏懸浮歌詞，避免遮擋頁面</string>

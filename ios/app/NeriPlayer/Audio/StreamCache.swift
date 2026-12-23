@@ -8,6 +8,8 @@ nonisolated struct StreamSource: Sendable {
     var headers: [String: String] = [:]
     var mimeType: String?
     var fileExtension: String = "mp3"
+    /// 从房主的手机那里取。它同时只给一个人传两路，忙的时候等一下再来，不算失败
+    var isFromRoom = false
 }
 
 /// 出错页面和登录页也会用 200 返回，不能当成声音存下来

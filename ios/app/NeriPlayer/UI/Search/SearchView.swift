@@ -225,6 +225,8 @@ struct SearchView: View {
             }
             if found.isLoadingMore {
                 ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden)
+            } else if found.hasFailed {
+                Button("后面的没有载入，点这里重试", action: loadMore).font(.subheadline).buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44).listRowSeparator(.hidden)
             }
         }
     }

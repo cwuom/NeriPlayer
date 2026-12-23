@@ -40,15 +40,24 @@ final class AppModel {
     @ObservationIgnored let sound: SoundModel
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
+    @ObservationIgnored let lan: LanModel
     @ObservationIgnored let mods: ModsModel
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
+    @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
+    @ObservationIgnored lazy var completion = CompletionModel(core: core) { [weak self] keys in
+        // 正在放的那首换了歌词，歌词页马上换成新的
+        if let self, let key = player.song?.key, keys.contains(key) { lyrics.reload() }
+    } onFinish: { [weak self] saved, failed in
+        self?.show(failed == 0 ? "已补全 \(saved) 首歌曲" : "歌曲信息补全完成：成功 \(saved) 首，失败 \(failed) 首", symbol: "wand.and.sparkles")
+    }
     @ObservationIgnored let wallpaper = Wallpaper()
     @ObservationIgnored private(set) var surfaces: SystemSurfaces?
     @ObservationIgnored private let bridge: PlaybackBridge
     @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private let toasts = ToastLayer()
     @ObservationIgnored private var starting: Task<Void, Never>?
 
     private(set) var isReady = false
@@ -117,6 +126,7 @@ final class AppModel {
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
+        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
         mods = ModsModel(core: core.mods)
         mods.app = self
         wallpaper.load(blur: settings.look.wallpaperBlur)
@@ -246,6 +256,8 @@ final class AppModel {
             self?.show("现在不能出声，可能正在通话", symbol: "speaker.slash")
         }
         together.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
+        lan.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
+        lan.onLyricsChanged = { [weak self] in self?.lyrics.roomLyricsChanged() }
         downloads.onFailures = { [weak self] failures in
             if failures.count == 1, let only = failures.first {
                 self?.show("《\(only.song.title)》没下成：\(String(localized: only.kind.downloadText))", symbol: "exclamationmark.triangle")
@@ -406,7 +418,7 @@ final class AppModel {
             core.heartbeat.stop()
         } else if !player.isShuffled {
             core.player.toggleShuffle()
-        } else if accounts.netease != nil, !together.isActive, core.heartbeat.canStartFrom(song: player.song) {
+        } else if accounts.netease != nil, !isListeningTogether, core.heartbeat.canStartFrom(song: player.song) {
             Task {
                 do {
                     try await core.heartbeat.start()
@@ -468,12 +480,16 @@ final class AppModel {
 
     func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil) {
         toastTask?.cancel()
+        toasts.raise(for: self)
         withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol, action: action) }
+        AccessibilityNotification.Announcement(String(localized: text)).post()
         toastTask = Task {
             // 有按钮的多留一会儿，来得及点
             try? await Task.sleep(for: .seconds(action == nil ? 2.6 : 6))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { toast = nil }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { toasts.lower() }
         }
     }
 
@@ -517,6 +533,9 @@ final class AppModel {
 
     // MARK: 歌曲操作
 
+    /// 在云端或局域网的房间里
+    var isListeningTogether: Bool { together.isActive || lan.isActive }
+
     func isFavorite(_ song: Song) -> Bool { favorites.contains(song.key) }
 
     func toggleFavorite(_ song: Song) {
@@ -546,7 +565,7 @@ final class AppModel {
     }
 
     func roam(_ mode: NeteaseRoamingMode) {
-        guard !together.isActive else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
         perform { try await self.core.roaming.start(mode: mode) }
     }
 

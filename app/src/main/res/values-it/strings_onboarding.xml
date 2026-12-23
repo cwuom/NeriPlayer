@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Tocca o scorri in su il mini player per vedere le modifiche</string>
     <string name="onboarding_preview_hint_lyrics_desc">Tocca il mini player per vedere le modifiche nella pagina del testo</string>
     <string name="onboarding_preview_hint_open">Apri</string>
+    <string name="onboarding_preview_button_notice">%1$s: disponibile al termine della configurazione</string>
     <string name="onboarding_controls_preview_lyric_1">La notte scorsa soffiava il vento</string>
     <string name="onboarding_controls_preview_lyric_2">Sembra un fiume che scorre a est</string>
     <string name="onboarding_controls_preview_lyric_3">Quanta tristezza può reggere un cuore</string>

@@ -174,7 +174,7 @@ private struct SavedShelf: View {
     private var tools: some View {
         HStack(spacing: 10) {
             if section == .artists, app.accounts.netease != nil || app.accounts.youtube != nil {
-                ShelfButton(isImporting ? "正在拉取…" : "拉取远端关注", symbol: "person.crop.circle.badge.plus") {
+                ShelfButton(isImporting ? "正在导入…" : "导入我关注的歌手", symbol: "person.crop.circle.badge.plus") {
                     isImporting = true
                     app.perform {
                         defer { isImporting = false }
@@ -487,7 +487,8 @@ struct FilterField: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("筛选", text: $text).autocorrectionDisabled().submitLabel(.done)
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).frame(width: 38, height: 38).contentShape(.rect) }
+                    .padding(.trailing, -10)
                     .buttonStyle(.plain)
                     .accessibilityLabel("清除")
             }
@@ -575,10 +576,18 @@ private struct ManageCollectionsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
                 ToolbarItem(placement: .bottomBar) {
                     Button("取消收藏", systemImage: "star.slash", role: .destructive) {
-                        let gone = items.filter { selection.contains($0.key) }
+                        let before = items, gone = items.filter { selection.contains($0.key) }
                         app.perform { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
+                        app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
+                            withAnimation(Motion.gentle) { items = before }
+                            let keys = (before + others).map(\.key)
+                            app.perform {
+                                for item in gone { try await app.core.setCollectionSaved(ref: item, saved: true) }
+                                try await app.core.reorderCollections(keys: keys)
+                            }
+                        })
                         if items.isEmpty { dismiss() }
                     }
                     .labelStyle(.titleAndIcon)

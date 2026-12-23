@@ -48,8 +48,12 @@ import platform.posix.socklen_tVar
 
 class RecordedRequest(val method: String, val url: HttpUrl, val headers: Headers, val body: ByteString?)
 
-class MockResponse private constructor(val code: Int, val headers: List<Pair<String, String>>, val body: Buffer, val delayMs: Long, val chunk: Long) {
-    constructor(code: Int = 200, body: String = "") : this(code, emptyList(), Buffer().writeUtf8(body), 0, 0)
+class MockResponse private constructor(
+    val code: Int, val headers: List<Pair<String, String>>, val body: Buffer, val delayMs: Long, val chunk: Long,
+    /** 每隔多久给多少字节，为空就一次给完 */
+    val pace: Pair<Long, Long>?
+) {
+    constructor(code: Int = 200, body: String = "") : this(code, emptyList(), Buffer().writeUtf8(body), 0, 0, null)
 
     class Builder {
         private var code = 200
@@ -57,6 +61,7 @@ class MockResponse private constructor(val code: Int, val headers: List<Pair<Str
         private var body = Buffer()
         private var delayMs = 0L
         private var chunk = 0L
+        private var pace: Pair<Long, Long>? = null
 
         fun code(code: Int): Builder = apply { this.code = code }
         fun addHeader(name: String, value: String): Builder = apply { headers += name to value }
@@ -64,7 +69,8 @@ class MockResponse private constructor(val code: Int, val headers: List<Pair<Str
         fun body(content: Buffer): Builder = apply { body = content }
         fun chunkedBody(text: String, maxChunkSize: Int): Builder = body(text).apply { chunk = maxChunkSize.toLong() }
         fun headersDelay(amount: Long, unit: TimeUnit): Builder = apply { delayMs = unit.toMillis(amount) }
-        fun build(): MockResponse = MockResponse(code, headers.toList(), body, delayMs, chunk)
+        fun throttleBody(bytes: Long, period: Long, unit: TimeUnit): Builder = apply { pace = unit.toMillis(period) to bytes }
+        fun build(): MockResponse = MockResponse(code, headers.toList(), body, delayMs, chunk, pace)
     }
 }
 
@@ -212,9 +218,16 @@ class MockWebServer : AutoCloseable {
             out.writeUtf8("0\r\n\r\n")
         } else {
             out.writeUtf8("Content-Length: ${response.body.size}\r\n\r\n")
-            if (!isHead) out.writeAll(response.body.copy())
+            if (!isHead && response.pace == null) out.writeAll(response.body.copy())
         }
-        return reply(peer, out.readByteArray())
+        if (!reply(peer, out.readByteArray())) return false
+        val (periodMs, bytes) = response.pace ?: return true
+        val rest = response.body.copy()
+        while (!isHead && !rest.exhausted()) {
+            await(periodMs) { closed }
+            if (!reply(peer, rest.readByteArray(minOf(bytes, rest.size)))) return false
+        }
+        return true
     }
 
     private fun reply(peer: Int, bytes: ByteArray): Boolean {

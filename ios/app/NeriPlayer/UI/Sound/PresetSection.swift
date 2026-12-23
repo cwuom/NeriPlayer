@@ -38,12 +38,18 @@ struct PresetSection: View {
         .alert("保存为我的音效", isPresented: $asksName) {
             TextField("例如：通勤耳机", text: $text)
             Button("取消", role: .cancel) {}
-            Button("保存") { if sound.save(name: text, sound.shape) { app.show("已保存") } }
+            Button("保存") {
+                guard hasRoom() else { return }
+                // 没起名字也别白存，先给一个能认的
+                let name = text.trimmed.isEmpty ? String(localized: "我的音效 \(sound.settings.effects.userPresets.count + 1)") : text
+                if sound.save(name: name, sound.shape) { app.show("已保存") }
+            }
         }
         .alert("导入分享码", isPresented: $asksCode) {
             TextField("粘贴别人分享给你的音效代码", text: $text)
             Button("取消", role: .cancel) {}
             Button("导入") {
+                guard hasRoom() else { return }
                 if let name = sound.importShared(text) { app.show("已保存“\(name)”") } else { app.show("无法识别这段音效代码", symbol: "exclamationmark.triangle") }
             }
         }
@@ -65,15 +71,30 @@ struct PresetSection: View {
             }
             .contextMenu {
                 Button("复制分享码", systemImage: "doc.on.doc") { copy(preset) }
-                Button("删除", systemImage: "trash", role: .destructive) { withAnimation(Motion.gentle) { sound.delete(preset) } }
+                Button("删除", systemImage: "trash", role: .destructive) { delete(preset) }
             }
             .swipeActions {
-                Button("删除", systemImage: "trash", role: .destructive) { sound.delete(preset) }
+                Button("删除", systemImage: "trash", role: .destructive) { delete(preset) }
                 Button("复制分享码", systemImage: "doc.on.doc") { copy(preset) }.tint(.accentColor)
             }
         }
         Button("保存现在的声音", systemImage: "plus.circle") { text = ""; asksName = true }
         Button("导入分享码", systemImage: "square.and.arrow.down") { text = ""; asksCode = true }
+    }
+
+    private func hasRoom() -> Bool {
+        guard app.sound.settings.effects.userPresets.count >= SavedPreset.limit else { return true }
+        app.show("最多存 \(SavedPreset.limit) 个，先删掉一个再存", symbol: "exclamationmark.triangle")
+        return false
+    }
+
+    private func delete(_ preset: SavedPreset) {
+        let sound = app.sound
+        let index = sound.settings.effects.userPresets.firstIndex { $0.id == preset.id } ?? 0
+        withAnimation(Motion.gentle) { sound.delete(preset) }
+        app.show("已删除“\(preset.name)”", symbol: "trash", action: .init(title: "撤销") {
+            withAnimation(Motion.gentle) { sound.settings.effects.userPresets.insert(preset, at: min(index, sound.settings.effects.userPresets.count)) }
+        })
     }
 
     private func copy(_ preset: SavedPreset) {

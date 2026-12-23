@@ -76,20 +76,26 @@ struct PlayerToolButton: View {
         case .output: RouteButton().frame(width: 44, height: 40).accessibilityLabel("选择播放设备")
         case .vocals: VocalToolButton(show: showVocals)
         case .sound: button(action: showSound)
-        case .comments: sheet(.comments).disabled(app.player.song.map { !app.core.comments.isAvailable(song: $0) } ?? true)
-        case .playlist: button { if let song = app.player.song { router.addingToPlaylist = AddRequest(songs: [song]) } }
+        case .comments:
+            if let song = app.player.song, app.core.comments.isAvailable(song: song) { sheet(.comments) } else {
+                button { app.show("这首歌没有评论区", symbol: "bubble") }.opacity(0.4)
+            }
+        case .playlist: button { if let song = app.player.song { router.addingToPlaylist = AddRequest(songs: [song]) } }.disabled(isBorrowed)
         case .download: download
-        case .insight: sheet(.insight)
-        case .info: sheet(.info)
-        case .together: Button { router.showsTogether = true } label: { icon(app.together.isActive ? "person.2.fill" : tool.symbol, isOn: app.together.isActive) }.accessibilityLabel("一起听")
+        case .insight: sheet(.insight).disabled(isBorrowed)
+        case .info: sheet(.info).disabled(isBorrowed)
+        case .together: Button { router.showsTogether = true } label: { icon(app.isListeningTogether ? "person.2.fill" : tool.symbol, isOn: app.isListeningTogether) }.accessibilityLabel("一起听")
         case .share:
             if let song = app.player.song, let url = song.shareURL {
                 ShareLink(item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) { icon(tool.symbol) }
             } else {
-                button {}.disabled(true).opacity(0.4)
+                button { app.show("本机的歌没有链接可以分享", symbol: "square.and.arrow.up") }.opacity(0.4)
             }
         }
     }
+
+    /// 这首在主控的设备里，这边没有
+    private var isBorrowed: Bool { app.player.song?.isBorrowed == true }
 
     private var sleep: some View {
         Button(action: showSleepTimer) {
@@ -110,9 +116,9 @@ struct PlayerToolButton: View {
     @ViewBuilder
     private var download: some View {
         if let song = app.player.song {
-            let isDone = !song.isRemote || app.downloads.isDownloaded(song)
+            let isDone = !song.isBorrowed && (!song.isRemote || app.downloads.isDownloaded(song))
             Button { app.download([song]) } label: { icon(isDone ? "checkmark.circle" : tool.symbol).contentTransition(.symbolEffect(.replace)) }
-                .disabled(isDone)
+                .disabled(isDone || song.isBorrowed)
                 .accessibilityLabel(isDone ? "已下载" : "下载歌曲")
         }
     }

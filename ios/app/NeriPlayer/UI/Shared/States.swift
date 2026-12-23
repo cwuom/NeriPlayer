@@ -58,7 +58,14 @@ struct ToastView: View {
             } icon: {
                 Image(systemName: toast.symbol)
             }
-            if let action = toast.action { Button(action.title, action: action.run).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.tint) }
+            if let action = toast.action {
+                Button(action: action.run) {
+                    Text(action.title).fontWeight(.semibold).foregroundStyle(.tint).padding(.horizontal, 12).padding(.vertical, 6).background(.tint.opacity(0.16), in: .capsule).padding(8).contentShape(.rect)
+                }
+                .buttonStyle(.pressable)
+                .padding(.vertical, -12)
+                .padding(.trailing, -16)
+            }
         }
         .font(.subheadline.weight(.medium))
         .padding(.horizontal, 18)

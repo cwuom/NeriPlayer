@@ -141,6 +141,14 @@ class PlayerController internal constructor(
     internal var roomRate = 1f
         private set
 
+    /** 局域网一起听接管着播放器时不为空 */
+    private var director: PlaybackDirector? = null
+
+    /** 被接管之前自己的队列、位置和速度，离开房间时要还回来 */
+    private var own: OwnPlayback? = null
+
+    private class OwnPlayback(val queue: PlayQueue, val positionMs: Long, val rate: Float)
+
     val current: PlayerState get() = mutableState.value
 
     fun attach(engine: AudioEngine) {
@@ -156,6 +164,7 @@ class PlayerController internal constructor(
     fun play(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long = 0, source: CollectionRef? = null) {
         val base = if (shuffle) current.queue.copy(shuffled = true) else current.queue
         val start = if (shuffle && startIndex < 0) songs.indices.randomOrNull() ?: 0 else startIndex.coerceAtLeast(0)
+        director?.let { return it.play(songs.map(dress), start, base.shuffled) }
         val queue = base.replace(songs.map(dress), start, playlistId, source)
         val song = queue.current ?: return
         if (!mayControl(song)) return
@@ -174,7 +183,10 @@ class PlayerController internal constructor(
         activeRoom?.onAction(action, current, positionMs())
     }
 
-    fun togglePlay() = if (current.wantsToPlay) pause() else resume()
+    fun togglePlay() {
+        director?.let { return it.toggle() }
+        if (current.wantsToPlay) pause() else resume()
+    }
 
     /** 播放途中因断网停下的歌，网络恢复后接着放；用户自己停的不动，隔太久的也不动，免得几小时后突然响起来 */
     fun onNetworkAvailable() {
@@ -195,10 +207,14 @@ class PlayerController internal constructor(
     }
 
     fun resume() {
+        director?.let { return it.resume() }
         if (current.song == null || activeRoom?.resumesFromSafetyPause() == true || !mayControl()) return
         resumeNow()
         tell(LocalAction.PLAY)
     }
+
+    /** 来电结束后系统让接着放 */
+    fun resumeAfterInterruption() = director?.recover() ?: resume()
 
     private fun resumeNow() {
         val state = current
@@ -213,6 +229,7 @@ class PlayerController internal constructor(
     }
 
     fun pause() {
+        director?.let { return it.pause() }
         if (!mayControl()) return
         pauseNow()
         tell(LocalAction.PAUSE)
@@ -220,6 +237,7 @@ class PlayerController internal constructor(
 
     /** 定时、来电和拔耳机：这台设备一定要停。房主停了大家一起停，听众停了房间照常 */
     private fun pauseHere() {
+        director?.let { return it.interrupt() }
         val room = activeRoom
         if (room == null || room.isController) return pause()
         pauseNow()
@@ -242,6 +260,7 @@ class PlayerController internal constructor(
     }
 
     fun next() {
+        director?.let { return it.step(1) }
         val queue = current.queue.skipForward() ?: return
         if (!mayControl(queue.current)) return
         forgetFailures()
@@ -251,6 +270,7 @@ class PlayerController internal constructor(
 
     fun previous() {
         if (positionMs() > RESTART_THRESHOLD_MS) return seekTo(0)
+        director?.let { return it.step(-1) }
         val queue = current.queue.skipBackward() ?: return
         if (!mayControl(queue.current)) return
         forgetFailures()
@@ -259,6 +279,7 @@ class PlayerController internal constructor(
     }
 
     fun jumpTo(index: Int) {
+        director?.let { return if (index == current.queue.index) it.resume() else it.select(index) }
         val queue = current.queue.jumpTo(index) ?: return
         if (queue.index == current.queue.index && loadedToken != NO_TOKEN) return resume()
         if (!mayControl(queue.current)) return
@@ -272,6 +293,7 @@ class PlayerController internal constructor(
         val queue = current.queue
         if (queue.current == null) return play(listOf(song), 0, shuffle = false)
         if (queue.current?.key == song.key) return resume()
+        director?.let { return it.playNow(dress(song)) }
         val placed = queue.insertNext(listOf(dress(song)))
         val target = placed.jumpTo(placed.index + 1) ?: return
         if (!mayControl(target.current)) return
@@ -281,6 +303,7 @@ class PlayerController internal constructor(
     }
 
     fun seekTo(positionMs: Long) {
+        director?.let { return it.seek(positionMs.coerceAtLeast(0)) }
         if (!mayControl()) return
         seekNow(positionMs)
         tell(LocalAction.SEEK)
@@ -296,25 +319,30 @@ class PlayerController internal constructor(
         persistPosition()
     }
 
-    fun positionMs(): Long = if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
+    fun positionMs(): Long = director?.positionMs() ?: if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
 
-    fun playNext(songs: List<Song>) = change { it.insertNext(songs.map(dress)) }
+    fun playNext(songs: List<Song>) = director?.insertNext(songs.map(dress)) ?: change { it.insertNext(songs.map(dress)) }
 
-    fun append(songs: List<Song>) = change { it.append(songs.map(dress)) }
+    fun append(songs: List<Song>) = director?.append(songs.map(dress)) ?: change { it.append(songs.map(dress)) }
 
     /** 歌名或封面改了，队列里的那一首跟着换，不影响播放 */
-    fun updateSong(song: Song) {
+    fun updateSong(song: Song) = updateSongs(listOf(song))
+
+    /** 一次改了很多首时，队列只换一遍、只存一遍 */
+    fun updateSongs(songs: List<Song>) {
+        val changed = songs.associateBy { it.key }
         val queue = current.queue
-        if (queue.songs.none { it.key == song.key && it != song }) return
-        update { it.copy(queue = queue.copy(songs = queue.songs.map { old -> if (old.key == song.key) song else old })) }
+        if (queue.songs.none { old -> changed[old.key]?.let { it != old } == true }) return
+        update { it.copy(queue = queue.copy(songs = queue.songs.map { old -> changed[old.key] ?: old })) }
         persistQueue()
     }
 
-    fun moveItem(from: Int, to: Int) = change { it.move(from, to) }
+    fun moveItem(from: Int, to: Int) = director?.move(from, to) ?: change { it.move(from, to) }
 
-    fun clearUpcoming() = change { it.keepOnlyCurrent() }
+    fun clearUpcoming() = director?.remove(current.queue.run { songs.drop(index + 1).mapTo(HashSet()) { it.key } }) ?: change { it.dropUpcoming() }
 
     fun removeItem(key: String) {
+        director?.let { return it.remove(setOf(key)) }
         val before = current
         if (before.song?.key != key) return change { it.remove(key) }
         dropCurrent(before.queue.remove(key))
@@ -322,6 +350,7 @@ class PlayerController internal constructor(
 
     /** 多选删除；正在放的也被删掉时接着放后面那首 */
     fun removeItems(keys: List<String>) {
+        director?.let { return it.remove(keys.toSet()) }
         val before = current
         val removed = keys.toSet()
         if (before.song?.key !in removed) return change { it.removeAll(removed) }
@@ -338,13 +367,15 @@ class PlayerController internal constructor(
 
     /** 从队列里挑几首，挪到当前歌后面 */
     fun playNextFromQueue(keys: List<String>) {
+        director?.let { return it.moveNext(keys) }
         val picked = keys.toSet()
         change { queue -> queue.insertNext(queue.songs.filter { it.key in picked }) }
     }
 
     fun clear() {
         // 房间里总得有歌在放，清空只能由离开房间来做
-        if (activeRoom != null) return clearUpcoming()
+        director?.let { return it.remove(current.queue.songs.mapNotNullTo(HashSet()) { song -> song.key.takeIf { it != current.song?.key } }) }
+        if (activeRoom != null) return change { it.keepOnlyCurrent() }
         stopWaitingForNetwork()
         leaveCurrent()
         loadJob?.cancel()
@@ -359,7 +390,7 @@ class PlayerController internal constructor(
         persistPosition()
     }
 
-    fun setRepeat(mode: RepeatMode) = change(LocalAction.MODE) { it.copy(repeat = mode) }
+    fun setRepeat(mode: RepeatMode) = director?.setRepeat(mode) ?: change(LocalAction.MODE) { it.copy(repeat = mode) }
 
     fun cycleRepeat() = setRepeat(
         when (current.queue.repeat) {
@@ -369,9 +400,11 @@ class PlayerController internal constructor(
         }
     )
 
-    fun toggleShuffle() = change(LocalAction.MODE) { if (it.shuffled) it.unshuffle() else it.shuffle() }
+    fun toggleShuffle() = director?.setShuffled(!current.queue.shuffled) ?: change(LocalAction.MODE) { if (it.shuffled) it.unshuffle() else it.shuffle() }
 
+    /** 局域网房间里大家都是原速 */
     fun changeRate(rate: Float) {
+        if (director != null) return
         val value = rate.coerceIn(0.25f, 3f)
         update { it.copy(rate = value) }
         engine?.setRate(value * roomRate)
@@ -382,6 +415,7 @@ class PlayerController internal constructor(
         val before = options
         if (before == value) return
         options = value
+        if (director != null) return
         if (before.skipsSegments != value.skipsSegments) loadSegments()
         if (before.sources == value.sources) return
         dropEnqueued()
@@ -406,7 +440,7 @@ class PlayerController internal constructor(
             // 到点时已经停着，没有哪一首可以等
             if (finishesSong && current.wantsToPlay) return@launch sleepAtTrackEnd()
             cancelSleep()
-            pauseHere()
+            director?.sleep() ?: pauseHere()
         }
         schedulePrefetch()
     }
@@ -448,6 +482,70 @@ class PlayerController internal constructor(
     // endregion
 
     fun consumeSkipNotice() = update { it.copy(skippedSong = null, skippedReason = null) }
+
+    // endregion
+
+    // region 局域网房间接管
+
+    /** 自己的声音停下，从此队列和播放状态都由 [by] 说了算 */
+    internal fun takeOver(by: PlaybackDirector) {
+        if (director != null) return
+        val position = positionMs()
+        pauseNow()
+        leaveCurrent()
+        listOf(loadJob, prefetchJob, segmentsJob).forEach { it?.cancel() }
+        segments = emptyList()
+        engine?.stop()
+        enqueued = null
+        loadedToken = NO_TOKEN
+        resumeMs = position
+        lastPositionMs = position
+        persistPosition()
+        own = OwnPlayback(current.queue, position, current.rate)
+        director = by
+        update { it.copy(stream = null, error = null, rate = 1f) }
+    }
+
+    /** 听众离开后回到自己原来的队列；房主接着用房间里的，停在刚才的位置 */
+    internal fun giveBack(restoresQueue: Boolean) {
+        val before = own ?: return
+        val position = if (restoresQueue) before.positionMs else positionMs()
+        flushListening()
+        recordedKey = null
+        director = null
+        own = null
+        resumeMs = position
+        lastPositionMs = position
+        update {
+            val queue = if (restoresQueue) before.queue else it.queue
+            it.copy(
+                queue = queue, status = if (queue.current == null) PlaybackStatus.IDLE else PlaybackStatus.PAUSED, durationMs = queue.current?.durationMs ?: 0,
+                stream = null, error = null, rate = before.rate, seeks = it.seeks + 1
+            )
+        }
+        persistQueue()
+        persistPosition()
+    }
+
+    /** 房间的样子变了 */
+    internal fun reflect(change: (PlayerState) -> PlayerState) {
+        if (director == null) return
+        val key = current.song?.key
+        update(change)
+        if (current.song?.key == key) return
+        beginSession()
+        lastPositionMs = 0
+    }
+
+    /** 房间里听的也算进听歌统计。别人手机里的歌这边没有，不记 */
+    internal fun countInRoom(positionMs: Long) {
+        val delta = positionMs - lastPositionMs
+        lastPositionMs = positionMs
+        if (director == null || delta !in 1..PROGRESS_JUMP_MS || current.song?.isBorrowed != false) return
+        playedMs += delta
+        countListening(delta.toFloat())
+        recordPlayIfHeard()
+    }
 
     // endregion
 
@@ -511,6 +609,7 @@ class PlayerController internal constructor(
     }
 
     private fun edit(change: (PlayQueue) -> PlayQueue) {
+        if (director != null) return
         val queue = change(current.queue)
         if (queue == current.queue) return
         val wasEmpty = current.queue.current == null
@@ -879,7 +978,7 @@ class PlayerController internal constructor(
     }
 
     override fun onInterrupted() {
-        if (current.wantsToPlay) pauseHere()
+        if (current.wantsToPlay || director != null) pauseHere()
     }
 
     private fun handleFailure(song: Song, kind: ErrorKind) {
@@ -938,12 +1037,14 @@ class PlayerController internal constructor(
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(SAVE_DEBOUNCE_MS)
-            val payload = LenientJson.encodeToString(PlayQueue.serializer(), current.queue)
+            // 在局域网房间里时，存的仍是自己的队列
+            val payload = LenientJson.encodeToString(PlayQueue.serializer(), own?.queue ?: current.queue)
             ignoringFailure { journal.save(KEY_QUEUE, payload) }
         }
     }
 
     private fun persistPosition() {
+        if (director != null) return
         val position = if (loadedToken == NO_TOKEN) resumeMs else lastPositionMs
         savedPositionMs = position
         scope.launch { ignoringFailure { journal.save(KEY_POSITION, position.toString()) } }

@@ -117,9 +117,14 @@ struct BackupPage: View {
     }
 
     private func apply(_ content: SettingsFile.Content) {
+        let before = app.settings.archive()
         app.settings.restore(content.settings)
         app.settingsRestored()
-        app.show("设置已导入")
+        app.show("设置已导入", action: .init(title: "撤销") {
+            app.settings.restore(before)
+            app.settingsRestored()
+            app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+        })
     }
 
     // 生成钥匙要算一小会儿，不能卡住界面

@@ -21,9 +21,14 @@ struct NetworkPage: View {
             } footer: { Text(route == nil ? "不走系统设置里的 HTTP 代理，重新打开应用后生效。" : "正在使用自定义代理") }
             Section {
                 Button { editsResolver = true } label: {
-                    LabeledContent { Group { if let dns = settings.network.dns { Text(verbatim: dns.title) } else { Text("系统 DNS") } }.foregroundStyle(.tint) } label: { Text("DNS over HTTPS（DoH）").foregroundStyle(Color.primary) }
+                    LabeledContent { Group { if let dns = settings.network.dns { Text(verbatim: dns.title) } else { Text("系统 DNS") } }.foregroundStyle(.tint) } label: { Text("加密 DNS").foregroundStyle(Color.primary) }
                 }
             } footer: { Text("加密查询网址，不容易被劫持。用代理时由代理来查。局域网里的设备请填 IP 地址或 .local 结尾的名字。") }
+            Section {
+                NavigationLink { DataServerPage().pageBackdrop() } label: {
+                    LabeledContent("局域网 MCP") { Text(app.dataServer.address == nil ? "关闭" : "已开启") }
+                }
+            } footer: { Text("让电脑上的 AI 工具查你的听歌统计") }
         }
         .navigationTitle("网络")
         .navigationBarTitleDisplayMode(.inline)
@@ -68,7 +73,7 @@ private struct ProxyEditor: View {
                     Section {
                         TextField("主机名或 IP 地址", text: $host).textContentType(.URL).keyboardType(.URL)
                         TextField("端口（1–65535）", text: $port).keyboardType(.numberPad)
-                    }
+                    } footer: { if route == nil { Text("填好地址和端口才能保存，地址里不要带 http://") } }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 }
@@ -122,11 +127,11 @@ private struct ResolverEditor: View {
                     .labelsHidden()
                 }
                 if choice == Self.custom {
-                    Section { TextField("HTTPS 解析服务地址", text: $address).textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                    Section { TextField("HTTPS 解析服务地址", text: $address).textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled() } footer: { if resolver == nil { Text("地址要以 https:// 开头，填对才能保存") } }
                 }
             }
             .animation(Motion.gentle, value: choice)
-            .navigationTitle("DNS over HTTPS（DoH）")
+            .navigationTitle("加密 DNS")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

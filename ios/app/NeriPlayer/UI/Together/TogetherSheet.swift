@@ -1,18 +1,44 @@
 import NeriCore
 import SwiftUI
 
+/// 经过服务器的房间，和只在同一个 Wi-Fi 里的房间
+enum TogetherGroup: String, CaseIterable {
+    case cloud, lan
+
+    var title: LocalizedStringKey { self == .cloud ? "远程" : "同一 Wi-Fi" }
+}
+
+struct TogetherGroupPicker: View {
+    @Binding var group: TogetherGroup
+
+    var body: some View {
+        Picker("一起听的方式", selection: $group) { ForEach(TogetherGroup.allCases, id: \.self) { Text($0.title).tag($0) } }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+    }
+}
+
 /// 一起听：没进房间时是开房间和加入，进了以后是房间本身
 struct TogetherSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("together.group") private var group = TogetherGroup.cloud
 
     var body: some View {
         NavigationStack {
             Form {
-                if let invite = app.together.invite { InviteCard(invite: invite) }
-                if let room = app.together.room { RoomSections(room: room) } else { LobbySections() }
+                Section { TogetherGroupPicker(group: $group) }.listSectionSpacing(14)
+                if group == .lan {
+                    LanSections()
+                } else {
+                    if let invite = app.together.invite { InviteCard(invite: invite) }
+                    if let room = app.together.room { RoomSections(room: room) } else { LobbySections() }
+                }
             }
-            .animation(Motion.gentle, value: app.together.isActive)
+            .contentMargins(.top, 8, for: .scrollContent)
+            .animation(Motion.gentle, value: app.isListeningTogether)
             .navigationTitle("一起听")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -20,12 +46,16 @@ struct TogetherSheet: View {
                 ToolbarItem(placement: .primaryAction) { NavigationLink { TogetherSettingsPage() } label: { Label("设置", systemImage: "gearshape") } }
             }
         }
-        .overlay(alignment: .top) {
-            if let toast = app.toast { ToastView(toast: toast).padding(.top, 52).transition(.move(edge: .top).combined(with: .opacity)) }
-        }
         .presentationDetents([.fraction(0.72), .large])
         .presentationDragIndicator(.visible)
         .task { await app.together.loadProfile() }
+        .onAppear(perform: showActive)
+        .onChange(of: app.together.invite != nil) { _, _ in showActive() }
+    }
+
+    /// 已经在哪种房间里，打开就是哪一边
+    private func showActive() {
+        if app.together.isActive || app.together.invite != nil { group = .cloud } else if app.lan.isActive { group = .lan }
     }
 }
 
@@ -47,7 +77,7 @@ private struct InviteCard: View {
                     .multilineTextAlignment(.center)
                     Text("房间 \(invite.roomId)").font(.subheadline.monospaced()).foregroundStyle(.secondary)
                     if let server = invite.server { Text("服务器 \(server)").font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-                    if app.together.isActive { Text("加入后会离开现在的房间").font(.footnote).foregroundStyle(.secondary) }
+                    if app.isListeningTogether { Text("加入后会离开现在的房间").font(.footnote).foregroundStyle(.secondary) }
                 }
                 HStack(spacing: 12) {
                     Button("不了") { withAnimation(Motion.gentle) { app.together.invite = nil } }.buttonStyle(.bordered)
@@ -99,6 +129,7 @@ private struct LobbySections: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 FailureNote(isShown: together.invite == nil)
+                if app.lan.isActive { Text("开远程房间会先离开现在的 Wi-Fi 房间") }
                 if let song = app.player.song { Text("房间会从《\(song.title)》和现在的播放列表开始") } else { Text("先放一首歌，再开房间") }
             }
         }
@@ -240,7 +271,7 @@ private struct ConnectionLine: View {
     private var color: Color { room.connection == .online ? (room.hostIsAway ? .orange : .green) : room.connection == .connecting ? .orange : .red }
 }
 
-private struct Pulse: ViewModifier {
+struct Pulse: ViewModifier {
     let isActive: Bool
 
     func body(content: Content) -> some View { if isActive { content.modifier(Breathing()) } else { content } }

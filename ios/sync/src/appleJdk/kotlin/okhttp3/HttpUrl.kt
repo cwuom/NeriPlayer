@@ -56,10 +56,14 @@ class HttpUrl private constructor(
     override fun equals(other: Any?): Boolean = other is HttpUrl && other.toString() == toString()
     override fun hashCode(): Int = toString().hashCode()
 
-    class Builder internal constructor(private val url: HttpUrl) {
+    class Builder internal constructor(url: HttpUrl) {
+        constructor() : this(HttpUrl("http", "", "", defaultPort("http"), listOf(""), null, null))
+
         private var scheme = url.scheme
+        private var credentials = url.credentials
+        private var host = url.host
         /** 没写明端口的地址，换协议时端口跟着换 */
-        private val port = url.port.takeIf { it != defaultPort(url.scheme) }
+        private var port = url.port.takeIf { it != defaultPort(url.scheme) }
         private val segments = url.encodedSegments.toMutableList()
         private var query = url.encodedQuery
         private var fragment = url.encodedFragment
@@ -68,6 +72,17 @@ class HttpUrl private constructor(
             scheme = value.lowercase()
             require(scheme == "http" || scheme == "https") { "unexpected scheme: $value" }
         }
+
+        fun host(value: String): Builder = apply { host = value }
+
+        fun port(value: Int): Builder = apply {
+            require(value in 1..65535) { "unexpected port: $value" }
+            port = value
+        }
+
+        fun username(value: String): Builder = apply { credentials = credentials(encode(value, USER_SET), credentials.removeSuffix("@").substringAfter(':', "")) }
+        fun password(value: String): Builder = apply { credentials = credentials(credentials.removeSuffix("@").substringBefore(':'), encode(value, USER_SET)) }
+        private fun credentials(name: String, password: String) = if (name.isEmpty() && password.isEmpty()) "" else name + (if (password.isEmpty()) "" else ":$password") + "@"
 
         fun addPathSegment(segment: String): Builder = apply {
             when (segment) {
@@ -108,12 +123,13 @@ class HttpUrl private constructor(
             segments += canonicalPath(path.drop(1))
         }
 
-        fun build(): HttpUrl = HttpUrl(scheme, url.credentials, url.host, port ?: defaultPort(scheme), segments.toList(), query, fragment)
+        fun build(): HttpUrl = HttpUrl(scheme, credentials, host.ifEmpty { throw IllegalStateException("host == null") }, port ?: defaultPort(scheme), segments.toList(), query, fragment)
     }
 
     companion object {
         private const val PATH_SET = " \"<>^`{}|/\\?#"
         private const val QUERY_SET = " !\"#$&'(),/:;<=>?@[]\\^`{|}~"
+        private const val USER_SET = " \"':;<=>@[]^`{}|/\\?#"
         private const val HEX = "0123456789ABCDEF"
         private val absolute = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
         private val authority = Regex("^(https?):[/\\\\]*([^/\\\\?#]*)(.*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

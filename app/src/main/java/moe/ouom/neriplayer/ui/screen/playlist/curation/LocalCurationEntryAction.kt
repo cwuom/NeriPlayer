@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,16 +28,20 @@ import moe.ouom.neriplayer.R as AppR
 @Composable
 internal fun LocalCurationEntryAction(
     onClick: () -> Unit,
+    title: String = stringResource(AppR.string.local_curation_title),
+    otherWorkRunning: Boolean = false,
+    tint: Color = Color.Unspecified,
     coordinator: LocalCurationCoordinator = LocalCurationRuntime.coordinator
 ) {
     val session by coordinator.session.collectAsStateWithLifecycle()
-    val running = session?.stage == LocalCurationStage.ANALYZING ||
+    val running = otherWorkRunning || session?.stage == LocalCurationStage.ANALYZING ||
         session?.stage == LocalCurationStage.APPLYING
     HapticIconButton(onClick = onClick) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = stringResource(AppR.string.local_curation_title)
+                contentDescription = title,
+                tint = tint.takeOrElse { LocalContentColor.current }
             )
             AnimatedVisibility(
                 visible = running,

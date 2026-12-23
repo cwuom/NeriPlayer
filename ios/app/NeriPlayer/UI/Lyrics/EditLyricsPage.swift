@@ -22,6 +22,9 @@ struct EditLyricsPage: View {
     @State private var texts: [Part: String] = [:]
     @State private var original: [Part: String]?
     @State private var asksReset = false
+    @State private var asksToLeave = false
+    @State private var failure: ErrorKind?
+    @State private var attempt = 0
     @State private var target: SongFileWriter.Target?
     @State private var asksWhere = false
     @State private var isSaving = false
@@ -33,7 +36,9 @@ struct EditLyricsPage: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-            if original == nil {
+            if let failure {
+                FailureView(kind: failure) { attempt += 1 }.frame(maxHeight: .infinity)
+            } else if original == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 TextEditor(text: .init(get: { texts[part] ?? "" }, set: { texts[part] = $0 }))
@@ -50,8 +55,18 @@ struct EditLyricsPage: View {
             }
         }
         .navigationTitle("编辑歌词")
+        .navigationBarBackButtonHidden(isDirty)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if isDirty {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("返回", systemImage: "chevron.backward") { asksToLeave = true }
+                        .confirmationDialog("放弃这次的修改？", isPresented: $asksToLeave, titleVisibility: .visible) {
+                            Button("放弃修改", role: .destructive) { dismiss() }
+                            Button("继续编辑", role: .cancel) {}
+                        }
+                }
+            }
             ToolbarItem(placement: .confirmationAction) { 
                 Button("保存") { if target != nil { asksWhere = true } else { save(to: nil) } }
                     .disabled(original == nil || texts == original || isSaving)
@@ -64,19 +79,28 @@ struct EditLyricsPage: View {
             ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true } }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘", systemImage: "keyboard.chevron.compact.down") { isTyping = false } }
         }
-        .confirmationDialog("恢复平台的歌词？", isPresented: $asksReset, titleVisibility: .visible) {
+        .alert("恢复平台的歌词？", isPresented: $asksReset) {
             Button("恢复", role: .destructive) { finish("已恢复") { try await app.core.lyrics.reset(song: song); return nil } }
+            Button("取消", role: .cancel) {}
         } message: { Text("你换过的歌词和做过的修改都会去掉。") }
-        .interactiveDismissDisabled(original != nil && texts != original)
-        .task {
+        .interactiveDismissDisabled(isDirty)
+        .task(id: attempt) {
             guard original == nil else { return }
+            failure = nil
             let embedded = await LocalLibrary.lyrics(for: song)
-            let found = try? await app.core.lyrics.texts(song: song, embedded: embedded)
-            texts = [.lyric: found?.lyric ?? "", .translation: found?.translation ?? "", .romanization: found?.romanization ?? ""]
+            do {
+                let found = try await app.core.lyrics.texts(song: song, embedded: embedded)
+                texts = [.lyric: found.lyric, .translation: found.translation, .romanization: found.romanization]
+            } catch {
+                if !Task.isCancelled { failure = error.kind }
+                return
+            }
             original = texts
             target = await writer.target(of: song)
         }
     }
+
+    private var isDirty: Bool { original != nil && texts != original }
 
     private var writer: SongFileWriter { SongFileWriter(app) }
 

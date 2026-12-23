@@ -9,6 +9,7 @@ struct YouTubeHomePage: View {
     @State private var sections: [DetailSection] = []
     @State private var next: String?
     @State private var isLoadingMore = false
+    @State private var hasFailed = false
     @State private var attempt = 0
     @State private var showsLogin = false
 
@@ -32,7 +33,9 @@ struct YouTubeHomePage: View {
                     ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
                         DetailShelf(section: section, fillsPage: false, zoom: zoom).onAppear { if index >= sections.count - 2 { loadMore() } }
                     }
-                    if next != nil { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20) }
+                    if hasFailed {
+                        Button("后面的没有载入，点这里重试", action: loadMore).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                    } else if next != nil { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20) }
                 }
                 .padding(.vertical, 8)
             }
@@ -50,6 +53,7 @@ struct YouTubeHomePage: View {
             withAnimation(Motion.gentle) {
                 sections = first.sections
                 next = first.next
+                hasFailed = false
                 feed = .ready(first)
             }
         } catch {
@@ -61,13 +65,15 @@ struct YouTubeHomePage: View {
     private func loadMore() {
         guard let cursor = next, !isLoadingMore else { return }
         isLoadingMore = true
+        hasFailed = false
         Task {
             defer { isLoadingMore = false }
             let page = try? await app.core.catalog.youtubeHome(cursor: cursor)
             // 期间下拉刷新过，这一页就不要了
             guard next == cursor else { return }
-            sections += page?.sections ?? []
-            next = page?.next == cursor ? nil : page?.next
+            guard let page else { return hasFailed = true }
+            sections += page.sections
+            next = page.next == cursor ? nil : page.next
         }
     }
 }

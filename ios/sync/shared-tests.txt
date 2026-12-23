@@ -67,6 +67,12 @@ modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/align/*.kt
 app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationCoordinatorTest.kt
 app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationPolicyTest.kt
 
+# 批量补全歌曲信息
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/completion/*.kt
+app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionCoordinatorTest.kt
+app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicyTest.kt
+app/src/test/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionTestData.kt
+
 # 使用地区、代理和加密解析的规则
 modules/common/src/test/java/moe/ouom/neriplayer/common/locale/RegionSignalsTest.kt
 modules/network/src/test/java/moe/ouom/neriplayer/network/proxy/NetworkProxyEndpointTest.kt

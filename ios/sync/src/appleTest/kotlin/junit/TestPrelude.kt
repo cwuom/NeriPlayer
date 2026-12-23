@@ -12,7 +12,7 @@ class Resource(private val file: File) {
     fun toURI(): File = file
 }
 
-private fun resource(path: String): File = File(requireNotNull(platform.posix.getenv("NERI_SYNC_FIXTURES")).toKString() + path)
+private fun resource(path: String): File = File(requireNotNull(platform.posix.getenv("NERI_TEST_FIXTURES")).toKString() + path)
 
 @Suppress("UnusedReceiverParameter")
 fun KClass<*>.getResource(path: String): Resource? = resource(path).takeIf(File::exists)?.let(::Resource)

@@ -15,16 +15,6 @@ internal class LockedList<T>(private val values: MutableList<T>) : AbstractMutab
     private inline fun <R> locked(block: () -> R): R = moe.ouom.neriplayer.kmp.jdk.synchronized(values, block)
 }
 
-class IdentityHashMap<K, V> {
-    private val entries = ArrayList<Pair<K, V>>()
-    operator fun get(key: K): V? = entries.firstOrNull { it.first === key }?.second
-    fun getValue(key: K): V = entries.first { it.first === key }.second
-    operator fun set(key: K, value: V) {
-        entries.removeAll { it.first === key }
-        entries += key to value
-    }
-}
-
 /** 与 JDK 相同的线性同余序列，同一个种子得到同一串数 */
 class Random(seed: Long) {
     private var state = (seed xor MULTIPLIER) and MASK
