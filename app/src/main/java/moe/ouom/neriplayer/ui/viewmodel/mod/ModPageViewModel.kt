@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -45,16 +46,18 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     private class Typed(val edit: PageEdit, val job: Job)
 
     /** 页面是照着哪个版本、哪个账号画的。弹窗正开着时登录，里面的内容还要留着，所以它不看账号 */
-    private data class Edition(val sha256: String, val account: String?)
+    private data class Edition(val sha256: String, val signIn: Long?)
 
-    private val view = with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
+    /** 换了账号就换成新的。上一个账号的标题、内容和没填完的输入都跟着旧的走，它还没做完的事也不会写到新的上面 */
+    private var view by mutableStateOf(opened())
     private val typed = LinkedHashMap<String, Typed>()
 
     /** 已经交给脚本、可能还没做完的改动和点击 */
     private val edits = ArrayList<Job>()
     private val presses = ArrayList<Job>()
     private val viewers = HashSet<Any>()
-    val state: StateFlow<ModPageState> = view.state
+    private var seen = true
+    val state: StateFlow<ModPageState> get() = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
     var available by mutableStateOf(true)
@@ -84,17 +87,28 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
                     available = false
                 } else {
                     available = true
-                    val emptied = drawn.let { it != null && it.account != edition.account }
+                    val moved = drawn.let { it != null && it.signIn != edition.signIn }
                     drawn = edition
-                    view.renew(emptied)
+                    if (moved) startOver()
+                    view.renew()
                 }
             }
         }
     }
 
+    private fun opened(): ModPageView =
+        with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
+
+    private suspend fun startOver() {
+        takeTyped()
+        retire()
+        view = opened()
+        if (!seen) view.setShown(false)
+    }
+
     /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到。换了账号也一样 */
     private fun edition(installed: List<InstalledMod>): Edition? = installed.firstOrNull { it.id == link.modId }?.takeIf(::offers)
-        ?.let { mod -> Edition(mod.sha256, if (use == PageUse.Dialog) null else "${mod.accountName}/${mod.signedInAt}") }
+        ?.let { mod -> Edition(mod.sha256, if (use == PageUse.Dialog) null else mod.signIn) }
 
     private fun insetIn(installed: List<InstalledMod>): Dp? = installed.firstOrNull { it.id == link.modId }?.contributions?.pages
         ?.firstOrNull { it.id == link.target.page }?.inset?.coerceIn(NARROWEST, WIDEST)?.dp
@@ -105,8 +119,9 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     /** 同一页可以同时放在几个标签里，[viewer] 是其中一处。只要有一处看得见，就算看得见 */
     fun setShown(viewer: Any, visible: Boolean) {
         if (visible) viewers += viewer else viewers -= viewer
-        val seen = viewers.isNotEmpty()
-        viewModelScope.launch { view.setShown(seen) }
+        val shown = viewers.isNotEmpty()
+        seen = shown
+        viewModelScope.launch { view.setShown(shown) }
     }
 
     fun refresh() {
@@ -133,6 +148,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     fun act(action: ModPageAction, value: JsonElement? = null) {
         action.open?.let(::open)
         val run = action.run ?: return
+        val view = view
         // 刚输入的内容可能还没告诉脚本，或者脚本还没存好，“保存”这样的按钮要用到它
         val telling = edits.filter(Job::isActive)
         val waiting = takeTyped()
@@ -171,6 +187,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     fun textOf(key: String): String = (state.value.find(key) as? InputBlock)?.value.orEmpty()
 
     private fun settle(edit: PageEdit?, submit: Boolean) {
+        val view = view
         if (edit != null) edits.keep(mods.act(link.modId, "page control") { view.settle(edit, submit) })
     }
 
@@ -186,9 +203,14 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
         add(job)
     }
 
-    /** 脚本手里的页面一关，还没轮到的动作就找不到它了，所以等都做完再关 */
     override fun onCleared() {
         takeTyped().forEach { settle(it, submit = false) }
+        retire()
+    }
+
+    /** 脚本手里的页面一关，还没轮到的动作就找不到它了，所以等都做完再关 */
+    private fun retire() {
+        val view = view
         val left = (edits + presses).filter(Job::isActive)
         if (left.isEmpty()) return view.close()
         mods.act(link.modId, "page close") {

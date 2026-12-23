@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.page.waitingFor
@@ -70,16 +72,42 @@ class ModPageViewModelTest {
         assertTrue(page.available)
     }
 
-    /** 上一个账号的歌单不能留在页面上，新的没载入成功时也一样 */
+    /** 上一个账号的标题、内容和没填完的输入不能留在页面上，它还没做完的事也不能写到新的页面上 */
     @Test
-    fun anotherAccountStartsFromAnEmptyPage() = run {
+    fun anotherAccountGetsAPageOfItsOwn() = run { page ->
         val mine = fake.mod().copy(accountName = "me", signedInAt = 1L)
-        listOf(mine, mine.copy(accountAt = 9L), mine.copy(signedInAt = 2L), fake.mod()).forEach {
-            fake.installed.value = listOf(it)
+        val next = List(3) { mock(ModPageView::class.java).also { `when`(it.state).thenReturn(MutableStateFlow(ModPageState("$it"))) } }
+        `when`(fake.pages.open(fake.link.modId, fake.link.target)).thenReturn(next[0], next[1], next[2])
+        fake.state.value = ModPageState("signed out")
+        fake.installed.value = listOf(mine)
+        runCurrent()
+        verify(view).close()
+        verify(next[0]).renew()
+        assertEquals(next[0].state, page.state)
+        for (same in listOf(mine.copy(accountAt = 9L), mine.copy(accountName = "new nickname"))) {
+            fake.installed.value = listOf(same)
             runCurrent()
         }
-        verify(view).renew()
-        verify(view, times(3)).renew(emptied = true)
+        assertEquals("the sign-in was only renewed", next[0].state, page.state)
+
+        val hanging = CompletableDeferred<Unit>()
+        doAnswer(waitingFor(hanging)).`when`(next[0]).press(7L, null)
+        page.act(ModPageAction(run = 7L))
+        page.setShown("library", true)
+        page.setShown("library", false)
+        fake.installed.value = listOf(mine.copy(signedInAt = 2L))
+        runCurrent()
+        assertEquals(next[1].state, page.state)
+        verify(next[0], never()).close()
+        hanging.complete(Unit)
+        verify(next[0]).close()
+        inOrder(next[1]).run {
+            verify(next[1]).setShown(false)
+            verify(next[1]).renew()
+        }
+        fake.installed.value = listOf(fake.mod().copy(signedInAt = 2L))
+        runCurrent()
+        assertEquals("signed out", next[2].state, page.state)
     }
 
     /** 弹窗里的内容是脚本刚交上来的，登录以后没有办法再要一次 */
@@ -90,7 +118,7 @@ class ModPageViewModelTest {
         fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 1L))
         runCurrent()
         verify(view).renew()
-        verify(view, never()).renew(emptied = true)
+        verify(view, never()).close()
     }
 
     @Test
