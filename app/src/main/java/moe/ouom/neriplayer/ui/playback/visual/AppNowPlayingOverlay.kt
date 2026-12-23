@@ -82,18 +82,22 @@ internal data class NowPlayingThemeSelection(
 internal fun selectNowPlayingOverlayTheme(
     theme: NowPlayingOverlayTheme,
     coverUrl: String?
-): NowPlayingThemeSelection {
-    theme.mod?.colorOver(theme.activeCoverSeedHex)?.let { return NowPlayingThemeSelection(it, useSystemDynamic = false) }
-    return NowPlayingThemeSelection(
-        seedColorHex = if (theme.dynamicColorEnabled) {
-            theme.activeCoverSeedHex ?: theme.seedColorHex
-        } else {
-            theme.seedColorHex
-        },
-        useSystemDynamic = theme.dynamicColorEnabled &&
-            theme.activeCoverSeedHex == null && coverUrl == null
-    )
-}
+): NowPlayingThemeSelection = theme.mod?.colorOver(theme.activeCoverSeedHex)
+    ?.let { NowPlayingThemeSelection(it, useSystemDynamic = false) }
+    ?: selectOwnOverlayTheme(theme, coverUrl)
+
+private fun selectOwnOverlayTheme(
+    theme: NowPlayingOverlayTheme,
+    coverUrl: String?
+): NowPlayingThemeSelection = NowPlayingThemeSelection(
+    seedColorHex = if (theme.dynamicColorEnabled) {
+        theme.activeCoverSeedHex ?: theme.seedColorHex
+    } else {
+        theme.seedColorHex
+    },
+    useSystemDynamic = theme.dynamicColorEnabled &&
+        theme.activeCoverSeedHex == null && coverUrl == null
+)
 
 internal data class NowPlayingOverlayBackground(
     val blurEnabled: Boolean,
