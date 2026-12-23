@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.lifecycle.settings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.floating.LyricClock
@@ -13,27 +15,35 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LyricClockObserverTest {
     @Test
-    fun `a new playback speed applies at once without waiting for the next position`() = runTest {
+    fun `a new playback speed starts once the audio buffered at the old speed has played`() = runTest {
         val sound = MutableStateFlow(PlaybackSoundState(speed = 1f))
-        var elapsedMs = 1_000L
+        val position = MutableStateFlow(10_000L)
         var updates = 0
         var clock = LyricClock()
+        fun elapsedMs() = 1_000L + currentTime
+        fun sungTo() = clock.positionAt(elapsedMs())
         backgroundScope.launch {
-            observeLyricClock(MutableStateFlow(10_000L), MutableStateFlow(true), sound) { positionMs, isPlaying, speed ->
+            observeLyricClock(position, MutableStateFlow(true), sound) { positionMs, isPlaying, speed ->
                 updates++
-                clock = clock.next(positionMs, isPlaying, speed, elapsedMs)
+                clock = clock.next(positionMs, isPlaying, speed, elapsedMs())
             }
         }
         runCurrent()
+        assertEquals("the first speed is not delayed", 1, updates)
 
-        elapsedMs = 2_000L
         sound.value = sound.value.copy(speed = 2f)
+        advanceTimeBy(BUFFERED_AUDIO_MS / 2)
+        position.value = 10_500L
+        advanceTimeBy(BUFFERED_AUDIO_MS / 2)
         runCurrent()
-        assertEquals(11_000L, clock.positionAt(2_000L))
-        assertEquals(13_000L, clock.positionAt(3_000L))
+        assertEquals("a report in between keeps the old speed", 11_000L, sungTo())
+        advanceTimeBy(500L)
+        assertEquals(12_000L, sungTo())
 
+        val settled = updates
         sound.value = sound.value.copy(volumeBalance = 0.5f)
+        advanceTimeBy(BUFFERED_AUDIO_MS)
         runCurrent()
-        assertEquals("other sound settings leave the clock alone", 2, updates)
+        assertEquals("other sound settings leave the clock alone", settled, updates)
     }
 }

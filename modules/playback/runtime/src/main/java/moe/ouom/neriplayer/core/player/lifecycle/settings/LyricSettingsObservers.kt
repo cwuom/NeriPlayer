@@ -1,13 +1,17 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -298,13 +302,21 @@ internal class LyricSettingsObservers(
     }
 }
 
+/** 改倍速时，已经送进音频缓冲的约一秒声音仍按原来的速度放完，提前换速会让字和声音错开 */
+internal const val BUFFERED_AUDIO_MS = 1_000L
+
+@OptIn(ExperimentalCoroutinesApi::class)
 internal suspend fun observeLyricClock(
     position: Flow<Long>,
     playing: Flow<Boolean>,
     sound: Flow<PlaybackSoundState>,
     update: (positionMs: Long, isPlaying: Boolean, speed: Float) -> Unit
 ) {
-    combine(position, playing, sound.map { it.speed }.distinctUntilChanged(), ::Triple)
+    val audibleSpeed = sound.map { it.speed }.distinctUntilChanged().withIndex().mapLatest { (index, speed) ->
+        if (index > 0) delay(BUFFERED_AUDIO_MS)
+        speed
+    }
+    combine(position, playing, audibleSpeed, ::Triple)
         .collect { (positionMs, isPlaying, speed) -> update(positionMs, isPlaying, speed) }
 }
 
