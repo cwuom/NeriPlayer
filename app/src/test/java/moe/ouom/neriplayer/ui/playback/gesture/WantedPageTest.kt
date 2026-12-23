@@ -91,6 +91,7 @@ class WantedPageTest {
         }
         composeRule.waitForIdle()
         song.value = "second"
+        composeRule.waitForIdle()
         ask(AppPage.Cover)
         assertEquals(listOf("second"), opened)
     }
