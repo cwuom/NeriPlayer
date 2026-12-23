@@ -144,7 +144,15 @@ class NeteasePodcastDiscoverViewModel(
         if (_uiState.value.selectedCategory == category || _uiState.value.offlineMode) return
         categoryJob?.cancel()
         moreJob?.cancel()
-        _uiState.update { it.copy(selectedCategory = category, loadingMore = true, error = null) }
+        _uiState.update {
+            it.copy(
+                selectedCategory = category,
+                hotRadios = emptyList(),
+                hasMore = false,
+                loadingMore = true,
+                error = null
+            )
+        }
         categoryJob = viewModelScope.launch {
             try {
                 val hot = repo.hot(category = category, offset = 0, limit = PAGE_SIZE)

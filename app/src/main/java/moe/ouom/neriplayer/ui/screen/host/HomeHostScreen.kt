@@ -195,10 +195,18 @@ internal sealed class HomeSelectedItem {
 private val HomeSelectedItem?.navigationDepth: Int
     get() = when {
         this == null -> 0
-        // 歌单详情比分类页多一层，用来区分前进 / 返回的转场方向。
+        // 歌单 / 播客详情比各自的栏目页多一层，用来区分前进 / 返回的转场方向。
         this is HomeSelectedItem.NeteasePlaylistSectionDetail -> 2
+        this is HomeSelectedItem.NeteasePodcast && parentSource != null -> 2
         else -> 1
     }
+
+private fun HomeSelectedItem?.predictiveBackTarget(): HomeSelectedItem? = when (this) {
+    is HomeSelectedItem.NeteasePlaylistSectionDetail ->
+        HomeSelectedItem.NeteasePlaylistSection(parentSource)
+    is HomeSelectedItem.NeteasePodcast -> parentSource?.let(HomeSelectedItem::NeteasePodcastSection)
+    else -> null
+}
 
 @Stable
 class HomeHostRuntimeState {
@@ -233,6 +241,8 @@ class HomeHostRuntimeState {
      * 若不把滚动状态提到这里，返回后列表就会跳回顶部。
      */
     val playlistSectionGridStates = mutableMapOf<NeteaseHomePlaylistSource, LazyGridState>()
+    /** 播客栏目页离开 Composition 后继续保留各栏目的滚动位置。 */
+    val podcastSectionListStates = mutableMapOf<NeteaseHomePodcastSource, LazyListState>()
 }
 
 /**
@@ -241,6 +251,10 @@ class HomeHostRuntimeState {
 internal fun HomeHostRuntimeState.playlistSectionGridState(
     source: NeteaseHomePlaylistSource
 ): LazyGridState = playlistSectionGridStates.getOrPut(source) { LazyGridState() }
+
+internal fun HomeHostRuntimeState.podcastSectionListState(
+    source: NeteaseHomePodcastSource
+): LazyListState = podcastSectionListStates.getOrPut(source) { LazyListState() }
 
 @Composable
 fun rememberHomeHostRuntimeState(): HomeHostRuntimeState {
@@ -369,12 +383,8 @@ internal fun HomeHostScreen(
         }
     }
 
-    // 从歌单详情返回时，预测性返回手势的目标是父级分类页而不是首页。
-    val backTargetState = remember(selected) {
-        (selected as? HomeSelectedItem.NeteasePlaylistSectionDetail)?.let {
-            HomeSelectedItem.NeteasePlaylistSection(it.parentSource)
-        }
-    }
+    // 从栏目详情返回时，预测性返回手势的目标是记录的父级栏目页而不是首页。
+    val backTargetState = remember(selected) { selected.predictiveBackTarget() }
     val navigationTransition = rememberHostPredictiveBackTransition(
         targetState = selected,
         backEnabled = selected != null,
@@ -603,6 +613,7 @@ internal fun HomeHostScreen(
                             is HomeSelectedItem.NeteasePodcastSection -> {
                                 NeteaseHomePodcastListScreen(
                                     source = current.source,
+                                    listState = runtimeState.podcastSectionListState(current.source),
                                     onBack = { closeSelectedDetail() },
                                     onPodcastClick = { radio ->
                                         openHomeSelectedItem(

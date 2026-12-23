@@ -1598,7 +1598,11 @@
       "moe.ouom.neriplayer.platform.netease.insight."
     ],
     "reasons": {
-      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单"
+      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory": "播客仓库需要返回分类列表",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage": "播客电台与单集分页的统一返回模型",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram": "播客单集详情与节目分页的返回模型",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio": "播客电台详情、订阅与分页的返回模型"
     }
   },
   {

@@ -119,7 +119,11 @@ fun NeteasePodcastDiscoverScreen(
         val state = listState
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastIndex ->
-                if (lastIndex != null && lastIndex >= state.layoutInfo.totalItemsCount - 3) {
+                if (
+                    lastIndex != null &&
+                    lastIndex >= state.layoutInfo.totalItemsCount - 3 &&
+                    vm.uiState.value.error == null
+                ) {
                     vm.loadMore()
                 }
             }
@@ -219,12 +223,12 @@ fun NeteasePodcastDiscoverScreen(
                             }
                         }
                     }
-                    if (ui.error != null && ui.hotRadios.isEmpty()) {
+                    if (ui.error != null) {
                         item(key = "podcast_error") {
                             PodcastMessage(
                                 text = ui.error.orEmpty(),
                                 actionLabel = stringResource(CoreCommonR.string.podcast_retry),
-                                onAction = vm::refresh
+                                onAction = if (ui.hotRadios.isEmpty()) vm::refresh else vm::loadMore
                             )
                         }
                     }

@@ -75,6 +75,15 @@ class NeteasePodcastRepository(
         asc: Boolean = false
     ): NeteasePodcastPage<NeteasePodcastProgram> = withContext(Dispatchers.IO) {
         val raw = client.getPodcastProgramsCancellable(radioId, limit, offset, asc)
+        val root = JSONObject(raw)
+        val code = root.optInt("code", -1)
+        if (code != 200) {
+            throw IOException("podcast programs failed: code=$code")
+        }
+        val container = root.optJSONObject("result") ?: root
+        if (container.optJSONArray("programs") == null) {
+            throw IOException("podcast programs response is missing programs")
+        }
         NeteasePodcastMapping.parseProgramPage(raw, offset)
     }
 

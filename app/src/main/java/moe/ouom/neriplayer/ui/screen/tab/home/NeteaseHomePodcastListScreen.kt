@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -49,7 +51,8 @@ fun NeteaseHomePodcastListScreen(
     source: NeteaseHomePodcastSource,
     onBack: () -> Unit,
     onPodcastClick: (NeteasePodcastRadio) -> Unit,
-    offlineMode: Boolean = false
+    offlineMode: Boolean = false,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val vm: HomeViewModel = viewModel()
     var radios by remember(source) { mutableStateOf<List<NeteasePodcastRadio>>(emptyList()) }
@@ -83,6 +86,7 @@ fun NeteaseHomePodcastListScreen(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(
                 start = 8.dp,
                 end = 8.dp,
