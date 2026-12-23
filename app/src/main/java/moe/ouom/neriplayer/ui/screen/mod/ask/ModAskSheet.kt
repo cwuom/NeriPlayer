@@ -49,6 +49,7 @@ internal fun ModAskSheet(state: ModAskState) {
     val scroll = rememberLazyListState()
     val surface = MaterialTheme.colorScheme.surface
     val close: (JsonElement?) -> Unit = { answer -> scope.launch { sheet.hide() }.invokeOnCompletion { state.ask.reply(answer) } }
+    state.page?.let { ModAskPageEffects(it, close) }
     DensityScaledModalBottomSheet({ state.ask.reply(null) }, sheetState = sheet, containerColor = surface) {
         Column(Modifier.heightIn(max = rememberSheetContentMaxHeight()).bottomSheetScrollGuard()) {
             ModSheetTitle(state)

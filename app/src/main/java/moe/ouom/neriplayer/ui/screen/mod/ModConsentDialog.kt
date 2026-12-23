@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +34,10 @@ import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.feedback.LocalSnackbarRoom
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
+import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
+import moe.ouom.neriplayer.ui.screen.mod.snack.ModSnackbarCurtain
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -40,20 +47,30 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 /** 弹窗可能正好出现在用户要点的地方，头一小会儿不收“同意”和“不再提示” */
 private const val READY_AFTER_MILLIS = 500L
 
-/** 模组用到关着的权限或选项时的询问。样子和说明都是应用的，模组写的话单独放在一个框里 */
+/**
+ * 模组用到关着的权限或选项时的询问。样子和说明都是应用的，模组写的话单独放在一个框里
+ *
+ * 模组弹的窗口总写着来自哪个模组，这里写的是应用自己在问，模组的提示条也不会出现在它上面
+ */
 @Composable
 internal fun ModConsentDialog(ask: ModConsentAsk) = OriginalAppText {
-    val question = ask.question
     var ready by remember(ask) { mutableStateOf(false) }
     LaunchedEffect(ask) {
         delay(READY_AFTER_MILLIS)
         ready = true
     }
+    ModSnackbarCurtain()
+    CompositionLocalProvider(LocalSnackbarRoom provides null) { ModConsentBox(ask, ready) }
+}
+
+@Composable
+private fun ModConsentBox(ask: ModConsentAsk, ready: Boolean) {
+    val question = ask.question
     MiuixSettingsDialog(
         onDismissRequest = { ask.reply(ModConsentAnswer.Deny) },
         title = {
             val title = if (question.wish is ModWish.Permission) CoreCommonR.string.mod_consent_title else CoreCommonR.string.mod_consent_title_option
-            Text(stringResource(title, question.mod.manifest.name))
+            Text(stringResource(title, modNameLine(question.mod.manifest.name)))
         },
         text = { ModConsentBody(question) },
         confirmButton = {
@@ -78,6 +95,7 @@ internal fun ModConsentDialog(ask: ModConsentAsk) = OriginalAppText {
 
 @Composable
 private fun ModConsentBody(question: ModConsent) = MiuixSettingsDialogContent {
+    ModConsentSeal()
     when (val wish = question.wish) {
         is ModWish.Permission -> ModConsentPermission(question.mod, wish)
         is ModWish.Option -> ModWords(
@@ -90,6 +108,14 @@ private fun ModConsentBody(question: ModConsent) = MiuixSettingsDialogContent {
         stringResource(if (question.canMute) CoreCommonR.string.mod_consent_never_note else CoreCommonR.string.mod_consent_later),
         style = MaterialTheme.typography.bodySmall
     )
+}
+
+/** 只有应用自己的询问里有这一行 */
+@Composable
+private fun ModConsentSeal() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val ink = MaterialTheme.colorScheme.primary
+    Icon(Icons.Outlined.VerifiedUser, contentDescription = null, Modifier.size(18.dp), tint = ink)
+    Text(stringResource(CoreCommonR.string.mod_consent_by_app), color = ink, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

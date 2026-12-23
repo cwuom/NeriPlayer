@@ -18,12 +18,14 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import moe.ouom.neriplayer.activity.applyNeriSystemBarTransparency
+import moe.ouom.neriplayer.ui.screen.mod.snack.ModSnackbarOverlay
 
 internal val LocalOverlayNavigationBarHidden = compositionLocalOf { false }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ApplyOverlayWindowNavigationBarPolicy() {
+    ModSnackbarOverlay()
     val view = LocalView.current
     val window = remember(view) { view.findOverlayDialogWindow() } ?: return
     val hidden = LocalOverlayNavigationBarHidden.current

@@ -282,6 +282,37 @@ class ModSurfacesTest {
     }
 
     @Test
+    fun aButtonInADialogCanAskAgain() = run(
+        """
+        const ask = (title, more) => neri.ui.dialog({ title, ...more })
+        neri.menu({ id: 'ask', title: 'Ask', onClick: async () => {
+          await ask('Setup', { blocks: (page) => [
+            { type: 'button', id: 'sure', title: 'Sure', onClick: async () => console.log('inside', JSON.stringify(await ask('Sure?'))) },
+            { type: 'button', id: 'twice', title: 'Twice', onClick: () => ask('Again', { blocks: [] }) },
+          ] })
+        } })
+        """, "permission ui.dialog", "permission ui.menu", "permission ui.page"
+    ) { harness ->
+        harness.services.nobodyAnswers = true
+        val clicked = launch { runCatching { harness.click("ask") } }
+        harness.waitFor("the dialog") { harness.services.dialogs.isNotEmpty() }
+        val view = harness.manager.pages.open(ID, checkNotNull(harness.services.dialogs.single().page)).also { it.load() }
+        suspend fun press(id: String) = view.press(checkNotNull((view.state.value.find(id) as ButtonsBlock).items.single().action?.run))
+        harness.services.nobodyAnswers = false
+        harness.services.answer = JsonPrimitive("yes")
+        press("sure")
+        assertTrue(harness.log(ID), """inside "yes"""" in harness.log(ID))
+        val twice = assertThrows(ModCallException::class.java) { runBlocking { press("twice") } }
+        assertTrue(twice.message, "page.back()" in twice.message.orEmpty())
+        clicked.cancel()
+        clicked.join()
+        harness.services.answer = null
+        view.close()
+        harness.click("ask")
+        assertEquals("the next one starts afresh", "Setup", harness.services.dialogs.last().title)
+    }
+
+    @Test
     fun aPageCanChangeWhatIsInsideAView() = run(
         """
         neri.ui.page({ id: 'p', title: 'P', load: (params, page) => [
