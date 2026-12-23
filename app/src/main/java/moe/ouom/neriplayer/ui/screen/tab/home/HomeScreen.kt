@@ -352,10 +352,14 @@ fun HomeScreen(
             previousHomeMode = isInternational
         }
     }
-    val majorOrder = ui.layout.majorOrder
-    val hasVisibleSections = if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
+    val homeMods = rememberHomeMods(offlineMode)
+    val majorOrder = homeMods.order(ui.layout.majorOrder)
+    val hasVisibleSections = !homeMods.isEmpty || if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
         showContinue || hasVisibleBiliMusicSections ||
             (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard))
+
+    val nativeRefresh = !offlineMode && (!isInternational || (ui.youtubeHomeEnabled && internationalLayout.hasOnlineSections))
+    val refreshHome = homeMods.refreshAfter { if (nativeRefresh) if (isInternational) vm.refreshYtMusicHome() else vm.refreshNeteaseHome() }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -373,10 +377,8 @@ fun HomeScreen(
                     }
                 }
                 HapticIconButton(
-                    enabled = !offlineMode && (!isInternational || (ui.youtubeHomeEnabled && internationalLayout.hasOnlineSections)),
-                    onClick = {
-                        if (isInternational) vm.refreshYtMusicHome() else vm.refreshNeteaseHome()
-                    }
+                    enabled = nativeRefresh || homeMods.active,
+                    onClick = refreshHome
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
@@ -394,7 +396,8 @@ fun HomeScreen(
                 }
             )
 
-            Box(
+            HomeRefreshBox(
+                homeMods, refreshHome, atTop = { topAppBarState.collapsedFraction <= 0.01f },
                 modifier = Modifier
                     // 底部不留外边距，网格要延伸到手势条下方，末尾留白由 contentPadding 承担
                     .padding(start = pageHorizontalPadding, end = pageHorizontalPadding, top = 4.dp)
@@ -421,7 +424,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    return@Box
+                    return@HomeRefreshBox
                 }
 
                 val miniPlayerHeight = LocalMiniPlayerHeight.current
@@ -468,7 +471,8 @@ fun HomeScreen(
                     onRetryBiliMusicRank = { vm.loadBiliMusicRank(force = true) },
                     onRetryBiliMusicHot = { vm.loadBiliMusicHot(force = true) },
                     onSongSectionMore = onNeteaseSongSectionMore,
-                    onPlaylistSectionMore = onNeteasePlaylistSectionMore
+                    onPlaylistSectionMore = onNeteasePlaylistSectionMore,
+                    mods = homeMods
                 )
 
                 LazyVerticalGrid(
@@ -496,7 +500,7 @@ fun HomeScreen(
                             )
                         )
                     } else majorOrder.forEach { majorId ->
-                        when (majorId) {
+                        if (!homeMods.add(this, majorId, majorEnv)) when (majorId) {
                             HomeMajorSectionIds.CONTINUE -> addHomeContinueBlock(majorEnv)
                             HomeMajorSectionIds.BILIBILI -> addHomeBiliMusicBlock(majorEnv)
                             HomeMajorSectionIds.TRENDING -> addHomeTrendingBlock(majorEnv)
