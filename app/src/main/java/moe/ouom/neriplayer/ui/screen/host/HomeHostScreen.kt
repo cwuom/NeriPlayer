@@ -445,13 +445,7 @@ internal fun HomeHostScreen(
                         runtimeState.stage, offlineMode, onOpenSettings = { onOpenHomeSettings(SettingsPage.Personalization) },
                         pageModifier = Modifier.clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipMainTabDetailCloseRoot(
-                                    detailCloseRootRevealFraction
-                                )
-                        ) {
+                        Box(Modifier.fillMaxSize().clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)) {
                             HomeScreen(
                                 onOpenLanguageSettings = { onOpenHomeSettings(SettingsPage.Language) },
                                 onOpenGeneralSettings = { onOpenHomeSettings(SettingsPage.General) },
