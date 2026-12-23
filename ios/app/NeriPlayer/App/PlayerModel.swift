@@ -53,6 +53,10 @@ final class PlayerModel {
     @ObservationIgnored private var artworkTask: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying: NowPlayingCenter
     @ObservationIgnored var onSkipped: ((Song, ErrorKind) -> Void)?
+    /// 这首放不出来，停在原地了
+    @ObservationIgnored var onFailed: ((Song, ErrorKind) -> Void)?
+    /// 说过原因的那首。没有网时每隔一会儿自己会再试，不能每次都弹
+    @ObservationIgnored private var toldFailure: String?
     @ObservationIgnored var onSegmentSkipped: (() -> Void)?
     @ObservationIgnored var onStateChanged: (() -> Void)?
     /// 封面和它的颜色都备好了
@@ -93,17 +97,26 @@ final class PlayerModel {
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        toldFailure = nil
         controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        toldFailure = nil
         controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source)
     }
 
     /// 立刻放这一首，原来的队列留着
-    func playNow(_ song: Song) { controller.playNow(song: song) }
+    func playNow(_ song: Song) {
+        toldFailure = nil
+        controller.playNow(song: song)
+    }
 
-    func togglePlay() { controller.togglePlay() }
+    func togglePlay() {
+        toldFailure = nil
+        controller.togglePlay()
+    }
+
     func next() { controller.next() }
     func previous() { controller.previous() }
 
@@ -160,6 +173,11 @@ final class PlayerModel {
         nowPlaying.update(state, artwork: artwork, lyric: lyric)
         if before != (song?.key, song?.title, song?.artist, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
         onStateChanged?()
+        if state.status == .playing { toldFailure = nil }
+        if let failure = state.error, let current, toldFailure != current.key {
+            toldFailure = current.key
+            onFailed?(current, failure)
+        }
         if state.skippedSegments > skippedSegments { onSegmentSkipped?() }
         skippedSegments = state.skippedSegments
         if let skipped = state.skippedSong, let reason = state.skippedReason {

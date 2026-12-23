@@ -27,6 +27,10 @@ import platform.Foundation.NSRecursiveLock
 
 typealias Volatile = kotlin.concurrent.Volatile
 
+/** 安卓用它告诉 Gson 不要存这个字段。这边不用 Gson，标着也没有作用 */
+@Target(AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+annotation class Transient
+
 object Charsets {
     val UTF_8: Charset = Charset.UTF_8
     val US_ASCII: Charset = Charset.US_ASCII

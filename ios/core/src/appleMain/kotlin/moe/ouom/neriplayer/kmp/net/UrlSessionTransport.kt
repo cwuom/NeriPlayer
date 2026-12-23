@@ -7,6 +7,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.suspendCancellableCoroutine
+import moe.ouom.neriplayer.engine.network.RoutedSession
 import moe.ouom.neriplayer.engine.network.SessionRoute
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -36,7 +37,9 @@ internal actual fun createPlatformHttpTransport(): HttpTransport = UrlSessionTra
 /** 直接用系统网络栈：HTTP/2、HTTP/3、压缩和代理都由系统处理，也不用往安装包里再塞一套网络库 */
 @OptIn(ExperimentalForeignApi::class)
 internal class UrlSessionTransport : HttpTransport {
-    private val session: NSURLSession = NSURLSession.sessionWithConfiguration(
+    private val session = RoutedSession(::open)
+
+    private fun open(): NSURLSession = NSURLSession.sessionWithConfiguration(
         NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
             SessionRoute.apply(this)
             // Cookie 由各平台客户端自己管，系统插手会把不同账号的登录态混在一起
@@ -59,7 +62,7 @@ internal class UrlSessionTransport : HttpTransport {
             request.body?.let { setHTTPBody(it.toNSData()) }
         }
         return suspendCancellableCoroutine { continuation ->
-            val task = session.dataTaskWithRequest(native) { data, response, error ->
+            val task = session.current().dataTaskWithRequest(native) { data, response, error ->
                 if (!continuation.isActive) return@dataTaskWithRequest
                 val http = response as? NSHTTPURLResponse
                 when {

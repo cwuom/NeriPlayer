@@ -11,6 +11,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import moe.ouom.neriplayer.engine.network.RoutedSession
 import moe.ouom.neriplayer.engine.network.SessionRoute
 import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
@@ -29,6 +31,8 @@ import moe.ouom.neriplayer.mod.manifest.NetworkRule
 import okhttp3.route.neri_route_proxy
 import okhttp3.route.neri_route_reset
 import okhttp3.route.neri_route_resolver
+import platform.Foundation.NSURLSession
+import platform.Foundation.NSURLSessionConfiguration
 
 /** 应用里设的代理和加密解析对模组的连接同样有效。代理和解析服务都是本机上假的，什么也不会发出去 */
 class ProxyRouteTest {
@@ -62,6 +66,16 @@ class ProxyRouteTest {
 
     private fun get(url: String, client: OkHttpClient = this.client): String =
         client.newCall(Request.Builder().url(url).build()).execute().use { it.body.string() }
+
+    /** 开着的连接换了代理也不会断，只能换一个会话 */
+    @Test
+    fun aChangedRouteGetsAFreshSession() {
+        val session = RoutedSession { NSURLSession.sessionWithConfiguration(NSURLSessionConfiguration.ephemeralSessionConfiguration) }
+        val before = session.current()
+        assertEquals(before, session.current())
+        SessionRoute.bypassesSystemProxy = false
+        assertNotEquals(before, session.current())
+    }
 
     @Test
     fun requestsGoThroughTheProxyOfTheApp() {

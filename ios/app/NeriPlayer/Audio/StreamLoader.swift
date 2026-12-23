@@ -1,4 +1,5 @@
 import AVFoundation
+import NeriCore
 import os
 import UniformTypeIdentifiers
 
@@ -533,8 +534,8 @@ nonisolated protocol StreamTransferHandler: AnyObject {
 nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let queue: DispatchQueue
     private let isLocal: Bool
-    private var handlers: [Int: any StreamTransferHandler] = [:]
-    private var session: URLSession!
+    private var handlers: [ObjectIdentifier: any StreamTransferHandler] = [:]
+    private var session: SyncRoutedSession!
 
     private func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -557,13 +558,13 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
     init(queue: DispatchQueue, isLocal: Bool = false) {
         (self.queue, self.isLocal) = (queue, isLocal)
         super.init()
-        session = makeSession()
+        session = NetworkRoutes.shared.session { [unowned self] in makeSession() }
     }
 
     func start(_ request: URLRequest, handler: any StreamTransferHandler) -> URLSessionDataTask {
         dispatchPrecondition(condition: .onQueue(queue))
-        let task = session.dataTask(with: request)
-        handlers[task.taskIdentifier] = handler
+        let task = session.current().dataTask(with: request)
+        handlers[ObjectIdentifier(task)] = handler
         task.resume()
         return task
     }
@@ -572,16 +573,16 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        let accepted = (response as? HTTPURLResponse).map { handlers[dataTask.taskIdentifier]?.received($0) ?? false } ?? false
+        let accepted = (response as? HTTPURLResponse).map { handlers[ObjectIdentifier(dataTask)]?.received($0) ?? false } ?? false
         completionHandler(accepted ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         if !isLocal { TrafficMeter.shared.add(Int64(data.count), .playback) }
-        handlers[dataTask.taskIdentifier]?.received(data)
+        handlers[ObjectIdentifier(dataTask)]?.received(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        handlers.removeValue(forKey: task.taskIdentifier)?.finished(error)
+        handlers.removeValue(forKey: ObjectIdentifier(task))?.finished(error)
     }
 }

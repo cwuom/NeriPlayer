@@ -17,7 +17,9 @@ struct MiniPlayer: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(player.song?.title ?? String(localized: "还没有播放的歌"))
                             .font(.subheadline.weight(.semibold))
-                        if let artist = player.song?.artist, !artist.isEmpty {
+                        if let failure = player.failure {
+                            Text(app.reason(failure, for: player.song)).font(.caption).foregroundStyle(.secondary)
+                        } else if let artist = player.song?.artist, !artist.isEmpty {
                             HStack(spacing: 4) {
                                 if app.isListeningTogether { Image(systemName: "person.2.fill").accessibilityLabel("一起听") }
                                 Text(artist)

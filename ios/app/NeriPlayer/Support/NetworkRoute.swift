@@ -41,7 +41,7 @@ enum NetworkRoute {
         AppLog.app.notice("network route: proxy \(route == nil ? "none" : (route!.isSocks ? "socks" : "http"), privacy: .public), dns \(settings.dns == nil ? "system" : "https", privacy: .public)")
     }
 
-    /// 每个会话建立之前调用一次
+    /// 每个会话建立之前调用一次；一直留着用的还要由 `NetworkRoutes.session` 来建
     nonisolated static func prepare(_ configuration: URLSessionConfiguration) { NetworkRoutes.shared.prepare(configuration: configuration) }
 
     private static func configuration(_ route: SyncProxyRoute) -> ProxyConfiguration? {

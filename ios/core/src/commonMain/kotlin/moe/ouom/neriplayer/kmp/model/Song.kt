@@ -202,6 +202,8 @@ data class ResolvedStream(
     /** 内容不变时保持不变，换音质就换键，流缓存按它命中 */
     val cacheKey: String,
     val isLocalFile: Boolean = false,
+    /** 流缓存里有完整的一份，这里没有能联网的地址 */
+    val isKept: Boolean = false,
     /** 平台只给了试听片段 */
     val isPreview: Boolean = false,
     val quality: AudioQuality? = null,
@@ -213,4 +215,7 @@ data class ResolvedStream(
     val replacement: Platform? = null,
     /** 一起听时用的是房主给的地址，这里留着原文，用来认出它 */
     val roomUrl: String? = null
-)
+) {
+    /** 声音已经在这台设备上，地址给别人也没有用 */
+    val isOnDevice: Boolean get() = isLocalFile || isKept
+}

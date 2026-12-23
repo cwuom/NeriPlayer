@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import NeriCore
 
 /// 一条在线音频的播放信息，和 Kotlin 类型解耦，方便单独测试
 nonisolated struct StreamSource: Sendable {
@@ -336,4 +337,13 @@ nonisolated final class StreamCache: @unchecked Sendable {
             if total <= limit { return }
         }
     }
+}
+
+/// 让核心知道哪些歌不用联网也能放
+nonisolated final class CachedAudio: NSObject, AudioFiles {
+    private let cache: StreamCache
+
+    init(_ cache: StreamCache) { self.cache = cache }
+
+    func isComplete(cacheKey: String) -> Bool { cache.completeFile(key: cacheKey) != nil }
 }

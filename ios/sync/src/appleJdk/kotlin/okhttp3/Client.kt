@@ -10,6 +10,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import moe.ouom.neriplayer.kmp.jdk.synchronized
+import moe.ouom.neriplayer.engine.network.RoutedSession
 import moe.ouom.neriplayer.engine.network.SessionRoute
 import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import okio.Buffer
@@ -305,7 +306,7 @@ private class Transport(private val isDirect: Boolean) {
         var oversized = false
     }
 
-    private val exchanges = HashMap<ULong, Exchange>()
+    private val exchanges = HashMap<NSURLSessionTask, Exchange>()
 
     private val delegate = object : NSObject(), NSURLSessionDataDelegateProtocol {
         override fun URLSession(session: NSURLSession, task: NSURLSessionTask, willPerformHTTPRedirection: NSHTTPURLResponse, newRequest: NSURLRequest, completionHandler: (NSURLRequest?) -> Unit) =
@@ -338,7 +339,7 @@ private class Transport(private val isDirect: Boolean) {
         }
 
         override fun URLSession(session: NSURLSession, task: NSURLSessionTask, didCompleteWithError: NSError?) {
-            val exchange = synchronized(exchanges) { exchanges.remove(task.taskIdentifier.toULong()) } ?: return
+            val exchange = synchronized(exchanges) { exchanges.remove(task) } ?: return
             exchange.streamed?.let { return it.end(didCompleteWithError?.let(::networkFailure)) }
             val response = exchange.response
             if (response == null || (didCompleteWithError != null && !exchange.oversized)) {
@@ -350,7 +351,9 @@ private class Transport(private val isDirect: Boolean) {
         }
     }
 
-    private val session = NSURLSession.sessionWithConfiguration(
+    private val session = RoutedSession(::open)
+
+    private fun open(): NSURLSession = NSURLSession.sessionWithConfiguration(
         NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
             SessionRoute.apply(this)
             HTTPShouldSetCookies = false
@@ -365,11 +368,11 @@ private class Transport(private val isDirect: Boolean) {
         delegate, null
     )
 
-    private fun find(task: NSURLSessionTask): Exchange? = synchronized(exchanges) { exchanges[task.taskIdentifier.toULong()] }
+    private fun find(task: NSURLSessionTask): Exchange? = synchronized(exchanges) { exchanges[task] }
 
     fun start(request: NSURLRequest, onStarted: (NSURLSessionTask) -> Unit, finish: (Result<Reply>) -> Unit) {
-        val task = session.dataTaskWithRequest(request)
-        synchronized(exchanges) { exchanges[task.taskIdentifier.toULong()] = Exchange(finish) }
+        val task = session.current().dataTaskWithRequest(request)
+        synchronized(exchanges) { exchanges[task] = Exchange(finish) }
         onStarted(task)
         task.resume()
     }

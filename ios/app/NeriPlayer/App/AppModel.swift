@@ -111,6 +111,7 @@ final class AppModel {
             limitBytes: settings.cacheLimitBytes
         )
         core = Self.sharedCore
+        core.keptAudio.files = CachedAudio(cache)
         downloads = DownloadManager(core: core, settings: settings, cache: cache)
         local = LocalLibrary(core: core)
         bridge = PlaybackBridge(cache: cache, controller: core.player)
@@ -252,6 +253,11 @@ final class AppModel {
             core.heartbeat.observe { [weak self] state in MainActor.assumeIsolated { self?.heartbeatChanged(state) } }
         ]
         player.onSegmentSkipped = { [weak self] in self?.show("已跳过这段", symbol: "forward") }
+        player.onFailed = { [weak self] song, kind in
+            // 播放页的歌名下面已经写着原因
+            guard let self, !Router.shared.showsPlayer else { return }
+            show(modReason(kind, song) ?? kind.text, symbol: kind.symbol)
+        }
         player.onSkipped = { [weak self] song, reason in
             if reason == .unknown {
                 self?.show("已跳过《\(song.title)》，这首暂时放不了", symbol: "forward.end")
@@ -482,11 +488,11 @@ final class AppModel {
     }
 
     /// 这首歌为什么放不了。模组的歌要问模组，分类只说得出是它的问题
-    func reason(_ kind: ErrorKind, for song: Song?) -> String { modReason(kind, song) ?? String(localized: kind.text) }
-    func downloadReason(_ kind: ErrorKind, for song: Song) -> String { modReason(kind, song) ?? String(localized: kind.downloadText) }
-    private func modReason(_ kind: ErrorKind, _ song: Song?) -> String? {
-        guard kind == .mod, let song, let trouble = core.mods.trouble(song: song) else { return nil }
-        return String(localized: trouble.text)
+    func reason(_ kind: ErrorKind, for song: Song?) -> String { String(localized: modReason(kind, song) ?? kind.text) }
+    func downloadReason(_ kind: ErrorKind, for song: Song) -> String { String(localized: modReason(kind, song) ?? kind.downloadText) }
+    private func modReason(_ kind: ErrorKind, _ song: Song?) -> LocalizedStringResource? {
+        guard kind == .mod, let song else { return nil }
+        return core.mods.trouble(song: song)?.text
     }
 
     func toggleDislike(_ artist: ArtistRef, coverUrl: String?) {

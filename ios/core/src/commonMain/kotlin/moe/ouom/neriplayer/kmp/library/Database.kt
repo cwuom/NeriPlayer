@@ -327,6 +327,17 @@ internal class Database(
             listOf(
                 // 为 1 时用户要留着歌词自带的时间，始终校准开着也不动它；一份歌词只记最后一次的选择
                 "ALTER TABLE retimed_lyrics ADD COLUMN keeps INTEGER NOT NULL DEFAULT 0"
+            ),
+            listOf(
+                // 每首歌放过哪几份声音。文件归流缓存管，被清掉了这里也不用改，用的时候再去看还在不在
+                """CREATE TABLE kept_audio (
+                    song_key TEXT NOT NULL,
+                    cache_key TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    used_at INTEGER NOT NULL,
+                    PRIMARY KEY (song_key, cache_key)
+                ) WITHOUT ROWID""",
+                "CREATE INDEX kept_audio_recent ON kept_audio(used_at)"
             )
         )
     }

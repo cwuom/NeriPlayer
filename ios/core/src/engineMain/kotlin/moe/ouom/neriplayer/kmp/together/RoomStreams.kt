@@ -17,7 +17,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 internal object RoomStreams {
     /** 能给别人用的地址；试听片段、本地文件和分段清单都不行 */
     fun shareable(song: Song, stream: ResolvedStream): List<String> {
-        if (stream.isLocalFile || stream.isPreview || stream.replacement != null || !stream.url.startsWith("http") || "/manifest/" in stream.url) return emptyList()
+        if (stream.isOnDevice || stream.isPreview || stream.replacement != null || !stream.url.startsWith("http") || "/manifest/" in stream.url) return emptyList()
         return trustedListenTogetherStreamUrls(channel(song.platform) ?: return emptyList(), listOf(stream.roomUrl ?: decorate(song.platform, stream)))
     }
 

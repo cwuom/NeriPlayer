@@ -1,5 +1,6 @@
 import CryptoKit
 import ImageIO
+import NeriCore
 import UIKit
 
 /// 封面加载：按显示尺寸解码，内存里不留原图；同一张图同时只下载一次
@@ -14,17 +15,18 @@ actor ImagePipeline {
         cache.totalCostLimit = 40 << 20
         return cache
     }()
-    private let session: URLSession = {
+    private let covers = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20, directory: URL.cachesDirectory.appending(path: "covers"))
+    private lazy var session = NetworkRoutes.shared.session { [covers] in
         let configuration = URLSessionConfiguration.default
         NetworkRoute.prepare(configuration)
         ModMediaProtocol.prepare(configuration)
-        configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20, directory: URL.cachesDirectory.appending(path: "covers"))
+        configuration.urlCache = covers
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 15
         return URLSession(configuration: configuration, delegate: CoverMeter(), delegateQueue: nil)
-    }()
+    }
 
     func setResolver(_ resolver: @escaping @Sendable (String, Int) async -> URL?) {
         self.resolver = resolver
@@ -65,18 +67,17 @@ actor ImagePipeline {
 
     func clearMemory() { memory.removeAllObjects() }
 
-    var diskBytes: Int64 { Int64(session.configuration.urlCache?.currentDiskUsage ?? 0) }
+    var diskBytes: Int64 { Int64(covers.currentDiskUsage) }
 
-    func clearDisk() { session.configuration.urlCache?.removeAllCachedResponses() }
+    func clearDisk() { covers.removeAllCachedResponses() }
 
     private func fetch(_ url: URL) async -> Data? {
         let request = URLRequest(url: url)
         // 模组给的封面不是系统自己去取的，它不管存，也不计流量
-        guard ModMediaProtocol.handles(url) else { return try? await session.data(for: request).0 }
-        let cache = session.configuration.urlCache
-        if let kept = cache?.cachedResponse(for: request) { return kept.data }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        cache?.storeCachedResponse(CachedURLResponse(response: response, data: data, storagePolicy: .allowed), for: request)
+        guard ModMediaProtocol.handles(url) else { return try? await session.current().data(for: request).0 }
+        if let kept = covers.cachedResponse(for: request) { return kept.data }
+        guard let (data, response) = try? await session.current().data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        covers.storeCachedResponse(CachedURLResponse(response: response, data: data, storagePolicy: .allowed), for: request)
         TrafficMeter.shared.add(Int64(data.count), .cover)
         return data
     }

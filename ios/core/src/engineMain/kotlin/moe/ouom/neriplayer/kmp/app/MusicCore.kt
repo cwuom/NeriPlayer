@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
+import moe.ouom.neriplayer.kmp.library.KeptAudio
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryIndex
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -230,6 +231,9 @@ class MusicCore internal constructor(
         dispatcher = mainDispatcher
     )
     private val playbackOptions: PlaybackOptions get() = player.options
+
+    /** 缓存过的歌，没网也能放 */
+    val keptAudio: KeptAudio = KeptAudio(database, libraryContext.now)
 
     val catalog: Catalog = Catalog(
         http, netease, neteaseLibrary, bili, youtubeCatalog, subsonic, library, firstServer = { accounts.value.servers.firstOrNull()?.id }
@@ -541,8 +545,13 @@ class MusicCore internal constructor(
         val quality = options.quality(song.platform)
         // 用户让模组优先时先问模组
         if (asksMods) mods.sounds.replacement(song, quality, unavailable = false)?.let { return it }
+        // 在房间里要把能用的地址分给别人，先问平台
+        return keptAudio.orResolve(song, quality, asksFirst = together.isActive) { resolveOrReplace(song, options, asksMods) }
+    }
+
+    private suspend fun resolveOrReplace(song: Song, options: PlaybackOptions, asksMods: Boolean): ResolvedStream {
         val original = try {
-            resolveOnline(song, quality)
+            resolveOnline(song, options.quality(song.platform))
         } catch (error: NeriException) {
             if (error.kind != ErrorKind.PURCHASE_REQUIRED && error.kind != ErrorKind.UNAVAILABLE) throw error
             return replacement(song, options, asksMods) ?: throw error

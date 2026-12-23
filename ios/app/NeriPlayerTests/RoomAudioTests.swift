@@ -57,7 +57,7 @@ struct RoomOutputTests {
         // 收好尾，文件头里才有正确的长度
         file.close()
         let stream = ResolvedStream(
-            url: url.path, headers: [:], mimeType: nil, fileExtension: "wav", contentLength: 0, bitrateKbps: 0, cacheKey: url.path, isLocalFile: true, isPreview: false,
+            url: url.path, headers: [:], mimeType: nil, fileExtension: "wav", contentLength: 0, bitrateKbps: 0, cacheKey: url.path, isLocalFile: true, isKept: false, isPreview: false,
             quality: nil, resolvedAtMs: 0, videoId: nil, videoPart: 0, replacement: nil, roomUrl: nil
         )
         let audio = try await RoomAudioFile.open(stream, cache: cache, network: StreamNetwork(queue: cache.queue))

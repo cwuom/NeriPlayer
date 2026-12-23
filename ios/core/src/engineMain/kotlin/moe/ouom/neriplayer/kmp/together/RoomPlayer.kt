@@ -98,7 +98,7 @@ internal class RoomPlayer(
     /** 已经下载好的歌没有网址，但也不需要房主的；给个占位，免得被当成放不了 */
     private fun mediaUrl(state: PlayerState): String? {
         val stream = state.stream ?: return null
-        return if (stream.isLocalFile) LOCAL_FILE_URL else stream.roomUrl ?: state.song?.let { RoomStreams.decorate(it.platform, stream) }
+        return if (stream.isOnDevice) LOCAL_FILE_URL else stream.roomUrl ?: state.song?.let { RoomStreams.decorate(it.platform, stream) }
     }
 
     private fun <T> derived(read: (PlayerState) -> T): StateFlow<T> = DerivedFlow(player.state, read)
