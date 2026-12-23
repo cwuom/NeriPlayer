@@ -106,10 +106,11 @@ internal fun Modifier.turned(pager: PagerBlock?, scene: PageScene): Modifier {
         Orientation.Horizontal, enabled = pager.pages.size > 1,
         onDragStopped = { velocity ->
             val next = turnedTo(now.index, now.pages.size, turn.x, if (rtl) -velocity else velocity, width)
-            if (next == now.index) turn.rest()
+            val wanted = now.pages.getOrNull(next)?.option?.value
+            if (next == now.index || wanted == null) turn.rest()
             else turn.leave(if (next > now.index) -1 else 1, width) {
-                // 挪开的这段时间里脚本可能换过内容，那一页也许已经没有了
-                now.pages.getOrNull(next)?.let { scene.page.change(now.key, it.option.value) }
+                // 挪开的这段时间里脚本可能换过内容，那一页也许已经没有了，排在它后面的不能顶替
+                if (now.pages.any { it.option.value == wanted }) scene.page.change(now.key, wanted)
             }
         }
     ).graphicsLayer { translationX = if (rtl) -turn.x else turn.x }

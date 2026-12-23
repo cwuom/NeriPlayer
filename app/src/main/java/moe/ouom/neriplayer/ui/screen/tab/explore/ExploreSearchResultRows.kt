@@ -187,40 +187,17 @@ internal fun youtubeCollectionSubtitle(
     countLabel.takeIf { trackCount > 0 }
 ).joinToString(" · ")
 
+private val NeteaseSearchArtistResult.subject: () -> ModSubject? get() = { artist.modSubject(picUrl) }
+
 @Composable
-internal fun NeteaseArtistSearchRow(
-    result: NeteaseSearchArtistResult,
-    offlineMode: Boolean,
-    onClick: () -> Unit
-) {
-    LinkedCollectionRow(
-        title = result.artist.name,
-        subtitle = listOf(
-            pluralStringResource(
-                AppR.plurals.artist_song_count,
-                result.musicSize,
-                result.musicSize
-            ),
-            pluralStringResource(
-                AppR.plurals.artist_album_count,
-                result.albumSize,
-                result.albumSize
-            )
-        ).joinToString(" · "),
-        coverUrl = result.picUrl,
-        offlineMode = offlineMode,
-        fallbackIcon = {
-            Icon(
-                imageVector = Icons.Filled.AccountCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(34.dp)
-            )
-        },
-        subject = { result.artist.modSubject(result.picUrl) },
-        onClick = onClick
-    )
-}
+internal fun NeteaseArtistSearchRow(result: NeteaseSearchArtistResult, offlineMode: Boolean, onClick: () -> Unit) = CreatorSearchRow(
+    title = result.artist.name,
+    subtitle = listOf(
+        pluralStringResource(AppR.plurals.artist_song_count, result.musicSize, result.musicSize),
+        pluralStringResource(AppR.plurals.artist_album_count, result.albumSize, result.albumSize)
+    ).joinToString(" · "),
+    coverUrl = result.picUrl, offlineMode = offlineMode, subject = result.subject, onClick = onClick
+)
 
 /** 不知道是哪位歌手时用的，长按没有模组的菜单 */
 @Composable

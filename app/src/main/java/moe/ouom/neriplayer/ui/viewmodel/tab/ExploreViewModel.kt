@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  */
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.mod.source.ModTarget
@@ -176,6 +177,7 @@ enum class YouTubeExploreSearchType(
     COMMUNITY_PLAYLIST(YouTubeMusicSearchFilter.CommunityPlaylist, ExploreSearchTypeSlot.COMMUNITY_PLAYLIST)
 }
 
+@Immutable
 data class NeteaseSearchArtistResult(
     val artist: NeteaseArtistSummary,
     val picUrl: String?,
