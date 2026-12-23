@@ -127,7 +127,8 @@ size_t chainNodeBytes(ChainNodeKind kind, const ChainFormat& format);
 class PeakLimiter {
 public:
     void configure(double sampleRate);
-    void setParams(float ceiling, float releaseMs);
+    // 上限慢慢移过去，移动中的每个样本也不超过当时的上限
+    void setParams(float ceiling, float releaseMs, bool snap);
     void reset();
     void process(const ChainBlock& block);
 
@@ -135,13 +136,19 @@ public:
     float takeMinGain();
 
 private:
+    float listen(float highest, int frames);
+
     double sampleRate_ = 48000.0;
-    float ceiling_ = 1.0f;
+    Glide ceiling_;
     float release_ = 1.0f;
     float gain_ = 1.0f;
     float minGain_ = 1.0f;
     int holdFrames_ = 0;
     int held_ = 0;
+    // 上限移动时记着最近的峰值，这一段和上一段各一个
+    float peak_ = 0.0f;
+    float lastPeak_ = 0.0f;
+    int peakFrames_ = 0;
 };
 
 } // namespace neri::dsp
