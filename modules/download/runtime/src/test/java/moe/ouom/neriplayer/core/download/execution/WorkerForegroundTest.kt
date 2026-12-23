@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.execution.worker.DownloadPumpScheduleCoordinator
+import moe.ouom.neriplayer.core.download.execution.worker.InProcessTransfers
 import moe.ouom.neriplayer.core.download.execution.worker.awaitImmediateRelease
 import moe.ouom.neriplayer.core.download.execution.worker.enterForegroundIfAllowed
 import moe.ouom.neriplayer.core.download.execution.worker.needsForegroundGuard
@@ -50,14 +51,36 @@ class WorkerForegroundTest {
     fun `newer systems guard the foreground only when no transfer job shows up`() = runTest {
         val sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val pump = runningPump()
-        var polls = 0
-        assertFalse(pump.coordinator.needsForegroundGuard(pump.generation, sdkInt) { ++polls == 3 })
         assertTrue(pump.coordinator.needsForegroundGuard(pump.generation, sdkInt) { false })
+        assertEquals(3_000L, currentTime)
 
         val finished = async { pump.coordinator.needsForegroundGuard(pump.generation, sdkInt) { false } }
         advanceTimeBy(300L)
         pump.coordinator.completeImmediate(pump.generation, DownloadExecutionPumpResult.Completed)
         assertFalse(finished.await())
+    }
+
+    @Test
+    fun `a transfer job for one song does not end the watch over the others`() = runTest {
+        val sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val pump = runningPump()
+        var ownTransfers = false
+        val guard = async {
+            pump.coordinator.needsForegroundGuard(pump.generation, sdkInt, { ownTransfers }) { true }
+        }
+        advanceTimeBy(60_000L)
+        assertTrue(guard.isActive)
+
+        ownTransfers = true
+        assertTrue(guard.await())
+    }
+
+    @Test
+    fun `transfers run by the pump itself are counted while they run`() = runTest {
+        assertFalse(InProcessTransfers.any)
+        InProcessTransfers.track { assertTrue(InProcessTransfers.any) }
+        assertTrue(runCatching { InProcessTransfers.track { error("broken") } }.isFailure)
+        assertFalse(InProcessTransfers.any)
     }
 
     private class RunningPump(val coordinator: DownloadPumpScheduleCoordinator, val generation: Long)
