@@ -20,7 +20,10 @@ import moe.ouom.neriplayer.mod.manifest.ModSettingType
 enum class ModNoticeKind {
     /** 模组说的话，[ModNotice.modName] 一定要一起显示，用户才知道不是应用在说 */
     MESSAGE,
-    COPIED, REFUSED_PLAY, REFUSED_DOWNLOAD, FAILED,
+    COPIED, REFUSED_PLAY, REFUSED_DOWNLOAD,
+    /** 队列里每一首都不让放 */
+    REFUSED_QUEUE,
+    FAILED,
     PLAYLIST_CREATED, PLAYLIST_ADDED, PLAYLIST_ADDED_SOME, PLAYLIST_NOT_FOUND, PLAYLIST_REMOVED
 }
 

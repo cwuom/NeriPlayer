@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import moe.ouom.neriplayer.data.model.SongIdentity
@@ -86,6 +87,16 @@ internal class LibraryStore(private val context: LibraryContext) {
         val fileCovers = query("$LOCAL_SONGS LIMIT $COVER_CANDIDATES", map = ::readSong).mapNotNull { it?.coverUrl }.distinct().take(4)
         val fileCount = queryOne("SELECT COUNT(*) FROM local_songs") { it.getLong(0).toInt() } ?: 0
         saved + LocalPlaylist(LOCAL_FILES_ID, "本地文件", fileCount, fileCovers, plays[LOCAL_FILES_ID] ?: 0L)
+    }
+
+    /** 曲库每次变化加一 */
+    val revision: StateFlow<Long> get() = context.revision
+
+    /** 歌单有哪些、叫什么、里面是哪些歌。播放和下载也会让 [revision] 变，靠它看出歌单本身变没变 */
+    suspend fun playlistsDigest(): Int = database.use {
+        val names = query("SELECT id, name FROM playlists ORDER BY is_favorites DESC, position, id") { it.getLong(0) to it.getText(1) }
+        val items = query("SELECT playlist_id, song_key FROM playlist_items ORDER BY playlist_id, position") { 31 * it.getLong(0).toInt() + it.getText(1).hashCode() }
+        31 * names.hashCode() + items.hashCode()
     }
 
     suspend fun createPlaylist(name: String): Long = context.edit { created(checkedPlaylistName(name, exceptId = 0)) }

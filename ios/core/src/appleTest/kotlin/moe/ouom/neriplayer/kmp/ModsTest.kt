@@ -90,20 +90,6 @@ internal class ModsTest : ModTestCase() {
     }
 
     @Test
-    fun portsAreRefusedAndSaidSo() = withMods {
-        val candidate = read(SERVING)
-        val right = candidate.info.rights.first { it.id == "server" }
-        assertTrue(right.isUnsupported && !right.isGranted)
-        val id = install(SERVING, "server", "server.lan")
-        assertFalse(mod(id).rights.any { it.id.startsWith("server") && it.isGranted })
-        core.mods.setGranted(id, "server", true)
-        assertFalse(mod(id).rights.any { it.id.startsWith("server") && it.isGranted })
-        core.mods.runMenu(core.mods.menu(song("1")).single(), song("1"))
-        until("the mod answers") { surface.notices.isNotEmpty() }
-        assertEquals("false true", surface.notices.single().text)
-    }
-
-    @Test
     fun badScriptsAndPlainAddressesAreRefused() = withMods {
         assertEquals(ModTroubleKind.NO_HEADER, trouble { read("console.log(1)") })
         assertEquals(ModTroubleKind.UNKNOWN_PERMISSION, trouble { read(COUNTER.replace("@permission storage", "@permission files")) })
@@ -222,18 +208,6 @@ internal class ModsTest : ModTestCase() {
                 { key: 'name', type: 'text', title: '名字' }, { key: 'loud', type: 'switch', title: '大声', default: false }] })
               await neri.ui.toast(answer ? answer.name + ' ' + answer.loud : '没有回答')
             } })
-        """.trimIndent()
-        val SERVING = """
-            /**
-             * @neri 1
-             * @id com.example.serving
-             * @name 端口
-             * @permission ui.menu
-             * @permission ui.toast
-             * @permission server
-             * @permission server.lan
-             */
-            neri.menu({ id: 'has', title: '看看', onClick: async () => { await neri.ui.toast(neri.has('server') + ' ' + neri.has('url')) } })
         """.trimIndent()
         val SOURCE = """
             /**

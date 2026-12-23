@@ -93,8 +93,7 @@ data class ModLogEntry(val id: Long, val timeMs: Long, val isError: Boolean, val
 
 /** iOS 版还没有接上的权限，确认页和详情里直接写明，不让用户以为开了就有用。接好一项就从这里拿掉一项 */
 internal val unsupportedOnApple = setOf(
-    ModPermission.PlaybackModify, ModPermission.LyricsModify,
-    ModPermission.SearchModify, ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.Text
+    ModPermission.SearchModify, ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Text
 )
 
 /** 能访问任意网址的联网权限按高风险提示，写明了主机的才算一般 */

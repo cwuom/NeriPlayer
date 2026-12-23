@@ -3,11 +3,10 @@ package moe.ouom.neriplayer.kmp.mod
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -19,6 +18,7 @@ import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.disableAllModsOffline
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -55,10 +55,14 @@ class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
-    internal val files: ModFiles, ownPorts: HostPorts,
-    private val work: CoroutineScope, private val main: CoroutineDispatcher
+    internal val files: ModFiles,
+    /** 改写显示出来的歌词 */
+    internal val lyrics: ModLyricEdits,
+    /** 告诉模组正在唱哪一行 */
+    val lines: ModLyricLines,
+    val downloads: ModDownloads,
+    ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
-    private val ui = CoroutineScope(SupervisorJob() + main)
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
 
     /** 模组改的背景、动效、图标和主题色 */
@@ -72,7 +76,13 @@ class Mods internal constructor(
         work.launch { manager.load() }
         work.launch { manager.keepTasks() }
         work.launch { manager.keepServers() }
+        connect()
     }
+
+    /** 改歌词的模组换了，或者改了它的设置，正在显示的歌词要重新读 */
+    fun observeLyricEditors(onChange: () -> Unit): Subscription = Subscription(ui.launch {
+        manager.mods.map { manager.answering(ModHook.LoadLyrics) }.distinctUntilChanged().drop(1).collect { onChange() }
+    })
 
     /** 回到前台时调用，按日期生效的外观随之切换 */
     fun refreshToday() = manager.refreshToday()
