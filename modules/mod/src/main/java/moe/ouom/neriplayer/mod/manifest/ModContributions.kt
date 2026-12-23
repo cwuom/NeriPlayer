@@ -141,6 +141,7 @@ data class ModUiContributions(
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
     val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null,
     val schedule: List<ModScheduledLayer> = emptyList()
 )
 
@@ -156,7 +157,8 @@ data class ModScheduledLayer(
     val effects: Map<String, ModEffect> = emptyMap(),
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
-    val theme: ModTheme? = null
+    val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null
 ) {
     /** [today] 的格式是 `yyyy-MM-dd` */
     fun isActive(today: String): Boolean = dates.any { today in it }
@@ -182,6 +184,36 @@ data class ModTheme(val color: String, val followCover: Boolean = false) {
         val HEX = Regex("[0-9A-F]{6}")
     }
 }
+
+/**
+ * 换歌时播放页的封面怎样过渡
+ *
+ * [poses] 有内容时按它画，否则用 [style] 说的那一套。[always] 为假时只管手指拖动，为真时按按钮和自动切歌也这样过渡
+ */
+@Serializable
+data class ModCoverMotion(
+    val style: String? = null,
+    val always: Boolean = false,
+    val stiffness: Float? = null,
+    val damping: Float? = null,
+    val top: String? = null,
+    val poses: List<ModCoverPose> = emptyList()
+)
+
+/** 封面离中间 [at] 张远时的样子，1 是后一首，-1 是前一首。[x]、[y] 以封面的边长为单位 */
+@Serializable
+data class ModCoverPose(
+    val at: Float,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotate: Float = 0f,
+    val rotateX: Float = 0f,
+    val rotateY: Float = 0f,
+    val alpha: Float = 1f,
+    val pivotX: Float = 0.5f,
+    val pivotY: Float = 0.5f
+)
 
 /** 省略的字段保持应用默认值。[shader] 为空时只调整内置背景的参数 */
 @Serializable

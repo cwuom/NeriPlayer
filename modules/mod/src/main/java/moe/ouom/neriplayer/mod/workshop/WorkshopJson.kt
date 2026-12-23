@@ -44,7 +44,7 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
 }
 
 private fun looks(declared: ModContributions): List<String> = with(declared.ui) {
-    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }) +
+    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }, "cover motion".takeIf { coverMotion != null }) +
         effects.map { (id, effect) -> "effect $id on ${effect.slot}" } + icons.keys.map { "icon $it" } +
         texts.keys.map { "text $it" } + schedule.map { look -> "schedule " + look.dates.joinToString { if (it.from == it.to) it.from else "${it.from}..${it.to}" } }
 }

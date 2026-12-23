@@ -41,7 +41,7 @@
   }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
-    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
@@ -55,7 +55,7 @@
   let server = null
   const gestures = new Map()
   const settings = { ...boot.settings }
-  const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
+  const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, coverMotion: null, schedule: [] }
   let source = null
   let sound = []
   let live = null
@@ -507,6 +507,45 @@
     return { color: theme.color, followCover: theme.followCover === true }
   }
 
+  // ---------- 换歌时封面怎样过渡 ----------
+  // 脚本只交一张表：封面离中间多远时长什么样。拖动和切歌时由应用照着它画每一帧，脚本不用运行
+  const COVER_STYLES = ['slide', 'cards', 'stack', 'cube', 'flip', 'flow', 'zoom', 'fade']
+  const COVER_TOPS = ['near', 'previous', 'next']
+  const COVER_POSE = {
+    x: [-4, 4], y: [-4, 4], scale: [0, 4], rotate: [-720, 720], rotateX: [-180, 180], rotateY: [-180, 180],
+    alpha: [0, 1], pivotX: [0, 1], pivotY: [0, 1],
+  }
+  const MAX_COVER_POSES = 16
+  const numberOf = (value, [low, high], what) => {
+    const number = value == null || typeof value === 'boolean' ? NaN : Number(value)
+    if (!(number >= low && number <= high)) throw new RangeError(`${what} must be between ${low} and ${high}`)
+    return number
+  }
+  const wordOf = (value, words, what) => {
+    if (value != null && !words.includes(value)) throw new TypeError(`${what} must be one of ${words.join(', ')}: ${value}`)
+    return value ?? null
+  }
+  const coverPoseOf = ([place, pose]) => {
+    const at = numberOf(place, [-2, 2], 'the place of a cover pose')
+    if (at === 0) throw new RangeError('0 is where the cover rests, a cover pose cannot change it')
+    const values = Object.entries({ ...pose }).map(([name, value]) => {
+      if (!Object.hasOwn(COVER_POSE, name)) throw new TypeError(`a cover pose takes ${Object.keys(COVER_POSE).join(', ')}, not ${name}`)
+      return [name, numberOf(value, COVER_POSE[name], `cover pose ${name}`)]
+    })
+    return { at, ...Object.fromEntries(values) }
+  }
+  const coverMotionOf = (value) => {
+    if (value == null) return null
+    const { style, always, stiffness, damping, top, poses } = typeof value === 'string' ? { style: value } : value
+    const places = Object.entries({ ...poses }).map(coverPoseOf)
+    if (places.length > MAX_COVER_POSES) throw new RangeError(`a cover motion takes at most ${MAX_COVER_POSES} poses`)
+    return {
+      style: wordOf(style, COVER_STYLES, 'cover style'), top: wordOf(top, COVER_TOPS, 'top'), always: always === true, poses: places,
+      stiffness: stiffness == null ? null : numberOf(stiffness, [40, 2000], 'stiffness'),
+      damping: damping == null ? null : numberOf(damping, [0.3, 2], 'damping'),
+    }
+  }
+
   // ---------- 按日期生效的外观 ----------
   // '2027-02-06' 只算那一天，'12-25' 每年都算，['12-24', '12-26'] 是一段时间
   const DAY = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
@@ -518,9 +557,9 @@
     return { from, to }
   }
   const setSchedule = (layers) => {
-    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons, theme }) => ({
+    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons, theme, coverMotion }) => ({
       dates: [...dates].map(dateRange), background: background ?? null, effects: { ...effects }, texts: { ...texts },
-      icons: iconsOf(icons), theme: themeOf(theme),
+      icons: iconsOf(icons), theme: themeOf(theme), coverMotion: coverMotionOf(coverMotion),
     }))
     publish()
   }
@@ -904,6 +943,11 @@
       },
       theme: (value) => {
         ui.theme = themeOf(value)
+        publish()
+      },
+      /** 样式的名字，或者 { style, poses, always, top, stiffness, damping } */
+      coverMotion: (value) => {
+        ui.coverMotion = coverMotionOf(value)
         publish()
       },
       schedule: setSchedule,

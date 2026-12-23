@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.mod.ui.TextOverrides
 internal class AppModStage(private val context: Context, private val manager: ModManager) : ModStage {
     override suspend fun problems(mod: InstalledMod): List<LookProblem> = withContext(Dispatchers.Default) {
         val ui = mod.contributions.ui
-        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme)
+        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme, ui.coverMotion)
         val looks = listOf(always) + ui.schedule
         val shaders = looks.flatMap { look ->
             look.effects.toList() + listOfNotNull(

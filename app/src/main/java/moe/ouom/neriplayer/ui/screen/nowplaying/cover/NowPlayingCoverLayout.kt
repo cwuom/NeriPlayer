@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -57,6 +60,18 @@ internal fun buildNowPlayingCoverSource(
         contentDescription = song?.displayName().orEmpty(),
         clearCover = clearCover
     )
+}
+
+internal data class NowPlayingCoverViewport(
+    val windowWidth: Dp,
+    val landscape: Boolean,
+    val wideLandscape: Boolean
+)
+
+@Composable
+internal fun currentNowPlayingCoverViewport(): NowPlayingCoverViewport {
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return resolveNowPlayingCoverViewport(width, LocalConfiguration.current.orientation)
 }
 
 internal fun resolveNowPlayingCoverSize(

@@ -15,6 +15,8 @@ import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
 import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
 import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
@@ -254,6 +256,36 @@ class ModApiTest {
         assertEquals("4F6BED" to true, mod.contributions.ui.theme?.let { it.seedHex to it.followCover })
         assertEquals("C62828", mod.contributions.ui.schedule.single().theme?.seedHex)
         assertTrue(harness.log(ID), "theme color must look like '#4F6BED': #12" in harness.log(ID))
+    }
+
+    @Test
+    fun aCoverMotionIsOnlyATable() = runBlocking {
+        val mod = harness.install(
+            neri(
+                """
+                for (const bad of [
+                  'spin', { style: 'cube', top: 'middle' }, { poses: { 0: { scale: 2 } } }, { poses: { 3: {} } }, { poses: { 1: { opacity: 0 } } },
+                  { poses: { 1: { x: 'far' } } }, { stiffness: 5 }, { poses: Object.fromEntries(Array.from({ length: 17 }, (_, index) => [(index + 1) / 10, {}])) },
+                ]) {
+                  try { neri.ui.coverMotion(bad) } catch (error) { console.log(error.message) }
+                }
+                neri.ui.coverMotion({ style: 'cube', always: true, top: 'next', stiffness: 300, damping: 0.8, poses: { 1: { x: 1.1, alpha: 0 }, '-0.5': { rotateY: '-30' } } })
+                neri.ui.schedule([{ dates: ['12-25'], coverMotion: 'flip' }])
+                """.trimIndent(),
+                "permission ui.effect"
+            )
+        )
+        val motion = requireNotNull(mod.contributions.ui.coverMotion)
+        assertEquals(listOf("cube", "next", 300f, 0.8f, true), with(motion) { listOf(style, top, stiffness, damping, always) })
+        assertEquals(setOf(ModCoverPose(1f, x = 1.1f, alpha = 0f), ModCoverPose(-0.5f, rotateY = -30f)), motion.poses.toSet())
+        assertEquals(ModCoverMotion("flip"), mod.contributions.ui.schedule.single().coverMotion)
+        val log = harness.log(ID)
+        for (reason in listOf(
+            "cover style must be one of slide, cards, stack, cube, flip, flow, zoom, fade: spin", "top must be one of near, previous, next: middle",
+            "0 is where the cover rests", "the place of a cover pose must be between -2 and 2", "a cover pose takes x, y, scale",
+            "cover pose x must be between -4 and 4", "stiffness must be between 40 and 2000",
+            "a cover motion takes at most 16 poses"
+        )) assertTrue("$reason is missing in $log", reason in log)
     }
 
     @Test

@@ -121,12 +121,13 @@ class ModGesturesTest {
         val seen = mutableMapOf<String, Modifier>()
         val callback: (Int) -> Unit = {}
         val callbacks = mutableListOf<(Int) -> Unit>()
+        val decks = mutableListOf<CoverDeck?>()
         @Composable
         fun look(name: String) {
             seen["$name cover"] = plain.modGestures(Cover)
             seen["$name lyrics"] = plain.modGestures(Lyrics)
             seen["$name player"] = plain.modGestures(Player)
-            seen["$name drag"] = plain.modCoverDrag("song")
+            decks += rememberCoverDeck()
             callbacks += modLyricTap(callback)
             callbacks += modLyricHold(callback)
         }
@@ -137,10 +138,11 @@ class ModGesturesTest {
             CompositionLocalProvider(LocalModGestures provides mod.gestures(Lyrics to SwipeLeft)) { look("swipe") }
         }
         composeRule.runOnIdle {
-            for (name in listOf("none", "tap")) for (place in listOf("cover", "lyrics", "player", "drag")) assertSame("$name $place", plain, seen["$name $place"])
+            for (name in listOf("none", "tap")) for (place in listOf("cover", "lyrics", "player")) assertSame("$name $place", plain, seen["$name $place"])
             assertNotSame(plain, seen["swipe lyrics"])
             assertSame(plain, seen["swipe cover"])
             assertTrue(callbacks.all { it === callback })
+            assertTrue(decks.all { it == null })
         }
     }
 

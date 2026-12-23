@@ -7,6 +7,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import moe.ouom.neriplayer.mod.manifest.ModBackground
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.manifest.ModDateRange
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
@@ -125,6 +126,18 @@ class ModAppearanceTest {
         assertEquals(
             listOf("moon", "snow", "rain"), ModAppearance.of(listOf(mod("a.a", ui)), emptySet(), TODAY).layers.map { it.id }
         )
+    }
+
+    @Test
+    fun theCoverMotionNeedsThePermissionForEffects() {
+        val cube = ModUiContributions(
+            coverMotion = ModCoverMotion("cube"),
+            schedule = listOf(ModScheduledLayer(listOf(ModDateRange("12-25")), coverMotion = ModCoverMotion("flip")))
+        )
+        val both = listOf(mod("a.a", ModUiContributions()), mod("b.b", cube), mod("c.c", ModUiContributions(coverMotion = ModCoverMotion("fade"))))
+        assertEquals("cube", ModAppearance.of(both, emptySet(), TODAY).coverMotion?.style)
+        assertEquals("flip", ModAppearance.of(both, emptySet(), "2026-12-25").coverMotion?.style)
+        assertNull(ModAppearance.of(listOf(mod("b.b", cube, granted = false)), emptySet(), TODAY).coverMotion)
     }
 
     @Test

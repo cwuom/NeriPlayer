@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.ui.playback.gesture.modCoverTaps
@@ -53,16 +54,7 @@ internal fun NowPlayingCoverFrame(
         modifier = modifier
             .modGestures(GestureArea.Cover)
             .then(cleanPress?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
-            // 单张大封面的投影走硬件渲染, 给画面一点纵深
-            .shadow(
-                elevation = NowPlayingCoverShadowElevation,
-                shape = coverShape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.32f),
-                spotColor = Color.Black.copy(alpha = 0.48f)
-            )
-            .clip(coverShape)
-            .background(surfaceColor)
+            .nowPlayingCoverSurface(coverShape, surfaceColor)
             .then(cleanPress?.let { Modifier.cleanPressHighlight(it, highlightColor) } ?: Modifier)
             .then(
                 if (taps != null) {
@@ -78,3 +70,12 @@ internal fun NowPlayingCoverFrame(
         content = content
     )
 }
+
+/** 单张大封面的投影走硬件渲染，给画面一点纵深 */
+internal fun Modifier.nowPlayingCoverSurface(shape: Shape, color: Color): Modifier = shadow(
+    elevation = NowPlayingCoverShadowElevation,
+    shape = shape,
+    clip = false,
+    ambientColor = Color.Black.copy(alpha = 0.32f),
+    spotColor = Color.Black.copy(alpha = 0.48f)
+).clip(shape).background(color)

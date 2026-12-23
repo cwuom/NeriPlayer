@@ -42,6 +42,17 @@ object PlayerScriptPort {
         }
     }
 
+    /** 和 [song] 隔着 [distance] 首的那一首，正数往后。没有，或者现在还不知道是哪一首时是 null */
+    fun songBeside(song: SongItem, distance: Int): SongItem? {
+        val queue = PlayerManager.currentQueueFlow.value
+        val index = queueIndex.takeIf { queue.getOrNull(it)?.sameIdentityAs(song) == true }
+            ?: queue.indexOfFirst { it.sameIdentityAs(song) }.takeIf { it >= 0 } ?: return null
+        val beside = PlayerQueueNavigationOwner.indexBeside(
+            queue.size, index, distance, PlayerManager.repeatModeFlow.value, PlayerManager.shuffleModeFlow.value
+        )
+        return beside?.let(queue::getOrNull)
+    }
+
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
     val lyricLine: StateFlow<PlayingLyricLine?> get() = PlayerManager.externalLyricOutput.modLyricLines.line
 

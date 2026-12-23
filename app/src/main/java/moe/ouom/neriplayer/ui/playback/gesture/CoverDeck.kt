@@ -1,0 +1,285 @@
+package moe.ouom.neriplayer.ui.playback.gesture
+
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.mod.manifest.GestureKind
+import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverPose
+import moe.ouom.neriplayer.mod.ui.CoverTop
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
+import moe.ouom.neriplayer.ui.theme.NeriMotion
+
+private val FlingSpeed = 800.dp
+
+/** 拖过封面宽度的这么多就算数 */
+private const val COMMIT_FRACTION = 0.28f
+
+/** 前后没有歌时拖不动多远 */
+private const val RUBBER = 0.25f
+
+/** 模组没有换歌时，等这么久封面就回来 */
+private const val SONG_WAIT_MILLIS = 1_500L
+
+/** 甩得再快，每秒也不超过这么多张，不然会冲过头露出再下一首 */
+private const val MAX_SPEED = 9f
+
+private const val CAMERA_DISTANCE = 14f
+
+/** 应用自己的滑动，没有模组改过渡时用它 */
+private val PlainMotion = CoverMotion(ModCoverMotion())
+
+/** 没有模组要拖动封面，也没有模组要改换歌的过渡时是 null，封面照原来的样子画 */
+@Composable
+internal fun rememberCoverDeck(): CoverDeck? {
+    val gestures = LocalModGestures.current?.takeIf { it.takes(GestureArea.Cover, GestureKind.Drag) }
+    val spec = LocalModVisuals.current?.appearance?.coverMotion
+    val motion = remember(spec) { spec?.let(::CoverMotion) ?: PlainMotion }
+    if (gestures == null && !motion.always) return null
+    val scope = rememberCoroutineScope()
+    val deck = remember(scope) { CoverDeck(scope) }
+    SideEffect { deck.adjust(motion, gestures) }
+    return deck
+}
+
+/**
+ * 一排封面，正在放的那张停在中间，前后几首在两边
+ *
+ * 每张封面有一个固定的序号，[scroll] 是现在看着第几张。手指和弹簧只改这一个数，画面只在图层里读它，拖动时不用重组。
+ * 换歌以后，正在放的那张换到新的序号上（[place]），画面上什么都没有动，所以歌什么时候真的换过来都接得上
+ */
+@Stable
+internal class CoverDeck(private val scope: CoroutineScope) {
+    private var gestures: ModGestures? = null
+    private var song: String? = null
+    private var beside: (Int) -> String? = { null }
+    private var base = 0
+    private var held = false
+    private var start = 0f
+    private var pulled = 0f
+    private var speed = 0f
+    private var goal = 0
+    private var flight: Job? = null
+    private var patience: Job? = null
+
+    var motion by mutableStateOf(PlainMotion)
+        private set
+
+    /** 现在看着第几张，拖动时是小数。只能在图层里读 */
+    var scroll by mutableFloatStateOf(0f)
+        private set
+
+    /** 停下来以后在第几张。松手就定了，歌可能要过一会儿才换过来 */
+    var target by mutableIntStateOf(0)
+        private set
+    var moving by mutableStateOf(false)
+        private set
+
+    /** 能不能用手拖，只改了过渡时不能 */
+    var draggable by mutableStateOf(false)
+        private set
+    private val front by derivedStateOf { scroll.roundToInt() }
+
+    fun adjust(motion: CoverMotion, gestures: ModGestures?) {
+        this.motion = motion
+        this.gestures = gestures
+        draggable = gestures != null
+    }
+
+    /**
+     * 正在放的这首排在第几张，重组时调用。同一首歌问几次都一样，换了歌才会挪
+     *
+     * [beside] 说出和它隔着几首的是哪一首
+     */
+    fun place(song: String?, beside: (Int) -> String?): Int {
+        val before = this.song
+        if (song != before) {
+            this.song = song
+            if (before != null && song != null) turn(song)
+        }
+        this.beside = beside
+        return base
+    }
+
+    private fun turn(song: String) {
+        val waited = target - base
+        val distance = distanceTo(song, waited)
+        when {
+            waited != 0 -> {
+                base += distance ?: waited.sign
+                // 换到了别的方向，或者一下子换过了头，不用再等原来那首
+                if ((target - base).sign == -waited.sign || (distance ?: waited).sign != waited.sign) target = base
+            }
+            // 没有拖动，也没有模组要改所有的切歌，就照原来的样子在原地渐变
+            motion.always && !held -> {
+                base += distance ?: 1
+                target = base
+                moving = true
+            }
+        }
+    }
+
+    /** 先看松手时去的方向，两边是同一首歌时才不会认错 */
+    private fun distanceTo(song: String, waited: Int): Int? =
+        listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it) == song }
+
+    /** 不是拖动引起的换歌，从现在的位置过去 */
+    fun follow() {
+        if (!held && scroll != target.toFloat() && (flight?.isActive != true || goal != target)) fly(speed)
+    }
+
+    fun grab() {
+        flight?.cancel()
+        held = true
+        moving = true
+        start = scroll
+        pulled = 0f
+    }
+
+    /** [amount] 和 [width] 都是像素。往左拖是下一首 */
+    fun pull(amount: Float, width: Float) {
+        pulled -= amount / (width * motion.span)
+        val wanted = start + pulled
+        // 一次最多拖一张，没有歌的那一边拖不动多远
+        val low = if (canStep(false)) target - 1 else minOf(base, target)
+        val high = if (canStep(true)) target + 1 else maxOf(base, target)
+        val inside = wanted.coerceIn(low.toFloat(), high.toFloat())
+        scroll = inside + (wanted - inside) * RUBBER
+    }
+
+    /** [velocity] 是每秒走多少像素，超过 [fling] 就算甩 */
+    fun release(velocity: Float, fling: Float, width: Float) {
+        held = false
+        val forward = pulled > 0f
+        val far = abs(pulled) * motion.span >= COMMIT_FRACTION
+        val thrown = abs(velocity) >= fling && sign(velocity) == -sign(pulled)
+        // 往回甩是反悔了
+        val regretted = abs(velocity) >= fling && sign(velocity) == sign(pulled)
+        if (pulled != 0f && !regretted && (far || thrown) && canStep(forward)) {
+            target += if (forward) 1 else -1
+            gestures?.perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
+            awaitSong()
+        }
+        fly((-velocity / (width * motion.span)).coerceIn(-MAX_SPEED, MAX_SPEED))
+    }
+
+    /** 手势被系统或别的控件收走了，不管拖了多远都不算数 */
+    fun cancel() {
+        held = false
+        fly(0f)
+    }
+
+    fun canStep(forward: Boolean): Boolean = gestures?.canStep?.invoke(forward) == true
+
+    /** 模组可能不想换歌，歌也可能没有换成 */
+    private fun awaitSong() {
+        patience?.cancel()
+        patience = scope.launch {
+            delay(SONG_WAIT_MILLIS.milliseconds)
+            if (target != base) {
+                target = base
+                if (!held) fly(0f)
+            }
+        }
+    }
+
+    /** 系统里关掉了动画时直接到位 */
+    private fun fly(from: Float) {
+        flight?.cancel()
+        goal = target
+        moving = true
+        val end = goal.toFloat()
+        flight = scope.launch {
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                animate(scroll, end, from, NeriMotion.spring(motion.damping, motion.stiffness)) { value, velocity ->
+                    scroll = value
+                    speed = velocity
+                }
+            }
+            scroll = end
+            speed = 0f
+            moving = false
+        }
+    }
+
+    /** 叠在一起时谁在上面，数大的在上面 */
+    fun height(index: Int): Float = when (motion.top) {
+        CoverTop.Near -> if (index == front) 1f else 0f
+        CoverTop.Previous -> -index.toFloat()
+        CoverTop.Next -> index.toFloat()
+    }
+}
+
+/** 排在第 [index] 张的封面，按现在的位置摆好 */
+@Composable
+internal fun Modifier.coverCard(deck: CoverDeck, index: Int): Modifier {
+    val pose = remember { CoverPose() }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = deck.height(index)) }
+    }.graphicsLayer {
+        deck.motion.pose(index - deck.scroll, pose)
+        translationX = pose.x * size.width
+        translationY = pose.y * size.height
+        scaleX = pose.scale
+        scaleY = pose.scale
+        rotationX = pose.rotateX
+        rotationY = pose.rotateY
+        rotationZ = pose.rotate
+        alpha = pose.alpha
+        transformOrigin = TransformOrigin(pose.pivotX, pose.pivotY)
+        cameraDistance = CAMERA_DISTANCE
+        // 直接按透明度画，不用先画到另一张画布上，投影也不会被裁掉
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
+}
+
+/** 封面跟着手指左右走，松手时把方向告诉接手的模组。位移和回弹都在这里，模组只决定要不要换歌 */
+internal fun Modifier.coverDrag(deck: CoverDeck): Modifier =
+    if (deck.draggable) pointerInput(deck) { readDrag(deck) } else this
+
+private suspend fun PointerInputScope.readDrag(deck: CoverDeck) {
+    val velocity = VelocityTracker()
+    detectHorizontalDragGestures(
+        onDragStart = {
+            velocity.resetTracking()
+            deck.grab()
+        },
+        onDragEnd = { deck.release(velocity.calculateVelocity().x, FlingSpeed.toPx(), size.width.toFloat()) },
+        onDragCancel = deck::cancel
+    ) { change, amount ->
+        velocity.addPointerInputChange(change)
+        deck.pull(amount, size.width.toFloat())
+    }
+}
