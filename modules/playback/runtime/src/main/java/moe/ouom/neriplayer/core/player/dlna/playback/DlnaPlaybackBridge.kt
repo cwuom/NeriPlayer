@@ -108,6 +108,8 @@ internal class DlnaPlaybackBridge(
     private val playbackProgressOwner: PlaybackProgressOwner,
     private val externalLyricOutput: ExternalLyricOutputOwner,
     private val persistence: PlayerStatePersistence,
+    /** 有模组要在播放前决定放不放 */
+    private val asksBeforePlay: () -> Boolean,
     private val port: DlnaPlaybackBridgePort
 ) : PlayerSyncHost {
     override fun onSwitchToDlnaPauseLocal(willAutoPlay: Boolean) {
@@ -218,6 +220,8 @@ internal class DlnaPlaybackBridge(
 
     override fun peekNextAutoTrack(): SongItem? {
         if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
+        // 提前交给渲染器的歌会自己接着放，来不及问。这时不预排，放完再走正常的切歌
+        if (asksBeforePlay()) return null
         val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             return null
@@ -483,7 +487,8 @@ internal class DlnaPlaybackBridge(
         song: SongItem,
         resumePositionMs: Long,
         startPaused: Boolean,
-        requestToken: Long
+        requestToken: Long,
+        admit: suspend () -> Boolean
     ): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
         NPLogger.d("NERI-PlayerManager", "track start handed to renderer: id=${song.id}, token=$requestToken, positionMs=$resumePositionMs, startPaused=$startPaused")
@@ -501,7 +506,8 @@ internal class DlnaPlaybackBridge(
         DlnaCastManager.castSong(
             song = song,
             startPositionMs = resumePositionMs,
-            autoPlay = !startPaused
+            autoPlay = !startPaused,
+            admit = admit
         )
         moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock.release(
             requestToken,

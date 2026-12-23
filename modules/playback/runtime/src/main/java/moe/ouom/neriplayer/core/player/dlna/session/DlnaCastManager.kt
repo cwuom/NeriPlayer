@@ -54,8 +54,8 @@ object DlnaCastManager {
         expectedSongKey: String? = null
     ) = controller.get().disableStrictLosslessAndRetryCurrent(expectedDeviceUdn, expectedSongKey)
 
-    fun castSong(song: SongItem, startPositionMs: Long = 0L, autoPlay: Boolean = true) =
-        controller.get().castSong(song, startPositionMs, autoPlay)
+    fun castSong(song: SongItem, startPositionMs: Long = 0L, autoPlay: Boolean = true, admit: suspend () -> Boolean = { true }) =
+        controller.get().castSong(song, startPositionMs, autoPlay, admit)
 
     fun invalidateQueuedNext() = controller.get().invalidateQueuedNext()
 
