@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">นำเข้าเพลย์ลิสต์</string>
+    <string name="playlist_import_entry">นำเข้าเพลย์ลิสต์จากคลิปบอร์ด</string>
+    <string name="playlist_import_default_name">เพลย์ลิสต์ที่นำเข้า</string>
+    <string name="playlist_import_status_uncertain">รอยืนยัน</string>
+    <string name="playlist_import_pick">เลือก</string>
+    <string name="playlist_import_input_placeholder">บรรทัดละหนึ่งเพลง: ชื่อเพลง - ศิลปิน\nใช้ลิงก์เพลย์ลิสต์ก็ได้</string>
+    <string name="playlist_import_paste">วางจากคลิปบอร์ด</string>
+    <string name="playlist_import_clear">ล้าง</string>
+    <string name="playlist_import_clipboard_empty">ไม่มีข้อความในคลิปบอร์ด</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d บรรทัด</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">ไม่พบเพลง ตรวจสอบรูปแบบข้อความ</string>
+    <string name="playlist_import_parsing">กำลังจดจำ</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d เพลง</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">ลิงก์เพลย์ลิสต์ %1$d รายการ</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">นำรายการซ้ำออก %1$d รายการ</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">เกินขีดจำกัด %1$d เพลงสุดท้ายจะไม่ถูกนำเข้า</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">อีก %1$d เพลง</item>
+    </plurals>
+    <string name="playlist_import_link_hint">เพลงในลิงก์จะโหลดหลังเริ่มจับคู่</string>
+    <string name="playlist_import_order_title">ลำดับในแต่ละบรรทัด</string>
+    <string name="playlist_import_order_auto">อัตโนมัติ</string>
+    <string name="playlist_import_order_title_first">ชื่อเพลงก่อน</string>
+    <string name="playlist_import_order_artist_first">ศิลปินก่อน</string>
+    <string name="playlist_import_start">เริ่มจับคู่</string>
+    <string name="playlist_import_resolving">กำลังโหลดลิงก์เพลย์ลิสต์</string>
+    <string name="playlist_import_matching">กำลังจับคู่เพลง</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">ยกเลิก</string>
+    <string name="playlist_import_name_label">ชื่อเพลย์ลิสต์</string>
+    <string name="playlist_import_name_append">มีเพลย์ลิสต์นี้แล้ว เพลงจะถูกเพิ่มเข้าไป</string>
+    <string name="playlist_import_fetch_lyrics">เพิ่มเนื้อเพลงให้เพลงจาก Bilibili</string>
+    <string name="playlist_import_fetch_lyrics_hint">ใช้ Kugou ก่อน แล้วจึงใช้ QQ Music</string>
+    <string name="playlist_import_select_all">เลือกทั้งหมด</string>
+    <string name="playlist_import_filter_empty">ไม่มีเพลง</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">ไม่พบแหล่งเพลงที่ตรงกัน</string>
+    <string name="playlist_import_original_text">ข้อความต้นฉบับ: %1$s</string>
+    <string name="playlist_import_include">นำเข้าเพลงนี้</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">โหลด %1$d ลิงก์ไม่ได้ อาจเป็นส่วนตัวหรือหมดอายุ</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">แพลตฟอร์มไม่ได้ส่ง %1$d เพลงจากเพลย์ลิสต์กลับมา</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">NetEase ใช้งานไม่ได้ จึงค้นหา %1$d เพลงใน Bilibili เท่านั้น</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">เลือกแหล่งเพลง</string>
+    <string name="playlist_import_candidates_empty">ไม่พบแหล่งเพลง</string>
+    <string name="playlist_import_candidates_skip">ไม่นำเข้าเพลงนี้</string>
+    <string name="playlist_import_importing">กำลังเพิ่มปกและเนื้อเพลง</string>
+    <string name="playlist_import_importing_plain">กำลังบันทึกเพลย์ลิสต์</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">มี %1$d เพลงอยู่ในเพลย์ลิสต์แล้ว</item>
+    </plurals>
+    <string name="playlist_import_done_open">เปิดเพลย์ลิสต์</string>
+    <string name="playlist_import_done_again">นำเข้าอีก</string>
+    <string name="playlist_import_error_nothing_found">ไม่พบเพลงที่จะนำเข้า</string>
+    <string name="playlist_import_error_links_failed">โหลดลิงก์ไม่ได้ อาจเป็นส่วนตัวหรือหมดอายุ</string>
+    <string name="playlist_import_error_nothing_selected">เลือกเพลงที่จะนำเข้า</string>
+    <string name="playlist_import_error_name_reserved">ชื่อนี้สงวนไว้ ลองชื่ออื่น</string>
+    <string name="playlist_import_error_save_failed">นำเข้าไม่สำเร็จ ลองอีกครั้งภายหลัง</string>
+    <string name="playlist_import_leave_title">ยกเลิกการนำเข้านี้ใช่ไหม</string>
+    <string name="playlist_import_leave_message">ผลการจับคู่ที่เสร็จแล้วจะไม่ถูกเก็บไว้</string>
+    <string name="playlist_import_leave_confirm">ยกเลิกการนำเข้า</string>
+    <string name="playlist_import_leave_stay">นำเข้าต่อ</string>
+    <string name="playlist_import_first_line_as_name">ใช้บรรทัดแรกเป็นชื่อเพลย์ลิสต์</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">ทั้งหมด</string>
+    <string name="playlist_import_filter_uncertain">รอตรวจสอบ</string>
+    <string name="playlist_import_filter_unmatched">ไม่ตรงกัน</string>
+    <string name="playlist_import_action">นำเข้า</string>
+    <string name="playlist_import_stop">หยุด</string>
+    <string name="playlist_import_preview">ฟังตัวอย่าง</string>
+    <string name="playlist_import_preview_stop">หยุดตัวอย่าง</string>
+    <string name="playlist_import_error_preview_failed">เล่นตัวอย่างไม่ได้ ลองอีกครั้งภายหลัง</string>
+    <string name="playlist_import_error_preview_blocked">ฟังตัวอย่างไม่ได้ขณะฟังด้วยกัน</string>
+    <string name="playlist_import_done_stat_added">นำเข้าแล้ว</string>
+    <string name="playlist_import_done_stat_lyrics">เนื้อเพลง</string>
+    <string name="playlist_import_done_finish">เสร็จสิ้น</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">เลือกแล้ว %1$d เพลง</item>
+    </plurals>
+    <string name="playlist_import_review_ready">จับคู่เสร็จแล้ว</string>
+    <string name="playlist_import_section_tracks">เพลง</string>
+    <string name="playlist_import_select_none">ไม่เลือกเลย</string>
+    <string name="playlist_import_name_new">จะสร้างเพลย์ลิสต์ใหม่</string>
+    <string name="playlist_import_done_title">นำเข้าเสร็จแล้ว</string>
+    <string name="playlist_import_done_created">สร้าง “%1$s” แล้ว</string>
+    <string name="playlist_import_done_appended">เพิ่มลงใน “%1$s” แล้ว</string>
+</resources>

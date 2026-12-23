@@ -229,10 +229,19 @@ object AutoSettingsSchema {
             access = SettingAccessMode.KeyOnly
         )
         val internationalizationEnabled = autoSetting(
-            titleRes = CoreCommonR.string.settings_internationalization,
-            descriptionRes = CoreCommonR.string.settings_internationalization_desc,
+            titleRes = CoreCommonR.string.settings_content_region,
+            descriptionRes = CoreCommonR.string.settings_content_region_desc,
             iconRes = CoreCommonR.drawable.ic_i18n
         )
+
+        @AutoSetting(
+            key = "content_region_detection_ready",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 91,
+            access = SettingAccessMode.KeyOnly
+        )
+        val contentRegionDetectionReady = Unit
 
         @AutoSetting(
             order = 100

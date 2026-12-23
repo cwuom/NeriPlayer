@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.local.playlist.system
 
 import android.content.Context
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -50,7 +51,8 @@ object LocalFilesPlaylist {
             canonicalEnglishName = CANONICAL_EN_NAME,
             localizedName = runCatching {
                 context?.let(::currentName) ?: CANONICAL_ZH_NAME
-            }.getOrDefault(CANONICAL_ZH_NAME)
+            }.getOrDefault(CANONICAL_ZH_NAME),
+            translations = LocalizedPlaceholders.localFiles
         )
     }
 

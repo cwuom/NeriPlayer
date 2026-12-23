@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="one">Límite de GitHub alcanzado. Progreso guardado. Reintenta en %1$d segundo. %2$s</item>
+        <item quantity="other">Límite de GitHub alcanzado. Progreso guardado. Reintenta en %1$d segundos. %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">La sincronización seguirá donde se quedó.</string>
+    <string name="github_rate_limit_paused">Reintentos automáticos en pausa. Sincroniza más tarde.</string>
+</resources>

@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">Импорт плейлиста</string>
+    <string name="playlist_import_entry">Импорт плейлиста из буфера обмена</string>
+    <string name="playlist_import_default_name">Импортированный плейлист</string>
+    <string name="playlist_import_status_uncertain">Уточнить</string>
+    <string name="playlist_import_pick">Выбрать</string>
+    <string name="playlist_import_input_placeholder">По треку в строке: Название - Исполнитель\nМожно и ссылки на плейлисты</string>
+    <string name="playlist_import_paste">Вставить из буфера</string>
+    <string name="playlist_import_clear">Очистить</string>
+    <string name="playlist_import_clipboard_empty">В буфере обмена нет текста</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="one">%1$d строка</item>
+        <item quantity="few">%1$d строки</item>
+        <item quantity="many">%1$d строк</item>
+        <item quantity="other">%1$d строки</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">Треки не распознаны. Проверьте формат текста.</string>
+    <string name="playlist_import_parsing">Распознавание</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="one">%1$d трек</item>
+        <item quantity="few">%1$d трека</item>
+        <item quantity="many">%1$d треков</item>
+        <item quantity="other">%1$d трека</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="one">%1$d ссылка на плейлист</item>
+        <item quantity="few">%1$d ссылки на плейлисты</item>
+        <item quantity="many">%1$d ссылок на плейлисты</item>
+        <item quantity="other">%1$d ссылки на плейлисты</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="one">Удалён %1$d дубликат</item>
+        <item quantity="few">Удалено %1$d дубликата</item>
+        <item quantity="many">Удалено %1$d дубликатов</item>
+        <item quantity="other">Удалено %1$d дубликата</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="one">Превышен лимит. Последний %1$d трек не будет импортирован.</item>
+        <item quantity="few">Превышен лимит. Последние %1$d трека не будут импортированы.</item>
+        <item quantity="many">Превышен лимит. Последние %1$d треков не будут импортированы.</item>
+        <item quantity="other">Превышен лимит. Последние %1$d трека не будут импортированы.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="one">Ещё %1$d</item>
+        <item quantity="few">Ещё %1$d</item>
+        <item quantity="many">Ещё %1$d</item>
+        <item quantity="other">Ещё %1$d</item>
+    </plurals>
+    <string name="playlist_import_link_hint">Треки по ссылкам загрузятся после начала поиска</string>
+    <string name="playlist_import_order_title">Порядок в строке</string>
+    <string name="playlist_import_order_auto">Авто</string>
+    <string name="playlist_import_order_title_first">Сначала название</string>
+    <string name="playlist_import_order_artist_first">Сначала исполнитель</string>
+    <string name="playlist_import_start">Начать поиск</string>
+    <string name="playlist_import_resolving">Загрузка ссылок на плейлисты</string>
+    <string name="playlist_import_matching">Поиск совпадений</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">Отмена</string>
+    <string name="playlist_import_name_label">Название плейлиста</string>
+    <string name="playlist_import_name_append">Такой плейлист уже есть. Треки добавятся в него.</string>
+    <string name="playlist_import_fetch_lyrics">Добавить тексты к трекам Bilibili</string>
+    <string name="playlist_import_fetch_lyrics_hint">Сначала Kugou, затем QQ Music</string>
+    <string name="playlist_import_select_all">Выбрать все</string>
+    <string name="playlist_import_filter_empty">Треков нет</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">Источник не найден</string>
+    <string name="playlist_import_original_text">Исходный текст: %1$s</string>
+    <string name="playlist_import_include">Импортировать этот трек</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="one">Не удалось загрузить %1$d ссылку. Возможно, она закрыта или устарела.</item>
+        <item quantity="few">Не удалось загрузить %1$d ссылки. Возможно, они закрыты или устарели.</item>
+        <item quantity="many">Не удалось загрузить %1$d ссылок. Возможно, они закрыты или устарели.</item>
+        <item quantity="other">Не удалось загрузить %1$d ссылки. Возможно, они закрыты или устарели.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="one">Платформа не вернула %1$d трек из плейлиста</item>
+        <item quantity="few">Платформа не вернула %1$d трека из плейлиста</item>
+        <item quantity="many">Платформа не вернула %1$d треков из плейлиста</item>
+        <item quantity="other">Платформа не вернула %1$d трека из плейлиста</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="one">NetEase недоступен. %1$d трек искали только на Bilibili.</item>
+        <item quantity="few">NetEase недоступен. %1$d трека искали только на Bilibili.</item>
+        <item quantity="many">NetEase недоступен. %1$d треков искали только на Bilibili.</item>
+        <item quantity="other">NetEase недоступен. %1$d трека искали только на Bilibili.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">Выбор источника</string>
+    <string name="playlist_import_candidates_empty">Источники не найдены</string>
+    <string name="playlist_import_candidates_skip">Не импортировать этот трек</string>
+    <string name="playlist_import_importing">Добавление обложек и текстов</string>
+    <string name="playlist_import_importing_plain">Сохранение плейлиста</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="one">%1$d трек уже был в плейлисте</item>
+        <item quantity="few">%1$d трека уже были в плейлисте</item>
+        <item quantity="many">%1$d треков уже были в плейлисте</item>
+        <item quantity="other">%1$d трека уже были в плейлисте</item>
+    </plurals>
+    <string name="playlist_import_done_open">Открыть плейлист</string>
+    <string name="playlist_import_done_again">Импортировать ещё</string>
+    <string name="playlist_import_error_nothing_found">Треки для импорта не найдены</string>
+    <string name="playlist_import_error_links_failed">Не удалось загрузить ссылку. Возможно, она закрыта или устарела.</string>
+    <string name="playlist_import_error_nothing_selected">Выберите треки для импорта</string>
+    <string name="playlist_import_error_name_reserved">Это название зарезервировано. Выберите другое.</string>
+    <string name="playlist_import_error_save_failed">Ошибка импорта. Повторите позже.</string>
+    <string name="playlist_import_leave_title">Отменить этот импорт?</string>
+    <string name="playlist_import_leave_message">Найденные совпадения не сохранятся.</string>
+    <string name="playlist_import_leave_confirm">Не сохранять</string>
+    <string name="playlist_import_leave_stay">Продолжить</string>
+    <string name="playlist_import_first_line_as_name">Первая строка — название плейлиста</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">Все</string>
+    <string name="playlist_import_filter_uncertain">Проверить</string>
+    <string name="playlist_import_filter_unmatched">Не найдено</string>
+    <string name="playlist_import_action">Импорт</string>
+    <string name="playlist_import_stop">Стоп</string>
+    <string name="playlist_import_preview">Прослушать</string>
+    <string name="playlist_import_preview_stop">Остановить</string>
+    <string name="playlist_import_error_preview_failed">Не удалось воспроизвести. Повторите позже.</string>
+    <string name="playlist_import_error_preview_blocked">Прослушивание отрывка недоступно при совместном прослушивании</string>
+    <string name="playlist_import_done_stat_added">Импортировано</string>
+    <string name="playlist_import_done_stat_lyrics">Тексты</string>
+    <string name="playlist_import_done_finish">Готово</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="one">Выбран %1$d трек</item>
+        <item quantity="few">Выбрано %1$d трека</item>
+        <item quantity="many">Выбрано %1$d треков</item>
+        <item quantity="other">Выбрано %1$d трека</item>
+    </plurals>
+    <string name="playlist_import_review_ready">Поиск совпадений завершён</string>
+    <string name="playlist_import_section_tracks">Треки</string>
+    <string name="playlist_import_select_none">Снять выбор</string>
+    <string name="playlist_import_name_new">Будет создан новый плейлист</string>
+    <string name="playlist_import_done_title">Импорт завершён</string>
+    <string name="playlist_import_done_created">Создан «%1$s»</string>
+    <string name="playlist_import_done_appended">Добавлено в «%1$s»</string>
+</resources>

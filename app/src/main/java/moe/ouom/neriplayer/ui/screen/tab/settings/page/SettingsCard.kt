@@ -193,7 +193,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     LanguageBasics(
         Language,
-        "manual:language", "manual:internationalization", "youtube_enabled",
+        "manual:language", "manual:content_region", "youtube_enabled",
         "manual:youtube_content_language", "manual:youtube_content_country"
     ),
     LanguageDiscovery(Language, "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos"),

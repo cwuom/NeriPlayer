@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.overlay
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -126,14 +127,21 @@ class CleanAlertDialogMultiActionTouchTest {
                     bounds[first].overlaps(bounds[second]))
             }
         }
-        if (style == UiStyle.Clean) {
-            val allInOneRow = bounds.all { abs(it.center.y - bounds.first().center.y) <= 1f }
-            if (!allInOneRow) {
-                for ((previous, next) in bounds.zipWithNext()) {
-                    assertTrue("narrow Clean dialogs need three separate centered pills with vertical gaps: $bounds",
-                        abs(previous.center.x - next.center.x) <= 1f && next.top > previous.bottom)
-                }
-            }
+        if (style == UiStyle.Clean) assertCleanArrangement(bounds)
+    }
+
+    /** Confirm fills the first row. The other two share the next one, or stack when a label is too long for half of it. */
+    private fun assertCleanArrangement(bounds: List<Rect>) {
+        val (confirm, neutral, cancel) = bounds
+        assertTrue("confirm must sit above the other actions: $bounds",
+            confirm.bottom < neutral.top && confirm.bottom < cancel.top)
+        if (abs(neutral.center.y - cancel.center.y) <= 1f) {
+            assertTrue("actions sharing a row must be equal halves with cancel leading: $bounds",
+                cancel.right < neutral.left && abs(cancel.width - neutral.width) <= 1f &&
+                    abs(cancel.left - confirm.left) <= 1f && abs(neutral.right - confirm.right) <= 1f)
+        } else {
+            assertTrue("stacked actions must be centered pills with vertical gaps: $bounds",
+                neutral.bottom < cancel.top && bounds.all { abs(it.center.x - confirm.center.x) <= 1f })
         }
     }
 

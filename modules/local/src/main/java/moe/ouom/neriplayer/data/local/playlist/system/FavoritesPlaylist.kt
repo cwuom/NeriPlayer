@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.local.playlist.system
 
 import android.content.Context
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -60,7 +61,8 @@ object FavoritesPlaylist {
             canonicalEnglishName = CANONICAL_EN_NAME,
             localizedName = runCatching {
                 context?.let(::currentName) ?: CANONICAL_ZH_NAME
-            }.getOrDefault(CANONICAL_ZH_NAME)
+            }.getOrDefault(CANONICAL_ZH_NAME),
+            translations = LocalizedPlaceholders.favorites
         )
     }
 

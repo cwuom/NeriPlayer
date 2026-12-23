@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">%1$d paramètre de l’appli restauré</item>
+        <item quantity="other">%1$d paramètres de l’appli restaurés</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">%1$d paramètre d’Écoute ensemble restauré</item>
+        <item quantity="other">%1$d paramètres d’Écoute ensemble restaurés</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">%1$d connexion restaurée</item>
+        <item quantity="other">%1$d connexions restaurées</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">%1$d configuration de synchro restaurée</item>
+        <item quantity="other">%1$d configurations de synchro restaurées</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">Toutes les %1$d minute</item>
+        <item quantity="other">Toutes les %1$d minutes</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Synchroniser l’historique au plus toutes les %1$d minute</item>
+        <item quantity="other">Synchroniser l’historique au plus toutes les %1$d minutes</item>
+    </plurals>
+</resources>

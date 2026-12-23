@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Statistik pemutaran</string>
+    <string name="stats_previous_page">Halaman sebelumnya</string>
+    <string name="stats_next_page">Halaman berikutnya</string>
+    <string name="stats_load_failed">Tidak bisa membaca statistik pemutaran. Coba lagi.</string>
+    <string name="stats_play_page">Putar halaman ini</string>
+    <string name="stats_empty">Belum ada apa-apa\nPutar musik untuk melihat statistik</string>
+    <string name="stats_period_empty">Belum ada statistik pemutaran di periode ini</string>
+    <string name="stats_period_missing_breakdown">Data sinkronisasi lama tidak punya rincian harian\nPerbarui aplikasi di perangkat lain lalu sinkronkan lagi</string>
+    <string name="stats_period_compat_notice">Hanya menampilkan yang bisa dipastikan dari data lama</string>
+    <string name="stats_total_plays">Pemutaran</string>
+    <string name="stats_total_time">Waktu dengar</string>
+    <string name="stats_track_count">Lagu</string>
+    <string name="stats_top_tracks">Paling sering diputar</string>
+    <string name="stats_period_day">Hari</string>
+    <string name="stats_period_week">Minggu</string>
+    <string name="stats_period_month">Bulan</string>
+    <string name="stats_period_year">Tahun</string>
+    <string name="stats_period_all">Semua</string>
+    <string name="stats_sort_play_count">Menurut jumlah putar</string>
+    <string name="stats_sort_listen_time">Menurut waktu dengar</string>
+    <string name="stats_sort_recent">Menurut terbaru</string>
+    <string name="stats_sort_first_played">Menurut pertama diputar</string>
+    <string name="stats_clear_title">Hapus statistik</string>
+    <string name="stats_clear_message">Hapus semua statistik mendengarkan? Tidak bisa diurungkan.</string>
+    <string name="stats_song_first_played">Pertama diputar</string>
+    <string name="stats_song_total_listen">Total didengarkan</string>
+    <string name="stats_song_play_count_label">Jumlah pemutaran</string>
+</resources>

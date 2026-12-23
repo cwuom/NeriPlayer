@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">%1$d configuração do app restaurada</item>
+        <item quantity="other">%1$d configurações do app restauradas</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">%1$d configuração de Ouvir juntos restaurada</item>
+        <item quantity="other">%1$d configurações de Ouvir juntos restauradas</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">%1$d login restaurado</item>
+        <item quantity="other">%1$d logins restaurados</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">%1$d configuração de sincronização restaurada</item>
+        <item quantity="other">%1$d configurações de sincronização restauradas</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">A cada %1$d minuto</item>
+        <item quantity="other">A cada %1$d minutos</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Sincronizar o histórico no máximo a cada %1$d minuto</item>
+        <item quantity="other">Sincronizar o histórico no máximo a cada %1$d minutos</item>
+    </plurals>
+</resources>

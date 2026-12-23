@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">Riwayat putar tidak tersedia. Coba lagi nanti.</string>
+    <string name="feedback_stats_not_ready">Statistik tidak tersedia. Coba lagi nanti.</string>
+    <string name="feedback_backup_input_unavailable">Tidak bisa membuka file cadangan</string>
+    <string name="feedback_backup_exceeds_memory">Memori tidak cukup untuk memulihkan cadangan ini. Mulai ulang aplikasi dan coba lagi.</string>
+    <string name="feedback_backup_no_playlists">File cadangan tidak berisi data playlist</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Server tidak ditemukan. Periksa jaringan atau proksi.</string>
+    <string name="failure_connect">Tidak bisa terhubung ke server. Coba lagi nanti.</string>
+    <string name="failure_timeout">Koneksi habis waktu. Coba lagi nanti.</string>
+    <string name="failure_secure_connection">Koneksi aman gagal. Periksa jam perangkat dan proksi.</string>
+    <string name="failure_connection_lost">Koneksi terputus. Coba lagi.</string>
+    <string name="failure_file_missing">File tidak ada atau tidak bisa diakses.</string>
+    <string name="failure_permission">Izin ditolak.</string>
+    <string name="failure_unknown">Error tidak dikenal</string>
+    <string name="server_failure_authentication">Login server Anda kedaluwarsa. Login lagi.</string>
+    <string name="server_failure_forbidden">Akun ini tidak punya izin.</string>
+    <string name="server_failure_not_found">Server musik tidak menemukan item ini.</string>
+    <string name="server_failure_rate_limited">Terlalu banyak permintaan. Coba lagi nanti.</string>
+    <string name="server_failure_unavailable">Server musik sedang tidak tersedia.</string>
+    <string name="server_failure_unsupported">Server musik tidak mendukung ini.</string>
+    <string name="server_failure_invalid_response">Server musik mengirim respons tidak lengkap.</string>
+    <string name="server_failure_account">Akun server ini tidak tersedia. Cek Setelan.</string>
+    <string name="server_failure_changed">Setelan server musik berubah. Coba lagi.</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">ホーム</string>
+    <string name="nav_explore">探索</string>
+    <string name="nav_library">ライブラリ</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_debug">デバッグ</string>
+    <string name="launcher_shortcut_continue_short">続きを再生</string>
+    <string name="launcher_shortcut_continue_long">続きから再生</string>
+    <string name="launcher_shortcut_explore_short">探索</string>
+    <string name="launcher_shortcut_explore_long">「探索」を開く</string>
+    <string name="launcher_shortcut_library_short">ライブラリ</string>
+    <string name="launcher_shortcut_library_long">ライブラリを開く</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">シャッフル</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">お気に入りをシャッフル</string>
+    <string name="launcher_shortcut_no_resumable_queue">再開できるキューはありません</string>
+    <string name="launcher_shortcut_favorites_empty">再生できるお気に入りの曲がありません</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">一番上へ</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="other">Đã chạm giới hạn GitHub. Tiến trình đã lưu. Thử lại sau %1$d giây. %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">Đồng bộ sẽ tiếp tục từ chỗ đã dừng.</string>
+    <string name="github_rate_limit_paused">Đã tạm dừng tự thử lại. Hãy đồng bộ lại sau.</string>
+</resources>

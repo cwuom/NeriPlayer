@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- 只给开发者看，除中文外不翻译 -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Debug & Logs -->
     <plurals name="debug_page_not_found">
-        <item quantity="other">找不到第 %d P</item>
+        <item quantity="one">Page %d not found</item>
+        <item quantity="other">Page %d not found</item>
     </plurals>
     <plurals name="crash_log_cleared">
-        <item quantity="other">已清空 %d 个崩溃日志</item>
+        <item quantity="one">Cleared %d crash log</item>
+        <item quantity="other">Cleared %d crash logs</item>
     </plurals>
     <plurals name="log_cleared_count">
-        <item quantity="other">已清空 %d 个日志文件</item>
+        <item quantity="one">Cleared %d log file</item>
+        <item quantity="other">Cleared %d log files</item>
     </plurals>
 </resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">청취 리포트 만들기</string>
+    <string name="report_month">월간 청취 리포트</string>
+    <string name="report_year">연간 청취 리포트</string>
+    <string name="report_period">%1$s~%2$s</string>
+    <string name="report_summary">%1$s 동안 %2$s, %3$s, %4$s을 감상했습니다.</string>
+    <string name="report_favorite">가장 많이 들은 곡: %1$s</string>
+    <string name="report_tracks">청취 시간순 곡</string>
+    <string name="report_artists">청취 시간순 아티스트</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">합계에는 날짜가 없는 이전 기록이 포함됩니다. 청취한 날에는 포함되지 않습니다.</string>
+    <string name="report_summary_without_days">%1$s 동안 %2$s, %3$s을 감상했습니다.</string>
+    <string name="report_at_least">%1$s 이상</string>
+    <string name="report_old">날짜가 없는 일부 이전 기록은 여기에 포함되지 않습니다.</string>
+    <string name="report_export">마크다운 내보내기</string>
+    <string name="report_saved">리포트 저장됨</string>
+    <string name="report_save_failed">리포트를 저장할 수 없습니다. 다시 시도하세요.</string>
+    <plurals name="report_active_days">
+        <item quantity="other">청취한 날 %d일</item>
+    </plurals>
+    <string name="report_day">일간 청취 리포트</string>
+    <string name="report_week">주간 청취 리포트</string>
+    <string name="report_range">청취 리포트</string>
+    <string name="report_all">전체 기간 청취 리포트</string>
+    <string name="stats_custom_days">일수 직접 지정</string>
+    <string name="stats_days_count">일수(1~%1$d)</string>
+    <string name="report_active_day_average">청취한 날 하루 평균: %1$s</string>
+    <string name="report_play_average">재생당 평균: %1$s</string>
+    <string name="report_peak_weekdays">가장 많이 들은 요일: %1$s</string>
+    <string name="report_active_day_average_partial">날짜가 확인된 청취일 평균: %1$s</string>
+    <string name="report_peak_weekdays_partial">날짜가 있는 기록 중 가장 많이 들은 요일: %1$s</string>
+    <string name="report_peak_hours">청취 피크 시간대: %1$s</string>
+    <string name="report_peak_hours_partial">시간이 있는 기록 중 피크 시간대: %1$s</string>
+    <string name="report_first_track_listen">일치하는 곡의 가장 이른 청취 기록: %1$s</string>
+</resources>

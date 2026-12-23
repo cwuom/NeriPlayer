@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Wiedergabestatistik</string>
+    <string name="stats_previous_page">Vorige Seite</string>
+    <string name="stats_next_page">Nächste Seite</string>
+    <string name="stats_load_failed">Statistik nicht lesbar. Versuch es erneut.</string>
+    <string name="stats_play_page">Diese Seite abspielen</string>
+    <string name="stats_empty">Noch nichts hier\nSpiel Musik, um Statistiken zu sehen</string>
+    <string name="stats_period_empty">Noch keine Statistik für diesen Zeitraum</string>
+    <string name="stats_period_missing_breakdown">Ältere Sync-Daten ohne Tageswerte\nAktualisiere die App auf dem anderen Gerät und synchronisiere erneut</string>
+    <string name="stats_period_compat_notice">Zeigt nur, was ältere Daten genau hergeben</string>
+    <string name="stats_total_plays">Wiedergaben</string>
+    <string name="stats_total_time">Hörzeit</string>
+    <string name="stats_track_count">Songs</string>
+    <string name="stats_top_tracks">Meistgespielt</string>
+    <string name="stats_period_day">Tag</string>
+    <string name="stats_period_week">Woche</string>
+    <string name="stats_period_month">Monat</string>
+    <string name="stats_period_year">Jahr</string>
+    <string name="stats_period_all">Alle</string>
+    <string name="stats_sort_play_count">Nach Wiedergaben</string>
+    <string name="stats_sort_listen_time">Nach Hörzeit</string>
+    <string name="stats_sort_recent">Zuletzt gespielt</string>
+    <string name="stats_sort_first_played">Zuerst gespielt</string>
+    <string name="stats_clear_title">Statistik löschen</string>
+    <string name="stats_clear_message">Alle Hörstatistiken löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="stats_song_first_played">Erstmals gespielt</string>
+    <string name="stats_song_total_listen">Insgesamt gehört</string>
+    <string name="stats_song_play_count_label">Wiedergaben</string>
+</resources>

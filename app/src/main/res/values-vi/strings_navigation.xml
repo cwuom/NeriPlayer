@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_explore">Khám phá</string>
+    <string name="nav_library">Thư viện</string>
+    <string name="nav_settings">Cài đặt</string>
+    <string name="nav_debug">Gỡ lỗi</string>
+    <string name="launcher_shortcut_continue_short">Tiếp tục</string>
+    <string name="launcher_shortcut_continue_long">Tiếp tục phát</string>
+    <string name="launcher_shortcut_explore_short">Khám phá</string>
+    <string name="launcher_shortcut_explore_long">Mở Khám phá</string>
+    <string name="launcher_shortcut_library_short">Thư viện</string>
+    <string name="launcher_shortcut_library_long">Mở Thư viện</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Trộn bài</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Trộn bài yêu thích</string>
+    <string name="launcher_shortcut_no_resumable_queue">Không có gì để tiếp tục</string>
+    <string name="launcher_shortcut_favorites_empty">Chưa có bài yêu thích phát được</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Cuộn lên đầu</string>
+</resources>

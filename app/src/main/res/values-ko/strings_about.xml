@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_footer">NeriPlayer • GPLv3 • Powered by You</string>
+    <string name="about_tagline">당신의 방식대로 즐기는 음악</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">빌드</string>
+    <string name="about_section_project">프로젝트</string>
+    <string name="about_source_code">소스 코드</string>
+    <string name="about_releases">릴리스 및 변경 사항</string>
+    <string name="about_releases_desc">정식 및 나이틀리 빌드</string>
+    <string name="about_issues">문제 신고</string>
+    <string name="about_issues_desc">GitHub에 이슈나 제안 등록</string>
+    <string name="about_license">라이선스</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">서드 파티 라이선스</string>
+    <string name="about_third_party_desc">오픈소스 구성요소 및 라이선스</string>
+    <string name="about_copyright">© NeriPlayer developers</string>
+</resources>

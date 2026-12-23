@@ -71,7 +71,8 @@ private fun DefaultQualityCard(context: SettingsCardContext) {
         AudioQualityChoice(
             AudioQualityPlatform.Bilibili, AutoSettingsKeys.BILI_AUDIO_QUALITY,
             state.biliPreferredQuality, labels.biliLabel, actions.onBiliQualityChange
-        )
+        ),
+        international = context.bindings.state.other.internationalizationEnabled
     )
 }
 
@@ -103,7 +104,8 @@ private fun MobileDataQualityCard(context: SettingsCardContext) {
             AudioQualityChoice(
                 AudioQualityPlatform.Bilibili, AutoSettingsKeys.MOBILE_DATA_BILI_AUDIO_QUALITY,
                 labels.mobileBiliValue, labels.mobileBiliLabel, actions.onMobileDataBiliAudioQualityChange
-            )
+            ),
+            international = context.bindings.state.other.internationalizationEnabled
         )
     }
 }

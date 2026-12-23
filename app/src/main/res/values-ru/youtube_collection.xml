@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">Настройки контента скрывают здесь все треки</string>
+    <string name="youtube_tracks_empty">В этой подборке нет треков</string>
+</resources>

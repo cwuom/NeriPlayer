@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="one">%1$d / %2$d item processado</item>
+        <item quantity="other">%1$d / %2$d itens processados</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="one">%1$d arquivo baixado movido e pasta trocada</item>
+        <item quantity="other">%1$d arquivos baixados movidos e pasta trocada</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="one">%1$d arquivo movido, mas a limpeza deixou %2$d</item>
+        <item quantity="other">%1$d arquivos movidos, mas a limpeza deixou %2$d</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="one">%1$d arquivo movido. %2$d mudaram no processo e ficaram na pasta antiga.</item>
+        <item quantity="other">%1$d arquivos movidos. %2$d mudaram no processo e ficaram na pasta antiga.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="one">Falha ao mover %1$d arquivo, então a pasta original foi mantida</item>
+        <item quantity="other">Falha ao mover %1$d arquivos, então a pasta original foi mantida</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="one">%d tarefa</item>
+        <item quantity="other">%d tarefas</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="one">%d download falhou</item>
+        <item quantity="other">%d downloads falharam</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="one">%d download precisa da sua ação</item>
+        <item quantity="other">%d downloads precisam da sua ação</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="one">Falha na verificação: %d item</item>
+        <item quantity="other">Falha na verificação: %d itens</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="one">Confirmando exclusão de %d música…</item>
+        <item quantity="other">Confirmando exclusão de %d músicas…</item>
+    </plurals>
+</resources>

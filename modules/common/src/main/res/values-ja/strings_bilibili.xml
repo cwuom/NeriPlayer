@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">BilibiliのCC字幕を歌詞に使う</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">動画の字幕を歌詞にします。Bilibiliへのログインが必要です。</string>
+    <string name="settings_bili_cc_subtitle_language">CC字幕トラック</string>
+    <string name="settings_bili_cc_subtitle_language_desc">「その他のオプション」でも変更できます</string>
+    <string name="settings_bili_cc_subtitle_ai_only">AI字幕で代替</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">他の字幕がない場合は自動生成字幕を使います</string>
+</resources>

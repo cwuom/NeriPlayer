@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">%d lagu unduhan dan file lokalnya dihapus</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">Menghapus %d lagu. Pembersihan file masih berjalan.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">%d lagu lokal diimpor</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">Impor gagal, %d lagu gagal</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">Hapus %d lagu dari playlist? Bisa diurungkan langsung setelahnya.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">%d lagu dihapus</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">%d lagu dipulihkan</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">%1$d playlist dihapus</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">%1$d playlist dipulihkan</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">Menyiapkan pemindaian, menunggu %d detik</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">Membaca indeks direktori unduhan, menunggu %d detik</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">Membaca pustaka media sistem, menunggu %d detik</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">Pemindaian selesai, %d lagu ditemukan</item>
+    </plurals>
+</resources>

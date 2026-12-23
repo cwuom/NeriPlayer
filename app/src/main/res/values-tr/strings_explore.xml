@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Bilibili\'de şarkı, video veya üretici arayın</string>
+    <string name="explore_offline_disabled">Çevrimdışısınız. Bağlanınca Keşfet geri gelir.</string>
+    <string name="tag_all">Tümü</string>
+    <string name="tag_pop">Pop</string>
+    <string name="tag_soundtrack">Film müziği</string>
+    <string name="tag_chinese">Çince</string>
+    <string name="tag_nostalgia">Nostalji</string>
+    <string name="tag_rock">Rock</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">Batı</string>
+    <string name="tag_fresh">Ferah</string>
+    <string name="tag_night">Gece</string>
+    <string name="tag_children">Çocuk</string>
+    <string name="tag_folk">Folk</string>
+    <string name="tag_japanese">Japonca</string>
+    <string name="tag_romantic">Romantik</string>
+    <string name="tag_study">Ders</string>
+    <string name="tag_korean">Korece</string>
+    <string name="tag_work">İş</string>
+    <string name="tag_electronic">Elektronik</string>
+    <string name="tag_cantonese">Kantonca</string>
+    <string name="tag_dance">Dans</string>
+    <string name="tag_sad">Hüzünlü</string>
+    <string name="tag_game">Oyun</string>
+    <string name="tag_afternoon_tea">İkindi çayı</string>
+    <string name="tag_healing">İyileştirici</string>
+    <string name="tag_rap">Rap</string>
+    <string name="tag_light_music">Hafif müzik</string>
+    <string name="explore_exit_selection">Seçimden çık</string>
+    <string name="explore_select_all">Tümünü seç</string>
+    <string name="explore_deselect_all">Seçimi kaldır</string>
+    <string name="explore_export_to_playlist">Çalma listesine aktar</string>
+</resources>
