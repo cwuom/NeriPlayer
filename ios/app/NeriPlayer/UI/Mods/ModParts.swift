@@ -28,6 +28,30 @@ struct ModArt: Equatable {
         }
         self.layers = layers
     }
+
+    /// 导航栏只收图片。没有自己指定颜色时，跟着选中与否变色
+    func image(size: CGFloat) -> UIImage {
+        let drawn = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { renderer in
+            let context = renderer.cgContext
+            context.scaleBy(x: size / 24, y: size / 24)
+            for layer in layers {
+                context.setAlpha(layer.opacity)
+                context.addPath(layer.path.cgPath)
+                let color = UIColor(layer.color ?? .black).cgColor
+                if let line = layer.line {
+                    context.setStrokeColor(color)
+                    context.setLineWidth(line)
+                    context.setLineCap(.round)
+                    context.setLineJoin(.round)
+                    context.strokePath()
+                } else {
+                    context.setFillColor(color)
+                    context.fillPath(using: layer.isEvenOdd ? .evenOdd : .winding)
+                }
+            }
+        }
+        return drawn.withRenderingMode(layers.contains { $0.color != nil } ? .alwaysOriginal : .alwaysTemplate)
+    }
 }
 
 extension Color {
@@ -36,6 +60,14 @@ extension Color {
         let digits = text.hasPrefix("#") ? text.dropFirst() : text[...]
         guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
         self.init(.sRGB, red: Double(value >> 16) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+}
+
+extension ToolbarContent {
+    /// 只是装饰，不要系统给按钮垫的那层玻璃
+    @ToolbarContentBuilder
+    func plainBackground() -> some ToolbarContent {
+        if #available(iOS 26, *) { sharedBackgroundVisibility(.hidden) } else { self }
     }
 }
 
@@ -106,6 +138,14 @@ extension ModInfo {
 }
 
 /// 一行一个模组：点左边看详情，右边直接开关
+extension ModInfo {
+    /// 它带来的功能在 iOS 上一样也没接好，打开也不会有任何变化
+    var isIdleHere: Bool {
+        let gifts = rights.filter { ModRightText(rawValue: $0.id)?.isCapability == true }
+        return !gifts.isEmpty && gifts.allSatisfy(\.isUnsupported)
+    }
+}
+
 struct ModRow: View {
     let mod: ModInfo
     @Environment(AppModel.self) private var app
@@ -119,6 +159,8 @@ struct ModRow: View {
                         Text(verbatim: mod.name)
                         if mod.haltReason != nil {
                             Text("多次出错，已自动停用").font(.footnote).foregroundStyle(.red)
+                        } else if mod.isIdleHere {
+                            Text("iOS 版还用不了，以后的版本会支持").font(.footnote).foregroundStyle(.secondary)
                         } else {
                             Text(verbatim: mod.isBundled ? mod.summary : mod.byline).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
@@ -129,7 +171,10 @@ struct ModRow: View {
                 .contentShape(.rect)
             }
             .navigationLinkIndicatorVisibility(.hidden)
-            Toggle(isOn: .init(get: { mod.isOn }, set: { app.mods.setOn(mod, $0) })) { Text(verbatim: mod.name) }.labelsHidden()
+            Toggle(isOn: .init(get: { mod.isOn }, set: { app.mods.setOn(mod, $0) })) { Text(verbatim: mod.name) }
+                .labelsHidden()
+                // 已经开着的仍然可以关掉
+                .disabled(mod.isIdleHere && !mod.isOn)
         }
     }
 

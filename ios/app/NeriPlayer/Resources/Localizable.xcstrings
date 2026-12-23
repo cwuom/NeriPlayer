@@ -4187,6 +4187,16 @@
         }
       }
     },
+    "iOS 版还用不了，以后的版本会支持": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available on iOS yet. A later version will add it."
+          }
+        }
+      }
+    },
     "“我喜欢的音乐”还是空的": {
       "localizations": {
         "en": {
@@ -6715,6 +6725,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "See the current line without opening the app."
+          }
+        }
+      }
+    },
+    "不用下载，打开开关就能用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No download needed. Just switch them on."
           }
         }
       }
@@ -25539,16 +25559,6 @@
         }
       }
     },
-    "如果安装模组后应用出现异常，可以先全部停用再逐个打开。模组的设置和数据会保留。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If the app misbehaves after installing a mod, disable them all and turn them back on one by one. Their settings and data are kept."
-          }
-        }
-      }
-    },
     "媒体库": {
       "localizations": {
         "en": {
@@ -32531,6 +32541,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ตำแหน่งในรายการ 1–%lld"
+          }
+        }
+      }
+    },
+    "应用出现异常时，先全部停用再逐个打开。设置和数据会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the app misbehaves, turn everything off and switch mods back on one by one. Settings and data are kept."
           }
         }
       }
@@ -51353,12 +51373,12 @@
         }
       }
     },
-    "模组是别人写好的小功能，装上就能给应用加音源、歌词和新外观。随时能关掉，也能卸载。": {
+    "模组是装上就能用的小功能，随时可以关掉。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mods are small add-ons written by other people. They can bring new music sources, lyrics and looks to the app. Turn them off or remove them whenever you like."
+            "value": "Mods are small extras you can add and switch off at any time."
           }
         }
       }
@@ -74661,16 +74681,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already in “%@”"
-          }
-        }
-      }
-    },
-    "这些随应用附带，不用下载，打开开关就能用。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These come with the app. Flip the switch to use them, nothing to download."
           }
         }
       }

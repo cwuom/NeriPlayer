@@ -43,6 +43,7 @@ struct NowPlayingView: View {
         .environment(\.colorScheme, .dark)
         // 上面那行管不到状态栏，时间和电量会是黑字；这行只作用于播放页这一层
         .preferredColorScheme(.dark)
+        .overlay { ModLayers(layers: app.mods.scene.overlay, first: app.mods.scene.backdrop.count).ignoresSafeArea() }
         .overlay(alignment: .top) {
             if let toast = app.toast {
                 ToastView(toast: toast).padding(.top, 44).transition(.move(edge: .top).combined(with: .opacity))
@@ -444,6 +445,9 @@ private struct ArtworkView: View {
             }
         }
         .animation(fades ? .smooth(duration: 0.5) : nil, value: image)
+        .overlay {
+            if let layer = app.mods.scene.cover, let image, size > 120 { ModPicture(layer: layer, patience: ModPicture.coverPatience, shortSide: 1080, cover: image).id(layer.key) }
+        }
         .frame(width: size, height: size)
         .clipShape(shape)
     }

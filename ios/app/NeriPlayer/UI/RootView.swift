@@ -40,18 +40,18 @@ struct RootView: View {
     private var tabs: some View {
         @Bindable var router = router
         return TabView(selection: $router.tab) {
-            Tab("首页", systemImage: "music.note.house", value: AppTab.home) {
+            Tab(value: AppTab.home) {
                 NavigationStack(path: $router.homePath) { HomeView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            }
-            Tab("探索", systemImage: "magnifyingglass", value: AppTab.explore) {
+            } label: { TabLabel(title: "首页", symbol: "music.note.house", slot: "nav.home", isSelected: router.tab == .home) }
+            Tab(value: AppTab.explore) {
                 NavigationStack(path: $router.explorePath) { SearchView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            }
-            Tab("媒体库", systemImage: "square.stack", value: AppTab.library) {
+            } label: { TabLabel(title: "探索", symbol: "magnifyingglass", slot: "nav.explore", isSelected: router.tab == .explore) }
+            Tab(value: AppTab.library) {
                 NavigationStack(path: $router.libraryPath) { LibraryView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            }
-            Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
+            } label: { TabLabel(title: "媒体库", symbol: "square.stack", slot: "nav.library", isSelected: router.tab == .library) }
+            Tab(value: AppTab.settings) {
                 NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            }
+            } label: { TabLabel(title: "设置", symbol: "gearshape", slot: "nav.settings", isSelected: router.tab == .settings) }
             // 平板的侧栏里把本地歌单也列出来，一点就到。折叠屏没有侧栏，列了会多出一个“更多”页
             if sizeClass == .regular, UIDevice.current.userInterfaceIdiom == .pad {
                 TabSection("本地歌单") {
@@ -68,6 +68,19 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .onChange(of: router.tab) { router.playlistPath = [] }
         .modifier(MiniPlayerAccessory(zoom: playerZoom))
+    }
+}
+
+/// 底部导航的图标，模组可以换成自己画的
+private struct TabLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let slot: String
+    let isSelected: Bool
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let icon = app.mods.icon(slot, isSelected: isSelected) { Label { Text(title) } icon: { Image(uiImage: icon) } } else { Label(title, systemImage: symbol) }
     }
 }
 

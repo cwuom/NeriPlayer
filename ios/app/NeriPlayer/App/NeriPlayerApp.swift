@@ -14,7 +14,7 @@ struct NeriPlayerApp: App {
             RootView()
                 .environment(app)
                 .environment(router)
-                .tint(app.settings.accentColor)
+                .tint(app.accentColor)
                 .environment(\.onAccent, app.settings.accent.onColor)
                 .preferredColorScheme(app.settings.appearance.scheme)
                 .task { await app.start() }

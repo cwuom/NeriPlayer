@@ -97,6 +97,7 @@ final class AppModel {
         mods = ModsModel(core: core.mods)
         mods.app = self
         wallpaper.load(blur: settings.look.wallpaperBlur)
+        mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
         observe()
         MXMetricManager.shared.add(CrashReceiver.shared)
         surfaces = SystemSurfaces(app: self)
@@ -383,6 +384,9 @@ final class AppModel {
             self.show(marked ? "已标记不喜欢该歌手" : "已移出不喜欢名单", symbol: marked ? "hand.thumbsdown" : "checkmark")
         }
     }
+
+    /// 模组换了主题色时用它的，停用就恢复成用户选的
+    var accentColor: Color { mods.accentColor ?? settings.accentColor }
 
     // MARK: 提示
 

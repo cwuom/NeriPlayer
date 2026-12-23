@@ -96,7 +96,7 @@ struct SongRow: View {
         if let number {
             ZStack {
                 if isCurrent, !showsCover {
-                    PlayingBars(isActive: app.player.isAdvancing, color: app.settings.accentColor)
+                    PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor)
                 } else {
                     Text(number, format: .number.grouping(.never))
                         .font(.footnote.monospacedDigit())

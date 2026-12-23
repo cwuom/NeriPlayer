@@ -12,7 +12,7 @@ struct ModsPage: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("模组是别人写好的小功能，装上就能给应用加音源、歌词和新外观。随时能关掉，也能卸载。").font(.subheadline).foregroundStyle(.secondary)
+                    Text("模组是装上就能用的小功能，随时可以关掉。").font(.subheadline).foregroundStyle(.secondary)
                     Button { isAdding = true } label: {
                         Label("添加模组", systemImage: "plus").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 4)
                     }
@@ -27,11 +27,11 @@ struct ModsPage: View {
             }
             Section {
                 ForEach(mods.bundled, id: \.id) { ModRow(mod: $0) }
-            } header: { Text("自带") } footer: { Text("这些随应用附带，不用下载，打开开关就能用。") }
+            } header: { Text("自带") } footer: { Text("不用下载，打开开关就能用。") }
             if mods.list.contains(where: \.isOn) {
                 Section {
                     Button("停用全部模组", role: .destructive) { confirmsOff = true }
-                } footer: { Text("如果安装模组后应用出现异常，可以先全部停用再逐个打开。模组的设置和数据会保留。") }
+                } footer: { Text("应用出现异常时，先全部停用再逐个打开。设置和数据会保留。") }
             }
         }
         .navigationTitle("模组")

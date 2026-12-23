@@ -9,17 +9,20 @@ struct PlayerBackground: View {
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        let look = app.settings.look, palette = app.player.backdrop.palette
+        let look = app.settings.look, palette = app.player.backdrop.palette, scene = app.mods.scene
         ZStack {
             switch look.playerBackground {
+            case _ where scene.background != nil: CalmColor(palette: palette)
             case .flowing where FluidBackground.isSupported:
                 FluidBackground(
-                    palette: palette, isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: app.player.isAdvancing,
+                    palette: palette.tuned(by: scene.tuning), speed: scene.tuning?.speed ?? 1, reactivity: Float(scene.tuning?.reactivity ?? 1), isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: app.player.isAdvancing,
                     pulse: look.followsMusic ? { app.sound.pulse() } : nil
                 )
             case .blurred: BlurredCover(image: app.player.artwork, blur: look.coverBlur, shade: look.coverShade, palette: palette)
             default: CalmColor(palette: palette)
             }
+            if let layer = scene.background { ModPicture(layer: layer, patience: ModPicture.backgroundPatience, shortSide: 540).id(layer.key) }
+            ModLayers(layers: scene.backdrop)
         }
         .ignoresSafeArea()
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in

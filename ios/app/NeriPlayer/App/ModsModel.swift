@@ -15,6 +15,15 @@ extension ModCodeState: @retroactive @unchecked Sendable {}
 extension ModMenuEntry: @retroactive @unchecked Sendable {}
 extension ModInstallResult: @retroactive @unchecked Sendable {}
 extension ModWebPage: @retroactive @unchecked Sendable {}
+extension ModVisuals: @retroactive @unchecked Sendable {}
+extension ModScene: @retroactive @unchecked Sendable {
+    /// 没有模组改外观时的样子
+    static var plain: ModScene {
+        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false)
+    }
+}
+extension ModLayer: @retroactive @unchecked Sendable {}
+extension MetalShader: @retroactive @unchecked Sendable {}
 extension ModShape: @retroactive @unchecked Sendable {}
 extension ModLook: @retroactive @unchecked Sendable {}
 extension ModRight: @retroactive @unchecked Sendable {}
@@ -35,6 +44,10 @@ final class ModsModel {
     private(set) var question: ModQuestion?
     /// 有新日志时加一
     private(set) var logRevision = 0
+    /// 全部模组合起来的外观
+    private(set) var scene = ModScene.plain
+    @ObservationIgnored var onScene: ((ModScene) -> Void)?
+    private var icons: [String: UIImage] = [:]
 
     init(core: Mods) { self.core = core }
 
@@ -52,10 +65,47 @@ final class ModsModel {
         guard subscriptions.isEmpty else { return }
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
+            core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } }
         ]
         core.start(surface: self)
     }
+
+    // MARK: 外观
+
+    private func sceneChanged(_ next: ModScene) {
+        if next.icons != scene.icons { icons = drawIcons(next.icons) }
+        scene = next
+        onScene?(next)
+    }
+
+    /// 画不出来的图标直接跳过，应用自己的图标还在
+    private func drawIcons(_ looks: [ModIconLook]) -> [String: UIImage] {
+        var drawn: [String: UIImage] = [:]
+        for look in looks {
+            guard let art = ModArt(look.shapes), let selected = look.selected.isEmpty ? art : ModArt(look.selected) else {
+                core.visuals.reportIcon(icon: look)
+                continue
+            }
+            (drawn[look.slot], drawn[look.slot + Self.selected]) = (art.image(size: 25), selected.image(size: 25))
+        }
+        return drawn
+    }
+
+    func icon(_ slot: String, isSelected: Bool = false) -> UIImage? { icons[isSelected ? slot + Self.selected : slot] }
+
+    var accentColor: Color? {
+        guard let own = scene.themeColor?.uint32Value else { return nil }
+        var hex = own
+        if scene.themeFollowsCover, let app, app.player.artwork != nil {
+            let color = app.player.backdrop.palette.lively
+            hex = AccentShade.hex(UIColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1))
+        }
+        let pair = AccentShade.pair(hex)
+        return Color(light: pair.light, dark: pair.dark)
+    }
+
+    private static let selected = "/selected"
 
     // MARK: 安装
 
@@ -185,7 +235,7 @@ final class ModQuestionWindow {
         }
         if window == nil { below = scene.keyWindow }
         let window = window ?? UIWindow(windowScene: scene)
-        let controller = UIHostingController(rootView: content.environment(app).tint(app.settings.accentColor))
+        let controller = UIHostingController(rootView: content.environment(app).tint(app.accentColor))
         controller.view.backgroundColor = .clear
         window.rootViewController = controller
         window.windowLevel = .normal + 1

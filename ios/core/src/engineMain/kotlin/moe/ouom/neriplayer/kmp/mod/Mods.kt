@@ -52,6 +52,9 @@ class Mods internal constructor(
     private val ui = CoroutineScope(SupervisorJob() + main)
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
 
+    /** 模组改的背景、动效、图标和主题色 */
+    val visuals: ModVisuals = ModVisuals(manager, ui)
+
     /** 启动时调用一次。只读一份索引，没有打开的模组时不会启动脚本引擎 */
     fun start(surface: ModSurface) {
         screen.surface = surface
