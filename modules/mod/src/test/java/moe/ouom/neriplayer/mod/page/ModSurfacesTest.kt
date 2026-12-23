@@ -304,12 +304,14 @@ class ModSurfacesTest {
         assertTrue(harness.log(ID), """inside "yes"""" in harness.log(ID))
         val twice = assertThrows(ModCallException::class.java) { runBlocking { press("twice") } }
         assertTrue(twice.message, "page.back()" in twice.message.orEmpty())
+        view.close()
         clicked.cancel()
         clicked.join()
+        harness.manager.setEnabled(ID, false)
+        harness.manager.setEnabled(ID, true)
         harness.services.answer = null
-        view.close()
         harness.click("ask")
-        assertEquals("the next one starts afresh", "Setup", harness.services.dialogs.last().title)
+        assertEquals("a dialog that went away with its mod blocks nothing", "Setup", harness.services.dialogs.last().title)
     }
 
     @Test

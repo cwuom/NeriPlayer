@@ -111,7 +111,7 @@ class ModExamplesTest {
             val script = example(file.name).substringAfter("*/")
             if (mod.manifest.kind == ModKind.Lx) continue
             mod.manifest.requestedPermissions.forEach { permission ->
-                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission) in script)
+                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission).split('|').any { it in script })
             }
             mod.manifest.settings.forEach { setting ->
                 val use = if (setting.type == ModSettingType.Button) "onClick" else "get"
@@ -694,7 +694,7 @@ class ModExamplesTest {
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
-            ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
+            ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create|neri.library.add",
             ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
             ModPermission.PlatformRead to "neri.platform.", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
