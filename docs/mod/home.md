@@ -116,4 +116,4 @@ const sections = await neri.ui.homeSections()
 | `homeSections` | 要有 `ui.home` |
 | 旧版本的应用 | 先用 `neri.has('ui.home')` 看看有没有 |
 
-示例 [home-order.js](./examples/home-order.js) 按时间调整应用自己的首页。
+两个完整的示例：[my-home.js](./examples/my-home.js) 用自己的一页换掉首页，[home-order.js](./examples/home-order.js) 按时间调整应用自己的首页。
