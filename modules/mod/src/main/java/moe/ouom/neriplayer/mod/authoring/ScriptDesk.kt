@@ -8,8 +8,8 @@ class ScriptGlance(val text: String, val reading: ScriptReading, val suggestions
     val links: ScriptLinks by lazy { ScriptLinks.of(text, reading.tokens) }
 }
 
-/** 停下来以后再查的内容 */
-class ScriptReview(val problems: List<ScriptProblem>, val outline: List<OutlineItem>)
+/** 停下来以后再查的内容。[outline] 只说正在写的那个文件，[todos] 是整个模组的 */
+class ScriptReview(val problems: List<ScriptProblem>, val outline: List<OutlineItem>, val todos: List<ScriptTodo>)
 
 /**
  * 编辑器背后的全部分析
@@ -41,7 +41,7 @@ class ScriptDesk(val api: ScriptApi, private val chinese: Boolean, private val l
     }
 
     fun review(glance: ScriptGlance): ScriptReview =
-        ScriptReview(inspector.inspect(glance.text, glance.reading), ScriptOutline.of(glance.text))
+        ScriptReview(inspector.inspect(glance.text, glance.reading), ScriptOutline.of(glance.text), ScriptOutline.todos(ScriptProject.of(glance.text)))
 
     /** 整个模组一起查，文件之间对不上的地方也会说。没改过的文件不会重新读 */
     fun review(project: ScriptProject): List<ScriptProblem> = inspector.inspect(project, shelf.open(project))

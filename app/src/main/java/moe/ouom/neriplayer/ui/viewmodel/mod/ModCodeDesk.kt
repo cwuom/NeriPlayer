@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
 import moe.ouom.neriplayer.mod.authoring.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.ScriptReview
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.ScriptTodo
 import moe.ouom.neriplayer.mod.authoring.syntaxProblem
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.PackPaths
@@ -60,6 +61,10 @@ internal class ModCodeDesk(
     var outline by mutableStateOf<List<OutlineItem>>(emptyList())
         private set
 
+    /** 整个模组里还写着 TODO 的地方，引导里一条一条列出来 */
+    var todos by mutableStateOf<List<ScriptTodo>>(emptyList())
+        private set
+
     /** [suggestions] 是对着哪一版代码、光标在哪里给出来的 */
     var suggestedAt = -1 to -1
         private set
@@ -96,6 +101,7 @@ internal class ModCodeDesk(
             problemsRevision = spot.revision
             reviewed = spot.code
             outline = review.outline
+            todos = review.todos
             links = spot.path to found.links
             // 中文标点一定会让语法检查也报错，改好之前没必要说两遍
             if (problems.any { it.kind == ScriptProblemKind.WidePunctuation }) return@launch
@@ -109,7 +115,8 @@ internal class ModCodeDesk(
         // 大文件整理一遍要一会儿，先在这里取一次，界面上再用就是现成的
         found.links
         val project = spot.project ?: return desk().review(found)
-        return ScriptReview(desk().review(project), if (PackPaths.isScript(spot.path)) ScriptOutline.of(found.text) else emptyList())
+        val outline = if (PackPaths.isScript(spot.path)) ScriptOutline.of(found.text) else emptyList()
+        return ScriptReview(desk().review(project), outline, ScriptOutline.todos(project))
     }
 
     /** [problems] 里说的 [file] 和现在的内容还是同一份 */
@@ -125,6 +132,7 @@ internal class ModCodeDesk(
         suggestions = emptyList()
         problems = emptyList()
         outline = emptyList()
+        todos = emptyList()
         links = null
         reviewed = null
     }

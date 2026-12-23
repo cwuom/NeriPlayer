@@ -7,8 +7,8 @@ internal class ModDiffLine(val kind: ModDiffKind, val text: String)
 
 /** 两份文字差在哪里，按行比 */
 internal class ModLineDiff(before: String, after: String) {
-    private val old = before.trimEnd('\n').lines()
-    private val new = after.trimEnd('\n').lines()
+    private val old = linesOf(before)
+    private val new = linesOf(after)
     private val head = old.indices.takeWhile { it < new.size && old[it] == new[it] }.size
     private val tail = (0 until minOf(old.size, new.size) - head).takeWhile { old[old.lastIndex - it] == new[new.lastIndex - it] }.size
     private val all: List<ModDiffLine> = buildList {
@@ -31,6 +31,9 @@ internal class ModLineDiff(before: String, after: String) {
             }
         }
     }
+
+    /** 空文件一行都没有，不是有一个空行 */
+    private fun linesOf(text: String): List<String> = if (text.isEmpty()) emptyList() else text.trimEnd('\n').lines()
 
     /** 中间那一段找最长的公共部分。两边都很长时太费时间，整段算换掉 */
     private fun middle(old: List<String>, new: List<String>): List<ModDiffLine> {

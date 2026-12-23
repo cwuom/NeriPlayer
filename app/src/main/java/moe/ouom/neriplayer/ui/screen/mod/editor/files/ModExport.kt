@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -73,9 +74,9 @@ internal fun ModExportDialog(export: ModExport, onMessage: (UiText) -> Unit, onD
         text = {
             MiuixSettingsDialogContent {
                 Text(stringResource(CoreCommonR.string.mod_pack_export_desc))
-                ModSwitchRow(stringResource(CoreCommonR.string.mod_pack_export_types), stringResource(CoreCommonR.string.mod_pack_export_types_desc), withTypes) {
-                    withTypes = it
-                }
+                ModSwitchRow(
+                    stringResource(CoreCommonR.string.mod_pack_export_types), stringResource(CoreCommonR.string.mod_pack_export_types_desc), withTypes, inset = 0.dp
+                ) { withTypes = it }
             }
         },
         confirmButton = {

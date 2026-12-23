@@ -52,16 +52,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.OutlineKind
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
 import moe.ouom.neriplayer.mod.authoring.ScriptTarget
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.mod.editor.files.ModFileDialog
+import moe.ouom.neriplayer.ui.screen.mod.editor.files.tabTitle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorSession
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModFileEntry
 
 @Composable
 internal fun ModEditorBar(session: ModEditorSession, page: ModEditorPageState) = Row(
@@ -93,14 +94,15 @@ private fun modTitle(session: ModEditorSession): String = session.name.ifEmpty {
 private fun ModFileTitle(session: ModEditorSession, page: ModEditorPageState, dirty: Boolean, modifier: Modifier) {
     val status = editorStatus(session, dirty)?.let { stringResource(it) }
     val colors = MaterialTheme.colorScheme
+    val files = page.viewModel.files
+    // 手机上只放得下名字，重名时才带上文件夹
+    val title = if (page.files.fits) session.path else tabTitle(session.path, files.entries.map(ModFileEntry::path))
     Row(
         modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = stringResource(CoreCommonR.string.mod_files), role = Role.Button, onClick = page.files::show)
             .padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f, fill = false)) {
-            Text(
-                session.path, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.StartEllipsis
-            )
+            Text(title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(
                 listOfNotNull(modTitle(session), status).joinToString(" · "), style = MaterialTheme.typography.labelSmall, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, color = if (status == null) colors.onSurfaceVariant else colors.primary
@@ -245,7 +247,7 @@ internal fun ModPanelTabs(page: ModEditorPageState, modifier: Modifier) = Row(
 
 private fun panelCount(panel: ModPanel, page: ModEditorPageState): Int = when (panel) {
     ModPanel.Problems -> page.viewModel.code.problems.size
-    ModPanel.Guide -> page.viewModel.code.outline.count { it.kind == OutlineKind.Todo }
+    ModPanel.Guide -> page.viewModel.code.todos.size
     else -> 0
 }
 

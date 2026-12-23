@@ -82,6 +82,18 @@ class ScriptMovesTest {
     }
 
     @Test
+    fun whatIsLeftToDoIsFoundInEveryFile() {
+        val files = mapOf(
+            "looks/a.agsl" to "half4 main(float2 p) {\n    // TODO: colours\n}", "lib/a.js" to "export const a = 1 // done\n", "mod.js" to "// TODO: name\n",
+            "lib/long.js" to "// TODO: x\n".repeat(200)
+        )
+        val todos = ScriptOutline.todos(ScriptProject(files))
+        assertEquals("a library full of notes does not bury the others", 100, todos.size)
+        assertEquals(listOf("name mod.js:1", "x lib/long.js:1"), todos.take(2).map { "${it.name} ${it.at}" })
+        assertEquals("colours looks/a.agsl:2", ScriptOutline.todos(ScriptProject(files - "lib/long.js")).last().let { "${it.name} ${it.at}" })
+    }
+
+    @Test
     fun aWholeFileCanBeImported() {
         fun added(text: String, file: String, target: String) = ScriptImports.add(text, "mod.js", file, target)?.let { text.replaceRange(it.from, it.to, it.text) }
         assertEquals("import { a, b } from './lib/a.js'\n\nx", added("x", "lib/a.js", "export const a = 1, b = 2\nexport default 3"))

@@ -71,8 +71,10 @@ internal fun fileIcon(path: String): ImageVector =
 @Composable
 internal fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
-/** 一个文件现在的样子。[problems] 是有几个问题和最严重的那种 */
-internal class ModFileLook(val isOpen: Boolean = false, val isChanged: Boolean = false, val problems: Pair<Int, ScriptProblemKind.Severity>? = null)
+/** 一个文件现在的样子。[problems] 是有几个问题和最严重的那种，[isNarrow] 时不写大小，地方留给名字 */
+internal class ModFileLook(
+    val isOpen: Boolean = false, val isChanged: Boolean = false, val problems: Pair<Int, ScriptProblemKind.Severity>? = null, val isNarrow: Boolean = false
+)
 
 /** 列表里的一个文件。编辑器和模组的详情页都用它，[trailing] 放在最右边 */
 @Composable
@@ -100,7 +102,7 @@ internal fun ModFileLine(
             overflow = TextOverflow.MiddleEllipsis, color = if (look.isOpen) colors.onSecondaryContainer else colors.onSurface
         )
         ModFileMarks(look)
-        Text(fileSize(entry.size), style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        if (!look.isNarrow) Text(fileSize(entry.size), style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
         trailing()
     }
 }

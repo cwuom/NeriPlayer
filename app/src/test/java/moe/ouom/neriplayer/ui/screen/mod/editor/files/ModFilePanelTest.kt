@@ -10,20 +10,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
@@ -150,7 +145,7 @@ class ModFilePanelTest {
         tap("api.js")
         assertEquals("lib/api.js", editor.files.open)
         assertFalse(page.files.sheet)
-        rule.onNodeWithText("lib/api.js").assertIsDisplayed()
+        rule.onNodeWithText("api.js").assertIsDisplayed()
         assertEquals("export const a = 1\n", page.view?.source)
     }
 
@@ -165,25 +160,6 @@ class ModFilePanelTest {
         await { sees("Deleted lib/api.js") }
         tap("Undo")
         await { "lib/api.js" in editor.files.content.paths }
-    }
-
-    @Test
-    fun aNewFileNeedsAFreeName() {
-        show()
-        rule.runOnIdle { page.files.add() }
-        rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).performTextReplacement("lib/api")
-        rule.onNodeWithText("This file already exists").assertIsDisplayed()
-        rule.onNodeWithText("Create").assertIsNotEnabled()
-        rule.onNode(hasSetTextAction()).performTextReplacement("lib/words")
-        rule.onNodeWithText("lib/words.js").assertIsDisplayed()
-        rule.onNodeWithText("Create").assertIsEnabled()
-        rule.onNode(hasText("Data") and isSelectable()).performClick()
-        rule.waitForIdle()
-        rule.onNode(hasSetTextAction() and hasText("data/list.json")).assertExists()
-        tap("Create")
-        assertEquals("data/list.json", editor.files.open)
-        assertEquals("{\n  \n}\n", page.view?.source)
     }
 
     @Test

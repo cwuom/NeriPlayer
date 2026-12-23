@@ -220,7 +220,7 @@ class ModFileRulesTest {
         assertEquals("~\n line 3\n line 4\n-line 5\n+changed\n line 6\n line 7\n~\n line 10\n line 11\n+new", shown(diff))
         assertEquals("-a\n b\n+c", shown(ModLineDiff("a\nb", "b\nc")))
         assertEquals("nothing left to say", 0, ModLineDiff("a", "a\n").let { it.added + it.removed })
-        assertEquals("+a", shown(ModLineDiff("", "a")).lines().last())
+        assertEquals("a new file takes nothing away", "+a", shown(ModLineDiff("", "a\n")))
         val huge = ModLineDiff(List(2_000) { "a$it" }.joinToString("\n"), List(2_000) { "b$it" }.joinToString("\n"))
         assertEquals("too long to compare line by line", 2_000 to 2_000, huge.added to huge.removed)
     }

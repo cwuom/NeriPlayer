@@ -65,7 +65,7 @@ internal fun ModFileSheet(page: ModEditorPageState) {
             SheetHeader(stringResource(CoreCommonR.string.mod_files), subtitle = filesSummary(page)) { ModFileAddMenu(page) }
             ModFileSearch(page)
             Box(Modifier.weight(1f, fill = false)) {
-                ModFileList(page, Modifier)
+                ModFileList(page, isNarrow = false)
                 ModEditorSnackbar(page, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -83,7 +83,7 @@ internal fun ModFileColumn(page: ModEditorPageState, modifier: Modifier) = Surfa
             ModFileAddMenu(page)
         }
         ModFileSearch(page)
-        ModFileList(page, Modifier.weight(1f))
+        ModFileList(page, isNarrow = true, Modifier.weight(1f))
     }
 }
 
@@ -103,7 +103,7 @@ private fun ModFileSearch(page: ModEditorPageState) {
 
 /** 打开时先滚到正在看的那个文件 */
 @Composable
-private fun ModFileList(page: ModEditorPageState, modifier: Modifier) {
+private fun ModFileList(page: ModEditorPageState, isNarrow: Boolean, modifier: Modifier = Modifier) {
     val desk = page.viewModel.files
     val state = page.files
     val rows = remember(desk.entries, state.query, state.collapsed) { fileRows(desk.entries, state.query, state.collapsed) }
@@ -114,9 +114,10 @@ private fun ModFileList(page: ModEditorPageState, modifier: Modifier) {
         items(rows, ModFileRow::key, { it is ModFileRow.File }) { row ->
             when (row) {
                 is ModFileRow.Folder -> ModFolderLine(row, fileRowMotion()) { state.toggle(row.path) }
-                is ModFileRow.File -> ModEditorFile(
-                    row.entry, ModFileLook(row.entry.path == desk.open, row.entry.path in desk.changed, problems[row.entry.path]), page, fileRowMotion()
-                )
+                is ModFileRow.File -> {
+                    val path = row.entry.path
+                    ModEditorFile(row.entry, ModFileLook(path == desk.open, path in desk.changed, problems[path], isNarrow), page, fileRowMotion())
+                }
             }
         }
     }
