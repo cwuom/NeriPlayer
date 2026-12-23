@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Assumir o Início</string>
+    <string name="mod_permission_home_desc">Pode mostrar uma página própria como Início, ou mudar a ordem das seções do Início e ocultar algumas. Você pode voltar ao Início do app quando quiser</string>
+    <string name="mod_home_title">Início de um mod</string>
+    <string name="mod_home_replaced">%1$s mostra a própria página como Início. As configurações abaixo ficam guardadas e voltam a valer quando você retornar ao Início do app</string>
+    <string name="mod_home_arranged">%1$s decide a ordem das seções do Início e pode ocultar algumas. As que você desativar abaixo continuam desativadas</string>
+    <string name="mod_home_free">Agora você vê o Início do app. Escolha um mod para deixar o Início com ele</string>
+    <string name="mod_home_own">Usar o Início do app</string>
+    <string name="mod_home_returned">O Início do app está de volta. Você pode escolher o mod de novo nas Configurações, em “%1$s”</string>
+    <string name="mod_home_failed">%1$s não conseguiu carregar o Início</string>
+    <string name="mod_home_from">Início de %1$s</string>
+    <string name="mod_home_settings">Configurações do Início</string>
+    <string name="mod_home_settings_of">Configurações de %1$s</string>
+    <string name="mod_trace_home_sections">Ler as seções do Início</string>
+</resources>

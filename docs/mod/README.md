@@ -14,6 +14,7 @@
 | [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
 | [声音处理](./audio-effects.md) | 效果链的全部环节和参数、顺序、限制、什么时候不起作用 |
 | [跟着声音动起来](./audio-live.md) | 频谱、波形、响度和节拍，在着色器里画，或者在脚本里用 |
+| [接管首页](./home.md) | 把首页换成自己的页面，或者只调整各部分的先后，用户怎样换回去 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
 | [neri-mod.d.ts](./neri-mod.d.ts) | 编辑器补全用的类型声明 |
@@ -82,6 +83,7 @@ neri.menu({
 | [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
 | [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
 | [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
+| [home-order.js](./examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [haptic-lab.js](./examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |
@@ -140,6 +142,7 @@ neri.menu({
 | 要做一会儿的事情显示进度，用户随时能取消 | `neri.ui.progress` | `ui.dialog` |
 | 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md) | `ui.page` |
 | 在首页、媒体库和探索页的顶栏放按钮，在媒体库和探索页里放标签 | `neri.ui.button`、`neri.ui.tab` | `ui.bar` |
+| 把首页换成自己的页面，或者调整首页各部分的先后、藏起几个 | `neri.ui.home`、`neri.ui.homeSections`，见[接管首页](./home.md) | `ui.home` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
 | 让手机震动：点击、心跳、蓄力等触感，自己拼一段或画一条曲线 | `neri.ui.vibrate`，见[手册](./guide.md#震动) | `ui.vibrate` |
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |

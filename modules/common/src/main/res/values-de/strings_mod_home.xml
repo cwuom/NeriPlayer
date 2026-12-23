@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Startseite übernehmen</string>
+    <string name="mod_permission_home_desc">Kann eine eigene Seite als Startseite zeigen oder die Bereiche der Startseite umordnen und einige davon ausblenden. Du kannst jederzeit zur Startseite der App zurück</string>
+    <string name="mod_home_title">Startseite von einer Mod</string>
+    <string name="mod_home_replaced">%1$s zeigt eine eigene Seite als Startseite. Die Einstellungen unten bleiben erhalten und gelten wieder, sobald du zur Startseite der App zurückkehrst</string>
+    <string name="mod_home_arranged">%1$s bestimmt die Reihenfolge der Bereiche auf der Startseite und kann einige ausblenden. Was du unten ausschaltest, bleibt aus</string>
+    <string name="mod_home_free">Gerade siehst du die Startseite der App. Wähle eine Mod, um ihr die Startseite zu überlassen</string>
+    <string name="mod_home_own">Startseite der App verwenden</string>
+    <string name="mod_home_returned">Die Startseite der App ist zurück. Die Mod kannst du in den Einstellungen unter „%1$s“ wieder wählen</string>
+    <string name="mod_home_failed">%1$s konnte die Startseite nicht laden</string>
+    <string name="mod_home_from">Startseite von %1$s</string>
+    <string name="mod_home_settings">Einstellungen der Startseite</string>
+    <string name="mod_home_settings_of">Einstellungen von %1$s</string>
+    <string name="mod_trace_home_sections">Startbereiche lesen</string>
+</resources>

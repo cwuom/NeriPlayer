@@ -513,7 +513,7 @@
   {
    "name": "pages",
    "title": "{{页面和顶栏|Pages and title bars}}",
-   "about": "{{自己的页面，首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签|Pages of your own, buttons in the title bars of Home, Library and Explore, tabs in Library and Explore}}",
+   "about": "{{自己的页面，首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签，接管首页|Pages of your own, buttons in the title bars of Home, Library and Explore, tabs in Library and Explore, taking over Home}}",
    "topics": [
     {
      "name": "neri.ui.page",
@@ -534,6 +534,16 @@
      "name": "neri.ui.tab",
      "more": "{{标签和音源排在一起，用户可以拖动换位置，也能在设置里隐藏整栏。没显示的标签不会载入。|Tabs line up with the music sources. The user can drag them to another place or hide the whole section in Settings. A tab that is not on screen does not load.}}",
      "code": "neri.ui.page({\n  id: 'notes',\n  title: '{{听歌笔记|Notes}}',\n  load: () => [{ type: 'empty', title: '{{还没有笔记|No notes yet}}' }],\n})\nneri.ui.tab({ place: 'library', page: 'notes' })"
+    },
+    {
+     "name": "neri.ui.home",
+     "more": "{{写 page 就把首页整个换成自己的那一页；不写 page 时留着应用自己的首页，order 决定先后，hidden 藏起几个。传 null 还回去。要写在脚本最外层。用户随时能从右上角或者设置里换回应用自己的首页，换回去以后要等他自己再选。模组关掉或出错时，应用自己的首页会回来。|With page your page takes the place of Home. Without it the app keeps its own Home, order decides what comes first and hidden puts parts away. null gives Home back. Call it at the top level of the script. The user can go back to the app’s own Home at any time, from the top right corner or in Settings, and then has to choose the mod again. Home also comes back when the mod is off or fails.}}",
+     "code": "neri.ui.page({\n  id: 'front',\n  title: '{{我的首页|My Home}}',\n  load: () => [{ type: 'heading', text: '{{早上好|Good morning}}' }],\n})\nneri.ui.home({ page: 'front' })"
+    },
+    {
+     "name": "neri.ui.homeSections",
+     "more": "{{每一项是 { id, title, visible }。中国大陆和其他地区的首页，部分不一样。order 和 hidden 里写了现在没有的编号，会被忽略。|Every entry is { id, title, visible }. Home has other parts in mainland China than in other regions. Ids in order and hidden that Home does not have now are ignored.}}",
+     "code": "neri.menu({\n  id: 'calm',\n  title: '{{首页只留继续播放|Only Continue on Home}}',\n  onClick: async () => {\n    const sections = await neri.ui.homeSections()\n    neri.ui.home({ hidden: sections.map(({ id }) => id).filter((id) => id !== 'continue') })\n  },\n})"
     }
    ]
   },
@@ -1557,6 +1567,9 @@
     },
     {
      "name": "@permission ui.bar"
+    },
+    {
+     "name": "@permission ui.home"
     }
    ]
   }

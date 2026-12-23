@@ -30,6 +30,7 @@ declare namespace Neri {
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab'
+    | 'ui.home' | 'ui.homeSections'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -41,6 +42,7 @@ declare namespace Neri {
     | 'ui.vibrate' | 'player.volume'
     | 'device.state' | 'history.modify' | 'ui.gesture'
     | 'ui.page' | 'ui.bar'
+    | 'ui.home'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -1360,6 +1362,27 @@ declare namespace Neri {
     params?: Record<string, Json>
   }
 
+  /** 首页的一部分。音源模组放在首页的，编号以 mod: 开头 */
+  type HomeSectionId = 'continue' | 'radar' | 'trending' | 'recommended' | 'bilibili' | 'spotlight' | 'feed' | (string & {})
+
+  interface HomeSpec {
+    /** 首页换成自己的哪一页，还要有 ui.page */
+    page?: string
+    params?: Record<string, Json>
+    /** 没写 page 时用：先放这几个，没写到的跟在后面 */
+    order?: HomeSectionId[]
+    /** 没写 page 时用：不显示这几个。不能把首页藏空 */
+    hidden?: HomeSectionId[]
+  }
+
+  interface HomeSection {
+    id: HomeSectionId
+    /** 设置里显示的名字 */
+    title: string
+    /** 用户有没有开着它 */
+    visible: boolean
+  }
+
   interface Api {
     /** 应用支持的最高接口级别 */
     readonly api: number
@@ -1596,6 +1619,10 @@ declare namespace Neri {
       button(definition: BarButton): () => void
       /** 把一个页面放进媒体库或探索页，成为一个标签。返回的函数用来收回 */
       tab(definition: PageTab): () => void
+      /** 把首页换成自己的一页，或者只调整各部分的先后。写页面的 id 也行，传 null 还回去。用户随时能换回应用自己的首页 */
+      home(definition: HomeSpec | string | null): void
+      /** 首页现在有哪些部分，关掉的也在里面 */
+      homeSections(): Promise<HomeSection[]>
     }
     readonly crypto: {
       md5(data: Data): string

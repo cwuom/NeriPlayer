@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Mengambil alih Beranda</string>
+    <string name="mod_permission_home_desc">Bisa menampilkan halamannya sendiri sebagai Beranda, atau mengubah urutan bagian Beranda dan menyembunyikan sebagian. Anda bisa kembali ke Beranda bawaan aplikasi kapan saja</string>
+    <string name="mod_home_title">Beranda dari mod</string>
+    <string name="mod_home_replaced">%1$s menampilkan halamannya sendiri sebagai Beranda. Setelan di bawah tetap tersimpan dan berlaku lagi setelah Anda kembali ke Beranda bawaan aplikasi</string>
+    <string name="mod_home_arranged">%1$s menentukan urutan bagian Beranda dan bisa menyembunyikan sebagian. Bagian yang Anda matikan di bawah tetap mati</string>
+    <string name="mod_home_free">Saat ini Beranda bawaan aplikasi yang dipakai. Pilih mod untuk menyerahkan Beranda kepadanya</string>
+    <string name="mod_home_own">Pakai Beranda bawaan aplikasi</string>
+    <string name="mod_home_returned">Beranda bawaan aplikasi sudah kembali. Mod bisa dipilih lagi di Setelan, bagian “%1$s”</string>
+    <string name="mod_home_failed">%1$s tidak bisa memuat Beranda</string>
+    <string name="mod_home_from">Beranda dari %1$s</string>
+    <string name="mod_home_settings">Setelan Beranda</string>
+    <string name="mod_home_settings_of">Setelan %1$s</string>
+    <string name="mod_trace_home_sections">Membaca bagian Beranda</string>
+</resources>

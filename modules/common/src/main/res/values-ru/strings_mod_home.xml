@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Управление главной</string>
+    <string name="mod_permission_home_desc">Может показывать вместо главной свою страницу или менять порядок разделов главной и скрывать некоторые из них. Вернуть главную приложения можно в любой момент</string>
+    <string name="mod_home_title">Главная от мода</string>
+    <string name="mod_home_replaced">%1$s показывает свою страницу вместо главной. Настройки ниже сохранены и снова заработают, когда вы вернёте главную приложения</string>
+    <string name="mod_home_arranged">Порядок разделов главной определяет %1$s, некоторые разделы могут быть скрыты. То, что вы отключите ниже, останется отключённым</string>
+    <string name="mod_home_free">Сейчас используется главная приложения. Выберите мод, чтобы передать главную ему</string>
+    <string name="mod_home_own">Вернуть главную приложения</string>
+    <string name="mod_home_returned">Главная приложения снова на месте. Мод можно выбрать заново в настройках, в разделе «%1$s»</string>
+    <string name="mod_home_failed">Не удалось загрузить главную от %1$s</string>
+    <string name="mod_home_from">Главная от %1$s</string>
+    <string name="mod_home_settings">Настройки главной</string>
+    <string name="mod_home_settings_of">Настройки %1$s</string>
+    <string name="mod_trace_home_sections">Чтение разделов главной</string>
+</resources>

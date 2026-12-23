@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">ホームを引き受ける</string>
+    <string name="mod_permission_home_desc">ホームを独自のページに置き換えたり、ホームの項目を並べ替えたり一部を隠したりできます。いつでもアプリのホームに戻せます</string>
+    <string name="mod_home_title">Modのホーム</string>
+    <string name="mod_home_replaced">%1$s が独自のページをホームとして表示しています。下の設定はそのまま残り、アプリのホームに戻すとまた使えます</string>
+    <string name="mod_home_arranged">ホームの項目の順番は %1$s が決めていて、一部を隠すこともあります。下でオフにした項目は表示されません</string>
+    <string name="mod_home_free">今はアプリのホームを使っています。Modを選ぶと、ホームをそのModに任せます</string>
+    <string name="mod_home_own">アプリのホームに戻す</string>
+    <string name="mod_home_returned">アプリのホームに戻しました。Modは設定の「%1$s」でもう一度選べます</string>
+    <string name="mod_home_failed">%1$s がホームを読み込めませんでした</string>
+    <string name="mod_home_from">%1$s のホーム</string>
+    <string name="mod_home_settings">ホームの設定</string>
+    <string name="mod_home_settings_of">%1$s の設定</string>
+    <string name="mod_trace_home_sections">ホームの項目を読み取り</string>
+</resources>

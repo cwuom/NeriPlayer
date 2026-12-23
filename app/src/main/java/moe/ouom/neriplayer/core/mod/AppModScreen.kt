@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.broker.AppPage
@@ -41,6 +42,7 @@ import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
@@ -116,6 +118,9 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         return context.getSystemService(AccessibilityManager::class.java)
             ?.getRecommendedTimeoutMillis(millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or controls)?.toLong() ?: millis
     }
+
+    /** 在后台读设置，问的时候才读 */
+    override suspend fun homeSections(): List<ModHomeSection> = AppModHome(AppContainer.settingsRepo).sections(::string)
 
     /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
     override suspend fun consent(question: ModConsent): ModConsentAnswer = turn.withLock {

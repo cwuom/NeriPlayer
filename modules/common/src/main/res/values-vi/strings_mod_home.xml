@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Thay Trang chủ</string>
+    <string name="mod_permission_home_desc">Có thể hiện trang riêng thay cho Trang chủ, hoặc đổi thứ tự các mục trên Trang chủ và ẩn bớt vài mục. Bạn có thể quay lại Trang chủ của ứng dụng bất cứ lúc nào</string>
+    <string name="mod_home_title">Trang chủ từ mod</string>
+    <string name="mod_home_replaced">%1$s đang hiện trang riêng làm Trang chủ. Các cài đặt bên dưới vẫn được giữ và có tác dụng trở lại khi bạn dùng Trang chủ của ứng dụng</string>
+    <string name="mod_home_arranged">%1$s quyết định thứ tự các mục trên Trang chủ và có thể ẩn vài mục. Mục bạn tắt bên dưới vẫn tắt</string>
+    <string name="mod_home_free">Hiện đang dùng Trang chủ của ứng dụng. Chọn một mod để giao Trang chủ cho mod đó</string>
+    <string name="mod_home_own">Dùng Trang chủ của ứng dụng</string>
+    <string name="mod_home_returned">Đã quay lại Trang chủ của ứng dụng. Bạn có thể chọn lại mod trong Cài đặt, mục “%1$s”</string>
+    <string name="mod_home_failed">%1$s không tải được Trang chủ</string>
+    <string name="mod_home_from">Trang chủ từ %1$s</string>
+    <string name="mod_home_settings">Cài đặt Trang chủ</string>
+    <string name="mod_home_settings_of">Cài đặt của %1$s</string>
+    <string name="mod_trace_home_sections">Đọc các mục trên Trang chủ</string>
+</resources>

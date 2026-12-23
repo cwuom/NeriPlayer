@@ -151,9 +151,9 @@ class ModSurfacesTest {
         assertFalse("another page is not mistaken for this one", other.state.value.ready)
         other.close()
 
-        manager.home.choose(null)
+        manager.homeDesk.choose(null)
         assertNull(owner())
-        manager.home.choose(ID)
+        manager.homeDesk.choose(ID)
         assertEquals(ID, owner())
         manager.setEnabled(ID, false)
         assertNull(owner())
@@ -168,7 +168,7 @@ class ModSurfacesTest {
         harness.waitFor("the new wish") { harness.mod.contributions.home?.page == null }
         assertEquals(ModHomeSpec(order = listOf("radar"), hidden = listOf("continue")), harness.mod.contributions.home)
         assertTrue("""[{"id":"continue","title":"继续播放","visible":true},{"id":"radar","title":"私人雷达","visible":false}]""" in harness.log(ID))
-        manager.home.checkHidden(ID, listOf("continue"), ModHomeSpec(hidden = listOf("continue")))
+        manager.homeDesk.checkHidden(ID, listOf("continue"), ModHomeSpec(hidden = listOf("continue")))
         assertTrue("hide every section" in harness.log(ID))
         assertThrows(ModCallException::class.java) { runBlocking { harness.click("wrong") } }
         harness.click("back")

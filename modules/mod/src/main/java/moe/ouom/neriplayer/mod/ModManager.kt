@@ -190,7 +190,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     val pages: ModPages = ModPages(PagesHost(), attention)
 
     /** 首页归谁管 */
-    val home = ModHomeDesk(registry, environment.services.screen, { id, message -> logs.append(id, 'w', message) }, environment.now)
+    val homeDesk = ModHomeDesk(registry, environment.services.screen, { id, message -> logs.append(id, 'w', message) }, environment.now)
 
     private val runtime = ModRuntime(
         scope = scope,
@@ -213,7 +213,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ConsentOperations(questions).all,
                 pages.operations,
-                home.operations
+                homeDesk.operations
             ),
             traces::moved,
             ask = { mod, permission -> questions.agree(mod.id, ModWish.Permission(permission)) }
@@ -376,6 +376,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 冷启动时点播放可能早于索引读完，等一下比误报“模组不存在”好 */
     suspend fun awaitLoaded() = loaded.await()
+
+    /** 索引读完没有。首页据此决定要不要等一等，免得先画出来又换掉 */
+    val isLoaded: Boolean get() = loaded.isCompleted
 
     /** 着色器编译失败或拖慢界面时停掉这一个效果，模组的其他功能不受影响 */
     fun stopEffect(effect: OwnedEffect, reason: String) {
@@ -555,7 +558,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         registry.change(modId) {
-            if (granted) home.seat(it.copy(grants = it.grants + permission.id).forgetting(permission.id))
+            if (granted) homeDesk.seat(it.copy(grants = it.grants + permission.id).forgetting(permission.id))
             else it.copy(grants = it.grants - permission.id, homeTurn = if (permission == ModPermission.Home) 0L else it.homeTurn)
         }
         traces.note(modId, if (granted) ModTraces.GRANTED else ModTraces.REVOKED, permission)
@@ -886,7 +889,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             if (contributions.tasks != registry.find(modId)?.contributions?.tasks) {
                 ModTasks.problems(contributions.tasks).forEach { logs.append(modId, 'w', it) }
             }
-            registry.change(modId) { home.seat(it.copy(contributions = contributions)) }
+            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions)) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =

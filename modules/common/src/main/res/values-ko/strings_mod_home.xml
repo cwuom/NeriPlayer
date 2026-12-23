@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">홈 맡기</string>
+    <string name="mod_permission_home_desc">홈을 자체 페이지로 바꾸거나, 홈 섹션의 순서를 바꾸고 일부를 숨길 수 있습니다. 언제든지 앱의 홈으로 되돌릴 수 있습니다</string>
+    <string name="mod_home_title">모드의 홈</string>
+    <string name="mod_home_replaced">%1$s의 페이지가 홈으로 표시됩니다. 아래 설정은 그대로 남아 있으며 앱의 홈으로 돌아가면 다시 적용됩니다</string>
+    <string name="mod_home_arranged">홈 섹션의 순서는 %1$s에서 정하며 일부를 숨길 수 있습니다. 아래에서 끈 섹션은 계속 꺼져 있습니다</string>
+    <string name="mod_home_free">지금은 앱의 홈을 쓰고 있습니다. 모드를 선택하면 홈을 맡깁니다</string>
+    <string name="mod_home_own">앱의 홈 사용</string>
+    <string name="mod_home_returned">앱의 홈으로 돌아왔습니다. 설정의 ‘%1$s’에서 모드를 다시 선택할 수 있습니다</string>
+    <string name="mod_home_failed">%1$s에서 홈을 불러오지 못했습니다</string>
+    <string name="mod_home_from">%1$s의 홈</string>
+    <string name="mod_home_settings">홈 설정</string>
+    <string name="mod_home_settings_of">%1$s 설정</string>
+    <string name="mod_trace_home_sections">홈 섹션 읽기</string>
+</resources>
