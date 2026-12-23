@@ -2,7 +2,10 @@
 <resources>
     <string name="settings_lyric_word_alignment">Đồng bộ lời theo từng từ</string>
     <string name="settings_lyric_word_alignment_desc">Nghe bài hát ngay trên máy và canh thời gian từng từ. Mô hình chỉ tải một lần. Bài trực tuyến tốn thêm chút dữ liệu.</string>
+    <string name="settings_lyric_always_calibrate">Luôn canh lại thời gian từng từ</string>
+    <string name="settings_lyric_always_calibrate_desc">Kiểm tra cả lời đã có thời gian theo từng từ. Lệch đều thì chỉ dời các dòng, lệch không đều thì canh lại từng từ.</string>
     <string name="lyric_word_alignment_ready">Bài chưa có lời theo từng từ được xử lý khi phát</string>
+    <string name="lyric_word_alignment_ready_always">Bài hát được canh lại khi phát</string>
     <string name="lyric_word_alignment_waiting">Bắt đầu sau khi bài tải xong</string>
     <string name="lyric_word_alignment_listening">Đang nghe bài này %1$d%%</string>
     <string name="lyric_word_alignment_reading">Đang tải bài hát</string>
@@ -18,6 +21,7 @@
     <string name="lyric_word_alignment_recalibrate">Canh lại theo giọng hát</string>
     <string name="lyric_word_alignment_restore">Dùng bản gốc</string>
     <string name="lyric_word_alignment_recalibrated">Đã khớp với giọng hát. Cập nhật %1$d/%2$d dòng.</string>
+    <string name="lyric_word_alignment_shifted">Đã dời để khớp với giọng hát. Thời gian từng từ giữ nguyên.</string>
     <string name="lyric_offset_calibrate">Tự canh</string>
     <string name="lyric_offset_calibrate_desc">Nghe bài hát rồi khớp lời theo đó</string>
     <string name="lyric_offset_calibrate_model">Cần tải mô hình nghe trước</string>

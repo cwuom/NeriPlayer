@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Verbindung verloren. Neuer Versuch…</string>
     <string name="listen_together_error_rejoining">Sitzung abgelaufen. Erneuter Beitritt…</string>
     <string name="listen_together_error_reconnect_exhausted">Server nicht erreichbar, du hast den Raum verlassen</string>
+    <string name="listen_together_error_server_unconfirmed">Die Serveradresse für „Gemeinsam hören“ ging verloren. Prüfe sie in den Einstellungen und tippe auf „Anwenden“. Leer lassen für den Standardserver.</string>
     <string name="listen_together_status_joining">Beitritt zu „Gemeinsam hören“</string>
     <string name="listen_together_status_syncing">Raumstatus wird synchronisiert</string>
     <string name="listen_together_status_active">„Gemeinsam hören“ aktiv</string>

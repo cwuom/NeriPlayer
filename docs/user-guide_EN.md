@@ -103,9 +103,15 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - **Line and word level**: LRC / YRC / TTML with highlighting, translation, transliteration, offset, tap-to-seek, and full-screen lyrics.
 - **Generated word timing**: for Chinese (including Cantonese), English, and Japanese lyrics that only have line times, or no times at all, the app can listen to the song on the device and fill in when each word is sung. Off by default. Turning it on the first time downloads models of about 9 MB from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3), plus a runtime of about 4 MB if karaoke is not installed; you can also save these files and import them from the device. After that it works offline, and no audio is uploaded.
+- **Always calibrate lyric timing**: once enabled under generated word timing, lyrics that already have word times are also checked against the vocals. When one fixed offset explains the difference, the lyrics are only shifted; otherwise every word is timed again. The original times can be restored at any point.
 - **CC subtitle lyrics**: Bilibili songs can use the video's CC subtitles, with track selection and an auto-generated fallback.
 - **Sources and editing**: automatic source preference (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), plus manual matching and editing.
 - **External output**: floating lyrics, status-bar lyrics, SuperLyric, Lyricon, Bluetooth lyrics, and car display.
+- **Side island**: another way to show floating lyrics, under “Settings → Floating and external lyrics → Display”. Lyrics run down the side of the screen and light up as they are sung; lines without word times advance evenly over the line.
+  - Drag it to change its height or switch sides. Push it into the edge to fold it into a thin line in the cover color, and tap the line to open it again.
+  - Lines containing English or other horizontal scripts are shown upright on a small card instead.
+  - It folds into the thin line during intros, instrumental breaks and songs without lyrics, and opens again at the next line.
+  - On Android 12 and later, with window blur enabled by the system, it uses a glass look that follows the system light or dark mode. When blur is unavailable, for example in battery saver, it falls back to a solid cover color.
 - **ColorOS lock-screen lyrics**: experimental; needs Root or Shizuku and depends on ROM support.
 
 ### 🗂️ Library and local management
@@ -118,6 +124,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
+- **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
@@ -229,7 +236,7 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 
 1. Under Settings → Accounts → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
-3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
+3. Open Library → Music servers, pick a profile, and browse or search albums, songs, artists, playlists, and favorites. Open an artist to see their albums. Playlists include your own and those other users share with you; Favorites are the songs starred on the server.
 4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
 6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.

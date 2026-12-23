@@ -130,7 +130,18 @@ class LowestQualityFetcherTest {
 
         fetcher.fetch(song, KEY)
 
-        assertEquals(listOf("song"), directory.list()?.toList())
+        assertEquals(listOf("song1"), directory.list()?.toList())
+    }
+
+    @Test
+    fun `several songs can be fetched without touching each other`() = runBlocking<Unit> {
+        val first = checkNotNull(fetcher.fetch(song, KEY))
+        val second = checkNotNull(fetcher.fetch(song.copy(id = 2L), KEY))
+
+        second.close()
+        assertArrayEquals(AUDIO, File((first.audio as TrackAudio.Local).uri).readBytes())
+        first.close()
+        assertEquals(emptyList<String>(), directory.list().orEmpty().toList())
     }
 
     @Test

@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Önceki ANR algılandı</string>
     <string name="startup_crash_report_desc">Uygulama geçen sefer çöktü veya dondu. Günlüğün bir kısmı aşağıda.\nDosya: %1$s</string>
     <string name="startup_crash_report_truncated">İlk 64 KB gösteriliyor. Günlüğün tamamı için kopyalayın veya dışa aktarın.</string>
+    <string name="storage_full_not_saved">Depolama alanı dolu. Son değişikliğiniz kaydedilmedi.</string>
     <string name="safe_mode_title">Güvenli mod</string>
     <string name="safe_mode_subtitle">Uygulama geçen sefer çöktüğü veya donduğu için güvenli modda başlatıldı.</string>
+    <string name="safe_mode_database_newer">Verileriniz uygulamanın daha yeni bir sürümüyle kaydedilmiş. Hiçbir şey kaybolmadı: açmak için en son sürümü yükleyin.</string>
+    <string name="safe_mode_database_unreadable">Yerel veriler şu anda okunamıyor. Hiçbir şey silinmedi. Telefonu yeniden başlatın ya da günlüğü dışa aktarıp sorunu bildirin.</string>
     <string name="safe_mode_component_lock">Yalnızca günlükler, dışa aktarma, oturum ve ayar sıfırlama ile normal başlatma kullanılabilir.</string>
     <string name="safe_mode_log_preview">Anormal kapanma günlüğü önizlemesi</string>
     <string name="safe_mode_log_file">Günlük dosyası: %1$s</string>

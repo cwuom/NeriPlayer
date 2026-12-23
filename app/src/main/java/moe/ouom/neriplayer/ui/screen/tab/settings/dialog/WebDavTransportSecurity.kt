@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
@@ -40,7 +41,7 @@ internal fun WebDavCleartextConfirmation(onDismiss: () -> Unit, onConfirm: () ->
             )
         },
         title = { Text(stringResource(AppR.string.webdav_cleartext_confirm_title)) },
-        text = { Text(stringResource(AppR.string.webdav_cleartext_confirm_message)) },
+        text = { DialogMessage(stringResource(AppR.string.webdav_cleartext_confirm_message)) },
         confirmButton = {
             MiuixSettingsButton(onClick = onConfirm) {
                 Text(stringResource(AppR.string.webdav_cleartext_confirm))

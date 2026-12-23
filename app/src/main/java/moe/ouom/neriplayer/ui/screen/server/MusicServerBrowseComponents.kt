@@ -105,22 +105,32 @@ internal fun ServerProfileSelector(
     }
 }
 
+internal fun serverLibraryCategoryLabel(category: ServerLibraryCategory): Int = when (category) {
+    ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
+    ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
+    ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
+    ServerLibraryCategory.PLAYLISTS -> CoreCommonR.string.server_tab_playlists
+    ServerLibraryCategory.FAVORITES -> CoreCommonR.string.server_tab_favorites
+}
+
+internal fun serverLibrarySearchHint(category: ServerLibraryCategory): Int = when (category) {
+    ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_search_albums_hint
+    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> CoreCommonR.string.server_search_songs_hint
+    ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_search_artists_hint
+    ServerLibraryCategory.PLAYLISTS -> CoreCommonR.string.server_search_playlists_hint
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ServerLibraryTabs(category: ServerLibraryCategory, onSelect: (ServerLibraryCategory) -> Unit) {
-    val labels = ServerLibraryCategory.entries.map { entry ->
-        stringResource(when (entry) {
-            ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
-            ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
-            ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
-        })
-    }
+    val labels = ServerLibraryCategory.entries.map { stringResource(serverLibraryCategoryLabel(it)) }
     if (NeriDesign.isClean) {
         CleanSegmentedTabs(labels, category.ordinal, { onSelect(ServerLibraryCategory.entries[it]) },
             modifier = Modifier.padding(bottom = 12.dp))
     } else {
-        PrimaryTabRow(selectedTabIndex = category.ordinal, containerColor = Color.Transparent,
-            modifier = Modifier.padding(bottom = 12.dp)) {
+        // 窄屏放不下全部分类时可横向滚动，标签按文字宽度排布，中文五个分类能同屏显示
+        PrimaryScrollableTabRow(selectedTabIndex = category.ordinal, containerColor = Color.Transparent,
+            edgePadding = 0.dp, minTabWidth = 0.dp, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             labels.forEachIndexed { index, label ->
                 Tab(selected = index == category.ordinal, onClick = { onSelect(ServerLibraryCategory.entries[index]) },
                     text = { Text(label) })
@@ -188,7 +198,7 @@ internal fun ServerAlbumRow(album: ServerAlbum, offlineMode: Boolean = false, on
         ServerAlbumCover(album, offlineMode, Modifier.size(60.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (album.artist.isNotBlank()) Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pluralStringResource(AppR.plurals.explore_song_count, album.songCount, album.songCount),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

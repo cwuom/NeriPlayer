@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Bağlantı koptu. Yeniden bağlanılıyor…</string>
     <string name="listen_together_error_rejoining">Oturumun süresi doldu. Yeniden katılınıyor…</string>
     <string name="listen_together_error_reconnect_exhausted">Sunucuya ulaşılamadığı için odadan ayrıldınız</string>
+    <string name="listen_together_error_server_unconfirmed">Birlikte Dinle sunucusunun adresi kayboldu. Ayarlar\'dan kontrol edip Uygula\'ya dokunun. Varsayılan sunucu için boş bırakın.</string>
     <string name="listen_together_status_joining">Birlikte Dinle\'ye katılınıyor</string>
     <string name="listen_together_status_syncing">Birlikte Dinle durumu senkronize ediliyor</string>
     <string name="listen_together_status_active">Birlikte Dinle etkin</string>

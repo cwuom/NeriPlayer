@@ -299,26 +299,23 @@ class LocalPlaylistRepository private constructor(
     ) =
         metadata.refreshMissingLocalSongDurations(songs, onProgress)
 
-    suspend fun updateSongMetadata(
-        originalSong: SongItem,
-        newSongInfo: SongItem,
-        triggerSync: Boolean = false
-    ) =
-        metadata.updateSongMetadata(originalSong, newSongInfo, triggerSync)
+    suspend fun updateSongMetadata(originalSong: SongItem, newSongInfo: SongItem, triggerSync: Boolean = false) =
+        updateSongsMetadata(listOf(originalSong to newSongInfo), triggerSync)
 
-    suspend fun recordLyricSyncState(song: SongItem) =
-        metadata.recordLyricSyncState(song)
+    suspend fun updateSongMetadata(songId: Long, albumIdentifier: String, newSongInfo: SongItem, triggerSync: Boolean = false) =
+        updateSongMetadata(newSongInfo.copy(id = songId, album = albumIdentifier), newSongInfo, triggerSync)
 
-    suspend fun nextUserLyricSyncRevision(song: SongItem): Long =
-        metadata.nextUserLyricSyncRevision(song)
+    /** 每一对是改之前和改之后的样子；整批只落盘一次 */
+    suspend fun updateSongsMetadata(updates: List<Pair<SongItem, SongItem>>, triggerSync: Boolean = false) =
+        metadata.updateSongsMetadata(updates, triggerSync)
 
-    suspend fun updateSongMetadata(
-        songId: Long,
-        albumIdentifier: String,
-        newSongInfo: SongItem,
-        triggerSync: Boolean = false
-    ) =
-        metadata.updateSongMetadata(songId, albumIdentifier, newSongInfo, triggerSync)
+    suspend fun recordLyricSyncState(song: SongItem) = recordLyricSyncStates(listOf(song))
+
+    suspend fun recordLyricSyncStates(songs: List<SongItem>) = metadata.recordLyricSyncStates(songs)
+
+    suspend fun nextUserLyricSyncRevision(song: SongItem): Long = nextUserLyricSyncRevisions(listOf(song)).single()
+
+    suspend fun nextUserLyricSyncRevisions(songs: List<SongItem>): List<Long> = metadata.nextUserLyricSyncRevisions(songs)
 
     suspend fun rebaseLyricOffsetsForSource(
         targetSource: MusicPlatform,
@@ -381,7 +378,7 @@ class LocalPlaylistRepository private constructor(
 
     private suspend fun flushPendingSyncMutationBeforeSync() {
         if (state.syncMutationPending.value) {
-            outbox.flushPendingSyncMutation(LocalPlaylistRoomStore.domainDigest(state.playlists.value))
+            outbox.flushPendingSyncMutation { LocalPlaylistRoomStore.domainDigest(state.playlists.value) }
         }
     }
 
@@ -480,11 +477,11 @@ class LocalPlaylistRepository private constructor(
 
     @VisibleForTesting
     internal fun recoverPendingSyncMutationForTest(committedDomainDigest: String): Boolean =
-        outbox.recoverPendingSyncMutation(committedDomainDigest)
+        outbox.recoverPendingSyncMutation { committedDomainDigest }
 
     @VisibleForTesting
     internal suspend fun flushPendingSyncMutationForTest(committedDomainDigest: String): Boolean =
-        outbox.flushPendingSyncMutation(committedDomainDigest)
+        outbox.flushPendingSyncMutation { committedDomainDigest }
 
     @VisibleForTesting
     internal suspend fun writePendingSyncMutationForTest(outbox: LocalPlaylistSyncMutationOutbox?) =

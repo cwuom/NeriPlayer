@@ -4,20 +4,43 @@ import android.content.Context
 import android.net.Uri
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.config.ConfigExportOptions
+import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.checkVersion
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import java.io.File
 
 internal object SafeModeManager {
     private const val TAG = "SafeMode"
 
+    @Volatile
+    private var checkedDatabase: DatabaseVersionState? = null
+
     fun shouldEnterSafeMode(context: Context): Boolean {
         val pending = SafeModeCrashReports(context).hasPendingReport()
         if (pending) NPLogger.w(TAG, "Previous run left a crash report, starting in safe mode")
-        return pending
+        return pending || databaseProblem(context) != null
     }
 
+    /**
+     * 数据由更新的应用写入或文件读不出来时，正常启动只会在开库时反复崩溃，留在安全模式里说明原因
+     * 每个进程只查一次，避免界面重建时重复读盘
+     */
+    fun databaseProblem(context: Context, recheck: Boolean = false): DatabaseVersionState? {
+        val state = checkedDatabase?.takeUnless { recheck }
+            ?: NeriUserDataDatabase.checkVersion(context).also { found ->
+                checkedDatabase = found
+                if (found.isProblem()) NPLogger.e(TAG, "User database cannot be opened by this version: $found")
+            }
+        return state.takeIf { it.isProblem() }
+    }
+
+    private fun DatabaseVersionState.isProblem(): Boolean =
+        this is DatabaseVersionState.NewerThanApp || this is DatabaseVersionState.Unreadable
+
     suspend fun readPendingCrashReport(context: Context): CrashReportStore.PendingCrashReport? {
-        return SafeModeCrashReports(context).readPendingReport()
+        val reports = SafeModeCrashReports(context)
+        return reports.readPendingReport() ?: databaseProblem(context)?.let { reports.describeDatabaseProblem(it) }
     }
 
     suspend fun readFullCrashReport(reportFile: File): String? {
@@ -26,11 +49,11 @@ internal object SafeModeManager {
 
     suspend fun exportCrashReport(
         context: Context,
-        reportFile: File,
+        report: CrashReportStore.PendingCrashReport,
         destination: Uri
     ) {
         SafeModeCrashReports(context).exportReport(
-            reportFile = reportFile,
+            report = report,
             destination = destination
         )
     }

@@ -134,7 +134,7 @@ FeedbackMathStatus FeedbackClock::onEstimate(
         state_ == FeedbackClockState::Failed) {
         return FeedbackMathStatus::NotReady;
     }
-    if (!acceptTime(receivedAtNs)) {
+    if (!acceptTime(&receivedAtNs)) {
         return FeedbackMathStatus::NonMonotonicInput;
     }
     const FeedbackMathStatus deadlineStatus = evaluateDeadlines(receivedAtNs);
@@ -190,7 +190,7 @@ FeedbackMathStatus FeedbackClock::onRejectedSample(int64_t receivedAtNs) {
         state_ == FeedbackClockState::Failed) {
         return FeedbackMathStatus::NotReady;
     }
-    if (!acceptTime(receivedAtNs)) {
+    if (!acceptTime(&receivedAtNs)) {
         return FeedbackMathStatus::NonMonotonicInput;
     }
     return recordRejected(receivedAtNs);
@@ -201,7 +201,7 @@ FeedbackMathStatus FeedbackClock::onTick(int64_t nowNs) {
         state_ == FeedbackClockState::Failed) {
         return FeedbackMathStatus::NotReady;
     }
-    if (!acceptTime(nowNs)) {
+    if (!acceptTime(&nowNs)) {
         return FeedbackMathStatus::NonMonotonicInput;
     }
     return evaluateDeadlines(nowNs);
@@ -247,14 +247,20 @@ FeedbackClockSnapshot FeedbackClock::snapshot() const {
     };
 }
 
-bool FeedbackClock::acceptTime(int64_t nowNs) {
-    if (nowNs < 0 || (lastEventNs_ >= 0 && nowNs < lastEventNs_)) {
-        incrementSaturated(&nonMonotonicEvents_);
-        fail(FeedbackClockFailureReason::NonMonotonicTime);
-        return false;
+bool FeedbackClock::acceptTime(int64_t* nowNs) {
+    if (*nowNs >= 0 && *nowNs >= lastEventNs_) {
+        lastEventNs_ = *nowNs;
+        return true;
     }
-    lastEventNs_ = nowNs;
-    return true;
+    incrementSaturated(&nonMonotonicEvents_);
+    // 时间戳在加锁前读取，调音量时两个线程会同时处理 USB 事件，较晚的时间戳可能先到。
+    // 短于失联判定窗口的倒退按上一次的时间处理，不影响任何超时判断
+    if (*nowNs >= 0 && lastEventNs_ - *nowNs < softMissNs_) {
+        *nowNs = lastEventNs_;
+        return true;
+    }
+    fail(FeedbackClockFailureReason::NonMonotonicTime);
+    return false;
 }
 
 FeedbackMathStatus FeedbackClock::evaluateDeadlines(int64_t nowNs) {

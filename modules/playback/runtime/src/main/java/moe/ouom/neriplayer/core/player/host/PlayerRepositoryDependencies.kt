@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.host
 
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
@@ -47,8 +49,15 @@ interface PlayerRepositoryDependencies {
     val playbackStatsRepo: PlaybackStatsRepository
     val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository
     val trafficStatsRepo: TrafficStatsRepository
+    val onlineSongInfo: OnlineSongInfoStore? get() = null
     val sharedOkHttpClient: OkHttpClient
 }
 
 internal val settingsRepo get() = PlayerDependencies.repositories.settingsRepo
 internal val biliCookieRepo get() = PlayerDependencies.repositories.biliCookieRepo
+
+private val savedInfo: OnlineSongInfoStore?
+    get() = if (PlayerDependencies.isInitialized()) PlayerDependencies.repositories.onlineSongInfo else null
+
+/** 平台歌单每次打开都是平台给的原始信息，播放前换上用户存过的 */
+internal fun List<SongItem>.withSavedInfo(): List<SongItem> = savedInfo?.applyTo(this) ?: this

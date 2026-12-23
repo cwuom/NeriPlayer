@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.database
 import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteReadOnlyDatabaseException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -11,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +73,23 @@ class NeriUserDataDatabaseVersionTest {
         assertTrue(state is DatabaseVersionState.Unreadable)
         assertTrue(file.exists())
         assertArrayEquals(ByteArray(4096) { 0x5A }, file.readBytes())
+    }
+
+    @Test fun `a write cut off by a killed process is rolled back instead of locking the user out`() {
+        val file = databaseKilledWhileWriting()
+        assertThrows(SQLiteReadOnlyDatabaseException::class.java) {
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { it.version }
+        }
+
+        assertEquals(DatabaseVersionState.Compatible(15, supported), databaseVersionState(file))
+
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+            database.rawQuery("SELECT name FROM sqlite_master WHERE name IN ('marker', 'unfinished')", null).use { tables ->
+                assertEquals(1, tables.count)
+                assertTrue(tables.moveToFirst())
+                assertEquals("marker", tables.getString(0))
+            }
+        }
     }
 
     @Test fun `app check reads the user database in the app database directory`() {
@@ -152,6 +171,27 @@ class NeriUserDataDatabaseVersionTest {
             database.execSQL("CREATE TABLE marker(id INTEGER PRIMARY KEY)")
             database.version = version
         }
+    }
+
+    /** 事务还没提交、部分内容已经写进主文件时把两个文件复制出来，等于进程这时被杀 */
+    private fun databaseKilledWhileWriting(): File {
+        val original = databaseAt("writing.db", 15)
+        val killed = File(directory, "killed.db")
+        SQLiteDatabase.openDatabase(original.path, null, SQLiteDatabase.OPEN_READWRITE).use { writer ->
+            // 低内存设备上 Room 用的就是这种日志
+            writer.rawQuery("PRAGMA journal_mode=TRUNCATE", null).use { assertTrue(it.moveToFirst()) }
+            writer.execSQL("PRAGMA cache_size=2")
+            writer.beginTransaction()
+            try {
+                writer.execSQL("CREATE TABLE unfinished(data BLOB)")
+                writer.execSQL("INSERT INTO unfinished VALUES (zeroblob(400000))")
+                original.copyTo(killed)
+                File("${original.path}-journal").copyTo(File("${killed.path}-journal"))
+            } finally {
+                writer.endTransaction()
+            }
+        }
+        return killed
     }
 
     private fun headerUserVersion(file: File): Int = RandomAccessFile(file, "r").use { header ->

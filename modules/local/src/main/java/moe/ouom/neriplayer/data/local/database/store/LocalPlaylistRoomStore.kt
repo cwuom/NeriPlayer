@@ -20,7 +20,6 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationOutbox
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.local.playlist.decodeLocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.model.stableKey
-import java.security.MessageDigest
 import java.io.IOException
 import java.util.UUID
 
@@ -321,15 +320,8 @@ internal class LocalPlaylistRoomStore(
         }
 
         fun domainDigest(playlists: List<LocalPlaylist>): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            fun append(value: Any?) {
-                val text = value?.toString() ?: "<null>"
-                // 直接写入摘要，避免大曲库先拼接一份完整的规范化字符串
-                digest.update(text.length.toString().toByteArray(Charsets.UTF_8))
-                digest.update(COLON_BYTE)
-                digest.update(text.toByteArray(Charsets.UTF_8))
-                digest.update(PIPE_BYTE)
-            }
+            val digest = LengthPrefixedDigest()
+            val append = digest::append
             append(playlists.size)
             playlists.forEachIndexed { playlistIndex, playlist ->
                 append(playlistIndex)
@@ -399,14 +391,8 @@ internal class LocalPlaylistRoomStore(
                     }
                 }
             }
-            return digest.digest()
-                .joinToString(separator = "") { byte ->
-                    "%02x".format(byte.toInt() and 0xff)
-                }
+            return digest.hex()
         }
-
-        private val COLON_BYTE = byteArrayOf(':'.code.toByte())
-        private val PIPE_BYTE = byteArrayOf('|'.code.toByte())
 
         private fun migrationMetadata(
             key: String,

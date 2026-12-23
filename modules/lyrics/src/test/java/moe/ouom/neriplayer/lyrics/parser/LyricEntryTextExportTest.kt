@@ -45,6 +45,15 @@ class LyricEntryTextExportTest {
     }
 
     @Test
+    fun `stored text keeps the lines without word timing when read again`() {
+        val lines = listOf(timed, plain)
+
+        assertEquals("[1000,1000](1000,500,0)ab(1500,500,0)cd\n[61230,770]hello", lines.toStoredLyricsText())
+        assertEquals(lines, parseNeteaseLyricsAuto(lines.toStoredLyricsText()))
+        assertEquals("[01:01.23]hello", listOf(plain).toStoredLyricsText())
+    }
+
+    @Test
     fun `empty word spans keep their timestamps and the last word takes the remainder`() {
         val line = timed.copy(words = listOf(
             WordTiming(0, 1, -2), WordTiming(1, 2, 1), WordTiming(2, 3, 0), WordTiming(3, 4, 1)

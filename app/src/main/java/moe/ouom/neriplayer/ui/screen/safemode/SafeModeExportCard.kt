@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.util.platform.tryLaunch
 @Composable
 internal fun SafeModeExportCard(
     busy: Boolean,
+    playlistsReadable: Boolean = true,
     onShowMessage: (String, SnackbarDuration) -> Unit
 ) {
     val context = LocalContext.current
@@ -197,7 +198,8 @@ internal fun SafeModeExportCard(
                             onShowMessage(composeResources.getString(CoreCommonR.string.error_no_app_for_action), SnackbarDuration.Short)
                         }
                     },
-                    enabled = !busy && !isExporting && configExportOptions == null,
+                    // 歌单存在数据库里，数据库打不开时点了也只会失败
+                    enabled = playlistsReadable && !busy && !isExporting && configExportOptions == null,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(AppR.string.safe_mode_export_playlists))

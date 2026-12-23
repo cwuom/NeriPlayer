@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -71,6 +70,7 @@ import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
 import moe.ouom.neriplayer.ui.theme.background.CustomBackground
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private val EmptyLauncherShortcutRequestFlow =
     MutableStateFlow<LauncherShortcutRequest?>(null)
@@ -261,7 +261,7 @@ private fun NeriAppContent(
     val visual = rememberAppPlaybackVisual(coverArtRefreshToken)
 
     // 全局弹窗门控
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var pendingTrafficRiskDownloadRequest by rememberTrafficRiskDownloadRequestState()
     // 在组合期读取待确认状态，让父级门控随弹窗请求更新
     val globalDialogVisible = usbBackgroundPrompt.blocksGlobalDialogs(

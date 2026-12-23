@@ -49,7 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
-import moe.ouom.neriplayer.ui.component.navigation.useCompactCarHeader
+import moe.ouom.neriplayer.ui.component.navigation.useCompactHeader
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
@@ -353,7 +353,7 @@ fun LibraryScreen(
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = windowWidthDp >= 720.dp
     val pageHorizontalPadding = if (isTabletLayout) 28.dp else 0.dp
-    val headerGap = if (useCompactCarHeader()) 0.dp else 12.dp
+    val headerGap = if (useCompactHeader()) 0.dp else 12.dp
 
     LibraryPagerTabSync(pagerState, tabOrder, initialTab, onTabChange)
 
