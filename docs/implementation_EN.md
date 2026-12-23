@@ -383,6 +383,15 @@ Other lyric sources:
 - Song sharing can produce Xiaomi Super Island URLs.
 - Status-bar lyrics depend on vendor support and target selected devices.
 
+### Side lyrics island
+
+- The island is one way to show floating lyrics. Permission, hiding inside the app and the on/off switch stay in `FloatingLyricsOverlayController`; its window, gestures and drawing live in `lyrics/floating/island/`.
+- CJK characters stand upright one by one. Text that does not fit is split into two even columns, then ends with an ellipsis. A line containing any horizontal letters or digits becomes a horizontal card.
+- The island folds into a thin line when lyrics are unavailable. This automatic state is never saved. During normal playback, a gap shorter than 3 seconds keeps the previous lyric visible. Seeking into a gap folds the island immediately. The line stays hidden until the track has played, then returns even if the track is paused when you leave the app.
+- Word progress shares `calculateLineProgress` with Now Playing. In the background the position is only reported at lyric boundaries, so `LyricClock` extrapolates between reports at the playback speed. Redrawing stops when the island is folded, playback is paused, the line is finished or the screen is off.
+- Background blur uses the system `BackgroundBlurDrawable` and only covers the shape of the island. The public `setBackgroundBlurRadius` needs a `Window`, and `FLAG_BLUR_BEHIND` blurs the whole screen. When the layer is missing or the system turns blur off, the island becomes opaque.
+- An app cannot read what is behind an overlay, so text contrast is calculated for the worst background: sung text keeps at least 4.5:1 on all three materials.
+
 ### NetEase
 
 - **Artist entry points**: search, Home, playlist/album detail pages and Now Playing keep `neteaseArtists` metadata, used to open artist detail pages.

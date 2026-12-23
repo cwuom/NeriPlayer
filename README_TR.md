@@ -88,6 +88,13 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 <p>Çalma listeleri, favoriler ve istatistikler telefonda ve bilgisayarda aynıdır, kendi deponuzda durur.</p>
 </td>
 </tr>
+<tr>
+<td width="46%"><a href="#modlar-kendinizden-bir-şey-ekleyin"><img src="docs/images/readme/highlight-mods-en.webp" width="100%" alt="Oynatıcı sayfasının ilerleme çubuğu, arkasında yükselen dilek fenerleri" /></a></td>
+<td width="54%">
+<h3>Modlar</h3>
+<p>Kar yağdırın, simgeleri bayrama hazırlayın veya kendi müzik kaynağınızı ekleyin. Modun neye erişeceğine siz karar verirsiniz.</p>
+</td>
+</tr>
 </table>
 
 <p><a href="#kurulum">Nasıl kurulur</a> &nbsp;·&nbsp; <a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a></p>
@@ -293,7 +300,7 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.js` dosyasıdır ve bir anahtarla açılır.
 
-<img src="docs/images/readme/mods-en.webp" width="100%" alt="Üç telefon ekran görüntüsü: hazır gelen modlar, kar ve kutup ışığı olan oynatıcı sayfası, telefonda düzenlenen mod kodu" />
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Her birinde hazır gelen tek bir mod açık olan üç oynatıcı sayfası: kutup ışığı, dilek fenerleri ve yıldızlı gökyüzü" />
 
 - **On biri hazır gelir**: kar, kutup ışığı, yıldızlı gökyüzü, dökülen yapraklar, havai fişek, dilek fenerleri ve bayramlarda simgeleri değiştiren Festivals
 - **LX Music kaynak betikleri çalışır**: özel kaynakları dosyadan veya bağlantıdan içe aktarın. Uygulama hiçbir betik içermez ve önermez

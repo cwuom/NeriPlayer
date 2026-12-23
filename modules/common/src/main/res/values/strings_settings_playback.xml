@@ -165,6 +165,10 @@
     <string name="settings_floating_lyrics_preview_translation">Translation follows softly below</string>
     <string name="settings_floating_lyrics_enable">Enable floating lyrics</string>
     <string name="settings_floating_lyrics_enable_desc">Use the floating lyrics style during playback</string>
+    <string name="settings_floating_lyrics_mode">Display</string>
+    <string name="settings_floating_lyrics_mode_text">Horizontal text</string>
+    <string name="settings_floating_lyrics_mode_side_island">Side island</string>
+    <string name="settings_floating_lyrics_side_island_guide">Lyrics run down the side of the screen. Drag to change the height or switch sides. Push it into the edge to fold it into a thin line, and tap the line to open it again.</string>
     <string name="settings_floating_lyrics_permission_required">Needs permission to display over other apps</string>
     <string name="settings_floating_lyrics_hide_in_app">Hide inside app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Only show them outside NeriPlayer</string>
