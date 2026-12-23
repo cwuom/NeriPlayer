@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
+import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -138,6 +139,7 @@ fun HomeScreen(
     showTrendingCard: Boolean = true,
     showRadarCard: Boolean = true,
     showRecommendedCard: Boolean = true,
+    showPodcastCard: Boolean = true,
     showBilibiliCard: Boolean = true,
     usageEntries: List<UsageEntry> = emptyList(),
     usageLoaded: Boolean = true,
@@ -160,6 +162,9 @@ fun HomeScreen(
     onNeteaseSongSectionMore: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
     onNeteasePlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
+    /** 点击播客栏目标题，进入该栏目的完整列表。 */
+    onPodcastSectionMore: (NeteaseHomePodcastSource) -> Unit = {},
+    onPodcastClick: (moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio) -> Unit = {},
     onOpenLanguageSettings: () -> Unit = {},
     onOpenGeneralSettings: () -> Unit = {},
     onOpenAccounts: () -> Unit = {}
@@ -352,7 +357,7 @@ fun HomeScreen(
     val majorOrder = ui.layout.majorOrder
     val hasVisibleSections = if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
         showContinue || hasVisibleBiliMusicSections ||
-            (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard))
+            (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard || (showPodcastCard && ui.podcastSections.isNotEmpty())))
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -439,6 +444,7 @@ fun HomeScreen(
                     showTrending = showNeteaseTrending,
                     showRadar = showNeteaseRadar,
                     showRecommended = showRecommendedCard,
+                    showPodcast = showPodcastCard,
                     showBiliMusic = showBiliMusic,
                     showOnlineFeeds = showOnlineFeeds,
                     usageEntries = usageEntries,
@@ -468,7 +474,9 @@ fun HomeScreen(
                     onRetryBiliMusicRank = { vm.loadBiliMusicRank(force = true) },
                     onRetryBiliMusicHot = { vm.loadBiliMusicHot(force = true) },
                     onSongSectionMore = onNeteaseSongSectionMore,
-                    onPlaylistSectionMore = onNeteasePlaylistSectionMore
+                    onPlaylistSectionMore = onNeteasePlaylistSectionMore,
+                    onPodcastSectionMore = onPodcastSectionMore,
+                    onPodcastClick = onPodcastClick
                 )
 
                 LazyVerticalGrid(
@@ -502,6 +510,7 @@ fun HomeScreen(
                             HomeMajorSectionIds.TRENDING -> addHomeTrendingBlock(majorEnv)
                             HomeMajorSectionIds.RADAR -> addHomeRadarBlock(majorEnv)
                             HomeMajorSectionIds.RECOMMENDED -> addHomeRecommendedBlock(majorEnv)
+                            HomeMajorSectionIds.PODCAST -> addHomePodcastBlock(majorEnv)
                         }
                     }
                 }

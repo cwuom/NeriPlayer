@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.applyHomeSectionOrder
 import moe.ouom.neriplayer.data.model.settings.home.encodeHomeSectionHidden
@@ -655,6 +656,9 @@ class SettingsRepository(private val context: Context) {
     val homeCardRecommendedFlow: Flow<Boolean> =
         autoSettingsRepository.homeCardRecommendedFlow
 
+    val homeCardPodcastFlow: Flow<Boolean> =
+        autoSettingsRepository.homeCardPodcastFlow
+
     val homeCardBilibiliFlow: Flow<Boolean> =
         autoSettingsRepository.homeCardBilibiliFlow
 
@@ -694,6 +698,16 @@ class SettingsRepository(private val context: Context) {
     val homeRecommendedHiddenFlow: Flow<Set<String>> =
         autoSettingsRepository.homeRecommendedHiddenFlow.map { raw ->
             parseHomeSectionHidden(raw, HomeRecommendedSubSectionIds.DEFAULT_ORDER)
+        }.distinctUntilChanged()
+
+    val homePodcastOrderFlow: Flow<List<String>> =
+        autoSettingsRepository.homePodcastOrderFlow.map { raw ->
+            parseHomeSectionOrder(raw, HomePodcastSubSectionIds.DEFAULT_ORDER)
+        }.distinctUntilChanged()
+
+    val homePodcastHiddenFlow: Flow<Set<String>> =
+        autoSettingsRepository.homePodcastHiddenFlow.map { raw ->
+            parseHomeSectionHidden(raw, HomePodcastSubSectionIds.DEFAULT_ORDER)
         }.distinctUntilChanged()
 
     /** 媒体库标签的自定义顺序，空列表表示跟随默认顺序。 */
@@ -1471,6 +1485,10 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.setHomeCardRecommended(enabled)
     }
 
+    suspend fun setHomeCardPodcast(enabled: Boolean) {
+        autoSettingsRepository.setHomeCardPodcast(enabled)
+    }
+
     suspend fun setHomeCardBilibili(enabled: Boolean) {
         autoSettingsRepository.setHomeCardBilibili(enabled)
     }
@@ -1528,6 +1546,12 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    suspend fun setHomePodcastOrder(order: List<String>) {
+        autoSettingsRepository.setHomePodcastOrder(
+            encodeHomeSectionOrder(order.ifEmpty { HomePodcastSubSectionIds.DEFAULT_ORDER })
+        )
+    }
+
     suspend fun setHomeTrendingSubSectionVisible(id: String, visible: Boolean) {
         updateHomeSectionHiddenAtomically(
             key = AutoSettingsKeys.HOME_TRENDING_HIDDEN,
@@ -1550,6 +1574,15 @@ class SettingsRepository(private val context: Context) {
         updateHomeSectionHiddenAtomically(
             key = AutoSettingsKeys.HOME_RECOMMENDED_HIDDEN,
             defaults = HomeRecommendedSubSectionIds.DEFAULT_ORDER,
+            id = id,
+            visible = visible
+        )
+    }
+
+    suspend fun setHomePodcastSubSectionVisible(id: String, visible: Boolean) {
+        updateHomeSectionHiddenAtomically(
+            key = AutoSettingsKeys.HOME_PODCAST_HIDDEN,
+            defaults = HomePodcastSubSectionIds.DEFAULT_ORDER,
             id = id,
             visible = visible
         )

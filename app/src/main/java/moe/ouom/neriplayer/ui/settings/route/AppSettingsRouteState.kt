@@ -108,6 +108,7 @@ internal data class AppHomeCardsSettingsState(
     val showHomeTrendingCard: Boolean,
     val showHomeRadarCard: Boolean,
     val showHomeRecommendedCard: Boolean,
+    val showHomePodcastCard: Boolean = true,
     val showHomeBilibiliCard: Boolean,
     val majorOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds.DEFAULT_ORDER,
     val trendingOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds.DEFAULT_ORDER,
@@ -116,6 +117,8 @@ internal data class AppHomeCardsSettingsState(
     val radarHidden: Set<String> = emptySet(),
     val recommendedOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds.DEFAULT_ORDER,
     val recommendedHidden: Set<String> = emptySet(),
+    val podcastOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds.DEFAULT_ORDER,
+    val podcastHidden: Set<String> = emptySet(),
     val internationalLayout: InternationalHomeLayout = InternationalHomeLayout()
 )
 
@@ -327,12 +330,16 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
             trending = trending,
             radar = radar,
             recommended = recommended,
+            podcast = true,
             bilibili = bilibili,
             majorOrder = HomeMajorDefaultOrder
         )
     }
+    val podcastBaseFlows = combine(baseFlows, repo.homeCardPodcastFlow) { base, podcast ->
+        base.copy(podcast = podcast)
+    }
     val majorFlows = combine(
-        baseFlows,
+        podcastBaseFlows,
         repo.homeMajorOrderFlow
     ) { base, majorOrder -> base.copy(majorOrder = majorOrder) }
     val trendingFlows = combine(
@@ -347,18 +354,28 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
         repo.homeRecommendedOrderFlow,
         repo.homeRecommendedHiddenFlow
     ) { order, hidden -> order to hidden }
+    val podcastFlows = combine(
+        repo.homePodcastOrderFlow,
+        repo.homePodcastHiddenFlow
+    ) { order, hidden -> order to hidden }
+    val recommendationFlows = combine(recommendedFlows, podcastFlows) { recommended, podcast ->
+        recommended to podcast
+    }
     return combine(
         majorFlows,
         trendingFlows,
         radarFlows,
-        recommendedFlows,
+        recommendationFlows,
         repo.internationalHomeLayoutFlow
-    ) { major, trending, radar, recommended, internationalLayout ->
+    ) { major, trending, radar, recommendations, internationalLayout ->
+        val recommended = recommendations.first
+        val podcast = recommendations.second
         AppHomeCardsSettingsState(
             showHomeContinueCard = major.continueEnabled,
             showHomeTrendingCard = major.trending,
             showHomeRadarCard = major.radar,
             showHomeRecommendedCard = major.recommended,
+            showHomePodcastCard = major.podcast,
             showHomeBilibiliCard = major.bilibili,
             majorOrder = major.majorOrder,
             trendingOrder = trending.first,
@@ -367,6 +384,8 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
             radarHidden = radar.second,
             recommendedOrder = recommended.first,
             recommendedHidden = recommended.second,
+            podcastOrder = podcast.first,
+            podcastHidden = podcast.second,
             internationalLayout = internationalLayout
         )
     }
@@ -377,6 +396,7 @@ private data class HomeMajorVisibility(
     val trending: Boolean,
     val radar: Boolean,
     val recommended: Boolean,
+    val podcast: Boolean,
     val bilibili: Boolean,
     val majorOrder: List<String>
 )
@@ -524,6 +544,7 @@ internal fun initialAppSettingsRouteState(
             showHomeTrendingCard = true,
             showHomeRadarCard = true,
             showHomeRecommendedCard = true,
+            showHomePodcastCard = true,
             showHomeBilibiliCard = true
         ),
         storage = AppStorageSettingsState(

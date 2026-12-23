@@ -71,6 +71,7 @@ internal class NeriAppPreferences(
     showHomeTrendingCard: State<Boolean>,
     showHomeRadarCard: State<Boolean>,
     showHomeRecommendedCard: State<Boolean>,
+    homePodcastCardEnabled: State<Boolean>,
     homeBilibiliCardEnabled: State<Boolean>,
     internationalizationEnabled: State<Boolean?>,
     internationalHomeLayout: State<InternationalHomeLayout?>,
@@ -113,6 +114,7 @@ internal class NeriAppPreferences(
     val showHomeTrendingCard by showHomeTrendingCard
     val showHomeRadarCard by showHomeRadarCard
     val showHomeRecommendedCard by showHomeRecommendedCard
+    val homePodcastCardEnabled by homePodcastCardEnabled
     val homeBilibiliCardEnabled by homeBilibiliCardEnabled
     val internationalizationEnabled by internationalizationEnabled
     val internationalHomeLayout by internationalHomeLayout
@@ -125,6 +127,8 @@ internal class NeriAppPreferences(
         get() = isAdvancedGlassBackendSupported(Build.VERSION.SDK_INT) && advancedBlurEnabled
     val hasCustomBackground: Boolean
         get() = backgroundImageUri != null
+    val showHomePodcastCard: Boolean
+        get() = homePodcastCardEnabled && internationalizationEnabled == false
     val showHomeBilibiliCard: Boolean
         get() = homeBilibiliCardEnabled && internationalizationEnabled == false
 
@@ -201,6 +205,7 @@ internal fun rememberNeriAppPreferences(
     val showHomeTrendingCard = repo.homeCardTrendingFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRadarCard = repo.homeCardRadarFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRecommendedCard = repo.homeCardRecommendedFlow.collectAsStateWithLifecycle(initialValue = true)
+    val homePodcastCardEnabled = repo.homeCardPodcastFlow.collectAsStateWithLifecycle(initialValue = true)
     val homeBilibiliCardEnabled = repo.homeCardBilibiliFlow.collectAsStateWithLifecycle(initialValue = true)
     val internationalizationEnabled: State<Boolean?> = repo.internationalizationEnabledFlow.collectAsStateWithLifecycle(initialValue = null)
     val internationalHomeLayout: State<InternationalHomeLayout?> = repo.internationalHomeLayoutFlow.collectAsStateWithLifecycle(
@@ -253,6 +258,7 @@ internal fun rememberNeriAppPreferences(
             showHomeTrendingCard = showHomeTrendingCard,
             showHomeRadarCard = showHomeRadarCard,
             showHomeRecommendedCard = showHomeRecommendedCard,
+            homePodcastCardEnabled = homePodcastCardEnabled,
             homeBilibiliCardEnabled = homeBilibiliCardEnabled,
             internationalizationEnabled = internationalizationEnabled,
             internationalHomeLayout = internationalHomeLayout,
@@ -293,7 +299,8 @@ internal fun rememberAppHomeAvailability(
         showRecommended = prefs.showHomeRecommendedCard,
         showContinue = prefs.showHomeContinueCard,
         hasRecentUsage = homeHasRecentUsage,
-        showBilibili = prefs.showHomeBilibiliCard
+        showBilibili = prefs.showHomeBilibiliCard,
+        showPodcast = prefs.showHomePodcastCard
     )
     val homeAvailable = startupHomeAvailability(
         internationalizationEnabled, activeInternationalLayout,

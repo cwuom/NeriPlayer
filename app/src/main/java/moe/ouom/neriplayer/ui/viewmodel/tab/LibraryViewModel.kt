@@ -51,7 +51,9 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,6 +66,8 @@ data class LibraryUiState(
     val localPlaylists: List<LocalPlaylist> = emptyList(),
     val neteasePlaylists: List<PlaylistSummary> = emptyList(),
     val neteaseAlbums: List<AlbumSummary> = emptyList(),
+    val neteasePodcastRadios: List<NeteasePodcastRadio> = emptyList(),
+    val podcastUnreadCounts: Map<Long, Int> = emptyMap(),
     val neteaseLoggedIn: Boolean = false,
     val neteaseError: String? = null,
     val youtubeMusicPlaylists: List<YouTubeMusicPlaylist> = emptyList(),
@@ -83,6 +87,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private val neteaseCookieRepo = AppContainer.neteaseCookieRepo
     private val neteaseClient = AppContainer.neteaseClient
+    private val podcastReadStateRepo = PodcastReadStateRepository.getInstance(application)
 
     private val biliCookieRepo = AppContainer.biliCookieRepo
     private val biliClient = AppContainer.biliClient
@@ -112,6 +117,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) {
                 parseNeteaseLibraryAlbums(neteaseClient.getUserStaredAlbums(userId))
             }
+        },
+        loadPodcasts = {
+            val radios = AppContainer.neteasePodcastRepo.subscribed().items
+            val unread = podcastReadStateRepo.refresh(radios)
+            _uiState.update { it.copy(podcastUnreadCounts = unread) }
+            radios
         }
     )
     private val biliRefreshOwner = LibraryBilibiliRefreshOwner(
@@ -144,6 +155,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             var observedSession: String? = null
             neteaseCookieRepo.cookieFlow.collect { cookies ->
                 val nextSession = cookies["MUSIC_U"]?.takeIf { it.isNotBlank() }
+                podcastReadStateRepo.selectAccount(nextSession)
                 val loggedIn = nextSession != null
                 if (_uiState.value.neteaseLoggedIn != loggedIn) {
                     _uiState.update { it.copy(neteaseLoggedIn = loggedIn) }
@@ -159,10 +171,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         it.copy(
                             neteasePlaylists = emptyList(),
                             neteaseAlbums = emptyList(),
+                            neteasePodcastRadios = emptyList(),
+                            podcastUnreadCounts = emptyMap(),
                             neteaseError = null
                         )
                     }
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            podcastReadStateRepo.states.collect { states ->
+                val counts = buildMap {
+                    _uiState.value.neteasePodcastRadios.forEach { radio ->
+                        val previous = states[radio.id] ?: return@forEach
+                        val count = (radio.programCount - previous.programCount).coerceAtLeast(0)
+                        if (count > 0) put(radio.id, count)
+                    }
+                }
+                _uiState.update { it.copy(podcastUnreadCounts = counts) }
             }
         }
 
@@ -293,6 +320,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         neteaseRefreshOwner.refresh()
     }
 
+    fun markAllPodcastsRead() {
+        podcastReadStateRepo.markAllRead(_uiState.value.neteasePodcastRadios)
+    }
+
     fun refreshYouTubeMusicPlaylists() {
         youtubeRefreshOwner.refresh()
     }
@@ -372,7 +403,8 @@ internal class LibraryNeteaseRefreshOwner(
     private val state: MutableStateFlow<LibraryUiState>,
     private val loadUserId: suspend () -> Long,
     private val loadPlaylists: suspend (Long) -> List<PlaylistSummary>,
-    private val loadAlbums: suspend (Long) -> List<AlbumSummary>
+    private val loadAlbums: suspend (Long) -> List<AlbumSummary>,
+    private val loadPodcasts: suspend () -> List<NeteasePodcastRadio>
 ) {
     private var refreshJob: Job? = null
 
@@ -385,14 +417,17 @@ internal class LibraryNeteaseRefreshOwner(
                 coroutineScope {
                     val playlists = async { loadResult { loadPlaylists(userId) } }
                     val albums = async { loadResult { loadAlbums(userId) } }
+                    val podcasts = async { loadResult { loadPodcasts() } }
                     val playlistResult = playlists.await()
                     val albumResult = albums.await()
+                    val podcastResult = podcasts.await()
                     NPLogger.d("LibraryViewModel", "NetEase library loaded: playlists=${playlistResult.getOrNull()?.size}, " +
-                        "albums=${albumResult.getOrNull()?.size}")
+                        "albums=${albumResult.getOrNull()?.size}, podcasts=${podcastResult.getOrNull()?.size}")
                     state.update {
                         it.copy(
                             neteasePlaylists = playlistResult.getOrDefault(it.neteasePlaylists),
                             neteaseAlbums = albumResult.getOrDefault(it.neteaseAlbums),
+                            neteasePodcastRadios = podcastResult.getOrDefault(it.neteasePodcastRadios),
                             neteaseError = playlistResult.exceptionOrNull()?.message
                                 ?: albumResult.exceptionOrNull()?.message
                         )

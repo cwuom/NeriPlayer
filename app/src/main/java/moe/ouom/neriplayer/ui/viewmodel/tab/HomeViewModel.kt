@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.platform.youtube.auth.buildRefreshObserverFingerprint
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.neteaseRadarCacheContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.IOException
@@ -75,6 +76,7 @@ private const val HOME_NETEASE_PLAYLIST_LIMIT = 30
 /** 二级页每次进入都重新请求，取比首页更多的条目。 */
 private const val HOME_FULL_SONG_LIMIT = 100
 private const val HOME_FULL_PLAYLIST_LIMIT = 100
+private const val HOME_FULL_PODCAST_LIMIT = 100
 private const val HOME_PRIVATE_FM_MAX_BATCHES = 10
 private const val HOME_MAX_FAILURE_BEFORE_WARNING = 3
 private const val HOME_INITIAL_LOAD_DEFER_MS = 250L
@@ -239,6 +241,7 @@ data class HomeUiState(
     val trendingSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarPlaylists: HomeSectionState<PlaylistSummary> = HomeSectionState(),
+    val podcastSections: List<HomeNeteasePodcastSectionState> = emptyList(),
     val ytMusicHomeShelves: HomeSectionState<YouTubeMusicHomeShelf> = HomeSectionState(),
     val biliMusicRank: HomeBiliMusicRankState = HomeBiliMusicRankState(),
     val biliMusicHot: HomeSectionState<BiliMusicHotVideo> = HomeSectionState(),
@@ -284,6 +287,7 @@ class HomeViewModel @JvmOverloads constructor(
     private var radarSongsJob: Job? = null
     private val homeSectionLoadCoordinator = HomeSectionLoadCoordinator()
     private var radarPlaylistsJob: Job? = null
+    private var podcastJob: Job? = null
     private var ytMusicHomeJob: Job? = null
     private var failedYouTubeHomeCursor: YouTubeMusicHomeCursor? = null
     private var homeFeedSource: HomeFeedSource? = null
@@ -322,8 +326,15 @@ class HomeViewModel @JvmOverloads constructor(
                 loading = loading
             ),
             radarPlaylists = HomeSectionState(loading = loading),
+            podcastSections = createPodcastSections(loading),
             hasLogin = hasLogin
         )
+    }
+
+    private fun createPodcastSections(loading: Boolean): List<HomeNeteasePodcastSectionState> {
+        return NeteaseHomePodcastSources.map { source ->
+            HomeNeteasePodcastSectionState(source, HomeSectionState(loading = loading))
+        }
     }
 
     private fun createSongSections(
@@ -501,11 +512,15 @@ class HomeViewModel @JvmOverloads constructor(
             combine(
                 sectionOrder,
                 settingsRepo.homeRecommendedOrderFlow,
-                settingsRepo.homeRecommendedHiddenFlow
-            ) { layout, recommended, hidden ->
+                settingsRepo.homeRecommendedHiddenFlow,
+                settingsRepo.homePodcastOrderFlow,
+                settingsRepo.homePodcastHiddenFlow
+            ) { layout, recommended, recommendedHidden, podcast, podcastHidden ->
                 layout.copy(
                     recommendedOrder = recommended,
-                    recommendedHidden = hidden
+                    recommendedHidden = recommendedHidden,
+                    podcastOrder = podcast,
+                    podcastHidden = podcastHidden
                 )
             }.collect { layout ->
                 _uiState.update { state -> state.copy(layout = layout) }
@@ -607,6 +622,7 @@ class HomeViewModel @JvmOverloads constructor(
         hotSongsJob?.cancel()
         radarSongsJob?.cancel()
         radarPlaylistsJob?.cancel()
+        podcastJob?.cancel()
     }
 
     private fun cancelYouTubeHomeJobs() {
@@ -793,8 +809,60 @@ class HomeViewModel @JvmOverloads constructor(
         homeRecommendationsBootstrapped = true
         refreshRecommend()
         loadHomeRecommendations(force = true)
+        refreshPodcasts()
         refreshRadarPlaylists()
         loadBiliMusicHomeCoalesced()
+    }
+
+    /** 首页播客四类栏目并行加载，失败互不影响。 */
+    private fun refreshPodcasts() {
+        if (offlineMode) return
+        podcastJob?.cancel()
+        _uiState.update { state -> state.copy(podcastSections = createPodcastSections(loading = true)) }
+        podcastJob = viewModelScope.launch {
+            homeSectionLoadCoordinator.load(
+                group = HomeSectionLoadGroup.PLAYLISTS,
+                sources = NeteaseHomePodcastSources,
+                fetch = ::fetchPodcastSection
+            ) { section ->
+                _uiState.update { state ->
+                    state.copy(podcastSections = state.podcastSections.map {
+                        if (it.source == section.source) section else it
+                    })
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchPodcastSection(source: NeteaseHomePodcastSource): HomeNeteasePodcastSectionState {
+        return try {
+            val repo = AppContainer.neteasePodcastRepo
+            val items = when (source) {
+                NeteaseHomePodcastSource.RECOMMENDED -> repo.recommended().take(12)
+                NeteaseHomePodcastSource.HOT -> repo.hot(limit = 12).items
+                NeteaseHomePodcastSource.HOT_RANK -> repo.hot(limit = 30).items.sortedByDescending { it.subCount }.take(12)
+                NeteaseHomePodcastSource.HIGH_SCORE -> NeteaseHomeHighScoreRadioIds.mapNotNull { repo.radioDetail(it) }
+            }
+            HomeNeteasePodcastSectionState(source, HomeSectionState(items = items))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            HomeNeteasePodcastSectionState(source, homeNeteaseFailureSection(error, hasRecommendLogin))
+        }
+    }
+
+    /** 拉取某个首页播客栏目的完整列表，供二级页使用。 */
+    suspend fun fetchFullPodcastSection(source: NeteaseHomePodcastSource): Result<List<NeteasePodcastRadio>> {
+        return runCatching {
+            val repo = AppContainer.neteasePodcastRepo
+            when (source) {
+                NeteaseHomePodcastSource.RECOMMENDED -> repo.recommended()
+                NeteaseHomePodcastSource.HOT -> repo.hot(limit = HOME_FULL_PODCAST_LIMIT).items
+                NeteaseHomePodcastSource.HOT_RANK -> repo.hot(limit = HOME_FULL_PODCAST_LIMIT).items
+                    .sortedByDescending { it.subCount }
+                NeteaseHomePodcastSource.HIGH_SCORE -> NeteaseHomeHighScoreRadioIds.mapNotNull { repo.radioDetail(it) }
+            }
+        }.logFailure(TAG) { "full podcast section failed: source=$source" }
     }
 
     /** 拉首页推荐歌单 */

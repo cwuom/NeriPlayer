@@ -29,6 +29,7 @@ object HomeMajorSectionIds {
     const val TRENDING = "trending"
     const val RADAR = "radar"
     const val RECOMMENDED = "recommended"
+    const val PODCAST = "podcast"
     const val BILIBILI = "bilibili"
 
     val DEFAULT_ORDER: List<String> = listOf(
@@ -36,6 +37,7 @@ object HomeMajorSectionIds {
         RADAR,
         TRENDING,
         RECOMMENDED,
+        PODCAST,
         BILIBILI
     )
 }
@@ -107,6 +109,16 @@ object HomeRadarSubSectionIds {
         PERSONAL_RADAR,
         RADAR_PLAYLISTS
     )
+}
+
+/** 播客（大模块 podcast）内部小模块稳定标识。 */
+object HomePodcastSubSectionIds {
+    const val RECOMMENDED = "podcast_recommended"
+    const val HOT = "podcast_hot"
+    const val HIGH_SCORE = "podcast_high_score"
+    const val HOT_RANK = "podcast_hot_rank"
+
+    val DEFAULT_ORDER: List<String> = listOf(RECOMMENDED, HOT, HIGH_SCORE, HOT_RANK)
 }
 
 /** 推荐歌单（大模块 recommended）内部小模块稳定标识。 */

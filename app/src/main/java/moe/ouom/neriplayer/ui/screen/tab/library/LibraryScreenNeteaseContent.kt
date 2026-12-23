@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  */
 
 import moe.ouom.neriplayer.ui.component.common.NeriSearchField
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.Shape
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
@@ -49,6 +50,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -65,6 +67,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastRadioRow
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -75,12 +79,17 @@ import moe.ouom.neriplayer.R as AppR
 internal fun NeteaseLibraryList(
     playlists: List<PlaylistSummary>,
     albums: List<AlbumSummary>,
+    podcastRadios: List<NeteasePodcastRadio> = emptyList(),
+    podcastUnreadCounts: Map<Long, Int> = emptyMap(),
+    onMarkAllPodcastsRead: () -> Unit = {},
     playlistListState: LazyListState,
     albumListState: LazyListState,
     selectedCategory: Int,
     onCategoryChange: (Int) -> Unit,
     onPlaylistClick: (PlaylistSummary) -> Unit,
     onAlbumClick: (AlbumSummary) -> Unit,
+    onPodcastClick: (NeteasePodcastRadio) -> Unit = {},
+    onPodcastDiscoverClick: () -> Unit = {},
     onCloudClick: () -> Unit,
     showCloudEntry: Boolean,
     offlineMode: Boolean
@@ -90,6 +99,7 @@ internal fun NeteaseLibraryList(
     val context = LocalContext.current
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val isAlbumCategory = selectedCategory == NETEASE_CATEGORY_ALBUM
+    val isPodcastCategory = selectedCategory == NETEASE_CATEGORY_PODCAST
     val listState = if (isAlbumCategory) albumListState else playlistListState
     val searchQuery = if (isAlbumCategory) albumSearchQuery else playlistSearchQuery
     val filteredPlaylists = remember(playlists, playlistSearchQuery) {
@@ -97,6 +107,14 @@ internal fun NeteaseLibraryList(
     }
     val filteredAlbums = remember(albums, albumSearchQuery) {
         filterNeteaseAlbums(albums, albumSearchQuery)
+    }
+    val filteredPodcasts = remember(podcastRadios, playlistSearchQuery) {
+        val keyword = playlistSearchQuery.trim()
+        if (keyword.isEmpty()) podcastRadios
+        else podcastRadios.filter {
+            it.name.contains(keyword, ignoreCase = true) ||
+                it.creatorName.contains(keyword, ignoreCase = true)
+        }
     }
 
     fun updateSearchQuery(category: Int, value: String) {
@@ -137,7 +155,7 @@ internal fun NeteaseLibraryList(
             )
         }
 
-        if (!isAlbumCategory && showCloudEntry && playlistSearchQuery.isBlank()) {
+        if (!isAlbumCategory && !isPodcastCategory && showCloudEntry && playlistSearchQuery.isBlank()) {
             item(key = "netease_cloud_entry") {
                 NeteaseCloudEntryRow(
                     cardShape = cardShape,
@@ -146,7 +164,56 @@ internal fun NeteaseLibraryList(
             }
         }
 
-        if (isAlbumCategory) {
+        if (isPodcastCategory) {
+            if (playlistSearchQuery.isBlank()) {
+                item(key = "netease_podcast_discover") {
+                    NeteasePodcastDiscoverEntryRow(
+                        cardShape = cardShape,
+                        onClick = onPodcastDiscoverClick
+                    )
+                }
+                if (podcastUnreadCounts.values.any { it > 0 }) {
+                    item(key = "netease_podcast_mark_all_read") {
+                        PodcastMarkAllReadButton(onMarkAllPodcastsRead)
+                    }
+                }
+            }
+            if (!showCloudEntry) {
+                item(key = "netease_podcast_login") {
+                    NeteaseLibraryEmptyCard(
+                        cardShape = cardShape,
+                        title = stringResource(CoreCommonR.string.podcast_login_required),
+                        hint = stringResource(CoreCommonR.string.podcast_discover_hint),
+                        iconIsAlbum = false
+                    )
+                }
+            } else if (filteredPodcasts.isEmpty()) {
+                item(key = "netease_podcast_empty") {
+                    NeteaseLibraryEmptyCard(
+                        cardShape = cardShape,
+                        title = if (podcastRadios.isEmpty()) {
+                            stringResource(CoreCommonR.string.podcast_empty)
+                        } else {
+                            stringResource(CoreCommonR.string.library_netease_search_empty)
+                        },
+                        hint = stringResource(CoreCommonR.string.podcast_discover_hint),
+                        iconIsAlbum = false
+                    )
+                }
+            }
+            items(
+                items = filteredPodcasts,
+                key = { radio -> "podcast:${radio.id}" }
+            ) { radio ->
+                PodcastRadioRow(
+                    radio = radio,
+                    subscribed = true,
+                    offlineMode = offlineMode,
+                    onClick = { onPodcastClick(radio) },
+                    unreadCount = podcastUnreadCounts[radio.id] ?: 0
+                )
+            }
+        } else if (isAlbumCategory) {
             if (albums.isNotEmpty() && filteredAlbums.isEmpty()) {
                 item(key = "netease_album_search_empty") {
                     NeteaseLibraryEmptyCard(
@@ -214,6 +281,16 @@ internal fun NeteaseLibraryList(
 }
 
 @Composable
+private fun PodcastMarkAllReadButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    ) {
+        Text(stringResource(CoreCommonR.string.podcast_mark_all_read))
+    }
+}
+
+@Composable
 internal fun NeteaseLibraryHeaderContent(
     selectedCategory: Int,
     onCategoryChange: (Int) -> Unit
@@ -234,7 +311,8 @@ internal fun NeteaseCategoryTabs(
     LibrarySecondaryTabs(
         labels = listOf(
             stringResource(CoreCommonR.string.library_netease_tab_playlists),
-            stringResource(CoreCommonR.string.library_netease_tab_albums)
+            stringResource(CoreCommonR.string.library_netease_tab_albums),
+            stringResource(CoreCommonR.string.podcast_tab)
         ),
         selectedIndex = selectedCategory,
         onSelected = onCategoryChange
@@ -291,6 +369,21 @@ internal fun NeteaseCloudEntryRow(
         icon = Icons.Rounded.Cloud,
         title = stringResource(CoreCommonR.string.library_netease_cloud_entry),
         hint = stringResource(CoreCommonR.string.library_netease_cloud_entry_hint),
+        cardShape = cardShape,
+        onClick = onClick
+    )
+}
+
+/** 媒体库里的播客发现入口行。 */
+@Composable
+internal fun NeteasePodcastDiscoverEntryRow(
+    cardShape: Shape,
+    onClick: () -> Unit
+) {
+    LibraryPinnedEntryRow(
+        icon = Icons.Rounded.Mic,
+        title = stringResource(CoreCommonR.string.podcast_discover),
+        hint = stringResource(CoreCommonR.string.podcast_discover_hint),
         cardShape = cardShape,
         onClick = onClick
     )

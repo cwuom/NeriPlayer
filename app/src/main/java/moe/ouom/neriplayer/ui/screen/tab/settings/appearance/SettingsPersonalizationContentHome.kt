@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Radar
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
@@ -104,6 +106,10 @@ private fun AppHomeCardsSettingsState.domesticHomeRows() = mapOf(
     HomeMajorSectionIds.RECOMMENDED to HomeMajorRow(
         CoreCommonR.string.settings_home_card_netease_recommended, Icons.Outlined.Star, showHomeRecommendedCard,
         HomeSubSections(HomeRecommendedSubSectionIds.DEFAULT_ORDER, recommendedOrder, recommendedHidden)
+    ),
+    HomeMajorSectionIds.PODCAST to HomeMajorRow(
+        CoreCommonR.string.podcast_tab, Icons.Outlined.Headphones, showHomePodcastCard,
+        HomeSubSections(HomePodcastSubSectionIds.DEFAULT_ORDER, podcastOrder, podcastHidden)
     ),
     HomeMajorSectionIds.BILIBILI to HomeMajorRow(
         CoreCommonR.string.settings_home_card_bilibili, Icons.Outlined.LiveTv, showHomeBilibiliCard
@@ -232,7 +238,11 @@ private val homeSubSectionTitles = mapOf(
     HomeRecommendedSubSectionIds.DAILY_RESOURCE to CoreCommonR.string.home_netease_daily_playlists,
     HomeRecommendedSubSectionIds.HIGH_QUALITY to CoreCommonR.string.home_netease_high_quality_playlists,
     HomeRecommendedSubSectionIds.HOT_PLAYLISTS to CoreCommonR.string.home_netease_hot_playlists,
-    HomeRecommendedSubSectionIds.ACG_PLAYLISTS to CoreCommonR.string.home_netease_acg_playlists
+    HomeRecommendedSubSectionIds.ACG_PLAYLISTS to CoreCommonR.string.home_netease_acg_playlists,
+    HomePodcastSubSectionIds.RECOMMENDED to CoreCommonR.string.podcast_home_recommended,
+    HomePodcastSubSectionIds.HOT to CoreCommonR.string.podcast_home_hot,
+    HomePodcastSubSectionIds.HIGH_SCORE to CoreCommonR.string.podcast_home_high_score,
+    HomePodcastSubSectionIds.HOT_RANK to CoreCommonR.string.podcast_home_hot_rank
 )
 
 @Composable

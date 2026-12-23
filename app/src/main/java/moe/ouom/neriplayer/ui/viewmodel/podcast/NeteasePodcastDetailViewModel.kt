@@ -1,0 +1,166 @@
+package moe.ouom.neriplayer.ui.viewmodel.podcast
+
+/*
+ * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
+ * Copyright (C) 2025-2025 NeriPlayer developers
+ * https://github.com/cwuom/NeriPlayer
+ *
+ * This software is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+
+private const val DETAIL_PAGE_SIZE = 30
+
+data class NeteasePodcastDetailUiState(
+    val radio: NeteasePodcastRadio? = null,
+    val programs: List<NeteasePodcastProgram> = emptyList(),
+    val loading: Boolean = true,
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val subscribed: Boolean = false,
+    val subscribing: Boolean = false,
+    val offlineMode: Boolean = false,
+    val error: String? = null
+)
+
+/** 播客电台详情与节目分页。 */
+class NeteasePodcastDetailViewModel(
+    application: Application,
+    private val repo: NeteasePodcastRepository = AppContainer.neteasePodcastRepo
+) : AndroidViewModel(application) {
+
+    private val readStateRepo = PodcastReadStateRepository.getInstance(application)
+    private val _uiState = MutableStateFlow(NeteasePodcastDetailUiState())
+    val uiState: StateFlow<NeteasePodcastDetailUiState> = _uiState
+
+    private var loadJob: Job? = null
+    private var moreJob: Job? = null
+    private var startedRadioId: Long = 0L
+
+    fun start(radio: NeteasePodcastRadio, offlineMode: Boolean) {
+        if (startedRadioId == radio.id && _uiState.value.offlineMode == offlineMode) return
+        startedRadioId = radio.id
+        readStateRepo.selectAccount(AppContainer.neteaseCookieRepo.getCookiesOnce()["MUSIC_U"])
+        _uiState.value = NeteasePodcastDetailUiState(
+            radio = radio,
+            loading = !offlineMode,
+            offlineMode = offlineMode
+        )
+        if (offlineMode) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            try {
+                val detail = runCatching { repo.radioDetail(radio.id) }.getOrNull()
+                val firstPage = repo.programs(radio.id, offset = 0, limit = DETAIL_PAGE_SIZE)
+                val subscribed = if (repo.isLoggedIn()) {
+                    runCatching { repo.subscribed(limit = 100).items.any { it.id == radio.id } }
+                        .getOrDefault(false)
+                } else {
+                    false
+                }
+                val resolvedRadio = detail ?: radio
+                _uiState.update {
+                    it.copy(
+                        radio = resolvedRadio,
+                        programs = firstPage.items,
+                        hasMore = firstPage.hasMore,
+                        subscribed = subscribed,
+                        loading = false,
+                        error = null
+                    )
+                }
+                if (subscribed) {
+                    val previousCount = readStateRepo.states.value[radio.id]?.programCount
+                        ?: resolvedRadio.programCount
+                    readStateRepo.markRead(
+                        radio = resolvedRadio,
+                        newestProgramId = firstPage.items.firstOrNull()?.id ?: 0L,
+                        programCount = previousCount + firstPage.items.size
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                NPLogger.w("NERI-PodcastDetail", "load failed for radio ${radio.id}", error)
+                _uiState.update { it.copy(loading = false, error = error.message) }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        val radioId = state.radio?.id ?: return
+        if (state.loading || state.loadingMore || !state.hasMore || state.offlineMode) return
+        moreJob?.cancel()
+        moreJob = viewModelScope.launch {
+            _uiState.update { it.copy(loadingMore = true, error = null) }
+            try {
+                val page = repo.programs(radioId, offset = state.programs.size, limit = DETAIL_PAGE_SIZE)
+                _uiState.update {
+                    it.copy(
+                        loadingMore = false,
+                        programs = it.programs + page.items,
+                        hasMore = page.hasMore
+                    )
+                }
+                if (_uiState.value.subscribed) {
+                    val previousCount = readStateRepo.states.value[radioId]?.programCount ?: 0
+                    readStateRepo.markRead(
+                        radio = _uiState.value.radio ?: return@launch,
+                        programCount = previousCount + page.items.size
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update { it.copy(loadingMore = false, error = error.message) }
+            }
+        }
+    }
+
+    fun setSubscribed(subscribed: Boolean) {
+        val radio = _uiState.value.radio ?: return
+        val previous = _uiState.value.subscribed
+        _uiState.update { it.copy(subscribing = true, subscribed = subscribed) }
+        viewModelScope.launch {
+            val success = repo.setSubscribed(radio.id, subscribed)
+            if (success && !subscribed) readStateRepo.remove(radio.id)
+            _uiState.update {
+                it.copy(subscribing = false, subscribed = if (success) subscribed else previous)
+            }
+        }
+    }
+
+    fun retry() {
+        val radio = _uiState.value.radio ?: return
+        startedRadioId = 0L
+        start(radio, _uiState.value.offlineMode)
+    }
+}

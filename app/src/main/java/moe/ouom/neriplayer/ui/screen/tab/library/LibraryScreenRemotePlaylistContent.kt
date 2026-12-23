@@ -45,6 +45,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WatchLater
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -109,6 +111,7 @@ internal fun LibraryMainTabs(
     tabs: List<LibraryTab>,
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
+    podcastUnreadCount: Int = 0,
     onReorder: suspend (List<LibraryTab>) -> Boolean = { true }
 ) {
     val reorder = rememberTabReorderState(
@@ -134,6 +137,7 @@ internal fun LibraryMainTabs(
                 selectedIndex = shownSelectedIndex,
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
+                badgeCount = { index -> if (shownTabs.getOrNull(index) == LibraryTab.PODCAST) podcastUnreadCount else 0 },
                 reorder = reorder
             )
         } else AdvancedGlassSurface(
@@ -176,7 +180,25 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(stringResource(tab.labelResId)) }
+                                text = {
+                                    val label = stringResource(tab.labelResId)
+                                    if (tab == LibraryTab.PODCAST && podcastUnreadCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = MaterialTheme.colorScheme.error,
+                                                    contentColor = MaterialTheme.colorScheme.onError
+                                                ) {
+                                                    Text(if (podcastUnreadCount > 99) "99+" else podcastUnreadCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Text(label)
+                                        }
+                                    } else {
+                                        Text(label)
+                                    }
+                                }
                             )
                         }
                     }

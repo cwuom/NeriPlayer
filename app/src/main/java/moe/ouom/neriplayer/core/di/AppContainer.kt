@@ -493,6 +493,11 @@ object AppContainer {
         }
     }
 
+    /** 网易云播客（电台 / 节目）仓库。 */
+    val neteasePodcastRepo by lazy {
+        moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository(neteaseClient)
+    }
+
     internal val neteaseFavoriteSync by lazy {
         moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
             LocalPlaylistRepository.getInstance(application)

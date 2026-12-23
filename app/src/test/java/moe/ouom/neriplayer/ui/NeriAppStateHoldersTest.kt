@@ -204,6 +204,7 @@ class NeriAppStateHoldersTest {
         showHomeTrendingCard = mutableStateOf(true),
         showHomeRadarCard = mutableStateOf(true),
         showHomeRecommendedCard = mutableStateOf(true),
+        homePodcastCardEnabled = mutableStateOf(true),
         homeBilibiliCardEnabled = mutableStateOf(true),
         internationalizationEnabled = internationalizationEnabled,
         internationalHomeLayout = mutableStateOf<InternationalHomeLayout?>(null),

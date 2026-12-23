@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
@@ -188,6 +189,8 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },
     "neteaseAlbum" to { saved -> restoreAlbumSummary(saved.savedMap("album"))?.let(LibrarySelectedItem::NeteaseAlbum) },
     "neteaseCloud" to { LibrarySelectedItem.NeteaseCloud },
+    "neteasePodcastDiscover" to { LibrarySelectedItem.NeteasePodcastDiscover },
+    "neteasePodcast" to ::restoreNeteasePodcastItem,
     "netease" to { saved -> restorePlaylistSummary(saved.savedMap("playlist"))?.let(LibrarySelectedItem::Netease) },
     "neteaseArtist" to { saved -> saved.savedNeteaseArtist()?.let(LibrarySelectedItem::NeteaseArtist) },
     "neteaseArtistAlbum" to ::restoreNeteaseArtistAlbumItem,
@@ -196,6 +199,25 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "biliArtist" to ::restoreBiliUploaderItem,
     "youtubeArtist" to ::restoreYouTubeCreatorItem
 )
+
+private fun restoreNeteasePodcastItem(saved: Map<String, Any?>): LibrarySelectedItem? {
+    val id = saved.savedNumber("radioId")?.toLong()?.takeIf { it > 0 } ?: return null
+    val name = saved.savedNonBlankString("radioName") ?: return null
+    return LibrarySelectedItem.NeteasePodcast(
+        NeteasePodcastRadio(
+            id = id,
+            name = name,
+            coverUrl = saved.savedString("coverUrl"),
+            creatorName = saved.savedString("creatorName").orEmpty(),
+            description = saved.savedString("description"),
+            category = saved.savedString("category"),
+            programCount = saved.savedNumber("programCount")?.toInt()?.coerceAtLeast(0) ?: 0,
+            subCount = saved.savedNumber("subCount")?.toLong()?.coerceAtLeast(0L) ?: 0L,
+            playCount = saved.savedNumber("playCount")?.toLong()?.coerceAtLeast(0L) ?: 0L,
+            rcmdText = saved.savedString("rcmdText")
+        )
+    )
+}
 
 private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedItem? {
     val profileId = saved.savedNonBlankString("profileId") ?: return null
