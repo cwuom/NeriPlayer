@@ -174,7 +174,7 @@ internal class LyricSettingsObservers(
                 nowPlaying.currentSong
             ) { content, currentSong ->
                 content.takeIf { currentSong != null && it.songKey == currentSong.stableKey() }
-                    ?: FloatingLyricsContent()
+                    ?: FloatingLyricsContent(songKey = currentSong?.stableKey())
             }.collect { content ->
                 FloatingLyricsOverlayManager.updateContent(
                     content = content

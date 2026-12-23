@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.core.player.metadata.externalLyricTimeMs
 import moe.ouom.neriplayer.core.player.metadata.findCurrentExternalBluetoothLyricIndex
+import moe.ouom.neriplayer.core.player.metadata.lastStartedLyricIndex
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 
 internal data class FloatingLyricsContent(
@@ -14,7 +15,8 @@ internal data class FloatingLyricsContent(
     val nextLyric: String? = null,
     val secondNextLyric: String? = null,
     val line: LyricEntry? = null,
-    val offsetMs: Long = 0L
+    val offsetMs: Long = 0L,
+    val silenceMs: Long? = null
 )
 
 /** Owns an atomic lyric window. Immutable timeline inputs are cached until the active index changes. */
@@ -37,17 +39,20 @@ internal class FloatingLyricsContentSource {
     ) {
         val targetMs = externalLyricTimeMs(positionMs, offsetMs)
         val index = findCurrentExternalBluetoothLyricIndex(lyrics, targetMs)
+        val startedIndex = lastStartedLyricIndex(lyrics, targetMs)
+        val slot = if (index >= 0) index else -startedIndex - 2
         if (cachedLyrics === lyrics && cachedTranslations === translations &&
-            cachedIndex == index && cachedSongKey == songKey && cachedOffsetMs == offsetMs
+            cachedIndex == slot && cachedSongKey == songKey && cachedOffsetMs == offsetMs
         ) return
         cachedLyrics = lyrics
         cachedTranslations = translations
-        cachedIndex = index
+        cachedIndex = slot
         cachedSongKey = songKey
         cachedOffsetMs = offsetMs
         val current = lyrics.getOrNull(index)?.text.visibleText()
         mutableContent.value = if (current == null) {
-            FloatingLyricsContent(songKey = songKey)
+            val nextLine = lyrics.getOrNull(nextVisibleIndex(lyrics, startedIndex + 1))
+            FloatingLyricsContent(songKey = songKey, silenceMs = nextLine?.let { it.startTimeMs - targetMs })
         } else {
             val nextIndex = nextVisibleIndex(lyrics, index + 1)
             val secondIndex = nextVisibleIndex(lyrics, nextIndex.takeIf { it >= 0 }?.plus(1) ?: lyrics.size)

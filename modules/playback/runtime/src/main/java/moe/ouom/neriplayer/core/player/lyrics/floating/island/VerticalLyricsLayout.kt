@@ -8,8 +8,6 @@ private const val SPACE_ADVANCE_EM = 0.42f
 private const val MAX_COLUMNS = 2
 private const val ELLIPSIS = "…"
 private const val FIRST_EMOJI_CODE_POINT = 0x1F000
-private const val ACROSS_WORDS_PER_UPRIGHT_CHARACTER = 4
-private val WHITESPACE = Regex("\\s+")
 
 private val RAISED_PUNCTUATION = setOf("，", "。", "、", "．")
 private val SMALL_KANA = "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ".map(Char::toString).toSet()
@@ -209,13 +207,8 @@ internal class VerticalLyricsLayout(
     }
 }
 
-internal fun readsAcross(text: String): Boolean {
-    val uprightCharacters = text.codePoints().filter { Character.isLetter(it) && isUpright(it) }.count()
-    val acrossWords = text.split(WHITESPACE).count { word ->
-        word.codePoints().anyMatch { Character.isLetterOrDigit(it) && !isUpright(it) }
-    }
-    return acrossWords > 0 && acrossWords >= uprightCharacters * ACROSS_WORDS_PER_UPRIGHT_CHARACTER
-}
+internal fun readsAcross(text: String): Boolean =
+    text.codePoints().anyMatch { Character.isLetterOrDigit(it) && !isUpright(it) }
 
 private fun glyphOf(grapheme: String): VerticalGlyph? = when {
     grapheme in RAISED_PUNCTUATION -> VerticalGlyph.Raised

@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayController
+import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.After
@@ -121,6 +122,88 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    fun `a break folds the island into a line and the next lyric opens it again`() {
+        show(FloatingLyricsSideIsland(enabled = true))
+
+        controller.updateContent(FloatingLyricsContent(songKey = "song", silenceMs = 12_000L))
+        idle()
+        assertEquals(0f, island().frame.expansion)
+        assertTrue("folding on its own is not the user's choice", saved.isEmpty())
+
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "下一句"))
+        idle()
+        assertEquals(1f, island().frame.expansion)
+        assertEquals("下一句", island().lyrics.text)
+    }
+
+    @Test
+    fun `a short pause keeps the last lyric open`() {
+        show(FloatingLyricsSideIsland(enabled = true), lyric = "上一句")
+
+        controller.updateContent(FloatingLyricsContent(songKey = "song", silenceMs = 1_200L))
+        idle()
+
+        assertEquals(1f, island().frame.expansion)
+        assertEquals("上一句", island().lyrics.text)
+    }
+
+    @Test
+    fun `an island folded by the user stays folded when lyrics come back`() {
+        show(FloatingLyricsSideIsland(enabled = true, collapsed = true))
+        controller.updateContent(FloatingLyricsContent(songKey = "song"))
+        idle()
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "下一句"))
+        idle()
+
+        assertEquals(0f, island().frame.expansion)
+    }
+
+    @Test
+    fun `a song without lyrics shows the line once it plays and keeps it when paused`() {
+        controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)))
+        controller.updateContent(FloatingLyricsContent(songKey = "song"))
+        idle()
+        assertTrue(views().isEmpty())
+
+        controller.updatePlaybackState(true)
+        idle()
+        assertEquals(0f, island().frame.expansion)
+
+        controller.updatePlaybackState(false)
+        idle()
+        assertEquals(1, views().size)
+
+        controller.updateContent(FloatingLyricsContent())
+        idle()
+        assertTrue(views().isEmpty())
+    }
+
+    @Test
+    fun `dragging the line during a break moves it without marking it folded`() {
+        show(FloatingLyricsSideIsland(enabled = true))
+        controller.updateContent(FloatingLyricsContent(songKey = "song"))
+        idle()
+
+        drag(fromX = screenWidth - 10f, toX = screenWidth - 10f, deltaY = 120f)
+
+        assertFalse(saved.last().collapsed)
+        assertEquals(0f, island().frame.expansion)
+    }
+
+    @Test
+    fun `horizontal lyrics still disappear when there is nothing to sing`() {
+        controller.updatePreferences(FloatingLyricsPreferences(enabled = true))
+        controller.updatePlaybackState(true)
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "一句"))
+        idle()
+        assertEquals(1, views().size)
+
+        controller.updateContent(FloatingLyricsContent(songKey = "song", silenceMs = 12_000L))
+        idle()
+        assertTrue(views().isEmpty())
+    }
+
+    @Test
     fun `playback progress only redraws the island while it is open`() {
         show(FloatingLyricsSideIsland(enabled = true))
         val view = island()
@@ -132,6 +215,18 @@ class SideLyricsIslandOverlayTest {
         shadowOf(view).clearWasInvalidated()
         controller.updateLyricClock(2_000L, isPlaying = true, speed = 1f)
         assertFalse(shadowOf(view).wasInvalidated())
+    }
+
+    @Test
+    fun `a wide card dragged to the other side stays open`() {
+        show(FloatingLyricsSideIsland(enabled = true), lyric = "I keep on falling in love with you")
+
+        drag(fromX = screenWidth - 30f, toX = 60f)
+
+        assertFalse(saved.last().onRightEdge)
+        assertFalse(saved.last().collapsed)
+        assertEquals(1f, island().frame.expansion)
+        assertEquals(0, params().x)
     }
 
     @Test

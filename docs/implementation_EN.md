@@ -377,7 +377,8 @@ Other lyric sources:
 ### Side lyrics island
 
 - The island is one way to show floating lyrics. Permission, hiding inside the app and the on/off switch stay in `FloatingLyricsOverlayController`; its window, gestures and drawing live in `lyrics/floating/island/`.
-- CJK characters stand upright one by one and other scripts are turned 90 degrees word by word. A line with at least four times as many horizontal words as upright characters becomes a horizontal card. Text that does not fit is split into two even columns, then ends with an ellipsis.
+- CJK characters stand upright one by one. Text that does not fit is split into two even columns, then ends with an ellipsis. A line containing any horizontal letters or digits becomes a horizontal card.
+- Without lyrics the island folds into the line, and this state is not saved. Breaks shorter than 3 seconds keep the last lyric so that it does not fold and open right away. The line does not appear before anything has been played.
 - Word progress shares `calculateLineProgress` with Now Playing. In the background the position is only reported at lyric boundaries, so `LyricClock` extrapolates between reports at the playback speed. Redrawing stops when the island is folded, playback is paused, the line is finished or the screen is off.
 - Background blur uses the system `BackgroundBlurDrawable` and only covers the shape of the island. The public `setBackgroundBlurRadius` needs a `Window`, and `FLAG_BLUR_BEHIND` blurs the whole screen. When the layer is missing or the system turns blur off, the island becomes opaque.
 - An app cannot read what is behind an overlay, so text contrast is calculated for the worst background: sung text keeps at least 4.5:1 on all three materials.

@@ -43,7 +43,6 @@ class SideLyricsIslandPlacementTest {
     @Test
     fun `pushing past the edge collapses on that edge`() {
         assertEquals(SideIslandRelease(onRightEdge = true, collapsed = true), release(-40f, 880f))
-        assertEquals(SideIslandRelease(onRightEdge = false, collapsed = true), release(880f, -40f))
         assertEquals(SideIslandRelease(onRightEdge = true, collapsed = false), release(-39f, 879f))
     }
 
@@ -55,7 +54,12 @@ class SideLyricsIslandPlacementTest {
     }
 
     @Test
-    fun `flicking toward the other edge only switches sides`() {
+    fun `coming from the other side only switches sides however far it goes`() {
+        assertEquals(SideIslandRelease(onRightEdge = false, collapsed = false), release(880f, -40f))
+        assertEquals(
+            SideIslandRelease(onRightEdge = false, collapsed = false),
+            release(980f, -140f, outwardVelocity = -5000f)
+        )
         assertEquals(
             SideIslandRelease(onRightEdge = false, collapsed = false),
             release(640f, 200f, outwardVelocity = -5000f)

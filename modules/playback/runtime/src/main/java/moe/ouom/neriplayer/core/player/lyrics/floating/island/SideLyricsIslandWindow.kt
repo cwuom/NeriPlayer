@@ -54,6 +54,8 @@ internal class SideLyricsIslandWindow(
     private var dragging = false
     private var added = false
     private var appliedGravity = Gravity.NO_GRAVITY
+    private val folded: Boolean get() = state.collapsed || line.text.isEmpty()
+    val isShown: Boolean get() = view != null
     private var blurListener: Consumer<Boolean>? = null
 
     fun show(nextLine: SideIslandLine, nextState: FloatingLyricsSideIsland): Boolean {
@@ -61,8 +63,9 @@ internal class SideLyricsIslandWindow(
             line = nextLine
             return attach(nextState)
         }
-        if (nextLine == line && nextState == state) return true
-        line = nextLine
+        val shownLine = if (nextLine.isShortPause) line else nextLine
+        if (shownLine == line && nextState == state) return true
+        line = shownLine
         if (dragging) return true
         state = nextState
         applyEdge()
@@ -218,7 +221,7 @@ internal class SideLyricsIslandWindow(
     private fun settle(animate: Boolean) {
         val island = view ?: return
         val area = resolveArea()
-        island.setLine(line, (area.bottom - area.top) * MAX_HEIGHT_FRACTION)
+        if (line.text.isNotEmpty()) island.setLine(line, (area.bottom - area.top) * MAX_HEIGHT_FRACTION)
         val target = targetFrame(island, area)
         animator?.cancel()
         animator = null
@@ -258,7 +261,7 @@ internal class SideLyricsIslandWindow(
 
     private fun targetFrame(island: SideLyricsIslandView, area: SideIslandArea): SideIslandFrame {
         val frame = SideIslandFrame(
-            expansion = if (state.collapsed) 0f else 1f,
+            expansion = if (folded) 0f else 1f,
             width = island.islandWidth(),
             height = island.islandHeight(),
             edgeOffset = area.edgeInset(state.onRightEdge).toFloat(),
@@ -324,12 +327,14 @@ internal class SideLyricsIslandWindow(
     private inner class IslandDrag : SideLyricsIslandTouchListener.Callbacks {
         private var area = SideIslandArea(0, 0, 0)
         private var startFrame = SideIslandFrame(0f, 0f, 0f, 0f, 0f)
+        private var pullsHandle = false
 
         override fun onDragStart() {
             val island = view ?: return
             animator?.cancel()
             animator = null
             dragging = true
+            pullsHandle = folded
             area = resolveArea()
             island.textProgress = 1f
             val current = island.frame
@@ -339,7 +344,7 @@ internal class SideLyricsIslandWindow(
         override fun onDrag(deltaX: Float, deltaY: Float) {
             val island = view ?: return
             val inward = if (state.onRightEdge) -deltaX else deltaX
-            val offset = if (state.collapsed) {
+            val offset = if (pullsHandle) {
                 startFrame.edgeOffset + (inward * HANDLE_PULL_RATIO).coerceIn(0f, HANDLE_MAX_PULL_DP * density)
             } else {
                 startFrame.edgeOffset + inward
@@ -362,10 +367,10 @@ internal class SideLyricsIslandWindow(
             } else {
                 sideIslandPositionY(frame.top.roundToInt(), area, island.handleWindowHeight)
             }
-            if (state.collapsed) {
+            if (pullsHandle) {
                 val pulled = frame.edgeOffset - startFrame.edgeOffset
                 val expand = pulled >= EXPAND_DISTANCE_DP * density * HANDLE_PULL_RATIO
-                changeState(state.copy(positionY = positionY, collapsed = !expand))
+                changeState(state.copy(positionY = positionY, collapsed = state.collapsed && !expand))
                 return
             }
             releaseIsland(island, frame, positionY, velocityX)

@@ -181,6 +181,10 @@ internal class FloatingLyricsOverlayController {
                 return@runOnMain
             }
             if (showSideIsland()) return@runOnMain
+            if (displayedContent.lyric.isNullOrBlank()) {
+                removeTextOverlay()
+                return@runOnMain
+            }
             val needsInitialText = rootView == null
             ensureOverlay()
             updateOverlayStyle()
@@ -211,6 +215,7 @@ internal class FloatingLyricsOverlayController {
                 return@runOnMain
             }
             playbackActive = isPlaying
+            if (preferences.sideIsland.enabled) syncOverlay()
             lyricTextView?.setPlaybackActive(isPlaying)
             translationTextView?.setPlaybackActive(isPlaying)
             nextLyricTextView?.let { it.setPlaybackActive(isPlaying && it.isVisible) }
@@ -270,6 +275,10 @@ internal class FloatingLyricsOverlayController {
                 return@runOnMain
             }
             if (showSideIsland()) return@runOnMain
+            if (displayedContent.lyric.isNullOrBlank()) {
+                removeTextOverlay()
+                return@runOnMain
+            }
             ensureOverlay()
             updateOverlayStyle()
             updateOverlayText()
@@ -301,7 +310,7 @@ internal class FloatingLyricsOverlayController {
 
     private fun shouldShowOverlay(): Boolean {
         val app = application ?: return false
-        if (temporarilyHidden || !preferences.enabled || displayedContent.lyric.isNullOrBlank()) {
+        if (temporarilyHidden || !preferences.enabled || !hasContentToShow()) {
             return false
         }
         if (!hasOverlayPermission(app)) {
@@ -312,6 +321,13 @@ internal class FloatingLyricsOverlayController {
         }
         missingPermissionLogged = false
         return !isHiddenWhileAppIsVisible()
+    }
+
+    /** 小岛在没有歌词时收成细线，但打开应用后还没播放过就不该冒出来 */
+    private fun hasContentToShow(): Boolean {
+        if (!displayedContent.lyric.isNullOrBlank()) return true
+        val hasSong = preferences.sideIsland.enabled && displayedContent.songKey != null
+        return hasSong && (playbackActive || sideIsland?.isShown == true)
     }
 
     private fun isHiddenWhileAppIsVisible(): Boolean =

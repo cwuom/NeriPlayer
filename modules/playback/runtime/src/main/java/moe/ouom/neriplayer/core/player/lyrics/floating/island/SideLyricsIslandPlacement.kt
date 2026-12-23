@@ -33,7 +33,7 @@ internal fun sideIslandPositionY(top: Int, area: SideIslandArea, handleHeight: I
 internal fun mirroredSideIslandOffset(edgeOffset: Float, screenWidth: Int, islandWidth: Float, margin: Float): Float =
     screenWidth - 2f * margin - islandWidth - edgeOffset
 
-/** 从屏幕中间甩过来只算换边，已经贴边还往外推或往外甩才收成边线 */
+/** 从另一侧拖过来只算换边：宽卡片在手指到达屏幕边缘之前就已经出界，不能当成要收起 */
 internal fun resolveSideIslandRelease(
     onRightEdge: Boolean,
     edgeOffset: Float,
@@ -42,13 +42,8 @@ internal fun resolveSideIslandRelease(
     collapseDistance: Float,
     flingVelocity: Float
 ): SideIslandRelease {
-    val staysOnEdge = edgeOffset <= oppositeOffset
-    val offset = if (staysOnEdge) edgeOffset else oppositeOffset
-    val velocity = if (staysOnEdge) outwardVelocity else -outwardVelocity
-    val pushedOut = offset <= -collapseDistance
-    val flungOut = offset <= 0f && velocity >= flingVelocity
-    return SideIslandRelease(
-        onRightEdge = if (staysOnEdge) onRightEdge else !onRightEdge,
-        collapsed = pushedOut || flungOut
-    )
+    if (edgeOffset > oppositeOffset) return SideIslandRelease(onRightEdge = !onRightEdge, collapsed = false)
+    val pushedOut = edgeOffset <= -collapseDistance
+    val flungOut = edgeOffset <= 0f && outwardVelocity >= flingVelocity
+    return SideIslandRelease(onRightEdge = onRightEdge, collapsed = pushedOut || flungOut)
 }

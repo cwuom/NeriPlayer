@@ -104,10 +104,10 @@ class VerticalLyricsLayoutTest {
     }
 
     @Test
-    fun `lines written mostly in english read across`() {
-        listOf("I keep on falling", "Baby", "Любовь моя", "one two three four 爱").forEach { assertTrue(it, readsAcross(it)) }
-        listOf("微微笑", "说 goodbye 吧 baby", "说goodbye吧", "きっと大丈夫", "사랑해", "Love is 爱", "♪", "……", "")
-            .forEach { assertFalse(it, readsAcross(it)) }
+    fun `any english in a line makes the whole line read across`() {
+        listOf("I keep on falling", "Любовь моя", "说 goodbye 吧 baby", "说goodbye吧", "99 次")
+            .forEach { assertTrue(it, readsAcross(it)) }
+        listOf("微微笑", "きっと大丈夫", "사랑해", "啊——", "♪", "……", "").forEach { assertFalse(it, readsAcross(it)) }
     }
 
     private fun VerticalLyrics.shownText() = columns.joinToString("") { column ->

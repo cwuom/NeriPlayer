@@ -17,6 +17,21 @@ class FloatingLyricsContentSourceTest {
     )
 
     @Test
+    fun `a break tells how long it lasts even after seeking to another break`() {
+        val source = FloatingLyricsContentSource()
+        val lyrics = listOf(LyricEntry("first", 10_000L, 12_000L), LyricEntry("second", 40_000L, 42_000L))
+        fun silenceAt(positionMs: Long): Long? {
+            source.update("song", lyrics, emptyMap(), positionMs, offsetMs = 0L)
+            assertNull(source.content.value.lyric)
+            return source.content.value.silenceMs
+        }
+
+        assertEquals(8_000L, silenceAt(2_000L))
+        assertEquals(20_000L, silenceAt(20_000L))
+        assertNull(silenceAt(60_000L))
+    }
+
+    @Test
     fun `the current line keeps its word times and follows offset changes`() {
         val source = FloatingLyricsContentSource()
         val line = LyricEntry("微笑", 1_000L, 3_000L, words = listOf(WordTiming(1_000L, 2_000L, 1), WordTiming(2_000L, 3_000L, 1)))
