@@ -79,7 +79,7 @@ private struct CompletionSetup: View {
             Section {
                 // 只有视频标题需要换，没有视频时不必问
                 if songs.videos > 0 { part(.names, "把视频标题和 UP 主换成歌名和歌手") }
-                part(.cover, "把视频截图换成专辑封面")
+                part(.cover, songs.videos > 0 ? "把视频截图换成专辑封面" : "给还没有封面的歌配上封面")
                 part(.lyrics, "给还没有歌词的歌配上歌词和翻译")
             } header: { Text("补全哪些信息") } footer: {
                 if !songs.canStart(options: model.options.shared) { Text("至少选一样") }
