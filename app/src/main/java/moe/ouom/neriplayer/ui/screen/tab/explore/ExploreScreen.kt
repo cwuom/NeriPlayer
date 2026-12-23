@@ -1038,71 +1038,63 @@ fun ExploreScreen(
                                             val songListIndex =
                                                 searchSongIndexByKey[song.stableKey()] ?: index
                                             val isFavoriteSong = favoriteSongLookup.contains(song)
-                                            val rowState = ExploreSongRowState(
-                                                index = index + 1,
-                                                song = song,
-                                                isFavorite = isFavoriteSong,
-                                                favoriteActionEnabled = localPlaylistsReady,
-                                                offlineMode = offlineMode
-                                            )
-                                            val rowActions = ExploreSongRowActions(
-                                                onClick = {
-                                                    pendingPartsLookup?.cancel()
-                                                    if (shouldShowBiliPartsPicker(song)) {
-                                                        pendingPartsLookup = scope.launch {
-                                                            try {
-                                                                val info =
-                                                                    vm.getVideoInfoByAvid(song.id)
-                                                                if (info.pages.size <= 1) {
-                                                                    onSongClick(
-                                                                        songs,
-                                                                        songListIndex
+                                            ExploreSearchSongRow(
+                                                isBilibili = currentSource == SearchSource.BILIBILI,
+                                                biliMeta = item.biliMeta,
+                                                state = ExploreSongRowState(
+                                                    index = index + 1,
+                                                    song = song,
+                                                    isFavorite = isFavoriteSong,
+                                                    favoriteActionEnabled = localPlaylistsReady,
+                                                    offlineMode = offlineMode
+                                                ),
+                                                actions = ExploreSongRowActions(
+                                                    onClick = {
+                                                        pendingPartsLookup?.cancel()
+                                                        if (shouldShowBiliPartsPicker(song)) {
+                                                            pendingPartsLookup = scope.launch {
+                                                                try {
+                                                                    val info =
+                                                                        vm.getVideoInfoByAvid(song.id)
+                                                                    if (info.pages.size <= 1) {
+                                                                        onSongClick(
+                                                                            songs,
+                                                                            songListIndex
+                                                                        )
+                                                                    } else {
+                                                                        partsInfo = info
+                                                                        clickedSongCoverUrl =
+                                                                            song.coverUrl ?: ""
+                                                                        showPartsSheet = true
+                                                                    }
+                                                                } catch (cancelled: CancellationException) {
+                                                                    throw cancelled
+                                                                } catch (e: Exception) {
+                                                                    NPLogger.e(
+                                                                        "ExploreScreen",
+                                                                        composeResources.getString(CoreCommonR.string.search_error),
+                                                                        e
                                                                     )
-                                                                } else {
-                                                                    partsInfo = info
-                                                                    clickedSongCoverUrl =
-                                                                        song.coverUrl ?: ""
-                                                                    showPartsSheet = true
                                                                 }
-                                                            } catch (cancelled: CancellationException) {
-                                                                throw cancelled
-                                                            } catch (e: Exception) {
-                                                                NPLogger.e(
-                                                                    "ExploreScreen",
-                                                                    composeResources.getString(CoreCommonR.string.search_error),
-                                                                    e
-                                                                )
                                                             }
+                                                        } else {
+                                                            onSongClick(
+                                                                songs,
+                                                                songListIndex
+                                                            )
                                                         }
-                                                    } else {
-                                                        onSongClick(
-                                                            songs,
-                                                            songListIndex
-                                                        )
-                                                    }
-                                                },
-                                                onPlayNow = {
-                                                    pendingPartsLookup?.cancel()
-                                                    onSongPlayPreservingQueue(song)
-                                                },
-                                                onPlayNext = { onSongPlayNext(song) },
-                                                onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                                                onDownload = { songActionHandlers.download(song) },
-                                                onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
-                                                onCopyInfo = { songActionHandlers.copyInfo(song) }
+                                                    },
+                                                    onPlayNow = {
+                                                        pendingPartsLookup?.cancel()
+                                                        onSongPlayPreservingQueue(song)
+                                                    },
+                                                    onPlayNext = { onSongPlayNext(song) },
+                                                    onAddToQueueEnd = { onSongAddToQueueEnd(song) },
+                                                    onDownload = { songActionHandlers.download(song) },
+                                                    onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
+                                                    onCopyInfo = { songActionHandlers.copyInfo(song) }
+                                                )
                                             )
-                                            if (currentSource == SearchSource.BILIBILI) {
-                                                BilibiliVideoSearchRow(
-                                                    state = rowState,
-                                                    biliMeta = item.biliMeta,
-                                                    actions = rowActions
-                                                )
-                                            } else {
-                                                SongRow(
-                                                    state = rowState,
-                                                    actions = rowActions
-                                                )
-                                            }
                                         }
                                         is ExploreSearchResult.Playlist -> {
                                             NeteasePlaylistSearchRow(

@@ -690,6 +690,20 @@ private fun decodeBiliHtmlEntities(raw: String): String = raw
     .replace("&amp;", "&")
 
 @Composable
+internal fun ExploreSearchSongRow(
+    isBilibili: Boolean,
+    biliMeta: BiliSearchVideoMeta?,
+    state: ExploreSongRowState,
+    actions: ExploreSongRowActions
+) {
+    if (isBilibili) {
+        BilibiliVideoSearchRow(state = state, biliMeta = biliMeta, actions = actions)
+    } else {
+        SongRow(state = state, actions = actions)
+    }
+}
+
+@Composable
 internal fun BilibiliVideoSearchRow(
     state: ExploreSongRowState,
     biliMeta: BiliSearchVideoMeta?,
