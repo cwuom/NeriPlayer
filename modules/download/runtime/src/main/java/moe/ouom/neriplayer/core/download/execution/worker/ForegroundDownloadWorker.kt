@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
+import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.concurrent.Executor
@@ -171,8 +172,7 @@ class ForegroundDownloadWorker(
      * 否则退到后台后进程会被冻结或回收，整批下载停在原地
      */
     private suspend fun keepImmediatePumpInForeground(generation: Long) {
-        if (!immediatePumpNeedsForeground(Build.VERSION.SDK_INT)) return
-        if (!pumpScheduleCoordinator.isImmediateOwner(generation)) return
+        if (!pumpScheduleCoordinator.needsForegroundGuard(generation) { hasTransferJob() }) return
         val owner = "guard:$id"
         DownloadExecutionNotificationController.acquire(applicationContext, owner)
         try {
@@ -182,6 +182,10 @@ class ForegroundDownloadWorker(
             DownloadExecutionNotificationController.release(applicationContext, owner)
         }
     }
+
+    private fun hasTransferJob(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            UidtDownloadJobService.hasAnyJob(applicationContext)
 
     companion object {
         internal const val OPERATION_ID_KEY = "operation_id"
