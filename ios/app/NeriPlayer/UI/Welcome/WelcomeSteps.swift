@@ -10,12 +10,7 @@ struct HelloStep: View {
     var body: some View {
         @Bindable var settings = app.settings
         VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 18) {
-                point("square.stack.3d.up", "几个平台，一个播放器", "网易云音乐、哔哩哔哩、YouTube Music 和你自己的音乐服务器，都能放进同一张歌单。")
-                point("quote.bubble", "逐字歌词", "跟着唱的每个字亮起来，还能看翻译、调快慢、做成图片分享。")
-                point("arrow.triangle.2.circlepath", "换设备也接得上", "歌单、收藏和听歌记录跟安卓、电脑版保持一致，数据存在你自己的网盘或仓库里。")
-            }
-            .padding(.horizontal, 6)
+            Highlights()
             WelcomeCard {
                 Button { openURL(URL(string: UIApplication.openSettingsURLString)!) } label: {
                     WelcomeRow(symbol: "globe", title: Text("语言"), detail: Text("在系统设置里给 NeriPlayer 单独选语言")) {
@@ -46,16 +41,6 @@ struct HelloStep: View {
     }
 
     private func name(_ isInternational: Bool) -> String { isInternational ? String(localized: "海外") : String(localized: "中国大陆") }
-
-    private func point(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
 }
 
 // MARK: 外观和动效
@@ -210,7 +195,9 @@ struct PersonalizeStep: View {
             }
             WelcomeCard(title: "背景图片", detail: "选图后，背景、模糊和透明度会立刻应用到整个引导页") { WallpaperControls() }
             WelcomeCard {
-                Picker(selection: $settings.look.startPage) { ForEach(StartPage.allCases) { Text($0.title).tag($0) } } label: { Text("打开应用时先看") }
+                LabeledContent("打开应用时先看") {
+                    Picker("打开应用时先看", selection: $settings.look.startPage) { ForEach(StartPage.allCases) { Text($0.title).tag($0) } }.labelsHidden()
+                }
             }
         }
         .animation(Motion.gentle, value: app.wallpaper.image == nil)

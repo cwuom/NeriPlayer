@@ -243,7 +243,7 @@ enum WelcomeStep: Int, CaseIterable {
 
     var detail: LocalizedStringKey {
         switch self {
-        case .hello: "先选好语言、界面风格和动效，几步就能按你的习惯开始播放"
+        case .hello: "各处的歌，放进一个播放器。免费、开源、没有广告。"
         case .look: "点一下马上就能看到效果。"
         case .privacy: "开始之前，请了解应用如何连接第三方服务、保存数据与请求权限"
         case .accounts: "连上常用的平台，找歌更方便"
@@ -347,8 +347,8 @@ private struct WelcomeHero: View {
     @State private var isShown = false
 
     var body: some View {
-        let icon: CGFloat = isShort ? 68 : 100
-        VStack(spacing: isShort ? 12 : 18) {
+        let icon: CGFloat = isShort ? 56 : 76
+        VStack(spacing: isShort ? 10 : 14) {
             Image("Icon\(AppIconChoice.current.rawValue)").resizable().frame(width: icon, height: icon)
                 .clipShape(.rect(cornerRadius: icon * 0.23, style: .continuous))
                 .shadow(color: .black.opacity(0.16), radius: 16, y: 8)

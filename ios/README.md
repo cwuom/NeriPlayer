@@ -46,7 +46,7 @@
 
 **系统功能**
 
-- 首次打开有引导：语言和外观、使用说明与隐私、连接平台、按键大小、歌词、下载模型、个性化、同步，每一步都能马上看到效果
+- 首次打开有引导：先用会动的小样演示几个主要功能，再选语言和外观、使用说明与隐私、连接平台、按键大小、歌词、下载模型、个性化、同步，每一步都能马上看到效果
 - 连续两次刚打开就退出时进入安全模式，可以先导出歌单，再重置设置或登录
 - 自定义代理（HTTP、SOCKS5）和加密域名解析（DoH），对请求、播放、下载和图片都有效
 - 界面有 15 种语言，和安卓一样
@@ -83,6 +83,7 @@
 | `tools/subsonic-test-server.py` | 调试自建服务器页面用的假服务器 |
 | `tools/room-test-server.mjs` | 在本机跑真正的一起听服务端 |
 | `tools/make-app-icons.py` | 安卓改了备选图标后，重新生成 iOS 的 |
+| `tools/make-sample-covers.py` | 画引导页里那三张示例封面 |
 | `app/NeriPlayer/Audio` | AVFoundation 播放引擎、流式缓存、锁屏控制 |
 | `app/NeriPlayer/Audio/Vocal`、`Audio/Lyrics`、`Audio/Models` | 人声分离、歌词对齐、模型的下载和组装 |
 | `app/NeriPlayer/Audio/Native` | 音效、分离、对齐用到的 C++，大部分直接编译安卓的源文件 |

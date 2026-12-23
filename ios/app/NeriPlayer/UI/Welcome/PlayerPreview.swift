@@ -1,9 +1,9 @@
 import NeriCore
 import SwiftUI
 
-/// 引导里预览用的一首“歌”：封面就是选中的应用图标，歌词取自古诗词，不涉及版权
+/// 引导里预览用的一首“歌”：封面是自己画的，歌词取自古诗词，不涉及版权
 enum PlayerSample {
-    static let artwork = UIImage(named: "Icon\(AppIconChoice.current.rawValue)")
+    static let artwork = UIImage(named: SampleCover.night.rawValue)
     static let background = PlayerBackground.Sample(palette: artwork?.cgImage.flatMap { CoverPalette($0) } ?? .neutral, artwork: artwork)
 
     struct Line: Identifiable {
@@ -64,9 +64,7 @@ struct PlayerPreview: View {
             VStack(spacing: 6) {
                 Ticking(every: 0.1, isRunning: isPlaying) { date in
                     let part = min(1, max(0, position(date) / PlayerSample.duration))
-                    Capsule().fill(.white.opacity(0.22)).frame(height: 5).overlay(alignment: .leading) {
-                        GeometryReader { proxy in Capsule().fill(.white.opacity(0.9)).frame(width: max(5, proxy.size.width * part)) }
-                    }
+                    SampleTrack(fraction: part, isPlaying: isPlaying).frame(height: 18)
                 }
                 HStack(spacing: 0) {
                     small("shuffle", scale)

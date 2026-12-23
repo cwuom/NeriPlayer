@@ -36,13 +36,15 @@ struct ModelsStep: View {
 }
 
 /// 一句歌词：关着时整行一起亮，打开后跟着唱到的字一个个亮
-private struct SweepDemo: View {
+struct SweepDemo: View {
     let isWordByWord: Bool
+    var isRunning = true
+    var alignment = Alignment.center
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let seconds = 3.6
 
     var body: some View {
-        Ticking(isRunning: isWordByWord && !reduceMotion) { date in
+        Ticking(isRunning: isRunning && isWordByWord && !reduceMotion) { date in
             let time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.seconds)
             line.textRenderer(WordHighlighter(time: isWordByWord && !reduceMotion ? time : .infinity))
         }
@@ -50,7 +52,7 @@ private struct SweepDemo: View {
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .foregroundStyle(isWordByWord ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-        .frame(maxWidth: .infinity, minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: alignment)
         .accessibilityHidden(true)
     }
 
@@ -67,7 +69,8 @@ private struct SweepDemo: View {
 }
 
 /// 两排跳动的音量条：上面是人声，过一会儿收下去，只剩伴奏
-private struct VocalDemo: View {
+struct VocalDemo: View {
+    var isRunning = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let seconds = 5.0
 
@@ -82,7 +85,7 @@ private struct VocalDemo: View {
     private func lane(_ title: LocalizedStringKey, isVocal: Bool) -> some View {
         HStack(spacing: 12) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(width: 52, alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
-            Ticking(every: 1.0 / 30, isRunning: !reduceMotion) { date in
+            Ticking(every: 1.0 / 30, isRunning: isRunning && !reduceMotion) { date in
                 let time = date.timeIntervalSinceReferenceDate, part = time.truncatingRemainder(dividingBy: Self.seconds) / Self.seconds
                 let volume = isVocal ? Self.volume(part) : 1
                 Canvas { context, size in
