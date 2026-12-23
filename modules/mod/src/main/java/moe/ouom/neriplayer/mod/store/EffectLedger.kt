@@ -17,7 +17,9 @@ import moe.ouom.neriplayer.common.logging.NPLogger
  * 着色器在应用自己的进程里绘制，写坏了可能连同应用一起崩溃。所以第一次显示前先落盘记一笔，
  * 平稳跑完才算通过；如果应用在这期间消失，下次启动时那一笔还在，对应的效果就不再启用
  */
-internal class EffectLedger(private val file: File) {
+internal class EffectLedger(
+    private val file: File, private val clock: () -> Long = System::nanoTime, private val write: (String) -> Unit = file::writeTextAtomically
+) {
     private val json = Json { ignoreUnknownKeys = true }
     private var record = Record()
     private val mutableStopped = MutableStateFlow<Set<String>>(emptySet())
@@ -28,6 +30,7 @@ internal class EffectLedger(private val file: File) {
     fun load(): Set<String> {
         val saved = read()
         val interrupted = saved.trials
+        kept = saved
         record = Record(passed = saved.passed, stopped = saved.stopped + interrupted)
         mutableStopped.value = record.stopped
         if (interrupted.isNotEmpty()) save()
@@ -36,6 +39,10 @@ internal class EffectLedger(private val file: File) {
 
     /** 上次没写成，下次有机会就补上 */
     private var behind = false
+    private var triedAt = 0L
+
+    /** 磁盘上的是哪一份 */
+    private var kept = Record()
 
     /** 只看一眼磁盘上正在试运行的是哪些模组的效果，不算收尾 */
     fun trying(): Set<String> = read().trials.mapTo(HashSet()) { it.substringBefore('/') }
@@ -69,22 +76,26 @@ internal class EffectLedger(private val file: File) {
     }
 
     private fun change(next: Record): Boolean {
-        if (next == record && !behind) return true
+        // 空间满着时，效果每顺畅一阵都会来报一次，不能每次都再写一遍
+        if (next == record && !(behind && clock() - triedAt >= RETRY_NANOS)) return true
         record = next
         mutableStopped.value = next.stopped
         return save()
     }
 
     private fun save(): Boolean = try {
+        triedAt = clock()
         file.parentFile?.mkdirs()
-        file.writeTextAtomically(json.encodeToString(record))
+        write(json.encodeToString(record))
+        kept = record
         behind = false
         true
     } catch (error: IOException) {
         NPLogger.w(TAG, "effect trial record could not be saved", error)
         behind = true
-        // 留着旧的，下次启动会把已经通过的效果当成没收尾的停掉。去掉以后最多是再试运行一次
-        file.delete()
+        // 旧的那份里已经收尾了的，下次启动会被当成没收尾的停掉，不如去掉，最多是再试运行一次。
+        // 里面还记着停掉的效果时要留着：错停一个好的可以再打开，崩溃过的不能又自己跑起来
+        if (kept.stopped.isEmpty() && !record.trials.containsAll(kept.trials) && file.delete()) kept = Record()
         false
     }
 
@@ -107,5 +118,6 @@ internal class EffectLedger(private val file: File) {
 
     private companion object {
         const val TAG = "ModEffects"
+        const val RETRY_NANOS = 30_000_000_000L
     }
 }

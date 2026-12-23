@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.store
 
 import java.io.File
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +21,15 @@ class EffectLedgerTest {
         file = File(folder.root, "effects.json")
     }
 
-    private fun reopen() = EffectLedger(file).let { it to it.load() }
+    private var now = 0L
+    private var full = false
+    private var writes = 0
+
+    private fun reopen() = EffectLedger(file, { now }) { text ->
+        writes++
+        if (full) throw IOException("no space left")
+        file.writeText(text)
+    }.let { it to it.load() }
 
     @Test
     fun effectOnTrialWhenTheAppDiedIsStoppedNextTime() {
@@ -67,19 +76,19 @@ class EffectLedgerTest {
         assertFalse("a second attempt is not waved through", ledger.begin("a.a/rain/1"))
     }
 
-    /** 通过的那一笔没写成的话，以后别的崩溃也会算到它头上 */
+    /** 通过的那一笔没写成的话，以后别的崩溃也会算到它头上。效果平稳跑着时一直会来报，不能每次都写 */
     @Test
     fun aResultThatCouldNotBeSavedIsSavedLater() {
         val (ledger, _) = reopen()
+        ledger.stop("a.a/crashes/1")
         assertTrue(ledger.begin("a.a/snow/1"))
-        val saved = file.readText()
-        file.delete()
-        val obstacle = File(file, "blocked").apply { mkdirs() }
-        ledger.finish("a.a/snow/1", passed = true)
-        obstacle.delete()
-        file.delete()
-        file.writeText(saved)
+        full = true
+        writes = 0
+        repeat(20) { ledger.finish("a.a/snow/1", passed = true) }
+        assertEquals("not written again and again while the disk is full", 1, writes)
         assertEquals("still on trial as far as the disk knows", setOf("a.a"), EffectLedger(file).trying())
+        full = false
+        now += 31_000_000_000L
         assertTrue(ledger.begin("a.a/snow/1"))
         assertEquals("shown again after it passed", emptySet<String>(), EffectLedger(file).trying())
         assertTrue(reopen().second.isEmpty())
@@ -90,11 +99,24 @@ class EffectLedgerTest {
     fun aRecordThatIsOutOfDateIsNotLeftBehind() {
         val (ledger, _) = reopen()
         assertTrue(ledger.begin("a.a/snow/1"))
-        file.delete()
-        assertTrue("a directory cannot be replaced by a file", file.mkdirs())
+        full = true
         ledger.finish("a.a/snow/1", passed = true)
+        full = false
         assertFalse(file.exists())
         assertTrue(reopen().second.isEmpty())
+    }
+
+    /** 空间满了的时候，别的效果试运行，不能让以前停掉的又自己跑起来 */
+    @Test
+    fun whatWasStoppedStaysStoppedWhenTheDiskIsFull() {
+        val (ledger, _) = reopen()
+        ledger.stop("a.a/crashes/1")
+        assertTrue(ledger.begin("a.a/snow/1"))
+        full = true
+        assertFalse(ledger.begin("a.a/rain/1"))
+        ledger.finish("a.a/snow/1", passed = true)
+        full = false
+        assertTrue("a.a/crashes/1" in reopen().first.stopped.value)
     }
 
     @Test
