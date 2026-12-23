@@ -122,6 +122,37 @@ class ModLiveFeedTest {
     }
 
     @Test
+    fun aSlowListenerGetsFewerFramesAndIsNotAnError() = runTest {
+        var busy = 0
+        var most = 0
+        answer = {
+            most = maxOf(most, ++busy)
+            delay(60_000)
+            busy--
+        }
+        follow()
+        mods.value = listOf(mod("a", ModLiveSpec()))
+        advanceTimeBy(10 * 60_000L)
+        assertEquals(10, received.size)
+        assertEquals(1, most)
+        assertEquals(1, sound.listening.size)
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test
+    fun aFrameThatNeverEndsDoesNotKeepTheSoundForever() = runTest {
+        answer = { CompletableDeferred<Unit>().await() }
+        follow()
+        mods.value = listOf(mod("a", ModLiveSpec()))
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(1, sound.listening.size)
+        runCurrent()
+        assertTrue(sound.listening.isEmpty())
+        assertEquals(1, received.size)
+        assertEquals(listOf("a: audio.listen stopped: one frame was not finished within 5 minutes"), log)
+    }
+
+    @Test
     fun oneBadFrameIsOnlyWrittenDown() = runTest {
         var count = 0
         answer = { if (count++ % 2 == 0) throw IOException("busy") }

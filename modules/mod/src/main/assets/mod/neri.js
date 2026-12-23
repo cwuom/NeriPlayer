@@ -389,8 +389,23 @@
   }
 
   // ---------- 正在播放的声音 ----------
-  // 应用等这一帧处理完才送下一帧，处理得慢只会少收到几帧，不会越积越多
-  handlers.set('audio.frame', async (frame) => { await live?.listener(frame) })
+  // 应用等这一帧处理完才送下一帧，处理得慢只会少收到几帧，不会越积越多。
+  // 从后台回来、重新给了权限时应用会从头送起，上一帧可能还没处理完，那就等它，刚送来的这一帧不要了
+  const hear = async (listening, frame) => { await listening.listener(frame) }
+  handlers.set('audio.frame', async (frame) => {
+    const listening = live
+    if (!listening) return
+    if (listening.busy) {
+      await listening.busy.catch(() => {})
+      return
+    }
+    listening.busy = hear(listening, frame)
+    try {
+      await listening.busy
+    } finally {
+      listening.busy = null
+    }
+  })
   const countOf = (value, fallback, low, high, what) => {
     const count = Math.round(Number(value ?? fallback))
     if (!(count >= low && count <= high)) throw new RangeError(`${what} must be between ${low} and ${high}`)

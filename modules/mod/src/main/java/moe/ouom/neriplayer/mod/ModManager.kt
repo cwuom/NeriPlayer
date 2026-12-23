@@ -138,7 +138,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 正在试运行的模组，它们拿到的收听记录是编出来的 */
     internal val rehearsals = ModRehearsals()
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
-    private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }, ::deliverLive)
+    private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
     /** 交给模组的歌都从这里出去，模组交回来时才认得出是哪一首 */
     internal val book = ModSongBook(environment.services.library::rebuild)
@@ -326,9 +326,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         live.follow(registry.mods)
     }
 
-    /** 等脚本处理完才返回，权限每一帧都核对。编辑器里试运行也用它 */
-    internal suspend fun deliverLive(modId: String, frame: JsonObject) {
-        call(modId, "audio.frame", frame, ModPermission.AudioRead, LIVE_TIMEOUT_MILLIS)
+    /** 等脚本处理完才返回，权限每一帧都核对。编辑器里试运行也用它，太慢时直接告诉写代码的人 */
+    internal suspend fun deliverLive(modId: String, frame: JsonObject, timeoutMillis: Long = LIVE_TRIAL_TIMEOUT_MILLIS) {
+        call(modId, "audio.frame", frame, ModPermission.AudioRead, timeoutMillis)
     }
 
     /** 立即做一次，编辑器里试运行也用它 */
@@ -803,7 +803,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         private const val ACTION_TIMEOUT_MILLIS = 5L * 60 * 1000
 
         /** 闲置后第一帧要先把脚本启动起来 */
-        private const val LIVE_TIMEOUT_MILLIS = 5_000L
+        private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
         private val MOD_RUNTIME = listOf("core.js", "web.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
