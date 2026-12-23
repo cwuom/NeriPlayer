@@ -50,7 +50,6 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.PlatformOperations
 import moe.ouom.neriplayer.mod.broker.ScreenOperations
 import moe.ouom.neriplayer.mod.broker.SongOperations
-import moe.ouom.neriplayer.mod.broker.data.ModRehearsals
 import moe.ouom.neriplayer.mod.broker.data.UserDataOperations
 import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.broker.withinStorage
@@ -135,8 +134,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val data = PrivateData()
     private val attention = ModAttention(environment.now)
 
-    /** 正在试运行的模组，它们拿到的收听记录是编出来的 */
-    internal val rehearsals = ModRehearsals()
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -180,7 +177,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 servers.operations,
                 SoundOperations { sound }.all,
                 live.all,
-                UserDataOperations(environment.services, book, attention, rehearsals, environment.clock, environment.now) { id, message ->
+                UserDataOperations(environment.services, book, attention, environment.clock, environment.now) { id, message ->
                     logs.append(id, 'i', message)
                 }.all,
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
@@ -193,6 +190,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         traces = traces,
         loadBoot = ::loadBoot,
         idleMillis = ::idleMillis,
+        readsHistory = { registry.find(it)?.manifest?.requestedPermissions?.contains(ModPermission.HistoryRead) == true },
         now = environment.now
     )
 

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.LocalDate
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -31,7 +32,6 @@ internal class HistoryOperations(
     private val history: ModHistory,
     private val book: ModSongBook,
     private val songs: ModSongPicker,
-    private val rehearsals: ModRehearsals,
     private val clock: () -> Clock,
     now: () -> Long
 ) {
@@ -55,7 +55,7 @@ internal class HistoryOperations(
     private fun read(answer: suspend ModHistory.(InstalledMod, JsonElement) -> JsonElement) =
         Operation(ModPermission.HistoryRead) { mod, input ->
             quota.take(mod.id)
-            val source = if (mod.id in rehearsals) SampleHistory(LocalDate.now(clock())) else history
+            val source = if (currentCoroutineContext()[ModRehearsal] != null) SampleHistory(LocalDate.now(clock())) else history
             turn.withLock { source.answer(mod, input) }
         }
 

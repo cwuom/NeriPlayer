@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.authoring
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModTrigger
+import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
@@ -42,7 +44,8 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
 /**
  * 不离开编辑器就能运行模组的某一部分
  *
- * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的。登录要由用户在应用的表单里填，
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的，
+ * 能读它的模组因此另外启动一次脚本。登录要由用户在应用的表单里填，
  * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
  */
 class ModTrials(
@@ -103,7 +106,7 @@ class ModTrials(
     ): ModTrialResult {
         val started = nanoTime()
         return try {
-            val answer = manager.rehearsals.during(modId) { answer(modId, trial, text, playing, given, trigger) }
+            val answer = withContext(ModRehearsal) { answer(modId, trial, text, playing, given, trigger) }
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {

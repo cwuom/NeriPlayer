@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker.data
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,20 +29,13 @@ internal class ModQuota(private val perHour: Int, private val what: String, priv
     fun take(modId: String) = used.computeIfAbsent(modId) { ModAllowance(perHour, now) }.take(1, what)
 }
 
-/** 编辑器和 AI 工具正在试运行的模组。试运行的结果会给开发者和 AI 看到，不能带出用户听过什么 */
-internal class ModRehearsals {
-    private val running = ConcurrentHashMap<String, Int>()
-
-    suspend fun <T> during(modId: String, action: suspend () -> T): T {
-        running.compute(modId) { _, count -> (count ?: 0) + 1 }
-        try {
-            return action()
-        } finally {
-            running.computeIfPresent(modId) { _, count -> (count - 1).takeIf { it > 0 } }
-        }
-    }
-
-    operator fun contains(modId: String): Boolean = running.containsKey(modId)
+/**
+ * 放在协程上下文里，表示这是编辑器或 AI 工具在试运行。结果会给开发者和 AI 看到，不能带出用户听过什么
+ *
+ * 能读收听记录的模组，试运行时另外启动一次脚本，那一次提出的请求全都带着它，包括试运行结束以后才提出的
+ */
+internal object ModRehearsal : CoroutineContext.Element, CoroutineContext.Key<ModRehearsal> {
+    override val key: CoroutineContext.Key<*> get() = this
 }
 
 /** 模组交来的歌。结果要和给的一一对应，所以有一首认不出来就算失败 */

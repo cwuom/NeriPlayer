@@ -140,6 +140,52 @@ class UserDataOperationsTest {
         assertTrue("tapped by the user it is the real one", "听过 0" in click())
     }
 
+    /** 试运行结束以后定时器才响，或者平时读到的还留在变量里，都不能让真的记录出现在试运行里 */
+    @Test
+    fun neitherTimersNorVariablesCarryTheHistoryIntoATrial() = runBlocking {
+        val mod = install(
+            """
+            const titles = async () => (await history.songs()).items.map((it) => it.song.title)
+            setTimeout(async () => console.log('later ' + await titles()), 300)
+            globalThis.kept ??= await titles()
+            return globalThis.kept
+            """,
+            "history.read"
+        )
+        suspend fun later(title: String) = harness.waitFor("$title in the log") { "later $title" in harness.log(ID) }
+        assertTrue("听过 0" in click())
+        later("听过 0")
+        data.queries.clear()
+        val trials = ModTrials(harness.manager)
+        val result = trials.run(mod.id, checkNotNull(trials.of(mod).firstOrNull { it.kind == ModTrial.Kind.Menu }), "", playing = null)
+        assertTrue("${result.error} ${result.value}", "示例歌曲" in result.value.toString() && "听过" !in result.value.toString())
+        later("示例歌曲")
+        assertTrue("nothing was read from the app", data.queries.isEmpty())
+        assertTrue("the user gets the real one again", "听过 0" in click())
+    }
+
+    /** 四种顺序都要试得出来，和真的一样 */
+    @Test
+    fun theSamplesAreSortedAsAsked() = runBlocking {
+        val samples = SampleHistory(LocalDate.of(2026, 3, 20))
+        for (order in ModHistoryOrder.entries) {
+            val query = ModHistoryQuery(order = order, limit = 100)
+            val songs = samples.songs(query)
+            fun rank(songs: List<ModPlayedSong>): Long = when (order) {
+                ModHistoryOrder.Plays -> songs.sumOf { it.plays.count }
+                ModHistoryOrder.Time -> songs.sumOf { it.plays.listenMs }
+                ModHistoryOrder.Recent -> songs.maxOf { it.plays.lastAt }
+                ModHistoryOrder.First -> -songs.minOf { it.plays.firstAt }
+            }
+            val lists = mapOf(
+                "songs" to songs.map { rank(listOf(it)) },
+                "artists" to samples.artists(query).map { artist -> rank(songs.filter { it.song.artist == artist.name }) },
+                "albums" to samples.albums(query).map { album -> rank(songs.filter { it.song.album == album.name }) }
+            )
+            for ((what, ranks) in lists) assertEquals("$what by $order", ranks.sortedDescending() to true, ranks to (ranks.size > 1))
+        }
+    }
+
     @Test
     fun downloadedSongsAreListedWithoutTheirFiles() = runBlocking {
         val answer = run(

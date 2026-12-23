@@ -608,7 +608,7 @@ const plays = await neri.history.of(song)                                       
 - Except for `summary` and `of`, you get one page at a time, 100 entries unless you say otherwise and 500 at most. Pass `next` on as `after`. `null` means there is no more. `neri.collect` reads every page for you and also works with `neri.downloads.list`.
 - A song has one entry per day, there is no finer log. Some very old records have no day. `undated` is `true` then, and numbers by day add up to less.
 - The database does the sums, so do not read every record to add them up. Each mod can read 1200 times an hour.
-- A trial run in the editor or by an AI tool gets made-up sample records. AI tools can see what you write to the log, so do not print real records.
+- A trial run in the editor or by an AI tool gets made-up sample records. If the mod asks for `history.read`, the script is started separately for the trial. Variables and timers begin from scratch and never mix with normal use, and the app goes back to a normal start a little later or on the next use. Only `neri.storage` is shared by both. AI tools can see what you write to the log, so do not print real records.
 
 ### Downloaded songs
 

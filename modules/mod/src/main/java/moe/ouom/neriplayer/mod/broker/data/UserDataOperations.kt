@@ -11,7 +11,6 @@ internal class UserDataOperations(
     services: ModHostServices,
     book: ModSongBook,
     attention: ModAttention,
-    rehearsals: ModRehearsals,
     clock: () -> Clock,
     now: () -> Long,
     record: (modId: String, message: String) -> Unit
@@ -20,7 +19,7 @@ internal class UserDataOperations(
     private val songs = ModSongPicker(book, services::everySong)
 
     val all: Map<String, Operation> =
-        HistoryOperations(data.history, book, songs, rehearsals, clock, now).all +
+        HistoryOperations(data.history, book, songs, clock, now).all +
             DownloadOperations(data.downloads, data.consent, attention, book, songs, record).all +
             CollectionOperations(data, attention, book, songs, record, now).all
 }
