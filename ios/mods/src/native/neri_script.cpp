@@ -101,6 +101,8 @@ bool isOwn(uintptr_t address) { return address >= ownStart && address < ownEnd; 
 bool isInOwnCode(const ucontext_t* context, uintptr_t limit) {
     const auto& registers = context->uc_mcontext->__ss;
     if (!isOwn(__darwin_arm_thread_state64_get_pc(registers))) return false;
+    // 没有建栈帧的小函数只在这里留着是谁调的它
+    if (!isOwn(__darwin_arm_thread_state64_get_lr(registers))) return false;
     uintptr_t frame = __darwin_arm_thread_state64_get_fp(registers);
     uintptr_t previous = 0;
     while (frame > previous && frame < limit && frame % sizeof(uintptr_t) == 0) {

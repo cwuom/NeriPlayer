@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.mod
 
 import androidx.media3.common.Player
-import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
@@ -32,18 +31,11 @@ import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.insight.ChorusSpan
-import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.mod.ModManager
-import moe.ouom.neriplayer.mod.hook.ClimaxSpan
 import moe.ouom.neriplayer.mod.hook.ModPlayback
-import moe.ouom.neriplayer.mod.hook.MoodPart
-import moe.ouom.neriplayer.mod.hook.SongAnalysis
-import moe.ouom.neriplayer.mod.hook.SungLine
-import moe.ouom.neriplayer.mod.hook.SungWord
 import moe.ouom.neriplayer.mod.hook.reportAnalysis
 import moe.ouom.neriplayer.mod.hook.reportCompleted
 import moe.ouom.neriplayer.mod.hook.reportFavorite
@@ -57,13 +49,12 @@ import moe.ouom.neriplayer.ui.component.insight.observeTrackInsight
 /** 连着切歌时不必每一首都去问 */
 private const val SETTLE_MILLIS = 1_000L
 private const val QUEUE_QUIET_MILLIS = 300L
-private const val LIBRARY_QUIET_MILLIS = 1_000L
-
-/** 一下子变了很多首的是同步或导入，不逐首报 */
-private const val MAX_FAVORITE_CHANGES = 20
 
 /** 某一刻的全部本地歌单，[favorites] 是收藏里的歌 */
 internal class PlaylistSnapshot(val playlists: List<LocalPlaylist>, val favorites: List<SongItem>)
+
+/** 歌单从磁盘读出来之前是空的，读出来的那一次不算收藏 */
+internal fun Flow<PlaylistSnapshot>.favorites(): Flow<List<SongItem>> = filter { it.playlists.isNotEmpty() }.map { it.favorites }
 
 /** 放一个队列时，换歌和播放命令紧挨着来，等这么一下就只问一次 */
 private const val TOGETHER_MILLIS = 50L
@@ -78,16 +69,12 @@ internal suspend fun followPlaybackHooks(
     launch { manager.whileWanted(ModHook.TrackCompleted) { PlayerScriptPort.completedSongs.collect(manager::reportCompleted) } }
     launch { manager.whileWanted(ModHook.QueueChanged) { reportQueueChanges(manager) } }
     launch { manager.whileWanted(ModHook.LibraryChanged) { reportLibraryChanges(manager, playlists()) } }
-    launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(playlists(), manager::reportFavorite) } }
+    launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(playlists().favorites(), manager::reportFavorite) } }
     launch { manager.whileWanted(ModHook.LyricLine, ModHook.LyricWord) { reportLyrics(manager) } }
     launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
     launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback, arranging) } }
     launch { manager.whileWanted(ModHook.ArrangeQueue) { arrangeQueues(playback, arranging) } }
     launch { correctSongs(manager, playback) }
-}
-
-private suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: suspend () -> Unit) {
-    mods.map { wanted.any(hooks::isActive) }.distinctUntilChanged().collectLatest { if (it) follow() }
 }
 
 /** 正在播放的歌。打开应用时恢复的上一首要等真的开始播放才算，不为它启动模组 */
@@ -102,26 +89,6 @@ private suspend fun reportQueueChanges(manager: ModManager) =
 @OptIn(FlowPreview::class)
 private suspend fun reportLibraryChanges(manager: ModManager, playlists: Flow<*>) =
     playlists.drop(1).debounce(LIBRARY_QUIET_MILLIS).collect { manager.reportLibrary() }
-
-/** 歌单从磁盘读出来之前是空的，读出来的那一次不算收藏 */
-@OptIn(FlowPreview::class)
-internal suspend fun reportFavoriteChanges(playlists: Flow<PlaylistSnapshot>, report: suspend (SongItem, Boolean) -> Unit) {
-    val favorites = playlists.filter { it.playlists.isNotEmpty() }.map { it.favorites }.distinctUntilChanged()
-    // 从读出来的那一刻比起，之后马上收藏的也算
-    var before = favorites.first()
-    favorites.debounce(LIBRARY_QUIET_MILLIS).collect { now ->
-        val changes = favoriteChanges(before, now)
-        before = now
-        if (changes.size <= MAX_FAVORITE_CHANGES) changes.forEach { (song, favorite) -> report(song, favorite) }
-    }
-}
-
-/** 哪些歌新收藏了，哪些取消了。只换了顺序或改了歌名的不算 */
-internal fun favoriteChanges(before: List<SongItem>, now: List<SongItem>): List<Pair<SongItem, Boolean>> {
-    val old = before.associateBy(SongItem::stableKey)
-    val new = now.associateBy(SongItem::stableKey)
-    return (new - old.keys).values.map { it to true } + (old - new.keys).values.map { it to false }
-}
 
 private suspend fun reportLyrics(manager: ModManager) {
     var last: PlayingLyricLine? = null
@@ -141,20 +108,6 @@ private suspend fun reportLyrics(manager: ModManager) {
     }
 }
 
-/** 歌词还没加载、属于上一首歌，或者两句之间，都当作没有在唱 */
-internal fun sungLine(line: PlayingLyricLine?, songKey: String): SungLine {
-    val entry = line?.entry?.takeIf { line.songKey == songKey } ?: return SungLine(-1, "", null, 0L, 0L, emptyList())
-    fun inSong(lyricMs: Long) = max(0L, lyricMs - line.offsetMs)
-    var from = 0
-    val words = entry.words.orEmpty().mapNotNull { word ->
-        val to = (from + word.charCount).coerceAtMost(entry.text.length)
-        val text = entry.text.substring(from, to)
-        from = to
-        if (text.isEmpty()) null else SungWord(text, inSong(word.startTimeMs), inSong(word.endTimeMs))
-    }
-    return SungLine(line.index, entry.text, line.translation, inSong(entry.startTimeMs), inSong(entry.endTimeMs), words)
-}
-
 /** 结论可能晚于开始播放才算出来，也可能先有高潮再有情绪，有变化就再送一次 */
 private suspend fun reportAnalysis(manager: ModManager) = startedSongs().collectLatest { song ->
     awaitPlaying()
@@ -164,19 +117,6 @@ private suspend fun reportAnalysis(manager: ModManager) = startedSongs().collect
     ).map { it.insight }.filterNotNull().distinctUntilChanged().collect { insight ->
         analysisOf(insight)?.let { manager.reportAnalysis(song, it) }
     }
-}
-
-internal fun analysisOf(insight: TrackInsight): SongAnalysis? {
-    val mood = insight.mood
-    // 粗略估计的主高潮还没有得到印证，应用自己也不画出来
-    val chorus = insight.chorus?.takeIf { !it.tentative }
-    if (mood == null && chorus == null) return null
-    return SongAnalysis(
-        bpm = mood?.bpm,
-        climaxes = chorus?.let { listOf(it.main) + it.others }.orEmpty().sortedBy(ChorusSpan::startMs).map { ClimaxSpan(it.startMs, it.endMs) },
-        moods = mood?.moods.orEmpty().map { MoodPart(it.mood.storageKey, it.weight, energy = it.mood.arousal, brightness = it.mood.valence) },
-        tags = mood?.tags.orEmpty()
-    )
 }
 
 /** 换歌，或者重新放了一个队列。放的还是同一首时，后面排的已经换了，也要重新问 */

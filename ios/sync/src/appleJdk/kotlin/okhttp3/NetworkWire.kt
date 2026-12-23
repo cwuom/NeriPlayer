@@ -12,7 +12,6 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import okhttp3.wire.neri_wire_receive
@@ -173,7 +172,7 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
     }
 
     private fun receive() = neri_wire_receive(checkNotNull(connection), MAX_CHUNK) { bytes, size, isComplete, error ->
-        val content = bytes?.readBytes(size.toInt())
+        val content = bytes?.let { from -> ByteArray(size.toInt()).also { if (it.isNotEmpty()) it.usePinned { into -> platform.posix.memcpy(into.addressOf(0), from, size) } } }
         locked {
             isReceiving = false
             content?.let(received::write)

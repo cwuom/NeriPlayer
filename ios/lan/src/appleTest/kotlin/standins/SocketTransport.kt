@@ -115,7 +115,8 @@ object SocketTransport : Interceptor {
             connect(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) == 0
         }
         if (connected) return fd
+        val reason = platform.posix.errno
         platform.posix.close(fd)
-        throw ConnectException("cannot connect to port $port")
+        throw ConnectException("cannot connect to port $port: error $reason")
     }
 }

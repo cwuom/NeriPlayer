@@ -136,6 +136,19 @@ data class PlayQueue(
         )
     }
 
+    /** 打乱之前是不是正好这个顺序 */
+    fun isInOrder(keys: List<String>): Boolean = keys == if (shuffled) naturalOrder else songs.map { it.key }
+
+    /** 换成另一批歌，正在放的留着，[wanted] 里没有它就放回最前面。随机播放开着时照新的一批重新洗 */
+    fun rearranged(wanted: List<Song>, random: Random = Random): PlayQueue {
+        val playing = current ?: return this
+        val known = songs.associateBy { it.key }
+        val unique = wanted.distinctBy { it.key }.map { known[it.key] ?: it }
+        val next = if (unique.any { it.key == playing.key }) unique else listOf(playing) + unique
+        val plain = copy(songs = next, index = next.indexOfFirst { it.key == playing.key }, shuffled = false, naturalOrder = emptyList(), recommended = emptySet())
+        return if (shuffled) plain.shuffle(random) else plain
+    }
+
     // region 心动模式
 
     /** 心动模式和随机播放只能开一个 */

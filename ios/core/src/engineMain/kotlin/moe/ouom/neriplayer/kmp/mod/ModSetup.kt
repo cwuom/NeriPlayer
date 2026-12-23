@@ -30,6 +30,7 @@ internal fun createMods(
     val songs = SongBridge(library)
     val now = { Clock.System.now().toEpochMilliseconds() }
     val screen = HostScreen(main, now) { action -> work.launch { action() } }
+    val ports = HostPorts()
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
     val manager = createModManager(
@@ -46,9 +47,10 @@ internal fun createMods(
             directory = File(config.homePath),
             readAsset = { name -> File(config.assetsPath, name).readBytes().decodeToString() },
             installStamp = config.installStamp,
-            tunnelled = ::isTunnelled
+            tunnelled = ::isTunnelled,
+            ports = ports
         )
     )
     val audio = ModAudio(manager, HostLxPlatforms(songs, netease), ModMedia(::isTunnelled))
-    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, songs, now), work, main)
+    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, songs, now), ports, work, main)
 }

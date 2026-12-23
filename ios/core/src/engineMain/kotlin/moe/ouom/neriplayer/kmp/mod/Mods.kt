@@ -54,6 +54,7 @@ class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
+    ownPorts: HostPorts,
     private val work: CoroutineScope, private val main: CoroutineDispatcher
 ) {
     private val ui = CoroutineScope(SupervisorJob() + main)
@@ -62,11 +63,14 @@ class Mods internal constructor(
     /** 模组改的背景、动效、图标和主题色 */
     val visuals: ModVisuals = ModVisuals(manager, ui)
 
+    val ports: ModOpenPorts = ModOpenPorts(manager, ownPorts, ui)
+
     /** 启动时调用一次。只读一份索引，没有打开的模组时不会启动脚本引擎 */
     fun start(surface: ModSurface) {
         screen.surface = surface
         work.launch { manager.load() }
         work.launch { manager.keepTasks() }
+        work.launch { manager.keepServers() }
     }
 
     /** 回到前台时调用，按日期生效的外观随之切换 */

@@ -43,12 +43,12 @@ internal class PlaySession(val song: Song, var stream: ResolvedStream, val start
     var positionMs = 0L
     var durationMs = song.durationMs
 
-    val isNearEnd: Boolean get() = durationMs > 0 && positionMs >= durationMs - NEAR_END_MS
-
-    private companion object {
-        const val NEAR_END_MS = 3_000L
-    }
+    val isNearEnd: Boolean get() = isNearEnd(positionMs, durationMs)
 }
+
+private const val NEAR_END_MS = 3_000L
+
+internal fun isNearEnd(positionMs: Long, durationMs: Long): Boolean = durationMs > 0 && positionMs >= durationMs - NEAR_END_MS
 
 /** 旁听播放过程，不能影响播放。回调都在主线程 */
 internal interface PlaybackWatcher {

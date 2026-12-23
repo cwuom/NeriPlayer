@@ -75,6 +75,9 @@ import platform.posix.usleep
 private const val PORT_TRIES = 25
 private const val PORT_RETRY_US = 20_000u
 
+/** 还没来得及接的连接最多排多少个，再多的系统会直接回绝 */
+private const val WAITING_PEERS = 128
+
 internal fun socketFailure(action: String): SocketException = SocketException("$action: ${strerror(errno)?.toKString() ?: errno}")
 
 /** 端口已经有人用着 */
@@ -206,23 +209,25 @@ internal class Listener(
     private val calls = EmptyCalls()
 
     private fun acceptAll() {
+        var hasMet = false
         while (true) {
             val peer = accept(fd, null, null)
-            if (peer < 0 && errno != EINTR) {
-                val reason = errno
-                if (calls.areTooMany()) { close(); return failed(SocketException("accept: the port is gone")) }
-                platform.posix.set_posix_errno(reason)
-            }
             if (peer >= 0) {
+                hasMet = true
                 // 接进来的连接会继承“不等待”，不改回来的话对方慢一点就被当成断了
                 setBlocking(peer, true)
                 accepted(peer)
                 continue
             }
             when (errno) {
-                EINTR, ECONNABORTED -> continue
+                EINTR -> continue
+                ECONNABORTED -> { hasMet = true; continue }
                 // 连接太多时歇着等下一次
-                EAGAIN, EMFILE, ENFILE -> return
+                EAGAIN, EMFILE, ENFILE -> {
+                    if (hasMet || !calls.areTooMany()) return
+                    close()
+                    return failed(SocketException("accept: the port is gone"))
+                }
                 // 多半是应用被挂起过，监听已经作废
                 else -> { val error = socketFailure("accept"); close(); return failed(error) }
             }
@@ -259,7 +264,7 @@ internal class Listener(
                     octets?.forEachIndexed { index, octet -> sin6_addr.__u6_addr.__u6_addr8[index] = octet.toUByte() }
                 }
                 repeat(PORT_TRIES) {
-                    if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in6>().convert()) == 0 && listen(fd, 32) == 0) return fd
+                    if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in6>().convert()) == 0 && listen(fd, WAITING_PEERS) == 0) return fd
                     // 刚停下的那个在别的队列上关，晚一点点才真的让出端口
                     if (port == 0 || errno != EADDRINUSE) throw socketFailure("listen").also { platform.posix.close(fd) }
                     usleep(PORT_RETRY_US)
@@ -278,7 +283,7 @@ internal class Listener(
 }
 
 /** 数一秒之内有多少次叫醒了却没有人。偶尔几次是对方在接手之前走掉了，很正常 */
-internal class EmptyCalls(private val limit: Int = 200, private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
+internal class EmptyCalls(private val limit: Int = 5_000, private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
     private var since = 0L
     private var count = 0
 

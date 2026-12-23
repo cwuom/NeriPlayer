@@ -43,7 +43,8 @@ class RudePeerTest {
         val server = Web().apply { start(5_000, true) }
         try {
             repeat(300) {
-                val fd = SocketTransport.dial(server.listeningPort)
+                // 来得太快、排队的位置满了会被系统回绝，这不是这里要看的
+                val fd = runCatching { SocketTransport.dial(server.listeningPort) }.getOrElse { return@repeat Thread.sleep(5) }
                 REQUEST.usePinned { platform.posix.write(fd, it.addressOf(0), REQUEST.size.convert()) }
                 hangUp(fd)
             }
