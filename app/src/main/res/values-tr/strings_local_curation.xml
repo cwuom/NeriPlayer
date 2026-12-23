@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Sözler ve kapaklar</string>
-    <string name="local_curation_entry">Söz ve kapak eşleştir</string>
     <string name="local_curation_section_lyrics">Şarkı sözleri</string>
     <string name="local_curation_section_cover">Kapak</string>
     <string name="local_curation_mode_skip">Atla</string>

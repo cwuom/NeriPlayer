@@ -149,6 +149,24 @@ class PlaylistSearchLocaleStateTest {
         assertEquals(1, reads.get())
     }
 
+    @Test
+    fun `names saved somewhere else are searched as soon as they change`() {
+        val savedNames = mutableStateOf(emptyMap<Long, String>())
+        composeRule.setContent {
+            val names = savedNames.value
+            val results = rememberPlaylistSearchResults(
+                query = "Sunny",
+                items = songs,
+                tokens = { listOf(it.name, names[it.id]) },
+                extra = names
+            )
+            Text("results=" + results.joinToString { it.id.toString() })
+        }
+        waitForText("results=")
+        composeRule.runOnIdle { savedNames.value = mapOf(1L to "Sunny Day") }
+        waitForText("results=1")
+    }
+
     private fun waitForText(text: String) {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()

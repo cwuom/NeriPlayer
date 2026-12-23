@@ -33,7 +33,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
-import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import moe.ouom.neriplayer.lyrics.align.measureLyricShift
 import java.io.IOException
@@ -45,6 +44,9 @@ internal interface LyricAlignPort {
 
     /** 装好了就有，不管有没有开启；用户自己点的校准只看它 */
     val installedAssets: Flow<LyricAlignAssets?>
+
+    /** 自带逐字时间的歌词也要校准 */
+    val alwaysCalibrate: Flow<Boolean>
 
     /** 播放器换了音频地址就有新值；同一首歌也可能中途换成另一版录音 */
     val media: Flow<Any?>
@@ -68,7 +70,7 @@ class LyricAligner internal constructor(
     private val port: LyricAlignPort,
     private val engine: LyricAlignEngine,
     private val store: LyricAlignmentStore,
-    private val recalibrated: RecalibratedLyrics,
+    private val choices: LyricChoices,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
     /** 播放页以外显示的歌词不会自己跟着变，要重新取一遍 */
@@ -112,9 +114,9 @@ class LyricAligner internal constructor(
     fun align(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): Flow<LyricAlignUpdate> {
         if (entries.isEmpty()) return flowOf(LyricAlignUpdate.Idle)
         val request = Request(song, entries, lyricOffsetMs)
-        return combine(port.assets, port.media, replacing(request)) { assets, _, replacing -> assets to replacing }
-            .transformLatest { (assets, replacing) ->
-                emitAll(steps(request, assets.takeIf { replacing }).map { it.shown(request) })
+        return combine(port.assets, port.media, calibrationOf(request)) { assets, _, calibration -> assets to calibration }
+            .transformLatest { (assets, calibration) ->
+                emitAll(steps(request, assets.takeIf { calibration != LyricCalibration.NONE }).map { it.shown(request, calibration) })
             }
             .distinctUntilChanged()
             .flowOn(dispatcher)
@@ -129,10 +131,12 @@ class LyricAligner internal constructor(
     fun measureOffset(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): Flow<LyricOffsetUpdate> {
         if (entries.isEmpty()) return flowOf(LyricAlignUpdate.Idle)
         val request = Request(song, entries, lyricOffsetMs)
-        val replaced = combine(port.assets, replacing(request)) { assets, replacing -> replacing && assets != null }
-        return combine(port.installedAssets, port.media, replaced) { assets, _, replacing -> assets to replacing }
-            .transformLatest { (assets, replacing) ->
-                emitAll(steps(request, assets).map { it.measured(request, replacing) })
+        val shown = combine(port.assets, calibrationOf(request)) { assets, calibration ->
+            if (assets == null) LyricCalibration.NONE else calibration
+        }
+        return combine(port.installedAssets, port.media, shown) { assets, _, calibration -> assets to calibration }
+            .transformLatest { (assets, calibration) ->
+                emitAll(steps(request, assets).map { it.measured(request, calibration) })
             }
             .distinctUntilChanged()
             .flowOn(dispatcher)
@@ -155,7 +159,7 @@ class LyricAligner internal constructor(
      */
     internal fun followAvailability() {
         scope.launch {
-            port.assets.map { it?.version }.distinctUntilChanged().drop(1).collect { onTimesChanged() }
+            combine(port.assets.map { it?.version }, port.alwaysCalibrate, ::Pair).distinctUntilChanged().drop(1).collect { onTimesChanged() }
         }
         scope.launch(dispatcher) {
             port.installedAssets.map { it != null }.distinctUntilChanged().drop(1).filterNot { it }.collect { turn.withLock { store.clear() } }
@@ -163,15 +167,15 @@ class LyricAligner internal constructor(
     }
 
     /** 歌词自带逐字时间时，改用听出来的；它们从换上那一刻的偏移算起 */
-    fun recalibrate(song: SongItem, entries: List<LyricEntry>) = changeRecalibrated {
+    fun recalibrate(song: SongItem, entries: List<LyricEntry>) = change {
         clearStartingOffset(song, entries)
-        recalibrated.add(lyricFingerprint(entries))
+        choices.recalibrate(lyricFingerprint(entries))
     }
 
     /** 用回歌词自带的逐字时间 */
-    fun restore(entries: List<LyricEntry>) = changeRecalibrated { recalibrated.remove(lyricFingerprint(entries)) }
+    fun restore(entries: List<LyricEntry>) = change { choices.keepOriginal(lyricFingerprint(entries)) }
 
-    private fun changeRecalibrated(change: suspend () -> Unit) {
+    private fun change(change: suspend () -> Unit) {
         scope.launch {
             withContext(dispatcher) { change() }
             onTimesChanged()
@@ -194,36 +198,32 @@ class LyricAligner internal constructor(
         store.read(key)?.let { store.write(key, StoredAlignment(it.alignment)) }
     }
 
-    /** 没有逐字时间的歌词自动换上；自带的只在用户选了重新校准以后才换 */
-    private fun replacing(request: Request): Flow<Boolean> =
-        if (request.hasWords) recalibrated.fingerprints.map { request.fingerprint in it }.distinctUntilChanged() else flowOf(true)
+    /** 没有逐字时间的歌词自动换上；自带的要看用户的选择和始终校准的开关 */
+    private fun calibrationOf(request: Request): Flow<LyricCalibration> =
+        if (request.hasWords) choices.calibrationOf(request.fingerprint, port.alwaysCalibrate) else flowOf(LyricCalibration.ALL_WORDS)
 
     private fun steps(request: Request, assets: LyricAlignAssets?): Flow<Step> = flow {
         if (assets == null) emit(Step.Progress(LyricAlignUpdate.Idle)) else follow(request, assets)
     }
 
-    private fun Step.shown(request: Request): LyricAlignUpdate = when (this) {
+    private fun Step.shown(request: Request, calibration: LyricCalibration): LyricAlignUpdate = when (this) {
         is Step.Progress -> update
-        is Step.Done -> if (stored.alignment.usable) {
-            LyricAlignUpdate.Aligned(
-                lyrics = applyLyricAlignment(request.entries, stored.alignment, startingOffset(request)),
-                alignedLines = stored.alignment.trustedLines,
-                totalLines = stored.alignment.lines.size
-            )
-        } else {
-            LyricAlignUpdate.NoMatch
-        }
+        is Step.Done -> calibrated(request, calibration) ?: LyricAlignUpdate.NoMatch
     }
 
-    private fun Step.measured(request: Request, replacing: Boolean): LyricOffsetUpdate = when (this) {
+    private fun Step.measured(request: Request, calibration: LyricCalibration): LyricOffsetUpdate = when (this) {
         is Step.Progress -> update
         is Step.Done -> when {
             !stored.alignment.usable -> LyricAlignUpdate.NoMatch
-            replacing -> LyricOffsetUpdate.Measured(startingOffset(request))
+            calibrated(request, calibration) != null -> LyricOffsetUpdate.Measured(startingOffset(request))
             else -> measureLyricShift(request.entries, stored.alignment)?.let { LyricOffsetUpdate.Measured(-it) }
                 ?: LyricOffsetUpdate.Uneven
         }
     }
+
+    /** 返回 null 时继续显示原来的歌词 */
+    private fun Step.Done.calibrated(request: Request, calibration: LyricCalibration): LyricAlignUpdate.Aligned? =
+        stored.alignment.calibrate(request.entries, calibration) { startingOffset(request) }
 
     /** 第一次换上时记下当时的偏移 */
     private fun Step.Done.startingOffset(request: Request): Long =
@@ -357,6 +357,22 @@ class LyricAligner internal constructor(
         forgetJob = scope.launch(dispatcher) {
             delay(KEEP_HEARD_MS)
             turn.withLock { forget() }
+        }
+    }
+
+    /**
+     * 借用模型去听不在播放的歌，和正在播放的歌轮流来
+     *
+     * 先放掉听过的那首，两首歌的分析结果不会同时占着内存
+     */
+    internal suspend fun <T> borrow(work: suspend (LyricAlignEngine) -> T): T = withContext(dispatcher) {
+        turn.withLock {
+            releaseHeard()
+            try {
+                work(engine)
+            } finally {
+                forgetLater()
+            }
         }
     }
 

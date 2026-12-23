@@ -353,6 +353,20 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
+    fun `a preferred mod goes before a copy of another quality which plays when the mod has nothing`() = runTest {
+        val otherQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true, yieldsToMods = true))
+        assertSame(CACHED, resolver(completeCache = otherQuality).resolveSongUrl(SONG))
+        assertTrue("without such a mod nothing is asked", modAudio.asked.isEmpty())
+
+        modAudio.beforePlatform = STREAM
+        assertEquals(STREAM.url, (resolver(completeCache = otherQuality).resolveSongUrl(SONG) as SongUrlResult.Success).url)
+
+        val chosenQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true))
+        assertSame(CACHED, resolver(completeCache = chosenQuality).resolveSongUrl(SONG))
+        assertTrue(requestedLevels.isEmpty())
+    }
+
+    @Test
     fun `a song of a missing mod is reported once and never sent to netease`() = runTest {
         modAudio.own = { throw ModUnavailableException() }
 
@@ -423,8 +437,14 @@ class SongUrlResolverNeteaseRetryTest {
         if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
     })
 
+    private fun completeCopy(found: CachedSongPlayback): CompletePlaybackCache =
+        mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
+            if (invocation.method.name.startsWith("find")) found else RETURNS_DEFAULTS.answer(invocation)
+        })
+
     private fun resolver(
-        prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java)
+        prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java),
+        completeCache: CompletePlaybackCache = CompletePlaybackCache(engine, mediaItems, urlCache, recheck)
     ) = SongUrlResolver(
         engine = engine,
         currentMedia = CurrentPlaybackMediaOwner(),
@@ -432,7 +452,7 @@ class SongUrlResolverNeteaseRetryTest {
         listenTogetherGate = listenTogetherGate,
         listenTogetherStreams = listenTogetherStreams,
         playbackMediaItems = mediaItems,
-        completeCache = CompletePlaybackCache(engine, mediaItems, urlCache, recheck),
+        completeCache = completeCache,
         localPlayback = mock(LocalPlaybackUrls::class.java),
         genericUrlPrefetch = prefetch,
         storagePermissionEvents = mock(StoragePermissionEvents::class.java),

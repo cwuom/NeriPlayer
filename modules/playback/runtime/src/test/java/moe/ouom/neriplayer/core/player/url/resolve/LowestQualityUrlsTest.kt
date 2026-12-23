@@ -108,6 +108,18 @@ class LowestQualityUrlsTest {
     }
 
     @Test
+    fun `a song that is not playing is taken from its own platform and nowhere else`() = runTest {
+        assertEquals(listOf("https://n.test/a.mp3"), resolver().lowestQualityUrls(NETEASE.copy(channelId = ListenTogetherChannels.NETEASE)))
+        requested.clear()
+
+        assertTrue(resolver().lowestQualityUrls(SongItem(5L, "local", "a", "__local_files__", 0L, 1L, null)).isEmpty())
+        assertTrue(requested.isEmpty())
+
+        resolver().lowestQualityUrls(YOUTUBE.copy(channelId = null, album = "", neteaseArtists = null))
+        assertEquals("older songs are known by their address", 1, requested.size)
+    }
+
+    @Test
     fun `only ordinary streams with an address count as low quality`() {
         assertNull(lowestBitrateStream(listOf(stream("", 64), stream("https://b.test/dolby", 48, tag = "dolby"))))
         val unknown = stream("https://b.test/unknown", 0)
