@@ -7,6 +7,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.ModPageLink
@@ -100,11 +101,17 @@ internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
     return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
 }
 
+/** 上次读到的顺序，再次进入页面时先用它，模组的标签从第一帧就在 */
+@Volatile
+private var lastModSourceOrder: List<String>? = null
+
 /** 按用户排的顺序。顺序还没读出来时返回 null，免得先打开一个排在后面的来源 */
 @Composable
 internal fun rememberOrderedModSources(vararg methods: String): List<ModSourceEntry>? {
     val sources = rememberModSources(*methods)
-    val order by AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
+    val saved = AppContainer.settingsRepo.sourceOrders
+    val order by remember(saved) { saved.modSourceOrderFlow.onEach { lastModSourceOrder = it } }
+        .collectAsStateWithLifecycle(initialValue = remember { lastModSourceOrder })
     return remember(sources, order) { order?.let { modSourcesInOrder(sources, it) } }
 }
 

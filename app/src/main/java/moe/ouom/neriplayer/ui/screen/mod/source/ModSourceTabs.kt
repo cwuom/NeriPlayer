@@ -206,7 +206,7 @@ private fun LazyListScope.modShelfItems(modId: String, state: ModBrowseState, of
         ModRadioRow(AppContainer.mods, modId, offlineMode)
     }
     playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
-        modGroupTitle(group, first = index == 0)
+        modGroupTitle(group, playlists.size, first = index == 0)
         modPlaylists(group, playlists, offlineMode, opener)
     }
     modTargets(state.targets, offlineMode, opener::target)

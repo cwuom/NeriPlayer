@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.mod.source.saved
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -12,8 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
@@ -80,12 +87,18 @@ private fun shelfLabel(kind: ModTargetKind): Int = when (kind) {
 internal fun playlistGroups(playlists: List<ModPlaylist>): List<Pair<String, List<ModPlaylist>>> =
     playlists.groupBy(ModPlaylist::group).toList().sortedBy { (group, _) -> group.isNotEmpty() }
 
-internal fun LazyListScope.modGroupTitle(group: String, first: Boolean) {
+/** 组名后面写这一组有几个歌单 */
+internal fun LazyListScope.modGroupTitle(group: String, count: Int, first: Boolean) {
     if (group.isNotEmpty()) item(key = "group:$group", contentType = "mod:header") {
-        Text(
-            group, Modifier.padding(start = 16.dp, end = 16.dp, top = if (first) 8.dp else 20.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.titleMedium
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (first) 12.dp else 24.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() },
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically
+        ) {
+            Text(
+                group, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

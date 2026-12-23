@@ -105,7 +105,7 @@ internal fun NeteasePlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
         subject = { playlist.modSubject() },
@@ -132,7 +132,7 @@ internal fun BiliPlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
         subject = { playlist.modSubject() },
@@ -164,7 +164,7 @@ internal fun YouTubePlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
         subject = { playlist.modSubject() },
@@ -267,7 +267,7 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
         subject = { playlist.modSubject() },
@@ -313,7 +313,7 @@ private fun LinkedCollectionRow(
                 context.performHapticFeedback()
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LinkedCollectionCover(title, coverUrl, offlineMode, fallbackIcon)
@@ -341,7 +341,7 @@ private fun LinkedCollectionCover(
     val context = LocalContext.current
     val visibleCoverUrl = exploreVisibleCoverUrl(coverUrl)
     Box(
-        modifier = Modifier.size(52.dp).clip(neriRoundedShape(12.dp)),
+        modifier = Modifier.size(56.dp).clip(neriRoundedShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         if (visibleCoverUrl != null) {

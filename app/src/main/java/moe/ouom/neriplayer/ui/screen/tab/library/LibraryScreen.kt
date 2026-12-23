@@ -199,17 +199,20 @@ internal fun rememberHotPlaylists(
  * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
  * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
  * 分页挪到原标签后页码变化会再触发一次回报。
+ * 模组的标签要等它们的顺序读出来才有，在那之前找不到不等于没有了，既不挪也不回报，否则从歌单返回会落到第一个标签。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryPagerTabSync(
+internal fun LibraryPagerTabSync(
     pagerState: PagerState,
     tabOrder: LibraryTabOrder,
     initialTab: LibraryTab?,
     onTabChange: (LibraryTab) -> Unit
 ) {
     val orderedTabs = tabOrder.tabs
-    LaunchedEffect(initialTab, orderedTabs) {
+    val waiting = !tabOrder.loaded && initialTab != null && initialTab.asVisibleLibraryTab() !in orderedTabs
+    LaunchedEffect(initialTab, orderedTabs, waiting) {
+        if (waiting) return@LaunchedEffect
         val targetPage = libraryTabPageOf(orderedTabs, initialTab)
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
@@ -218,7 +221,7 @@ private fun LibraryPagerTabSync(
     var reportedTabs by remember { mutableStateOf(orderedTabs) }
     LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded) {
         // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
-        if (initialTab == null && !tabOrder.loaded) return@LaunchedEffect
+        if (waiting || initialTab == null && !tabOrder.loaded) return@LaunchedEffect
         if (reportedTabs != orderedTabs) {
             reportedTabs = orderedTabs
             if (initialTab != null) return@LaunchedEffect
