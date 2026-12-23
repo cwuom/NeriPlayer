@@ -12,6 +12,7 @@ import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.audio.LxSongId
 import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
@@ -149,9 +150,9 @@ class ModSourceExamplesTest {
         assertEquals(listOf("Song 1", "02"), songs.map { it.name })
         assertEquals(listOf(61_500L, 0L), songs.map { it.durationMs })
         val requested = requests.size
-        assertEquals("http://$host/download/item-1/d1/01%20Song%20%231.mp3", audio.resolve(songs.first(), "standard").url)
+        assertEquals("http://$host/download/item-1/d1/01%20Song%20%231.mp3", plain(audio.resolve(songs.first(), "standard").url))
         audio.resolve(songs.first(), "lossless").let {
-            assertEquals("http://$host/download/item-1/d1/01%20Song%20%231.flac", it.url)
+            assertEquals("http://$host/download/item-1/d1/01%20Song%20%231.flac", plain(it.url))
             assertEquals("audio/flac", it.mimeType)
         }
         assertEquals("the item is fetched once", requested, requests.size)
@@ -159,7 +160,7 @@ class ModSourceExamplesTest {
         val page = catalog.search(mod.id, "a:b) OR (c", 1)
         assertTrue(page.hasMore)
         assertEquals("collection:netlabels AND (a b OR c) AND mediatype:audio", requests.last().url.queryParameter("q")?.replace(Regex(" +"), " "))
-        assertTrue(audio.resolve(page.songs.single(), "exhigh").url.endsWith(".mp3"))
+        assertEquals(true, plain(audio.resolve(page.songs.single(), "exhigh").url)?.endsWith(".mp3"))
     }
 
     @Test

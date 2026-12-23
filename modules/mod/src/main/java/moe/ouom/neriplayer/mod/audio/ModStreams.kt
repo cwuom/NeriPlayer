@@ -52,15 +52,20 @@ internal class ModStreams(private val owners: ModMedia) {
         }
         val declared = listOf(fields["url"]) + (fields["urls"] as? JsonArray).orEmpty()
         val urls = declared.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter(String::isNotBlank)
-            .map(ModMedia::withoutFragment).distinct()
+            .map(ModMedia::withoutFragment).distinct().take(MAX_ADDRESSES)
         if (urls.isEmpty()) throw IOException("no playable url")
         val mimeType = fields.text("mimeType")?.takeIf { it.startsWith("audio/") || it.startsWith("application/") }
-        val media = urls.map { ModMedia.markPlaylist(requireAllowed(mod, it), mimeType, mod.id) ?: it }
+        val playlists = LinkedHashSet<String>()
+        val media = urls.map { url ->
+            ModMedia.markPlaylist(requireAllowed(mod, url), mimeType, mod.id)?.also(playlists::add)
+                ?: ModMedia.markOwner(url, mod.id)
+        }
         owners.remember(media, mod.id, fields["headers"] as? JsonObject)
         val quality = ModQuality.find(fields.text("quality")) ?: wanted
         return ModStream(
             url = media.first(),
             candidateUrls = media.drop(1),
+            playlistUrls = playlists,
             mimeType = mimeType,
             durationMs = ModSongs.durationMillis(fields).takeIf { it > 0 },
             quality = quality.key,
@@ -71,6 +76,9 @@ internal class ModStreams(private val owners: ModMedia) {
     }
 
     companion object {
+        /** 一首歌最多留这么多个地址，前面的都取不到时后面的多半也取不到 */
+        private const val MAX_ADDRESSES = 16
+
         /** `.invalid` 是应用内部地址的保留后缀，请求它会带上用户自己的服务器凭据 */
         private const val RESERVED_SUFFIX = ".invalid"
 

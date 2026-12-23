@@ -186,6 +186,9 @@ internal class ModTestHarness(
         private const val CLOSE_MILLIS = 5_000L
         const val ID = "com.example.test"
 
+        /** 去掉写在播放地址里的模组标识 */
+        fun plain(url: String?): String? = url?.substringBefore('#')
+
         fun neri(body: String, vararg tags: String): String = buildString {
             appendLine("/**")
             appendLine(" * @neri 1")
