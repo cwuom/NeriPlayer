@@ -198,6 +198,7 @@ internal class Listener(
     private val fd = listening(host, wanted)
     val port: Int = portOf(fd)
     private val source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd.convert(), 0u, queue)
+    private var isClosed = false
 
     init {
         dispatch_source_set_event_handler(source) { acceptAll() }
@@ -216,7 +217,7 @@ internal class Listener(
                 hasMet = true
                 // 接进来的连接会继承“不等待”，不改回来的话对方慢一点就被当成断了
                 setBlocking(peer, true)
-                accepted(peer)
+                if (!hand(peer)) return
                 continue
             }
             when (errno) {
@@ -234,7 +235,17 @@ internal class Listener(
         }
     }
 
-    fun close() = dispatch_source_cancel(source)
+    /** 交出去的途中不能关。返回还接不接下一个 */
+    private fun hand(peer: Int): Boolean = synchronized(this) {
+        if (isClosed) platform.posix.close(peer) else accepted(peer)
+        !isClosed
+    }
+
+    /** 返回以后一个连接都不会再交出去，正在交的那个会先等它交完，接手的人才能放心收拾。锁可以重入，在交出去的途中自己关也行 */
+    fun close() {
+        synchronized(this) { isClosed = true }
+        dispatch_source_cancel(source)
+    }
 
     private companion object {
         // 对方在我们接手之前就掐断的连接，关不掉“写不出去就结束进程”那个选项，只能整个进程都不理这个信号
