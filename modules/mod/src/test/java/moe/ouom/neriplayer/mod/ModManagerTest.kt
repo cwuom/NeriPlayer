@@ -394,10 +394,31 @@ class ModManagerTest {
             transform( buildJsonObject { put("wait", true) }, 30_000)
         }
         kotlinx.coroutines.delay(200)
-        harness.connector.died()
+        harness.connector.died(emptySet())
         assertEquals(buildJsonObject { put("wait", true) }, withTimeout(5_000) { waiting.await() })
         val answer = transform( buildJsonObject { put("wait", false) }, 5_000)
         assertEquals("ok", answer.jsonObject["lyric"].text())
+    }
+
+    /** 脚本把整个进程弄没了的时候，只算在正执行的那个头上，次数多了就停用它 */
+    @Test
+    fun aModThatKeepsCrashingTheScriptProcessIsTurnedOff() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
+        repeat(3) { attempt ->
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+            harness.connector.died(setOf(ID, "com.example.other"))
+            harness.waitFor("crash ${attempt + 1}") { harness.log(ID).split("script process crashed").size > attempt + 1 }
+        }
+        harness.waitFor("halt") { manager.haltNews.value.singleOrNull()?.id == ID }
+        assertEquals(ModHalt.Faulty, manager.find(ID)?.halt)
+
+        val reopened = harness.create()
+        harness.waitFor("closing the app does not count as seen") { reopened.haltNews.value.singleOrNull()?.id == ID }
+        manager.haltsSeen()
+        harness.waitFor("news read") { manager.haltNews.value.isEmpty() }
+        assertEquals("it stays off", ModHalt.Faulty, manager.find(ID)?.halt)
+        manager.setEnabled(ID, true)
+        assertTrue(checkNotNull(manager.find(ID)).switchedOn)
     }
 
     /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */

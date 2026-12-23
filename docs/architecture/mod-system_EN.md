@@ -93,7 +93,9 @@ Which call caused a request is told by the call number the script sends. Without
 | Handling one message | 4 seconds | Same |
 | Stuck inside one built-in function | 12 seconds | The interrupt callback only fires between bytecodes, and a few built-ins can run for a long time without returning. `TurnWatchdog` then ends the whole isolated process |
 
-The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off, and its page shows why.
+The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off. A dialog says so, and its page shows why.
+
+When the isolated process itself crashes, because of a bug in the engine or a script that exploits one, it cannot say who did it. So the two processes share a small piece of memory with one byte per mod: 1 while it runs code, 0 when it stops (`TurnBoard`). The main process can still read it after the other one is gone, and records the failure only for the mods that were running. This costs two extra bytes written per turn.
 
 `eval` and `new Function` are removed when the engine is created, and `import` only finds files of the same package, so what a user sees at installation is all the code that will ever run.
 
@@ -113,7 +115,27 @@ Shaders for backgrounds and effects can only be drawn in the main process, outsi
 
 Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most 540 pixels on the long side for backgrounds and 900 for effects. The canvas size decides the work for the graphics chip, so a sharper screen does not make it slower. When frames keep dropping, the app lowers the detail, then the frame rate, and finally stops the effect.
 
-### Icons and texts
+### Finding the mod behind a crash
+
+A failing script cannot reach the app. Only three things of a mod live in the app's own process: shaders, the sound chain and the content of mod pages. `ModCrashWatch` remembers which mods are using them, and does nothing without mods.
+
+| What the crash looks like | Verdict |
+|---|---|
+| An exception while measuring or drawing the content of one mod | It is that mod. `Modifier.modContent` wraps every piece of content, notes the name when an exception passes and throws it on unchanged |
+| The stack trace goes through the code that draws mod content | It is the mod on screen if there is only one. With several, all of them are suspects |
+| A native crash whose report says the sound chain was at work | It is the mod in the chain if there is only one. The crash handler writes this line, based on the thread the chain runs on |
+| A native crash on the system's render thread while a shader is on trial | It is the mod on trial |
+| Any other crash on the main thread while mod content is on screen | Only suspects |
+
+At the next launch, `ModCrashRecovery` reads these notes before the mod system starts. If the mod is known, it is marked `ModHalt.Crashed`, the app starts normally and a dialog explains it. If there are only suspects, the app opens in safe mode, names them and lets the user decide. A suspect that was there in two crashes within 10 minutes counts as known. Freezes (ANR) are not blamed on mods, because the notes of that moment do not show the cause.
+
+The app only starts normally if at least one running mod was turned off. The number of mods is finite, so the app cannot crash and restart forever. If it still crashes afterwards, it opens in safe mode.
+
+All of this is inference. Safe mode, the dialog and the page of the mod say "most likely", and the user can turn the mod on again at any time.
+
+Notes about shaders and sound are written to disk while the app runs, because nothing can be written during a native crash. They only change when an effect is switched on or off. What is on screen changes with every scroll, so it stays in memory and the exception handler writes it at the moment of the crash.
+
+### Icons and text
 
 `neri.ui.icon` takes SVG paths, not images. Nothing has to be decoded, no image memory is used, scaling does not blur, and there is no image decoder to exploit. Places have fixed names such as `nav.home` that do not depend on how the interface is built.
 

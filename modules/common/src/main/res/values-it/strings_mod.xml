@@ -14,7 +14,7 @@
     <string name="mod_install_file">Da un file</string>
     <string name="mod_install_url">Da un link</string>
     <string name="mod_status_halted">Fermata dopo ripetuti errori</string>
-    <string name="mod_halted_message">Questa mod ha superato più volte il tempo limite o usato troppa memoria ed è stata fermata: %1$s</string>
+    <string name="mod_halted_message">Questa mod ha avuto più errori ed è stata disattivata: %1$s</string>
     <string name="mod_kind_lx">Fonte LX Music</string>
     <string name="mod_not_installed">Questa mod non è più installata</string>
     <string name="mod_settings_title">Impostazioni mod</string>

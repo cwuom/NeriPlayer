@@ -14,7 +14,7 @@
     <string name="mod_install_file">파일에서</string>
     <string name="mod_install_url">링크에서</string>
     <string name="mod_status_halted">오류가 반복되어 중지됨</string>
-    <string name="mod_halted_message">모드가 여러 번 시간을 초과하거나 메모리를 너무 많이 사용해 중지되었습니다: %1$s</string>
+    <string name="mod_halted_message">모드에 오류가 반복되어 껐습니다: %1$s</string>
     <string name="mod_kind_lx">LX Music 음원</string>
     <string name="mod_not_installed">이 모드는 더 이상 설치되어 있지 않습니다</string>
     <string name="mod_settings_title">모드 설정</string>

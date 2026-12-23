@@ -18,7 +18,12 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import org.junit.Assert.assertEquals
@@ -95,6 +100,30 @@ class SafeModeScreenTest {
 
         button(AppR.string.safe_mode_restore_normal).performClick()
         assertEquals(listOf("restore"), events)
+    }
+
+    @Test
+    fun `mods in use during the crash are named and can be turned off alone`() {
+        val mods = File(context.filesDir, "mods").apply { mkdirs() }
+        val seen = InstalledMod(ModManifest("a.b", ModKind.Neri, "Snow"), "", enabled = true)
+        val index = File(mods, "index.json")
+        index.writeText(Json.encodeToString(listOf(seen, seen.copy(manifest = seen.manifest.copy(id = "c.d", name = "Rain")))))
+        val report = File(checkNotNull(ExceptionHandler.resolveCrashDirectory(context)), "crash.log").apply { writeText("trace") }
+        File(mods, "suspects.json").writeText("""{"report":"${report.name}","modIds":["a.b"],"at":0}""")
+        CrashReportStore.markPendingCrash(context, report, CrashReportStore.CrashOrigin.Jvm)
+        try {
+            composeRule.setContent { MaterialTheme { SafeModeScreen(onRestoreNormal = {}) } }
+            val named = context.getString(CoreCommonR.string.mod_crash_suspects, "Snow")
+            composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.onAllNodesWithText(named).fetchSemanticsNodes().isNotEmpty() }
+            button(CoreCommonR.string.mod_crash_disable_suspects).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.onAllNodesWithText(named).fetchSemanticsNodes().isEmpty() }
+            composeRule.onNodeWithText(context.getString(CoreCommonR.string.mod_disable_all_done, 1)).assertExists()
+            val enabled = Json.decodeFromString<List<InstalledMod>>(index.readText()).associate { it.id to it.enabled }
+            assertEquals(mapOf("a.b" to false, "c.d" to true), enabled)
+        } finally {
+            mods.deleteRecursively()
+            CrashReportStore.clearPendingCrashReport(context)
+        }
     }
 
     @Test

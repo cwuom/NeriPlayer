@@ -40,6 +40,11 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+# ModCrashWatch 靠调用栈里的包名认出“出错的地方在画模组的内容”，只留名字，照样可以删掉和优化
+-keepnames,allowoptimization class moe.ouom.neriplayer.ui.screen.mod.page.**
+-keepnames,allowoptimization class moe.ouom.neriplayer.ui.screen.mod.place.**
+-keepnames,allowoptimization class moe.ouom.neriplayer.ui.screen.mod.ask.**
+
 # 当前 JNI 还是静态绑定，桥接类名和 native 方法名都得稳定
 -keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.** {
     native <methods>;

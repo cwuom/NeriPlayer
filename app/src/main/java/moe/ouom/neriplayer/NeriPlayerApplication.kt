@@ -111,6 +111,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
         // 初始化语言设置
         LanguageManager.init(this)
+        if (runningInMainProcess) SafeModeManager.settleModCrash(this)
         val startupPlan = AppStartupPlanner.plan(
             runningInMainProcess = runningInMainProcess,
             safeModeRequested = runningInMainProcess && SafeModeManager.shouldEnterSafeMode(this)

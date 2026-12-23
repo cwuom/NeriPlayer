@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">ลบไฟล์</string>
     <string name="mod_permission_sound">เล่นเสียงสั้น ๆ</string>
     <string name="mod_permission_sound_desc">เสียงสั้น ๆ ที่มากับม็อด ไม่เกิน 10 วินาที ไม่ดังเมื่อโทรศัพท์ปิดเสียง และเพลงที่ฟังอยู่ไม่หยุด</string>
+    <string name="mod_halt_title">ปิด “%1$s” แล้ว</string>
+    <string name="mod_halt_title_many">ปิดม็อดบางตัวแล้ว</string>
+    <string name="mod_halt_crashed">ม็อดนี้น่าจะเป็นสาเหตุที่ทำให้แอปปิดตัวครั้งก่อน จึงปิดไว้เพื่อให้แอปเปิดได้ตามปกติ</string>
+    <string name="mod_halt_faulty">ม็อดนี้มีปัญหาหลายครั้งในเวลาสั้น ๆ: ไม่ตอบสนอง ใช้หน่วยความจำมากเกินไป หรือหยุดทำงาน</string>
+    <string name="mod_halt_kept">การตั้งค่าและข้อมูลยังอยู่ เปิดใหม่ได้ในการตั้งค่า → ม็อด แต่ควรรอให้ผู้พัฒนาอัปเดตก่อน</string>
+    <string name="mod_halt_close">เข้าใจแล้ว</string>
+    <string name="mod_status_crashed">ปิดไว้หลังแอปหยุดทำงาน</string>
+    <string name="mod_crashed_message">ม็อดนี้น่าจะทำให้แอปหยุดทำงาน จึงถูกปิด: %1$s</string>
+    <string name="mod_crash_suspects">ใช้งานอยู่ตอนที่แอปหยุดทำงาน: %1$s</string>
+    <string name="mod_crash_disable_suspects">ปิดม็อดเหล่านี้</string>
 </resources>

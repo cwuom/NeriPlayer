@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.ui.ModColors
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
@@ -170,7 +172,7 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
                 if (!watch.begin(effect)) return@repeatOnLifecycle
                 val active = shader ?: withContext(Dispatchers.Default) { ModShader(effect.effect) }
                 shader = active
-                active.animate(patience) { watch.finish(effect, passed = true) }
+                ModCrashWatch.during(ModWork.Shader, effect.modId) { active.animate(patience) { watch.finish(effect, passed = true) } }
                 watch.stop(effect, "it kept dropping frames")
                 shader = null
             } catch (error: IllegalArgumentException) {

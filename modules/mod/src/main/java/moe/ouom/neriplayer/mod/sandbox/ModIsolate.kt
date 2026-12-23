@@ -208,6 +208,7 @@ internal class TurnWatchdog(
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "neri-mod-watchdog").apply { isDaemon = true }
     },
+    private val onTurn: (ModIsolate, running: Boolean) -> Unit = { _, _ -> },
     private val onStuck: (ModIsolate) -> Unit
 ) {
     private val running = HashMap<ModIsolate, Long>()
@@ -216,12 +217,14 @@ internal class TurnWatchdog(
     @Synchronized
     fun enter(isolate: ModIsolate) {
         running[isolate] = now()
+        onTurn(isolate, true)
         arm()
     }
 
     @Synchronized
     fun exit(isolate: ModIsolate) {
         running.remove(isolate)
+        onTurn(isolate, false)
     }
 
     // 只有脚本正在执行时才会排下一次检查，空闲时没有任何周期唤醒

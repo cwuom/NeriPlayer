@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
@@ -116,7 +117,8 @@ private fun ModIdentity(mod: InstalledMod, state: ModsPageState) = Column(Modifi
 @Composable
 internal fun ModHaltNotice(mod: InstalledMod, modifier: Modifier = Modifier) {
     if (mod.halt != null) MiuixSettingsInlineMessage(
-        stringResource(CoreCommonR.string.mod_halted_message, mod.haltMessage), isSuccess = false,
+        stringResource(if (mod.halt == ModHalt.Crashed) CoreCommonR.string.mod_crashed_message else CoreCommonR.string.mod_halted_message, mod.haltMessage),
+        isSuccess = false,
         modifier = modifier.padding(top = 12.dp)
     )
 }

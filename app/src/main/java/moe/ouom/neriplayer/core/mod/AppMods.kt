@@ -38,11 +38,14 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.createModAuthoring
 import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.keepModCrashClues
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
@@ -119,7 +122,13 @@ class AppMods internal constructor(
         scope.launch { manager.keepServers() }
         scope.launch { manager.keepListening() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
-        scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
+        scope.launch(Dispatchers.IO) { keepModCrashClues(context) }
+        scope.launch(Dispatchers.Main) {
+            manager.sound.plan.collect {
+                ModCrashWatch.replace(ModWork.Sound, it.chain?.owners.orEmpty())
+                AudioChain.publish(it.chain)
+            }
+        }
         scope.launch { followSignals(manager, context) }
         scope.launch { askWhilePlaying(manager, playback) }
     }

@@ -5,6 +5,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.crash.ModCrashRecovery
+import moe.ouom.neriplayer.mod.crash.ModCrashReport
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.sandbox.AndroidSandboxConnector
 import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.ModDrafts
@@ -29,6 +32,21 @@ private fun modsDirectory(context: Context) = File(context.filesDir, "mods")
 
 /** 安全模式专用：应用其余部分都没有启动，直接改索引，不运行任何模组。读写磁盘，需在后台线程调用 */
 fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(context))
+
+/**
+ * 上次崩溃是模组弄的就先停用它，返回 true 表示可以照常启动了。[report] 为空表示上次没有崩溃，这时只删一个文件
+ *
+ * 要在模组系统启动之前调用
+ */
+fun settleModCrash(context: Context, report: ModCrashReport?): Boolean = ModCrashRecovery(modsDirectory(context)).settle(report)
+
+/** [report] 那次崩溃时正好在起作用、现在还开着的模组的名字 */
+fun modsSuspectedIn(context: Context, report: String): List<String> = ModCrashRecovery(modsDirectory(context)).suspects(report)
+
+fun disableSuspectedMods(context: Context): Boolean = ModCrashRecovery(modsDirectory(context)).disableSuspects()
+
+/** 模组系统运行期间一直不返回，见 [ModCrashWatch] */
+suspend fun keepModCrashClues(context: Context) = ModCrashWatch.keep(modsDirectory(context))
 
 internal fun disableAllMods(directory: File): Int {
     val store = ModStore(directory)

@@ -49,7 +49,7 @@ The comment block at the very top of the file is the manifest. In a mod of sever
 | Tag | Required | Description |
 |---|---|---|
 | `@neri` | Yes | API level, currently `1`. A script without this line is treated as an LX Music (洛雪) source |
-| `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
+| `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters, and it must not end in `.json` or `.txt`. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
 | `@name` | Yes | The displayed name |
 | `@version` `@author` `@description` `@homepage` | No | Shown in the list and on the details page. At most 256 characters each |
 | `@update` | No | The https address of new versions, a `.zip` or a `.js`, used when the user taps **Check for updates** |
@@ -84,7 +84,7 @@ Four rules follow from this:
 - Register things at the top level of the script, not after some asynchronous operation. The snapshot records what has been registered up to that point. Registering later also works, but every new run has to wait for it again.
 - Do not use the network or do slow computation at the top level. That code runs at install time and every time the script starts, and is interrupted after 8 seconds.
 - Variables last only for the current run. Store anything you want to keep in `neri.storage`.
-- Synchronous code in a callback must not take more than 4 seconds, or it is interrupted. After 3 timeouts or out-of-memory failures within 10 minutes, the mod is turned off automatically. Time spent waiting for the network does not count.
+- Synchronous code in a callback must not take more than 4 seconds, or it is interrupted. After 3 timeouts, out-of-memory failures or crashes of the script process within 10 minutes, the mod is turned off automatically. Time spent waiting for the network does not count.
 
 The runtime is QuickJS. It supports ES2023 syntax and the standard library, but has no `Intl`. There is no DOM and there are no built-in Node.js modules. `eval` and `new Function` are not available, and `import` only reads [files of the same package](./packages_EN.md#3-use-other-files). `console`, `setTimeout`, `setInterval` (250 ms at the shortest) and the matching clear functions can be used directly.
 
@@ -1694,7 +1694,7 @@ try {
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
 | One call | 20 seconds. 5 minutes for menu items, buttons, gestures you took over and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred. A mod is kept while its song is playing or comes next |
-| Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
+| Turned off automatically | After 3 timeouts, out-of-memory failures or crashes of the script process within 10 minutes. A mod that crashes the app is turned off at the next launch |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
 | Open port | 1 per mod, 12 connections at a time, 2 MB per request, 5 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |

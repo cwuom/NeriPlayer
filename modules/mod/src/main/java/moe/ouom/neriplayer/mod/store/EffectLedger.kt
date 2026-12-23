@@ -34,6 +34,9 @@ internal class EffectLedger(private val file: File) {
         return interrupted
     }
 
+    /** 只看一眼磁盘上正在试运行的是哪些模组的效果，不算收尾 */
+    fun trying(): Set<String> = read().trials.mapTo(HashSet()) { it.substringBefore('/') }
+
     /** 返回 false 表示这一笔没能写进磁盘。那样崩溃以后就查不出是谁，这次不要显示它 */
     @Synchronized
     fun begin(key: String): Boolean {

@@ -14,7 +14,7 @@
     <string name="mod_install_file">Dosyadan</string>
     <string name="mod_install_url">Bağlantıdan</string>
     <string name="mod_status_halted">Tekrarlayan hatalar nedeniyle durduruldu</string>
-    <string name="mod_halted_message">Bu mod defalarca zaman aşımına uğradı veya çok fazla bellek kullandı ve durduruldu: %1$s</string>
+    <string name="mod_halted_message">Bu mod birkaç kez hata verdi ve kapatıldı: %1$s</string>
     <string name="mod_kind_lx">LX Music kaynağı</string>
     <string name="mod_not_installed">Bu mod artık yüklü değil</string>
     <string name="mod_settings_title">Mod ayarları</string>

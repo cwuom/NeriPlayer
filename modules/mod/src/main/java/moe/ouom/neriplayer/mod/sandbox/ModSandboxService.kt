@@ -5,9 +5,12 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.Process
 import android.os.RemoteException
+import android.os.SharedMemory
 import android.os.SystemClock
+import android.system.ErrnoException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 
@@ -21,14 +24,24 @@ class ModSandboxService : Service() {
     private val isolates = ConcurrentHashMap<String, ModIsolate>()
     private val hosts = ConcurrentHashMap<ModIsolate, IModHost>()
 
-    private val watchdog = TurnWatchdog(HARD_LIMIT_MILLIS, SystemClock::uptimeMillis) { stuck ->
+    private val marks = TurnMarks()
+
+    private val watchdog = TurnWatchdog(HARD_LIMIT_MILLIS, SystemClock::uptimeMillis, onTurn = marks::mark) { stuck ->
         // 先告诉主进程是谁卡住的，它才能只停用这一个，其余模组稍后自动恢复
         runCatching { hosts[stuck]?.fault(ScriptFailure.Interrupted.ordinal, "script stopped responding") }
         Process.killProcess(Process.myPid())
     }
 
     private val binder = object : IModSandbox.Stub() {
-        override fun start(modId: String, boot: ParcelText, scripts: List<ParcelText>, files: ParcelText?, host: IModHost) {
+        override fun watch(turns: SharedMemory) {
+            try {
+                marks.cells = turns.use(SharedMemory::mapReadWrite)
+            } catch (error: ErrnoException) {
+                NPLogger.w("ModSandbox", "the turn board could not be opened", error)
+            }
+        }
+
+        override fun start(modId: String, slot: Int, boot: ParcelText, scripts: List<ParcelText>, files: ParcelText?, host: IModHost) {
             val isolate = ModIsolate(
                 boot = IsolateBoot(boot.text, scripts.map { IsolateScript(it.name, it.text) }, files?.let { Json.decodeFromString<Map<String, String>>(it.text) }),
                 outbox = BinderOutbox(host) { stop(modId) },
@@ -36,6 +49,7 @@ class ModSandboxService : Service() {
                 createEngine = { NativeScriptEngine(it) }
             )
             hosts[isolate] = host
+            marks.seat(isolate, slot)
             isolates.put(modId, isolate)?.let(::release)
             isolate.start()
         }
@@ -59,6 +73,7 @@ class ModSandboxService : Service() {
 
     private fun release(isolate: ModIsolate) {
         hosts.remove(isolate)
+        marks.leave(isolate)
         isolate.stop()
     }
 

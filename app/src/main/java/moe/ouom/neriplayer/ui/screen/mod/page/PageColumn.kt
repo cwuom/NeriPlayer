@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 internal fun ModBlockColumn(
     blocks: List<ModBlock>, page: ModPageViewModel, offlineMode: Boolean, modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() }
-) = BoxWithConstraints(modifier.fillMaxWidth()) {
+) = BoxWithConstraints(modifier.fillMaxWidth().modContent(page.link.modId)) {
     val scene = rememberPageScene(page, blocks, maxWidth, snackbar, offlineMode)
     val groups = remember(blocks) { joinedSlots(blocks) }
     CompositionLocalProvider(LocalPageInset provides 0.dp) {

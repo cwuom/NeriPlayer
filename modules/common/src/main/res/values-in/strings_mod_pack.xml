@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Menghapus file</string>
     <string name="mod_permission_sound">Memutar suara singkat</string>
     <string name="mod_permission_sound_desc">Suara singkat bawaan mod, paling lama 10 detik. Tidak berbunyi saat ponsel senyap, dan musik Anda tetap berjalan</string>
+    <string name="mod_halt_title">“%1$s” dinonaktifkan</string>
+    <string name="mod_halt_title_many">Beberapa mod dinonaktifkan</string>
+    <string name="mod_halt_crashed">Kemungkinan besar mod ini membuat aplikasi berhenti terakhir kali, jadi dinonaktifkan agar aplikasi bisa dibuka seperti biasa.</string>
+    <string name="mod_halt_faulty">Mod ini gagal beberapa kali dalam waktu singkat: tidak merespons, memakai terlalu banyak memori, atau berhenti.</string>
+    <string name="mod_halt_kept">Setelan dan datanya tetap tersimpan. Anda bisa mengaktifkannya lagi di Setelan → Mod, sebaiknya setelah pembuatnya merilis pembaruan.</string>
+    <string name="mod_halt_close">Mengerti</string>
+    <string name="mod_status_crashed">Dinonaktifkan setelah aplikasi berhenti</string>
+    <string name="mod_crashed_message">Mod ini kemungkinan besar membuat aplikasi berhenti, jadi dinonaktifkan: %1$s</string>
+    <string name="mod_crash_suspects">Dipakai saat aplikasi berhenti: %1$s</string>
+    <string name="mod_crash_disable_suspects">Nonaktifkan mod ini</string>
 </resources>

@@ -1,0 +1,105 @@
+package moe.ouom.neriplayer.core.startup.safemode
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.keepModCrashClues
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.util.crash.CrashReportStore.CrashOrigin
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class SafeModeModCrashTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val mods = File(context.filesDir, "mods")
+    private val report get() = File(checkNotNull(ExceptionHandler.resolveCrashDirectory(context)), "crash.log")
+
+    @Before
+    fun install() {
+        mods.mkdirs()
+        File(mods, "index.json").writeText(Json.encodeToString(listOf(InstalledMod(ModManifest("a.b", ModKind.Neri, "雪花"), "", enabled = true))))
+    }
+
+    @After
+    fun tidy() {
+        mods.deleteRecursively()
+        CrashReportStore.clearPendingCrashReport(context)
+    }
+
+    private fun crash(origin: CrashOrigin, clues: String) {
+        report.writeText("Thread: main")
+        CrashReportStore.markPendingCrash(context, report, origin)
+        File(mods, "running.json").writeText(clues)
+    }
+
+    private val index get() = File(mods, "index.json").readText()
+
+    @Test
+    fun `a crash caused by a mod turns it off and the app starts normally`() {
+        crash(CrashOrigin.Jvm, """{"thrownBy":"a.b","message":"IllegalStateException: x"}""")
+        SafeModeManager.settleModCrash(context)
+        assertFalse(SafeModeManager.shouldEnterSafeMode(context))
+        assertTrue(index, "\"halt\":\"crashed\"" in index)
+    }
+
+    @Test
+    fun `a freeze is never blamed on a mod`() {
+        crash(CrashOrigin.Anr, """{"thrownBy":"a.b"}""")
+        SafeModeManager.settleModCrash(context)
+        assertTrue(SafeModeManager.shouldEnterSafeMode(context))
+        assertFalse(index, "halt" in index)
+    }
+
+    @Test
+    fun `when it is not certain safe mode names the mods and turns them off on request`() = runBlocking {
+        crash(CrashOrigin.Jvm, """{"active":{"view":["a.b"]},"onMain":true}""")
+        SafeModeManager.settleModCrash(context)
+        assertTrue(SafeModeManager.shouldEnterSafeMode(context))
+        assertEquals(listOf("雪花"), SafeModeManager.suspectedMods(context, report))
+        SafeModeManager.disableSuspectedMods(context)
+        assertEquals(emptyList<String>(), SafeModeManager.suspectedMods(context, report))
+    }
+
+    @Test
+    fun `a normal start leaves the mods alone`() {
+        SafeModeManager.settleModCrash(context)
+        assertFalse(SafeModeManager.shouldEnterSafeMode(context))
+        assertFalse("halt" in index)
+    }
+
+    /** 从崩溃处理器写下记录，到下次启动停用它，走一遍完整的过程 */
+    @Test
+    fun `an uncaught exception from a mod is found again at the next start`() {
+        val error = IllegalStateException("boom")
+        val watch = CoroutineScope(Dispatchers.Unconfined).apply { launch { keepModCrashClues(context) } }
+        ModCrashWatch.passing("a.b", error)
+        ModCrashWatch.crashed(RuntimeException(error), onMain = true)
+        watch.cancel()
+        report.writeText("Thread: main")
+        CrashReportStore.markPendingCrash(context, report, CrashOrigin.Jvm)
+        SafeModeManager.settleModCrash(context)
+        assertFalse(SafeModeManager.shouldEnterSafeMode(context))
+        assertTrue(index, "IllegalStateException: boom" in index)
+    }
+}

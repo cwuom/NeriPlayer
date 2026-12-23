@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Bir dosyayı sildi</string>
     <string name="mod_permission_sound">Kısa sesler çalma</string>
     <string name="mod_permission_sound_desc">Modla gelen kısa sesler, en fazla 10 saniye. Telefon sessizdeyken çalmaz, müziğiniz de kesilmez</string>
+    <string name="mod_halt_title">“%1$s” kapatıldı</string>
+    <string name="mod_halt_title_many">Bazı modlar kapatıldı</string>
+    <string name="mod_halt_crashed">Uygulama geçen sefer büyük olasılıkla bu mod yüzünden çöktü. Uygulamanın normal açılması için kapatıldı.</string>
+    <string name="mod_halt_faulty">Kısa sürede birkaç kez hata verdi: yanıt vermedi, çok fazla bellek kullandı veya çöktü.</string>
+    <string name="mod_halt_kept">Ayarları ve verileri duruyor. Ayarlar → Modlar bölümünden yeniden açabilirsiniz; geliştiricisi güncelledikten sonra açmanız daha iyi olur.</string>
+    <string name="mod_halt_close">Anladım</string>
+    <string name="mod_status_crashed">Çökmeden sonra kapatıldı</string>
+    <string name="mod_crashed_message">Uygulama büyük olasılıkla bu mod yüzünden çöktü, bu nedenle kapatıldı: %1$s</string>
+    <string name="mod_crash_suspects">Çökme sırasında kullanılan: %1$s</string>
+    <string name="mod_crash_disable_suspects">Bunları kapat</string>
 </resources>

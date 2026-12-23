@@ -2,12 +2,19 @@ package moe.ouom.neriplayer.core.startup.safemode
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.config.ConfigExportOptions
 import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.checkVersion
+import moe.ouom.neriplayer.mod.crash.ModCrashReport
+import moe.ouom.neriplayer.mod.disableSuspectedMods as disableSuspectedModsOffline
+import moe.ouom.neriplayer.mod.modsSuspectedIn
+import moe.ouom.neriplayer.mod.settleModCrash
 import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.util.crash.CrashReportStore.CrashOrigin
 import java.io.File
 
 internal object SafeModeManager {
@@ -20,6 +27,28 @@ internal object SafeModeManager {
         val pending = SafeModeCrashReports(context).hasPendingReport()
         if (pending) NPLogger.w(TAG, "Previous run left a crash report, starting in safe mode")
         return pending || databaseProblem(context) != null
+    }
+
+    /**
+     * 上次崩溃能确定是模组弄的时，停用那个模组照常启动，打开以后会有弹窗说明。说不准的仍然进安全模式
+     *
+     * 要在判断要不要进安全模式之前调用
+     */
+    fun settleModCrash(context: Context) {
+        val report = CrashReportStore.readPendingCrashReport(context)
+        val native = when (report?.origin) {
+            CrashOrigin.Jvm -> false
+            CrashOrigin.Native -> true
+            else -> null
+        }
+        try {
+            if (!settleModCrash(context, native?.let { ModCrashReport(report?.file?.name.orEmpty(), it, report?.previewContent.orEmpty()) })) return
+            NPLogger.w(TAG, "The previous crash was caused by a mod, starting normally without it")
+            SafeModeCrashReports(context).clearPendingReport()
+        } catch (error: RuntimeException) {
+            // 这一步自己再出错的话，应用就真的打不开了
+            NPLogger.e(TAG, "The mods behind the previous crash could not be found", error)
+        }
     }
 
     /**
@@ -88,6 +117,14 @@ internal object SafeModeManager {
         val disabled = SafeModeResetActions(context).disableAllMods()
         NPLogger.w(TAG, "Mods disabled from safe mode: $disabled")
         return disabled
+    }
+
+    suspend fun suspectedMods(context: Context, report: File): List<String> =
+        withContext(Dispatchers.IO) { modsSuspectedIn(context, report.name) }
+
+    suspend fun disableSuspectedMods(context: Context) {
+        withContext(Dispatchers.IO) { disableSuspectedModsOffline(context) }
+        NPLogger.w(TAG, "Mods in use during the crash disabled from safe mode")
     }
 
     suspend fun resetAppSettings(context: Context) {

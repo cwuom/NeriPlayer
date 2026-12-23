@@ -14,7 +14,7 @@
     <string name="mod_install_file">จากไฟล์</string>
     <string name="mod_install_url">จากลิงก์</string>
     <string name="mod_status_halted">หยุดแล้วเพราะล้มเหลวซ้ำหลายครั้ง</string>
-    <string name="mod_halted_message">ม็อดนี้หมดเวลาหรือใช้หน่วยความจำมากเกินไปซ้ำหลายครั้ง จึงถูกหยุด: %1$s</string>
+    <string name="mod_halted_message">ม็อดนี้มีปัญหาหลายครั้งจึงถูกปิด: %1$s</string>
     <string name="mod_kind_lx">แหล่งเพลง LX Music</string>
     <string name="mod_not_installed">ม็อดนี้ไม่ได้ติดตั้งแล้ว</string>
     <string name="mod_settings_title">การตั้งค่าม็อด</string>

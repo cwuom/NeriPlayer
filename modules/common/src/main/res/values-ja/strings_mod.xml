@@ -14,7 +14,7 @@
     <string name="mod_install_file">ファイルから</string>
     <string name="mod_install_url">リンクから</string>
     <string name="mod_status_halted">エラーが続いたため停止しました</string>
-    <string name="mod_halted_message">このModは何度もタイムアウトしたか、メモリを使いすぎたため停止しました：%1$s</string>
+    <string name="mod_halted_message">このModは何度もエラーを起こしたためオフにしました：%1$s</string>
     <string name="mod_kind_lx">LX Music音源</string>
     <string name="mod_not_installed">このModはもうインストールされていません</string>
     <string name="mod_settings_title">Modの設定</string>
