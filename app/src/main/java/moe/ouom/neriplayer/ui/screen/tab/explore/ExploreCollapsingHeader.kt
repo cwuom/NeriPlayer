@@ -1,10 +1,14 @@
 package moe.ouom.neriplayer.ui.screen.tab.explore
 
+import androidx.compose.foundation.gestures.DraggableState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +28,7 @@ import kotlin.math.roundToInt
  * list read as one continuous page with no snapping.
  */
 private val MinimumListHeight = 56.dp
+private val DraggedHeaderHeight = 48.dp
 
 @Stable
 internal class ExploreCollapsingHeaderState {
@@ -47,6 +52,18 @@ internal class ExploreCollapsingHeaderState {
         return offsetPx - previous
     }
 
+    /** 放不下、被裁掉一截时为 true，这时可以直接拖动头部看到下面的部分 */
+    var clipped by mutableStateOf(false)
+        internal set
+    internal var keptPx by mutableIntStateOf(0)
+    internal val dragState = DraggableState(::drag)
+
+    // 没有搜索结果时列表不能滑动，所以拖到底也要留一截头部，否则就再也拉不回来
+    private fun drag(delta: Float) {
+        val lowest = minOf(offsetPx, (keptPx - heightPx).coerceAtMost(0).toFloat())
+        offsetPx = (offsetPx + delta).coerceIn(lowest, 0f)
+    }
+
     val connection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
             if (available.y < 0f) Offset(0f, consume(available.y)) else Offset.Zero
@@ -64,7 +81,7 @@ internal fun rememberExploreCollapsingHeaderState(): ExploreCollapsingHeaderStat
     remember { ExploreCollapsingHeaderState() }
 
 internal fun Modifier.exploreCollapsingHeader(state: ExploreCollapsingHeaderState): Modifier =
-    clipToBounds().layout { measurable, constraints ->
+    clipToBounds().draggable(state.dragState, Orientation.Vertical, state.clipped).layout { measurable, constraints ->
         val placeable = measurable.measure(
             constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         )
@@ -77,6 +94,9 @@ internal fun Modifier.exploreCollapsingHeader(state: ExploreCollapsingHeaderStat
         } else {
             Constraints.Infinity
         }
+        val clipped = placeable.height > limit
+        if (state.clipped != clipped) state.clipped = clipped
+        if (clipped) state.keptPx = minOf(limit, DraggedHeaderHeight.roundToPx())
         layout(placeable.width, constraints.constrainHeight((placeable.height + offset).coerceAtMost(limit))) {
             placeable.placeRelativeWithLayer(0, offset) {
                 alpha = if (placeable.height == 0) 1f else {

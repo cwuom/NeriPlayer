@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,9 +33,12 @@ private val CompactWindowHeight = 480.dp
 private val ShallowWindowHeight = 320.dp
 
 @Composable
-internal fun useCompactAlertLayout(): Boolean = LocalWindowInfo.current.containerDpSize.run {
-    isSpecified && height > 0.dp && height < CompactWindowHeight &&
-        (width >= CompactWindowHeight || height < ShallowWindowHeight)
+internal fun useCompactAlertLayout(): Boolean {
+    // 字越大，标题和按钮换行越多，留给正文的就越少
+    val shallow = ShallowWindowHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    return LocalWindowInfo.current.containerDpSize.run {
+        isSpecified && height > 0.dp && height < CompactWindowHeight && (width >= CompactWindowHeight || height < shallow)
+    }
 }
 
 @Composable

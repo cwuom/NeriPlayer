@@ -14,9 +14,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
@@ -129,6 +133,29 @@ class ExploreSearchHeaderStateTest {
         composeRule.onNodeWithTag(LIST_TAG).assertHeightIsEqualTo(140.dp)
     }
 
+    @Test
+    fun aHeaderCutOffByAShallowWindowCanBeDraggedWithoutAnyResults() {
+        composeRule.setContent {
+            header = rememberExploreCollapsingHeaderState()
+            Column(Modifier.size(300.dp, 160.dp)) {
+                Box(Modifier.size(300.dp, 60.dp))
+                Column(Modifier.testTag(HEADER_TAG).exploreCollapsingHeader(header)) {
+                    Box(Modifier.size(300.dp, 140.dp))
+                    Box(Modifier.testTag(FILTER_TAG).size(300.dp, 40.dp))
+                }
+            }
+        }
+        composeRule.onNodeWithTag(FILTER_TAG).assertIsNotDisplayed()
+
+        composeRule.onNodeWithTag(HEADER_TAG).performTouchInput { swipe(center, center.copy(y = center.y - 400f), 200) }
+
+        composeRule.onNodeWithTag(FILTER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(HEADER_TAG).assertHeightIsEqualTo(48.dp)
+
+        composeRule.onNodeWithTag(HEADER_TAG).performTouchInput { swipe(center, center.copy(y = center.y + 400f), 200) }
+        composeRule.runOnIdle { assertEquals(0f, header.offsetPx, 0f) }
+    }
+
     private fun assertHeaderExpands(next: SearchContent, initial: SearchContent = SearchContent()) {
         showCollapsedHeader(initial)
 
@@ -165,5 +192,6 @@ class ExploreSearchHeaderStateTest {
     private companion object {
         const val HEADER_TAG = "explore-search-header"
         const val LIST_TAG = "explore-search-list"
+        const val FILTER_TAG = "explore-search-filter"
     }
 }
