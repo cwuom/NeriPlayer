@@ -83,9 +83,19 @@ class LanTogetherTest {
         var cueMs = 15L
         var reportsLateMs = 0L
 
-        /** 进度为 0 的那一刻在时钟上的位置，两台设备一样就是齐的 */
-        var origin: Double? = null
+        /** 忙不过来的机器不会准点出声 */
+        var startsLateMs = 0L
+
+        /** 开始过几次 */
+        var starts = 0
             private set
+
+        /** 进度为 0 的那一刻在时钟上的位置，两台设备一样就是齐的。按此刻的进度算，起步差一点、后来追上的也看得出来 */
+        val zeroAt: Double?
+            get() = since?.let { at ->
+                val now = SystemClock.elapsedRealtime()
+                if (now < at) at - base else now - exactPositionMs()
+            }
 
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
             pause()
@@ -112,9 +122,9 @@ class LanTogetherTest {
             if (isBroken) return
             base = positionMs.toDouble()
             rate = 1f
-            val at = SystemClock.elapsedRealtime() + delayMs
+            val at = SystemClock.elapsedRealtime() + delayMs + startsLateMs
             since = at
-            origin = at - base
+            starts++
             running = scope.launch {
                 delay(delayMs + durationMs - positionMs)
                 pause()
@@ -302,7 +312,7 @@ class LanTogetherTest {
 
     private suspend fun assertInSync(host: Phone, guest: Phone) {
         for (phone in listOf(host, guest)) phone.waitUntil("一起出声") { host.title == guest.title && phone.status == PlaybackStatus.PLAYING }
-        guest.waitUntil("差不到几毫秒") { abs((host.output?.origin ?: 0.0) - (guest.output?.origin ?: 1e9)) < 25 }
+        guest.waitUntil("差不到几毫秒") { abs((host.output?.zeroAt ?: 0.0) - (guest.output?.zeroAt ?: 1e9)) < 25 }
     }
 
     @Test
@@ -449,9 +459,9 @@ class LanTogetherTest {
     fun everyoneWaitsWhenOneDeviceStalls() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
-        val before = host.output!!.origin
+        val before = host.output!!.starts
         guest.act { guest.output!!.stall() }
-        guest.waitUntil("重新一起开始") { host.output!!.origin != before && guest.status == PlaybackStatus.PLAYING }
+        guest.waitUntil("重新一起开始") { host.output!!.starts > before && guest.status == PlaybackStatus.PLAYING }
         assertInSync(host, guest)
     }
 
@@ -496,7 +506,7 @@ class LanTogetherTest {
         guest.waitUntil("单独一台的音量") { guest.state.people.single { it.isMe }.volume == 0.2f }
         guest.waitUntil("真的小声了") { guest.output!!.loudness < 0.5f }
         guest.act { guest.together.nudge(50) }
-        guest.waitUntil("往前挪") { guest.state.nudgeMs == 50 && abs(host.output!!.origin!! - guest.output!!.origin!! - 50) < 25 }
+        guest.waitUntil("往前挪") { guest.state.nudgeMs == 50 && abs((host.output!!.zeroAt ?: 0.0) - (guest.output!!.zeroAt ?: 1e9) - 50) < 25 }
     }
 
     @Test
@@ -513,6 +523,17 @@ class LanTogetherTest {
         assertFalse(host.state.isActive)
         guest.waitUntil("房间没了", seconds = 40) { !guest.state.isActive }
         assertEquals(listOf("99"), guest.queue)
+    }
+
+    /** 晚了几十毫秒出声的那台会放快一点追上来，不用重新开始 */
+    @Test
+    fun aLateStartIsCaughtUp() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.output!!.startsLateMs = 40
+        host.act { host.player.next() }
+        guest.waitUntil("换歌") { guest.song == "3" }
+        assertInSync(host, guest)
     }
 
     @Test
