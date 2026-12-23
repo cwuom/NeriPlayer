@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerMetadataClearRequest as RestorableMetadataClearPolicy
 
@@ -149,7 +150,7 @@ internal class SongCustomMetadata(
             )
         }
 
-        val updatedSong = currentSong.copy(
+        val updatedSong = SongLabels.edited(latestSong, currentSong.copy(
             name = nextBaseName,
             artist = nextBaseArtist,
             coverUrl = nextBaseCoverUrl,
@@ -165,7 +166,7 @@ internal class SongCustomMetadata(
             } else currentSong.lyricSyncRevision,
             matchedLyricSource = if (clearMatchedMetadata) null else currentSong.matchedLyricSource,
             matchedSongId = if (clearMatchedMetadata) null else currentSong.matchedSongId
-        )
+        ))
 
         if (shouldSkipSongMetadataMutation(
                 currentSong, updatedSong, writeLyrics,

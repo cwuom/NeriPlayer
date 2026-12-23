@@ -254,9 +254,9 @@ internal class ModRuntime(
         }
 
         override fun fault(failure: ScriptFailure, message: String) {
-            val cause = ModCallException(message)
-            started.completeExceptionally(cause)
+            // 先记日志再告诉等它启动的人，他们收到以后马上就会去看原因
             events.onFault(modId, failure, message)
+            started.completeExceptionally(ModCallException(message))
             if (failure == ScriptFailure.Script) return
             // 超时或内存耗尽后脚本内部状态已不可信，关掉这一个。先摘掉再清理，下一次调用才不会落到它上面
             sessions.remove(modId, this)

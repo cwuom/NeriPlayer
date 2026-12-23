@@ -21,13 +21,24 @@ import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 internal object AutomaticDownloadQueue {
     private const val TAG = "AutomaticDownloadQueue"
 
-    /** 返回 false 表示有歌曲没能写入队列，调用方需要稍后重试；重复提交不会产生重复任务 */
+    /**
+     * 返回 false 表示有歌曲没能写入队列，调用方需要稍后重试；重复提交不会产生重复任务
+     *
+     * 先拿票再问模组。想的工夫里用户取消了全部下载，票就作废，这一次到此为止，不再排队也不重试
+     */
     suspend fun enqueue(context: Context, songs: List<SongItem>): Boolean {
-        val pending = allowedByMods(songs.notDownloaded().distinctBy(SongItem::stableKey))
-        if (pending.isEmpty()) return true
+        val wanted = songs.notDownloaded().distinctBy(SongItem::stableKey)
+        if (wanted.isEmpty()) return true
+        val ticket = GlobalDownloadManager.admission.awaitDownloadAdmissionTicketForStableKeys(context, wanted.map(SongItem::stableKey))
+        val pending = allowedByMods(wanted)
+        return pending.isEmpty() || cancelledSince(ticket) || queueAll(context, pending, ticket) || cancelledSince(ticket)
+    }
+
+    private fun cancelledSince(ticket: Long): Boolean = GlobalDownloadManager.admission.downloadsCancelledSince(ticket)
+
+    private suspend fun queueAll(context: Context, pending: List<SongItem>, ticket: Long): Boolean {
         val songKeys = pending.map(SongItem::stableKey)
         val admission = GlobalDownloadManager.admission
-        val ticket = admission.awaitDownloadAdmissionTicketForStableKeys(context, songKeys)
         if (!GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
             return waitForDeleteCleanup(context, pending, songKeys, ticket)
         }
@@ -38,7 +49,7 @@ internal object AutomaticDownloadQueue {
                 staged = stage(context, pending, songKeys)
             }
             val queued = staged?.operationIds?.size ?: 0
-            NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
+            NPLogger.i(TAG, "自动下载已排队: requested=${pending.size}, queued=$queued")
             staged?.let { queue -> start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }) }
             staged?.skippedSongKeys?.isEmpty() == true
         }

@@ -7,6 +7,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -31,6 +33,8 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
@@ -325,6 +329,39 @@ class AutomaticDownloadQueueTest {
         }
 
         assertEquals(listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    @Test
+    fun `cancelling every download while a mod is thinking ends the submission`() = runBlocking {
+        val song = testSong(92_016L)
+        val gate = SlowGate()
+        `when`(sources.modGate).thenReturn(gate)
+        val submission = async(Dispatchers.Default) { AutomaticDownloadQueue.enqueue(context, listOf(song)) }
+        withTimeout(10_000L) {
+            gate.asked.await()
+            val admission = manager.downloadAdmissionGate
+            admission.runClear(admission.beginClear()) {}
+            gate.answer.complete(true)
+            assertTrue("handled, so the caller does not try again", submission.await())
+        }
+        assertEquals(emptyList<String>(), fixture.operationDao.findAll().map { it.stableKey })
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+        assertEquals("a later one counts", listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    private class SlowGate : ModGate {
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Boolean>()
+        override val asksBeforePlay = false
+        override val asksBeforeDownload = true
+        override suspend fun mayPlay(song: SongItem) = true
+        override suspend fun mayDownload(song: SongItem): Boolean {
+            asked.complete(Unit)
+            return answer.await()
+        }
+
+        override fun downloaded(song: SongItem) = Unit
     }
 
     /** 排队前会先问有没有模组要过问，那一次不算开始下载 */

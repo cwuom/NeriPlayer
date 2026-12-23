@@ -43,4 +43,32 @@ class SongLabelsTest {
         assertEquals(listOf(song.name, song.artist, song.coverUrl), listOf(saved.originalName, saved.originalArtist, saved.originalCoverUrl))
         assertEquals("Older", SongLabels.original(edited.copy(originalName = "Older")).originalName)
     }
+
+    @Test
+    fun `taking back only the artist still leads to the song's own name`() {
+        val song = song(7_005L)
+        val shown = SongLabels.remember(song, song.copy(name = "Song", artist = "Artist", coverUrl = "https://b.test/2.jpg"))
+
+        val edited = SongLabels.edited(shown, shown.copy(artist = "Real Artist", originalName = "Song", originalArtist = "Artist"))
+        assertEquals("the name stays as the mod shows it", "Song", edited.name)
+        val saved = SongLabels.original(edited)
+        assertEquals(listOf(song.name, "Real Artist", song.coverUrl), listOf(saved.name, saved.artist, saved.coverUrl))
+        assertEquals(listOf(song.name, song.artist), listOf(saved.originalName, saved.originalArtist))
+        assertEquals("an edit on top of an edit", "Mine", SongLabels.original(SongLabels.edited(edited, edited.copy(customName = "Mine"))).customName)
+
+        val untouched = song(7_006L)
+        val renamed = untouched.copy(name = "Other")
+        assertSame("no mod changed this one", renamed, SongLabels.edited(untouched, renamed))
+    }
+
+    @Test
+    fun `a full book leaves further songs alone and forgets none it knows`() {
+        val book = SongLabelBook(room = 2)
+        val songs = List(3) { song(it.toLong()) }
+        val shown = songs.map { book.remember(it, it.copy(name = "Song")) }
+
+        assertEquals(listOf("Song", "Song", songs[2].name), shown.map(SongItem::name))
+        assertEquals("saving always gives the real names", songs, shown.map(book::original))
+        assertEquals("one it knows can still be shown", shown[0], book.remember(songs[0], shown[0]))
+    }
 }

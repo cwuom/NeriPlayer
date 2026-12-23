@@ -1,8 +1,14 @@
 package moe.ouom.neriplayer.core.mod
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.InsightSource
@@ -19,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackHooksTest {
     private val song = SongItem(1L, "Song (Official Video)", "Artist - Topic", "Album", 1L, 200_000L, "https://a.test/1.jpg")
     private val queue = mutableListOf(song)
@@ -44,6 +51,23 @@ class PlaybackHooksTest {
             assertEquals(-1, silent.index)
             assertTrue(silent.text.isEmpty() && silent.words.isEmpty())
         }
+    }
+
+    @Test
+    fun anotherQueueStartingWithTheSameSongIsAskedAboutAgain() = runTest {
+        val songs = MutableSharedFlow<SongItem>()
+        val commands = MutableSharedFlow<PlaybackCommand>()
+        val starts = mutableListOf<SongItem>()
+        val following = launch { queueStarts(songs, commands).collect(starts::add) }
+        runCurrent()
+        val other = song.copy(id = 2L)
+        songs.emit(song)
+        commands.emit(PlaybackCommand("PLAY_PLAYLIST", PlaybackCommandSource.LOCAL, queue = listOf(other, song), currentIndex = 1))
+        commands.emit(PlaybackCommand("PAUSE", PlaybackCommandSource.LOCAL, queue = listOf(other), currentIndex = 0))
+        commands.emit(PlaybackCommand("PLAY_PLAYLIST", PlaybackCommandSource.LOCAL))
+        runCurrent()
+        assertEquals(listOf(song, song), starts)
+        following.cancel()
     }
 
     @Test

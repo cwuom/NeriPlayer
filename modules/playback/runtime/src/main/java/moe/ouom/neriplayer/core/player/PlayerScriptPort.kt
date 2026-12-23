@@ -57,7 +57,7 @@ object PlayerScriptPort {
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
     fun relabel(song: SongItem, shown: SongItem) {
         val after = PlayerManager.updateQueuedSong(song) { queued ->
-            queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl).also { SongLabels.remember(queued, it) }
+            SongLabels.remember(queued, queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl))
         } ?: return
         if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
     }

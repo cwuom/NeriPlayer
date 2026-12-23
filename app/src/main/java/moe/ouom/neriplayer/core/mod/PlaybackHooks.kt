@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +32,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.hook.ClimaxSpan
@@ -51,6 +54,8 @@ import moe.ouom.neriplayer.ui.component.insight.observeTrackInsight
 private const val SETTLE_MILLIS = 1_000L
 private const val QUEUE_QUIET_MILLIS = 300L
 private const val LIBRARY_QUIET_MILLIS = 1_000L
+
+private const val START_QUEUE = "PLAY_PLAYLIST"
 
 /** 跟着播放器走的钩子和事件。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
 internal suspend fun followPlaybackHooks(manager: ModManager, playback: ModPlayback, playlists: () -> Flow<*>): Unit = coroutineScope {
@@ -137,8 +142,12 @@ internal fun analysisOf(insight: TrackInsight): SongAnalysis? {
     )
 }
 
+/** 换歌，或者重新放了一个队列。放的还是同一首时，后面排的已经换了，也要重新问 */
+internal fun queueStarts(songs: Flow<SongItem>, commands: Flow<PlaybackCommand>): Flow<SongItem> =
+    merge(songs, commands.filter { it.type == START_QUEUE }.mapNotNull { it.queue?.getOrNull(it.currentIndex ?: -1) })
+
 /** 提前问，等到这首放完才问会让两首歌之间断开 */
-private suspend fun chooseNextSongs(playback: ModPlayback) = startedSongs().collectLatest { song ->
+private suspend fun chooseNextSongs(playback: ModPlayback) = queueStarts(startedSongs(), PlayerManager.playbackCommandFlow).collectLatest { song ->
     awaitPlaying()
     delay(SETTLE_MILLIS)
     if (PlayerScriptPort.queueIsShared || PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_ONE) return@collectLatest
@@ -153,7 +162,7 @@ private suspend fun chooseNextSongs(playback: ModPlayback) = startedSongs().coll
 private suspend fun arrangeQueues(playback: ModPlayback) = PlayerManager.playbackCommandFlow.onStart {
     // 没有人排队列的时候，记号没有人来认
     PlayerModPlayer.started.forget()
-}.filter { it.type == "PLAY_PLAYLIST" && it.source == PlaybackCommandSource.LOCAL }.collectLatest { command ->
+}.filter { it.type == START_QUEUE && it.source == PlaybackCommandSource.LOCAL }.collectLatest { command ->
     val songs = command.queue.orEmpty()
     val index = command.currentIndex ?: return@collectLatest
     if (PlayerModPlayer.started.take(songs) || index !in songs.indices || PlayerScriptPort.queueIsShared) return@collectLatest

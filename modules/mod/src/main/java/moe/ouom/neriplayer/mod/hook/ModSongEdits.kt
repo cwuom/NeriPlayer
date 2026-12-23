@@ -32,5 +32,5 @@ internal fun SongItem.edited(mod: InstalledMod, shown: JsonObject, answer: JsonO
     val artist = changed("artist")
     val cover = if (changed("coverUrl") == null) null else ModSongs.usableCover(mod, answer)
     if (title == null && artist == null && cover == null) return this
-    return copy(name = title ?: name, artist = artist ?: this.artist, coverUrl = cover ?: coverUrl).also { SongLabels.remember(this, it) }
+    return SongLabels.remember(this, copy(name = title ?: name, artist = artist ?: this.artist, coverUrl = cover ?: coverUrl))
 }

@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
 
@@ -356,9 +357,10 @@ internal class LocalSongAssetWriter(
         return downloads().getLocalPlaybackUri(engine.application, song)
     }
 
+    /** 要写进文件和侧载的内容。模组改过的歌名和封面只拿来显示，不能写进去 */
     internal suspend fun resolveLocalSidecarWriteSong(song: SongItem, sidecarsOnly: Boolean = true): SongItem? {
         val playbackReference = resolveLocalMetadataWriteReference(song, sidecarsOnly) ?: return null
-        return song.copy(
+        return SongLabels.original(song).copy(
             mediaUri = playbackReference,
             localFilePath = if (playbackReference.startsWith('/')) playbackReference else null,
             localFileName = song.localFileName?.takeIf(String::isNotBlank)
