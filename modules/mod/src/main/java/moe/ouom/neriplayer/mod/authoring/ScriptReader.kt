@@ -312,8 +312,8 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
 
         /** 逐项转换的写法，回调返回的就是数组里的每一项 */
         val MAPPING = setOf("map", "flatMap")
-        /** 只显示给用户看的文字，里面的网址不会被访问 */
-        val SHOWN = setOf("placeholder", "hint", "title", "description")
+        /** 只显示给用户看的文字和允许来访的网站，里面的网址不会被访问 */
+        val SHOWN = setOf("placeholder", "hint", "title", "description", "origins")
         val SETTING_KEY = Regex("""@setting\s.*?"key"\s*:\s*"(\w+)"""")
         val ADDRESS = Regex("""^https?://([A-Za-z0-9.-]+(?::\d+)?)""")
     }

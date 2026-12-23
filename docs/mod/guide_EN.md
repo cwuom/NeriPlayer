@@ -181,6 +181,8 @@ The app makes the request on the mod's behalf, so a few rules apply:
 - A request can be at most 2 MB, a response at most 8 MB, and at most 32 requests can run at the same time.
 - Plain http is allowed, but the address must not point to this device or the local network unless the mod has `network.lan`.
 
+For the other direction, where browsers, computers or shortcuts use your mod, see [Opening a port](./server_EN.md).
+
 ## 5. Storing data
 
 Permission: `storage`.
@@ -928,6 +930,7 @@ try {
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
+| Open port | 1 per mod, 12 connections at a time, 2 MB per request, 8 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |
 | Settings | 64 |
 | Songs or playlists on one page | 1000 |

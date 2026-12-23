@@ -26,6 +26,8 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     LibraryWrite("library.write", ModPermissionRisk.High),
     PlatformRead("platform.read", ModPermissionRisk.High),
     PlatformWrite("platform.write", ModPermissionRisk.High),
+    Server("server", ModPermissionRisk.High),
+    LanServer("server.lan", ModPermissionRisk.High),
     Menu("ui.menu", ModPermissionRisk.Low),
     Toast("ui.toast", ModPermissionRisk.Low),
     Dialog("ui.dialog", ModPermissionRisk.Low),

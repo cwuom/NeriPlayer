@@ -16,13 +16,13 @@ declare namespace Neri {
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
-    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server'
 
   /** 写在清单里的 @permission */
   type Permission =
     | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
     | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
-    | 'library.read' | 'library.write' | 'platform.read' | 'platform.write'
+    | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
@@ -261,6 +261,70 @@ declare namespace Neri {
     id: string
     hours: number
     run(): unknown
+  }
+
+  /** 应用已经核对过来源和密钥，请求内容最多 2 MB */
+  interface ServerRequest {
+    method: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS'
+    path: string
+    /** 路径里 :名字 对应的内容 */
+    params: Record<string, string>
+    query: Record<string, string>
+    /** 名字一律小写。密钥不在里面 */
+    headers: Record<string, string>
+    /** 对方的 IP 地址 */
+    remote: string
+    text(): string
+    /** 内容不是 JSON 时对方会得到 400 */
+    json(): any
+    form(): Record<string, string>
+    bytes(): Uint8Array
+  }
+
+  /** json、html、text、bytes 和 stream 只写一个。内容最多 8 MB */
+  interface ServerContent {
+    /** 默认 200 */
+    status?: number
+    headers?: Record<string, string | number>
+    json?: unknown
+    html?: string
+    text?: string
+    bytes?: Uint8Array | ArrayBuffer
+    /** 内容类型，例如 image/png */
+    type?: string
+    /** 不马上结束，接着收 neri.server.push 发到这个频道的内容。浏览器里用 EventSource 接 */
+    stream?: string
+    /** 和 stream 一起用，接上以后先发的第一条 */
+    data?: unknown
+  }
+
+  /** 字符串按纯文本回答，什么都不返回是 204 */
+  type ServerAnswer = ServerContent | string | null | undefined | void
+
+  interface Server {
+    /** 1024 到 65535，不能是应用自己在用的 */
+    port: number
+    /** 键是方法加路径，例如 'GET /songs/:id'。HEAD 也交给 GET 的函数 */
+    routes?: Record<string, (request: ServerRequest) => ServerAnswer | Promise<ServerAnswer>>
+    /** routes 里没有写到的请求 */
+    onRequest?(request: ServerRequest): ServerAnswer | Promise<ServerAnswer>
+    /** 让同一网络里的设备也能访问，还需要 server.lan 权限。没有这项权限时只在本机开放 */
+    lan?: boolean
+    /** 不需要密钥，谁都能访问 */
+    open?: boolean
+    /** 允许访问的网站，例如 'https://example.com'。不支持 '*' */
+    origins?: string | string[]
+  }
+
+  /** 地址里已经带上密钥，不要发给别人 */
+  interface ServerAddress {
+    port: number
+    open: boolean
+    /** 在这台手机上打开的地址，没有开成时是 null */
+    local: string | null
+    /** 同一网络里的设备用的地址，没有开给它们或者没有连上网络时是 null */
+    lan: string | null
+    problem: 'invalid' | 'reserved' | 'in-use' | 'failed' | null
   }
 
   /** 用户的本地歌单 */
@@ -537,6 +601,16 @@ declare namespace Neri {
     menu(item: MenuItem): void
     /** 最多 10 件。应用没开着时错过的，下次打开补做一次 */
     every(task: Task): void
+    /** 只在应用开着时有效。请求在 20 秒内要有回答 */
+    readonly server: {
+      /** 每个模组一个端口，再调用一次就换成新的 */
+      listen(server: Server): void
+      stop(): void
+      /** 没有开放端口时是 null */
+      address(): Promise<ServerAddress | null>
+      /** 返回发给了几个连接 */
+      push(channel: string, data: unknown): Promise<number>
+    }
     readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
     /** 一共 1 MB，卸载时删除 */
     readonly storage: {

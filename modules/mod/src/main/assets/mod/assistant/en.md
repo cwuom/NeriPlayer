@@ -27,6 +27,7 @@
 - Before writing to an account, read both sides, write only the differences, and list them for the user to agree. Changes are not retried and may succeed only in part, so read again before you record the result. Leave removals off by default. They only work after the user tapped a button.
 - To find the same song on another platform use `neri.platform.match`, up to 200 songs at once, and only take results with `sure: true`.
 - For something that repeats, use `neri.every` at the top level. It cannot open dialogs. To sync playlists prefer it, together with a "Sync now" button, over events.
+- Open a port with `neri.server.listen`. Use `POST` for routes that change something, return objects inside `{ json }`, and put titles into pages with `textContent`. Leave out `lan: true` and `open: true` unless the user asked for them.
 - Write names, descriptions, comments and messages in the user's language.
 
 <!-- chat -->

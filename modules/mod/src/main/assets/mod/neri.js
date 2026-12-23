@@ -24,13 +24,14 @@
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
   ])
 
   const listeners = new Map()
   const hooks = new Map()
   const menu = new Map()
   const tasks = new Map()
+  let server = null
   const settings = { ...boot.settings }
   const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
@@ -48,6 +49,7 @@
     },
     menu: [...menu.values()],
     tasks: [...tasks].map(([id, hours]) => ({ id, hours })),
+    server,
     ui,
   })
   let publishing = false
@@ -287,6 +289,89 @@
     publish()
   }
 
+  // ---------- 开放端口 ----------
+  // 监听、密钥和来源检查都在应用里，这里只收到合格的请求。没有请求时脚本可以不在运行
+  const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+  const routeOf = ([name, run]) => {
+    const [method, path] = name.split(' ')
+    if (!METHODS.includes(method) || !path?.startsWith('/')) throw new TypeError(`routes look like 'GET /now' or 'POST /songs/:id': ${name}`)
+    const names = []
+    const pattern = path.split('/').map((part) => {
+      if (!part.startsWith(':')) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      names.push(part.slice(1))
+      return '([^/]+)'
+    }).join('/')
+    return { name, method, names, pattern: new RegExp(`^${pattern}$`), run: requireFunction(run, name) }
+  }
+  const refused = (status, message) => Object.assign(new Error(message), { status })
+  const textOf = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? 'null')
+  const requestOf = (message, params) => {
+    const text = () => message.body ?? bytes.toString(bytes.from(message.bodyBase64, 'base64'))
+    return {
+      method: message.method,
+      path: message.path,
+      query: Object.fromEntries(new URLSearchParams(message.query)),
+      headers: message.headers,
+      remote: message.remote,
+      params,
+      text,
+      json: () => {
+        try {
+          return JSON.parse(text())
+        } catch {
+          throw refused(400, 'the body is not JSON')
+        }
+      },
+      form: () => Object.fromEntries(new URLSearchParams(text())),
+      bytes: () => bytes.from(message.bodyBase64 ?? message.body, message.bodyBase64 == null ? 'utf8' : 'base64'),
+    }
+  }
+  const CONTENT = {
+    json: (value) => ({ type: 'application/json; charset=utf-8', body: JSON.stringify(value) }),
+    text: (value) => ({ type: 'text/plain; charset=utf-8', body: String(value) }),
+    html: (value) => ({ type: 'text/html; charset=utf-8', body: String(value) }),
+    bytes: (value) => ({ type: 'application/octet-stream', bodyBase64: bytes.toString(value, 'base64') }),
+  }
+  const answerOf = (value) => {
+    if (value == null) return { status: 204 }
+    if (typeof value === 'string') return { status: 200, ...CONTENT.text(value) }
+    const answer = { status: value.status ?? 200, headers: { ...value.headers } }
+    if (value.stream != null) return { ...answer, stream: String(value.stream), first: value.data === undefined ? null : textOf(value.data) }
+    const kind = Object.keys(CONTENT).find((name) => value[name] !== undefined)
+    if (kind) return { ...answer, ...CONTENT[kind](value[kind]), ...(value.type && { type: String(value.type) }) }
+    if (value.status !== undefined) return answer
+    throw new TypeError('a route returns text, { json }, { html }, { text }, { bytes, type }, { stream }, { status } or nothing')
+  }
+  const listen = ({ port, lan, open, origins, routes, onRequest }) => {
+    if (!Number.isInteger(Number(port)) || port < 1024 || port > 65535) throw new TypeError('port must be a whole number from 1024 to 65535')
+    // 写明了的路径先于带参数的
+    const table = Object.entries({ ...routes }).map(routeOf).sort((a, b) => a.names.length - b.names.length)
+    if (onRequest != null) requireFunction(onRequest, 'onRequest')
+    if (!table.length && !onRequest) throw new TypeError('listen needs routes or onRequest')
+    const allowed = [origins ?? []].flat().map((origin) => {
+      if (!/^https?:\/\/[^/?#\s*]+$/i.test(origin)) throw new TypeError(`origins look like 'https://example.com': ${origin}`)
+      return origin.toLowerCase()
+    })
+    handlers.set('server.request', async (message) => {
+      const method = message.method === 'HEAD' ? 'GET' : message.method
+      try {
+        for (const route of table) {
+          const found = (route.method === method || route.method === message.method) && route.pattern.exec(message.path)
+          if (!found) continue
+          const params = Object.fromEntries(route.names.map((name, index) => [name, found[index + 1]]))
+          return answerOf(await route.run(requestOf(message, params)))
+        }
+        return onRequest ? answerOf(await onRequest(requestOf(message, {}))) : { status: 404, ...CONTENT.text('there is nothing here') }
+      } catch (error) {
+        // 请求本身有问题时把原因告诉对方，其他错误只写进日志
+        if (!(error?.status >= 400 && error.status < 500)) throw error
+        return { status: error.status, ...CONTENT.text(error.message) }
+      }
+    })
+    server = { port: Number(port), lan: lan === true, open: open === true, origins: allowed, routes: table.map(({ name }) => name) }
+    publish()
+  }
+
   // ---------- 图标 ----------
   // 一段 24×24 的 SVG 路径、一组图层，或者 { layers, selected }
   const layersOf = (value) => (Array.isArray(value) ? value : [value]).map((layer) =>
@@ -400,6 +485,17 @@
     source: registerSource,
     menu: addMenuItem,
     every,
+    server: {
+      listen,
+      stop: () => {
+        server = null
+        publish()
+      },
+      /** { port, local, lan, open, problem }，没有开放端口时为 null */
+      address: async () => server && call('server.address', { port: server.port }),
+      /** 把 data 发给所有听着 { stream: channel } 的连接，返回发给了几个 */
+      push: (channel, data) => call('server.push', { channel: String(channel), data: textOf(data) }),
+    },
     http: { fetch },
     storage: {
       get: (key) => call('storage.get', { key: String(key) }),

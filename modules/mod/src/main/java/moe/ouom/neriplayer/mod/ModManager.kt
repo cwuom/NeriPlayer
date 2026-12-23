@@ -68,6 +68,8 @@ import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.ModIsolate
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
+import moe.ouom.neriplayer.mod.server.ModPorts
+import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -102,7 +104,8 @@ class ModEnvironment internal constructor(
     internal val connector: SandboxConnector,
     val now: () -> Long,
     val clock: () -> Clock = Clock::systemDefaultZone,
-    val tunnelled: () -> Boolean = { false }
+    val tunnelled: () -> Boolean = { false },
+    val ports: ModPorts = ModPorts.Local
 )
 
 /** 模组系统对应用其余部分的唯一门面 */
@@ -127,6 +130,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         call(modId, method, input, ModPermission.Account, timeout)
     }
 
+    /** 模组开放的端口。请求在这里再核对一次授权，端口还没来得及关上时也进不去 */
+    val servers: ModServers = ModServers(environment.vault, environment.ports, logs::append) { modId, request ->
+        call(modId, SERVER_REQUEST, request, ModPermission.Server)
+    }
+
     /** 任何一个模组的状态变化都会递增 */
     val revision: Int get() = registry.revision
 
@@ -139,7 +147,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 AccountOperations(accounts).all,
                 SongOperations(environment.services, book, attention).all,
                 PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
-                ScreenOperations(environment.services.screen, attention).all
+                ScreenOperations(environment.services.screen, attention).all,
+                servers.operations
             )
         ),
         events = RuntimeEvents(),
@@ -255,6 +264,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 runCatchingMod(modId) { runTask(modId, taskId) }
             }
         }
+    }
+
+    /** 一直运行，模组开放的端口随着开关和授权打开、关上。没有模组声明端口时不占任何东西 */
+    suspend fun keepServers() {
+        awaitLoaded()
+        withContext(Dispatchers.IO) { servers.follow(registry.mods) }
     }
 
     /** 立即做一次，编辑器里试运行也用它 */
@@ -453,6 +468,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return
         runtime.stop(modId, "uninstalled")
+        // 端口的密钥和登录信息一样，删不掉就不卸载
+        withContext(Dispatchers.IO) { servers.forget(modId) }
         accounts.forget(modId)
         logs.clear(modId)
         withContext(Dispatchers.IO) {
@@ -648,7 +665,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
             registry.change(modId) { it.copy(updateNotice = json.decodeFromJsonElement<ModUpdateNotice>(notice)) }
 
-        override fun onLog(modId: String, level: Char, message: String) = logs.append(modId, level, message)
+        override fun onLog(modId: String, level: Char, message: String) = logs.append(modId, level, servers.hideKey(modId, message))
 
         override fun onFault(modId: String, failure: ScriptFailure, message: String) {
             logs.append(modId, 'e', message)
@@ -669,6 +686,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     companion object {
         const val CALL_TIMEOUT_MILLIS = 20_000L
+        internal const val SERVER_REQUEST = "server.request"
         private const val ACTION_TIMEOUT_MILLIS = 5L * 60 * 1000
         private val MOD_RUNTIME = listOf("core.js", "web.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")

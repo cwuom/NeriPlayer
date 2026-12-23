@@ -16,6 +16,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.mod.sandbox.ModIsolate
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.sandbox.TurnWatchdog
+import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assume.assumeTrue
@@ -222,7 +224,8 @@ internal class ModTestHarness(
     private val directory: File,
     private val bundle: BundledMods = NoBundle,
     private val httpClient: OkHttpClient = OkHttpClient(),
-    private val tunnelled: Boolean = false
+    private val tunnelled: Boolean = false,
+    private val ports: ModPorts = ModPorts.Local
 ) : AutoCloseable {
     val services = FakeServices()
     val vault = MemoryVault()
@@ -251,9 +254,13 @@ internal class ModTestHarness(
             connector = connector,
             now = clock::get,
             clock = { Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC) },
-            tunnelled = { tunnelled }
+            tunnelled = { tunnelled },
+            ports = ports
         )
     ).apply { load() }
+
+    /** 和应用里一样让端口跟着模组走，不调用它就不会真的监听 */
+    fun keepServers(manager: ModManager = this.manager) = scope.launch { manager.keepServers() }
 
     suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod {
         val preview = manager.inspect(script)

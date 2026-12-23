@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import org.junit.Assert.assertEquals
@@ -87,6 +89,42 @@ class ModTrialsTest {
             assertEquals(listOf("button.clear" to "清空", "player.finished" to "player.finished"), trials.of(mod).map { it.key to it.label })
             for (trial in trials.of(mod)) assertNull(trials.run(mod.id, trial, "", playing = null).error)
             harness.waitFor("both") { "cleared" in harness.log(mod.id) && "Sample,true,true" in harness.log(mod.id) }
+        }
+    }
+
+    @Test
+    fun aRouteAnswersWithoutAPort() = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(
+                ModTestHarness.neri(
+                    """
+                    neri.server.listen({
+                      port: 8790,
+                      routes: {
+                        'GET /songs/:id/:part': ({ params, query, path }) => ({ json: { params, query, path } }),
+                        'POST /echo': (request) => ({ json: request.json() }),
+                        'GET /broken': () => { throw new Error('nothing here') },
+                      },
+                    })
+                    """.trimIndent(),
+                    "permission server"
+                )
+            )
+            val trials = ModTrials(harness.manager)
+            assertEquals(
+                mapOf("server.GET /songs/:id/:part" to true, "server.POST /echo" to true, "server.GET /broken" to false),
+                trials.of(mod).associate { it.key to it.takesText }
+            )
+            suspend fun run(key: String, text: String = "", given: String = "{}"): ModTrialResult =
+                trials.run(mod.id, checkNotNull(trials.find(mod, key)), text, playing = null, given = Json.parseToJsonElement(given).jsonObject)
+
+            val found = run("server.GET /songs/:id/:part", "7", """{"query":"limit=5"}""").value.toString()
+            for (part in listOf("/songs/7/1", "limit", "5")) assertTrue(found, part in found)
+            assertTrue("hello" in run("server.POST /echo", """{"say":"hello"}""").value.toString())
+            val broken = run("server.GET /broken")
+            assertTrue(broken.error.orEmpty(), "nothing here" in broken.error.orEmpty())
+            assertEquals(12, broken.line)
+            assertTrue("no port was opened", harness.manager.servers.states.value.isEmpty())
         }
     }
 

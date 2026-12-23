@@ -67,7 +67,8 @@ class AppMods internal constructor(
             services = ModHostServices(PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts)),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
-            tunnelled = { isVpnActive(context) }
+            tunnelled = { isVpnActive(context) },
+            ports = AppModPorts(context)
         )
     )
     val audio = ModAudio(manager, platforms, media)
@@ -87,6 +88,7 @@ class AppMods internal constructor(
         scope.launch(Dispatchers.IO) { manager.load() }
         scope.launch { reportPlayerEvents(manager) }
         scope.launch { manager.keepTasks() }
+        scope.launch { manager.keepServers() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
     }
 
@@ -118,6 +120,12 @@ class AppMods internal constructor(
     }
 
     fun pressSetting(modId: String, key: String) = act(modId, "button $key") { manager.pressSetting(modId, key) }
+
+    /** 换掉模组端口的密钥，成功以后调用 [onDone] */
+    fun renewServerKey(modId: String, onDone: () -> Unit) = act(modId, "renewing the key") {
+        manager.servers.renewKey(modId)
+        onDone()
+    }
 
     private val mutableEdited = MutableSharedFlow<String>(extraBufferCapacity = 8)
 

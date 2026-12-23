@@ -10,6 +10,7 @@ android {
 dependencies {
     implementation(project(":common"))
     implementation(libs.androidx.media3.datasource)
+    api(libs.nanohttpd)
     implementation(libs.okhttp)
     implementation(libs.doh)
     implementation(libs.androidx.webkit)

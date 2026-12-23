@@ -71,6 +71,11 @@
     {"name": "neri.songs", "zh": "比对歌曲", "en": "Compare songs"},
     {"name": "neri.songs.closest", "call": "(song, candidates)", "insert": "(song, results)", "returns": "Closest", "zh": "在搜到的结果里找最像的一首，返回 { index, score, sure }，都不像时是 null。不联网", "en": "Find the closest of some results. Resolves to { index, score, sure } or null. No network"},
     {"name": "neri.every", "call": "(task)", "insert": "({\n  id: '$0',\n  hours: 12,\n  run: async () => {\n    \n  },\n})", "args": ["Task"], "zh": "应用开着时每隔几小时做一次，错过的下次打开补做", "en": "Do something every few hours while the app is open. A missed run is made up for next time"},
+    {"name": "neri.server", "zh": "在手机上开放一个端口，让浏览器、快捷指令或别的设备访问你的模组", "en": "Open a port on the phone for browsers, shortcuts or other devices"},
+    {"name": "neri.server.listen", "call": "(server)", "insert": "({\n  port: 8790,\n  routes: {\n    'GET /': () => '$0',\n  },\n})", "args": ["Server"], "needs": "server", "zh": "开放端口，每个模组一个。再调用一次就换成新的", "en": "Open a port, one per mod. Calling it again replaces the former one"},
+    {"name": "neri.server.stop", "call": "()", "zh": "关上端口", "en": "Close the port"},
+    {"name": "neri.server.address", "call": "()", "returns": "ServerAddress", "needs": "server", "zh": "能打开的地址，已经带上密钥。没有开放端口时是 null", "en": "The addresses to open, key included, or null without a port"},
+    {"name": "neri.server.push", "call": "(channel, data)", "insert": "('$0', data)", "needs": "server", "zh": "把内容发给所有听着这个频道的连接，返回发给了几个", "en": "Send something to everyone listening to the channel. Resolves to how many"},
     {"name": "neri.crypto", "zh": "加密和摘要", "en": "Ciphers and digests"},
     {"name": "neri.crypto.md5", "call": "(data)", "zh": "MD5，返回小写十六进制", "en": "MD5 as lowercase hex"},
     {"name": "neri.crypto.sha1", "call": "(data)", "zh": "SHA-1，返回小写十六进制", "en": "SHA-1 as lowercase hex"},
@@ -290,6 +295,44 @@
       {"name": "id", "insert": "'$0'", "zh": "这件事的标识", "en": "Id of the task"},
       {"name": "hours", "insert": "$0", "zh": "隔几小时，最短半小时，最长 30 天", "en": "Hours in between, from half an hour to 30 days"},
       {"name": "run", "call": "()", "insert": "run: async () => {\n  $0\n}", "zh": "到时候做什么", "en": "What to do"}
+    ]},
+    "Server": {"members": [
+      {"name": "port", "insert": "$0", "zh": "1024 到 65535", "en": "From 1024 to 65535"},
+      {"name": "routes", "insert": "routes: {\n  'GET /$0': () => {\n    \n  },\n}", "zh": "哪个请求交给哪个函数，例如 'GET /songs/:id'。:id 的内容在 request.params 里", "en": "Which function answers what, for example 'GET /songs/:id'. The value of :id is in request.params"},
+      {"name": "onRequest", "call": "(request)", "input": "ServerRequest", "returns": "ServerAnswer", "insert": "onRequest: async (request) => {\n  $0\n}", "zh": "routes 里没有写到的请求", "en": "Requests that no route takes"},
+      {"name": "lan", "values": ["true"], "needs": "server.lan", "zh": "让同一网络里的其他设备也能访问，用户要另外同意", "en": "Also for other devices in the same network, which the user allows separately"},
+      {"name": "open", "values": ["true"], "zh": "不需要密钥，谁都能访问。应用会提醒用户", "en": "No key needed, anyone can use it. The app warns the user"},
+      {"name": "origins", "insert": "origins: ['https://$0']", "zh": "允许哪些网站的网页访问，默认都不允许", "en": "Websites whose pages may use it. None by default"}
+    ]},
+    "ServerRequest": {"variables": ["request"], "members": [
+      {"name": "method", "values": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], "zh": "请求方法", "en": "The method"},
+      {"name": "path", "zh": "路径，例如 /songs/1", "en": "The path, such as /songs/1"},
+      {"name": "params", "zh": "路径里 :名字 对应的内容", "en": "The values of :name in the path"},
+      {"name": "query", "zh": "问号后面的参数，都是文字", "en": "What follows the question mark, all texts"},
+      {"name": "headers", "zh": "请求头，名字一律小写。密钥不在里面", "en": "Headers, names in lowercase. The key is not among them"},
+      {"name": "remote", "zh": "对方的 IP 地址", "en": "The IP address of the other side"},
+      {"name": "text", "call": "()", "zh": "文本内容", "en": "Body as text"},
+      {"name": "json", "call": "()", "zh": "解析成 JSON，写错了的请求会自动得到 400", "en": "Body as JSON. A malformed one is answered with 400"},
+      {"name": "form", "call": "()", "zh": "解析成表单", "en": "Body as a form"},
+      {"name": "bytes", "call": "()", "zh": "二进制内容", "en": "Body as bytes"}
+    ]},
+    "ServerAnswer": {"members": [
+      {"name": "json", "zh": "回答一段 JSON", "en": "Answer with JSON"},
+      {"name": "html", "insert": "html: `$0`", "zh": "回答一个网页", "en": "Answer with a page"},
+      {"name": "text", "zh": "回答一段文字，直接返回字符串也一样", "en": "Answer with text. Returning a string does the same"},
+      {"name": "bytes", "zh": "回答二进制内容，用 type 说明是什么", "en": "Answer with bytes. Say what they are with type"},
+      {"name": "type", "zh": "内容类型，例如 image/png", "en": "Content type, such as image/png"},
+      {"name": "status", "insert": "$0", "zh": "状态码，默认 200", "en": "Status code, 200 by default"},
+      {"name": "headers", "insert": "{ $0 }", "zh": "响应头", "en": "Headers"},
+      {"name": "stream", "zh": "不马上结束，接着收 neri.server.push 发到这个频道的内容。浏览器里用 EventSource 接", "en": "Keep the answer open and pass on what neri.server.push sends to this channel. Read it with EventSource"},
+      {"name": "data", "zh": "和 stream 一起用，接上以后先发的第一条", "en": "With stream, the first message sent at once"}
+    ]},
+    "ServerAddress": {"variables": ["address"], "members": [
+      {"name": "local", "zh": "在这台手机上打开的地址", "en": "The address on this phone"},
+      {"name": "lan", "zh": "同一网络里的设备用的地址，没有开给它们时是 null", "en": "The address for devices in the same network, or null"},
+      {"name": "port", "zh": "端口", "en": "The port"},
+      {"name": "open", "values": ["true", "false"], "zh": "是不是不需要密钥", "en": "Whether it works without a key"},
+      {"name": "problem", "values": ["invalid", "reserved", "in-use", "failed"], "zh": "没有开成的原因，开着时是 null", "en": "Why it did not open, null while it is open"}
     ]},
     "Account": {"members": [
       {"name": "name", "zh": "登录时返回的名字", "en": "The name returned at sign-in"},
@@ -582,7 +625,7 @@
       {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "library"},
-      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}
+      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}
     ],
     "#permissions": [
       {"name": "network", "insert": "network $0", "zh": "联网，后面写主机名，用空格分开", "en": "Internet access. List the hosts after it"},
@@ -602,6 +645,8 @@
       {"name": "library.write", "zh": "新建歌单，添加或移出歌曲", "en": "Create playlists, add and remove songs"},
       {"name": "platform.read", "zh": "读取内置平台账号里的歌单，在平台上搜歌", "en": "Read playlists of platform accounts and search there"},
       {"name": "platform.write", "zh": "在内置平台的账号里建歌单、加歌和收藏", "en": "Create playlists, add songs and like songs in platform accounts"},
+      {"name": "server", "zh": "在这台手机上开放端口", "en": "Open a port on this phone"},
+      {"name": "server.lan", "zh": "让同一网络里的设备访问开放的端口", "en": "Let devices in the same network use the port"},
       {"name": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add song menu items"},
       {"name": "ui.toast", "zh": "弹出提示", "en": "Show messages"},
       {"name": "ui.dialog", "zh": "用户点了菜单或按钮以后弹窗", "en": "Dialogs after the user taps something"},

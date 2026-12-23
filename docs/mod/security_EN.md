@@ -12,6 +12,7 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Between mods | Each mod has its own engine instance. Mods cannot see each other's memory, variables or stored data |
 | Capabilities | A script can only send messages to the main process to make requests. The main process checks every time whether this mod currently has the permission. What the script itself claims does not count |
 | Network | The main process makes the requests, and only to hosts listed in the manifest. Every redirect is checked again. No cookies or sign-in details of any platform are sent. Once connected, the address actually reached is checked as well, so that a domain cannot be pointed at the local network. Song and cover addresses given by a mod are fetched by the app under the same limits as that mod |
+| Open ports | The main process listens. The script only receives requests that were already checked and never touches a connection or sees the key. Each mod has its own random key, stored encrypted. `Host` and the origin are checked, so that a website cannot use the port through the user's browser. Size, time and the number of connections are limited, and connections from mobile data or a VPN are dropped. The port closes as soon as the mod is turned off or loses the permission, and the permission is checked once more for every request |
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
 | Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
@@ -28,6 +29,8 @@ Permissions marked "High" are not ticked for the user at install time.
 | `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted. The image servers of NetEase Cloud Music, Bilibili and YouTube are exempt, since nothing useful to a mod ever reaches them |
 | `network *` | High | Reach any website | Same as above |
 | `network.lan` | High | Reach addresses on this device and the local network | Requests written directly to such addresses are refused. So are domain names that resolve to one, and song or cover addresses there |
+| `server` | High | Open a port on this phone. Other apps and browsers on it can use the port with the key. The mod may also declare that no key is needed | The port does not open and the calls fail |
+| `server.lan` | High | Let devices in the same Wi-Fi or hotspot use the port as well, without encryption | The port is there for this phone only |
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |
 | `source` | Medium | Appear as a music source throughout the app | The source does not appear and its songs cannot be played |
 | `account` | High | Let users sign in to its platform with a form, a web page or a QR code, receive what they type or the result of the sign-in, and renew it by itself | The sign-in card does not appear. `neri.account` throws an error |
@@ -74,6 +77,9 @@ Isolation does not solve everything. The app cannot stop the following, and the 
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account.
 - A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back.
 - A mod with `playback.modify` can play audio that does not match the song title.
+- A mod with `server` can hand everything it can see to whoever connects, and let them control everything it can control. That is anyone who has the key. When the mod declares that no key is needed (`open: true`), it is any app on this phone and, with `server.lan`, any device in the network. The page of the mod keeps warning about it, but the app does not turn it off for the user.
+- The port uses plain http. Someone able to listen in the same network can see the content and the key. Open it to the local network only where you trust it, and renew the key on the page of the mod if it may have leaked.
+- Browser cookies do not tell ports apart. A page from another port of the same phone may be able to use this port with the remembered key. That is why anything that changes something has to use `POST`, where the app checks which page it came from.
 
 So please ask only for the permissions you really use, and explain what they are for in `@description`.
 
@@ -120,6 +126,8 @@ Some services only support sending the username and password with every request 
 
 **Let the user enter the address of a self-hosted server.** Do not write `network *` to support self-hosted servers. Leave `@permission network` empty and add a field with `type: 'server'` to the sign-in form. The app then allows only the host and port that the user typed in.
 
+**Open a port as narrowly as you can.** Leave out `lan: true` when only this phone needs it, leave out `open: true` for anything that is not public, and use `POST` for whatever changes something. What arrives is as untrusted as an answer from a server, so check it before you use it. See [Opening a port](./server_EN.md).
+
 **Do not print sensitive content.** Users can copy the log when they ask for help, and `console.log(session)` would include the credentials.
 
 **Do not depend on anything that is not documented.** Names on `globalThis` that start with `__neri` are internal and can change at any time.
@@ -134,6 +142,7 @@ Some services only support sending the username and password with every request 
 - [ ] The script contains no keys, accounts or test server addresses of your own
 - [ ] The top level of the script does not use the network or do slow computation
 - [ ] There is a clear error message when the server returns an error, when it returns nothing, and when there is no network
+- [ ] With an open port: no `GET` changes anything, pages show titles with `textContent`, and the user can turn the local network off
 - [ ] `@update` points to an https address that you control
 - [ ] The code is not minified or obfuscated, or the source is published as well, so that others can see what it does
 - [ ] You have gone through a full install on a phone that never had this mod

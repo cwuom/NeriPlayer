@@ -43,6 +43,11 @@ neri.platform.setLiked
 neri.songs
 neri.songs.closest
 neri.every
+neri.server
+neri.server.listen
+neri.server.stop
+neri.server.address
+neri.server.push
 neri.player
 neri.player.current
 neri.player.queue
@@ -160,6 +165,7 @@ feature crypto
 feature bytes
 feature zlib
 feature url
+feature server
 
 permission network
 permission network.lan
@@ -178,6 +184,8 @@ permission library.read
 permission library.write
 permission platform.read
 permission platform.write
+permission server
+permission server.lan
 permission ui.menu
 permission ui.toast
 permission ui.dialog

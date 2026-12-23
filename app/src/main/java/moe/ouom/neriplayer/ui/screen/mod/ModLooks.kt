@@ -22,9 +22,11 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lyrics
@@ -86,6 +88,8 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.LibraryWrite -> Icons.AutoMirrored.Outlined.PlaylistAdd
     ModPermission.PlatformRead -> Icons.Outlined.CloudQueue
     ModPermission.PlatformWrite -> Icons.Outlined.CloudUpload
+    ModPermission.Server -> Icons.Outlined.Dns
+    ModPermission.LanServer -> Icons.Outlined.Lan
     ModPermission.Menu -> Icons.Outlined.MoreHoriz
     ModPermission.Toast -> Icons.Outlined.Notifications
     ModPermission.Dialog -> Icons.Outlined.ChatBubbleOutline
@@ -104,7 +108,7 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
-    ModPermission.PlatformWrite, ModPermission.Menu,
+    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
 )
 

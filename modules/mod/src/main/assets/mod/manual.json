@@ -113,6 +113,36 @@
    ]
   },
   {
+   "name": "server",
+   "title": "{{开放端口|Open a port}}",
+   "about": "{{让浏览器、快捷指令、电脑或别的程序访问你的模组，例如用电脑遥控播放|Let browsers, shortcuts, computers or other programs use your mod, for example to control playback from a computer}}",
+   "topics": [
+    {
+     "name": "neri.server.listen",
+     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。请求最多 2 MB，回答最多 8 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. A request may have 2 MB, an answer 8 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
+     "code": "const page = `<!doctype html><meta name=\"viewport\" content=\"width=device-width\">\n<h1 id=\"title\"></h1><button onclick=\"fetch('/next', { method: 'POST' })\">{{下一首|Next}}</button>\n<script>\n  fetch('/now').then((it) => it.json()).then((it) => { title.textContent = it.title })\n</script>`\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /': () => ({ html: page }),\n    'GET /now': async () => ({ json: { title: (await neri.player.current()).song?.title ?? '' } }),\n    'POST /next': () => neri.player.next(),\n  },\n})"
+    },
+    {
+     "name": "neri.server.stop",
+     "more": "{{关掉模组、收回权限或卸载时，应用会自己关上端口，不用写它。|The app closes the port by itself when the mod is turned off, loses the permission or is uninstalled.}}",
+     "code": "function apply() {\n  if (neri.settings.get('sharing')) neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n  else neri.server.stop()\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"sharing\",\"type\":\"switch\",\"title\":\"{{开放端口|Open the port}}\",\"default\":false}"
+     ]
+    },
+    {
+     "name": "neri.server.address",
+     "more": "{{地址里带着密钥，只给用户自己看，不要发到网上。problem 说明没有开成的原因：in-use 是端口被占用，reserved 是应用自己要用，换一个端口就好。|The address contains the key, show it to the user only and never send it anywhere. problem says why the port did not open: in-use means something else has it, reserved means the app needs it. Pick another port then.}}",
+     "code": "neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n\nneri.menu({\n  id: 'address',\n  title: '{{遥控地址|Address of the port}}',\n  onClick: async () => {\n    const address = await neri.server.address()\n    if (address?.problem) console.warn('port', address.problem)\n    else await neri.ui.dialog({ title: '{{用浏览器打开|Open in a browser}}', message: address?.lan ?? address?.local ?? '' })\n  },\n})"
+    },
+    {
+     "name": "neri.server.push",
+     "more": "{{网页用 new EventSource('/events') 接着收，不用反复来问。同时最多 4 个连接在听，收得太慢的会被断开，浏览器会自己重新连上。data 是对象时会转成 JSON。|A page receives it with new EventSource('/events') instead of asking again and again. Up to 4 connections may listen, one that does not keep up is disconnected and the browser connects again. Objects are sent as JSON.}}",
+     "code": "const now = (song) => ({ title: song?.title ?? '', artist: song?.artist ?? '' })\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /events': async () => ({ stream: 'now', data: now((await neri.player.current()).song) }),\n  },\n})\n\nneri.on('player.track', ({ song }) => neri.server.push('now', now(song)))"
+    }
+   ]
+  },
+  {
    "name": "hooks",
    "title": "{{改写和监听|Rewrite and listen}}",
    "about": "{{换播放地址、决定下一首、整理歌单和首页、修正歌名、改歌词，或者在换歌、换行时做点什么|Replace stream addresses, choose the next song, arrange playlists and Home, correct names, change lyrics, or react when songs and lines change}}",
@@ -1031,6 +1061,12 @@
     },
     {
      "name": "@permission platform.write"
+    },
+    {
+     "name": "@permission server"
+    },
+    {
+     "name": "@permission server.lan"
     },
     {
      "name": "@permission ui.menu"
