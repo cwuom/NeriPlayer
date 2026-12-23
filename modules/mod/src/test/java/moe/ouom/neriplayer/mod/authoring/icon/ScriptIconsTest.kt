@@ -23,6 +23,11 @@ class ScriptIconsTest {
     fun theModsOwnIconGoesIntoTheHeader() {
         assertEquals("/**\n * @neri 1\n * @name a\n * |@icon M1 1\n */\n", own("/**\n * @neri 1\n * @name a\n */\n", "M1 1"))
         assertEquals("/**\n * @icon |M1 1\n * @name a\n */\n", own("/**\n * @icon M9 9H3\n * @name a\n */\n", "M1 1"))
+        assertEquals("the line below stays", "/**\n * @icon |M1 1\n * @permission ui.menu\n */\n", own("/**\n * @icon\n * @permission ui.menu\n */\n", "M1 1"))
+        assertEquals("/**\n * @icon |M1 1\n */\n", own("/**\n * @icon \n */\n", "M1 1"))
+        assertEquals("/**\n * @icon |M1 1 */\n", own("/**\n * @icon */\n", "M1 1"))
+        assertEquals("/**\n * @icon |M1 1 */\n", own("/**\n * @icon M9 9H3 */\n", "M1 1"))
+        assertEquals("/**\r\n * @icon |M1 1\r\n * @name a\r\n */\r\n", own("/**\r\n * @icon M9 9H3\r\n * @name a\r\n */\r\n", "M1 1"))
         assertNull("nowhere to put it", own("const a = 1\n", "M1 1"))
         assertNull(own("/** @neri 1 */\n", "M1 1"))
     }

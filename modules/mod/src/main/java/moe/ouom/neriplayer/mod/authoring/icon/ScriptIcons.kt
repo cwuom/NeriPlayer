@@ -9,7 +9,8 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 
 /** 把挑好的图标写进源码。以前写过的原地换掉，没写过就加上，需要的权限一起写进清单 */
 object ScriptIcons {
-    private val icon = Regex("""^(\s*\*?\s*@icon\s+).*$""", RegexOption.MULTILINE)
+    /** 只在一行里找。标记后面可以什么都没写，也可以紧跟着注释的结尾 */
+    private val icon = Regex("""^([ \t]*\*?[ \t]*@icon)(?!\S)([ \t]*)(.*?)(?=[ \t]*(?:\*/|$))""", RegexOption.MULTILINE)
     private val tag = Regex("""^\s*\*?\s*@.*$""", RegexOption.MULTILINE)
     private val permission = Regex("""@permission\s+${Regex.escape(ModPermission.Icon.id)}(?=\s)""")
 
@@ -17,8 +18,12 @@ object ScriptIcons {
     fun own(text: String, value: String): ScriptChange? {
         val header = text.substring(0, headerEnd(text))
         val written = icon.find(header) ?: return line(text, header, "@icon $value")
-        val start = written.range.first + written.groupValues[1].length
-        return ScriptChange(start, written.range.last + 1, value, start)
+        val (tag, space, old) = written.destructured
+        val start = written.range.first + tag.length + space.length
+        val end = start + old.length
+        val before = if (space.isEmpty()) " " else ""
+        val after = if (text.startsWith("*/", end)) " " else ""
+        return ScriptChange(start, end, before + value + after, start + before.length)
     }
 
     /** 导航栏等位置的图标。同一个位置写了几次时换最后一次，应用也以它为准 */
