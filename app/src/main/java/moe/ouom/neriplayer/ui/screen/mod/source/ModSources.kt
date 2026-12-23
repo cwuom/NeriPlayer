@@ -58,8 +58,14 @@ internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsA
     tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
 
 private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
-    ModSourceEntry("${tab.modId}/$place/${tab.id}", tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target))
+    ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target))
 }
+
+private fun tabId(modId: String, place: String, id: String) = "$modId/$place/$id"
+
+/** 用户排的顺序里能有哪些来源。停用的、收回了权限的也算，重新打开时才会回到原来的位置 */
+internal fun orderableSources(mods: List<InstalledMod>): List<String> = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } +
+    mods.flatMap { mod -> mod.contributions.tabs.map { tabId(mod.id, it.place, it.id) } }
 
 /** 洛雪脚本自己不会搜索，歌由应用来搜，所以按脚本支持的平台列出来 */
 private fun lxSources(scripts: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
@@ -104,8 +110,7 @@ internal fun modSourceOrderAfterReorder(installed: List<String>, order: List<Str
 }
 
 internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTabOrder("ModSourceOrder") {
-    val mods = AppContainer.mods.manager.mods.value
-    val installed = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } + modPageTabs(mods).map { it.id }
+    val installed = orderableSources(AppContainer.mods.manager.mods.value)
     val order = AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.first()
     AppContainer.settingsRepo.sourceOrders.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
 }

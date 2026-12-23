@@ -282,6 +282,28 @@ class ModPagesTest {
         harness.waitFor("the last cleanup") { harness.log(ID).split("cleaned").size == 3 }
     }
 
+    /** 用户走得比 load 快时，它后来登记的也要收拾 */
+    @Test
+    fun cleaningUpStillHappensWhenTheUserLeftEarly() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'A', load: async (params, page) => {
+          console.log('started')
+          await new Promise((done) => setTimeout(done, 300))
+          page.cleanup(() => { throw new Error('broken') })
+          page.cleanup(() => console.log('cleaned'))
+          return ['a']
+        } })
+        """
+    ) { harness ->
+        val view = harness.manager.pages.open(ID, ModPageTarget("a"))
+        val loading = async { view.load() }
+        harness.waitFor("the start") { "started" in harness.log(ID) }
+        view.close()
+        harness.waitFor("the cleanup") { "cleaned" in harness.log(ID) }
+        assertTrue("one that fails does not stop the others", "broken" in harness.log(ID))
+        loading.cancel()
+    }
+
     /** 上一次留下的东西要在新的一次开始之前收拾好 */
     @Test
     fun cleaningUpHappensBeforeThePageLoadsAgain() = run(

@@ -4,13 +4,20 @@ import android.app.Application
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +31,7 @@ import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModIcon
@@ -42,6 +50,7 @@ import moe.ouom.neriplayer.mod.page.ModPageButton
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.ModPaging
 import moe.ouom.neriplayer.mod.page.PageCover
+import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.mod.page.PageInputKind
 import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.SwitchBlock
@@ -50,7 +59,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito.atLeastOnce
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.robolectric.Shadows.shadowOf
@@ -103,11 +113,35 @@ class ModPageScreenTest {
     @Test
     fun aSearchIsToldWithTheKeyboard() {
         show(ready(InputBlock("find", "search", PageInputKind.Search, placeholder = "搜索")))
+        val edit = mock(PageEdit::class.java)
+        `when`(fake.view.edit("find", JsonPrimitive("夜曲"))).thenReturn(edit)
         val field = rule.onNode(hasSetTextAction())
         field.performTextInput("夜曲")
         field.performImeAction()
         settle()
-        verify(fake.view, atLeastOnce()).edit("find", JsonPrimitive("夜曲"))
+        runBlocking {
+            verify(fake.view).settle(edit, true)
+            verify(fake.view, never()).settle(edit, false)
+        }
+    }
+
+    /** 两个标签的页面可能用同样的编号，一边正在输入的不能跑到另一边 */
+    @Test
+    fun whatIsTypedStaysOnItsPage() {
+        val other = ModPageLink("a.b", ModPageTarget("other"))
+        val state = ready(InputBlock("find", "input", placeholder = "搜索"))
+        var link by mutableStateOf(fake.link)
+        `when`(fake.mods.manager.pages.open(other.modId, other.target)).thenReturn(fake.view)
+        show(state) {
+            val page = key(link) { rememberModPage(link, mods = fake.mods) }
+            ModPagePane(page, rememberLazyListState(), offlineMode = false)
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("夜曲")
+        settle()
+        rule.onNode(hasSetTextAction()).assert(hasText("夜曲"))
+        link = other
+        settle(1_500)
+        rule.onNode(hasSetTextAction()).assert(hasText("夜曲").not())
     }
 
     @Test

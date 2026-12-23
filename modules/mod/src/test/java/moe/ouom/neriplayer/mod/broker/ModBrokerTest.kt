@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -257,6 +258,17 @@ class ModBrokerTest {
         attention.end(manifest.id)
         assertThrows(IOException::class.java) { send("ui.dialog", question) }
         Unit
+    }
+
+    /** 点过以后的那一分钟是留给用户的，AI 工具的试运行不能借来打开页面 */
+    @Test
+    fun aTrialDoesNotBorrowAnEarlierTap() = runBlocking {
+        attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        assertTrue("the user may still be waiting for it", attention.isTapped(manifest.id))
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertFalse(attention.isTapped(manifest.id))
+            attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        }
     }
 
     /** 关掉弹窗只是不想再被问，不等于有人替这次试运行点了头 */

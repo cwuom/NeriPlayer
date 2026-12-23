@@ -120,4 +120,33 @@ class ProgressOperationsTest {
         assertTrue(late.message, "right after the user tapped" in late.message.orEmpty())
         runBlocking { assertNull(shown) }
     }
+
+    /** 换成新的弹窗以后，旧的那次晚到的更新不能写进去 */
+    @Test
+    fun anUpdateReachesOnlyItsOwnDialog() = runTest {
+        val bench = bench()
+        tapped(bench, CompletableDeferred())
+        open(bench, """{"title":"一","handle":"1"}""")
+        open(bench, """{"title":"二","handle":"2"}""")
+        assertEquals(JsonPrimitive(false), bench.send("ui.progress.update", """{"message":"旧的","handle":"1"}"""))
+        assertEquals("二" to "", shown?.let { it.title to it.step.value.message })
+        assertEquals(JsonPrimitive(true), bench.send("ui.progress.update", """{"message":"新的","handle":"2"}"""))
+        assertEquals("新的", shown?.step?.value?.message)
+    }
+
+    /** 没有人点过，进度就不该盖住用户正在看的东西，脚本照常做完 */
+    @Test
+    fun aRunStartedByAnAiToolShowsNothing() = runTest {
+        val bench = bench()
+        bench.attention.during(mod.id, ModTrigger.Tap) { }
+        val done = CompletableDeferred<Unit>()
+        backgroundScope.launch { bench.attention.during(mod.id, ModTrigger.Trial) { done.await() } }
+        runCurrent()
+        val opened = open(bench)
+        assertNull(shown)
+        assertEquals("the script goes on", JsonPrimitive(true), bench.send("ui.progress.update", """{"value":0.5}"""))
+        done.complete(Unit)
+        advanceTimeBy(501L)
+        assertEquals(JsonPrimitive("closed"), opened.await())
+    }
 }

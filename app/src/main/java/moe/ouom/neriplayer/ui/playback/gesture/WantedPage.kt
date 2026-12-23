@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.playback.gesture
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +43,9 @@ internal fun OpenWantedPage(
 @Composable
 internal fun OpenWantedCover(key: Any?, wanted: MutableStateFlow<AppPage?>? = wantedPage(), open: () -> Boolean) {
     if (wanted == null) return
-    LaunchedEffect(wanted, key) { wanted.collectLatest { if (it == AppPage.Cover && open()) wanted.compareAndSet(it, null) } }
+    // 两首歌的封面可能是同一张，这时 [key] 不变，要打开的却是新的那一首
+    val latest by rememberUpdatedState(open)
+    LaunchedEffect(wanted, key) { wanted.collectLatest { if (it == AppPage.Cover && latest()) wanted.compareAndSet(it, null) } }
 }
 
 /** 打开播放队列，[shown] 是它有没有打开 */

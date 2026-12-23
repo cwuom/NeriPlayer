@@ -134,16 +134,17 @@
       }
       const send = () => (sending ??= flush())
 
+      const tidy = (run) => {
+        const cleaning = async () => { await run() }
+        cleaning().catch((error) => console.error(`${id}:`, error))
+      }
       const settle = () => {
         timers.forEach((timer) => timer.stop())
         timers.clear()
         const running = cleanups
         cleanups = []
         // 马上就做，等一下再做的话，收拾的就是新一次载入的东西了
-        for (const run of running) {
-          const cleaning = async () => { await run() }
-          cleaning().catch((error) => console.error(`${id}:`, error))
-        }
+        running.forEach(tidy)
       }
       // 连着重新载入几次时只认最后一次，前面的等它的结果
       const load = () => {
@@ -208,7 +209,10 @@
         },
         /** 重新载入之前和页面关掉时执行 */
         cleanup: (run) => {
-          cleanups.push(requireFunction(run, 'run'))
+          requireFunction(run, 'run')
+          // 用户走了以后 load 才做到这里，不会再有人来收拾
+          if (closed) tidy(run)
+          else cleanups.push(run)
         },
       })
 

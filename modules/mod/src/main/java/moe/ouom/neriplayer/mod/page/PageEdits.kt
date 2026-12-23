@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.page
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** 一次还没告诉脚本的修改。[base] 是改之前的值，[held] 是脚本做到一半时又送来的旧值，做完了还是它才用 */
@@ -41,14 +42,14 @@ internal class PageEdits {
         return block
     }
 
-    /** 脚本处理完了。返回的值不为空时要换回它 */
+    /** 脚本处理完了。返回的值不为空时要换回它，本来什么也没选的换回 [JsonNull] */
     @Synchronized
     fun end(edit: PageEdit, done: Boolean): JsonPrimitive? {
         if (edits[edit.key] !== edit) return null
         edit.running = false
         if (done) return null
         edits.remove(edit.key)
-        return edit.base
+        return edit.base ?: JsonNull
     }
 
     /** 做完以后过了一会儿脚本也没有再画，说明它不接受这次修改 */

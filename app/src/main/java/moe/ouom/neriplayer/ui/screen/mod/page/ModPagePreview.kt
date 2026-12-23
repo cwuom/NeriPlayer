@@ -45,11 +45,15 @@ internal fun ModPagePreview(first: ModPageLink, onClose: () -> Unit) {
     val levels = remember(first) { mutableStateListOf(PreviewLevel(0, first)) }
     DisposableEffect(levels) { onDispose { levels.forEach { it.viewModelStore.clear() } } }
     ModPageOpener { link -> if (levels.last().link != link) levels += PreviewLevel(levels.last().number + 1, link) }
+    val kept = rememberSaveableStateHolder()
     val back = {
-        if (levels.size == 1) onClose() else levels.removeAt(levels.lastIndex).viewModelStore.clear()
+        if (levels.size == 1) onClose()
+        else levels.removeAt(levels.lastIndex).let { left ->
+            left.viewModelStore.clear()
+            kept.removeState(left.number)
+        }
     }
     val offlineMode by rememberOfflineModeState()
-    val kept = rememberSaveableStateHolder()
     Dialog(back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         MusicServerDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

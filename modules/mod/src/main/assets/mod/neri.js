@@ -675,13 +675,16 @@
 
   // ---------- 进度 ----------
   // 请求挂着多久，弹窗就在多久。撤回请求就是关掉，用户点了取消时应用回答 cancelled
+  let progresses = 0
   const progressOf = (definition) => {
+    // 换成新的弹窗以后，这一个晚到的更新不能写进去
+    const handle = String(++progresses)
     const { onCancel, ...look } = dialogOf(definition)
     let state = 'open'
     let failure = null
     let next = null
     let sending = false
-    const request = core.request('ui.progress', look)
+    const request = core.request('ui.progress', { ...look, handle })
     request.promise.then((end) => {
       if (state !== 'open') return
       state = end
@@ -698,7 +701,7 @@
           const step = next
           next = null
           // 弹窗还没打开时应用答的是 false，那就再送一次，这期间改过的部分以新的为准
-          if (!(await call('ui.progress.update', step))) next = { ...step, ...next }
+          if (!(await call('ui.progress.update', { ...step, handle }))) next = { ...step, ...next }
         }
       } catch (error) {
         failure ??= error

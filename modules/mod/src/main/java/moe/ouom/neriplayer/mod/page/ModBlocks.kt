@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.mod.page
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModIcon
@@ -150,7 +152,7 @@ data class TabsBlock(
     override val type get() = "tabs"
     override val given get() = value
     override val shown get() = value ?: options.firstOrNull()?.value
-    override fun with(value: JsonPrimitive) = copy(value = value)
+    override fun with(value: JsonPrimitive) = copy(value = value.takeIf { it != JsonNull })
 }
 
 enum class PageInputKind { Text, Search, Number, Password, Multiline }
@@ -168,7 +170,7 @@ data class InputBlock(
 ) : ModValueBlock {
     override val given get() = value?.let(::JsonPrimitive)
     override val shown get() = JsonPrimitive(value.orEmpty())
-    override fun with(value: JsonPrimitive) = copy(value = value.content)
+    override fun with(value: JsonPrimitive) = copy(value = value.contentOrNull)
 }
 
 data class SwitchBlock(
@@ -199,7 +201,7 @@ data class SelectBlock(
 ) : ModValueBlock {
     override val type get() = "select"
     override val given get() = value
-    override fun with(value: JsonPrimitive) = copy(value = value)
+    override fun with(value: JsonPrimitive) = copy(value = value.takeIf { it != JsonNull })
 }
 
 data class SliderBlock(

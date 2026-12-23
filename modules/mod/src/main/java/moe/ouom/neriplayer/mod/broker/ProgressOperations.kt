@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.dialog.ModProgress
@@ -24,7 +25,8 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 internal class ProgressOperations(
     private val screen: ModScreen, private val attention: ModAttention, private val reader: ModDialogReader, private val now: () -> Long
 ) {
-    private class Shown(val progress: ModProgress, @Volatile var touchedAt: Long) {
+    /** [handle] 是脚本给这一次起的编号，旧的那次晚到的更新不能写进新的弹窗 */
+    private class Shown(val handle: String?, val progress: ModProgress, @Volatile var touchedAt: Long) {
         val replaced = CompletableDeferred<Unit>()
     }
 
@@ -41,12 +43,14 @@ internal class ProgressOperations(
         if (!attention.isRunning(mod.id)) {
             throw IOException("a progress dialog only stays while a tapped action runs, so return or await the work in the function that was tapped")
         }
-        val shown = Shown(reader.progress(mod, input), now())
+        val shown = Shown(handleOf(input), reader.progress(mod, input), now())
+        // AI 工具在试的时候没有人点过，进度又不等谁回答，所以只让脚本照常做完，不放到屏幕上
+        val visible = attention.isTapped(mod.id)
         open.put(mod.id, shown)?.replaced?.complete(Unit)
         try {
             // 先有结果的算数，另一个随着流一起取消
             val cancelled = channelFlow {
-                launch {
+                if (visible) launch {
                     screen.progress(mod.manifest.name, shown.progress)
                     send(true)
                 }
@@ -70,7 +74,7 @@ internal class ProgressOperations(
 
     /** 隔一会儿才回答。脚本等到回答才发下一次，这期间改了很多次也只送最后一次 */
     private suspend fun update(mod: InstalledMod, input: JsonElement): JsonElement {
-        val shown = open[mod.id]
+        val shown = open[mod.id]?.takeIf { it.handle == handleOf(input) }
         if (shown != null) {
             shown.progress.change { reader.step(it, input) }
             shown.touchedAt = now()
@@ -78,6 +82,8 @@ internal class ProgressOperations(
         delay(PACE_MILLIS)
         return JsonPrimitive(shown != null)
     }
+
+    private fun handleOf(input: JsonElement): String? = ((input as? JsonObject)?.get("handle") as? JsonPrimitive)?.content
 
     private companion object {
         const val QUIET_MILLIS = 60_000L

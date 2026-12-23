@@ -52,4 +52,18 @@ class PageEditsTest {
         val slider = SliderBlock("s", value = 0.5f)
         assertEquals("numbers compare by what the control can show", 1f, (slider.with(edits.begin(slider, JsonPrimitive(9)).value) as SliderBlock).value)
     }
+
+    /** 本来什么也没选，失败以后不能停在没有成功的那一项上 */
+    @Test
+    fun aFailedChoiceGoesBackToNothing() {
+        val options = listOf(ModPageOption(JsonPrimitive("x"), "X"), ModPageOption(JsonPrimitive("y"), "Y"))
+        val select = SelectBlock("s", options = options)
+        val edit = edits.begin(select, JsonPrimitive("y"))
+        val chosen = select.with(edit.value) as SelectBlock
+        assertEquals(JsonPrimitive("y"), chosen.value)
+        val before = checkNotNull(edits.end(edit, done = false))
+        assertNull((chosen.with(before) as SelectBlock).value)
+        assertNull("not the word null", (input("typed").with(before) as InputBlock).value)
+        assertEquals("the first tab is shown again", JsonPrimitive("x"), (TabsBlock("t", options, JsonPrimitive("y")).with(before) as TabsBlock).shown)
+    }
 }
