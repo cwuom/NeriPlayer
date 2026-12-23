@@ -169,13 +169,14 @@ private fun ColumnScope.ModSourceContent(
         vm.show(wanted)
         if (changed) listState.scrollToItem(0)
     }
-    var shownAccount by rememberSaveable(selected.id) { mutableStateOf(selected.account) }
+    val owner = "${selected.version}/${selected.account}"
+    var shownOwner by rememberSaveable(selected.id) { mutableStateOf(owner) }
     var wasExpired by rememberSaveable(selected.id) { mutableStateOf(false) }
-    LaunchedEffect(selected.id, selected.account, selected.login) {
-        // 登录或退出后，原来的歌单和推荐都不再属于这个账号。重新登录好了，刚才没取到的也再取一次
+    LaunchedEffect(selected.id, owner, selected.login) {
+        // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取。重新登录好了，刚才没取到的也再取一次
         val expired = selected.login == ModSourceLogin.Expired
-        if (shownAccount != selected.account || wasExpired && !expired) vm.refresh()
-        shownAccount = selected.account
+        if (shownOwner != owner || wasExpired && !expired) vm.refresh()
+        shownOwner = owner
         wasExpired = expired
     }
     val state by vm.state.collectAsStateWithLifecycle()

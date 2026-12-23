@@ -213,6 +213,8 @@ class ModManagerTest {
         assertTrue(stamp.delete() && stamp.mkdirs())
         val restarted = harness.create()
         assertTrue(restarted.isLoaded)
+        // 主界面一出现就会再试一次
+        restarted.refreshLanguage()
         assertEquals("ok", who(restarted))
         harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
     }

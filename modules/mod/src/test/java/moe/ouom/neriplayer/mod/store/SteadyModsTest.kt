@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
@@ -25,7 +26,7 @@ class SteadyModsTest {
 
     /** 记下每一次界面能看到的来源 */
     private fun TestScope.watch() {
-        backgroundScope.launch { installed.withoutGaps().collect { mods -> seen += mods.map { it.contributions.source?.name } } }
+        backgroundScope.launch { installed.withoutGaps(testTimeSource).collect { mods -> seen += mods.map { it.contributions.source?.name } } }
         runCurrent()
     }
 
@@ -72,6 +73,22 @@ class SteadyModsTest {
         change()
         change(blank)
         assertEquals("installed again after it was removed", listOf(null), seen.last())
+        change(music)
+        change(blank.copy(sha256 = "2", enabled = false))
+        change(blank.copy(sha256 = "2"))
+        assertEquals("updated while it was off", listOf(null), seen.last())
+    }
+
+    /** 标签里的内容跟着版本重新取，新脚本还没登记好就去取会落空 */
+    @Test
+    fun theOldContentKeepsItsOwnVersion() = runTest {
+        val versions = mutableListOf<List<String>>()
+        backgroundScope.launch { installed.withoutGaps(testTimeSource).collect { mods -> versions += mods.map(InstalledMod::sha256) } }
+        runCurrent()
+        change(music)
+        change(blank.copy(sha256 = "2"))
+        change(music.copy(sha256 = "2"))
+        assertEquals(listOf(emptyList(), listOf("1"), listOf("1"), listOf("2")), versions)
     }
 
     @Test
@@ -82,5 +99,24 @@ class SteadyModsTest {
         change(music, other)
         change(blank, news)
         assertEquals(listOf("音乐", "电台"), seen.last())
+        advanceTimeBy(4_000)
+        change(blank, news.copy(settingsRevision = 1))
+        assertEquals(listOf("音乐", "电台"), seen.last())
+        advanceTimeBy(1_100)
+        assertEquals("another mod does not prolong the wait", listOf(null, "电台"), seen.last())
+    }
+
+    @Test
+    fun everyModHasItsOwnTimeToStart() = runTest {
+        val other = music.copy(manifest = blank.manifest.copy(id = "com.example.other"))
+        watch()
+        change(music, other)
+        change(blank, other)
+        advanceTimeBy(3_000)
+        change(blank, other.copy(contributions = ModContributions()))
+        advanceTimeBy(2_100)
+        assertEquals(listOf(null, "音乐"), seen.last())
+        advanceTimeBy(3_000)
+        assertEquals(listOf(null, null), seen.last())
     }
 }

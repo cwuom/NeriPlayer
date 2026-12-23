@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -64,7 +65,8 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
         viewModelScope.launch {
             mods.manager.awaitLoaded()
             if (use == PageUse.Home) view.restore()
-            mods.manager.mods.map(::version).distinctUntilChanged().collectLatest { version ->
+            // 更新以后重新启动要几秒，标签还在，页面也不能先说自己关掉了
+            mods.manager.steadyMods.filterNotNull().map(::version).distinctUntilChanged().collectLatest { version ->
                 if (version == null) {
                     // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
                     delay(GONE_AFTER)
