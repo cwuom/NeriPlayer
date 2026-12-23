@@ -107,7 +107,7 @@ internal fun startupSelectedInk(selected: Boolean, otherwise: Color): Color =
 private fun statusPillBackground(connected: Boolean): Color {
     val colors = MaterialTheme.colorScheme
     return if (connected) colors.primary.copy(alpha = 0.14f)
-    else colors.outlineVariant.copy(alpha = 0.6f)
+    else colors.onSurfaceVariant.copy(alpha = 0.08f)
 }
 
 @Composable

@@ -402,7 +402,7 @@
     <string name="settings_backup_message_section_desc">Review recent sync results and failures.</string>
     <string name="settings_backup_expand">Config, playlist backup, and data sync</string>
     <string name="settings_configured">Configured</string>
-    <string name="settings_not_configured">Not Configured</string>
+    <string name="settings_not_configured">Not configured</string>
     <string name="settings_configure">Configure</string>
     <string name="settings_about">About</string>
     <string name="settings_dolby">Dolby Atmos</string>
