@@ -570,6 +570,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** [level] 是档位的编号，null 表示跟着应用的音质设置走 */
     fun setQuality(modId: String, use: ModQualityUse, level: String?) =
         registry.change(modId) { it.copy(quality = it.quality.with(use, level)) }
+
     /** 收藏和播放记录要不要告诉这个平台 */
     fun setSynced(modId: String, sync: ModSync, on: Boolean) =
         registry.change(modId) { it.copy(synced = if (on) it.synced + sync.id else it.synced - sync.id) }
