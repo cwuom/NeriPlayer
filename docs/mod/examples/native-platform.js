@@ -228,8 +228,8 @@ neri.source({
     // 选了标签以后是一直往下翻的歌单，没选时是几个分区
     if (tag) {
       const { items, hasMore } = toPage(await api('/playlists', { query: { tag, page } }), 'playlists')
-      // 只有一个分区时不用写标题，上面选中的标签已经说明是什么了
-      return { items: [{ id: tag, type: 'playlists', items }], hasMore }
+      // 每翻一页多一排，不用写标题。编号要带上页码，和前面一样的会当成重复的去掉
+      return { items: [{ id: `${tag}-${page}`, type: 'playlists', items }], hasMore }
     }
     const result = await api('/explore')
     return [

@@ -255,7 +255,7 @@ class NativePlatformExampleTest {
         answer("/new/albums", """{"items":[$ALBUM],"more":true}""")
         assertEquals("true", ask("exploreMore") { put("section", "albums"); put("page", 3) }.text("hasMore"))
         answer("/playlists", """{"items":[{"id":1,"title":"睡前"}],"more":true}""")
-        assertEquals(listOf<String?>("sleep"), ask("explore") { put("tag", "sleep"); put("page", 4) }.also { assertEquals("true", it.text("hasMore")) }.texts("id"))
+        assertEquals("every page has an id of its own", listOf<String?>("sleep-4"), ask("explore") { put("tag", "sleep"); put("page", 4) }.also { assertEquals("true", it.text("hasMore")) }.texts("id"))
         assertEquals("sleep" to "4", requests.last().url.let { it.queryParameter("tag") to it.queryParameter("page") })
     }
 

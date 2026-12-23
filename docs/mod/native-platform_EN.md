@@ -322,6 +322,8 @@ Without a sign-in, `playlists` returns an empty list and does not throw. The app
 
 **The `id` of a section never changes.** People can move and hide the sections on Home, and the app remembers them by `id`. If it is `daily` today and `daily-1224` tomorrow, a section hidden yesterday comes back.
 
+The pages below a chosen category are the exception. The sections of every page need an `id` of their own, for example with the page number. One that was there before counts as a repetition and is dropped, and the app stops asking because it sees nothing new.
+
 **Home is not your page.** `home()` is called when people do not plan to use your platform at all: when they open the app or pull to refresh. So without a sign-in, return what is public or an empty array. Do not ask for a sign-in, do not open a dialog, and do not throw. Two or three sections are enough, because other platforms use this page as well.
 
 **`more: true` belongs together with `exploreMore`.** The app asks for the next page with the `id` of the section. A section without an `id` cannot be opened.
