@@ -126,6 +126,27 @@ class MediaCacheStorageMigrationTest {
     }
 
     @Test
+    fun aSongBeingFilledAfterASeekKeepsWhatItAlreadyHas() = withCaches { primary, legacy ->
+        val payload = ByteArray(200_000) { (it % 113).toByte() }
+        store(legacy, KEY, payload)
+        store(primary, KEY, payload.copyOf(1_000), expectedLength = payload.size.toLong())
+        val afterSeek = primary.startReadWrite(KEY, 50_000L, payload.size - 50_000L)
+        val file = primary.startFile(KEY, 50_000L, 1_000L)
+        file.writeBytes(payload.copyOfRange(50_000, 51_000))
+        primary.commitFile(file, 1_000L)
+        primary.releaseHoleSpan(afterSeek)
+        val playing = primary.startReadWrite(KEY, 51_000L, payload.size - 51_000L)
+
+        try {
+            assertEquals(0, migrateRetainedMediaCacheResources(primary, legacy).copiedResources)
+            assertEquals(2_000L, primary.cacheSpace)
+            assertEquals(payload.size.toLong(), legacy.cacheSpace)
+        } finally {
+            primary.releaseHoleSpan(playing)
+        }
+    }
+
+    @Test
     fun importsNeverPushOutWhatIsAlreadyInUse() {
         assertTrue(fitsWithoutEviction(limit = 100L, used = 40L, length = 60L))
         assertFalse(fitsWithoutEviction(limit = 100L, used = 41L, length = 60L))

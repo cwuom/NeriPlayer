@@ -56,12 +56,11 @@ internal suspend fun migrateRetainedMediaCacheResources(
             val resource = legacy.retainedMediaCacheResource(key)
             if (resource == null || !copyRetainedMediaCacheResource(primary, legacy, resource, buffer, canImportResource, shouldContinue)) {
                 skipped++
-                if (resource != null && primary.replaces(resource)) legacy.dropImported(key)
             } else {
                 copied++
                 copiedBytes += resource.length
-                legacy.dropImported(key)
             }
+            if (resource != null) primary.dropReplaced(legacy, resource)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -81,11 +80,11 @@ internal fun fitsWithoutEviction(limit: Long, used: Long, length: Long): Boolean
  * 新库已有完整的一份，旧库那份才不会再被读到。
  * 键名是用户选的音质，存的可能是降级后的音频，所以旧库那份更好时留着
  */
-private fun Cache.replaces(resource: RetainedMediaCacheResource): Boolean = synchronized(this) {
+private fun Cache.replaces(resource: RetainedMediaCacheResource): Boolean {
     val own = retainedMediaCacheResource(resource.key) ?: return false
     val ownRank = listenTogetherQualityRank(own.audio.source, own.audio.qualityKey) ?: return own.length == resource.length
     val otherRank = listenTogetherQualityRank(resource.audio.source, resource.audio.qualityKey)
-    own.audio.source == resource.audio.source && otherRank != null && ownRank >= otherRank
+    return own.audio.source == resource.audio.source && otherRank != null && ownRank >= otherRank
 }
 
 /** 上次搬到一半进程就没了：留下的半份和旧库的记录完全一样，删掉才能重搬；正有人续写或删了也放不下时不动 */
@@ -99,16 +98,23 @@ private fun Cache.dropInterruptedImport(
     if (!canImportResource(resource.length - getCachedBytes(resource.key, 0L, resource.length))) return
     val rest = startReadWriteNonBlocking(resource.key, imported, resource.length - imported) ?: return
     try {
-        removeResource(resource.key)
+        // 锁会在下一段已缓存的内容前截断：没锁住整个剩余部分，说明后面还有内容，可能正有人在写
+        if (rest.length == resource.length - imported) removeResource(resource.key)
     } finally {
         releaseHoleSpan(rest)
     }
 }
 
-/** 搬完就从旧库删掉：否则一首歌占两份空间，新库淘汰它之后下次启动又会搬回来 */
-private fun Cache.dropImported(key: String) {
-    runCatching { removeResource(key) }.onFailure { error ->
-        NPLogger.w("NERI-PlayerManager", "imported audio could not be removed from the old store: key=$key", error)
+/**
+ * 搬完就从旧库删掉：否则一首歌占两份空间，新库淘汰它之后下次启动又会搬回来。
+ * 确认和删除要在新库的同一把锁里，中间不能插进一次淘汰，否则两边都没了
+ */
+private fun Cache.dropReplaced(legacy: Cache, resource: RetainedMediaCacheResource) {
+    synchronized(this) {
+        if (!replaces(resource)) return
+        runCatching { legacy.removeResource(resource.key) }.onFailure { error ->
+            NPLogger.w("NERI-PlayerManager", "imported audio could not be removed from the old store: key=${resource.key}", error)
+        }
     }
 }
 
