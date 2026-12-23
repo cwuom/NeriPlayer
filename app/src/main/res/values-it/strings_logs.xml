@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Rilevato ANR precedente</string>
     <string name="startup_crash_report_desc">L\'ultima volta l\'app si è arrestata o bloccata. Ecco parte del log.\nFile: %1$s</string>
     <string name="startup_crash_report_truncated">Mostrati i primi 64 KB. Copia o esporta per il log completo.</string>
+    <string name="storage_full_not_saved">Memoria piena. L\'ultima modifica non è stata salvata.</string>
     <string name="safe_mode_title">Modalità provvisoria</string>
     <string name="safe_mode_subtitle">L\'app si è arrestata o bloccata, quindi è partita in modalità provvisoria.</string>
+    <string name="safe_mode_database_newer">I tuoi dati sono stati salvati da una versione più recente dell\'app. Non hai perso nulla: installa l\'ultima versione per aprirli.</string>
+    <string name="safe_mode_database_unreadable">Al momento i dati locali non sono leggibili. Nulla è stato eliminato. Riavvia il telefono, oppure esporta il log e segnala il problema.</string>
     <string name="safe_mode_component_lock">Disponibili solo log, esportazioni, reset di accessi e impostazioni e avvio normale.</string>
     <string name="safe_mode_log_preview">Anteprima log di chiusura anomala</string>
     <string name="safe_mode_log_file">File di log: %1$s</string>

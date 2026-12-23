@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportNotice
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportPreview
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportSession
@@ -208,7 +209,7 @@ private fun ImportPages(
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     AnimatedContent(
         targetState = state.stage.page(),
         modifier = modifier,
@@ -270,7 +271,7 @@ private fun ImportLeaveDialog(onStay: () -> Unit, onLeave: () -> Unit) {
     MiuixSettingsDialog(
         onDismissRequest = onStay,
         title = { Text(stringResource(AppR.string.playlist_import_leave_title)) },
-        text = { Text(stringResource(AppR.string.playlist_import_leave_message)) },
+        text = { DialogMessage(stringResource(AppR.string.playlist_import_leave_message)) },
         confirmButton = {
             MiuixSettingsButton(onClick = onLeave) { Text(stringResource(AppR.string.playlist_import_leave_confirm)) }
         },

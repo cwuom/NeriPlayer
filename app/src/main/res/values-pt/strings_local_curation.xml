@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Letras e capas</string>
-    <string name="local_curation_entry">Buscar letras e capas</string>
     <string name="local_curation_section_lyrics">Letras</string>
     <string name="local_curation_section_cover">Capa</string>
     <string name="local_curation_mode_skip">Pular</string>

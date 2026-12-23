@@ -215,7 +215,8 @@ private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedIte
     val albumId = saved.savedNonBlankString("albumId") ?: return null
     return LibrarySelectedItem.ServerAlbum(
         profileId, albumId, saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(),
-        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0
+        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0,
+        saved["playlist"] == true
     )
 }
 

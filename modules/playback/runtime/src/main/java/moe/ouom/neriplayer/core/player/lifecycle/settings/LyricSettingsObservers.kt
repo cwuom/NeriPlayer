@@ -1,13 +1,34 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_SPEED
+import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -124,6 +145,12 @@ internal class LyricSettingsObservers(
                 settingsRepo().setFloatingLyricsPosition(positionX, positionY, isLandscape)
             }
         }
+        val placements = Channel<FloatingLyricsSideIsland>(Channel.CONFLATED)
+        FloatingLyricsOverlayManager.setSideIslandChangeListener { placements.trySend(it) }
+        session.ioScope.launch {
+            persistSideIslandPlacements(placements) { settingsRepo().setFloatingLyricsSideIslandPlacement(it) }
+        }
+        observeSideIslandColor()
         session.ioScope.launch {
             settingsRepo().floatingLyricsPreferencesFlow.collect { preferences ->
                 val normalized = preferences.normalized()
@@ -148,18 +175,43 @@ internal class LyricSettingsObservers(
             }
         }
         session.mainScope.launch {
+            observeLyricClock(
+                status.positionMs, status.isPlaying, session.playbackSoundOwner.state,
+                DlnaCastManager::isCastingActive, FloatingLyricsOverlayManager::updateLyricClock
+            )
+        }
+        session.mainScope.launch {
             combine(
                 externalLyricOutput.floatingLyricsContent,
                 nowPlaying.currentSong
             ) { content, currentSong ->
                 content.takeIf { currentSong != null && it.songKey == currentSong.stableKey() }
-                    ?: FloatingLyricsContent()
+                    ?: FloatingLyricsContent(songKey = currentSong?.stableKey())
             }.collect { content ->
                 FloatingLyricsOverlayManager.updateContent(
                     content = content
                 )
             }
         }
+    }
+
+    private fun observeSideIslandColor() {
+        session.ioScope.launch {
+            combine(settingsRepo().floatingLyricsPreferencesFlow, nowPlaying.currentSong) { preferences, song ->
+                song.takeIf { preferences.enabled && preferences.sideIsland.enabled }
+            }.distinctUntilChanged().collectLatest { song ->
+                song ?: return@collectLatest
+                FloatingLyricsOverlayManager.setSideIslandCoverColor(coverColor(song))
+            }
+        }
+    }
+
+    private suspend fun coverColor(song: SongItem): Int? {
+        val source = song.displayCoverUrl(engine.application)?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        return runCatching { PlayerDependencies.presentation.loadCoverAccentColor(engine.application, source) }
+            .onFailure { if (it is CancellationException) throw it }
+            .logFallback("SideLyricsIsland") { "load cover color failed" }
+            .getOrNull()
     }
 
     fun observeLyricDefaultOffsetSettings() {
@@ -249,5 +301,36 @@ internal class LyricSettingsObservers(
                 externalLyricOutput.updateLyriconLyricOffset()
             }
         }
+    }
+}
+
+/** 改倍速时，已经送进音频缓冲的约一秒声音仍按原来的速度放完，提前换速会让字和声音错开 */
+internal const val BUFFERED_AUDIO_MS = 1_000L
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun observeLyricClock(
+    position: Flow<Long>,
+    playing: Flow<Boolean>,
+    sound: Flow<PlaybackSoundState>,
+    casting: () -> Boolean,
+    update: (positionMs: Long, isPlaying: Boolean, speed: Float) -> Unit
+) {
+    val audibleSpeed = sound.map { it.speed }.distinctUntilChanged().withIndex().mapLatest { (index, speed) ->
+        if (index > 0) delay(BUFFERED_AUDIO_MS)
+        speed
+    }
+    // 投屏时由接收端按正常速度播放，本机设置的倍速不生效
+    combine(position, playing, audibleSpeed, ::Triple).collect { (positionMs, isPlaying, speed) ->
+        update(positionMs, isPlaying, if (casting()) DEFAULT_PLAYBACK_SPEED else speed)
+    }
+}
+
+internal suspend fun persistSideIslandPlacements(
+    placements: ReceiveChannel<FloatingLyricsSideIsland>,
+    save: suspend (FloatingLyricsSideIsland) -> Unit
+) {
+    for (placement in placements) {
+        runCatchingNonCancellation { save(placement) }
+            .logFailure("SideLyricsIsland") { "save side lyrics island position failed" }
     }
 }

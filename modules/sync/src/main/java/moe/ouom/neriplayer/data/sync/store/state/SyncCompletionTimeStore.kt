@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 
 internal class SyncCompletionTimeStore(
     private val preferences: SharedPreferences,
@@ -82,9 +83,37 @@ internal class SyncCompletionTimeStore(
         }
         NPLogger.i(TAG, "Sync configuration edited: generation=$nextGeneration, requirePersistence=$requirePersistence")
         if (requirePersistence) {
-            if (!editor.commit()) throw IOException("Failed to persist sync configuration")
+            commitOrRestore(editor)
         } else {
             editor.apply()
+        }
+    }
+
+    /** 写盘失败时系统仍把新值留在内存里，不退回去的话，后台同步会拿着没保存成功的地址和密码继续跑 */
+    private fun commitOrRestore(editor: SharedPreferences.Editor) {
+        val previous = preferences.all
+        try {
+            if (!editor.commit()) throw IOException("Failed to persist sync configuration")
+        } catch (error: IOException) {
+            runCatching { preferences.edit { restoreValues(previous) } }
+                .logFailure(TAG) { "Rejected sync configuration could not be rolled back" }
+            throw error
+        }
+    }
+
+    // 两个代次只增不减，退回去会让已经作废的快照重新生效
+    private fun SharedPreferences.Editor.restoreValues(previous: Map<String, *>) {
+        val versions = setOf(KEY_CONFIGURATION_GENERATION, KEY_SYNC_MUTATION_VERSION)
+        (preferences.all.keys - previous.keys - versions).forEach(::remove)
+        (previous - versions).forEach { (key, value) -> putValue(key, value) }
+    }
+
+    // 同步配置只存这三种值
+    private fun SharedPreferences.Editor.putValue(key: String, value: Any?) {
+        when (value) {
+            is String -> putString(key, value)
+            is Long -> putLong(key, value)
+            is Boolean -> putBoolean(key, value)
         }
     }
 

@@ -9,7 +9,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
-import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+import moe.ouom.neriplayer.lyrics.parser.toStoredLyricsText
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
@@ -191,7 +191,7 @@ private fun RankedEditableLyricMatch.toImportLyrics(): ImportTrackLyrics {
 
 /** 统一成播放器存歌词用的 LRC / 逐字格式；解析不了的原样保留 */
 internal fun normalizeImportLyricText(raw: String): String {
-    return runCatching { parseNeteaseLyricsAuto(raw).toEditableLyricsText() }
+    return runCatching { parseNeteaseLyricsAuto(raw).toStoredLyricsText() }
         .getOrDefault("")
         .ifBlank { raw.trim() }
 }

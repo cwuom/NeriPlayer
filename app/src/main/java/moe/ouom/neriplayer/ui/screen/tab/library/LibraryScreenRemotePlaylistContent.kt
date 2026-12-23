@@ -59,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -97,6 +96,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.key
 import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
@@ -212,7 +212,7 @@ internal fun YouTubeMusicPlaylistList(
     }
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var menuPlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
 
     fun copyToClipboard(label: String, text: String) {

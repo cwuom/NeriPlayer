@@ -91,6 +91,7 @@
     <string name="onboarding_preview_hint_controls_desc">Tap or swipe up the mini player to see your changes live</string>
     <string name="onboarding_preview_hint_lyrics_desc">Tap the mini player to see your changes on the lyrics page</string>
     <string name="onboarding_preview_hint_open">Open</string>
+    <string name="onboarding_preview_button_notice">%1$s works once setup is finished</string>
     <string name="onboarding_controls_preview_lyric_1">Last night the east wind blew</string>
     <string name="onboarding_controls_preview_lyric_2">It feels like a river flowing east</string>
     <string name="onboarding_controls_preview_lyric_3">How much sorrow can the heart hold</string>

@@ -102,6 +102,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
 - **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince (Kantonca dahil), İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) üzerinden yaklaşık 9 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
+- **Şarkı sözü zamanını her zaman kalibre et**: Otomatik kelime zamanlaması altında açıldığında, kendi kelime zamanı olan sözler de vokalle karşılaştırılır. Fark tek bir sabit kaymayla açıklanıyorsa sözler yalnızca kaydırılır; aksi halde her kelimenin zamanı yeniden hesaplanır. Özgün zamanlara istendiği an dönülebilir.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
@@ -117,6 +118,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Arama**: NetEase Cloud Music, Bilibili ve YouTube Music'te sayfalama özellikli platform bazlı arama.
 - **Bağlantı tanıma**: NetEase Cloud Music, Bilibili ve YouTube Music içeriklerini çözümlemek için başlık veya kısa bağlantı içeren bir paylaşım metni yapıştırın.
 - **İçe aktarma ve toplu kapak görseli**: Paylaşım içe aktarma ve klasör tarama, ayrıca yerel şarkılar için tek dokunuşla toplu şarkı sözü ve kapak görseli eşleştirme ve gömme.
+- **Toplu şarkı bilgisi tamamlama**: Her çalma listesinin üstündeki giriş, Bilibili video başlıklarından şarkıyı tanıyıp şarkı adını, sanatçıyı, kapağı, sözleri ve çeviriyi tamamlar. İstenirse vokali dinleyerek uygun sözleri seçer ve kelime zamanı üretir. Sonuçlar kaydedilmeden önce tek tek denetlenebilir, özgün başlık ve kapak geri getirilebilir. Platform listelerindeki şarkılar için kaydedilen ad ve kapaklar yalnızca bu cihazda kalır, eşitlenmez. Eşleştirme sürerken şarkılar kaydedilebilir, denetlenecek ve diğerleri olarak ayrılır; aynı anda işlenen şarkı sayısı değiştirilebilir.
 - **Yerel sanatçılar ve çalma listeleri**: Sıralama, blok ekleme ve silme işlemleri için geri alma özelliğiyle görünen sanatçıya göre gruplandırılır.
 - Çalma listelerini albüme veya parça numarasına göre sıralarken ve yerel albümleri gruplandırırken `Netease`, `网易云-` ve `QQ-` gibi kaynak ön ekleri dikkate alınmaz. Özgün albüm bilgileri korunur.
 - **Şarkı ansiklopedisi**: Türler, dil, BPM, katkıda bulunanlar, yorum önizlemeleri, benzer şarkılar ve ilgili çalma listeleri.
@@ -219,7 +221,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 1. **Ayarlar → Hesaplar → Müzik sunucuları** altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
 2. `https://music.example.com:4533/navidrome/` gibi sunucunun temel adresini kullanın. Bağlantı noktaları ve ters proxy alt yolları sorunsuz çalışır; `/app/` ve `/rest/` kısımlarını eklemeyin.
-3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara ve sanatçılara göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın.
+3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara, sanatçılara, çalma listelerine ve favorilere göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın. Çalma listeleri kendi listelerinizi ve diğer kullanıcıların sizinle paylaştıklarını içerir; favoriler sunucuda yıldızlanan şarkılardır.
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
 5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da yerel bir çalma listesine ekleyin.
 6. Şarkı sözleri önce sunucunun yapılandırılmış şarkı sözlerinden, ardından standart şarkı sözü uç noktasından gelir.

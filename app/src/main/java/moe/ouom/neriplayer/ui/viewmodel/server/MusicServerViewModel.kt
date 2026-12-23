@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.songsKey
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 private const val TAG = "MusicServerViewModel"
@@ -74,19 +75,21 @@ internal fun musicServerListItemKeys(
     if (state.error != null) add("error")
     if (!selectionMode && state.query.isNotBlank()) add("search-title")
     when (state.category) {
-        ServerLibraryCategory.SONGS -> {
+        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
             if (!selectionMode) add("song-actions")
             songKeys.forEach { add("song:$it") }
         }
-        ServerLibraryCategory.ALBUMS -> state.albums.forEach { add("album:${it.id}") }
+        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> state.albums.forEach { add("album:${it.id}") }
         ServerLibraryCategory.ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
     }
-    val empty = when (state.category) {
-        ServerLibraryCategory.ALBUMS -> state.albums.isEmpty()
-        ServerLibraryCategory.SONGS -> songKeys.isEmpty()
-        ServerLibraryCategory.ARTISTS -> state.artists.isEmpty()
-    }
-    if (!state.loading && state.error == null && empty) add("empty")
+    if (!state.loading && state.error == null && state.isEmpty(songKeys.size)) add("empty")
+}
+
+/** 当前分类没有可显示的条目；歌曲数按界面实际展示的列表传入 */
+internal fun MusicServerState.isEmpty(songCount: Int): Boolean = when (category) {
+    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> albums.isEmpty()
+    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> songCount == 0
+    ServerLibraryCategory.ARTISTS -> artists.isEmpty()
 }
 
 class MusicServerViewModel(
@@ -110,7 +113,7 @@ class MusicServerViewModel(
     val locationKey: String get() = locationKey(state.value)
     private fun locationKey(value: MusicServerState): String =
         ServerBrowseKey(value.profileId ?: "", selectedRevision ?: -1L,
-            if (value.album != null) "album" else value.category.browseKind(value.query),
+            if (value.album != null) (if (value.album.playlist) "playlist" else "album") else value.category.browseKind(value.query),
             value.album?.id ?: value.query).cacheKey + if (value.album != null) ":${value.category}" else ""
 
     fun listPosition(key: String): Pair<Int, Int> = positions[key]?.let { it.index to it.offset } ?: (0 to 0)
@@ -280,7 +283,7 @@ class MusicServerViewModel(
         request = viewModelScope.launch {
             mutableState.update { it.copy(loading = true, error = null) }
             try {
-                val key = if (snapshot.album != null) repository.browseKey(id, albumId = snapshot.album.id)
+                val key = if (snapshot.album != null) repository.songsKey(snapshot.album)
                     else repository.catalogKey(id, snapshot.category)
                 // 先展示完整旧快照，后台同步失败时仍可浏览
                 repository.cached(key)?.let { cached ->

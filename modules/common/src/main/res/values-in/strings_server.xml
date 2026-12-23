@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">Daftar artis, album, dan lagu dari server Anda, tanpa audio</string>
     <string name="server_tab_artists">Artis</string>
     <string name="server_search_artists_hint">Cari artis</string>
+    <string name="server_tab_playlists">Playlist</string>
+    <string name="server_tab_favorites">Favorit</string>
+    <string name="server_search_playlists_hint">Cari playlist</string>
     <string name="server_search_artist_albums_hint">Cari album artis ini</string>
     <string name="server_explore_all">Semua server</string>
     <string name="server_explore_filter">Filter server</string>

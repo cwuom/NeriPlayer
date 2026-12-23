@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.history
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
@@ -82,7 +83,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -140,6 +140,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,7 +157,7 @@ fun RecentScreen(
 
     val context = LocalContext.current
     val mini = LocalMiniPlayerHeight.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
@@ -434,7 +435,7 @@ fun RecentScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.recent_clear)) },
-            text = { Text(stringResource(CoreCommonR.string.recent_clear_confirm)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.recent_clear_confirm)) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     repo.clear()
@@ -463,7 +464,7 @@ fun RecentScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { Text(deleteMessage) },
+            text = { DialogMessage(deleteMessage) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     if (pendingDeleteSongs.isNotEmpty()) {

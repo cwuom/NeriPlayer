@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +48,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal class CreatorFollowException(val unavailable: Boolean) : IOException()
 
@@ -142,7 +142,7 @@ internal fun CreatorFollowButton(
     val favorites by repository.favorites.collectAsStateWithLifecycle()
     val followed = favorites.containsCreator(favorite)
     key(favorite.source, favorite.id) {
-        val scope = rememberCoroutineScope()
+        val scope = rememberStorageSafeScope()
         var updating by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<UiText?>(null) }
         Column(modifier = modifier) {

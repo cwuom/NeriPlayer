@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Связь потеряна. Переподключение…</string>
     <string name="listen_together_error_rejoining">Сеанс истёк. Повторный вход…</string>
     <string name="listen_together_error_reconnect_exhausted">Сервер недоступен, вы вышли из комнаты</string>
+    <string name="listen_together_error_server_unconfirmed">Адрес сервера совместного прослушивания утерян. Проверьте его в настройках и нажмите «Применить». Оставьте пустым для сервера по умолчанию.</string>
     <string name="listen_together_status_joining">Вход в совместное прослушивание</string>
     <string name="listen_together_status_syncing">Синхронизация состояния комнаты</string>
     <string name="listen_together_status_active">Идёт совместное прослушивание</string>

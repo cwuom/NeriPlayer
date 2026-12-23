@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import kotlin.math.roundToInt
 
 object FloatingLyricsOverlayManager {
@@ -13,6 +14,16 @@ object FloatingLyricsOverlayManager {
 
     fun setPositionChangeListener(listener: ((Float, Float, Boolean) -> Unit)?) =
         controller.setPositionChangeListener(listener)
+
+    fun setSideIslandChangeListener(listener: ((FloatingLyricsSideIsland) -> Unit)?) =
+        controller.setSideIslandChangeListener(listener)
+
+    fun setSideIslandCoverColor(color: Int?) = controller.setSideIslandCoverColor(color)
+
+    fun updateLyricClock(positionMs: Long, isPlaying: Boolean, speed: Float) =
+        controller.updateLyricClock(positionMs, isPlaying, speed)
+
+    fun seekLyricClock(positionMs: Long) = controller.seekLyricClock(positionMs)
 
     fun setTemporarilyHidden(hidden: Boolean) = controller.setTemporarilyHidden(hidden)
 
@@ -85,28 +96,4 @@ private fun floatingLyricsRevealDurationMs(enabled: Boolean, lyric: String, tran
         AnimatedOutlinedLyricTextView.resolveRevealDurationMs(lyric),
         AnimatedOutlinedLyricTextView.resolveRevealDurationMs(translation)
     )
-}
-
-internal data class FloatingLyricsDragPosition(val x: Float, val y: Float)
-
-internal fun isFloatingLyricsLandscape(screenWidthPx: Int, screenHeightPx: Int): Boolean {
-    return screenWidthPx > screenHeightPx
-}
-
-internal fun resolveFloatingLyricsDragPosition(
-    xPx: Int,
-    yPx: Int,
-    horizontalRangePx: Int,
-    verticalRange: IntRange
-): FloatingLyricsDragPosition {
-    val safeHorizontalRange = horizontalRangePx.coerceAtLeast(0)
-    val x = if (safeHorizontalRange == 0) {
-        0f
-    } else {
-        xPx.coerceIn(0, safeHorizontalRange) / safeHorizontalRange.toFloat()
-    }
-    val yRangeSize = (verticalRange.last - verticalRange.first).coerceAtLeast(1)
-    val y = (yPx.coerceIn(verticalRange.first, verticalRange.last) - verticalRange.first) /
-        yRangeSize.toFloat()
-    return FloatingLyricsDragPosition(x = x, y = y)
 }

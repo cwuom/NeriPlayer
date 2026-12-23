@@ -59,7 +59,9 @@ import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
+import moe.ouom.neriplayer.ui.viewmodel.server.isEmpty
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListItemKeys
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListPositionKey
 
@@ -81,7 +83,7 @@ fun MusicServerScreen(
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
@@ -264,11 +266,7 @@ fun MusicServerScreen(
                     if (!selectionMode) item(key = "search") {
                         ServerSearchField(
                             query = state.inputQuery,
-                            hint = stringResource(when (state.category) {
-                                ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_search_albums_hint
-                                ServerLibraryCategory.SONGS -> CoreCommonR.string.server_search_songs_hint
-                                ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_search_artists_hint
-                            }),
+                            hint = stringResource(serverLibrarySearchHint(state.category)),
                             onQueryChange = vm::editQuery,
                             onSearch = { vm.search(state.inputQuery); keyboard?.hide() },
                             onClear = { vm.search(""); keyboard?.hide() }
@@ -285,7 +283,7 @@ fun MusicServerScreen(
                             Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
                     }
                     when (state.category) {
-                        ServerLibraryCategory.SONGS -> {
+                        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
                             if (!selectionMode) item(key = "song-actions") {
                                 ServerSongActions(
                                     songs, selectedSongs.size, false, false, state.hasMore,
@@ -310,19 +308,14 @@ fun MusicServerScreen(
                                 )
                             }
                         }
-                        ServerLibraryCategory.ALBUMS -> items(state.albums, key = { "album:${it.id}" }) { album ->
+                        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> items(state.albums, key = { "album:${it.id}" }) { album ->
                             ServerAlbumRow(album, offlineMode = offlineMode) { onAlbumClick(album) }
                         }
                         ServerLibraryCategory.ARTISTS -> items(state.artists, key = { "artist:${it.id}" }) { artist ->
                             ServerArtistRow(artist, offlineMode = offlineMode) { onArtistClick(artist) }
                         }
                     }
-                    val empty = when (state.category) {
-                        ServerLibraryCategory.ALBUMS -> state.albums.isEmpty()
-                        ServerLibraryCategory.SONGS -> songs.isEmpty()
-                        ServerLibraryCategory.ARTISTS -> state.artists.isEmpty()
-                    }
-                    if (!state.loading && state.error == null && empty) item(key = "empty") {
+                    if (!state.loading && state.error == null && state.isEmpty(songs.size)) item(key = "empty") {
                         ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
                     }
                 }

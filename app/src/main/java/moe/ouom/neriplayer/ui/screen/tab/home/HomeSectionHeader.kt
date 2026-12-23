@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -80,13 +79,12 @@ internal fun HomeTitleBar(
         scrollBehavior = scrollBehavior,
         windowInsets = WindowInsets(0)
     )
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        HomeGreetingLine(
-            text = rememberHomeGreeting(),
-            collapsedFraction = { state.collapsedFraction },
-            modifier = Modifier.widthIn(max = 1240.dp).padding(horizontal = inset)
-        )
-    }
+    // 大标题始终靠左，问候跟着它，超宽窗口里也不单独居中
+    HomeGreetingLine(
+        text = rememberHomeGreeting(),
+        collapsedFraction = { state.collapsedFraction },
+        modifier = Modifier.padding(horizontal = inset)
+    )
 }
 
 /** 每次打开应用随机选一句，转屏时不换 */

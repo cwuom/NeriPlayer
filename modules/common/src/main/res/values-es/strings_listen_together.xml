@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Conexión perdida. Reconectando…</string>
     <string name="listen_together_error_rejoining">Sesión caducada. Volviendo a unirte…</string>
     <string name="listen_together_error_reconnect_exhausted">No se pudo conectar con el servidor y saliste de la sala</string>
+    <string name="listen_together_error_server_unconfirmed">Se perdió la dirección del servidor de Escuchar juntos. Revísala en Ajustes y toca Aplicar. Déjala vacía para usar el servidor predeterminado.</string>
     <string name="listen_together_status_joining">Uniéndose a Escuchar juntos</string>
     <string name="listen_together_status_syncing">Sincronizando Escuchar juntos</string>
     <string name="listen_together_status_active">Escuchar juntos activo</string>
