@@ -1,0 +1,14 @@
+# 不依赖任何 JDK 类的安卓源码, 两个模块共用, 路径相对仓库根目录
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricCreditFilter.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricParser.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricPhoneticParser.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricTimestampNormalizer.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricTranslationMatcher.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/PlainLyrics.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/LyricEntry.kt
+np-submodule/accompanist-lyrics-core/src/commonMain/kotlin/**/*.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/PlaybackSoundModels.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/*.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/skip/BiliSponsorBlockSegment.kt
+modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/skip/BiliSponsorBlockSkipPolicy.kt
+modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/progress/LongFormPlaybackProgressPolicy.kt
