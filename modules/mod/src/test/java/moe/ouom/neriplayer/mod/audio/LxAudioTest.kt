@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.mod.BundledMods
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.mod.text
@@ -85,7 +86,7 @@ class LxAudioTest {
         "$id: { type: 'music', actions: ['musicUrl'], qualitys: [${qualities.joinToString { "'$it'" }}] }"
 
     private fun echoed(url: String): JsonObject =
-        Json.parseToJsonElement(URLDecoder.decode(url.substringAfterLast('/'), "UTF-8")).jsonObject
+        Json.parseToJsonElement(URLDecoder.decode(checkNotNull(plain(url)).substringAfterLast('/'), "UTF-8")).jsonObject
 
     @Test
     fun scriptReplacesAnUnavailableNeteaseSong() = runBlocking<Unit> {
@@ -102,7 +103,7 @@ class LxAudioTest {
         val stream = checkNotNull(audio.replace(netease, "hires", unavailable = true))
         assertEquals(
             "number,186016,晴天,周杰伦、群星,04:29,叶惠美,true,320k",
-            URLDecoder.decode(stream.url.substringAfterLast('/'), "UTF-8")
+            URLDecoder.decode(checkNotNull(plain(stream.url)).substringAfterLast('/'), "UTF-8")
         )
         assertEquals("exhigh", stream.quality)
         assertEquals("mod-lx-wy-netease-186016-exhigh", stream.cacheKey)
@@ -123,7 +124,7 @@ class LxAudioTest {
             "if (info.type === 'flac') await new Promise(() => {}); return 'https://a.example.com/' + info.type"
         )
         val started = System.nanoTime()
-        assertEquals("https://a.example.com/320k", audio.replace(netease, "lossless", unavailable = true)?.url)
+        assertEquals("https://a.example.com/320k", plain(audio.replace(netease, "lossless", unavailable = true)?.url))
         val elapsed = (System.nanoTime() - started) / 1_000_000
         assertTrue("took $elapsed ms", elapsed < 6_000)
     }
@@ -134,7 +135,7 @@ class LxAudioTest {
             source("wy", "320k"),
             "globalThis.asked = (globalThis.asked || 0) + 1; await new Promise((done) => setTimeout(done, 300)); return 'https://a.example.com/' + globalThis.asked"
         )
-        val answers = List(3) { async { audio.replace(netease, "exhigh", unavailable = true)?.url } }.map { it.await() }
+        val answers = List(3) { async { plain(audio.replace(netease, "exhigh", unavailable = true)?.url) } }.map { it.await() }
         assertEquals(List(3) { "https://a.example.com/1" }, answers)
     }
 
@@ -145,7 +146,7 @@ class LxAudioTest {
             "return source === 'tx' && info.musicInfo.strMediaMid === 'media' ? 'https://a.example.com/' + info.musicInfo.songmid : 'x'"
         )
         repeat(2) {
-            assertEquals("https://a.example.com/0039MnYb0qxYhV", audio.replace(netease, "exhigh", true)?.url)
+            assertEquals("https://a.example.com/0039MnYb0qxYhV", plain(audio.replace(netease, "exhigh", true)?.url))
         }
         assertEquals(listOf("tx:晴天"), platforms.searched)
 

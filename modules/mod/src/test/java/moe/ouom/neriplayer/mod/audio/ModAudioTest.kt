@@ -93,7 +93,8 @@ class ModAudioTest {
         assertEquals(ModSongRef(ID, "7"), ModSongRef.from(song))
 
         val stream = audio.resolve(song, "hires")
-        assertEquals("https://cdn.example.com/7-high", stream.url)
+        assertEquals("https://cdn.example.com/7-high#neri-mod=$ID", stream.url)
+        assertTrue(stream.playlistUrls.isEmpty())
         assertEquals(ModSongRef(ID, "7").cacheKey("exhigh"), stream.cacheKey)
         assertEquals("[00:00.00]q1", audio.lyrics(song)?.lyric)
         assertEquals("[00:00.00]t", audio.lyrics(song)?.translated)
@@ -182,6 +183,34 @@ class ModAudioTest {
         }
     }
 
+    /** 记住的地址数目有限，挤掉以后仍然要认得出是哪个模组的 */
+    @Test
+    fun anAddressKeepsItsOwnerHoweverManyFollow() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val song = SongItem(1, "n", "a", "b", 0, 0, null, ModSongRef(ID, "1").mediaUri)
+            val base = "http://localhost:${server.port}"
+            harness.install(neri(
+                """
+                let round = 0
+                neri.source({ name: 'D', url: async () => {
+                  const from = 1000 * round++
+                  return { url: '$base/a.m3u8?' + from, urls: Array.from({ length: 1000 }, (_, i) => '$base/' + (from + i)) }
+                } })
+                """.trimIndent(),
+                "permission source", "permission network localhost:${server.port}", "permission network.lan"
+            ))
+            val first = audio.resolve(song, "standard")
+            assertEquals(15, first.candidateUrls.size)
+            assertEquals(setOf(first.url), first.playlistUrls)
+            repeat(40) { audio.resolve(song, "standard") }
+
+            harness.manager.setGranted(ID, ModPermission.LocalNetwork, false)
+            assertThrows("the permission was taken back", IOException::class.java) { load(first.candidateUrls.first()) }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
     /** 播放器把列表地址的片段带到每个分片上，见 OwnedMediaSourceFactory */
     @Test
     fun whatAPlaylistListsStaysInsideTheReachOfItsMod() = runBlocking {
@@ -199,7 +228,7 @@ class ModAudioTest {
             val list = play("{ url: '$base/live.%6D3u8?a=1#mine', headers: { Referer: 'https://r' } }")
             assertEquals("$base/live.%6D3u8?a=1#neri-mod-list=$ID", list)
             assertEquals("$base/live#neri-mod-list=$ID", play("{ url: '$base/live', mimeType: 'application/x-mpegURL' }"))
-            assertEquals("$base/a.mp3", play("'$base/a.mp3'"))
+            assertEquals("$base/a.mp3#neri-mod=$ID", play("'$base/a.mp3'"))
 
             play("{ url: '$list', headers: { Referer: 'https://r' } }")
             repeat(2) { server.enqueue(MockResponse()) }
@@ -224,7 +253,7 @@ class ModAudioTest {
         MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse())
-            val cover = ModMedia.markCover("http://localhost:${server.port}/a.jpg", ID)
+            val cover = ModMedia.markOwner("http://localhost:${server.port}/a.jpg", ID)
             assertThrows("the mod is gone and the address is at home", IOException::class.java) { load(cover) }
             assertEquals(0, server.requestCount)
             assertEquals(200, load(cover.substringBefore('#')))

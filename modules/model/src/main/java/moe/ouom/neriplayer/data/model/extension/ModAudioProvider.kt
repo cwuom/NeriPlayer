@@ -9,6 +9,8 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 data class ModStream(
     val url: String,
     val candidateUrls: List<String> = emptyList(),
+    /** [url] 和 [candidateUrls] 里只是播放列表的那些，真正的声音在它们列出的分片里 */
+    val playlistUrls: Set<String> = emptySet(),
     val mimeType: String? = null,
     val durationMs: Long? = null,
     val quality: String,

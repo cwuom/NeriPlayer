@@ -281,23 +281,28 @@ internal class SongUrlResolver(
             if (!serverPlayback.hasUsableServerProfile(song, sideEffects)) return SongUrlResult.Failure
             return serverPlayback.resolveServerSongUrl(song, forceRefresh, sideEffects)
         }
-        return resolveRemotePlayback(
-            song = song,
-            forceRefresh = forceRefresh,
-            youtubeRecoveryStrategy = youtubeRecoveryStrategy,
-            sideEffects = sideEffects,
-            playbackRequestTokenOverride = playbackRequestTokenOverride,
-            deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
-            preferYouTubeM4a = preferYouTubeM4a,
-            requireYouTubeDirect = requireYouTubeDirect,
-            initialListenTogetherFallback = initialListenTogetherFallback,
-            suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
-            shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
-            isYouTubeTrack = isYouTubeTrack,
-            fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
-            retryBudget = retryBudget,
-            prefetchConfirmedFailure = prefetchConfirmedFailure
-        )
+        // 网易云在自己的流程里就会问模组，要赶在找 B 站替代之前
+        val asksModsAfterwards = !shouldDeferNeteaseAlternateSources &&
+            (isYouTubeTrack || PlaybackMediaItemFactory.isBiliSource(song))
+        return mods.rescuing(song, asksModsAfterwards, sideEffects) { platformSideEffects ->
+            resolveRemotePlayback(
+                song = song,
+                forceRefresh = forceRefresh,
+                youtubeRecoveryStrategy = youtubeRecoveryStrategy,
+                sideEffects = platformSideEffects,
+                playbackRequestTokenOverride = playbackRequestTokenOverride,
+                deferNeteaseAutoBiliAlternates = deferNeteaseAutoBiliAlternates,
+                preferYouTubeM4a = preferYouTubeM4a,
+                requireYouTubeDirect = requireYouTubeDirect,
+                initialListenTogetherFallback = initialListenTogetherFallback,
+                suppressListenTogetherResolverErrors = suppressListenTogetherResolverErrors,
+                shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
+                isYouTubeTrack = isYouTubeTrack,
+                fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
+                retryBudget = retryBudget,
+                prefetchConfirmedFailure = prefetchConfirmedFailure
+            )
+        }
     }
 
     private suspend fun resolveRemotePlayback(

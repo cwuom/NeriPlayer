@@ -263,7 +263,7 @@ You can return the address as a string, or return an object:
 | Field | Description |
 |---|---|
 | `url` | The stream address. Its host must be in the list of allowed hosts |
-| `urls` | Backup addresses, tried in order when the previous one cannot be opened |
+| `urls` | Backup addresses, tried in order when the previous one cannot be opened. At most 16 together with `url` |
 | `headers` | Extra request headers for the player to send when it requests the audio |
 | `mimeType` | For example `audio/flac`. Set it if you can, as it saves one round of detection |
 | `quality` | The quality actually provided. Always set it when it differs from what the user asked for. The interface shows the value you give |
@@ -271,7 +271,7 @@ You can return the address as a string, or return an object:
 
 The stream address may expire. The app asks again every time the song is played.
 
-`.m3u8` playlists can be played too. The hosts of the segments and keys inside the playlist must also be in the list of allowed hosts. Others are refused, and the log names the host. `headers` are sent only for the address of the playlist itself.
+`.m3u8` playlists can be played too. The hosts of the segments and keys inside the playlist must also be in the list of allowed hosts. Others are refused, and the log names the host. `headers` are sent only for the address of the playlist itself. Downloads can only join plain audio segments (AAC, MP3) without encryption. If you have the address of a whole file, add it to `urls`: downloads prefer it.
 
 ### Lyrics
 
@@ -397,7 +397,7 @@ neri.hook('playback.resolve', async ({ song, quality, reason }) => {
 })
 ```
 
-A `reason` of `'play'` means the app is asking you before normal playback. `'unavailable'` means the original platform cannot play the song. The hook is called in both cases, so be sure to check `reason`. Otherwise users wait for you on every single song. The answer has the same format as for [stream addresses](#stream-addresses), and the app waits at most 15 seconds. If several mods register this hook, they are asked in order, and the first usable address is taken.
+A `reason` of `'play'` means the app is asking you before normal playback. `'unavailable'` means the original platform cannot play the song. The hook is called in both cases, so be sure to check `reason`. Otherwise users wait for you on every single song. For downloads the app only asks about NetEase Cloud Music songs. The answer has the same format as for [stream addresses](#stream-addresses), and the app waits at most 15 seconds. If several mods register this hook, they are asked in order, and the first usable address is taken.
 
 ### lyrics.load
 

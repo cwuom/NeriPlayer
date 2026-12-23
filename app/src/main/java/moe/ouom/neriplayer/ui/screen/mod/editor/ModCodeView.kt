@@ -365,15 +365,17 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
         return line + 1 to input.selectionStart.coerceAtLeast(0) - (input.layout?.getLineStart(line) ?: 0) + 1
     }
 
+    /** 查找结果是在后台找的，代码刚删掉一截时位置可能已经在末尾之外 */
     private fun reveal(offset: Int, third: Boolean = false) {
         val layout = input.layout ?: return
-        val line = layout.getLineForOffset(offset.coerceIn(0, input.text.length))
+        val place = offset.coerceIn(0, input.text.length)
+        val line = layout.getLineForOffset(place)
         val top = layout.getLineTop(line) + input.totalPaddingTop
         val bottom = top + layout.getLineBottom(line) - layout.getLineTop(line)
         if (top < scrollY || bottom > scrollY + height) {
             scrollTo(0, if (third) (top - height / 3).coerceAtLeast(0) else (bottom + height / 4 - height).coerceAtLeast(0))
         }
-        val x = layout.getPrimaryHorizontal(offset).toInt() + input.totalPaddingLeft
+        val x = layout.getPrimaryHorizontal(place).toInt() + input.totalPaddingLeft
         if (x < sideways.scrollX + input.totalPaddingLeft || x > sideways.scrollX + sideways.width) {
             sideways.scrollTo((x - sideways.width / 2).coerceAtLeast(0), 0)
         }

@@ -67,7 +67,7 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
 
     private fun originOf(url: HttpUrl): Origin? =
         (if (used) synchronized(known) { known[url.toString()] } else null)
-            ?: owner(url.fragment, COVER_MARK)?.let { Origin(it) }
+            ?: owner(url.fragment, OWNER_MARK)?.let { Origin(it) }
             ?: owner(url.fragment, PLAYLIST_MARK)?.let { Origin(it, listed = true) }
 
     /** 装成网络拦截器，跳转之后的每一次连接都会经过这里 */
@@ -111,7 +111,7 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
         private const val MAX_URLS = 512
         private const val MAX_HEADER_CHARS = 4096
         private const val LOAD_WAIT_MILLIS = 5_000L
-        private const val COVER_MARK = "neri-mod="
+        private const val OWNER_MARK = "neri-mod="
         private const val PLAYLIST_MARK = "neri-mod-list="
         private val CREDENTIALS = listOf("Cookie", "Authorization")
         private val tokenName = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")
@@ -123,11 +123,11 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
         fun isForMod(request: Request): Boolean = request.tag(Passage::class.java) != null
 
         /**
-         * 封面会存进歌单，重启以后还要认得出是谁给的，所以把模组标识写在地址的片段里
+         * 封面会存进歌单，播放地址也可能隔很久才用，都要认得出是谁给的，所以把模组标识写在地址的片段里
          *
          * 片段不会发给服务器，不认识它的旧版本和电脑版照常显示
          */
-        internal fun markCover(url: String, modId: String): String = "${withoutFragment(url)}#$COVER_MARK$modId"
+        internal fun markOwner(url: String, modId: String): String = "${withoutFragment(url)}#$OWNER_MARK$modId"
 
         /**
          * 播放列表只是一张清单，真正的声音在它列出的地址里，由播放器逐个去取。标识写进片段，播放器会把它带到每个请求上

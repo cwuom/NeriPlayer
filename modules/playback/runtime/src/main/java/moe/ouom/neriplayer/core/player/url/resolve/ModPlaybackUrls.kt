@@ -55,6 +55,22 @@ internal class ModPlaybackUrls(
         return success(stream).copy(cacheKeyOverride = stream.cacheKey)
     }
 
+    /** 平台自己的重试都用完还放不了才问模组，模组也没有时再提示平台的错误 */
+    suspend fun rescuing(
+        song: SongItem,
+        allowed: Boolean,
+        sideEffects: RefreshResolverSideEffects,
+        platform: suspend (RefreshResolverSideEffects) -> SongUrlResult
+    ): SongUrlResult {
+        if (!allowed || !canRescue(song)) return platform(sideEffects)
+        val errors = ArrayList<() -> Unit>()
+        val result = platform(sideEffects.holdingErrors(errors))
+        if (result is SongUrlResult.Success) return result
+        replacement(song, unavailable = true)?.let { return it }
+        errors.forEach(sideEffects::emitError)
+        return result
+    }
+
     private fun success(stream: ModStream): SongUrlResult.Success {
         val info = stream.audioInfo()
         return SongUrlResult.Success(
