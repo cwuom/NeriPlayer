@@ -62,6 +62,8 @@
     <string name="settings_home_recommended_order_desc">Untuk Anda, Harian, Berkualitas, Populer, dan ACG</string>
     <string name="settings_library_tab_order">Urutan tab Koleksi</string>
     <string name="settings_library_tab_order_desc">Seret untuk mengurutkan. Koleksi membuka tab pertama.</string>
+    <string name="settings_explore_source_order">Urutan sumber Jelajahi</string>
+    <string name="settings_explore_source_order_desc">Seret untuk mengurutkan. Jelajahi membuka sumber pertama. Anda juga bisa menekan lama sumber di Jelajahi lalu menyeretnya.</string>
     <string name="settings_library_tab_order_reset">Reset ke urutan default</string>
     <string name="settings_home_trending_visible">Item tren dan tangga lagu</string>
     <string name="settings_home_radar_visible">Item radar</string>
