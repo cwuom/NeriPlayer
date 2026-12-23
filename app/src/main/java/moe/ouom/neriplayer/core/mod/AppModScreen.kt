@@ -5,8 +5,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,7 @@ import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.mod.broker.ModPage
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.consent.ModConsent
@@ -30,6 +32,7 @@ import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
@@ -73,6 +76,7 @@ internal class ModWorking(val modName: String, val progress: ModProgress) {
 internal class AppModScreen(private val context: Context) : ModScreen {
     private val refusals = ConcurrentHashMap<ModHook, Long>()
     private val turn = Mutex()
+    private val pageOpeners = CopyOnWriteArrayList<(ModPageLink) -> Unit>()
     private val shown = MutableStateFlow<ModAsk?>(null)
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
     private val deciding = MutableStateFlow<ModConsentAsk?>(null)
@@ -95,10 +99,10 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     }
 
     /** 模组要打开的页面。对应的界面打开以后把它清掉，见 `OpenWantedPage` */
-    val wantedPage = MutableStateFlow<ModPage?>(null)
+    val wantedPage = MutableStateFlow<AppPage?>(null)
 
     /** 播放页要有歌才能打开 */
-    override fun show(page: ModPage) {
+    override fun show(page: AppPage) {
         if (PlayerManager.currentSongFlow.value != null) wantedPage.value = page
     }
 
@@ -154,6 +158,18 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         if (ask(modName, question) == null) return false
         start(Intent(Intent.ACTION_VIEW, url.toUri()))
         return true
+    }
+
+    /** 盖在最上面的那一层来打开页面：平时是应用的导航，试看页面时是编辑器自己 */
+    fun onOpenPage(open: (ModPageLink) -> Unit): AutoCloseable {
+        pageOpeners += open
+        return AutoCloseable { pageOpeners -= open }
+    }
+
+    /** 界面不在时没有谁来打开，这次就算了 */
+    override fun openPage(modId: String, target: ModPageTarget) {
+        val link = ModPageLink(modId, target)
+        ContextCompat.getMainExecutor(context).execute { pageOpeners.lastOrNull()?.invoke(link) }
     }
 
     override suspend fun share(text: String) = start(

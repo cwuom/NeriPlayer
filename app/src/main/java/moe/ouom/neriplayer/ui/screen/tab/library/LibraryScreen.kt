@@ -89,6 +89,7 @@ import moe.ouom.neriplayer.data.stats.PlaybackStatsHotPlaylistPreview
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.stats.hotPlaybackStatsQuery
 import moe.ouom.neriplayer.ui.screen.history.stats.StatsQueryDay
+import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_LIBRARY_METHOD
 import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryTab
 import moe.ouom.neriplayer.ui.screen.mod.source.modSourceTabLabel
@@ -116,6 +117,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 
@@ -480,6 +482,7 @@ fun LibraryScreen(
             modifier = Modifier.scrollToTopOnTitleBarTap(scrollLibraryToTop),
             scrollBehavior = scrollBehavior,
             actions = {
+                ModBarButtons(ModBars.LIBRARY)
                 HapticIconButton(onClick = onOpenStats) {
                     Icon(
                         Icons.Filled.BarChart,

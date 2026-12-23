@@ -46,7 +46,9 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     Volume("player.volume", ModPermissionRisk.Medium),
     Device("device.state", ModPermissionRisk.Low),
     HistoryModify("history.modify", ModPermissionRisk.Low),
-    Gesture("ui.gesture", ModPermissionRisk.High);
+    Gesture("ui.gesture", ModPermissionRisk.High),
+    Page("ui.page", ModPermissionRisk.Low),
+    Bar("ui.bar", ModPermissionRisk.Low);
 
     companion object {
         private val byId = entries.associateBy(ModPermission::id)

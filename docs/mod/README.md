@@ -81,6 +81,7 @@ neri.menu({
 | [playlist-helper.js](./examples/playlist-helper.js) | 面板、多选、表单、进度，设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
 | [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
 | [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
+| [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
@@ -129,6 +130,8 @@ neri.menu({
 | 用户点了以后打开播放页、全屏封面、歌词或播放队列 | `neri.ui.show` | 不需要 |
 | 用户点了以后弹出确认、列表、多选或表单，可以带图片和图标，也可以从底部升起 | `neri.ui.dialog` | `ui.dialog` |
 | 要做一会儿的事情显示进度，用户随时能取消 | `neri.ui.progress` | `ui.dialog` |
+| 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md) | `ui.page` |
+| 在首页、媒体库和探索页的顶栏放按钮，在媒体库和探索页里放标签 | `neri.ui.button`、`neri.ui.tab` | `ui.bar` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
 | 让手机震一下 | `neri.ui.vibrate` | `ui.vibrate` |
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |

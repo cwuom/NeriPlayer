@@ -492,6 +492,27 @@ class WorkshopToolsTest {
     }
 
     @Test
+    fun pagesAndTheirEntriesAreListedAndCanBeTried() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            """
+            neri.ui.page({ id: 'notes', title: 'Notes', load: ({ icon }) => ['icon ' + icon] })
+            neri.ui.button({ id: 'open', place: 'home.top', title: 'Notes', page: 'notes' })
+            neri.ui.tab({ place: 'library', page: 'notes' })
+            """,
+            "permission ui.page", "permission ui.bar"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Page, ModPermission.Bar)).id
+        val listed = call("mod_list").structured!!["mods"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("button open in home.top opens page notes", "tab notes in library shows page notes"), listed.strings("pageEntries"))
+        val seen = ask("mod_run", buildJsonObject {
+            put("id", id)
+            put("part", "page.notes")
+            putJsonObject("input") { putJsonObject("params") { put("icon", "stays as it is") } }
+        })
+        assertTrue(seen.text, "icon stays as it is" in seen.text)
+    }
+
+    @Test
     fun settingsOnlyTakeWhatTheUserCouldChoose() = runBlocking {
         val setting = """setting {"key":"size","type":"slider","title":"Size","min":1,"max":3,"default":2}"""
         call("mod_write", "source" to source("hello", "permission ui.menu", setting))

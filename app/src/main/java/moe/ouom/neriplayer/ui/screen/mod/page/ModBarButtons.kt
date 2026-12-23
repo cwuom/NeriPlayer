@@ -1,0 +1,135 @@
+package moe.ouom.neriplayer.ui.screen.mod.page
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.ModPageLink
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.PlacedButton
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
+
+/** 顶栏上的一个动作。[owner] 是哪个模组加的，页面自己的动作不用写；[badge] 为空文字时只是一个点 */
+internal class ModIconAction(
+    val title: String, val icon: ModIcon?, val owner: String = "", val badge: String? = null, val enabled: Boolean = true, val onClick: () -> Unit
+)
+
+/** 模组放在首页、媒体库和探索页顶栏上的按钮。只读快照，画它们不会启动脚本 */
+@Composable
+internal fun RowScope.ModBarButtons(place: String) {
+    val mods = LocalSongMenuMods.current ?: return
+    val installed by mods.manager.mods.collectAsStateWithLifecycle()
+    val buttons = remember(installed, place) { ModBars.buttons(installed, place) }
+    if (buttons.isEmpty()) return
+    val press: (PlacedButton) -> Unit = { placed ->
+        val page = placed.button.page
+        if (page == null) mods.pressBar(placed.modId, placed.button.id) else mods.openPage(placed.modId, page)
+    }
+    ModIconActions(buttons.map { ModIconAction(it.button.title, it.button.icon, it.modName, it.button.badge) { press(it) } }, shown = 2)
+}
+
+/** 最多露出 [shown] 个，再多就把后面的收进菜单，应用自己的按钮不会被挤走 */
+@Composable
+internal fun RowScope.ModIconActions(actions: List<ModIconAction>, shown: Int) {
+    val visible = if (actions.size <= shown) actions else actions.take(shown - 1)
+    visible.forEach { ModActionButton(it) }
+    if (visible.size < actions.size) ModActionMenu(actions.drop(visible.size))
+}
+
+@Composable
+private fun ModActionButton(action: ModIconAction) {
+    val icon = rememberModIcon(action.icon)
+    // 页面自己的动作没有图标时直接写字；别的页面上的按钮要小，用统一的图标代替
+    if (icon == null && action.owner.isEmpty()) {
+        HapticTextButton(onClick = action.onClick, enabled = action.enabled) { Text(action.title, maxLines = 1) }
+        return
+    }
+    HapticIconButton(action.onClick, enabled = action.enabled) {
+        BadgedBox(badge = { action.badge?.let { ModBadge(it) } }) {
+            Icon(icon ?: Icons.Outlined.Extension, contentDescription = action.title, Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun ModBadge(text: String) {
+    if (text.isEmpty()) Badge() else Badge { Text(text.take(MAX_BADGE_CHARS), maxLines = 1) }
+}
+
+@Composable
+private fun ModActionMenu(actions: List<ModIconAction>) = Box {
+    var open by remember { mutableStateOf(false) }
+    HapticIconButton({ open = true }) {
+        BadgedBox(badge = { if (actions.any { it.badge != null }) Badge() }) {
+            Icon(Icons.Filled.MoreVert, stringResource(CoreCommonR.string.cd_more_actions))
+        }
+    }
+    DropdownMenu(open, onDismissRequest = { open = false }) {
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { ModMenuTitle(action) },
+                leadingIcon = { Icon(rememberModIcon(action.icon) ?: Icons.Outlined.Extension, contentDescription = null, Modifier.size(24.dp)) },
+                enabled = action.enabled,
+                onClick = {
+                    open = false
+                    action.onClick()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModMenuTitle(action: ModIconAction) = Column {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(action.title, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        action.badge?.let { ModBadge(it) }
+    }
+    if (action.owner.isNotEmpty()) Text(
+        action.owner, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** 脚本要打开页面时由 [open] 来做。同时有几层时，后出现的优先 */
+@Composable
+internal fun ModPageOpener(open: (ModPageLink) -> Unit) {
+    val screen = LocalSongMenuMods.current?.screen ?: return
+    val latest by rememberUpdatedState(open)
+    DisposableEffect(screen) {
+        val opener = screen.onOpenPage { latest(it) }
+        onDispose { opener.close() }
+    }
+}
+
+private const val MAX_BADGE_CHARS = 4

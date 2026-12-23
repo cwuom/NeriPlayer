@@ -76,6 +76,9 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         }.filter { it.playlists.isNotEmpty() || it.songs.isNotEmpty() }
     }
 
+    /** 脚本给出的一个歌单。模组已经卸载或者内容不完整时是空的 */
+    fun playlistOf(modId: String, value: JsonElement): ModPlaylist? = manager.find(modId)?.let { playlist(it, value) }
+
     private fun require(modId: String): InstalledMod = manager.find(modId) ?: throw ModStoppedException("mod is not installed")
 
     private suspend fun call(

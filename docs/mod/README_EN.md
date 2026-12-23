@@ -81,6 +81,7 @@ The mods that come with the app are written with the same API, and [their source
 | [playlist-helper.js](./examples/playlist-helper.js) | Sheets, choices, forms, progress, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
+| [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
@@ -129,6 +130,8 @@ The mods that come with the app are written with the same API, and [their source
 | Open the player, the cover in full screen, the lyrics or the queue after a tap | `neri.ui.show` | None |
 | Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
+| Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
+| Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate | `neri.ui.vibrate` | `ui.vibrate` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |

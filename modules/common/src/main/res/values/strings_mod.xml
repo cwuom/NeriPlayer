@@ -585,4 +585,14 @@
     <string name="mod_permission_history_desc">歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录</string>
     <string name="mod_permission_gesture">接管播放页手势</string>
     <string name="mod_permission_gesture_desc">你在播放页、封面和歌词上双击、长按、滑动或拖动封面时，可以由它来处理，应用原来的操作会让给它。它只知道是哪种手势，不知道手指在哪里</string>
+    <string name="mod_pages_title">页面</string>
+    <string name="mod_page_gone">这一页已经关掉了。模组可能停用了，或者不再允许它添加页面</string>
+    <string name="mod_page_failed">这一页没能打开</string>
+    <string name="mod_page_more_failed">后面的内容没能取到</string>
+    <string name="mod_page_preview">打开页面</string>
+    <string name="mod_permission_page">添加页面</string>
+    <string name="mod_permission_page_desc">能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码</string>
+    <string name="mod_permission_bar">在首页、媒体库和探索页添加入口</string>
+    <string name="mod_permission_bar_desc">能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮</string>
+    <string name="mod_page_password_note">填写的内容会交给「%1$s」，不要填其他应用的密码</string>
 </resources>

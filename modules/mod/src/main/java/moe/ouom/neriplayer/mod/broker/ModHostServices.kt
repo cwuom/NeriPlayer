@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.live.ModLive
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
 class ModHostServices(
@@ -113,7 +114,7 @@ interface ModScreen {
     fun toast(modName: String, message: String)
 
     /** 打开应用自己的一页 */
-    fun show(page: ModPage) = Unit
+    fun show(page: AppPage) = Unit
 
     /** 等到用户回答为止，关掉时是 null */
     suspend fun ask(modName: String, dialog: ModDialog): JsonElement?
@@ -125,6 +126,9 @@ interface ModScreen {
     /** 把完整地址给用户看过再打开，返回用户有没有同意 */
     suspend fun open(modName: String, url: String): Boolean
     suspend fun share(text: String)
+
+    /** 打开这个模组的一个页面 */
+    fun openPage(modId: String, target: ModPageTarget)
 
     /** 从内置平台的账号里删东西之前问一次，关掉算不同意 */
     suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean
@@ -158,7 +162,7 @@ sealed interface ModVibration {
 }
 
 /** 模组能打开的应用自己的页面。`Cover` 是全屏看封面 */
-enum class ModPage(val id: String) {
+enum class AppPage(val id: String) {
     Player("player"), Cover("cover"), Lyrics("lyrics"), Queue("queue")
 }
 

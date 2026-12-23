@@ -18,7 +18,7 @@ internal class ScreenOperations(private val screen: ModScreen, private val atten
         // 打开的是应用自己的页面，什么也读不到；没有用户点它就不能打开，所以不另外要权限
         "ui.show" to Operation(null) { mod, input ->
             val wanted = input.text("page")
-            val page = ModPage.entries.firstOrNull { it.id == wanted } ?: throw IOException("unknown page: $wanted")
+            val page = AppPage.entries.firstOrNull { it.id == wanted } ?: throw IOException("unknown page: $wanted")
             attention.require(mod.id, silent = true)
             done { screen.show(page) }
         },

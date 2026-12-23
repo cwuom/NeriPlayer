@@ -401,7 +401,7 @@ internal fun SongRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SongRowIndex(state.index)
+        if (state.numbered) SongRowIndex(state.index)
         SongRowCover(state.song, state.offlineMode, state.reserveCoverSlot)
         SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp))
         SongRowDuration(state.song.durationMs)
@@ -417,7 +417,8 @@ internal class ExploreSongRowState(
     val favoriteActionEnabled: Boolean,
     val offlineMode: Boolean,
     /** 自建曲库常有缺封面的歌，保留封面位才不会让同一列表里的标题左右错位 */
-    val reserveCoverSlot: Boolean = false
+    val reserveCoverSlot: Boolean = false,
+    val numbered: Boolean = true
 )
 
 internal class ExploreSongRowActions(

@@ -26,6 +26,7 @@ declare namespace Neri {
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
     | 'gesture' | 'ui.show'
+    | 'ui.page' | 'ui.button' | 'ui.tab'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -36,6 +37,7 @@ declare namespace Neri {
     | 'history.read' | 'downloads.read' | 'downloads.write'
     | 'ui.vibrate' | 'player.volume'
     | 'device.state' | 'history.modify' | 'ui.gesture'
+    | 'ui.page' | 'ui.bar'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -125,7 +127,7 @@ declare namespace Neri {
     placeholder?: string
   }
 
-  /** name 不能是空的。session 加密保存，用 neri.account.session() 取回 */
+  /** name 不能是空的，也不能只有空格。session 加密保存，用 neri.account.session() 取回，转成文本后最长 65536 个字符 */
   interface LoginResult {
     name: string
     session?: Json
@@ -164,10 +166,11 @@ declare namespace Neri {
   interface Login {
     hint?: string
     fields?: LoginField[]
+    /** 每个字段都在 values 里，用户没填的是 '' */
     submit?(values: Record<string, string>): Promise<LoginResult> | LoginResult
     qr?: QrLogin
     web?: WebLogin
-    /** 用旧的 session 换新的，换不了返回 null */
+    /** 用旧的 session 换新的，换不了返回 null，或者 throw neri.account.expired('原因') */
     refresh?(session: any): Answer<{ session: Json; name?: string }>
     /** 登录多少小时以后该续期，不写就只在失效时续 */
     refreshHours?: number
@@ -268,7 +271,7 @@ declare namespace Neri {
     error: string
   }
 
-  /** 应用开着时每隔几小时做一次。hours 从 0.5 到 720 */
+  /** 应用开着时每隔几小时做一次。hours 从 0.5 到 720，超出时按最接近的算。最多 10 件，同一个模组的一件做完再做下一件 */
   interface Task {
     id: string
     hours: number
@@ -435,7 +438,7 @@ declare namespace Neri {
   type CollectionInput = CollectionKey & Pick<Collection, 'title'> & Partial<Collection>
 
   /** 一次一页。next 传给下一次的 after，没有下一页时是 null */
-  interface Page<T> {
+  interface Listing<T> {
     items: T[]
     next: number | null
   }
@@ -506,7 +509,7 @@ declare namespace Neri {
     downloadedAt: number
   }
   /** songs 和 sizeBytes 是全部符合条件的，不只这一页 */
-  interface DownloadPage extends Page<Download> {
+  interface DownloadPage extends Listing<Download> {
     songs: number
     sizeBytes: number
   }
@@ -945,11 +948,160 @@ declare namespace Neri {
 
   /**
    * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"；
-   * 要从账号里删东西而用户没同意时是 "declined"；用户没有登录那个内置平台时是 "signed-out:" 加平台名。
-   * 这些错误不处理的话，应用会用界面的语言告诉用户原因
+   * 移出账号里的歌、取消喜欢、删除歌单、下载或删除下载时用户没有同意，是 "declined"；用户没有登录那个内置平台时是 "signed-out:" 加平台名。
+   * 模组自己的登录失效又续不上时是 "account-expired"；create、add 或 remove 途中续过期、没有重做时是 "account-renewed"。
+   * 菜单和按钮里不处理这些错误的话，应用会用界面的语言告诉用户原因，用户自己没同意的不再提示
    */
   interface ModError extends Error {
     code?: string
+  }
+
+  // ---------- 页面 ----------
+
+  /** 一个打开着的页面。load 的第二个参数，内容块里的函数也都拿得到 */
+  interface Page<P extends object = Record<string, any>> {
+    readonly id: string
+    readonly params: P
+    /** 随便放点东西，页面关掉就没了 */
+    readonly state: Record<string, any>
+    readonly closed: boolean
+    /** 重新运行 load */
+    refresh(): Promise<void>
+    /** 换掉整页内容 */
+    show(content: PageContent): Promise<void>
+    /** 只改一块内容里的几项。那一块要写 id */
+    update(id: string, change: Record<string, unknown>): Promise<void>
+    open(page: string, params?: Record<string, Json>): Promise<void>
+    /** 关掉这一页 */
+    back(): Promise<void>
+    /** 页面看得见的时候每隔一段时间运行一次，重新载入时停下。返回的函数用来提前停下 */
+    interval(milliseconds: number, run: () => unknown): () => void
+    /** 重新载入之前和页面关掉时执行 */
+    cleanup(run: () => unknown): void
+  }
+
+  interface PageSpec<P extends object = Record<string, any>> {
+    /** 同一个模组里不重复 */
+    id: string
+    title: string
+    icon?: Icon
+    /** 显示在模组详情里 */
+    description?: string
+    /** 打开、下拉刷新和重试时运行，最多一分钟 */
+    load(params: P, page: Page<P>): PageContent | Promise<PageContent>
+    /** 从别的页面回来时再载入一次 */
+    refreshOnShow?: boolean
+  }
+
+  type PageContent = PageBlocks | { title?: string; blocks: PageBlocks; actions?: PageButton[] } | null | undefined
+
+  /** 可以只写文字，也可以写 条件 && 内容块，或者一层数组套一层 */
+  type PageBlocks = (PageBlock | string | null | undefined | false | 0 | PageBlocks)[]
+
+  /** 页面的 id，或者页面和参数，或者自己音源里的一个歌单 */
+  type PageTarget = string | { page: string; params?: Record<string, Json> } | { playlist: PlaylistInput }
+
+  interface PageAction {
+    /** 做完之前显示转圈，也不会重复运行。最多 5 分钟 */
+    onClick?(page: Page): unknown
+    /** 由应用直接打开，不用等脚本 */
+    open?: PageTarget
+  }
+
+  interface PageButton extends PageAction {
+    title: string
+    icon?: Icon
+    /** 默认 tonal */
+    style?: 'primary' | 'tonal' | 'outline' | 'text' | 'danger'
+    enabled?: boolean
+  }
+
+  interface PageRow extends PageAction {
+    id?: string
+    title: string
+    detail?: string
+    icon?: Icon
+    coverUrl?: string | null
+    /** 右边的文字 */
+    value?: string | number
+    danger?: boolean
+    enabled?: boolean
+  }
+
+  interface PageCover extends PageAction {
+    id?: string
+    title: string
+    detail?: string
+    coverUrl?: string | null
+    /** 没有封面时显示 */
+    icon?: Icon
+  }
+
+  interface PageOption {
+    value: string | number | boolean
+    title?: string
+  }
+
+  /** 后面还有时取下一页，page 从 2 开始 */
+  type PageMore<T> = (number: number, page: Page) => T[] | { items: T[]; hasMore?: boolean } | Promise<T[] | { items: T[]; hasMore?: boolean }>
+
+  type PageChange<T> = (value: T, page: Page) => unknown
+
+  /** 一块内容。id 只在要用 page.update 改它时才需要写。以后会有新的种类，旧版应用跳过不认识的 */
+  type PageBlock = { id?: string } & (
+    | { type: 'heading'; text: string; detail?: string; button?: PageButton }
+    | { type: 'text'; text: string; style?: 'body' | 'title' | 'caption' | 'code'; centered?: boolean; selectable?: boolean }
+    | { type: 'note'; text?: string; title?: string; tone?: 'info' | 'success' | 'warning' | 'error'; button?: PageButton }
+    /** ratio 是宽除以高，默认 16 / 9 */
+    | ({ type: 'image'; url: string | null; ratio?: number; caption?: string } & PageAction)
+    | ({ type: 'button' } & PageButton)
+    | { type: 'buttons'; items: PageButton[] }
+    | { type: 'list'; items: PageRow[]; more?: PageMore<PageRow> | null | false }
+    /** 点了从那一首开始放这一组。写了 onClick 就改由你处理 */
+    | { type: 'songs'; items: (Song | SongInput)[]; numbered?: boolean; onClick?(song: Song, page: Page): unknown; more?: PageMore<Song | SongInput> | null | false }
+    /** 自己音源里的歌单，点了直接打开 */
+    | { type: 'playlists'; items: PlaylistInput[]; grid?: boolean; more?: PageMore<PlaylistInput> | null | false }
+    | { type: 'covers'; items: PageCover[]; grid?: boolean; shape?: 'square' | 'round' | 'wide'; more?: PageMore<PageCover> | null | false }
+    | { type: 'stats'; items: { title: string; value: string | number; detail?: string; icon?: Icon }[] }
+    /** max 是满格的数值，省略时是最大的一条 */
+    | { type: 'bars'; items: { title: string; value: number; label?: string }[]; max?: number }
+    /** value 从 0 到 1，省略时一直在动 */
+    | { type: 'progress'; title?: string; detail?: string; value?: number | null }
+    /** 下面几种控件不写 value 时，由应用记着用户改成了什么 */
+    | { type: 'tabs'; options: PageOption[]; value?: PageOption['value']; onChange?: PageChange<any> }
+    | { type: 'input'; title?: string; value?: string; placeholder?: string; kind?: 'text' | 'number' | 'password' | 'multiline'; onChange?: PageChange<string>; onSubmit?: PageChange<string> }
+    | { type: 'search'; value?: string; placeholder?: string; onChange?: PageChange<string>; onSubmit?: PageChange<string> }
+    | { type: 'switch'; title: string; detail?: string; icon?: Icon; value?: boolean; enabled?: boolean; onChange?: PageChange<boolean> }
+    | { type: 'select'; title: string; detail?: string; icon?: Icon; options: PageOption[]; value?: PageOption['value']; enabled?: boolean; onChange?: PageChange<any> }
+    | { type: 'slider'; title: string; detail?: string; value?: number; min?: number; max?: number; step?: number; unit?: string; enabled?: boolean; onChange?: PageChange<number> }
+    | { type: 'divider' }
+    | { type: 'space'; size?: number }
+    | { type: 'empty'; title: string; detail?: string; icon?: Icon; button?: PageButton }
+  )
+
+  interface BarButton {
+    id: string
+    /** 首页、媒体库或探索页的顶栏 */
+    place: 'home.top' | 'library.top' | 'explore.top' | (string & {})
+    title: string
+    icon?: Icon
+    /** true 是一个点，也可以是数字或很短的文字 */
+    badge?: boolean | number | string | null
+    /** 点了打开自己的哪一页，不写时运行 onClick */
+    page?: string
+    params?: Record<string, Json>
+    onClick?(): unknown
+  }
+
+  interface PageTab {
+    /** 省略时是页面的 id */
+    id?: string
+    place: 'library' | 'explore' | (string & {})
+    page: string
+    /** 省略时是页面的标题 */
+    title?: string
+    icon?: Icon
+    params?: Record<string, Json>
   }
 
   interface Api {
@@ -1021,7 +1173,7 @@ declare namespace Neri {
       playlists(platform: PlatformId): Promise<PlatformPlaylist[]>
       songs(platform: PlatformId, playlistId: string): Promise<Song[]>
       search(platform: PlatformId, query: string): Promise<Song[]>
-      /** 最多 200 首，没找到的是 null */
+      /** 一次最多 200 首，没找到的是 null。一组里没查成的是 FailedMatch，一首都没查成时抛出错误 */
       match(platform: PlatformId, song: Song): Promise<Match | null>
       match(platform: PlatformId, songs: Song[] | Queue): Promise<(Match | FailedMatch | null)[]>
       /** 返回新歌单的 id */
@@ -1030,6 +1182,7 @@ declare namespace Neri {
       add(platform: PlatformId, playlistId: string, songs: Songs): Promise<number>
       /** 只能在用户点了菜单或按钮以后用，每次都要用户确认。每一首都要在用户自己的这个歌单里 */
       remove(platform: PlatformId, playlistId: string, songs: Songs): Promise<number>
+      /** 取消喜欢只能在用户点了菜单或按钮以后用，每次都要用户确认 */
       setLiked(platform: PlatformId, song: Song, liked: boolean): Promise<void>
       /** 这个平台能读哪几样，collections 和 tracks 的 what 从里面选 */
       offers(platform: PlatformId): Promise<string[]>
@@ -1045,11 +1198,11 @@ declare namespace Neri {
     readonly history: {
       summary(range?: HistoryRange): Promise<HistorySummary>
       /** 每首歌每天一条，最近的在前 */
-      records(query?: HistoryQuery): Promise<Page<PlayedRecord>>
-      songs(query?: HistoryQuery): Promise<Page<PlayedSong>>
-      artists(query?: HistoryQuery): Promise<Page<PlayedGroup>>
-      albums(query?: HistoryQuery): Promise<Page<PlayedGroup>>
-      days(query?: HistoryQuery): Promise<Page<PlayedDay>>
+      records(query?: HistoryQuery): Promise<Listing<PlayedRecord>>
+      songs(query?: HistoryQuery): Promise<Listing<PlayedSong>>
+      artists(query?: HistoryQuery): Promise<Listing<PlayedGroup>>
+      albums(query?: HistoryQuery): Promise<Listing<PlayedGroup>>
+      days(query?: HistoryQuery): Promise<Listing<PlayedDay>>
       /** 没听过的是 null，最多 500 首 */
       of(song: Song | SongInput): Promise<Plays | null>
       of(songs: (Song | SongInput)[] | Queue): Promise<(Plays | null)[]>
@@ -1065,7 +1218,7 @@ declare namespace Neri {
       delete(songs: Songs): Promise<number>
     }
     /** 一页一页读到底：neri.collect((after) => neri.history.songs({ after })) */
-    collect<T>(read: (after: number | undefined) => Promise<Page<T>>): Promise<T[]>
+    collect<T>(read: (after: number | undefined) => Promise<Listing<T>>): Promise<T[]>
     readonly songs: {
       /** 不联网，candidates 最多 200 首 */
       closest(song: Song | SongInput, candidates: (Song | SongInput)[]): Promise<{ index: number; score: number; sure: boolean } | null>
@@ -1113,6 +1266,7 @@ declare namespace Neri {
       playlists(): Promise<LibraryPlaylist[]>
       songs(playlistId: string): Promise<Song[]>
       isFavorite(song: Song | SongInput): Promise<boolean>
+      /** 收藏和网易云双向同步时，取消收藏等于在账号里取消喜欢，只能在用户点了以后用，而且要用户确认。remove 收藏里的歌也一样 */
       setFavorite(song: Song | SongInput, favorite: boolean): Promise<void>
       /** 返回新歌单的 id */
       create(title: string, songs?: Songs): Promise<string>
@@ -1168,6 +1322,14 @@ declare namespace Neri {
       theme(value: string | Theme | null): void
       /** 由应用按当天日期挑选，到了那天不需要运行模组。再次调用会整个替换 */
       schedule(looks: ScheduledLook[]): void
+      /** 登记一个页面。用户从按钮、标签或者模组详情里打开 */
+      page<P extends object = Record<string, any>>(definition: PageSpec<P>): void
+      /** 打开自己的一页。应用不在前台时什么也不做 */
+      openPage(page: string, params?: Record<string, Json>): Promise<void>
+      /** 用同一个 id 再调用一次就换掉它。返回的函数用来收回按钮 */
+      button(definition: BarButton): () => void
+      /** 把一个页面放进媒体库或探索页，成为一个标签。返回的函数用来收回 */
+      tab(definition: PageTab): () => void
     }
     readonly crypto: {
       md5(data: Data): string

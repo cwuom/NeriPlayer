@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +39,9 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.mod.BundledMods
 import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
@@ -61,6 +64,16 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
         ModSettingRows(
             mod.manifest.settings, state.settings, running = mod.running, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
         ) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
+    }
+    val pages = ModBars.pages(mod)
+    if (pages.isNotEmpty()) modCard("pages") {
+        MiuixSettingsSectionIntro(stringResource(CoreCommonR.string.mod_pages_title))
+        pages.forEach { page ->
+            ModRow(
+                page.title, description = page.description, leading = { ModIconTile(rememberModIcon(page.icon) ?: Icons.Outlined.WebAsset) },
+                onClick = { AppContainer.mods.openPage(mod.id, ModPageTarget(page.id)) }
+            ) { ModChevron() }
+        }
     }
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })

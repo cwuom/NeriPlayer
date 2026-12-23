@@ -33,7 +33,7 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
 import moe.ouom.neriplayer.mod.broker.ModLyrics
-import moe.ouom.neriplayer.mod.broker.ModPage
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModPlatform
 import moe.ouom.neriplayer.mod.broker.ModPlatformPlaylist
 import moe.ouom.neriplayer.mod.broker.ModPlatforms
@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.live.SteadySound
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
@@ -188,7 +189,8 @@ internal class FakeServices {
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
-        override fun show(page: ModPage) { calls += "show:${page.id}" }
+        override fun show(page: AppPage) { calls += "show:${page.id}" }
+        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.params}" }
         override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean =
             (answer != null).also { calls += "confirm:${removal.platform}:${removal.playlist}:${removal.songs.joinToString(",")}" }
     }

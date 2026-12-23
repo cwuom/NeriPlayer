@@ -21,7 +21,37 @@ data class ModContributions(
     val audio: List<ModSoundNode> = emptyList(),
     val live: ModLiveSpec? = null,
     val ui: ModUiContributions = ModUiContributions(),
-    val gestures: List<ModGesture> = emptyList()
+    val gestures: List<ModGesture> = emptyList(),
+    val pages: List<ModPageSpec> = emptyList(),
+    val buttons: List<ModBarButton> = emptyList(),
+    val tabs: List<ModPageTab> = emptyList()
+)
+
+/** 模组自己的一个页面。内容要打开以后才由脚本给出 */
+@Serializable
+data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
+
+/** 要打开的页面和交给它的参数。[playlist] 不为空时打开的是自己音源里的一个歌单 */
+@Serializable
+data class ModPageTarget(
+    val page: String = "", val params: JsonObject = JsonObject(emptyMap()), val playlist: JsonObject? = null
+)
+
+/** 顶栏上的按钮。[page] 为空时由脚本处理点击；[badge] 是空文字时只显示一个小圆点 */
+@Serializable
+data class ModBarButton(
+    val id: String,
+    val place: String,
+    val title: String,
+    val icon: ModIcon? = null,
+    val badge: String? = null,
+    val page: ModPageTarget? = null
+)
+
+/** 直接显示一个页面的标签，[title] 省略时用页面的标题 */
+@Serializable
+data class ModPageTab(
+    val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null
 )
 
 /** 应用开着的时候每隔 [hours] 小时做一次的事 */

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.activity.TemporaryOrientationHost
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.screen.mod.ModInstallSheet
+import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePreview
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -86,6 +87,7 @@ private fun ModEditorDialogs(page: ModEditorPageState) {
     val viewModel = page.viewModel
     val consent by viewModel.consent.collectAsStateWithLifecycle()
     consent?.let { ModInstallSheet(it, viewModel::dismissConsent) { grants -> viewModel.confirm(it, grants) } }
+    page.preview?.let { ModPagePreview(it) { page.preview = null } }
     val dismiss = { page.dialog = null }
     when (page.dialog) {
         ModEditorDialog.Leave -> LeaveDialog(viewModel, dismiss)

@@ -35,6 +35,11 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.page.EmptyBlock
+import moe.ouom.neriplayer.mod.page.ListBlock
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.SongsBlock
+import moe.ouom.neriplayer.mod.page.StatsBlock
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.ui.GestureTable
 import moe.ouom.neriplayer.mod.ui.ShaderUniforms
@@ -487,6 +492,33 @@ class ModExamplesTest {
     }
 
     @Test
+    fun listeningPageShowsWhatWasPlayed() = runBlocking {
+        val mod = install("listening-page.js")
+        val button = ModBars.buttons(manager.mods.value, ModBars.LIBRARY).single().button
+        val report = manager.pages.open(mod.id, checkNotNull(button.page))
+        report.load()
+        assertEquals("还没有记录", report.state.value.blocks.filterIsInstance<EmptyBlock>().single().title)
+        val other = song.copy(id = 9, name = "夜曲", artist = "别人")
+        for ((played, millis) in listOf(song to 120_000L, song to 60_000L, other to 60_000L, other to 5_000L)) {
+            manager.hooks.emit(ModHook.TrackFinished) {
+                buildJsonObject { put("song", ModSongs.describe(played)); put("playedMs", millis); put("completed", true) }
+            }
+        }
+        val stored = File(folder.root, "${mod.id}/data.json")
+        harness.waitFor("three plays, the skipped one does not count") { stored.exists() && stored.readText().split("\"ms\"").size == 4 }
+        report.load()
+        val blocks = report.state.value.blocks
+        assertEquals(listOf("4", "2", "2"), blocks.filterIsInstance<StatsBlock>().single().items.map { it.value })
+        assertEquals(listOf("晴天", "夜曲"), blocks.filterIsInstance<SongsBlock>().single().items.map(SongItem::name))
+        val artist = manager.pages.open(mod.id, checkNotNull(blocks.filterIsInstance<ListBlock>().single().items.first().action?.open))
+        artist.load()
+        assertEquals("周杰伦", artist.state.value.title)
+        assertEquals(listOf("晴天"), artist.state.value.blocks.filterIsInstance<SongsBlock>().single().items.map(SongItem::name))
+        listOf(report, artist).forEach { it.close() }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
         harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
@@ -535,7 +567,8 @@ class ModExamplesTest {
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
-            ModPermission.DownloadsWrite to "neri.downloads.delete"
+            ModPermission.DownloadsWrite to "neri.downloads.delete",
+            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button("
         )
     }
 }

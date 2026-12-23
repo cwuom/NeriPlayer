@@ -66,6 +66,8 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
     ModPermission.Device -> text(CoreCommonR.string.mod_permission_device, CoreCommonR.string.mod_permission_device_desc)
     ModPermission.HistoryModify -> text(CoreCommonR.string.mod_permission_history, CoreCommonR.string.mod_permission_history_desc)
     ModPermission.Gesture -> text(CoreCommonR.string.mod_permission_gesture, CoreCommonR.string.mod_permission_gesture_desc)
+    ModPermission.Page -> text(CoreCommonR.string.mod_permission_page, CoreCommonR.string.mod_permission_page_desc)
+    ModPermission.Bar -> text(CoreCommonR.string.mod_permission_bar, CoreCommonR.string.mod_permission_bar_desc)
 }
 
 private fun text(@StringRes title: Int, @StringRes description: Int) = ModPermissionText(title, description)

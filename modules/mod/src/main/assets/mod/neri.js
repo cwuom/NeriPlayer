@@ -43,7 +43,7 @@
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
   ])
@@ -78,6 +78,7 @@
     live: live && live.wanted,
     ui,
     gestures: [...gestures.values()],
+    ...screens.snapshot(),
   })
   let publishing = false
   const publish = () => {
@@ -467,6 +468,9 @@
     handlers.set(`menu.${id}`, ({ song }) => onClick(song))
     publish()
   }
+
+  // ---------- 页面和顶栏，见 pages.js ----------
+  const screens = core.pages({ call, publish, iconOf, requireText, requireFunction })
 
   // ---------- 主题色 ----------
   const themeOf = (value) => {
@@ -874,6 +878,10 @@
         publish()
       },
       schedule: setSchedule,
+      page: screens.page,
+      openPage: screens.openPage,
+      button: screens.button,
+      tab: screens.tab,
     },
     crypto: {
       md5: (data) => bytes.toString(bytes.digest('md5', data), 'hex'),

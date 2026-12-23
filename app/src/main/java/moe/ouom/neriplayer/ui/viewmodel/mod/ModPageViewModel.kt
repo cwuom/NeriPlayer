@@ -1,0 +1,147 @@
+package moe.ouom.neriplayer.ui.viewmodel.mod
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.ModPageLink
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.InputBlock
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.ModPageAction
+import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.PageEdit
+import moe.ouom.neriplayer.mod.store.InstalledMod
+
+/**
+ * 一个打开着的模组页面，单独打开的和标签里的都用它
+ *
+ * 点过的动作不跟着页面走：用户点了马上返回，脚本也会把它做完，做不成时照样提示
+ */
+internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods) : ViewModel() {
+    private class Typed(val edit: PageEdit, val job: Job)
+
+    private val view = mods.manager.pages.open(link.modId, link.target)
+    private val typed = LinkedHashMap<String, Typed>()
+    val state: StateFlow<ModPageState> = view.state
+
+    /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
+    var available by mutableStateOf(true)
+        private set
+
+    /** 是谁的页面，要用户填写密码时得说清楚 */
+    val owner: String get() = mods.manager.find(link.modId)?.manifest?.name.orEmpty()
+
+    /** 用户下拉刷新，还没载入完 */
+    var pulling by mutableStateOf(false)
+        private set
+
+    init {
+        viewModelScope.launch {
+            mods.manager.awaitLoaded()
+            mods.manager.mods.map(::version).distinctUntilChanged().collectLatest { version ->
+                if (version == null) {
+                    // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
+                    delay(GONE_AFTER)
+                    available = false
+                } else {
+                    available = true
+                    view.renew()
+                }
+            }
+        }
+    }
+
+    /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到 */
+    private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
+        ?.takeIf { mod -> ModBars.pages(mod).any { it.id == link.target.page } }?.sha256
+
+    fun setShown(visible: Boolean) {
+        viewModelScope.launch { view.setShown(visible) }
+    }
+
+    fun refresh() {
+        pulling = true
+        viewModelScope.launch {
+            try {
+                view.load()
+            } finally {
+                pulling = false
+            }
+        }
+    }
+
+    fun retry() {
+        viewModelScope.launch { view.load() }
+    }
+
+    fun dismissError() = view.dismissError()
+
+    fun more(key: String) {
+        viewModelScope.launch { view.more(key) }
+    }
+
+    fun act(action: ModPageAction, value: JsonElement? = null) {
+        action.open?.let(::open)
+        val run = action.run ?: return
+        // 刚输入的内容可能还没告诉脚本，“保存”这样的按钮要用到它
+        val waiting = typed.values.map(Typed::edit).also { clearTyped() }
+        mods.act(link.modId, "page action") {
+            waiting.forEach { view.settle(it) }
+            view.press(run, value)
+        }
+    }
+
+    fun open(target: ModPageTarget) = mods.openPage(link.modId, target)
+
+    fun change(key: String, value: JsonPrimitive) = settle(view.edit(key, value), submit = false)
+
+    /** 每敲一个字都马上记下来，停一下才告诉脚本 */
+    fun type(key: String, text: String) {
+        typed.remove(key)?.job?.cancel()
+        val edit = view.edit(key, JsonPrimitive(text)) ?: return
+        typed[key] = Typed(edit, viewModelScope.launch {
+            delay(TYPING_PAUSE)
+            typed.remove(key)
+            settle(edit, submit = false)
+        })
+    }
+
+    /** 键盘上的完成或者搜索 */
+    fun submit(key: String, text: String) {
+        typed.remove(key)?.job?.cancel()
+        settle(view.edit(key, JsonPrimitive(text)), submit = true)
+    }
+
+    /** 输入框里现在应该是什么，脚本改过就是脚本给的 */
+    fun textOf(key: String): String = (state.value.blocks.firstOrNull { it.key == key } as? InputBlock)?.value.orEmpty()
+
+    private fun settle(edit: PageEdit?, submit: Boolean) {
+        if (edit != null) mods.act(link.modId, "page control") { view.settle(edit, submit) }
+    }
+
+    private fun clearTyped() {
+        typed.values.forEach { it.job.cancel() }
+        typed.clear()
+    }
+
+    override fun onCleared() = view.close()
+
+    private companion object {
+        val TYPING_PAUSE = 300.milliseconds
+        val GONE_AFTER = 1.seconds
+    }
+}

@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
@@ -154,6 +155,11 @@ class AppMods internal constructor(
         onDone()
     }
 
+    /** 顶栏上没有写页面的按钮，点了以后做什么由脚本决定 */
+    fun pressBar(modId: String, id: String) = act(modId, "bar button $id") { manager.pressBar(modId, id) }
+
+    fun openPage(modId: String, target: ModPageTarget) = screen.openPage(modId, target)
+
     private val mutableEdited = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** 刚改过歌单的模组，媒体库据此重新取一次，歌曲数才不会停在原来的 */
@@ -169,7 +175,8 @@ class AppMods internal constructor(
             }
         }
 
-    private fun act(modId: String, what: String, action: suspend () -> Unit) {
+    /** 模组没能做成时说出是哪个模组 */
+    internal fun act(modId: String, what: String, action: suspend () -> Unit) {
         scope.launch {
             try {
                 action()

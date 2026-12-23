@@ -1,0 +1,150 @@
+package moe.ouom.neriplayer.ui.viewmodel.mod
+
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.InputBlock
+import moe.ouom.neriplayer.mod.page.ModPageAction
+import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.PageEdit
+import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.Mockito.inOrder
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ModPageViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val fake = FakeModPages()
+    private val view = fake.view
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun run(test: suspend TestScope.(ModPageViewModel) -> Unit) = runTest(dispatcher) {
+        val page = ModPageViewModel(fake.link, fake.mods)
+        runCurrent()
+        test(page)
+    }
+
+    /** 用户改了一下以后要交给脚本的那一份 */
+    private fun edit(key: String, text: String): PageEdit = mock(PageEdit::class.java).also { `when`(view.edit(key, JsonPrimitive(text))).thenReturn(it) }
+
+    @Test
+    fun aPageLoadsAgainWhenTheModChanges() = run { page ->
+        verify(view).renew()
+        assertEquals("听歌报告", page.owner)
+        fake.installed.value = listOf(fake.mod().copy(accountName = "me"))
+        runCurrent()
+        verify(view).renew()
+        fake.installed.value = listOf(fake.mod(sha256 = "2"))
+        runCurrent()
+        verify(view, times(2)).renew()
+        assertTrue(page.available)
+    }
+
+    @Test
+    fun aPageThatIsGoneSaysSoButNotWhileItIsBeingSaved() = run { page ->
+        fake.installed.value = listOf(fake.mod(contributions = ModContributions()))
+        advanceTimeBy(500)
+        assertTrue("saving takes a moment", page.available)
+        advanceTimeBy(600)
+        assertFalse(page.available)
+        fake.installed.value = listOf(fake.mod(permissions = emptySet()))
+        advanceTimeBy(2_000)
+        assertFalse("a permission that was taken back", page.available)
+        fake.installed.value = listOf(fake.mod())
+        runCurrent()
+        assertTrue(page.available)
+    }
+
+    @Test
+    fun typingIsToldOnceItStops() = run { page ->
+        val (first, second) = edit("name", "a") to edit("name", "ab")
+        page.type("name", "a")
+        advanceTimeBy(200)
+        page.type("name", "ab")
+        advanceTimeBy(200)
+        verify(view, never()).settle(second)
+        advanceTimeBy(200)
+        verify(view, never()).settle(first)
+        verify(view).settle(second)
+        val done = edit("name", "abc")
+        page.type("name", "abc")
+        page.submit("name", "abc")
+        advanceTimeBy(1_000)
+        verify(view).settle(done, true)
+        verify(view, never()).settle(done)
+    }
+
+    @Test
+    fun aButtonSeesWhatWasJustTyped() = run { page ->
+        val typed = edit("name", "a")
+        page.type("name", "a")
+        page.act(ModPageAction(run = 7L), JsonPrimitive(1))
+        inOrder(view).run {
+            verify(view).settle(typed)
+            verify(view).press(7L, JsonPrimitive(1))
+        }
+        advanceTimeBy(1_000)
+        verify(view, times(1)).settle(typed)
+    }
+
+    @Test
+    fun aTargetOpensWithoutTheScript() = run { page ->
+        val target = ModPageTarget("artist")
+        page.act(ModPageAction(open = target))
+        verify(fake.mods).openPage("a.b", target)
+        verify(view, never()).press(0L, null)
+        page.change("nothing", JsonPrimitive(true))
+        val switched = mock(PageEdit::class.java)
+        `when`(view.edit("quiet", JsonPrimitive(true))).thenReturn(switched)
+        page.change("quiet", JsonPrimitive(true))
+        verify(view).settle(switched, false)
+    }
+
+    @Test
+    fun theRestGoesStraightToThePage() = run { page ->
+        fake.state.value = ModPageState("A", listOf(InputBlock("name", "input", value = "x")), error = IOException("offline"))
+        assertEquals("x", page.textOf("name"))
+        assertEquals("", page.textOf("other"))
+        page.refresh()
+        assertTrue(page.pulling)
+        runCurrent()
+        assertFalse(page.pulling)
+        page.retry()
+        page.more("list")
+        page.setShown(false)
+        page.dismissError()
+        runCurrent()
+        runBlocking {
+            verify(view, times(2)).load()
+            verify(view).more("list")
+            verify(view).setShown(false)
+        }
+        verify(view).dismissError()
+    }
+}

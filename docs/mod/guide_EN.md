@@ -299,11 +299,11 @@ login: {
 }
 ```
 
-The app encrypts and stores the `session` returned by `submit`. Get it back later with `await neri.account.session()`, which is `null` when the user is not signed in. If sign-in fails, throw an error. The text of the error is shown to the user.
+The app encrypts and stores the `session` returned by `submit`. Get it back later with `await neri.account.session()`, which is `null` when the user is not signed in. If sign-in fails, throw an error. The text of the error is shown to the user. `submit` receives every field. One the user left empty is an empty string `''`, so check the required ones yourself.
 
 A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](./examples/webdav.js) for how this is written.
 
-`name` must not be empty and holds up to 80 characters. Each sign-in function may run for 20 seconds.
+With all three ways to sign in, `name` must not be empty or hold only spaces. Otherwise you get the error `… must return { name } with the name of the account` and the user is not signed in. A name longer than 80 characters is cut. As text, `session` holds up to 65536 characters, at the first sign-in and at every renewal, and a longer one makes the sign-in fail. Each sign-in function may run for 20 seconds.
 
 Besides a form, users can sign in on a web page or with a QR code. A mod can offer all three and the user picks one. At least one is required.
 
@@ -372,18 +372,22 @@ When a request shows that the credentials are no longer valid, throw `neri.accou
 if (response.status === 401) throw neri.account.expired()
 ```
 
-The app then calls `refresh`, stores the new `session` and runs your function once more from the start. The user only notices a short delay. When several requests find out at the same time, there is still only one renewal. If it cannot be renewed (`null`, or no `refresh` at all), the account is marked "Sign-in expired", and Explore, Library and the sign-in page ask the user to sign in again. An error thrown by `refresh` itself does not count as expired. This one call fails and the next one tries again.
+The app then calls `refresh`, stores the new `session` and runs your function once more from the start. The user only notices a short delay. When several requests find out at the same time, there is still only one renewal. If it cannot be renewed (`null`, or no `refresh` at all), the account is marked "Sign-in expired", and Explore, Library and the sign-in page ask the user to sign in again. Any other error thrown by `refresh` does not count as expired. This one call fails and the next one tries again.
 
-Your function runs a second time, so find out about the expired sign-in before you do anything that has consequences.
+`refresh` may also `throw neri.account.expired('This account was signed out elsewhere')`. That counts as expired like `null`, but gives a reason. The pages of the source show your reason if there is one, and "Your sign-in has expired. Please sign in again" if there is none. The `error.code` of such an error is `account-expired`.
+
+`create`, `add` and `remove` of a source are different. The call that broke off may already have written a part, and running it again would write it twice. So the app renews but does not run them again. This one call fails with "the sign-in was renewed, please try again" and the `error.code` `account-renewed`. The new `session` is kept, and the user only has to tap once more.
+
+All other functions run a second time, so find out about the expired sign-in before you do anything that has consequences.
 
 | Call | Meaning |
 |---|---|
 | `neri.account.session()` | The current `session`, or `null` when not signed in |
 | `neri.account.state()` | `{ name, at, expired }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
-| `neri.account.use((session) => …)` | Do something with the `session`, renew it and try once more when it has expired. The functions of a source already work this way. Use it in menu items, buttons, events and scheduled tasks |
+| `neri.account.use((session) => …)` | Do something with the `session`, renew it and try once more when it has expired, including anything it writes. The functions of a source already work this way. Use it in menu items, buttons, events and scheduled tasks |
 | `neri.account.renew()` | Renew now and return the new `session` |
 
-Renewal only happens when the account is used. If credentials die after a few days without use, call `neri.account.renew()` in a [scheduled task](#scheduled-tasks). As text, `session` holds up to 65536 characters. If the user signs out or switches accounts during a renewal, its result is dropped.
+Renewal only happens when the account is used. If credentials die after a few days without use, call `neri.account.renew()` in a [scheduled task](#scheduled-tasks). If the user signs out or switches accounts during a renewal, its result is dropped.
 
 Store credentials that can be renewed. Do not store the password in order to sign in again.
 
@@ -405,7 +409,7 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 
 - `songs` are always songs of your source. For songs from elsewhere, the app looks them up with your `search` first, adds only those it is sure about and tells the user which were not found. So write `search` too if you want to accept them.
 - A playlist with `editable: false` offers no adding or removing. Use it for playlists of other people that the user follows.
-- Throw an error when something did not work instead of returning quietly. The app does not try again for you.
+- Throw an error when something did not work instead of returning quietly. The app does not try again for you. When the sign-in has expired, it [renews](#renewing-by-itself) but does not repeat the call.
 - If the source has a sign-in, the menu item for adding appears once the user is signed in.
 
 ## 7. Events, the player and playlists
@@ -495,6 +499,8 @@ These are the local playlists only. For those in accounts on other platforms see
 neri.on('library.favorite', ({ song, favorite }) => {})     // permission: library.read. A song was added to or removed from the favorites
 ```
 
+**Take care when the user has turned on two-way sync of favorites with NetEase.** Changes to NetEase songs in the favorites then reach the user's NetEase account at the next sync: adding one likes it there, and removing one takes the like back. So `setFavorite(song, false)`, and `remove` of these songs from the favorites, only work right after the user tapped a menu item or a button. The app also lists the songs and asks the user. If they do not agree, the call throws an error whose `error.code` is `declined`. Without two-way sync, or for songs that have nothing to do with the NetEase account, no tap is needed and nobody is asked.
+
 `library.favorite` arrives about a second after the changes stop, once per song. Changes your own mod makes with `setFavorite` are reported too, so first check whether things already are the way you want them, or two sides keep triggering each other. When more than 20 songs change at once (syncing from another device, restoring a backup), they are not reported one by one and you only get `library.changed`. To be sure that nothing is missed, compare both sides from time to time.
 
 ### Accounts of the built-in platforms
@@ -504,17 +510,17 @@ On platforms the user has signed in to in the app, a mod can read the playlists 
 ```js
 // permission: platform.read
 const platforms = await neri.platform.list()                        // [{ id, name, signedIn }]
-const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, cover }]
+const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, coverUrl }]
 const songs = await neri.platform.songs('netease', lists[0].id)
 const results = await neri.platform.search('netease', '晴天 周杰伦')
 const match = await neri.platform.match('netease', song)            // the same song on that platform: { song, score, sure } or null
-const matches = await neri.platform.match('netease', songs)         // up to 200 songs, in the same order, null where nothing was found
+const matches = await neri.platform.match('netease', songs)         // up to 200 songs, in the same order. null where nothing was found, with error where the lookup failed
 
 // permission: platform.write
 const id = await neri.platform.create('netease', 'Running')         // new playlists are private
 const added = await neri.platform.add('netease', id, [match.song])  // returns how many were really added
 await neri.platform.setLiked('netease', match.song, true)
-await neri.platform.remove('netease', id, [match.song])             // the app asks the user every time
+await neri.platform.remove('netease', id, [match.song])             // the app asks the user every time. Returns how many were removed
 
 // no permission and no network: find the closest song in a list
 const best = await neri.songs.closest(song, candidates)             // { index, score, sure } or null
@@ -522,19 +528,31 @@ const best = await neri.songs.closest(song, candidates)             // { index, 
 
 The platforms are `netease`, `bilibili` and `youtube`. `list()` only names those available right now. Every other call requires the user to be signed in to that platform, so look at `signedIn` first.
 
-**Reading.** You see the playlists the user created, not those of other people they follow. The one with `liked: true` is the platform's own list of liked songs. On `bilibili`, playlists are favorite folders and there is nothing to like, so `setLiked` throws an error.
+**Reading.** You see the playlists the user created, not those of other people they follow. `youtube` is the exception. It does not tell saved playlists apart, so playlists of other people may be among them, and the platform refuses changes to those. The one with `liked: true` is the platform's own list of liked songs. On `bilibili`, playlists are favorite folders and there is nothing to like, so `setLiked` throws an error. You get a complete playlist or an error, never a shortened one, so it is safe to compare them.
 
-**Finding the same song.** `match` compares title, artist, album and length and gives up to 100 points. Only a result with `sure: true` is safe to use as it is. Otherwise let the user choose, or skip the song.
+**Finding the same song.** `match` compares title, artist, album and length and gives up to 100 points. Only a result with `sure: true` is safe to use as it is. Otherwise let the user choose, or skip the song. When you look up a list and one song cannot be looked up, for example because the platform does not answer, its place holds `{ song: null, score: 0, sure: false, error }`. Look up only those again a little later. `null` means only that the lookup worked and found nothing. If no song at all could be looked up, the whole call throws an error.
 
 **Writing.** Keep these points in mind and your mod will not do damage:
 
 - Only songs of that platform can be added. Turn others into songs of that platform with `match` first, or the whole call fails.
 - A change is sent once and never repeated automatically, because no answer does not mean that nothing was changed. After an error, read the playlist again with `songs` and then decide what is still missing.
-- Songs that are already in the playlist are skipped, and the platform may accept only some of them. So look at the number returned and do not assume that all of them made it.
-- `remove` and taking back a like cannot be undone. They only work right after the user tapped a menu item or a button, and each time the app lists the songs and asks the user. If the user does not agree, the call throws an error. Events and scheduled tasks cannot do this.
-- Every change is written to the log of the mod, where the user can see it.
+- Songs that are already in the playlist are skipped. The app sends many songs in several steps and stops when the platform refuses one of them. `add` and `remove` then return how many were done, which may be fewer than you gave. So look at the number returned and do not assume that all of them made it. They throw an error only if not a single song was done.
+- `remove` works only on one of the user's own playlists, and every song has to be in it. If one is not, the whole call fails and nothing is changed.
+- `remove` and taking back a like cannot be undone. They only work right after the user tapped a menu item or a button, and each time the app lists the songs and asks the user. The titles and the playlist name come from the account, not from you. If the user does not agree, the call throws an error whose `error.code` is `declined`. Events and scheduled tasks cannot do this.
+- Every change is written to the log of the mod, where the user can see it. So is a change that was not finished.
 
-You can add or remove up to 1000 songs at a time, and a playlist name holds up to 40 characters.
+You can add or remove up to 1000 songs at a time, and a playlist name holds up to 40 characters. Each mod can make up to 6000 lookups and 4000 changes an hour. What you used comes back little by little:
+
+| What you do | Counts as |
+|---|---|
+| `search`, or `match` for one song | 1 lookup |
+| `playlists`, or `songs` for one playlist | 10 lookups |
+| Adding, removing, liking or unliking one song | 1 change |
+| `create` | 50 changes |
+
+Before a removal or an unlike the app checks the playlist and the songs in it, which counts as another 20 lookups. When nothing is left, the call throws an error that says how many minutes to wait: `too many lookups within an hour, try again in 12 min`.
+
+When the user is not signed in to the platform, `error.code` is `signed-out:` followed by the platform. When the platform refuses or fails, the message of the error ends at the status code. It leaves out what the platform answered, because that may contain account details.
 
 ### Scheduled tasks
 
@@ -546,12 +564,13 @@ neri.every({
 })
 ```
 
-Register tasks at the top level. No permission is needed. A mod can have up to 10, told apart by their `id`.
+Register tasks at the top level. No permission is needed. A mod can have up to 10, told apart by their `id`, and any beyond that do not run. `hours` outside the range is set to the nearest allowed value. Both cases are written to the log of the mod.
 
 - Tasks run only while the app is open. They never wake the phone at night. A task that was missed while the app was closed runs once after the app is opened, no matter how many times it was missed.
 - The first run comes after one full interval. If something should happen right away, add a button to the settings.
 - A run may take up to 5 minutes. Split larger work over several runs and keep your place in `neri.storage`.
-- No user is involved, so a task cannot open dialogs, copy, share, or remove songs from platform accounts. Use `neri.ui.toast` to tell the user something.
+- The tasks of one mod run one after another, so they never change the same data at once. Different mods do not wait for each other.
+- No user is involved, so a task cannot open dialogs, copy, share, remove songs from platform accounts or take back likes. Use `neri.ui.toast` to tell the user something.
 - After a failure the task waits for the next interval. Do not rely on it for anything where timing matters.
 
 ### Handing songs back to the app
@@ -840,7 +859,9 @@ neri.menu({
 await neri.ui.toast('Done')
 ```
 
-Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home and Explore. If `onClick` fails, the user sees 'Mod "name" could not complete this action', and the exact reason is in the log. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home, Explore, albums of a music server and playlists of a mod's source. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+
+If `onClick` fails for a reason the app knows, it tells the user in the language of the interface: which permission is missing, which platform they are not signed in to, that the mod is not running, that it did not respond in time, that the sign-in has expired, or that it was just renewed and they should try again. For any other error it shows 'Mod "name" could not complete this action'. Nothing is shown when `error.code` is `declined`, because the user knows that they said no. The reason is always written to the log of the mod. [Buttons in the settings](#buttons) work the same way.
 
 ### Gestures on the player page
 
@@ -1016,6 +1037,8 @@ await neri.ui.vibrate([60, 80, 60])  // on, off, on
 ```
 
 At most 1 second in 9 parts at a time, and 3 seconds within any 10. Beyond that it resolves to `false`. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
+
+For more content, switches or a list of songs, make a page of your own: [Pages, title bar buttons and tabs](./pages_EN.md).
 
 ## 10. Icons
 
@@ -1228,6 +1251,19 @@ Users see the same page, so do only what your `@description` says. It holds no c
 
 **When a permission is not allowed.** After a tap on a menu item or button the app [asks the user once](#asking-for-a-permission-or-an-option). When they refuse, or nobody is waiting, the matching call throws an error whose `error.code` is `denied:` followed by the permission name.
 
+**Telling other errors apart.** Look at `error.code` and do not compare the text of the error, which may change:
+
+| `error.code` | When |
+|---|---|
+| `denied:<permission>` | The permission is off, also when the user was just asked and did not turn it on |
+| `signed-out:<platform>` | You read or change playlists, search or look up a song with `neri.platform`, and the user is not signed in to that platform |
+| `declined` | The app asked and the user did not agree: to remove or unlike songs in a platform account, to delete a playlist, or to download songs or delete downloads |
+| `account-expired` | The sign-in to your own platform has expired and cannot be renewed |
+| `account-renewed` | The sign-in was renewed during `create`, `add` or `remove`, which did not run again. Let the user try once more |
+| `aborted` | The request was cancelled |
+
+In menu items and buttons you can leave these errors alone. The app tells the user the reason.
+
 ```js
 try {
   await neri.ui.toast('Hello')
@@ -1262,9 +1298,9 @@ try {
 | Vibration | 1 second in 9 parts at a time, 3 seconds within 10 |
 | Volume | Raised by at most a tenth, once per second. 10 changes per second in total |
 | Songs handed to the app at a time | 5000 |
-| Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name |
+| Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name, 6000 lookups and 4000 changes an hour for each mod, see [how they are counted](#accounts-of-the-built-in-platforms) |
 | Scheduled tasks | 10, every 0.5 to 720 hours |
-| Sign-in | 80 characters for the account name, 65536 for a renewed `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
+| Sign-in | 80 characters for the account name, 65536 for `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
 | [Sound effects](./audio-effects_EN.md) | 16 nodes per mod, 2 of them reverbs, and 32 nodes for all mods together |
 | Listening history and downloads | 500 entries per page; 500 songs per lookup; `neri.collect` reads up to 100,000 entries |
 | Reads per hour | 1200 for the listening history; 600 for `collections`, `tracks`, `songsOf`, `song` and `lyrics` together |

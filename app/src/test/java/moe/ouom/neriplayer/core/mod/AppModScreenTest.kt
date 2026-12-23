@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.mod
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.After
@@ -148,5 +150,24 @@ class AppModScreenTest {
         assertTrue(agreed.await())
         val intent = shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW to address, intent.action to intent.dataString)
+    }
+
+    @Test
+    fun thePageOpensWhereTheUserIs() {
+        val opened = mutableListOf<String>()
+        fun open(page: String) {
+            screen.openPage("a.b", ModPageTarget(page))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        open("nobody listens")
+        val app = screen.onOpenPage { opened += "app ${it.modId} ${it.target.page}" }
+        open("one")
+        val editor = screen.onOpenPage { opened += "editor ${it.target.page}" }
+        open("two")
+        editor.close()
+        open("three")
+        app.close()
+        open("four")
+        assertEquals(listOf("app a.b one", "editor two", "app a.b three"), opened)
     }
 }

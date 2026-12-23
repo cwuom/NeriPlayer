@@ -30,7 +30,7 @@ class ScriptCompletionTest {
     @Test
     fun listsWhatFollowsADot() {
         assertEquals(listOf("source", "menu", "hook", "on", "ui", "http"), labels("neri.|").take(6))
-        assertEquals(listOf("toast", "text", "theme"), labels("neri.ui.t|"))
+        assertEquals(listOf("toast", "text", "theme", "tab"), labels("neri.ui.t|"))
         assertEquals(listOf("get", "set", "remove", "keys"), labels("await neri.storage.|"))
         assertEquals(listOf("request"), labels("globalThis.lx.req|"))
     }

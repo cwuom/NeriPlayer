@@ -4,7 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
-import moe.ouom.neriplayer.mod.broker.ModPage
+import moe.ouom.neriplayer.mod.broker.AppPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,12 +18,12 @@ class WantedPageTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val wanted = MutableStateFlow<ModPage?>(null)
+    private val wanted = MutableStateFlow<AppPage?>(null)
     private val player = mutableStateOf(false)
     private val lyrics = mutableStateOf(false)
     private val queue = mutableStateOf(false)
 
-    private fun ask(page: ModPage) {
+    private fun ask(page: AppPage) {
         wanted.value = page
         composeRule.waitForIdle()
     }
@@ -33,10 +33,10 @@ class WantedPageTest {
         composeRule.setContent { OpenWantedPage(player, lyrics, wanted) }
         composeRule.waitForIdle()
         assertFalse(player.value)
-        ask(ModPage.Lyrics)
+        ask(AppPage.Lyrics)
         assertTrue(player.value && lyrics.value)
         assertNull("done", wanted.value)
-        ask(ModPage.Player)
+        ask(AppPage.Player)
         assertTrue(player.value && !lyrics.value)
         assertNull(wanted.value)
     }
@@ -50,18 +50,18 @@ class WantedPageTest {
             OpenWantedQueue(queue, wanted)
             OpenWantedCover("cover", wanted) { hasCover.also { if (it) opened += "cover" } }
         }
-        ask(ModPage.Queue)
+        ask(AppPage.Queue)
         assertTrue(player.value && queue.value)
         assertNull(wanted.value)
 
         queue.value = false
         hasCover = true
-        ask(ModPage.Cover)
+        ask(AppPage.Cover)
         assertEquals(listOf("cover"), opened)
         assertNull(wanted.value)
 
         hasCover = false
-        ask(ModPage.Cover)
+        ask(AppPage.Cover)
         composeRule.mainClock.advanceTimeBy(4_000L)
         composeRule.waitForIdle()
         assertNull("it does not pop up later", wanted.value)

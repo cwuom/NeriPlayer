@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.ui.playback.visual.rememberPlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.playback.visual.resolveCoverSeedWarmupDelayMillis
 import moe.ouom.neriplayer.ui.playback.visual.resolveLoadedPlaybackCoverSeed
 import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedPage
+import moe.ouom.neriplayer.ui.screen.mod.page.PageSongPlayer
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -177,6 +178,10 @@ internal class AppPlaybackActions(
         PlayerManager.addToQueueEnd(song)
         scheduleAudioServiceStart("search_result_add_to_queue_end", false)
     }
+
+    fun pageSongs() = PageSongPlayer(
+        ::playSongsAndOpenNowPlaying, ::playSongPreservingQueueAndOpenNowPlaying, ::addSongToQueueNextFromSearch, ::addSongToQueueEndFromSearch
+    )
 
     private fun ensureAudioServiceStarted(source: String = "ensure_audio_service_started") {
         NPLogger.d(

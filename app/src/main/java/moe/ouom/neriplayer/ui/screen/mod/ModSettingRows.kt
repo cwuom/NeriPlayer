@@ -147,7 +147,7 @@ internal fun modSliderValue(setting: ModSetting, value: Float): Double {
     return BigDecimal(stepped).setScale(modSliderDigits(setting), RoundingMode.HALF_UP).toDouble().coerceIn(setting.min, setting.max)
 }
 
-private fun modSliderText(setting: ModSetting, value: Float): String =
+internal fun modSliderText(setting: ModSetting, value: Float): String =
     BigDecimal(modSliderValue(setting, value).toString()).stripTrailingZeros().toPlainString()
 
 @Composable

@@ -20,7 +20,7 @@
     },
     {
      "name": "neri.account.expired",
-     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。音源的 create、add 和 remove 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. After a renewal, create, add and remove of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
+     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。括号里可以写原因，音源的页面会照它显示。音源的 create、add 和 remove 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. You can pass a reason, and the pages of the source show it. After a renewal, create, add and remove of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
      "code": "const host = 'https://api.example.com'\nconst ask = async (path, token) => {\n  const response = await neri.http.fetch(host + path, { headers: { authorization: `Bearer ${token}` } })\n  if (response.status === 401) throw neri.account.expired()\n  return response.json()\n}\n\nneri.source({\n  name: '{{会续期的音源|Source that renews}}',\n  login: {\n    fields: [{ key: 'token', title: '{{访问令牌|Access token}}', type: 'password' }],\n    submit: async ({ token }) => ({ name: (await ask('/me', token)).name, session: { token } }),\n    refresh: async ({ token }) => ({ session: { token: (await ask('/renew', token)).token } }),\n    refreshHours: 24,\n  },\n  search: async (query) => ask(`/search?q=${encodeURIComponent(query)}`, (await neri.account.session()).token),\n})",
      "header": [
       "permission network api.example.com"
@@ -76,13 +76,13 @@
     },
     {
      "name": "neri.platform.match",
-     "more": "{{按歌名、歌手、专辑和时长打分。sure 为 false 的很像但没有把握，最好让用户挑，或者跳过。一次最多 200 首，其中有的没查成时，那一首是 { song: null, sure: false, error }。|Compares title, artist, album and length. When sure is false it looks right but may be another version, so let the user choose or skip it. Up to 200 songs at once. One that could not be looked up is { song: null, sure: false, error }.}}",
+     "more": "{{按歌名、歌手、专辑和时长打分。sure 为 false 的很像但没有把握，最好让用户挑，或者跳过。一次最多 200 首，其中有的没查成时，那一首是 { song: null, score: 0, sure: false, error }，null 只表示没有找到。一首都没查成时抛出错误。|Compares title, artist, album and length. When sure is false it looks right but may be another version, so let the user choose or skip it. Up to 200 songs at once. One that could not be looked up is { song: null, score: 0, sure: false, error }, while null only means not found. If none could be looked up, it throws.}}",
      "code": "const { song } = await neri.player.current()\nconst match = song && await neri.platform.match('youtube', song)\nif (match) console.log(match.sure, match.score, match.song.title)",
      "run": true
     },
     {
      "name": "neri.platform.add",
-     "more": "{{只收这个平台的歌，别处的歌先用 match 找到对应的那首。已有的不会重复。一次最多 1000 首，做过什么会写进日志，用户看得到。|Takes songs of this platform only. Look up the others with match first. Songs already there are not repeated. Up to 1000 at once, and everything done is written to the log the user can read.}}",
+     "more": "{{只收这个平台的歌，别处的歌先用 match 找到对应的那首。已有的不会重复。一次最多 1000 首，中途被平台拒绝就停下，返回已经加进去的数量。每个模组每小时最多改动 4000 首。做过什么会写进日志，用户看得到。|Takes songs of this platform only. Look up the others with match first. Songs already there are not repeated. Up to 1000 at once. When the platform refuses halfway, it stops and gives the number already added. Each mod can change up to 4000 songs an hour. Everything done is written to the log the user can read.}}",
      "code": "neri.menu({\n  id: 'copy',\n  title: '{{把队列存到 YouTube|Save the queue to YouTube}}',\n  onClick: async () => {\n    const { items } = await neri.player.queue()\n    const matches = await neri.platform.match('youtube', items.slice(0, 200))\n    const songs = matches.filter((match) => match?.sure).map((match) => match.song)\n    if (!songs.length) return\n    const id = await neri.platform.create('youtube', '{{从手机带来的|From my phone}}')\n    console.log(await neri.platform.add('youtube', id, songs), items.length)\n  },\n})"
     },
     {
@@ -96,7 +96,7 @@
     },
     {
      "name": "neri.platform.setLiked",
-     "more": "{{bilibili 没有“喜欢”，调用会失败。取消喜欢要用户确认。|bilibili has no liked songs, so the call fails there. The user confirms an unlike.}}",
+     "more": "{{bilibili 没有“喜欢”，调用会失败。取消喜欢只能在用户点了菜单或按钮以后用，还要用户确认，没同意时 error.code 是 declined。|bilibili has no liked songs, so the call fails there. An unlike only works after the user tapped a menu item or a button, and the user confirms it. When they do not agree, error.code is declined.}}",
      "code": "neri.menu({\n  id: 'like',\n  title: '{{在网易云也喜欢|Like on NetEase too}}',\n  onClick: async (song) => {\n    const match = await neri.platform.match('netease', song)\n    if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n  },\n})"
     },
     {
@@ -143,7 +143,7 @@
     },
     {
      "name": "neri.every",
-     "more": "{{只在应用开着时计时，不会唤醒手机。错过的下次打开应用时补做一次。最多 10 件，每次最多运行 5 分钟。|Counts only while the app is open and never wakes the phone. A missed run is made up for once the app opens again. Up to 10 tasks, each may run for 5 minutes.}}",
+     "more": "{{只在应用开着时计时，不会唤醒手机。错过的下次打开应用时补做一次。最多 10 件，一件做完再做下一件，每次最多运行 5 分钟。|Counts only while the app is open and never wakes the phone. A missed run is made up for once the app opens again. Up to 10 tasks, one after another, and each may run for 5 minutes.}}",
      "code": "neri.every({\n  id: 'backup',\n  hours: 12,\n  run: async () => {\n    const liked = (await neri.platform.playlists('netease')).find((playlist) => playlist.liked)\n    if (liked) await neri.storage.set('liked', (await neri.platform.songs('netease', liked.id)).map((song) => song.id))\n  },\n})"
     }
    ]
@@ -486,6 +486,33 @@
    ]
   },
   {
+   "name": "pages",
+   "title": "{{页面和顶栏|Pages and title bars}}",
+   "about": "{{自己的页面，首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签|Pages of your own, buttons in the title bars of Home, Library and Explore, tabs in Library and Explore}}",
+   "topics": [
+    {
+     "name": "neri.ui.page",
+     "more": "{{load 返回一组内容块，应用按主题画出来，所以不用管颜色、间距和平板。内容块里的函数在点到时运行，出错会提示用户并写进日志。没见过的 type 会跳过，不会报错。最多 200 块，长列表用 more 一页页取。没有按钮的页面，用户在模组详情里也能打开。|load returns blocks and the app draws them in its own style, so there are no colours, margins or tablets to care about. Functions inside the blocks run on tap. Errors are shown to the user and logged. An unknown type is skipped without an error. At most 200 blocks; long lists load page by page with more. A page without a button can still be opened from the details of the mod.}}",
+     "code": "neri.ui.page({\n  id: 'main',\n  title: '{{今天|Today}}',\n  load: async (params, page) => [\n    { type: 'heading', text: '{{听歌计划|Listening plan}}', detail: new Date().toLocaleDateString() },\n    { type: 'stats', items: [{ title: '{{已经听了|Played}}', value: 12 }, { title: '{{还差|To go}}', value: 8 }] },\n    { type: 'progress', id: 'goal', title: '{{今天的目标|Goal}}', value: 0.6 },\n    { type: 'switch', title: '{{提醒我|Remind me}}', value: true, onChange: (value) => console.log(value) },\n    { type: 'button', title: '{{再听一首|One more}}', onClick: () => page.update('goal', { value: 0.65 }) },\n  ],\n})"
+    },
+    {
+     "name": "neri.ui.openPage",
+     "more": "{{参数会写进页面的地址，只能放文字、数字这类内容，最多 8000 个字符。同一个模组的页面可以一层层打开，按返回回到上一页。应用不在前台时什么也不做。内容块里直接写 open 更快，不用等脚本。|The params become part of the address of the page, so plain values only, at most 8,000 characters. Pages of one mod stack up, Back returns to the one before. Nothing happens while the app is in the background. Writing open in a block is faster, it does not wait for the script.}}",
+     "code": "neri.ui.page({\n  id: 'song',\n  title: '{{这首歌|This song}}',\n  load: ({ title, artist }) => [{ type: 'heading', text: title, detail: artist }],\n})\nneri.menu({\n  id: 'about',\n  title: '{{看看这首歌|About this song}}',\n  onClick: (song) => neri.ui.openPage('song', { title: song.title, artist: song.artist }),\n})"
+    },
+    {
+     "name": "neri.ui.button",
+     "more": "{{写 page 就直接打开那一页，不启动脚本；不写 page 时运行 onClick。每个位置最多露出两个，再多就收进菜单。用同一个 id 再调用一次可以换掉角标或文字。按钮记在快照里，启动应用时不用运行模组就会出现。|With page a tap opens that page without starting the script, otherwise onClick runs. At most two buttons are visible in one place, more go into a menu. Call it again with the same id to change the badge or the text. Buttons are stored, so they appear at startup without running the mod.}}",
+     "code": "neri.ui.button({\n  id: 'hello',\n  place: 'home.top',\n  title: '{{打个招呼|Say hello}}',\n  icon: 'M4 4H20V16H8L4 20Z',\n  badge: 3,\n  onClick: () => neri.ui.toast('{{你好|Hello}}'),\n})"
+    },
+    {
+     "name": "neri.ui.tab",
+     "more": "{{标签和音源排在一起，用户可以拖动换位置，也能在设置里隐藏整栏。没显示的标签不会载入。|Tabs line up with the music sources. The user can drag them to another place or hide the whole section in Settings. A tab that is not on screen does not load.}}",
+     "code": "neri.ui.page({\n  id: 'notes',\n  title: '{{听歌笔记|Notes}}',\n  load: () => [{ type: 'empty', title: '{{还没有笔记|No notes yet}}' }],\n})\nneri.ui.tab({ place: 'library', page: 'notes' })"
+    }
+   ]
+  },
+  {
    "name": "looks",
    "title": "{{外观|Looks}}",
    "about": "{{动态背景、动效、图标、主题色、界面文字和节日外观|Live background, effects, icons, theme colour, texts and holiday looks}}",
@@ -684,12 +711,13 @@
     },
     {
      "name": "neri.library.setFavorite",
+     "more": "{{收藏和网易云双向同步时，收藏等于在账号里点喜欢，取消收藏等于取消喜欢。所以这时取消收藏只能在用户点了菜单或按钮以后用，应用会列出歌曲让用户确认，没同意时 error.code 是 declined。|While favorites sync both ways with NetEase, adding a song likes it in the account and removing it takes the like back. A removal then only works after the user tapped a menu item or a button, and the app shows the song and asks. When they do not agree, error.code is declined.}}",
      "code": "const { song } = await neri.player.current()\nif (song) await neri.library.setFavorite(song, true)",
      "run": true
     },
     {
      "name": "neri.library.create",
-     "more": "{{模组可以新建歌单，不能删除，也不能改名。|A mod can create playlists, but not delete or rename them.}}",
+     "more": "{{返回新歌单的 id。改名用 neri.library.rename，删除用 neri.library.delete。|Resolves to the id of the new playlist. Rename it with neri.library.rename and delete it with neri.library.delete.}}",
      "code": "const { items } = await neri.player.queue()\nconst id = await neri.library.create('{{今天听的|Today}}', items)\nconsole.log(id)",
      "run": true
     },
@@ -700,6 +728,7 @@
     },
     {
      "name": "neri.library.remove",
+     "more": "{{从“我喜欢的音乐”里移出歌曲，而收藏正和网易云双向同步时，账号里也会取消喜欢，所以和 neri.library.setFavorite 一样要用户点了并且确认。别的歌单不用。|Removing songs from the favorites while they sync both ways with NetEase also takes back the likes in the account, so it needs a tap and the user's consent like neri.library.setFavorite. Other playlists do not.}}",
      "code": "const { song } = await neri.player.current()\nconst playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (song && playlist) await neri.library.remove(playlist.id, song)",
      "run": true
     },
@@ -1492,6 +1521,12 @@
     },
     {
      "name": "@permission ui.gesture"
+    },
+    {
+     "name": "@permission ui.page"
+    },
+    {
+     "name": "@permission ui.bar"
     }
    ]
   }
