@@ -76,18 +76,20 @@ internal class ModBroker(
     /** 权限核对过、动手之前调用 [allowed] */
     suspend fun handle(modId: String, operation: String, input: JsonElement, allowed: suspend () -> Unit = {}): JsonElement {
         val target = operations[operation] ?: throw IOException("unknown operation: $operation")
-        val permission = target.permission
-        var mod = running(modId)
-        // 用户答应以后要重新读一次，等他回答的工夫里模组可能更新过或停用了
-        if (permission != null && !mod.isGranted(permission) && ask(mod, permission)) {
-            if (currentCoroutineContext()[ModCaller]?.left == true) throw IOException("nobody is waiting for this any more")
-            mod = running(modId)
-        }
-        if (permission != null && !mod.isGranted(permission)) {
-            throw ModDeniedException(permission, "permission ${permission.id} is not granted")
-        }
+        val mod = target.permission?.let { permitted(modId, it) } ?: running(modId)
         allowed()
         return target.run(mod, input)
+    }
+
+    /** 有 [permission] 的模组。还没给时先问用户，他答应以后要重新读一次，等他回答的工夫里模组可能更新过或停用了 */
+    private suspend fun permitted(modId: String, permission: ModPermission): InstalledMod {
+        val mod = running(modId)
+        if (mod.isGranted(permission)) return mod
+        if (ask(mod, permission)) {
+            if (currentCoroutineContext()[ModCaller]?.left == true) throw IOException("nobody is waiting for this any more")
+            running(modId).takeIf { it.isGranted(permission) }?.let { return it }
+        }
+        throw ModDeniedException(permission, "permission ${permission.id} is not granted")
     }
 
     private fun running(modId: String): InstalledMod =
