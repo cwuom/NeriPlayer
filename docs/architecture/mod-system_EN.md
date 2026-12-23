@@ -113,6 +113,17 @@ Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most
 
 If a festival mod decided the date itself, its script would have to run on every launch of the app. `neri.ui.schedule` lets a mod hand over all dates and their looks at once. The app stores them in its index and afterwards only compares dates. With the festival mod switched on, an ordinary launch does not start the isolated process.
 
+### Taking over Home
+
+Home is the first thing people see in the app. A mod may only replace it when the user can always come back, and a broken mod must not break Home:
+
+- **Who has Home depends on the list of mods alone.** `ModHomes.owner` works it out from the start every time. Once a mod is off, uninstalled, stopped or without the permission it no longer owns Home, and there is no state to undo. When the user goes back, that is stored as `homeTurn = -1`, and no further call of the mod gets it back in line.
+- **The app's own Home does not run behind it.** `HomeStage` only composes the one whose turn it is, and `HomeStageState.pause` stops the feeds of a `HomeViewModel` that is still in memory, as if there were no network.
+- **Draw first, wait later.** `openHome` keeps the last picture of the page next to the data of the mod. The next time the app opens it draws that first, the script and the network come after it. While the list of mods is not read yet, Home stays empty for at most 0.8 seconds instead of drawing one Home and then the other.
+- **No flash when a new version is saved.** Between saving new source and the script declaring itself again the snapshot is empty. Only in this case does `homeOwners` wait for a second. Turning a mod off or taking the permission away works at once.
+- **The app draws the way back.** The icon of the mod in the title bar, the buttons after a failed load and the text in Settings use the app's own words. A mod can neither change nor remove them.
+- **Arranging cannot empty Home either.** `ModHomes.arrange` picks from the parts that the user has turned on. When a mod would hide all of them, none is hidden.
+
 ### Handing songs out and taking them back
 
 A mod can read the queue and the playlists, and hand songs back to be played or put into a playlist. `ModSongBook` remembers every song it hands out, and gives only a digest for local files and the user's own servers. When a song comes back, the original is looked up by that ID. A mod therefore never sees a file path, and changing the fields of a returned song cannot make the app open another file. Songs known only by a platform ID are put together again by the app, and their cover is accepted only from the image servers of that platform or from hosts the mod may already reach. Otherwise the address of a cover would be enough to leak what is played.
