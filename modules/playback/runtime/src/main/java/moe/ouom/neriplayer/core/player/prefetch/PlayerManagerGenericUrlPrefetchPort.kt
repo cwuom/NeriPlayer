@@ -40,16 +40,19 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
 
     override fun isDirectStreamUrl(url: String?): Boolean = isDirectPlaybackStreamUrl(url)
 
-    override fun cacheKey(song: SongItem): String = PlayerManager.computeCacheKey(song)
+    override fun cacheKey(song: SongItem): String =
+        PlayerManager.trafficAwarePlaybackQuality.readForNextSong { PlayerManager.computeCacheKey(song) }
 
     override suspend fun resolveForPrefetch(song: SongItem, retryBudget: SongUrlRetryBudget): SongUrlResult =
-        PlayerManager.songUrlResolver.resolveSongUrl(
-            song = song,
-            allowGenericPrefetchCache = false,
-            sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
-            shouldApplyCacheMutation = { false },
-            retryBudget = retryBudget
-        )
+        PlayerManager.trafficAwarePlaybackQuality.forNextSong {
+            PlayerManager.songUrlResolver.resolveSongUrl(
+                song = song,
+                allowGenericPrefetchCache = false,
+                sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
+                shouldApplyCacheMutation = { false },
+                retryBudget = retryBudget
+            )
+        }
 
     override fun currentTrackDurationMs(): Long = maxOf(
         PlayerManager.playbackDurationFlow.value,

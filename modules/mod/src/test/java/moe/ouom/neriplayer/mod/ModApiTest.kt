@@ -1,14 +1,22 @@
 package moe.ouom.neriplayer.mod
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
+import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
+import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
+import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
@@ -100,6 +108,75 @@ class ModApiTest {
     }
 
     @Test
+    fun plainTextsBecomeRowsAndButtons() = runBlocking {
+        install(
+            """
+            return neri.ui.dialog({
+              title: '挑几样', style: 'sheet', icon: { path: 'M1 1H2Z', stroke: 2 },
+              fields: [{ key: 'some', type: 'choice', title: '选', multiple: true, options: ['甲', 2], default: [2] }],
+              buttons: ['好', { title: '删掉', value: 0, tone: 'danger' }],
+            })
+            """
+        )
+        click()
+        val dialog = host.dialogs.single()
+        assertEquals(ModDialogStyle.Sheet, dialog.style)
+        assertEquals(2f, (dialog.icon as ModDialogIcon.Drawn).icon.layers.single().stroke)
+        assertEquals(listOf("\"甲\"", "2"), dialog.choices.single().options.map { it.answer.toString() })
+        assertEquals(setOf(1), dialog.choices.single().picked)
+        assertEquals(listOf("\"好\"" to false, "0" to true), dialog.buttons.map { it.answer.toString() to it.danger })
+    }
+
+    @Test
+    fun progressMovesAndClosesWithTheScript() = runBlocking {
+        install(
+            """
+            const progress = neri.ui.progress('搬家')
+            for (let i = 0; i <= 200; i++) if (!progress.update(i / 200, i + ' 首')) throw new Error('closed')
+            while (await neri.storage.get('seen') == null) await new Promise((done) => setTimeout(done, 5))
+            progress.close()
+            return [progress.cancelled, progress.update(1)]
+            """, "permission storage"
+        )
+        val clicked = async(Dispatchers.Default) { click() }
+        harness.waitFor("the last step") { host.progress.value?.step?.value == ModProgressStep(1f, "200 首") }
+        assertEquals("搬家", host.progress.value?.title)
+        manager.changeStorage(ID) { JsonObject(mapOf("seen" to JsonPrimitive(true))) }
+        assertEquals("[false,false]", clicked.await().toString())
+        harness.waitFor("the end") { host.progress.value == null }
+    }
+
+    @Test
+    fun cancellingTellsTheScript() = runBlocking {
+        install(
+            """
+            const told = []
+            const progress = neri.ui.progress({ title: '搬家', onCancel: () => told.push('stop') })
+            while (progress.update(null, '搬')) await new Promise((done) => setTimeout(done, 5))
+            return [progress.cancelled, told]
+            """
+        )
+        val clicked = async(Dispatchers.Default) { click() }
+        harness.waitFor("the dialog") { host.progress.value != null }
+        host.cancel()
+        assertEquals("""[true,["stop"]]""", clicked.await().toString())
+    }
+
+    @Test
+    fun aMistakeInTheProgressReachesTheScript() = runBlocking {
+        install(
+            """
+            const progress = neri.ui.progress({ title: '搬家', icon: 'Nowhere' })
+            for (;;) {
+              try { progress.update(0.5) } catch (error) { return error.message }
+              await new Promise((done) => setTimeout(done, 5))
+            }
+            """
+        )
+        assertEquals("\"unknown icon: Nowhere. The names are in the guide\"", click().toString())
+    }
+
+    @Test
     fun aModCannotPopUpByItself() = runBlocking {
         harness.install(neri("neri.ui.dialog('打扰一下').catch((error) => console.log(error.message))", *permissions))
         harness.waitFor("the refusal") { "right after the user tapped" in harness.log(ID) }
@@ -179,6 +256,36 @@ class ModApiTest {
         assertEquals("4F6BED" to true, mod.contributions.ui.theme?.let { it.seedHex to it.followCover })
         assertEquals("C62828", mod.contributions.ui.schedule.single().theme?.seedHex)
         assertTrue(harness.log(ID), "theme color must look like '#4F6BED': #12" in harness.log(ID))
+    }
+
+    @Test
+    fun aCoverMotionIsOnlyATable() = runBlocking {
+        val mod = harness.install(
+            neri(
+                """
+                for (const bad of [
+                  'spin', { style: 'cube', top: 'middle' }, { poses: { 0: { scale: 2 } } }, { poses: { 3: {} } }, { poses: { 1: { opacity: 0 } } },
+                  { poses: { 1: { x: 'far' } } }, { stiffness: 5 }, { poses: Object.fromEntries(Array.from({ length: 17 }, (_, index) => [(index + 1) / 10, {}])) },
+                ]) {
+                  try { neri.ui.coverMotion(bad) } catch (error) { console.log(error.message) }
+                }
+                neri.ui.coverMotion({ style: 'cube', always: true, top: 'next', stiffness: 300, damping: 0.8, poses: { 1: { x: 1.1, alpha: 0 }, '-0.5': { rotateY: '-30' } } })
+                neri.ui.schedule([{ dates: ['12-25'], coverMotion: 'flip' }])
+                """.trimIndent(),
+                "permission ui.effect"
+            )
+        )
+        val motion = requireNotNull(mod.contributions.ui.coverMotion)
+        assertEquals(listOf("cube", "next", 300f, 0.8f, true), with(motion) { listOf(style, top, stiffness, damping, always) })
+        assertEquals(setOf(ModCoverPose(1f, x = 1.1f, alpha = 0f), ModCoverPose(-0.5f, rotateY = -30f)), motion.poses.toSet())
+        assertEquals(ModCoverMotion("flip"), mod.contributions.ui.schedule.single().coverMotion)
+        val log = harness.log(ID)
+        for (reason in listOf(
+            "cover style must be one of slide, cards, stack, cube, flip, flow, zoom, fade: spin", "top must be one of near, previous, next: middle",
+            "0 is where the cover rests", "the place of a cover pose must be between -2 and 2", "a cover pose takes x, y, scale",
+            "cover pose x must be between -4 and 4", "stiffness must be between 40 and 2000",
+            "a cover motion takes at most 16 poses"
+        )) assertTrue("$reason is missing in $log", reason in log)
     }
 
     @Test

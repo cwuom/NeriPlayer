@@ -560,6 +560,7 @@
     <string name="mod_consent_more">Altri %1$d</string>
     <string name="mod_permission_vibrate">Vibrazione</string>
     <string name="mod_permission_vibrate_desc">Clic, un battito cardiaco, una vibrazione crescente e altre sensazioni al tatto. Un secondo al massimo, e non può vibrare di continuo</string>
+    <string name="mod_reference_feel">Tocca per sentirla</string>
     <string name="mod_permission_volume">Cambiare il volume</string>
     <string name="mod_permission_volume_desc">Può leggere e cambiare il volume multimediale del telefono. Sale di un piccolo passo al secondo, mai all\'improvviso</string>
     <string name="mod_consent_title">La mod “%1$s” chiede un permesso</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Questi elementi sono disattivati, e la mod non li chiede più</string>
     <string name="mod_muted_option">Un\'opzione di questa mod</string>
     <string name="mod_muted_restore">Chiedi di nuovo</string>
+    <string name="mod_dialog_search">Cerca opzioni</string>
+    <string name="mod_dialog_pick_least">Scegline almeno %1$d</string>
+    <string name="mod_dialog_picked">Selezionati: %1$d</string>
+    <string name="mod_dialog_picked_of">Selezionati: %1$d su un massimo di %2$d</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">Conoscere lo stato del telefono</string>
+    <string name="mod_permission_device_desc">Sa se usi il Wi-Fi o i dati mobili, se il telefono è in carica, se l\'app è aperta e se il tema è scuro. Non conosce né il nome del Wi-Fi né il livello della batteria</string>
+    <string name="mod_permission_history">Decidere cosa resta in Recenti</string>
+    <string name="mod_permission_history_desc">Viene interpellata prima che un brano entri in Recenti, e può escluderlo. Non può né vedere né modificare ciò che c\'è già</string>
+    <string name="mod_permission_gesture">Prendere il controllo dei gesti nella schermata del player</string>
+    <string name="mod_permission_gesture_desc">Doppi tocchi, pressioni lunghe, scorrimenti e trascinamenti della copertina nella schermata del player, sulla copertina e sul testo possono essere gestiti dalla mod al posto dell\'app. Sa quale gesto hai fatto, non dove si trovava il dito</string>
+    <string name="mod_pages_title">Pagine</string>
+    <string name="mod_page_gone">Questa pagina non è più disponibile. Forse la mod è disattivata o non può più aggiungere pagine</string>
+    <string name="mod_page_failed">Impossibile aprire questa pagina</string>
+    <string name="mod_page_more_failed">Impossibile caricare il resto</string>
+    <string name="mod_page_preview">Apri pagina</string>
+    <string name="mod_permission_page">Aggiungere pagine</string>
+    <string name="mod_permission_page_desc">Può avere pagine proprie. La mod decide cosa contengono e l\'app le disegna. I titoli delle pagine li scrive la mod, quindi non inserirvi mai la password di un\'altra app</string>
+    <string name="mod_permission_bar">Aggiungere voci a Home, Libreria ed Esplora</string>
+    <string name="mod_permission_bar_desc">Può mettere pulsanti nella barra del titolo di queste pagine e schede in Libreria ed Esplora. Quelli in più finiscono in un menu e non scalzano mai i pulsanti dell\'app</string>
+    <string name="mod_page_password_note">Ciò che scrivi viene dato a %1$s. Non inserire la password di un\'altra app</string>
 </resources>

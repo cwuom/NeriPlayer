@@ -305,7 +305,8 @@ class WorkshopToolsTest {
         assertTrue("neri.ui.effect" in call("mod_api", "query" to "looks").text)
         assertTrue("words in Chinese work too", "lyrics.load" in call("mod_api", "query" to "歌词").text)
         assertTrue("a whole wish finds what comes closest", "neri.ui.background" in call("mod_api", "query" to "极光动态背景").text)
-        val nothing = call("mod_api", "query" to "bluetooth keyboard")
+        assertTrue("notification.text" in call("mod_api", "query" to "bluetooth").text)
+        val nothing = call("mod_api", "query" to "fingerprint keyboard")
         assertTrue(nothing.text, nothing.failed && "instead of inventing" in nothing.text)
     }
 
@@ -510,6 +511,27 @@ class WorkshopToolsTest {
             putJsonObject("input") { putJsonObject("song") { put("source", "nowhere"); put("id", "1") } }
         })
         assertTrue(unknown.text, "not usable" in unknown.string("error").orEmpty())
+    }
+
+    @Test
+    fun pagesAndTheirEntriesAreListedAndCanBeTried() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            """
+            neri.ui.page({ id: 'notes', title: 'Notes', load: ({ icon }) => ['icon ' + icon] })
+            neri.ui.button({ id: 'open', place: 'home.top', title: 'Notes', page: 'notes' })
+            neri.ui.tab({ place: 'library', page: 'notes' })
+            """,
+            "permission ui.page", "permission ui.bar"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Page, ModPermission.Bar)).id
+        val listed = call("mod_list").structured!!["mods"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("button open in home.top opens page notes", "tab notes in library shows page notes"), listed.strings("pageEntries"))
+        val seen = ask("mod_run", buildJsonObject {
+            put("id", id)
+            put("part", "page.notes")
+            putJsonObject("input") { putJsonObject("params") { put("icon", "stays as it is") } }
+        })
+        assertTrue(seen.text, "icon stays as it is" in seen.text)
     }
 
     @Test

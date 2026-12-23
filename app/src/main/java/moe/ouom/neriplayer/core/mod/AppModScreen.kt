@@ -5,13 +5,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,19 +22,26 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
-import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
 /** 等用户回答的一个弹窗，没有回答就是关掉了。[lines] 接在说明后面一行一条，可以有上千条 */
 internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: List<String> = emptyList()) {
     private val answer = CompletableDeferred<JsonElement?>()
+
+    /** 界面放在这里的草稿。转屏时界面会整个重建，填到一半的内容不能跟着没了 */
+    var draft: Any? = null
 
     fun reply(value: JsonElement?) {
         answer.complete(value)
@@ -51,14 +61,30 @@ internal class ModConsentAsk(val question: ModConsent) {
     suspend fun await(): ModConsentAnswer = answer.await()
 }
 
+/** 模组正在做的一件事，在屏幕上放到用户取消或者模组做完 */
+internal class ModWorking(val modName: String, val progress: ModProgress) {
+    private val cancelled = CompletableDeferred<Unit>()
+
+    fun cancel() {
+        cancelled.complete(Unit)
+    }
+
+    suspend fun awaitCancel() = cancelled.await()
+}
+
 /** 模组要显示给用户的内容。同一时间只有一个弹窗，后来的排队 */
 internal class AppModScreen(private val context: Context) : ModScreen {
     private val refusals = ConcurrentHashMap<ModHook, Long>()
     private val turn = Mutex()
+    private val pageOpeners = CopyOnWriteArrayList<(ModPageLink) -> Unit>()
     private val shown = MutableStateFlow<ModAsk?>(null)
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
     private val deciding = MutableStateFlow<ModConsentAsk?>(null)
     val consent: StateFlow<ModConsentAsk?> = deciding.asStateFlow()
+
+    /** 每个模组最多一个，界面上只画最后开的那个，盖着它的弹窗关掉以后又看得到 */
+    private val works = MutableStateFlow<List<ModWorking>>(emptyList())
+    val working: StateFlow<List<ModWorking>> = works.asStateFlow()
     override val visible: Boolean get() = AppFeedback.isAppVisible
 
     /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
@@ -70,6 +96,14 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         } finally {
             deciding.value = null
         }
+    }
+
+    /** 模组要打开的页面。对应的界面打开以后把它清掉，见 `OpenWantedPage` */
+    val wantedPage = MutableStateFlow<AppPage?>(null)
+
+    /** 播放页要有歌才能打开 */
+    override fun show(page: AppPage) {
+        if (PlayerManager.currentSongFlow.value != null) wantedPage.value = page
     }
 
     /** 带上模组名，用户才知道这句话不是应用说的。浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */
@@ -104,6 +138,16 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         }
     }
 
+    override suspend fun progress(modName: String, progress: ModProgress) {
+        val work = ModWorking(modName, progress)
+        works.update { it + work }
+        try {
+            work.awaitCancel()
+        } finally {
+            works.update { it - work }
+        }
+    }
+
     override suspend fun copy(modName: String, text: String) = withContext(Dispatchers.Main) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(modName, text))
         toast(modName, string(CoreCommonR.string.mod_copied))
@@ -114,6 +158,18 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         if (ask(modName, question) == null) return false
         start(Intent(Intent.ACTION_VIEW, url.toUri()))
         return true
+    }
+
+    /** 盖在最上面的那一层来打开页面：平时是应用的导航，试看页面时是编辑器自己 */
+    fun onOpenPage(open: (ModPageLink) -> Unit): AutoCloseable {
+        pageOpeners += open
+        return AutoCloseable { pageOpeners -= open }
+    }
+
+    /** 界面不在时没有谁来打开，这次就算了 */
+    override fun openPage(modId: String, target: ModPageTarget) {
+        val link = ModPageLink(modId, target)
+        ContextCompat.getMainExecutor(context).execute { pageOpeners.lastOrNull()?.invoke(link) }
     }
 
     override suspend fun share(text: String) = start(

@@ -14,11 +14,20 @@
   const EVENTS = [
     'player.track', 'player.state', 'player.finished', 'player.completed', 'queue.changed', 'lyrics.line', 'lyrics.word',
     'audio.analysis', 'library.changed', 'library.favorite', 'download.finished', 'settings.changed',
+    'player.error', 'player.seeked', 'player.mode', 'player.quality', 'output.changed', 'volume.changed', 'timer.changed',
+    'network.changed', 'power.changed', 'app.visible', 'app.theme',
   ]
   const HOOKS = [
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
+    'queue.ending', 'player.recover', 'playback.quality', 'history.record', 'notification.text', 'share.text', 'download.tags',
   ]
+  const SWIPES = ['swipeLeft', 'swipeRight', 'twoFingerTap', 'twoFingerSwipeLeft', 'twoFingerSwipeRight', 'twoFingerSwipeUp', 'twoFingerSwipeDown']
+  const GESTURES = {
+    cover: ['tap', 'doubleTap', 'longPress', 'drag', ...SWIPES],
+    lyrics: ['doubleTap', 'longPress', ...SWIPES],
+    player: ['doubleTap', 'longPress', ...SWIPES],
+  }
   const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore', 'create', 'add', 'remove']
   // 每种声音环节能写的参数，与应用里的 AudioNodeKind 一致
   const AUDIO_NODES = {
@@ -32,9 +41,9 @@
   }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
-    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
-    'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
+    'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
   ])
@@ -44,8 +53,9 @@
   const menu = new Map()
   const tasks = new Map()
   let server = null
+  const gestures = new Map()
   const settings = { ...boot.settings }
-  const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
+  const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, coverMotion: null, schedule: [] }
   let source = null
   let sound = []
   let live = null
@@ -67,6 +77,8 @@
     audio: sound,
     live: live && live.wanted,
     ui,
+    gestures: [...gestures.values()],
+    ...screens.snapshot(),
   })
   let publishing = false
   const publish = () => {
@@ -454,6 +466,19 @@
     ? call('audio.listenState', { background: live.wanted.background, listener: live.wanted.listener })
     : { live: false, reason: 'idle' }
 
+  // ---------- 播放页上的手势 ----------
+  // 用哪些要先说好，手指落下时应用就知道归谁，不用等脚本。封面的拖动动画由应用画，松手才告诉这里往哪边
+  const addGesture = ({ area, kind, replace, onGesture }) => {
+    if (!Object.hasOwn(GESTURES, area)) throw new TypeError(`gesture area must be one of ${Object.keys(GESTURES).join(', ')}: ${area}`)
+    if (!GESTURES[area].includes(kind)) throw new TypeError(`${area} knows ${GESTURES[area].join(', ')}, not ${kind}`)
+    requireFunction(onGesture, 'onGesture')
+    const id = `${area}.${kind}`
+    if (gestures.has(id)) throw new Error(`the gesture ${id} is already used by this mod`)
+    gestures.set(id, { area, kind, replace: kind === 'drag' || replace === true })
+    handlers.set(`gesture.${id}`, onGesture)
+    publish()
+  }
+
   // ---------- 图标 ----------
   // 一段 24×24 的 SVG 路径、一组图层，或者 { layers, selected }
   const layersOf = (value) => (Array.isArray(value) ? value : [value]).map((layer) =>
@@ -477,12 +502,54 @@
     publish()
   }
 
+  // ---------- 页面和顶栏，见 pages.js ----------
+  const screens = core.pages({ call, publish, iconOf, requireText, requireFunction })
+
   // ---------- 主题色 ----------
   const themeOf = (value) => {
     if (value == null) return null
     const theme = typeof value === 'string' ? { color: value } : value
     if (!/^#[\da-f]{6}$/i.test(theme.color)) throw new TypeError(`theme color must look like '#4F6BED': ${theme.color}`)
     return { color: theme.color, followCover: theme.followCover === true }
+  }
+
+  // ---------- 换歌时封面怎样过渡 ----------
+  // 脚本只交一张表：封面离中间多远时长什么样。拖动和切歌时由应用照着它画每一帧，脚本不用运行
+  const COVER_STYLES = ['slide', 'cards', 'stack', 'cube', 'flip', 'flow', 'zoom', 'fade']
+  const COVER_TOPS = ['near', 'previous', 'next']
+  const COVER_POSE = {
+    x: [-4, 4], y: [-4, 4], scale: [0, 4], rotate: [-720, 720], rotateX: [-180, 180], rotateY: [-180, 180],
+    alpha: [0, 1], pivotX: [0, 1], pivotY: [0, 1],
+  }
+  const MAX_COVER_POSES = 16
+  const numberOf = (value, [low, high], what) => {
+    const number = value == null || typeof value === 'boolean' ? NaN : Number(value)
+    if (!(number >= low && number <= high)) throw new RangeError(`${what} must be between ${low} and ${high}`)
+    return number
+  }
+  const wordOf = (value, words, what) => {
+    if (value != null && !words.includes(value)) throw new TypeError(`${what} must be one of ${words.join(', ')}: ${value}`)
+    return value ?? null
+  }
+  const coverPoseOf = ([place, pose]) => {
+    const at = numberOf(place, [-2, 2], 'the place of a cover pose')
+    if (at === 0) throw new RangeError('0 is where the cover rests, a cover pose cannot change it')
+    const values = Object.entries({ ...pose }).map(([name, value]) => {
+      if (!Object.hasOwn(COVER_POSE, name)) throw new TypeError(`a cover pose takes ${Object.keys(COVER_POSE).join(', ')}, not ${name}`)
+      return [name, numberOf(value, COVER_POSE[name], `cover pose ${name}`)]
+    })
+    return { at, ...Object.fromEntries(values) }
+  }
+  const coverMotionOf = (value) => {
+    if (value == null) return null
+    const { style, always, stiffness, damping, top, poses } = typeof value === 'string' ? { style: value } : value
+    const places = Object.entries({ ...poses }).map(coverPoseOf)
+    if (places.length > MAX_COVER_POSES) throw new RangeError(`a cover motion takes at most ${MAX_COVER_POSES} poses`)
+    return {
+      style: wordOf(style, COVER_STYLES, 'cover style'), top: wordOf(top, COVER_TOPS, 'top'), always: always === true, poses: places,
+      stiffness: stiffness == null ? null : numberOf(stiffness, [40, 2000], 'stiffness'),
+      damping: damping == null ? null : numberOf(damping, [0.3, 2], 'damping'),
+    }
   }
 
   // ---------- 按日期生效的外观 ----------
@@ -496,9 +563,9 @@
     return { from, to }
   }
   const setSchedule = (layers) => {
-    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons, theme }) => ({
+    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons, theme, coverMotion }) => ({
       dates: [...dates].map(dateRange), background: background ?? null, effects: { ...effects }, texts: { ...texts },
-      icons: iconsOf(icons), theme: themeOf(theme),
+      icons: iconsOf(icons), theme: themeOf(theme), coverMotion: coverMotionOf(coverMotion),
     }))
     publish()
   }
@@ -597,10 +664,73 @@
 
   // ---------- 弹窗 ----------
   // 只写一句话就是确认框；列表里的每一项可以只写文字，点了以后得到的就是这段文字
+  const drawnBy = (icon) => (icon == null || typeof icon === 'string' ? icon : iconOf(icon))
+  const rowsOf = (rows) => (rows ?? []).map((row) =>
+    (typeof row === 'object' && row !== null ? { ...row, icon: drawnBy(row.icon) } : { title: String(row), value: row }))
   const dialogOf = (definition) => {
     if (typeof definition !== 'object' || definition === null) return { title: String(definition) }
-    const items = (definition.items ?? []).map((item) => (typeof item === 'object' && item !== null ? item : { title: String(item), value: item }))
-    return { ...definition, items }
+    const fields = (definition.fields ?? []).map((field) => (field?.type === 'choice' ? { ...field, options: rowsOf(field.options) } : field))
+    return { ...definition, icon: drawnBy(definition.icon), items: rowsOf(definition.items), fields, buttons: rowsOf(definition.buttons) }
+  }
+
+  // ---------- 进度 ----------
+  // 请求挂着多久，弹窗就在多久。撤回请求就是关掉，用户点了取消时应用回答 cancelled
+  let progresses = 0
+  const progressOf = (definition) => {
+    // 换成新的弹窗以后，这一个晚到的更新不能写进去
+    const handle = String(++progresses)
+    const { onCancel, ...look } = dialogOf(definition)
+    let state = 'open'
+    let failure = null
+    let next = null
+    let sending = false
+    const request = core.request('ui.progress', { ...look, handle })
+    request.promise.then((end) => {
+      if (state !== 'open') return
+      state = end
+      if (end === 'cancelled') onCancel?.()
+    }, (error) => {
+      if (state !== 'open') return
+      state = 'closed'
+      failure = error
+    })
+    const send = async () => {
+      sending = true
+      try {
+        while (next && state === 'open') {
+          const step = next
+          next = null
+          // 弹窗还没打开时应用答的是 false，那就再送一次，这期间改过的部分以新的为准
+          if (!(await call('ui.progress.update', { ...step, handle }))) next = { ...step, ...next }
+        }
+      } catch (error) {
+        failure ??= error
+      } finally {
+        sending = false
+      }
+    }
+    return {
+      /** 用户取消以后返回 false，循环里看到就该停下 */
+      update: (value, message) => {
+        if (failure) {
+          const error = failure
+          failure = null
+          throw error
+        }
+        if (state !== 'open') return false
+        next = { ...next, ...(value === undefined ? {} : { value }), ...(message == null ? {} : { message: String(message) }) }
+        if (!sending) send()
+        return true
+      },
+      close: () => {
+        if (state !== 'open') return
+        state = 'closed'
+        core.abort(request.id)
+      },
+      get cancelled() {
+        return state === 'cancelled'
+      },
+    }
   }
 
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
@@ -649,6 +779,7 @@
     hook,
     source: registerSource,
     menu: addMenuItem,
+    gesture: addGesture,
     every,
     server: {
       listen,
@@ -790,10 +921,15 @@
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),
       dialog: (definition) => call('ui.dialog', dialogOf(definition)),
+      progress: progressOf,
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
       share: (text) => call('ui.share', { text: String(text) }),
+      /** 触感的名字、[{ feel, strength, after }]、{ curve } 或者毫秒数 */
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
+      haptics: () => call('ui.haptics'),
+      /** 打开应用自己的一页：player、cover、lyrics 或 queue */
+      show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {
         ui.background = definition ?? null
         publish()
@@ -819,7 +955,16 @@
         ui.theme = themeOf(value)
         publish()
       },
+      /** 样式的名字，或者 { style, poses, always, top, stiffness, damping } */
+      coverMotion: (value) => {
+        ui.coverMotion = coverMotionOf(value)
+        publish()
+      },
       schedule: setSchedule,
+      page: screens.page,
+      openPage: screens.openPage,
+      button: screens.button,
+      tab: screens.tab,
     },
     crypto: {
       md5: (data) => bytes.toString(bytes.digest('md5', data), 'hex'),

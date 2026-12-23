@@ -205,4 +205,18 @@ class PlayerQueueNavigationOwnerTest {
         durationMs = 60_000L,
         coverUrl = null,
     )
+
+    @Test
+    fun songsBesideTheCurrentOneFollowTheRepeatMode() {
+        fun beside(index: Int, repeatMode: Int, shuffled: Boolean = false, size: Int = 4) =
+            listOf(-2, -1, 1, 2).map { PlayerQueueNavigationOwner.indexBeside(size, index, it, repeatMode, shuffled) }
+        assertEquals(listOf(0, 1, 3, null), beside(2, QueueRepeatMode.OFF))
+        assertEquals(listOf(null, null, 1, 2), beside(0, QueueRepeatMode.OFF))
+        assertEquals(listOf(2, 3, 1, 2), beside(0, QueueRepeatMode.ALL))
+        assertEquals(listOf(1, 2, 0, 1), beside(3, QueueRepeatMode.ONE))
+        // 洗牌以后第一首是谁还不知道，往回的那几首是知道的
+        assertEquals(listOf(1, 2, null, null), beside(3, QueueRepeatMode.ALL, shuffled = true))
+        assertEquals(listOf(0, 1, 3, null), beside(2, QueueRepeatMode.ALL, shuffled = true))
+        assertEquals(listOf(null, null, null, null), beside(0, QueueRepeatMode.ALL, size = 1))
+    }
 }

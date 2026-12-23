@@ -240,10 +240,12 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
 
         /** 播放线程可能睡上一会儿才更新进度，超过这么久就不再往前推 */
         const val MAX_AHEAD_NANOS = 2_000_000_000L
+        private val CHANNELS = 1..16
+        private val RATES = 4_000..768_000
 
         private fun formatOf(sampleRate: Int, channels: Int, encoding: Int): Format? {
-            val known = bytesOf(encoding) > 0 && channels in 1..16 && sampleRate in 4_000..768_000
-            return if (known) Format(sampleRate, channels, encoding) else null
+            if (bytesOf(encoding) == 0 || channels !in CHANNELS || sampleRate !in RATES) return null
+            return Format(sampleRate, channels, encoding)
         }
 
         /** 一个采样几个字节，不认识的是 0 */

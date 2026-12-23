@@ -299,11 +299,11 @@ login: {
 }
 ```
 
-`submit` 返回的 `session` 由应用加密保存，之后用 `await neri.account.session()` 取回，没有登录时是 `null`。登录失败就抛出错误，错误里的文字会显示给用户。
+`submit` 返回的 `session` 由应用加密保存，之后用 `await neri.account.session()` 取回，没有登录时是 `null`。登录失败就抛出错误，错误里的文字会显示给用户。每个字段都会交给 `submit`，用户没填的是空字符串 `''`，必填的请自己检查。
 
 `type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](./examples/webdav.js)。
 
-`name` 不能是空的，最长 80 个字符。登录函数每次最多运行 20 秒。
+三种登录方式返回的 `name` 都不能是空的，只有空格也不行，那样会报错 `… must return { name } with the name of the account`，这次登录不算数。超过 80 个字符会截短。`session` 转成文本后最长 65536 个字符，第一次登录和以后续期都一样，超过就登录失败。登录函数每次最多运行 20 秒。
 
 除了填表单，还可以在网页上登录，或者扫码登录。三种写法可以同时有，用户自己选，至少要有一种。
 
@@ -372,18 +372,22 @@ login: {
 if (response.status === 401) throw neri.account.expired()
 ```
 
-应用收到后调用 `refresh`，存好新的 `session`，再把刚才的函数从头做一遍，用户只觉得慢了一点。几个请求同时发现失效，也只续期一次。续不上（返回 `null`，或者没有写 `refresh`）时，账号标成“登录已失效”，探索页、媒体库和登录页会请用户重新登录。`refresh` 自己抛出错误不算失效，这一次失败，下一次再试。
+应用收到后调用 `refresh`，存好新的 `session`，再把刚才的函数从头做一遍，用户只觉得慢了一点。几个请求同时发现失效，也只续期一次。续不上（返回 `null`，或者没有写 `refresh`）时，账号标成“登录已失效”，探索页、媒体库和登录页会请用户重新登录。`refresh` 抛出别的错误不算失效，这一次失败，下一次再试。
 
-因为函数会重做一遍，请先发现失效，再做有后果的事。
+`refresh` 里也可以 `throw neri.account.expired('账号在别处退出了')`，和返回 `null` 一样算失效，只是多了原因。写了原因的，音源的页面照它显示；没有写的，显示“登录已过期，请重新登录”。这种错误的 `error.code` 是 `account-expired`。
+
+音源的 `create`、`add` 和 `remove` 例外：断在半路的那一次可能已经写进去一部分，重做会写两遍。所以应用只续期，不重做，这一次以“the sign-in was renewed, please try again”失败，`error.code` 是 `account-renewed`。新的 `session` 已经存好，用户再点一次就行。
+
+其他函数会重做一遍，请先发现失效，再做有后果的事。
 
 | 用法 | 说明 |
 |---|---|
 | `neri.account.session()` | 现在的 `session`，没有登录是 `null` |
 | `neri.account.state()` | `{ name, at, expired }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
-| `neri.account.use((session) => …)` | 带着 `session` 做一件事，失效时续期再重做一次。音源的函数已经自带这一层，菜单、按钮、事件和定时任务里要自己写 |
+| `neri.account.use((session) => …)` | 带着 `session` 做一件事，失效时续期再重做一次，里面写了内容的也会重做。音源的函数已经自带这一层，菜单、按钮、事件和定时任务里要自己写 |
 | `neri.account.renew()` | 马上续期，返回新的 `session` |
 
-续期只在用到的时候发生。凭证几天不用就作废的平台，可以用[定时任务](#定时任务)调用 `neri.account.renew()`。`session` 转成文本后最长 65536 个字符。用户在续期途中退出或换了账号，那次续期的结果会丢掉。
+续期只在用到的时候发生。凭证几天不用就作废的平台，可以用[定时任务](#定时任务)调用 `neri.account.renew()`。用户在续期途中退出或换了账号，那次续期的结果会丢掉。
 
 请存能续期的凭证，不要为了自动登录把密码存下来。
 
@@ -405,7 +409,7 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 
 - `songs` 都是你这个音源的歌。别处来的歌，应用先用你的 `search` 去找，只加有把握是同一首的，找不到的告诉用户。所以想收下别处的歌，`search` 也要写。
 - 歌单里带上 `editable: false`，应用就不提供添加和移出。用户收藏的别人的歌单请这样写。
-- 没有做成就抛出错误，不要悄悄返回。应用不会替你重试。
+- 没有做成就抛出错误，不要悄悄返回。应用不会替你重试，登录失效时也只[续期](#自动续期)，不重做。
 - 需要登录的音源，登录以后才会出现添加的菜单。
 
 ## 7. 事件、播放器和歌单
@@ -420,6 +424,8 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // 唱到了新的一行
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // 唱到了新的一个字
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // 节拍、情绪、高潮位置
+neri.on('player.error', ({ song, reason }) => {})                                      // 放不了，reason 是 login、unavailable 或 playback
+neri.on('player.seeked', ({ song, positionMs }) => {})                                 // 拖动了进度
 const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
@@ -449,6 +455,27 @@ await neri.player.setVolume(volume / 2)            // 返回调完以后的音�
 
 音量和音量键调的是同一个，手机上是一格一格的，所以返回的数和传进去的可能差一点。调低随时可以；调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。想调高很多就隔一秒多加一次。每次调整都写进日志。正在投到别的设备播放时会报错。
 
+### 播放器和手机现在怎样
+
+```js
+// 权限：player.read
+neri.on('player.mode', ({ repeat, shuffle, speed }) => {})                                       // 循环、随机、倍速
+neri.on('player.quality', ({ song, quality, codec, bitrateKbps, sampleRateHz, bitDepth }) => {}) // 实际在放的音质
+neri.on('output.changed', ({ output }) => {})                                                    // speaker、wired、bluetooth、usb、other
+neri.on('volume.changed', ({ volume }) => {})                                                    // 媒体音量，0 到 100
+neri.on('timer.changed', ({ mode, totalMs }) => {})                                              // 定时停止：countdown、countdownThenSong、song、queue 或 null
+
+// 权限：device.state
+neri.on('network.changed', ({ network, metered }) => {})                                         // wifi、cellular、offline
+neri.on('power.changed', ({ charging, saver }) => {})                                            // 插着电、省电模式
+neri.on('app.visible', ({ visible }) => {})                                                      // 界面显示出来或收起来
+neri.on('app.theme', ({ dark }) => {})                                                           // 界面换成深色或浅色
+```
+
+这几个事件会先送来现在的样子，之后有变化才送，不用自己再问一遍。模组增减以后，原来就在听的也会再收到一次，请按“现在是什么样”来写，不要数次数。应用没有打开、也没有在放歌时先不送，等用起来再说。
+
+只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
+
 ### 用户的歌单
 
 ```js
@@ -472,6 +499,8 @@ neri.on('library.changed', () => {})                    // 权限：library.read
 neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read。收藏或取消收藏了一首歌
 ```
 
+**用户打开了网易云收藏双向同步时要小心。** 这时改动“我喜欢的音乐”里的网易云歌曲，下一次同步时也会改到用户的网易云账号：收藏等于在账号里点喜欢，移出等于取消喜欢。所以 `setFavorite(song, false)` 和从“我喜欢的音乐”里 `remove` 这些歌，只能在用户刚点了菜单或按钮以后调用，应用还会列出歌曲请用户确认，不同意时抛出错误，`error.code` 是 `declined`。没有打开双向同步，或者移出的歌和网易云账号无关时，不用点也不会问。
+
 `library.favorite` 在改动停下来约 1 秒后送来，每首歌一次。模组自己用 `setFavorite` 改的也会送来，处理时先看看是不是已经是想要的样子，免得来回触发。一次变了超过 20 首（例如从别的设备同步、导入备份）时不逐首通知，只有 `library.changed`。要保证不漏，就定时把两边比较一遍。
 
 ### 内置平台的账号
@@ -481,17 +510,17 @@ neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read
 ```js
 // 权限：platform.read
 const platforms = await neri.platform.list()                        // [{ id, name, signedIn }]
-const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, cover }]
+const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, coverUrl }]
 const songs = await neri.platform.songs('netease', lists[0].id)
 const results = await neri.platform.search('netease', '晴天 周杰伦')
 const match = await neri.platform.match('netease', song)            // 同一首歌在那个平台上是哪一首：{ song, score, sure } 或 null
-const matches = await neri.platform.match('netease', songs)         // 一次最多 200 首，顺序不变，没找到的是 null
+const matches = await neri.platform.match('netease', songs)         // 一次最多 200 首，顺序不变。没找到的是 null，没查成的带着 error
 
 // 权限：platform.write
 const id = await neri.platform.create('netease', '跑步')             // 新歌单是私密的
 const added = await neri.platform.add('netease', id, [match.song])  // 返回真正加进去的数量
 await neri.platform.setLiked('netease', match.song, true)
-await neri.platform.remove('netease', id, [match.song])             // 每次都由应用请用户确认
+await neri.platform.remove('netease', id, [match.song])             // 每次都由应用请用户确认，返回移出的数量
 
 // 不需要权限，也不联网：在一组歌里找最像的一首
 const best = await neri.songs.closest(song, candidates)             // { index, score, sure } 或 null
@@ -499,19 +528,31 @@ const best = await neri.songs.closest(song, candidates)             // { index, 
 
 平台标识是 `netease`、`bilibili` 和 `youtube`。`list()` 只列出现在能用的，除了它以外，每个调用都要求用户已经登录那个平台，先看 `signedIn`。
 
-**读。** 只有用户自己建的歌单，收藏的别人的歌单不在里面。`liked` 为 `true` 的是平台自己的“我喜欢的音乐”。歌单的 `id` 只属于当时登录的账号，用 `playlists` 返回的，不要自己写；用户换了账号，存着的旧 `id` 会报错，请用户重新选一次。`bilibili` 的歌单是收藏夹，没有“喜欢”，调用 `setLiked` 会报错。
+**读。** 只有用户自己建的歌单，收藏的别人的歌单不在里面。`youtube` 上认不出是谁建的歌单也会列出来，往别人的歌单里写会被平台拒绝。`liked` 为 `true` 的是平台自己的“我喜欢的音乐”。歌单的 `id` 只属于当时登录的账号，用 `playlists` 返回的，不要自己写；用户换了账号，存着的旧 `id` 会报错，请用户重新选一次。`bilibili` 的歌单是收藏夹，没有“喜欢”，调用 `setLiked` 会报错。歌单要么读全，要么抛出错误，不会悄悄少一截，所以可以放心拿来比较。
 
-**找同一首歌。** `match` 按歌名、歌手、专辑和时长打分，满分 100。`sure` 为 `true` 才适合直接采用；为 `false` 时请让用户选，或者跳过。
+**找同一首歌。** `match` 按歌名、歌手、专辑和时长打分，满分 100。`sure` 为 `true` 才适合直接采用；为 `false` 时请让用户选，或者跳过。一次找一组时，某一首没查成（例如平台没有响应），它的位置上是 `{ song: null, score: 0, sure: false, error }`，过一会儿只重查这几首就行。`null` 只表示查过了，没有找到。一首都没查成时，整个调用抛出错误。
 
 **写。** 记住这几条，模组就不会帮倒忙：
 
 - 只能加这个平台的歌。别处来的先用 `match` 换成那个平台的，否则整个调用失败。
 - 写入只发一次，不会自动重试，因为没有收到回答不等于没有写进去。出错以后先用 `songs` 重新读一遍，再决定补哪些。
-- 已经在歌单里的会跳过。平台也可能只收下一部分，所以要看返回的数量，不要当作全部成功。
-- `remove` 和取消喜欢没法撤销。它们只能在用户刚点了菜单或按钮以后调用，而且应用每次都会列出歌曲请用户确认。用户不同意时调用会抛出错误。事件和定时任务里做不了。
-- 每次写入都会记进模组的日志，用户看得到。
+- 已经在歌单里的会跳过。歌多的时候应用分几次发，中途被平台拒绝就停下，`add` 和 `remove` 返回已经做完的数量，可能比给的少。所以要看返回的数量，不要当作全部成功。一首都没做成才抛出错误。
+- `remove` 只能用在用户自己的歌单上，而且每一首都要在那个歌单里，有一首不在就整个不做，什么都不会动。
+- `remove` 和取消喜欢没法撤销。它们只能在用户刚点了菜单或按钮以后调用，而且应用每次都会列出歌曲请用户确认，歌名和歌单名以账号里的为准。用户不同意时抛出错误，`error.code` 是 `declined`。事件和定时任务里做不了。
+- 每次写入都会记进模组的日志，用户看得到。没有做完的也会写明。
 
-一次最多添加或移出 1000 首，歌单名最长 40 个字符。
+一次最多添加或移出 1000 首，歌单名最长 40 个字符。每个模组每小时最多查 6000 次、改 4000 次，用掉的会慢慢补回来：
+
+| 做什么 | 算几次 |
+|---|---|
+| `search`，或者 `match` 一首歌 | 查 1 次 |
+| `playlists`，或者 `songs` 读一个歌单 | 查 10 次 |
+| 添加、移出、喜欢或取消喜欢一首歌 | 改 1 次 |
+| `create` | 改 50 次 |
+
+移出和取消喜欢之前，应用要先核对歌单和里面的歌，另外算查 20 次。次数用完时抛出错误，写明还要等几分钟：`too many lookups within an hour, try again in 12 min`。
+
+用户没有登录那个平台时，`error.code` 是 `signed-out:` 加上平台标识。平台拒绝或出错时，错误的说明写到状态码为止，不带平台回答的原文，因为那里面可能有账号信息。
 
 ### 定时任务
 
@@ -523,13 +564,13 @@ neri.every({
 })
 ```
 
-写在最外层，不需要权限。每个模组最多 10 件，用不同的 `id` 区分。
+写在最外层，不需要权限。每个模组最多 10 件，用不同的 `id` 区分，多出来的不会做。`hours` 超出范围时按最接近的算。这两种情况都会写进模组的日志。
 
 - 应用开着时才会做，不会在半夜把手机叫醒。应用没开时错过的，下次打开后补做一次，错过几次也只补一次。
 - 装好以后要等满一个间隔才做第一次。想马上做，在设置里放一个按钮。
 - 一次最多运行 5 分钟。东西多就分几次做，把做到哪里存进 `neri.storage`。
-- 同一个模组的任务一件一件做。到了时间上一次还没做完或者还在排队，这一次就跳过。
-- 没有用户在操作，所以不能弹窗、复制、分享，也不能从平台账号里移出歌曲。要告诉用户什么就用 `neri.ui.toast`。
+- 同一个模组的几件事一件做完再做下一件，不会同时改一份数据。到了时间上一次还没做完或者还在排队，这一次就跳过。不同的模组互不等待。
+- 没有用户在操作，所以不能弹窗、复制、分享，也不能从平台账号里移出歌曲或取消喜欢。要告诉用户什么就用 `neri.ui.toast`。
 - 失败了不会马上重来，等下一个间隔。时间要紧的事不要放在这里。
 
 ### 把歌交还给应用
@@ -645,8 +686,15 @@ const deleted = await neri.downloads.delete(songs)            // 最多 500 首�
 | `metadata.load` | 一首歌开始播放时，下一首提前问 | `{ title, artist, coverUrl }` | `metadata.modify` | 15 秒 |
 | `cover.load` | 和 `metadata.load` 同时 | 封面地址 | `metadata.modify` | 15 秒 |
 | `download.before` | 用户点下载时，逐首问 | `false` 就不下载 | `downloads` | 5 秒 |
+| `queue.ending` | 开始放队列的最后一首时 | 接着放的歌 | `playback.modify` | 15 秒 |
+| `player.recover` | 一首歌放不了时 | `'retry'`、`'skip'` 或 `'stop'` | `playback.modify` | 5 秒 |
+| `playback.quality` | 每首歌找播放地址之前 | 音质 | `playback.modify` | 2 秒 |
+| `history.record` | 一首歌记进最近播放之前 | `false` 就不记，长音频也不再记住放到哪里 | `history.modify` | 5 秒 |
+| `notification.text` | 换歌、唱到新的一行、换出声的设备时 | `{ title, subtitle }` | `metadata.modify` | 2 秒 |
+| `share.text` | 用户分享一首歌时 | 分享的文字 | `ui.share` | 3 秒 |
+| `download.tags` | 歌名写进下载的文件之前 | `{ title, artist }` | `downloads` | 10 秒 |
 
-到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容；`playback.resolve`、`player.beforePlay`、`player.beforeNext` 和 `download.before` 则是第一个给出答案的算数。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
+到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
 
 ### playback.resolve
 
@@ -674,6 +722,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 ```
 
 不要在这个钩子里调用 `neri.player.lyrics()`，它取的歌词又会经过这个钩子，转几圈以后报错。
+
+没有找到歌词时也会来问，这时 `lyric` 是空的，可以由你补上。
 
 ### search.results
 
@@ -705,6 +755,27 @@ neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(son
 
 `player.beforeNext` 和 `queue.transform` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
 
+### 队列放完、放不了和音质
+
+权限：`playback.modify`。
+
+```js
+neri.hook('queue.ending', async ({ song, size }) => pickSimilar(song))          // 返回接着放的歌，最多 200 首
+
+neri.hook('player.recover', ({ song, reason, attempt }) => {
+  if (reason === 'playback' && attempt === 1) return 'retry'                    // retry、skip 或 stop，不返回就照应用自己的办法
+})
+
+neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+```
+
+- `queue.ending` 在最后一首开始大约两秒后来问，返回的歌接在队列后面，队列里已经有的会跳过。正在循环、遥控别的设备，或者用户设了“放完就停”时不问。
+- `player.recover` 在应用打算跳过或停下以前来问。同一首歌最多重试 3 次，`attempt` 是第几次来问。
+- `playback.quality` 只管这一次播放，不改用户的设置。`quality` 是照设置会用的音质，可以返回 `standard`、`high`、`lossless` 或 `hires`，平台没有这一档时用最接近的。用户在播放页自己换了音质，就听用户的。本地文件、自建服务器的歌和投屏时不问。它每首歌都会问，里面不要联网。
+- 和别人一起听时，这三个都不会被调用。
+
+`queue.ending` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
+
 ### 歌单和首页
 
 权限：`lists.modify`。只能从给你的内容里挑选和排序，不能加进新的。应用先照原样显示，你答了再换上，所以慢一点也不会挡住用户。
@@ -728,16 +799,50 @@ neri.hook('cover.load', ({ song }) => `https://covers.example.com/${song.id}.jpg
 
 改的是播放队列里显示的内容，通知、桌面歌词、车机和搜索歌词用的都是改过的名字，能让找歌词更准。歌单里存的不动，模组关掉以后恢复原样。用户在应用里自己改过的名字和封面优先。专辑不能改。封面的主机要写在 `network` 权限后面。同一首歌的回答会记住，不会反复问你；改了设置或代码以后重新问。
 
+### 通知、锁屏和车机上的文字
+
+权限：`metadata.modify`。
+
+```js
+neri.hook('notification.text', ({ song, line, translation, output }) => {
+  if (output !== 'bluetooth' || !line) return
+  return { title: line, subtitle: `${song.title} - ${song.artist}` }            // 只写一项时另一项照旧，直接返回文字就是只改第一行
+})
+```
+
+换歌、唱到新的一行、换出声的设备时各问一次，等你的时候先显示原来的。没有在唱时 `line` 是 `null`。用了这个钩子，应用会为每首歌加载歌词。
+
+### 最近播放
+
+权限：`history.modify`。
+
+```js
+neri.hook('history.record', ({ song }) => !/白噪音/.test(song.title))           // 返回 false 就不记
+```
+
+一首歌放了一会儿、要记进最近播放时来问，不影响播放。已有的记录看不到，也改不了。
+
+### 分享出去的文字
+
+权限：`ui.share`。
+
+```js
+neri.hook('share.text', ({ song, text, url }) => url ? `${song.title} / ${song.artist}\n${url}` : text)
+```
+
+用户分享一首歌或歌词图片时来问。分享给谁由用户在系统面板里选，模组不知道。分享本地文件时不问。
+
 ### 下载
 
 权限：`downloads`。
 
 ```js
 neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)
+neri.hook('download.tags', ({ song }) => ({ title: song.title.replace(/\s*\(.*?\)/g, '') }))
 neri.on('download.finished', ({ song }) => console.log(song.title))
 ```
 
-批量下载时逐首问，重试和继续下载时不再问。
+批量下载时逐首问，重试和继续下载时不再问。`download.tags` 只改写进文件里的歌名和歌手，文件名和下载列表不变。
 
 ## 9. 菜单、弹窗、提示与分享
 
@@ -755,11 +860,46 @@ neri.menu({
 await neri.ui.toast('已完成')
 ```
 
-菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。`onClick` 出错时，用户会看到“模组「名字」没能完成这个操作”，具体原因在日志里。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页、探索页、音乐服务器的专辑和模组音源的歌单里每首歌的菜单中。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+
+`onClick` 出错时，应用知道原因的会用界面的语言直接告诉用户：缺哪项权限，没有登录哪个平台，模组没有在运行，没有按时回应，登录过期了，或者登录刚刚续好、请再试一次。别的错误显示“模组「名字」没能完成这个操作”。`error.code` 是 `declined` 时什么都不显示，因为用户知道是自己没同意。不管哪一种，原因都写进模组的日志。[设置里的按钮](#按钮)也一样。
+
+### 播放页上的手势
+
+权限：`ui.gesture`。
+
+```js
+neri.gesture({
+  area: 'lyrics',            // cover、lyrics 或 player
+  kind: 'doubleTap',
+  replace: true,             // 由你接手。不写就是只听，应用照常处理
+  onGesture: () => neri.player.toggle(),
+})
+
+neri.gesture({
+  area: 'cover',
+  kind: 'drag',              // 封面跟着手指走，松手才告诉你方向
+  onGesture: ({ direction }) => direction === 'next' ? neri.player.next() : neri.player.previous(),
+})
+```
+
+| 手势 | 封面 `cover` | 歌词 `lyrics` | 其余地方 `player` |
+|---|---|---|---|
+| `tap` | 有 | 无 | 无 |
+| `doubleTap`、`longPress` | 有 | 有 | 有 |
+| `drag` | 有 | 无 | 无 |
+| `swipeLeft`、`swipeRight` | 有 | 有 | 有 |
+| `twoFingerTap`、`twoFingerSwipeLeft`、`twoFingerSwipeRight`、`twoFingerSwipeUp`、`twoFingerSwipeDown` | 有 | 有 | 有 |
+
+- 要写在最外层。手指落下时应用就知道这个手势归谁，不用等脚本，所以不会变慢。没有模组要手势时，播放页上什么也不多挂。
+- 只听的手势不影响应用自己的操作。写了 `replace` 的，应用在这里的同一个手势不再生效，例如接手了封面的 `longPress`，长按就不再打开全屏封面。几个模组要接手同一个手势时，模组列表里靠前的那个说了算。
+- `drag` 的跟手、松手后的速度和回弹都由应用画，前后两首的封面会提前备好，拖得不够远或者那一边没有歌时自己弹回去。换不换歌由你决定，没有换的话封面也会回来。想换一种过渡，见[换歌时封面的过渡](#换歌时封面的过渡)。
+- 封面或歌词上有人要双击时，那里点一下要等到确定不是双击才算数，大约 0.3 秒。
+- 你只知道是哪里的哪一种手势，没有坐标，也没有中间的过程。按钮、滑块、输入框、弹窗和系统边缘的返回手势都不算。上下滚动歌词、下滑收起播放页不受影响。
 
 ### 弹窗
 
-权限：`ui.dialog`。标题上方会写明来自哪个模组。用户关掉弹窗时一律得到 `null`。
+权限：`ui.dialog`。每个弹窗都写着来自哪个模组，也都有关闭按钮，这两样由应用加上，去不掉。用户关掉弹窗时一律得到 `null`。
 
 ```js
 // 确认：得到 true
@@ -781,6 +921,56 @@ const form = await neri.ui.dialog({
 })
 ```
 
+列表和选项加起来一共最多 500 项，表单最多 20 项。
+
+#### 换个样子
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',                          // 从底部升起的面板。省略时是屏幕中间的弹窗
+  icon: 'QueueMusic',                      // 自带图标的名字，'mod' 是模组自己的图标
+  title: '移出重复的歌',
+  message: '只动这个歌单，别的歌单里还在',
+  fields: [
+    { type: 'heading', title: '通勤' },    // 分组的小标题
+    {
+      key: 'songs', type: 'choice', title: '选中的会移出', multiple: true, min: 1,
+      options: songs.map((song) => ({ title: song.title, detail: song.artist, value: song.id })),
+      default: songs.map((song) => song.id),
+    },
+  ],
+  buttons: [
+    { title: '移出', value: 'remove', tone: 'danger' },   // 第一个是主按钮
+    { title: '另存成歌单', value: 'save' },
+  ],
+})
+if (answer?.button === 'remove') await remove(answer.values.songs)
+```
+
+- **选项**：`choice` 省略 `multiple` 时只能选一项，得到那一项的 `value`；`multiple: true` 时可以选几项，得到数组。`min` 和 `max` 是最少和最多选几项，没选够时按钮点不了。列表很长时应用会自动加上搜索框。`items` 和 `options` 的每一项都可以写 `icon`，写 `type: 'heading'` 就是分组的小标题。
+- **按钮**：`buttons` 换掉确认按钮，最多两个，得到所点那个的 `value`。同时有表单时得到 `{ button, values }`。`tone: 'danger'` 用警示色，留给找不回来的操作。选择多于两个时用 `items`。
+- **图片**：`image: 'https://…'` 是 16:9 的横幅，`image: { url, shape: 'square', description: '专辑封面' }` 是方形。主机要写在 `@permission network` 后面，三个平台歌曲自己的封面除外。大小由应用定，图片裁切后填满；有图片时不画图标。
+- **图标**：除了名字，也可以像 `neri.ui.icon` 那样写路径或者 `{ layers: […] }`。自带的名字有 `MusicNote`、`Album`、`Headphones`、`GraphicEq`、`Mic`、`Radio`、`Speaker`、`Piano`、`Nightlife`、`LibraryMusic`、`QueueMusic`、`Lyrics`、`PlayCircle`、`Equalizer`、`Podcasts`、`Home`、`Cottage`、`Explore`、`Search`、`Public`、`Settings`、`Tune`、`Extension`、`Code`、`Terminal`、`Storage`、`Cloud`、`Download`、`Link`、`Translate`、`Subtitles`、`FilterAlt`、`SwapHoriz`、`History`、`Timer`、`Person`、`Folder`、`Bookmark`、`Build`、`Info`、`Warning`、`CheckCircle`、`Add`、`Delete`、`Edit`、`Share`、`Sync`、`Palette`、`Brush`、`Wallpaper`、`Image`、`Favorite`、`Star`、`WbSunny`、`DarkMode`、`AcUnit`、`WaterDrop`、`Air`、`Bolt`、`LocalFireDepartment`、`Eco`、`LocalFlorist`、`Park`、`Landscape`、`Waves`、`Celebration`、`Cake`、`CardGiftcard`、`EmojiEvents`、`SportsEsports`、`Casino`、`Coffee`、`Icecream`、`Pets`、`RocketLaunch`、`Flight`、`Sailing`、`Anchor`、`Diamond`、`Lightbulb`、`Mood`。编辑器的图标库里看得到它们的样子。
+
+写错的地方会直接报错，说清楚哪里不对，不会显示半个弹窗。
+
+### 进度
+
+权限：`ui.dialog`。要做一会儿的事情用进度弹窗，用户看得到做到哪了，也随时能停。
+
+```js
+const progress = neri.ui.progress({ title: '正在整理', value: 0 })
+for (const [index, playlist] of playlists.entries()) {
+  if (!progress.update(index / playlists.length, playlist.title)) return   // 用户点了取消
+  await tidy(playlist)
+}
+progress.close()
+```
+
+`update` 的第一个参数从 0 到 1，写 `null` 表示不知道还要多久，写 `undefined` 表示不变。更新得再勤也只画最新的，不需要自己控制快慢。用户点了取消以后 `update` 返回 `false`，`progress.cancelled` 变成 `true`，`onCancel` 也会运行；模组看到后要自己停下，应用不会从中间打断它。取消和关掉弹窗一样，这一次点击就算结束。
+
+一个模组同时只有一个进度弹窗，再开一个会换掉前一个。点击触发的函数做完、模组停下，或者一分钟没有更新时，它会自动关掉，所以要等的事情一定要写 `await`。中途可以用 `neri.ui.dialog` 问一句，问的时候进度先让开。
+
 ### 复制、分享和打开网页
 
 权限：`ui.share`。
@@ -793,9 +983,19 @@ const opened = await neri.ui.open('https://example.com/')   // 先给用户看�
 
 模组不能读取剪贴板。
 
+### 打开应用里的页面
+
+不需要权限。
+
+```js
+await neri.ui.show('cover')   // player 播放页、cover 全屏看封面、lyrics 歌词、queue 播放队列
+```
+
+没有在放歌时什么也不做。
+
 ### 只能在用户点了以后用
 
-弹窗、复制、分享和打开网页都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)。那次点击触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
+弹窗、进度、复制、分享、打开网页和 `neri.ui.show` 都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)，或者刚做了由它接手的[手势](#播放页上的手势)。只听的手势不算。那次操作触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
 
 点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 
@@ -832,12 +1032,44 @@ if (await neri.settings.request('notify', '做完以后告诉你')) await neri.u
 权限：`ui.vibrate`。返回有没有震。
 
 ```js
-await neri.ui.vibrate()              // click，像按下按钮。另有 tick、confirm、heavy
-await neri.ui.vibrate(40)            // 40 毫秒
-await neri.ui.vibrate([60, 80, 60])  // 震、停、震
+await neri.ui.vibrate()              // click，像按下按钮
+await neri.ui.vibrate('heartbeat')   // 现成的触感
+await neri.ui.vibrate([              // 自己拼，一下接一下
+  { feel: 'tick', strength: 0.4 },
+  { feel: 'click', strength: 0.7, after: 80 },   // 上一下结束以后停 80 毫秒
+  'heavy',
+])
+await neri.ui.vibrate({ curve: [     // 自己画，从静止开始依次变到每个点
+  { strength: 1, sharpness: 0.2, ms: 300 },
+  { strength: 0, sharpness: 0.9, ms: 200 },
+] })
+await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写一个数就是震多久
 ```
 
-一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒，超过时返回 `false`。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+| 单独一下 | 感觉 | 几下拼成的 | 感觉 |
+|---|---|---|---|
+| `tick` | 又轻又脆，像拨过一格 | `confirm` | 先轻后重，做成了一件事 |
+| `soft` | 轻而闷 | `double` | 一样重的两下 |
+| `click` | 像按下按钮 | `reject` | 急促的三下，做不了 |
+| `heavy` | 重重的一下 | `heartbeat` | 心跳 |
+| `thud` | 低沉，像东西落在桌上 | `bounce` | 小球落地，越弹越快越轻 |
+| `spin` | 转了几圈 | `ripple` | 一串越来越轻的细点 |
+| `rise`、`swell` | 很快变强、慢慢变强 | `charge` | 慢慢蓄力，最后一下重击 |
+| `fall` | 很快消失 | `knock` | 敲三下门 |
+
+`strength` 是 0 到 1，默认 1；`after` 默认 0；`sharpness` 是清脆程度，默认 0.5。现成的几种也能写 `strength`，也能和别的拼在一起。
+
+写法对所有手机都一样，应用按手机的本事来震：
+
+1. 能拼接触感的手机，整段交给系统，快慢由马达自己掌握。
+2. 不能拼，但厂家调好了点击、重击这几种的，一下一下地来。`strength` 小时换成更轻的那一种。
+3. 其余的照着强弱起伏模仿。曲线要 Android 16 而且马达支持，才有清脆程度的变化。
+
+想知道是哪一种，看 `await neri.ui.haptics()`，它不需要权限：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](./examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](./examples/beat-haptics.js)。
+
+一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+
+需要放得下更多内容、开关和歌曲列表时，做一个自己的页面，见[页面、顶栏按钮和标签](./pages.md)。
 
 ## 10. 图标
 
@@ -960,6 +1192,51 @@ neri.ui.effect('snow', null)   // 关掉
 
 第一次运行着色器时应用会先记录“正在试运行”，稳定运行几秒后才算通过。如果应用在这期间崩溃，下次启动时这个效果就不再启用。改了着色器代码会重新试运行。
 
+### 换歌时封面的过渡
+
+权限：`ui.effect`。能力名：`ui.coverMotion`。不需要着色器，所有系统版本都能用。
+
+```js
+neri.ui.coverMotion('cube')                                  // 自带的样式
+neri.ui.coverMotion({ style: 'stack', always: true })        // 按按钮和自动切歌时也这样过渡
+neri.ui.coverMotion(null)                                    // 恢复应用自己的样子
+```
+
+| `style` | 样子 |
+|---|---|
+| `slide` | 并排平移，不写时就是它 |
+| `cards` | 像拨卡片，带一点弧线 |
+| `stack` | 拿开上面一张，露出下面一张 |
+| `cube` | 立方体的两个面 |
+| `flip` | 翻到背面，背面是另一首 |
+| `flow` | 前后两首侧着立在旁边，停下来也看得见 |
+| `zoom` | 由远到近 |
+| `fade` | 原地淡入淡出 |
+
+想用手拖，再用 [`neri.gesture`](#播放页上的手势) 接手封面的 `drag`。不写 `always` 时，这里的设置只管拖动，按按钮切歌还是应用原来的渐变。
+
+**自己写一套。** 写一张表，说明封面离中间多远时长什么样，中间的过程由应用用平滑的曲线连起来：
+
+```js
+neri.ui.coverMotion({
+  always: true,
+  damping: 0.8,                                              // 小于 1 会弹一下
+  poses: {
+    0.6: { x: 0.7, y: -0.05, rotate: 6 },
+    1: { x: 1.2, y: 0.1, rotate: 14, scale: 0.9, alpha: 0 },
+  },
+})
+```
+
+- 键是封面离中间几张远：`1` 是后一首，`-1` 是前一首，`0.6` 是走到六成的地方。范围是 -2 到 2，最多 16 个。`0` 是停着的样子，不能改。
+- 每个位置可以写 `x`、`y`（1 是一个封面的边长）、`scale`、`rotate`、`rotateX`、`rotateY`（角度）、`alpha`，以及 `pivotX`、`pivotY`（绕哪里转，0 到 1）。省略的和停着时一样。
+- 只写一边时，另一边是它的镜像。两边不一样就都写，例如叠卡片时一张移走、一张在下面等着。
+- `1` 的 `alpha` 不是 0 时，前后两首停下来也看得见，`flow` 就是这样。
+- `top` 是叠在一起时谁在上面：`near` 是离中间近的，`previous` 是靠前的那首，`next` 是靠后的那首。
+- `stiffness` 是弹簧的力度，40 到 2000，默认 380，越大越快；`damping` 是 0.3 到 2，默认 0.88。
+
+拖动和切歌时脚本不用运行。应用按这张表画每一帧，屏幕刷新多快就画多快；松手时接着手指的速度走，歌在半路上换过来，封面也不会停一下或者闪一下。系统里关掉了动画时直接到位。
+
 ## 13. 界面文字和主题色
 
 权限：`ui.text`，高风险，安装时不会替用户勾选。
@@ -1050,6 +1327,19 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 
 **权限没给时怎么办。** 用户点了菜单或按钮时应用会先[问他一次](#请用户打开权限或选项)。他拒绝，或者没有人在等时，对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
 
+**别的错误怎么认。** 看 `error.code`，不要比对错误的文字，文字以后可能会变：
+
+| `error.code` | 什么时候 |
+|---|---|
+| `denied:权限名` | 这项权限关着，包括刚刚问过、用户没有打开 |
+| `signed-out:平台标识` | 用 `neri.platform` 读写歌单、搜索或找同一首歌，而用户没有登录那个平台 |
+| `declined` | 应用问过用户，用户没有同意：从平台账号里移出歌曲、取消喜欢、删除歌单、下载歌曲或删除下载 |
+| `account-expired` | 你自己平台的登录失效了，而且续不上 |
+| `account-renewed` | `create`、`add` 或 `remove` 途中续过期，没有重做，请用户再试一次 |
+| `aborted` | 请求被取消了 |
+
+菜单和按钮里不处理这些错误也没关系，应用会告诉用户原因。
+
 ```js
 try {
   await neri.ui.toast('你好')
@@ -1066,7 +1356,7 @@ try {
 | 内存 | 每个模组 48 MB |
 | 一次交给应用的内容 | 处理函数的返回值和接口的参数，写成 JSON 以后 8 MB。超过时只有这一次调用失败 |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
-| 一次调用 | 20 秒，菜单、按钮和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
+| 一次调用 | 20 秒，菜单、按钮、接手的手势和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
 | 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
@@ -1077,22 +1367,24 @@ try {
 | 探索页分区 | 20 个 |
 | 歌名、歌手等文字 | 512 个字符 |
 | 动效 | 播放页最多 3 层，封面 1 个 |
+| 封面的过渡 | 16 个位置，同时只有一套生效 |
 | 图标 | 每个最多 64 层 |
 | 正在播放的声音 | 每秒最多 30 帧，128 段频谱，256 个波形点，见[跟着声音动起来](./audio-live.md) |
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
 | 请求权限的原因 | 120 个字符 |
-| 震动 | 一次 1 秒、9 段；10 秒里 3 秒 |
+| 震动 | 一次 16 下、震 1 秒，连同停顿 2 秒；10 秒里震 3 秒 |
 | 音量 | 调高一次最多十分之一，每秒 1 次；一共每秒 10 次 |
 | 一次交给应用的歌 | 5000 首 |
-| 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符 |
+| 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符；每个模组每小时查 6000 次、改 4000 次，见[怎样计算](#内置平台的账号) |
 | 定时任务 | 10 件，间隔 0.5 到 720 小时 |
-| 登录 | 账号名 80 个字符；续期后的 `session` 65536 个字符；二维码内容 1000 字节，5 分钟内有效 |
+| 登录 | 账号名 80 个字符；`session` 65536 个字符；二维码内容 1000 字节，5 分钟内有效 |
 | [声音处理](./audio-effects.md) | 每个模组 16 个环节，其中混响 2 个；所有模组一共 32 个 |
 | 收听记录和下载的歌 | 一页 500 条；一次查 500 首；`neri.collect` 最多读 10 万条 |
 | 每小时能读几次 | 收听记录 1200 次；`collections`、`tracks`、`songsOf`、`song` 和 `lyrics` 一共 600 次 |
 | 下载和删除 | 一次下载 200 首，一次删除 500 首 |
-| 复制和分享的文字 | 10 万个字符 |
+| 复制和分享的文字 | 10 万个字符，`share.text` 是 4000 个 |
+| `queue.ending` 接上的歌 | 200 首 |
 | 日志 | 300 行，每行 4096 个字符 |
 | 执行轨迹 | 最近 200 条，另外最多 60 条改动、拒绝、新网站和权限变化；写进磁盘的最多 100 条 |
 

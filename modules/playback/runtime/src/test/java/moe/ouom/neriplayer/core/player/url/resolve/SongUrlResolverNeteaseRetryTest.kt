@@ -353,7 +353,7 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
-    fun `other cached qualities step back for songs of mods and for preferred mods`() = runTest {
+    fun `other cached qualities step back whenever a mod decides about the audio`() = runTest {
         val steppedBack = mutableListOf<Boolean>()
         val completeCache = mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
             if (invocation.method.name.startsWith("find")) {
@@ -371,8 +371,10 @@ class SongUrlResolverNeteaseRetryTest {
         resolver.resolveSongUrl(SONG)
         modAudio.beforePlatform = null
         resolver.resolveSongUrl(MOD_SONG)
+        qualityChosenByMod = true
+        resolver.resolveSongUrl(SONG)
 
-        assertEquals(listOf(false, true, true), steppedBack)
+        assertEquals(listOf(false, true, true, true), steppedBack)
         assertTrue("a complete copy is played without asking anyone", modAudio.asked.isEmpty() && requestedLevels.isEmpty())
     }
 
@@ -443,8 +445,13 @@ class SongUrlResolverNeteaseRetryTest {
         )
     }
 
+    private var qualityChosenByMod = false
     private val mediaItems = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
-        if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
+        when {
+            invocation.method.name.startsWith("computeCacheKey") -> CACHE_KEY
+            invocation.method.name.startsWith("isQualityChosenByMod") -> qualityChosenByMod
+            else -> RETURNS_DEFAULTS.answer(invocation)
+        }
     })
 
     private fun resolver(

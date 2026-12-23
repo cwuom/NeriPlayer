@@ -4,6 +4,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
 import moe.ouom.neriplayer.mod.FakeServices
@@ -32,18 +33,25 @@ class DeviceOperationsTest {
     @Test
     fun bothNeedTheirOwnPermission() {
         assertEquals(
-            mapOf("ui.vibrate" to ModPermission.Vibrate, "player.volume" to ModPermission.Volume, "player.setVolume" to ModPermission.Volume),
+            mapOf(
+                "ui.vibrate" to ModPermission.Vibrate, "ui.haptics" to null,
+                "player.volume" to ModPermission.Volume, "player.setVolume" to ModPermission.Volume
+            ),
             operations.mapValues { it.value.permission }
         )
     }
 
     @Test
-    fun aVibrationIsANameALengthOrAPattern() {
-        assertTrue(vibrate("\"heavy\"") && vibrate("40") && vibrate("[60, 80.4, 60]"))
-        assertEquals(listOf("vibrate:Heavy", "vibrate:40", "vibrate:60-80-60"), services.calls.toList())
-        for (wrong in listOf("\"loud\"", "0", "-5", "1001", "[]", "[600, 600]", "[1,1,1,1,1,1,1,1,1,1]", "{}", "null", "[\"a\"]", "[60, 1, 4611686018427387904, 1, 4611686018427387904]")) {
-            assertThrows(wrong, IOException::class.java) { vibrate(wrong) }
-        }
+    fun whatTheModAsksForReachesThePhone() {
+        assertTrue(vibrate("\"heavy\"") && vibrate("40") && vibrate("""{"curve":[{"strength":1,"ms":50}]}"""))
+        assertEquals(listOf("vibrate:heavy", "vibrate:40", "vibrate:curve"), services.calls.toList())
+        assertThrows(IOException::class.java) { vibrate("\"loud\"") }
+    }
+
+    @Test
+    fun aModLearnsWhatThePhoneCanDo() {
+        val phone = runBlocking { operations.getValue("ui.haptics").run(mod, JsonNull) }
+        assertEquals("""{"on":true,"strength":true,"curve":false,"tuned":["click","thud"]}""", phone.toString())
     }
 
     @Test
@@ -52,7 +60,7 @@ class DeviceOperationsTest {
         now.addAndGet(9_999L)
         assertEquals(false, vibrate("\"tick\""))
         now.addAndGet(1L)
-        assertEquals("short ones count too", 60, generateSequence { vibrate("1") }.takeWhile { it }.count())
+        assertEquals("short ones count too", 200, generateSequence { vibrate("1") }.takeWhile { it }.count())
         now.addAndGet(-50_000L)
         assertTrue("the clock was set back", vibrate("1"))
     }
