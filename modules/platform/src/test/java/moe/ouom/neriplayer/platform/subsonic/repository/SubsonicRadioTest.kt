@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicCredentials
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -31,6 +32,7 @@ class SubsonicRadioTest {
     private val requests = mutableListOf<HttpUrl>()
     private var stations = station("a / 1", "Night", "https://radio.test/live", site = "https://www.night.test/about")
     private var playlistFile = ""
+    private var movedTo: HttpUrl? = null
 
     private fun station(id: String, name: String, stream: String, site: String = "") =
         """{"id":"$id","name":"$name","streamUrl":"$stream","homePageUrl":"$site","coverArt":""}"""
@@ -46,7 +48,8 @@ class SubsonicRadioTest {
             val body = if (url.host != "example.test") playlistFile else
                 """{"subsonic-response":{"status":"ok","internetRadioStations":{${if (stations.isEmpty()) "" else
                     """"internetRadioStation":[$stations]"""}}}}"""
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+            val answered = movedTo?.takeIf { url.host != "example.test" }?.let { chain.request().newBuilder().url(it).build() }
+            Response.Builder().request(answered ?: chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(body.toResponseBody("text/plain".toMediaType())).build()
         }.build()
         return SubsonicRepository(accounts, SubsonicClient(client), SubsonicBrowseCache(scope = scope))
@@ -87,7 +90,7 @@ class SubsonicRadioTest {
         val result = repository.playback(repository.stations().single())
         assertEquals("http://files.test:8000/one", (result as SongUrlResult.Success).url)
         assertTrue(requests.last().queryParameterNames.isEmpty())
-        playlistFile = "nothing here"
+        playlistFile = "[playlist]\r\nNumberOfEntries=0\r\n"
         assertEquals(SongUrlResult.Failure, repository.playback(repository.stations().single()))
     }
 
@@ -97,6 +100,27 @@ class SubsonicRadioTest {
         val repository = repository(backgroundScope)
         val result = repository.playback(repository.stations().single()) as SongUrlResult.Success
         assertEquals("https://files.test/live.m3u" to "application/x-mpegURL", result.url to result.mimeType)
+    }
+
+    @Test fun `a relative address belongs to the place the list was read from`() = runTest {
+        stations = station("r", "Relative", "https://radio.test/old/list.m3u")
+        playlistFile = "#EXTM3U\n#EXTINF:-1,Live\nstream/live.mp3\n"
+        val repository = repository(backgroundScope)
+        val song = repository.stations().single()
+        assertEquals("https://radio.test/old/stream/live.mp3", (repository.playback(song) as SongUrlResult.Success).url)
+        movedTo = "https://cdn.test/new/list.m3u".toHttpUrl()
+        assertEquals("https://cdn.test/new/stream/live.mp3", (repository.playback(song) as SongUrlResult.Success).url)
+    }
+
+    @Test fun `a station cannot point into the libraries of the app`() = runTest {
+        val inside = "https://${ServerSongRef.RESOURCE_HOST}/v1/${profile.id}/stream/eA"
+        val repository = repository(backgroundScope)
+        val song = ServerRadioRef(profile.id, "i").toSong("I", "", null)
+        stations = station("i", "I", inside)
+        assertEquals(SongUrlResult.Failure, repository.playback(song))
+        stations = station("i", "I", "https://files.test/list.m3u")
+        playlistFile = inside
+        assertEquals(SongUrlResult.Failure, repository.playback(song))
     }
 
     @Test fun `a station cannot borrow the YouTube sign-in of the app`() = runTest {
@@ -113,9 +137,15 @@ class SubsonicRadioTest {
     }
 
     @Test fun `both kinds of playlist files are understood`() {
-        assertEquals("https://a.test/x", firstStationStream("#EXTM3U\n#EXTINF:-1,Name\nhttps://a.test/x\nhttps://a.test/y"))
-        assertEquals("http://a.test/x", firstStationStream("[playlist]\nfile1 = http://a.test/x"))
-        assertNull(firstStationStream("#EXTM3U\nlocal.mp3"))
+        val base = "https://files.test/radio/list".toHttpUrl()
+        fun first(playlist: String) = firstStationStream(playlist, base)?.toString()
+        assertEquals("https://a.test/x", first("#EXTM3U\n#EXTINF:-1,Name\nhttps://a.test/x\nhttps://a.test/y"))
+        assertEquals("http://a.test/x", first("[playlist]\nfile1 = http://a.test/x"))
+        assertEquals("http://a.test/x", first("File1=http://a.test/x\nTitle1=One"))
+        assertEquals("https://files.test/radio/one.mp3", first("[playlist]\nTitle1=One\nFile1=one.mp3"))
+        assertEquals("https://files.test/live", first("\uFEFF#EXTM3U\r\n\r\n/live\r\n"))
+        assertEquals("https://a.test/x", first("intro.mp3\nhttps://a.test/x"))
+        for (nothing in listOf("", "#EXTM3U\n", "[playlist]\nTitle1=One", "<html>", "rtsp://a.test/x", "C:\\music\\x.mp3")) assertNull(nothing, first(nothing))
     }
 
     @Test fun `a saved list of stations is read back the same`() = runTest {

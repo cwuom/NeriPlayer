@@ -128,6 +128,8 @@ class SubsonicStructuredLyricsTest {
         val exclusive = line("夜行 走", """{"start":0,"end":100,"byteStart":0,"byteEnd":6},{"start":100,"end":200,"byteStart":7,"byteEnd":10}""")
         assertEquals(listOf(WordTiming(0, 100, 3), WordTiming(100, 200, 1)), inclusive.words)
         assertEquals(inclusive.words, exclusive.words)
+        val touching = line("ab", """{"start":0,"end":100,"byteStart":0,"byteEnd":1},{"start":100,"end":200,"byteStart":1,"byteEnd":2}""")
+        assertEquals(listOf(WordTiming(0, 100, 1), WordTiming(100, 200, 1)), touching.words)
     }
 
     @Test
@@ -139,6 +141,7 @@ class SubsonicStructuredLyricsTest {
             """{"start":200,"byteStart":0,"byteEnd":2},{"start":100,"byteStart":3,"byteEnd":5}""",
             """{"start":0,"byteStart":0,"byteEnd":999}""",
             """{"start":0,"byteStart":0,"byteEnd":3},{"start":100,"byteStart":3,"byteEnd":1}""",
+            """{"start":0,"byteStart":0,"byteEnd":5},{"start":100,"byteStart":3,"byteEnd":5}""",
             """{"start":0}"""
         )
         for (cues in broken) {

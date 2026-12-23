@@ -12,6 +12,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.border
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistSegmentedToggle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
@@ -79,7 +80,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 来源与类型是两个独立维度，筛选时取交集 */
 internal enum class LocalPlaylistHistorySourceFilter { ALL, LOCAL, SYNC }
@@ -188,7 +189,7 @@ internal fun LocalPlaylistHistorySheet(
     val accent = MaterialTheme.colorScheme.primary
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val history = repository.history ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -436,7 +437,7 @@ internal fun LocalPlaylistHistorySheet(
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
             title = { Text(title) },
-            text = { Text(text) },
+            text = { DialogMessage(text) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     pendingConfirm = null

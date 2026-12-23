@@ -152,7 +152,7 @@ class MusicServerViewModel(
 
     private suspend fun updateArtistArtwork() {
         val snapshot = state.value
-        if (snapshot.category != ServerLibraryCategory.ARTISTS || snapshot.artists.isEmpty()) return
+        if (snapshot.artists.isEmpty()) return
         val revision = selectedRevision
         val artists = try { repository.cachedArtists(snapshot.profileId ?: return, snapshot.artists) }
         catch (cancelled: CancellationException) { throw cancelled }

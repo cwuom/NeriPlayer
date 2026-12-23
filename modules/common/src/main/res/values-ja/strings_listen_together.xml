@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">接続が切れました。再接続中…</string>
     <string name="listen_together_error_rejoining">セッションの期限切れです。再参加中…</string>
     <string name="listen_together_error_reconnect_exhausted">サーバーに接続できないため、ルームを退出しました</string>
+    <string name="listen_together_error_server_unconfirmed">一緒に聴くのサーバーアドレスが失われました。設定で確認し、「適用」をタップしてください。空欄なら標準サーバーを使います。</string>
     <string name="listen_together_status_joining">一緒に聴くに参加中</string>
     <string name="listen_together_status_syncing">一緒に聴くの状態を同期中</string>
     <string name="listen_together_status_active">一緒に聴くを利用中</string>

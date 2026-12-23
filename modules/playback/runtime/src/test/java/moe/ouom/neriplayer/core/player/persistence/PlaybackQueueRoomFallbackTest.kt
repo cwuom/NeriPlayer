@@ -141,6 +141,7 @@ class PlaybackQueueRoomFallbackTest {
         legacyStore = legacyStore,
         queueState = queueState,
         playbackState = playback,
+        shuffleRestoreIndex = null,
         shouldWriteQueueState = writeQueue,
         shouldWritePlaybackState = writePlayback,
         onRoomFailure = onFailure,
@@ -160,7 +161,7 @@ class PlaybackQueueRoomFallbackTest {
             failure?.let { throw it }
         }
 
-        override suspend fun updatePlaybackState(state: PersistedPlaybackState, now: Long) {
+        override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             calls += "updatePlaybackState"
             failure?.let { throw it }
         }

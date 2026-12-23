@@ -23,6 +23,8 @@
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.google.android.gms" />
         <package android:name="com.google.android.projection.gearhead" />
+        <!-- 小米超级岛歌词要查询系统推送服务的 UID，不声明时 Android 11 起查不到 -->
+        <package android:name="com.xiaomi.xmsf" />
     </queries>
     <application>
         <!-- 模型在后台下载时，由 WorkManager 的前台服务显示进度通知 -->

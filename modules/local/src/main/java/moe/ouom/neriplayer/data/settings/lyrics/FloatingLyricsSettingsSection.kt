@@ -245,4 +245,44 @@ abstract class FloatingLyricsSettingsSection protected constructor() {
         access = SettingAccessMode.KeyOnly
     )
     val floatingLyricsLandscapeMaxWidthDp = Unit
+
+    @AutoSetting(
+        key = "floating_lyrics_side_island_enabled",
+        type = SettingValueType.Boolean,
+        defaultBoolean = false,
+        order = 26,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val floatingLyricsSideIslandEnabled = Unit
+
+    @AutoSetting(
+        key = "floating_lyrics_side_island_on_right_edge",
+        type = SettingValueType.Boolean,
+        defaultBoolean = true,
+        order = 26,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val floatingLyricsSideIslandOnRightEdge = Unit
+
+    @AutoSetting(
+        key = "floating_lyrics_side_island_position_y",
+        type = SettingValueType.Float,
+        defaultFloat = 0.22f,
+        order = 26,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val floatingLyricsSideIslandPositionY = Unit
+
+    @AutoSetting(
+        key = "floating_lyrics_side_island_collapsed",
+        type = SettingValueType.Boolean,
+        defaultBoolean = false,
+        order = 26,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val floatingLyricsSideIslandCollapsed = Unit
 }

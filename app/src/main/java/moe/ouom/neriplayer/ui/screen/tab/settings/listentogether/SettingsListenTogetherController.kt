@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,6 +37,7 @@ import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.ltw.validation.validateListenTogetherNickname
 import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.activity.listenTogetherDisplayMessage
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal fun isDefaultListenTogetherSettingsServer(input: String): Boolean =
     input.isBlank() || configuredListenTogetherBaseUrlOrNull(input)
@@ -88,7 +88,7 @@ internal fun rememberSettingsListenTogetherController(
 ): SettingsListenTogetherController {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val observed = collectSettingsListenTogetherValues(preferences, sessionManager)
     val drafts = rememberSettingsListenTogetherDrafts()
     val currentOnMessage = rememberUpdatedState(onMessage)
@@ -265,6 +265,7 @@ internal class SettingsListenTogetherController(
         joining = true
         inviteError = null
         try {
+            preferences.requireConfirmedServer(invite.baseUrl, workerBaseUrlInput.value, workerBaseUrl.value)
             val joinBaseUrl = resolveListenTogetherInviteJoinBaseUrl(
                 invite = invite,
                 savedBaseUrlInput = workerBaseUrlInput.value,
@@ -351,8 +352,7 @@ internal class SettingsListenTogetherController(
     fun applyServer() {
         scope.launch {
             val normalized = validatedServerInput() ?: return@launch
-            preferences.setWorkerBaseUrl(normalized)
-            preferences.setWorkerBaseUrlInput(normalized)
+            preferences.saveConfirmedServer(normalized)
             logServerSaved(normalized)
             serverInput = normalized
             showServerDialog = false

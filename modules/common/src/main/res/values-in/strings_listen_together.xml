@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Koneksi terputus. Menghubungkan lagi…</string>
     <string name="listen_together_error_rejoining">Sesi berakhir. Bergabung lagi…</string>
     <string name="listen_together_error_reconnect_exhausted">Tidak bisa menjangkau server, jadi Anda keluar dari ruang</string>
+    <string name="listen_together_error_server_unconfirmed">Alamat server Dengar Bersama hilang. Periksa di Setelan, lalu ketuk Terapkan. Kosongkan untuk memakai server default.</string>
     <string name="listen_together_status_joining">Bergabung ke Dengar Bersama</string>
     <string name="listen_together_status_syncing">Menyinkronkan status Dengar Bersama</string>
     <string name="listen_together_status_active">Dengar Bersama aktif</string>

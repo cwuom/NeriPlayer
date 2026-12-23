@@ -25,28 +25,18 @@ package moe.ouom.neriplayer.ui.screen.lyrics
 
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarButtons
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.ClipData
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +48,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,18 +62,14 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -107,9 +94,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -121,7 +105,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
@@ -134,6 +117,8 @@ import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingFavorite
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalOnlyNowPlayingFavorite
+import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPreviewNotice
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
@@ -146,7 +131,6 @@ import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
-import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingSongTitle
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
@@ -162,18 +146,12 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
-import moe.ouom.neriplayer.ui.component.playback.NeriPlayPauseButton
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPrimaryGlyphRatio
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingWaitingIndicatorSize
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
@@ -181,7 +159,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransi
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsExitTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsFontSettings
-import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
@@ -195,32 +172,11 @@ import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
-import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLyricsCoverFlight
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightEndpoint
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightRow
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
-
-internal data class LyricsTabletPortraitWidths(
-    val header: Dp,
-    val lyrics: Dp,
-    val controls: Dp,
-    val toolbar: Dp
-)
-
-internal fun isLyricsTabletPortrait(smallestScreenWidthDp: Int, isLandscape: Boolean): Boolean =
-    smallestScreenWidthDp >= 600 && !isLandscape
-
-internal fun resolveLyricsTabletPortraitWidths(availableWidth: Dp): LyricsTabletPortraitWidths {
-    val readingWidth = minOf(availableWidth.coerceAtLeast(0.dp), 560.dp)
-    return LyricsTabletPortraitWidths(
-        header = readingWidth,
-        lyrics = readingWidth,
-        controls = minOf(readingWidth, 440.dp),
-        toolbar = minOf(readingWidth, 400.dp)
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -251,6 +207,7 @@ fun LyricsScreen(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedContentScope: AnimatedContentScope? = null,
     offlineMode: Boolean = false,
+    menu: LyricsPageMenu = LyricsPageMenu(),
     toolbarItems: List<PlaybackToolbarItem> = PlaybackToolbarItem.defaults,
     coverArtwork: (@Composable (Modifier) -> Unit)? = null,
     coverFlight: NowPlayingLyricsCoverFlight? = null,
@@ -259,8 +216,6 @@ fun LyricsScreen(
     val translationFontScale = lyricFontScales.lyricsPageTranslation
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val playbackSource = LocalNowPlayingPlaybackSource.current
-    // 引导预览不开放会改动真实数据的二级入口
-    val secondaryActionsEnabled = playbackSource.secondaryActionsEnabled
 
     val pagePlayback = rememberNowPlayingPagePlayback(playbackSource)
     val currentSong by pagePlayback.currentSong
@@ -298,17 +253,14 @@ fun LyricsScreen(
         hasTranslation = hasTranslation,
         hasPhonetic = hasPhonetic
     )
-    var requestedSecondaryMode by remember(currentSong?.stableKey(), hasTranslation, hasPhonetic) {
-        mutableStateOf<LyricsSecondaryLineMode?>(null)
-    }
-    var pendingModeUpdates by remember(currentSong?.stableKey()) { mutableIntStateOf(0) }
-    val modeWriteMutex = remember { Mutex() }
-    val secondaryMode = requestedSecondaryMode ?: persistedSecondaryMode
-    LaunchedEffect(persistedSecondaryMode, requestedSecondaryMode, pendingModeUpdates) {
-        if (pendingModeUpdates == 0 && requestedSecondaryMode == persistedSecondaryMode) {
-            requestedSecondaryMode = null
-        }
-    }
+    val secondaryLine = rememberLyricsSecondaryLineState(
+        songKey = currentSong?.stableKey(),
+        persistedMode = persistedSecondaryMode,
+        hasTranslation = hasTranslation,
+        hasPhonetic = hasPhonetic,
+        settings = settingsRepo
+    )
+    val secondaryMode = secondaryLine.mode
     val durationMs = currentSong?.durationMs ?: 0L
 
     val context = LocalContext.current
@@ -333,39 +285,28 @@ fun LyricsScreen(
     val configuration = LocalConfiguration.current
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
-    val isTabletLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-        with(density) { windowInfo.containerSize.width.toDp() } >= 720.dp
-    val isTabletPortrait = isLyricsTabletPortrait(
-        configuration.smallestScreenWidthDp,
-        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    )
-    val horizontalPadding = if (isTabletLandscape) 36.dp else 20.dp
-    val verticalPadding = if (isTabletLandscape) 14.dp else 12.dp
-    val contentWidthFraction = if (isTabletLandscape) 0.86f else 1f
-    val lyricsWidthFraction = if (isTabletLandscape) 0.58f else 1f
-    val controlWidthFraction = if (isTabletLandscape) 0.72f else 1f
-    val toolbarWidthFraction = if (isTabletLandscape) 0.58f else 1f
+    val layout = with(density) {
+        resolveLyricsPageLayout(
+            windowWidth = windowInfo.containerSize.width.toDp(),
+            windowHeight = windowInfo.containerSize.height.toDp(),
+            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            smallestScreenWidthDp = configuration.smallestScreenWidthDp
+        )
+    }
     val lyricsControlSize = playbackControlLayoutPreferences.lyricsSize
-    val baseToolbarIconSize = if (isTabletLandscape) 22.dp else 20.dp
-    val basePrimaryControlSize = if (isTabletLandscape) 56.dp else 52.dp
-    val baseSecondaryControlSize = if (isTabletLandscape) 46.dp else 42.dp
     val lyricsTopActionButtonSize = lyricsControlSize.scaleButtonSize(48.dp)
     val lyricsTopActionIconSize = lyricsControlSize.scaleIconSize(24.dp)
-    val lyricsTopBarHeight = maxOf(56.dp, lyricsTopActionButtonSize)
-    val toolbarIconSize = lyricsControlSize.scaleIconSize(baseToolbarIconSize)
-    val toolbarMinimumTouchTarget = lyricsControlSize.scaleButtonSize(48.dp)
-    val primaryControlSize = lyricsControlSize.scaleButtonSize(basePrimaryControlSize)
-    val secondaryControlSize = lyricsControlSize.scaleButtonSize(baseSecondaryControlSize)
-    val secondaryControlIconSize = lyricsControlSize.scaleIconSize(32.dp)
-    val primaryControlIconSize = (primaryControlSize * nowPlayingPrimaryGlyphRatio(NeriDesign.isClean)).coerceAtLeast(20.dp)
+    val lyricsTopBarHeight = maxOf(layout.headerHeight, lyricsTopActionButtonSize)
     val snackbarHostState = remember { SnackbarHostState() }
+    // 引导预览不开放会改动真实数据的二级入口
+    val previewNotice = rememberPreviewNotice(snackbarHostState)
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     val toolbarActions = PlaybackToolbarActions(
         items = toolbarItems,
-        enabled = secondaryActionsEnabled,
+        previewNotice = previewNotice,
         sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
         onQueue = { showQueueSheet = true },
         onSleepTimer = { showSleepTimer = true },
@@ -426,7 +367,7 @@ fun LyricsScreen(
     // 播放控件动画 - 轻微上浮/下沉, 保持常驻在安全区域内
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("lyricsScreen")) {
-        val portraitWidths = resolveLyricsTabletPortraitWidths(maxWidth - horizontalPadding * 2)
+        val portraitWidths = resolveLyricsTabletPortraitWidths(maxWidth - layout.horizontalPadding * 2)
         // 使用填充整个屏幕, 不创建新背景, 复用现有背景
         Column(
             modifier = Modifier
@@ -437,17 +378,18 @@ fun LyricsScreen(
                     key = Unit,
                     direction = NowPlayingPageSwipeDirection.Right
                 ) { latestOnNavigateBack() }
-                .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+                .padding(horizontal = layout.horizontalPadding, vertical = layout.verticalPadding)
                 .testTag("lyricsScreenContent"),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
         // 顶部区域 - 包含缩小的封面 + 收藏 + 更多
         Row(
             modifier = Modifier
-                .then(if (isTabletPortrait) Modifier.width(portraitWidths.header) else Modifier)
-                .fillMaxWidth(contentWidthFraction)
+                .then(if (layout.tabletPortrait) Modifier.width(portraitWidths.header) else Modifier)
+                .fillMaxWidth(layout.contentWidthFraction)
                 .widthIn(max = 1320.dp)
-                .height(lyricsTopBarHeight)
+                // 大字号下两行字比默认高度高，顶栏跟着变高，歌手名才不会被切掉
+                .heightIn(min = lyricsTopBarHeight)
                 .then(
                     if (coverFlight != null) {
                         Modifier.nowPlayingLyricsCoverFlightRow(coverFlight)
@@ -651,7 +593,7 @@ fun LyricsScreen(
             // 更多按钮
             HapticIconButton(
                 onClick = {
-                    if (secondaryActionsEnabled) showMoreOptions = true
+                    if (previewNotice == null) showMoreOptions = true else previewNotice(CoreCommonR.string.lyrics_more_options)
                 },
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
@@ -681,21 +623,20 @@ fun LyricsScreen(
                     viewModel = nowPlayingViewModel,
                     originalSong = currentSong!!,
                     queue = queue,
-                    lyricContent = MoreOptionsLyricContent(
-                        lyrics = lyrics,
-                        translatedLyrics = translatedLyrics.orEmpty(),
-                        hasTranslation = hasTranslation,
-                        hasPhonetic = hasPhonetic
-                    ),
+                    lyricContent = menu.lyricContent(),
                     navigation = MoreOptionsSheetNavigation(
                         onDismiss = {
                             showMoreOptions = false
-                            requestedSecondaryMode = null
+                            secondaryLine.clearRequest()
                         },
                         onShowSongDetails = { detailSong = it },
                         onEnterAlbum = onEnterAlbum,
                         onNavigateUp = onExitNowPlaying,
-                        toolbar = toolbarActions
+                        onShowQualitySwitch = menu.onShowQualitySwitch,
+                        toolbar = if (layout.short) toolbarActions.withoutItems() else toolbarActions,
+                        onEnterArtist = menu.onEnterArtist,
+                        onEnterPlaylist = menu.onEnterPlaylist,
+                        onOpenComments = { menu.onOpenComments() }
                     ),
                     snackbarHostState = snackbarHostState,
                     fontSettings = MoreOptionsFontSettings(
@@ -704,20 +645,20 @@ fun LyricsScreen(
                         onChange = onLyricFontScaleChange
                     ),
                     biliClient = AppContainer.biliClient,
-                    currentPlaybackAudioInfo = null,
-                    offlineMode = false
+                    currentPlaybackAudioInfo = menu.audioInfo,
+                    offlineMode = offlineMode
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(layout.headerSpacing))
 
         // 歌词区域
         Box(
             modifier = Modifier
                 .weight(1f)
-                .then(if (isTabletPortrait) Modifier.width(portraitWidths.lyrics) else Modifier)
-                .fillMaxWidth(lyricsWidthFraction)
+                .then(if (layout.tabletPortrait) Modifier.width(portraitWidths.lyrics) else Modifier)
+                .fillMaxWidth(layout.lyricsWidthFraction)
                 .widthIn(max = 860.dp)
                 .testTag("lyricsScreenReadingPane")
         ) {
@@ -744,8 +685,8 @@ fun LyricsScreen(
                 playbackSpeed = lyricsPlaybackSoundState.speed,
                 isPlaying = isPlaying,
                 lowPowerRendering = lowPowerLyricsRendering,
-                useTabletLayout = isTabletLandscape,
-                onLyricLongClick = { line -> if (secondaryActionsEnabled) lyricShareInitialLine = line },
+                useTabletLayout = layout.tabletLandscape,
+                onLyricLongClick = { line -> if (previewNotice == null) lyricShareInitialLine = line },
                 onSeekTo = onSeekTo
             )
         }
@@ -753,135 +694,24 @@ fun LyricsScreen(
         // 底部控件 - 使用共享元素动画
         Column(
             modifier = Modifier
-                .then(if (isTabletPortrait) Modifier.width(portraitWidths.controls) else Modifier)
-                .fillMaxWidth(controlWidthFraction)
+                .then(if (layout.tabletPortrait) Modifier.width(portraitWidths.controls) else Modifier)
+                .fillMaxWidth(layout.controlWidthFraction)
                 .widthIn(max = 980.dp)
                 .testTag("lyricsScreenControlPanel")
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(
-                    horizontal = if (isTabletLandscape || isTabletPortrait) 8.dp else 20.dp,
-                    vertical = if (isTabletLandscape) 6.dp else 10.dp
+                    horizontal = if (layout.tabletLandscape || layout.tabletPortrait) 8.dp else 20.dp,
+                    vertical = layout.controlPanelVerticalPadding
                 )
         ) {
-            val showSecondaryCapsule = secondaryLyricsResolved &&
-                lyricSourceKey != null &&
-                currentSong?.stableKey() == lyricSourceKey &&
-                (hasTranslation || hasPhonetic)
-            val modeDescription = stringResource(
-                when (secondaryMode) {
-                    LyricsSecondaryLineMode.TRANSLATION -> CoreCommonR.string.lyrics_secondary_mode_translation
-                    LyricsSecondaryLineMode.PHONETIC -> CoreCommonR.string.lyrics_secondary_mode_phonetic
-                    LyricsSecondaryLineMode.NONE -> CoreCommonR.string.lyrics_secondary_mode_none
-                }
+            LyricsSecondaryLineCapsule(
+                visible = secondaryLyricsResolved &&
+                    lyricSourceKey != null &&
+                    currentSong?.stableKey() == lyricSourceKey &&
+                    (hasTranslation || hasPhonetic),
+                sourceKey = lyricSourceKey,
+                state = secondaryLine
             )
-            key(lyricSourceKey) {
-                val capsuleVisibility = remember { MutableTransitionState(false) }
-                LaunchedEffect(capsuleVisibility, showSecondaryCapsule) {
-                    capsuleVisibility.targetState = showSecondaryCapsule
-                }
-                AnimatedVisibility(
-                    visibleState = capsuleVisibility,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 700)),
-                    exit = ExitTransition.None
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (secondaryMode == LyricsSecondaryLineMode.NONE) {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                    } else {
-                                        LocalNeriTargetColorScheme.current.primary.copy(alpha = 0.15f)
-                                    }
-                                )
-                                .clickable(role = Role.Button) {
-                                    val nextMode = nextLyricsSecondaryLineMode(
-                                        current = secondaryMode,
-                                        hasTranslation = hasTranslation,
-                                        hasPhonetic = hasPhonetic
-                                    )
-                                    requestedSecondaryMode = nextMode
-                                    pendingModeUpdates++
-                                    scope.launch {
-                                        try {
-                                            modeWriteMutex.withLock {
-                                                if (requestedSecondaryMode != nextMode) return@withLock
-                                                when (nextMode) {
-                                                    LyricsSecondaryLineMode.TRANSLATION -> {
-                                                        settingsRepo.setLyricTranslationUsePhonetic(false)
-                                                        settingsRepo.setShowLyricTranslation(true)
-                                                    }
-                                                    LyricsSecondaryLineMode.PHONETIC -> {
-                                                        settingsRepo.setLyricTranslationUsePhonetic(true)
-                                                        settingsRepo.setShowLyricTranslation(true)
-                                                    }
-                                                    LyricsSecondaryLineMode.NONE -> {
-                                                        settingsRepo.setShowLyricTranslation(false)
-                                                    }
-                                                }
-                                            }
-                                        } catch (error: CancellationException) {
-                                            throw error
-                                        } catch (error: Exception) {
-                                            if (requestedSecondaryMode == nextMode) {
-                                                requestedSecondaryMode = null
-                                            }
-                                            NPLogger.w("LyricsScreen", "secondary lyric mode update failed", error)
-                                        } finally {
-                                            pendingModeUpdates--
-                                        }
-                                    }
-                                }
-                                .semantics { stateDescription = modeDescription }
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (hasTranslation) {
-                                    Text(
-                                        text = stringResource(CoreCommonR.string.lyrics_translation_short),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (secondaryMode == LyricsSecondaryLineMode.TRANSLATION) {
-                                            LocalNeriTargetColorScheme.current.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                        }
-                                    )
-                                }
-                                if (hasTranslation && hasPhonetic) {
-                                    Text(
-                                        text = "/",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                    )
-                                }
-                                if (hasPhonetic) {
-                                    Text(
-                                        text = stringResource(CoreCommonR.string.lyrics_phonetic_short),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (secondaryMode == LyricsSecondaryLineMode.PHONETIC) {
-                                            LocalNeriTargetColorScheme.current.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (showSecondaryCapsule) {
-                Spacer(modifier = Modifier.height(4.dp))
-            }
 
             // 进度条
             LyricsProgressSection(
@@ -918,150 +748,36 @@ fun LyricsScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 播放控制按钮
-            Row(
-                modifier = Modifier.fillMaxWidth().testTag("lyricsScreenPlaybackControls"),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HapticIconButton(onClick = { playbackSource.previous() },
-                    enabled = lanControls.permissions.seek,
-                    modifier = Modifier
-                    .then(
-                        if (sharedTransitionScope != null && animatedContentScope != null) {
-                            with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(
-                                        key = NowPlayingLyricsSharedTransitionElement.PREVIOUS.key
-                                    ),
-                                    boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                                    animatedVisibilityScope = animatedContentScope
-                                )
-                            }
-                        } else Modifier
-                    )
-                    .size(secondaryControlSize)
-                ) {
-                    Icon(
-                        if (NeriDesign.isClean) Icons.Rounded.SkipPrevious else Icons.Outlined.SkipPrevious,
-                        contentDescription = stringResource(CoreCommonR.string.lyrics_previous),
-                        modifier = Modifier.size(secondaryControlIconSize)
-                    )
-                }
+            LyricsTransportControls(
+                playbackSource = playbackSource,
+                state = LyricsTransportState(
+                    playing = isPlaybackControlPlaying,
+                    waiting = isPlaybackWaiting,
+                    routeMuted = isAudioRouteMuted,
+                    usbPreparing = usbPlaybackPreparing
+                ),
+                lanControls = lanControls,
+                controlSize = lyricsControlSize,
+                tabletLandscape = layout.tabletLandscape,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedContentScope = animatedContentScope
+            )
 
-                NeriPlayPauseButton(
-                    isPlaying = isPlaybackControlPlaying,
-                    onClick = { playbackSource.togglePlayPause() },
-                    enabled = !usbPlaybackPreparing && lanControls.permissions.playPause,
-                    modifier = Modifier
-                        .then(
-                            if (sharedTransitionScope != null && animatedContentScope != null) {
-                                with(sharedTransitionScope) {
-                                    Modifier.sharedElement(
-                                        rememberSharedContentState(
-                                            key = NowPlayingLyricsSharedTransitionElement.PLAY.key
-                                        ),
-                                        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                                        animatedVisibilityScope = animatedContentScope
-                                    )
-                                }
-                            } else Modifier
-                        )
-                        .size(primaryControlSize)
-                ) {
-                    PlaybackControlIndicator(
-                        isPlaying = isPlaybackControlPlaying,
-                        isPlaybackWaiting = isPlaybackWaiting,
-                        immediateWaiting = lanControls.preparing,
-                        isAudioRouteMuted = isAudioRouteMuted,
-                        playContentDescription = stringResource(CoreCommonR.string.lyrics_play),
-                        pauseContentDescription = stringResource(CoreCommonR.string.lyrics_pause),
-                        restoreVolumeContentDescription = stringResource(CoreCommonR.string.player_restore_volume),
-                        waitingContentDescription = stringResource(CoreCommonR.string.player_waiting),
-                        modifier = Modifier.size(primaryControlIconSize),
-                        progressIndicatorSize = nowPlayingWaitingIndicatorSize(primaryControlSize),
-                        iconSize = primaryControlIconSize
-                    )
-                }
-
-                HapticIconButton(onClick = { playbackSource.next() },
-                    enabled = lanControls.permissions.seek,
-                    modifier = Modifier
-                        .then(
-                            if (sharedTransitionScope != null && animatedContentScope != null) {
-                                with(sharedTransitionScope) {
-                                    Modifier.sharedElement(
-                                        rememberSharedContentState(
-                                            key = NowPlayingLyricsSharedTransitionElement.NEXT.key
-                                        ),
-                                        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                                        animatedVisibilityScope = animatedContentScope
-                                    )
-                                }
-                            } else Modifier
-                        )
-                        .size(secondaryControlSize)
-                ) {
-                    Icon(
-                        if (NeriDesign.isClean) Icons.Rounded.SkipNext else Icons.Outlined.SkipNext,
-                        contentDescription = stringResource(CoreCommonR.string.lyrics_next),
-                        modifier = Modifier.size(secondaryControlIconSize)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(layout.controlPanelBottomGap))
         }
 
-        // 底部操作栏 (固定在底部, 与 NowPlayingScreen 完全一致)
-        BoxWithConstraints(
-            modifier = Modifier
-                .then(if (isTabletPortrait) Modifier.width(portraitWidths.toolbar) else Modifier)
-                .fillMaxWidth(toolbarWidthFraction)
-                .widthIn(max = 720.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .testTag("lyricsScreenActionToolbar")
-        ) {
-            val toolbarLayout = resolvePlaybackActionToolbarLayout(
-                availableWidth = maxWidth,
-                preferredHorizontalPadding = if (isTabletLandscape) 18.dp else 16.dp,
-                defaultIconSize = toolbarIconSize,
-                preferredMinimumTouchTarget = toolbarMinimumTouchTarget,
-                itemCount = toolbarActions.items.size.coerceAtLeast(1)
+        // 矮窗口把高度让给歌词，这些操作改从更多菜单进入
+        if (!layout.short) {
+            LyricsActionToolbar(
+                actions = toolbarActions,
+                layout = layout,
+                controlSize = lyricsControlSize,
+                modifier = Modifier
+                    .then(if (layout.tabletPortrait) Modifier.width(portraitWidths.toolbar) else Modifier)
+                    .fillMaxWidth(layout.toolbarWidthFraction),
+                sharedTransitionScope = sharedTransitionScope,
+                animatedContentScope = animatedContentScope
             )
-            CompositionLocalProvider(
-                LocalMinimumInteractiveComponentSize provides
-                    toolbarLayout.minimumInteractiveComponentSize
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(if (isTabletLandscape) 30.dp else 0.dp))
-                        .background(
-                            if (isTabletLandscape) {
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.34f)
-                            } else {
-                                Color.Transparent
-                            }
-                        )
-                        .padding(
-                            horizontal = toolbarLayout.horizontalPadding,
-                            vertical = if (isTabletLandscape) 8.dp else 4.dp
-                        ),
-                    horizontalArrangement = when {
-                        toolbarActions.items.size == 1 -> Arrangement.Center
-                        toolbarLayout.useEqualWidthSlots -> Arrangement.Start
-                        else -> Arrangement.SpaceBetween
-                    },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PlaybackToolbarButtons(
-                        toolbarActions, toolbarLayout.iconSize,
-                        MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface,
-                        toolbarLayout.useEqualWidthSlots, sharedTransitionScope, animatedContentScope
-                    )
-                }
-            }
         }
 
         // 定时器对话框
@@ -1114,7 +830,7 @@ fun LyricsScreen(
         }
         }
 
-        NeriOverlaySnackbarHost(hostState = snackbarHostState)
+        NeriOverlaySnackbarHost(hostState = snackbarHostState, bottomPadding = previewNoticeBottomPadding())
 
         detailSong?.let { song ->
             LocalSongDetailsDialog(

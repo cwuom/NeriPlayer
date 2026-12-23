@@ -2,7 +2,10 @@
 <resources>
     <string name="settings_lyric_word_alignment">Sincronizar letra palabra por palabra</string>
     <string name="settings_lyric_word_alignment_desc">Escucha la canción en el dispositivo y marca cada palabra. El modelo se descarga una vez. El streaming usa algo más de datos.</string>
+    <string name="settings_lyric_always_calibrate">Calibrar siempre los tiempos por palabra</string>
+    <string name="settings_lyric_always_calibrate_desc">También revisa las letras que ya tienen tiempos por palabra. Si el desfase es uniforme, solo mueve las líneas. Si no, vuelve a marcar cada palabra.</string>
     <string name="lyric_word_alignment_ready">Las canciones sin tiempos por palabra se procesan al sonar</string>
+    <string name="lyric_word_alignment_ready_always">Las canciones se calibran al sonar</string>
     <string name="lyric_word_alignment_waiting">Empieza cuando cargue la canción</string>
     <string name="lyric_word_alignment_listening">Escuchando la canción %1$d%%</string>
     <string name="lyric_word_alignment_reading">Cargando la canción</string>
@@ -18,6 +21,7 @@
     <string name="lyric_word_alignment_recalibrate">Recalibrar según la voz</string>
     <string name="lyric_word_alignment_restore">Usar la original</string>
     <string name="lyric_word_alignment_recalibrated">Ajustada a la voz. %1$d de %2$d líneas actualizadas.</string>
+    <string name="lyric_word_alignment_shifted">Desplazada para encajar con la voz. Los tiempos por palabra no cambian.</string>
     <string name="lyric_offset_calibrate">Calibrar</string>
     <string name="lyric_offset_calibrate_desc">Escucha la canción y ajusta la letra</string>
     <string name="lyric_offset_calibrate_model">Primero hay que descargar el modelo de escucha</string>

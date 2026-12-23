@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
+import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.concurrent.Executor
@@ -76,37 +77,15 @@ class ForegroundDownloadWorker(
             PUMP_GENERATION_KEY,
             LEGACY_PUMP_GENERATION
         )
-        if (
-            operationId == null &&
-                (
-                    PersistentDownloadClearFenceStore.isActive(applicationContext) ||
-                        ManagedDownloadDirectoryMutationFence.isActiveFast(applicationContext) ||
-                        ManagedDownloadMigrationWorker.hasPersistedMigrationRecoveryFast(
-                            applicationContext
-                        ) ||
-                        PersistentDownloadedSongDeleteIntentStore.hasPending(applicationContext)
-                    )
-        ) {
+        if (operationId == null && isPumpBlocked(applicationContext)) {
             pumpScheduleCoordinator.cancelUnclaimed(pumpGeneration)
             return@withContext Result.success().also { logPumpBlocked(applicationContext, pumpGeneration) }
         }
-        if (
-            operationId == null &&
-                !pumpScheduleCoordinator.claimWorker(pumpGeneration)
-        ) {
+        if (operationId == null && !pumpScheduleCoordinator.claimWorker(pumpGeneration)) {
+            keepImmediatePumpInForeground(pumpGeneration)
             return@withContext Result.success()
         }
-        if (
-            operationId == null &&
-            (
-                    PersistentDownloadClearFenceStore.isActive(applicationContext) ||
-                    ManagedDownloadDirectoryMutationFence.isActiveFast(applicationContext) ||
-                    ManagedDownloadMigrationWorker.hasPersistedMigrationRecoveryFast(
-                        applicationContext
-                    ) ||
-                    PersistentDownloadedSongDeleteIntentStore.hasPending(applicationContext)
-                )
-        ) {
+        if (operationId == null && isPumpBlocked(applicationContext)) {
             markPumpFinished(
                 context = applicationContext,
                 generation = pumpGeneration,
@@ -123,7 +102,7 @@ class ForegroundDownloadWorker(
                 owner = notificationOwner
             )
             notificationAcquired = true
-            setForeground(createForegroundInfo(applicationContext, executionId))
+            setForegroundIfAllowed(createForegroundInfo(applicationContext, executionId))
             enteredHostExecution = true
             if (operationId == null) {
                 val pumpResult = DownloadExecutionHosts.pump(applicationContext)
@@ -187,6 +166,26 @@ class ForegroundDownloadWorker(
             }
         }.toWorkerResult()
     }
+
+    /**
+     * 点下载时先由进程内泵立刻开工，这一代的 Worker 不接手传输，只替它占住前台
+     * 否则退到后台后进程会被冻结或回收，整批下载停在原地
+     */
+    private suspend fun keepImmediatePumpInForeground(generation: Long) {
+        if (!pumpScheduleCoordinator.needsForegroundGuard(generation) { hasTransferJob() }) return
+        val owner = "guard:$id"
+        DownloadExecutionNotificationController.acquire(applicationContext, owner)
+        try {
+            setForegroundIfAllowed(createForegroundInfo(applicationContext, PUMP_OPERATION_ID))
+            pumpScheduleCoordinator.awaitImmediateRelease(generation)
+        } finally {
+            DownloadExecutionNotificationController.release(applicationContext, owner)
+        }
+    }
+
+    private fun hasTransferJob(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            UidtDownloadJobService.hasAnyJob(applicationContext)
 
     companion object {
         internal const val OPERATION_ID_KEY = "operation_id"

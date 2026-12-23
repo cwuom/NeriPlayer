@@ -9,7 +9,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityPlatform
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.QualityOptionsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal const val DOWNLOAD_QUALITY_FOLLOW_PLAYBACK_CARD_TEST_TAG =
     "download-quality-follow-playback-card"
@@ -41,7 +41,7 @@ internal const val DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG =
 @Composable
 internal fun SettingsDownloadQualityContent() {
     val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val followPlaybackSetting = AutoSettingsSchema.download.downloadFollowPlaybackAudioQuality
     val initialFollowPlaybackQuality = remember(context) {
         readDownloadFollowPlaybackAudioQualityStartupValue(context)
@@ -86,7 +86,7 @@ internal fun SettingsDownloadQualityContent() {
 @Composable
 private fun DownloadQualityRows() {
     val repository = rememberAutoSettingSpecRepository()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val choices = remember {
         val schema = AutoSettingsSchema.download
         listOf(

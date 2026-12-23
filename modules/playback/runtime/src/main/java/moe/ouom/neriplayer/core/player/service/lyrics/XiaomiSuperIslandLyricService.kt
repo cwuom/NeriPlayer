@@ -98,14 +98,20 @@ internal class XiaomiSuperIslandLyricService : Service() {
                     // the process with ForegroundServiceDidNotStartInTimeException.
                     NPLogger.d(TAG, "Super Island lyric was cleared before the service started")
                     ensureForeground(buildWarmNotification())
-                    stopLyricForeground()
+                    stopLyricForeground(startId)
                 }
             }
-            ACTION_STOP -> stopLyricForeground()
+            ACTION_STOP -> if (pendingNotification == null) {
+                stopLyricForeground(startId)
+            } else {
+                // 停止指令送达前又来了新歌词，后面还排着一次前台启动，这时停掉服务会被系统判为违约并杀进程
+                NPLogger.d(TAG, "Super Island lyric resumed before the stop request arrived")
+                serviceRunning = true
+            }
             else -> {
                 if (!foregroundStarted) {
                     ensureForeground(buildWarmNotification())
-                    stopLyricForeground()
+                    stopLyricForeground(startId)
                 }
             }
         }
@@ -144,6 +150,8 @@ internal class XiaomiSuperIslandLyricService : Service() {
                 NPLogger.d(TAG, "Super Island lyric foreground service started with warm payload")
             }
         }
+        // 前一次停止可能没停掉服务，状态不改回来，之后的停止请求会被当成服务没在运行
+        serviceRunning = true
         // Keep an explicit notify() after startForeground(). Some HyperOS builds accept the
         // foreground notification but do not pass its Focus extras to SystemUI until the same
         // notification is updated through NotificationManager.
@@ -177,12 +185,12 @@ internal class XiaomiSuperIslandLyricService : Service() {
             }
             .build()
 
-    private fun stopLyricForeground() {
+    private fun stopLyricForeground(startId: Int) {
         foregroundStarted = false
         serviceRunning = false
-        pendingNotification = null
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // 之后还有启动请求时服务会留下来，由那次请求重新进入前台
+        stopSelfResult(startId)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

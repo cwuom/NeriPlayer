@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">ミニプレーヤーをタップか上にスワイプすると、変更をすぐ確認できます</string>
     <string name="onboarding_preview_hint_lyrics_desc">ミニプレーヤーをタップすると、歌詞画面で変更を確認できます</string>
     <string name="onboarding_preview_hint_open">開く</string>
+    <string name="onboarding_preview_button_notice">「%1$s」は初期設定の完了後に使えます</string>
     <string name="onboarding_controls_preview_lyric_1">ゆうべ東の風が吹いた</string>
     <string name="onboarding_controls_preview_lyric_2">まるで東へ流れる川のよう</string>
     <string name="onboarding_controls_preview_lyric_3">胸はどれほどの憂いを抱くのか</string>
