@@ -17,6 +17,7 @@ class AtomicReference<T>(initial: T) {
 
 class AtomicLong(initial: Long = 0) {
     private val state = kotlin.concurrent.atomics.AtomicLong(initial)
+    fun addAndGet(delta: Long): Long = state.addAndFetch(delta)
     fun get(): Long = state.load()
     fun set(value: Long) = state.store(value)
     fun incrementAndGet(): Long = state.addAndFetch(1)

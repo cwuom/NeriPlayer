@@ -2,24 +2,90 @@
 
 package java.time
 
-/** 只用来检查同步数据里的日期写法对不对 */
-class LocalDate private constructor(private val text: String) {
-    override fun toString(): String = text
+import platform.Foundation.NSDate
+import platform.Foundation.NSTimeZone
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.localTimeZone
+
+/** 公历日期，只到天 */
+class LocalDate private constructor(private val epochDay: Long) : Comparable<LocalDate> {
+    fun toEpochDay(): Long = epochDay
+    fun plusDays(days: Long): LocalDate = LocalDate(epochDay + days)
+    fun atStartOfDay(zone: ZoneOffset): ZonedDateTime = ZonedDateTime(epochDay * DAY_SECONDS - zone.totalSeconds)
+
+    override fun compareTo(other: LocalDate): Int = epochDay.compareTo(other.epochDay)
+    override fun equals(other: Any?): Boolean = other is LocalDate && other.epochDay == epochDay
+    override fun hashCode(): Int = epochDay.hashCode()
+
+    /** 按四百年一轮的公历周期换算，三月算一年的开头，闰日因此总在最后 */
+    override fun toString(): String {
+        val shifted = epochDay + EPOCH_SHIFT
+        val era = shifted.floorDiv(ERA_DAYS)
+        val day = shifted.mod(ERA_DAYS)
+        val year = (day - day / 1460 + day / 36524 - day / 146096) / 365
+        val rest = day - (365 * year + year / 4 - year / 100)
+        val month = (5 * rest + 2) / 153
+        val calendarMonth = if (month < 10) month + 3 else month - 9
+        val calendarYear = year + era * 400 + if (calendarMonth <= 2) 1 else 0
+        return listOf(calendarYear.toString().padStart(4, '0'), two(calendarMonth), two(rest - (153 * month + 2) / 5 + 1)).joinToString("-")
+    }
 
     companion object {
+        private const val DAY_SECONDS = 86_400L
+        private const val ERA_DAYS = 146_097L
+        private const val EPOCH_SHIFT = 719_468L
         private val pattern = Regex("(\\d{4})-(\\d{2})-(\\d{2})")
 
-        fun parse(text: String): LocalDate {
-            val (year, month, day) = requireNotNull(pattern.matchEntire(text)) { "invalid date" }.destructured
-            val leap = year.toInt().let { it % 4 == 0 && (it % 100 != 0 || it % 400 == 0) }
-            val days = when (month.toInt()) {
+        private fun two(value: Long): String = value.toString().padStart(2, '0')
+
+        fun now(): LocalDate = now(Clock.systemDefaultZone())
+        fun now(clock: Clock): LocalDate = LocalDate(clock.localSeconds().floorDiv(DAY_SECONDS))
+
+        fun of(year: Int, month: Int, day: Int): LocalDate {
+            val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+            val days = when (month) {
                 2 -> if (leap) 29 else 28
                 4, 6, 9, 11 -> 30
                 in 1..12 -> 31
                 else -> 0
             }
-            require(day.toInt() in 1..days) { "invalid date" }
-            return LocalDate(text)
+            require(day in 1..days) { "invalid date" }
+            val shifted = if (month <= 2) year - 1L else year.toLong()
+            val era = shifted.floorDiv(400L)
+            val yearOfEra = shifted.mod(400L)
+            val dayOfYear = (153 * (month + if (month > 2) -3 else 9) + 2) / 5 + day - 1
+            return LocalDate(era * ERA_DAYS + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - EPOCH_SHIFT)
         }
+
+        fun parse(text: String): LocalDate {
+            val (year, month, day) = requireNotNull(pattern.matchEntire(text)) { "invalid date" }.destructured
+            return of(year.toInt(), month.toInt(), day.toInt())
+        }
+    }
+}
+
+class ZonedDateTime internal constructor(private val epochSeconds: Long) {
+    fun toInstant(): Instant = Instant(epochSeconds)
+}
+
+class Instant internal constructor(internal val epochSeconds: Long)
+
+class ZoneOffset private constructor(internal val totalSeconds: Int) {
+    companion object {
+        val UTC = ZoneOffset(0)
+    }
+}
+
+/** 只回答“现在是哪一天”，时区跟着系统或者由调用方给定 */
+class Clock private constructor(private val now: () -> Long, private val offset: (Long) -> Int) {
+    internal fun localSeconds(): Long = now().let { it + offset(it) }
+
+    companion object {
+        fun systemDefaultZone(): Clock = Clock(
+            { kotlin.time.Clock.System.now().epochSeconds },
+            { NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(it.toDouble())).toInt() }
+        )
+
+        fun fixed(instant: Instant, zone: ZoneOffset): Clock = Clock({ instant.epochSeconds }, { zone.totalSeconds })
     }
 }

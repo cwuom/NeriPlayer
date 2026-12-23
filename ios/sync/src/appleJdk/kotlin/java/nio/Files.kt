@@ -52,6 +52,7 @@ enum class FileVisitResult { CONTINUE, TERMINATE }
 
 class NoSuchFileException(file: String) : IOException("no such file: $file")
 class FileAlreadyExistsException(file: String) : IOException("file already exists: $file")
+class AtomicMoveNotSupportedException(message: String) : IOException(message)
 
 internal fun openFlags(options: Array<out OpenOption>): Int {
     val writes = StandardOpenOption.WRITE in options || StandardOpenOption.APPEND in options

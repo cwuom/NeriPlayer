@@ -1,8 +1,10 @@
 package okhttp3
 
+import java.net.InetAddress
 import java.net.URLDecoder
+import platform.Foundation.NSURL
 
-/** 解析、转义和拼接规则与 OkHttp 相同；只支持 http 和 https */
+/** 解析、转义和拼接规则与 OkHttp 相同；只支持 http 和 https。IPv6 地址的 [host] 不带方括号 */
 class HttpUrl private constructor(
     val scheme: String,
     private val credentials: String,
@@ -16,8 +18,13 @@ class HttpUrl private constructor(
     val pathSegments: List<String> get() = encodedSegments.map(::decode)
     val pathSize: Int get() = encodedSegments.size
     val query: String? get() = encodedQuery?.let { URLDecoder.decode(it, "UTF-8") }
+    fun queryParameter(name: String): String? =
+        encodedQuery?.split('&')?.firstOrNull { URLDecoder.decode(it.substringBefore('='), "UTF-8") == name }?.substringAfter('=', "")?.let { URLDecoder.decode(it, "UTF-8") }
+
     val fragment: String? get() = encodedFragment?.let(::decode)
     val isHttps: Boolean get() = scheme == "https"
+    val username: String get() = decode(credentials.removeSuffix("@").substringBefore(':'))
+    val password: String get() = decode(credentials.removeSuffix("@").substringAfter(':', ""))
 
     fun newBuilder(): Builder = Builder(this)
 
@@ -39,7 +46,7 @@ class HttpUrl private constructor(
     }.getOrNull()
 
     override fun toString(): String = buildString {
-        append(scheme).append("://").append(credentials).append(host)
+        append(scheme).append("://").append(credentials).append(if (':' in host) "[$host]" else host)
         if (port != defaultPort(scheme)) append(':').append(port)
         append(encodedPath)
         if (encodedQuery != null) append('?').append(encodedQuery)
@@ -114,7 +121,7 @@ class HttpUrl private constructor(
         fun String.toHttpUrl(): HttpUrl = parse(this)
         fun String.toHttpUrlOrNull(): HttpUrl? = runCatching { parse(this) }.getOrNull()
 
-        private fun defaultPort(scheme: String): Int = if (scheme == "https") 443 else 80
+        fun defaultPort(scheme: String): Int = if (scheme == "https") 443 else 80
 
         private fun parse(text: String): HttpUrl {
             val match = requireNotNull(authority.matchEntire(text.trim())) { "Expected URL scheme 'http' or 'https'" }
@@ -123,11 +130,24 @@ class HttpUrl private constructor(
             val credentials = server.substringBeforeLast('@', "").let { if (it.isEmpty()) "" else "$it@" }
             val address = server.substringAfterLast('@')
             val portText = address.substringAfterLast(']').substringAfter(':', "")
-            val host = address.removeSuffix(if (portText.isEmpty()) "" else ":$portText").removeSuffix(":").lowercase()
-            require(host.isNotEmpty() && host.none { it <= ' ' || it in "\"<>\\^`{|}%" }) { "Invalid URL host: \"$host\"" }
+            val host = canonicalHost(address.removeSuffix(if (portText.isEmpty()) "" else ":$portText").removeSuffix(":"))
             val port = if (portText.isEmpty()) defaultPort(scheme) else requireNotNull(portText.toIntOrNull()?.takeIf { it in 1..65535 }) { "Invalid URL port: \"$portText\"" }
             val (path, query, fragment) = split(match.groupValues[3])
             return HttpUrl(scheme, credentials, host, port, canonicalPath(path.drop(1)), query, fragment)
+        }
+
+        /** IPv6 换成统一写法，中文域名换成 punycode，同一台服务器只有一种写法 */
+        private fun canonicalHost(raw: String): String {
+            if (raw.startsWith("[") && raw.endsWith("]")) return shortest(InetAddress.getByName(raw).hostAddress)
+            val host = if (raw.all { it.code < 0x80 }) raw.lowercase() else NSURL.URLWithString("http://$raw/")?.host.orEmpty().lowercase()
+            require(host.isNotEmpty() && host.all { it in '!'..'~' && it !in "\"<>\\^`{|}%[]:@" }) { "Invalid URL host: \"$raw\"" }
+            return host
+        }
+
+        /** 最长的一串零缩写成 `::` */
+        private fun shortest(address: String): String {
+            val run = Regex("(?:^|:)0(?::0)+(?=:|$)").findAll(address).maxByOrNull { it.value.count { char -> char == '0' } } ?: return address
+            return address.substring(0, run.range.first) + "::" + address.substring(run.range.last + 1).removePrefix(":")
         }
 
         private fun split(text: String): Triple<String, String?, String?> {

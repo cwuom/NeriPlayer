@@ -31,8 +31,6 @@ annotation class Skipped(val type: KClass<out Throwable>)
 val Throwable.suppressed: Array<Throwable> get() = suppressedExceptions.toTypedArray()
 fun ByteArray.clone(): ByteArray = copyOf()
 
-fun File.readText(charset: java.nio.charset.Charset = Charsets.UTF_8): String = readBytes().toString(charset)
-fun File.writeText(text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) = writeBytes(text.toByteArray(charset))
 fun File.appendBytes(bytes: ByteArray) = java.io.FileOutputStream(this, append = true).use { it.write(bytes) }
 fun File.canWrite(): Boolean = platform.posix.access(path, platform.posix.W_OK) == 0
 fun File.setWritable(writable: Boolean, @Suppress("UNUSED_PARAMETER") ownerOnly: Boolean = true): Boolean {
@@ -59,17 +57,6 @@ fun java.nio.file.Files.isSymbolicLink(path: java.nio.file.Path): Boolean =
     java.nio.file.Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
         !java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
         !java.nio.file.Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-
-@Suppress("UnusedReceiverParameter")
-fun <T> java.util.concurrent.ConcurrentHashMap.Companion.newKeySet(): MutableSet<T> = LockedSet()
-
-private class LockedSet<T> : AbstractMutableSet<T>() {
-    private val values = LinkedHashSet<T>()
-    override val size: Int get() = synchronized(this) { values.size }
-    override fun add(element: T): Boolean = synchronized(this) { values.add(element) }
-    override fun iterator(): MutableIterator<T> = synchronized(this) { values.toMutableSet() }.iterator()
-}
-
 
 @Suppress("UnusedReceiverParameter")
 fun <T> java.util.Collections.enumeration(values: Collection<T>): Iterator<T> = values.iterator()

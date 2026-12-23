@@ -205,7 +205,7 @@ internal class TurnWatchdog(
             armed = false
             val current = now()
             running.entries.firstOrNull { current - it.value >= hardLimitMillis }?.key.also {
-                if (it == null && running.isNotEmpty()) arm()
+                if (running.isNotEmpty()) arm()
             }
         }
         if (stuck != null) onStuck(stuck)

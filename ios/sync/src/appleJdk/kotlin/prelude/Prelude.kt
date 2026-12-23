@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.kmp.jdk
 
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.nio.charset.Charset
 import java.util.Locale
 import kotlin.contracts.ExperimentalContracts
@@ -26,10 +27,6 @@ import platform.Foundation.NSRecursiveLock
 
 typealias Volatile = kotlin.concurrent.Volatile
 
-/** 苹果平台上不起作用，带它的类只能在一条串行队列里用 */
-@Target(AnnotationTarget.FUNCTION)
-annotation class Synchronized
-
 object Charsets {
     val UTF_8: Charset = Charset.UTF_8
     val US_ASCII: Charset = Charset.US_ASCII
@@ -46,6 +43,9 @@ fun String(bytes: ByteArray, charset: Charset): String = charset.decode(bytes, 0
 
 @Suppress("FunctionName")
 fun String(bytes: ByteArray, offset: Int, length: Int, charset: Charset): String = charset.decode(bytes, offset, length)
+
+fun File.readText(charset: Charset = Charset.UTF_8): String = readBytes().toString(charset)
+fun File.writeText(text: String, charset: Charset = Charset.UTF_8) = writeBytes(text.toByteArray(charset))
 
 fun String.lowercase(@Suppress("UNUSED_PARAMETER") locale: Locale): String = lowercase()
 fun String.uppercase(@Suppress("UNUSED_PARAMETER") locale: Locale): String = uppercase()
@@ -127,6 +127,9 @@ object Math {
 }
 
 object Character {
+    const val MAX_RADIX = 36
+
+    fun digit(char: Char, radix: Int): Int = char.digitToIntOrNull(radix) ?: -1
     fun isHighSurrogate(char: Char): Boolean = char.isHighSurrogate()
     fun isLowSurrogate(char: Char): Boolean = char.isLowSurrogate()
     fun toChars(codePoint: Int): CharArray = if (codePoint < 0x10000) charArrayOf(codePoint.toChar()) else charArrayOf(

@@ -48,41 +48,70 @@ import platform.posix.memcpy
 /** 归档里的文件最大 12 MB，多收一点让上层报“太大”，再多就直接断开 */
 private const val MAX_BODY_BYTES = 13L * 1024 * 1024
 private const val MAX_REDIRECTS = 20
-
 private const val DEFAULT_IDLE_MS = 60_000L
+private const val DEFAULT_CONNECT_MS = 10_000L
 
 /** [callMs] 限制整个请求，0 表示不限；[idleMs] 是多久没有任何数据往来才放弃，慢网络传大文件不会被它掐断 */
-class OkHttpClient internal constructor(
-    internal val callMs: Long,
-    internal val idleMs: Long,
-    internal val followsRedirects: Boolean,
+internal data class ClientSettings(
+    val callMs: Long = 0L,
+    val idleMs: Long = DEFAULT_IDLE_MS,
+    val connectMs: Long = DEFAULT_CONNECT_MS,
+    val followsRedirects: Boolean = true,
     /** 只管长连接：隔多久问一次对面还在不在，0 表示不问 */
-    private val pingMs: Long
+    val pingMs: Long = 0L,
+    val interceptors: List<Interceptor> = emptyList(),
+    val networkInterceptors: List<Interceptor> = emptyList(),
+    val cookies: CookieJar = CookieJar.NO_COOKIES,
+    val dns: Dns = Dns.SYSTEM,
+    val dispatcher: Dispatcher = Dispatcher(),
+    val pool: ConnectionPool = ConnectionPool(),
+    val wires: WireFactory = WireFactory(::NetworkWire)
 ) {
-    constructor() : this(0L, DEFAULT_IDLE_MS, true, 0L)
+    /** 系统网络栈不给看连到了哪个地址，也不能插手中间的步骤。装了拦截器的客户端自己走套接字 */
+    val usesSockets: Boolean get() = interceptors.isNotEmpty() || networkInterceptors.isNotEmpty() || dns !== Dns.SYSTEM
+}
 
-    fun newCall(request: Request): Call = Call(this, request)
-    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(request, listener, pingMs)
-    fun newBuilder(): Builder = Builder(callMs, idleMs, followsRedirects, pingMs)
+class OkHttpClient internal constructor(internal val settings: ClientSettings) {
+    constructor() : this(ClientSettings())
 
-    class Builder internal constructor(private var callMs: Long, private var idleMs: Long, private var followsRedirects: Boolean, private var pingMs: Long) {
-        constructor() : this(0L, DEFAULT_IDLE_MS, true, 0L)
+    fun newCall(request: Request): Call = Call(settings, request)
+    fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = openWebSocket(request, listener, settings.pingMs)
+    fun newBuilder(): Builder = Builder(settings)
 
-        fun callTimeout(amount: Long, unit: TimeUnit): Builder = apply { callMs = unit.toMillis(amount) }
-        fun connectTimeout(@Suppress("UNUSED_PARAMETER") amount: Long, @Suppress("UNUSED_PARAMETER") unit: TimeUnit): Builder = this
-        fun readTimeout(amount: Long, unit: TimeUnit): Builder = apply { idleMs = unit.toMillis(amount).takeIf { it > 0 } ?: DEFAULT_IDLE_MS }
+    class Builder internal constructor(private var settings: ClientSettings) {
+        private val interceptors = settings.interceptors.toMutableList()
+        private val networkInterceptors = settings.networkInterceptors.toMutableList()
+
+        constructor() : this(ClientSettings())
+
+        private inline fun change(update: ClientSettings.() -> ClientSettings): Builder = apply { settings = settings.update() }
+
+        fun callTimeout(amount: Long, unit: TimeUnit): Builder = change { copy(callMs = unit.toMillis(amount)) }
+        fun connectTimeout(amount: Long, unit: TimeUnit): Builder = change { copy(connectMs = unit.toMillis(amount).takeIf { it > 0 } ?: DEFAULT_CONNECT_MS) }
+        fun readTimeout(amount: Long, unit: TimeUnit): Builder = change { copy(idleMs = unit.toMillis(amount).takeIf { it > 0 } ?: DEFAULT_IDLE_MS) }
         fun writeTimeout(@Suppress("UNUSED_PARAMETER") amount: Long, @Suppress("UNUSED_PARAMETER") unit: TimeUnit): Builder = this
-        fun pingInterval(amount: Long, unit: TimeUnit): Builder = apply { pingMs = unit.toMillis(amount) }
-        fun followRedirects(follow: Boolean): Builder = apply { followsRedirects = follow }
+        fun pingInterval(amount: Long, unit: TimeUnit): Builder = change { copy(pingMs = unit.toMillis(amount)) }
+        fun followRedirects(follow: Boolean): Builder = change { copy(followsRedirects = follow) }
         fun followSslRedirects(@Suppress("UNUSED_PARAMETER") follow: Boolean): Builder = this
-        fun build(): OkHttpClient = OkHttpClient(callMs, idleMs, followsRedirects, pingMs)
+        fun interceptors(): MutableList<Interceptor> = interceptors
+        fun networkInterceptors(): MutableList<Interceptor> = networkInterceptors
+        fun addInterceptor(interceptor: Interceptor): Builder = apply { interceptors += interceptor }
+        fun addNetworkInterceptor(interceptor: Interceptor): Builder = apply { networkInterceptors += interceptor }
+        fun cookieJar(jar: CookieJar): Builder = change { copy(cookies = jar) }
+        fun dns(dns: Dns): Builder = change { copy(dns = dns) }
+        fun dispatcher(dispatcher: Dispatcher): Builder = change { copy(dispatcher = dispatcher) }
+        /** 从来不缓存 */
+        fun cache(@Suppress("UNUSED_PARAMETER") cache: Nothing?): Builder = this
+        /** 换掉或包住底下的连接，测试用它扮演有证书的服务器 */
+        fun wires(wrap: (WireFactory) -> WireFactory): Builder = change { copy(wires = wrap(wires), pool = ConnectionPool()) }
+        fun build(): OkHttpClient = OkHttpClient(settings.copy(interceptors = interceptors.toList(), networkInterceptors = networkInterceptors.toList()))
     }
 }
 
-class Call internal constructor(private val client: OkHttpClient, private val request: Request) {
+class Call internal constructor(private val client: ClientSettings, private val request: Request) {
     private val timeout = CallTimeout()
-    private var task: NSURLSessionTask? = null
-    private var redirects = 0
+    /** 正在进行的那一段，取消时从别的线程掐断 */
+    private var active: (() -> Unit)? = null
 
     @Volatile private var cancelled = false
     @Volatile private var finished = false
@@ -93,10 +122,26 @@ class Call internal constructor(private val client: OkHttpClient, private val re
 
     fun cancel() {
         cancelled = true
-        synchronized(this) { task }?.cancel()
+        abort()
+    }
+
+    private fun abort() = synchronized(this) { active }?.invoke()
+
+    /** 换成新的一段；已经取消或超时的当场掐断 */
+    internal fun attach(stop: () -> Unit) {
+        synchronized(this) { active = stop }
+        if (cancelled || expired) stop()
+    }
+
+    /** 连接断开的原因可能是超时或取消，换成调用方认得的错误 */
+    internal fun explain(error: IOException): IOException = when {
+        expired -> java.net.SocketTimeoutException("timeout")
+        cancelled -> IOException("Canceled")
+        else -> error
     }
 
     fun execute(): Response {
+        if (client.usesSockets) return watched { SocketExchange(client, this).run(request) }
         val condition = NSCondition()
         var outcome: Result<Response>? = null
         start { result ->
@@ -111,54 +156,70 @@ class Call internal constructor(private val client: OkHttpClient, private val re
         return outcome!!.getOrThrow()
     }
 
-    fun enqueue(callback: Callback) = start { result ->
-        result.fold({ callback.onResponse(this, it) }, { callback.onFailure(this, it as IOException) })
+    fun enqueue(callback: Callback) {
+        if (!client.usesSockets) return start { result ->
+            result.fold({ callback.onResponse(this, it) }, { callback.onFailure(this, it as IOException) })
+        }
+        client.dispatcher.enqueue(request.url.host) {
+            watched {
+                runCatching { SocketExchange(client, this).run(request) }.fold(
+                    { callback.onResponse(this, it) },
+                    { callback.onFailure(this, it as? IOException ?: IOException(it.message ?: "request failed", it)) }
+                )
+            }
+        }
+    }
+
+    private inline fun <T> watched(block: () -> T): T {
+        limitTime()
+        try {
+            return block()
+        } finally {
+            finished = true
+        }
+    }
+
+    private fun limitTime() {
+        val budget = timeout.milliseconds.takeIf { it > 0 } ?: client.callMs
+        if (budget <= 0) return
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, budget * NSEC_PER_MSEC.toLong()), dispatch_get_global_queue(0, 0u)) {
+            if (!finished) {
+                expired = true
+                abort()
+            }
+        }
     }
 
     private fun start(finish: (Result<Response>) -> Unit) {
-        val budget = timeout.milliseconds.takeIf { it > 0 } ?: client.callMs
-        if (budget > 0) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, budget * NSEC_PER_MSEC.toLong()), dispatch_get_global_queue(0, 0u)) {
-                if (!finished) {
-                    expired = true
-                    synchronized(this) { task }?.cancel()
-                }
-            }
-        }
-        send(request) { result ->
+        limitTime()
+        send(request, 0) { result ->
             finished = true
             finish(if (expired && result.isFailure) Result.failure(java.net.SocketTimeoutException("timeout")) else result)
         }
     }
 
-    private fun send(request: Request, finish: (Result<Response>) -> Unit) {
+    private fun send(request: Request, redirects: Int, finish: (Result<Response>) -> Unit) {
         val native = request.toNative(client.idleMs) ?: return finish(Result.failure(IOException("invalid url")))
-        Transport.start(native, onStarted = { started ->
-            synchronized(this) { task = started }
-            if (cancelled || expired) started.cancel()
-        }) { result ->
+        Transport.start(native, onStarted = { started -> attach(started::cancel) }) { result ->
             val reply = result.getOrElse { return@start finish(Result.failure(it)) }
-            val response = Response(request, reply.code, reply.headers, ResponseBody(reply.body, reply.length, reply.headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value))
+            val headers = Headers(reply.headers.toList())
+            val response = Response(request, reply.code, "", headers, ResponseBody(reply.body, reply.length, headers["Content-Type"]))
             val next = if (client.followsRedirects && redirects < MAX_REDIRECTS) redirect(request, response) else null
-            if (next == null) return@start finish(Result.success(response))
-            redirects++
-            send(next, finish)
+            if (next == null) finish(Result.success(response)) else send(next, redirects + 1, finish)
         }
     }
+}
 
-    /** 换了服务器就不带登录信息；会改写数据的请求只跟随 307 和 308，和 OkHttp 一致 */
-    private fun redirect(request: Request, response: Response): Request? {
-        if (response.code !in setOf(300, 301, 302, 303, 307, 308)) return null
-        val target = response.header("Location")?.let(request.url::resolve) ?: return null
-        val keepsMethod = response.code == 307 || response.code == 308 || request.method in setOf("GET", "HEAD", "PROPFIND")
-        val sameServer = target.scheme == request.url.scheme && target.host == request.url.host && target.port == request.url.port
-        return Request(
-            target,
-            if (keepsMethod) request.method else "GET",
-            request.headers.filter { sameServer || !it.first.equals("Authorization", ignoreCase = true) },
-            request.body.takeIf { keepsMethod }
-        )
-    }
+/** 换了服务器就不带登录信息；会改写数据的请求只跟随 307 和 308，和 OkHttp 一致 */
+internal fun redirect(request: Request, response: Response): Request? {
+    if (response.code !in setOf(300, 301, 302, 303, 307, 308)) return null
+    val target = response.header("Location")?.let(request.url::resolve) ?: return null
+    val keepsMethod = response.code == 307 || response.code == 308 || request.method in setOf("GET", "HEAD", "PROPFIND")
+    val sameServer = target.scheme == request.url.scheme && target.host == request.url.host && target.port == request.url.port
+    val builder = request.newBuilder().url(target)
+    if (!keepsMethod) builder.method("GET", null)
+    if (!sameServer) builder.removeHeader("Authorization")
+    return builder.build()
 }
 
 private fun Request.toNative(idleMs: Long): NSURLRequest? {
@@ -166,7 +227,7 @@ private fun Request.toNative(idleMs: Long): NSURLRequest? {
     return NSMutableURLRequest.requestWithURL(address).apply {
         setHTTPMethod(method)
         setTimeoutInterval(idleMs / 1000.0)
-        headers.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
+        headers.pairs.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
         body?.let { body ->
             body.contentType?.let { setValue(it.toString(), forHTTPHeaderField = "Content-Type") }
             setHTTPBody(if (body.bytes.isEmpty()) NSData() else body.bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = body.bytes.size.convert()) })
