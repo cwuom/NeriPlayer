@@ -88,10 +88,30 @@ data class ModSourceSpec(
     val name: String,
     val qualities: List<String> = emptyList(),
     val methods: List<String> = emptyList(),
-    val login: ModLoginSpec? = null
+    val login: ModLoginSpec? = null,
+    val icon: ModIcon? = null,
+    /** [qualities] 里由模组自己命名的那些，四个通用的档位不在里面 */
+    val levels: List<ModQualityLevel> = emptyList(),
+    /** 能搜哪几类，空的就是只能搜歌 */
+    val kinds: List<ModListKind> = emptyList(),
+    /** 探索页的分类 */
+    val tags: List<ModSourceTag> = emptyList(),
+    /** 哪些网站的链接归这个模组认 */
+    val linkHosts: List<String> = emptyList()
 ) {
     fun supports(method: String): Boolean = method in methods
 }
+
+/** 模组自己的音质档位，排在前面的低。[like] 是四个通用档位里最接近的一个 */
+@Serializable
+data class ModQualityLevel(val id: String, val title: String, val detail: String? = null, val like: String? = null)
+
+/** 一类内容。[type] 是 songs、albums、artists 或 playlists，[title] 为空时用应用自己的叫法 */
+@Serializable
+data class ModListKind(val id: String, val title: String? = null, val type: String = id)
+
+@Serializable
+data class ModSourceTag(val id: String, val title: String)
 
 /** 填表、扫码和网页三种登录方式可以只提供一种，也可以都有，由用户挑 */
 @Serializable

@@ -872,7 +872,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
         /** 闲置后第一帧要先把脚本启动起来 */
         private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
-        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "neri.js")
+        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "source.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000

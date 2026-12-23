@@ -22,7 +22,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeThreshold
 private val TwoFingerSwipeThreshold = 64.dp
 private val DoubleTapReach = 48.dp
 
-/** 封面和歌词自己的点击处已经在认的，见 [modCoverTaps]、[modLyricHold] 和 [modCoverDrag] */
+/** 封面和歌词自己的点击处已经在认的，见 [modCoverTaps]、[modLyricHold] 和 [coverDrag] */
 private val readElsewhere = mapOf(
     GestureArea.Cover to setOf(GestureKind.Tap, GestureKind.DoubleTap, GestureKind.LongPress, GestureKind.Drag),
     GestureArea.Lyrics to setOf(GestureKind.LongPress),
