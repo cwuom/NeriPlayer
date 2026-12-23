@@ -83,6 +83,8 @@ The name of the open file is at the top of the editor. Tap it for the list of fi
 | Use a function from another file | Type its name. Completion says which file it comes from and adds the `import` line for you |
 | Continue on a computer | Export a ZIP and unpack it. That is the source |
 
+With a hardware keyboard, `Ctrl+P` opens the list of files, `F12` or `Ctrl+B` goes to where the name under the cursor is written, and `Alt+←` takes you back.
+
 Mods made of a single file open and look as they always did. When you want to add a file to one, the app first asks whether to turn it into a package and checks that the script still runs in one. If it does not, the app says why and changes nothing. The ID stays the same, so settings and data are kept.
 
 Turn the phone sideways to read long lines. On tablets and unfolded phones the panel stays to the right of the code.
