@@ -106,6 +106,7 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -233,6 +234,7 @@ internal fun MoreOptionsMainContent(
                 DislikeArtistAction(originalSong)
             }
         }
+        ModMenuActions(originalSong, onDismissSheet)
     }
 }
 

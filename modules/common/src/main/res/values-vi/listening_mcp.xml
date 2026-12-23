@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">MCP trong mạng nội bộ</string>
-    <string name="mcp_desc">Bật dịch vụ rồi dán prompt vào ứng dụng AI cùng mạng để hỏi về việc nghe nhạc của bạn.</string>
+    <string name="mcp_desc">Bật dịch vụ rồi dán prompt vào ứng dụng AI cùng mạng để hỏi về việc nghe nhạc của bạn hoặc nhờ AI viết mod.</string>
     <string name="mcp_port">Cổng</string>
     <string name="mcp_starting">Đang khởi động…</string>
     <string name="mcp_running">MCP mạng nội bộ đang chạy</string>
@@ -15,4 +15,30 @@
     <string name="mcp_failed">Không bật được dịch vụ. Thử cổng khác.</string>
     <string name="mcp_token_failed">Không đọc hoặc lưu được access token. Hãy thử lại.</string>
     <string name="mcp_share">Chia sẻ qua MCP</string>
+    <string name="mcp_mods">Cho phép công cụ AI phát triển mod</string>
+    <string name="mcp_mods_desc">Các công cụ AI đã kết nối có thể viết mod, chạy mod và đọc nhật ký của mod. Chúng chỉ truy cập được mod do chúng viết và mod bạn chia sẻ với chúng. Bạn vẫn phải chấp thuận mỗi mod mới và quyền mới trên thiết bị này</string>
+    <string name="mcp_usb">Chỉ kết nối USB</string>
+    <string name="mcp_usb_desc">Không truy cập được từ mạng nội bộ. Hãy nối máy tính bằng cáp và chuyển tiếp cổng bằng adb</string>
+    <string name="mcp_copy_config">Sao chép cấu hình ứng dụng khách</string>
+    <string name="mcp_recent">Hoạt động gần đây</string>
+    <string name="mcp_prompt_mods">Bạn cũng có thể viết mod cho NeriPlayer bằng các công cụ có tên bắt đầu bằng mod_. Hãy gọi mod_guide trước khi bắt đầu.</string>
+    <string name="mcp_requests">Yêu cầu mod từ công cụ AI</string>
+    <string name="mcp_request_title">Một công cụ AI muốn cài đặt \"%1$s\"</string>
+    <string name="mcp_request_text">Nhấn để xem mod cần những quyền nào</string>
+    <string name="mcp_action_guide">Đọc hướng dẫn</string>
+    <string name="mcp_action_list">Xem danh sách mod</string>
+    <string name="mcp_action_read">Đọc mã nguồn</string>
+    <string name="mcp_action_check">Kiểm tra mã</string>
+    <string name="mcp_action_write">Gửi một mod</string>
+    <string name="mcp_action_edit">Sửa mã nguồn</string>
+    <string name="mcp_action_run">Chạy thử một phần</string>
+    <string name="mcp_action_logs">Đọc nhật ký</string>
+    <string name="mcp_action_api">Tra cứu API</string>
+    <string name="mcp_action_icon">Tìm biểu tượng</string>
+    <string name="mcp_action_texts">Tra cứu văn bản ứng dụng</string>
+    <string name="mcp_action_undo">Quay lại phiên bản trước</string>
+    <string name="mcp_action_preview">Xem bản xem trước</string>
+    <string name="mcp_action_settings">Đọc hoặc thay đổi cài đặt</string>
+    <string name="mcp_action_storage">Đọc hoặc thay đổi dữ liệu đã lưu</string>
+    <string name="mcp_action_other">Thao tác khác</string>
 </resources>

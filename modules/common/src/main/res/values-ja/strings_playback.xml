@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">注意</string>
     <string name="player_loud_volume_risk_high">高リスク</string>
     <string name="player_loud_volume_risk_critical">非常に高リスク</string>
+    <string name="player_usb_exclusive_blocked_hint">機器を確認してやり直すか、USB排他をオフにしてシステムの出力で再生できます。</string>
+    <string name="player_usb_exclusive_turn_off_and_play">オフにして再生を続ける</string>
     <string name="player_shuffle_play">シャッフル再生</string>
     <string name="player_play_all">すべて再生</string>
     <string name="player_play_selected">選択を再生</string>
@@ -182,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">キャッシュの形式（%1$s）をこの機器は再生できず、オフラインです</string>
     <string name="dlna_device_options">機器オプションを開く</string>
     <string name="dlna_remove_manual_device">手動追加の機器を削除</string>
+    <string name="player_queue_refused_by_mod">Modがキューのすべての曲の再生を拒否しました</string>
 </resources>

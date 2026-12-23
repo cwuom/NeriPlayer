@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">Local network MCP</string>
-    <string name="mcp_desc">Start the service, then paste the prompt into an AI app on the same network to ask about your listening.</string>
+    <string name="mcp_desc">Start the service, then paste the prompt into an AI app on the same network to ask about your listening or have it write mods for you.</string>
     <string name="mcp_port">Port</string>
     <string name="mcp_starting">Starting…</string>
     <string name="mcp_running">Local network MCP is running</string>
@@ -15,4 +15,30 @@
     <string name="mcp_failed">Couldn\'t start the service. Try a different port.</string>
     <string name="mcp_token_failed">Couldn\'t read or save the access token. Try again.</string>
     <string name="mcp_share">Share via MCP</string>
+    <string name="mcp_mods">Let AI tools develop mods</string>
+    <string name="mcp_mods_desc">Connected AI tools can write mods, run them and read their logs. They only reach mods they wrote and mods you share with them. You still approve every new mod and permission on this device</string>
+    <string name="mcp_usb">USB connections only</string>
+    <string name="mcp_usb_desc">Not reachable from the local network. Connect a computer by cable and forward the port with adb</string>
+    <string name="mcp_copy_config">Copy client configuration</string>
+    <string name="mcp_recent">Recent activity</string>
+    <string name="mcp_prompt_mods">You can also write mods for NeriPlayer with the tools that start with mod_. Call mod_guide before you begin.</string>
+    <string name="mcp_requests">Mod requests from AI tools</string>
+    <string name="mcp_request_title">An AI tool wants to install “%1$s”</string>
+    <string name="mcp_request_text">Tap to see the permissions it needs</string>
+    <string name="mcp_action_guide">Read the guide</string>
+    <string name="mcp_action_list">Listed mods</string>
+    <string name="mcp_action_read">Read the source</string>
+    <string name="mcp_action_check">Checked code</string>
+    <string name="mcp_action_write">Sent a mod</string>
+    <string name="mcp_action_edit">Edited the source</string>
+    <string name="mcp_action_run">Ran a part</string>
+    <string name="mcp_action_logs">Read the logs</string>
+    <string name="mcp_action_api">Looked up the API</string>
+    <string name="mcp_action_icon">Looked for icons</string>
+    <string name="mcp_action_texts">Looked up app texts</string>
+    <string name="mcp_action_undo">Went back a version</string>
+    <string name="mcp_action_preview">Looked at a preview</string>
+    <string name="mcp_action_settings">Read or changed the settings</string>
+    <string name="mcp_action_storage">Read or changed the saved data</string>
+    <string name="mcp_action_other">Something else</string>
 </resources>

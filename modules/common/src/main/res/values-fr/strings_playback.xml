@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">Attention</string>
     <string name="player_loud_volume_risk_high">Risque élevé</string>
     <string name="player_loud_volume_risk_critical">Risque très élevé</string>
+    <string name="player_usb_exclusive_blocked_hint">Vérifiez l’appareil et réessayez, ou désactivez l’USB exclusif pour passer par la sortie système.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Désactiver et continuer</string>
     <string name="player_shuffle_play">Lecture aléatoire</string>
     <string name="player_play_all">Tout lire</string>
     <string name="player_play_selected">Lire la sélection</string>
@@ -183,4 +185,5 @@
     <string name="dlna_err_cached_format_unsupported">Format en cache (%1$s) illisible sur cet appareil, et vous êtes hors ligne</string>
     <string name="dlna_device_options">Options de l’appareil</string>
     <string name="dlna_remove_manual_device">Retirer l’appareil ajouté</string>
+    <string name="player_queue_refused_by_mod">Un mod a refusé tous les titres de la file</string>
 </resources>

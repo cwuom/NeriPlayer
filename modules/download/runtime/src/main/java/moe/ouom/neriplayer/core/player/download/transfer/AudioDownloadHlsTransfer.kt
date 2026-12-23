@@ -177,9 +177,8 @@ internal class AudioDownloadHlsTransfer(
             attemptId = attemptId,
             operationId = operationId
         )
-        val segmentUrls = AudioHlsSegmentSupport.parseSegmentUrls(
-            loadedPlaylist.finalUrl,
-            playlistText
+        val segmentUrls = AudioHlsSegmentSupport.ownedSegmentUrls(
+            playlistRequest, loadedPlaylist.finalUrl, playlistText
         )
         if (segmentUrls.isEmpty()) {
             throw IllegalStateException("HLS playlist contains no segments")
@@ -317,6 +316,7 @@ internal class AudioDownloadHlsTransfer(
                                 throw IllegalStateException("HTTP ${response.code}")
                             }
                             response.body.source().use { source ->
+                                AudioHlsSegmentSupport.requirePackedAudio(segmentRequest, source)
                                 AudioHlsSegmentSupport.copySegment(
                                     source = source,
                                     sink = sink,

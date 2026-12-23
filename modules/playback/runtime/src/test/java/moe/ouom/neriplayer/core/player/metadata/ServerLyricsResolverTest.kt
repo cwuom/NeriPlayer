@@ -38,7 +38,7 @@ class ServerLyricsResolverTest {
     @Test fun `server lyrics take precedence and never call the online matcher`() = runTest {
         val original = listOf(LyricEntry("server", 0, 1000))
         val resolved = ServerLyricsResolver().resolve(song, true, 0, 0,
-            serverLyrics = { original }, matchLyrics = { error("must not match") })
+            catalogLyrics = { ServerLyricsResult(original) }, matchLyrics = { error("must not match") })
         assertEquals(original, resolved.lyrics)
         assertFalse(resolved.matchedOnline)
         assertTrue(resolved.translatedLyrics.isEmpty())
@@ -46,7 +46,7 @@ class ServerLyricsResolverTest {
 
     @Test fun `missing lyrics reuse matcher metadata sources and one candidate for all tracks`() = runTest {
         var requested: EditableLyricMatchRequest? = null
-        val resolved = ServerLyricsResolver().resolve(song, false, 0, 0, serverLyrics = { emptyList() },
+        val resolved = ServerLyricsResolver().resolve(song, false, 0, 0, catalogLyrics = { catalog() },
             matchLyrics = { requested = it; listOf(match()) })
         assertEquals("Song", requested?.trackName)
         assertEquals("Artist", requested?.artistName)
@@ -67,7 +67,7 @@ class ServerLyricsResolverTest {
             match(confidence = EditableLyricMatchConfidence.MEDIUM), match(fit = EditableLyricTimelineFit.OVERFLOWS))
         for (candidate in rejected) {
             val resolved = ServerLyricsResolver().resolve(song, true, 0, 0,
-                serverLyrics = { emptyList() }, matchLyrics = { listOf(candidate) })
+                catalogLyrics = { catalog() }, matchLyrics = { listOf(candidate) })
             assertTrue(candidate.toString(), resolved.lyrics.isEmpty())
         }
     }
@@ -75,11 +75,11 @@ class ServerLyricsResolverTest {
     @Test fun `server failure can recover online but remains retryable when no match exists`() = runTest {
         val error = java.io.IOException("server failed")
         val recovered = ServerLyricsResolver().resolve(song, true, 0, 0,
-            serverLyrics = { throw error }, matchLyrics = { listOf(match()) })
+            catalogLyrics = { throw error }, matchLyrics = { listOf(match()) })
         assertTrue(recovered.matchedOnline)
         try {
             ServerLyricsResolver().resolve(song, true, 0, 0,
-                serverLyrics = { throw error }, matchLyrics = { emptyList() })
+                catalogLyrics = { throw error }, matchLyrics = { emptyList() })
             fail("server failure was hidden")
         } catch (actual: java.io.IOException) { assertSame(error, actual) }
     }
@@ -87,14 +87,14 @@ class ServerLyricsResolverTest {
     @Test fun `primary lookups never reuse a miss while companion lookups do`() = runTest {
         var matches = 0
         val resolver = ServerLyricsResolver()
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { throw java.io.IOException() }).lyrics.isEmpty())
+        assertTrue(resolver.resolve(song, true, 0, 0, { catalog() }, { throw java.io.IOException() }).lyrics.isEmpty())
         // 生产匹配器把来源异常吞成空列表，这里的未命中可能只是暂时失败
-        assertTrue(resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; emptyList() }).lyrics.isEmpty())
+        assertTrue(resolver.resolve(song, true, 0, 0, { catalog() }, { matches++; emptyList() }).lyrics.isEmpty())
         val companion = resolver.resolve(song, true, 0, 0, { error("companion must reuse") },
             { error("companion must reuse") }, reuseExpiredEntry = true)
         assertTrue(companion.lyrics.isEmpty())
         assertNull(resolver.peekMatchedSource(song, true, 0, 0))
-        val recovered = resolver.resolve(song, true, 0, 0, { emptyList() }, { matches++; listOf(match()) })
+        val recovered = resolver.resolve(song, true, 0, 0, { catalog() }, { matches++; listOf(match()) })
         assertTrue(recovered.matchedOnline)
         assertEquals(2, matches)
         assertEquals(recovered, resolver.resolve(song, true, 0, 0, { error("cached") }, { error("cached") },
@@ -105,7 +105,7 @@ class ServerLyricsResolverTest {
         var now = 0L
         var reads = 0
         val resolver = ServerLyricsResolver { now }
-        val server: suspend () -> List<LyricEntry> = { reads++; emptyList() }
+        val server: suspend () -> ServerLyricsResult = { reads++; catalog() }
         val online: suspend (EditableLyricMatchRequest) -> List<RankedEditableLyricMatch> = { listOf(match()) }
         val first = resolver.resolve(song, true, 0, 0, server, online)
         assertEquals(first, resolver.resolve(song, true, 0, 0, server, online))
@@ -126,8 +126,8 @@ class ServerLyricsResolverTest {
         val resolver = ServerLyricsResolver()
         val other = ServerSongRef("00000000-0000-0000-0000-000000000002", ref.songId)
         val otherSong = song.copy(id = other.numericId, audioId = other.audioId, mediaUri = other.mediaUri)
-        resolver.resolve(song, true, 0, 0, { listOf(LyricEntry("first", 0, 1000)) }, { error("unused") })
-        val result = resolver.resolve(otherSong, true, 0, 0, { listOf(LyricEntry("second", 0, 1000)) }, { error("unused") })
+        resolver.resolve(song, true, 0, 0, { catalog(LyricEntry("first", 0, 1000)) }, { error("unused") })
+        val result = resolver.resolve(otherSong, true, 0, 0, { catalog(LyricEntry("second", 0, 1000)) }, { error("unused") })
         assertEquals("second", result.lyrics.single().text)
     }
 
@@ -143,17 +143,17 @@ class ServerLyricsResolverTest {
         val entered = CompletableDeferred<Unit>()
         val pending = CompletableDeferred<List<RankedEditableLyricMatch>>()
         val online = async {
-            resolver.resolve(song, true, 0, 0, { emptyList() }, { entered.complete(Unit); pending.await() })
+            resolver.resolve(song, true, 0, 0, { catalog() }, { entered.complete(Unit); pending.await() })
         }
         entered.await(); online.cancel(); runCurrent()
-        val result = resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(match()) })
+        val result = resolver.resolve(song, true, 0, 0, { catalog() }, { listOf(match()) })
         assertTrue(result.matchedOnline)
     }
 
     @Test fun `incomplete identity leaves automatic matching to manual editor`() = runTest {
         for (incomplete in listOf(song.copy(name = ""), song.copy(artist = ""), song.copy(durationMs = 0))) {
             assertTrue(ServerLyricsResolver().resolve(incomplete, true, 0, 0,
-                { emptyList() }, { error("insufficient identity") }).lyrics.isEmpty())
+                { catalog() }, { error("insufficient identity") }).lyrics.isEmpty())
         }
     }
 
@@ -169,13 +169,13 @@ class ServerLyricsResolverTest {
             score = 95, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
         )
         val second = async {
-            resolver.resolve(song, true, 0, 0, { emptyList() }, {
+            resolver.resolve(song, true, 0, 0, { catalog() }, {
                 firstEntered.await()
                 listOf(secondCandidate)
             })
         }
         val first = async {
-            resolver.resolve(song, true, 0, 0, { emptyList() }, {
+            resolver.resolve(song, true, 0, 0, { catalog() }, {
                 firstEntered.complete(Unit)
                 releaseFirst.await()
                 listOf(match())
@@ -203,12 +203,12 @@ class ServerLyricsResolverTest {
             ),
             score = 100, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
         )
-        val fallback = resolver.resolve(song, true, 0, 0, { emptyList() }, { listOf(kugouMatch) })
+        val fallback = resolver.resolve(song, true, 0, 0, { catalog() }, { listOf(kugouMatch) })
         assertEquals(EditableLyricMatchSource.KUGOU, fallback.matchedSource)
         assertEquals(EditableLyricMatchSource.KUGOU, resolver.peekMatchedSource(song, true, 0, 0))
 
         val other = song.copy(name = "Server Owned")
-        val native = resolver.resolve(other, true, 0, 0, { listOf(LyricEntry("native", 0, 1000)) }, { error("unused") })
+        val native = resolver.resolve(other, true, 0, 0, { catalog(LyricEntry("native", 0, 1000)) }, { error("unused") })
         assertNull(native.matchedSource)
         assertNull(resolver.peekMatchedSource(other, true, 0, 0))
     }
@@ -225,17 +225,28 @@ class ServerLyricsResolverTest {
             score = 95, durationDeltaMs = 0, confidence = EditableLyricMatchConfidence.HIGH
         )
         var current = listOf(firstMatch)
-        val initial = resolver.resolve(song, true, 0, 0, { emptyList() }, { current })
+        val initial = resolver.resolve(song, true, 0, 0, { catalog() }, { current })
         assertEquals(EditableLyricMatchSource.CLOUD_MUSIC, initial.matchedSource)
 
         now = 61_000_000_000L
         current = listOf(qqCandidate)
-        val companion = resolver.resolve(song, true, 0, 0, { emptyList() }, { error("must reuse active bundle") }, reuseExpiredEntry = true)
+        val companion = resolver.resolve(song, true, 0, 0, { catalog() }, { error("must reuse active bundle") }, reuseExpiredEntry = true)
         assertEquals(initial, companion)
         assertEquals(EditableLyricMatchSource.CLOUD_MUSIC, resolver.peekMatchedSource(song, true, 0, 0))
 
-        val refreshed = resolver.resolve(song, true, 0, 0, { emptyList() }, { current }, reuseExpiredEntry = false)
+        val refreshed = resolver.resolve(song, true, 0, 0, { catalog() }, { current }, reuseExpiredEntry = false)
         assertEquals(EditableLyricMatchSource.QQ_MUSIC, refreshed.matchedSource)
         assertEquals(listOf("QQ翻译"), refreshed.translatedLyrics.map { it.text })
     }
+
+    @Test fun `translations supplied with a catalog lyric survive`() = runTest {
+        val supplied = ServerLyricsResult(
+            listOf(LyricEntry("line", 0, 1000)), translatedLyrics = listOf(LyricEntry("译文", 0, 1000))
+        )
+        val resolved = ServerLyricsResolver().resolve(song, true, 0, 0, { supplied }, { error("unused") })
+        assertEquals(supplied.translatedLyrics, resolved.translatedLyrics)
+        assertFalse(resolved.matchedOnline)
+    }
+
+    private fun catalog(vararg lyrics: LyricEntry) = ServerLyricsResult(lyrics.toList())
 }

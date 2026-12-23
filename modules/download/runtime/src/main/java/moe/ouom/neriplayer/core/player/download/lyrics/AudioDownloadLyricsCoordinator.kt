@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
@@ -109,6 +110,12 @@ internal object AudioDownloadLyricsCoordinator {
                         lyricText = repository.lyrics(song).toEditableLyricsText().takeIf(String::isNotBlank)
                     }
                 }
+                song.isModSong() -> {
+                    val provided = DownloadHosts.sources.modAudio?.lyrics(song)
+                    if (shouldFetchPrimaryLyric) lyricText = lyricText ?: provided?.lyric
+                    if (shouldFetchTranslatedLyric) translatedText = translatedText ?: provided?.translated
+                    romanizedText = resolveLocalLyric(song.matchedRomanizedLyric) ?: provided?.romanized?.takeIf { shouldFetchRomanizedLyric }
+                }
                 isYouTubeMusic -> {
                     if (lyricText == null && shouldFetchPrimaryLyric) {
                         lyricText = downloadYouTubeMusicLyrics(song)
@@ -124,15 +131,9 @@ internal object AudioDownloadLyricsCoordinator {
                         shouldFetchRomanizedLyric =
                             shouldFetchRomanizedLyric && romanizedText == null
                     )
-                    if (lyricText == null && shouldFetchPrimaryLyric) {
-                        lyricText = downloaded.lyricText
-                    }
-                    if (translatedText == null && shouldFetchTranslatedLyric) {
-                        translatedText = downloaded.translatedText
-                    }
-                    if (romanizedText == null && shouldFetchRomanizedLyric) {
-                        romanizedText = downloaded.romanizedText
-                    }
+                    if (shouldFetchPrimaryLyric) lyricText = lyricText ?: downloaded.lyricText
+                    if (shouldFetchTranslatedLyric) translatedText = translatedText ?: downloaded.translatedText
+                    if (shouldFetchRomanizedLyric) romanizedText = romanizedText ?: downloaded.romanizedText
                 }
             }
             ensureNotCancelled(

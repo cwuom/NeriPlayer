@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.metadata
 
-import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
@@ -169,7 +169,7 @@ fun resolveLyricTextForPlayback(
     }
 }
 
-internal fun shouldLoadRemoteLyrics(song: SongItem): Boolean = !song.isLocalSong() && !song.isServerSong()
+internal fun shouldLoadRemoteLyrics(song: SongItem): Boolean = !song.isLocalSong() && !song.isExternalCatalogSong()
 
 fun shouldReadManagedDownloadLyrics(
     song: SongItem,
@@ -966,7 +966,7 @@ object PlayerLyricsProvider {
                 NPLogger.w("NERI-PlayerManager", "已忽略下载的 YouTube 全零翻译时间轴: ${song.name}")
             }
 
-            if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher)
+            if (song.isExternalCatalogSong()) return@withContext resolveServerTranslatedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher)
             if (!shouldLoadRemoteLyrics(song)) return@withContext emptyList()
             if (isYouTubeMusicTrack) {
                 val storedLyric = resolveStoredLyricText(
@@ -1101,7 +1101,7 @@ object PlayerLyricsProvider {
                 durationMs = song.durationMs,
                 logPrefix = "已存音译歌词读取失败"
             )?.let { return@withContext it }
-            if (song.isServerSong()) return@withContext resolveServerRomanizedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
+            if (song.isExternalCatalogSong()) return@withContext resolveServerRomanizedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
             if (!shouldLoadRemoteLyrics(song)) {
                 return@withContext emptyList()
             }
@@ -1234,7 +1234,7 @@ object PlayerLyricsProvider {
                     return@withContext entries
                 }
             }
-            if (song.isServerSong()) return@withContext resolveServerLyrics(song, preferWordTimedLyrics, editableLyricsMatcher).lyrics
+            if (song.isExternalCatalogSong()) return@withContext resolveServerLyrics(song, preferWordTimedLyrics, editableLyricsMatcher).lyrics
             if (song.isLocalSong()) {
                 return@withContext emptyList()
             }

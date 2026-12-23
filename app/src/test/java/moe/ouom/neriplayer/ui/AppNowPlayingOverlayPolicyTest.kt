@@ -1,20 +1,21 @@
 package moe.ouom.neriplayer.ui
 
-import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamiccolor.ColorSpec
-import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
-import moe.ouom.neriplayer.ui.playback.visual.selectNowPlayingOverlayTheme
-import moe.ouom.neriplayer.ui.playback.visual.releaseNowPlayingInputSession
-import moe.ouom.neriplayer.ui.playback.visual.shouldUseNowPlayingContainerMorph
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.TextToolbar
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import moe.ouom.neriplayer.mod.manifest.ModTheme
+import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
+import moe.ouom.neriplayer.ui.playback.visual.releaseNowPlayingInputSession
+import moe.ouom.neriplayer.ui.playback.visual.selectNowPlayingOverlayTheme
+import moe.ouom.neriplayer.ui.playback.visual.shouldUseNowPlayingContainerMorph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.inOrder
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoMoreInteractions
 
 class AppNowPlayingOverlayPolicyTest {
@@ -85,5 +86,16 @@ class AppNowPlayingOverlayPolicyTest {
         val selection = selectNowPlayingOverlayTheme(theme(false, "445566"), null)
         assertFalse(selection.useSystemDynamic)
         assertEquals("112233", selection.seedColorHex)
+    }
+
+    @Test
+    fun `the color of a mod reaches the player too`() {
+        fun selected(theme: NowPlayingOverlayTheme) = selectNowPlayingOverlayTheme(theme, null).run { seedColorHex to useSystemDynamic }
+        val covered = theme(dynamic = true, activeCoverSeed = "445566")
+
+        assertEquals("C62828" to false, selected(theme(dynamic = true).copy(mod = ModTheme("#c62828"))))
+        assertEquals("C62828" to false, selected(covered.copy(mod = ModTheme("#c62828"))))
+        assertEquals("445566" to false, selected(covered.copy(mod = ModTheme("#c62828", followCover = true))))
+        assertEquals("a broken color changes nothing", selected(covered), selected(covered.copy(mod = ModTheme("red"))))
     }
 }

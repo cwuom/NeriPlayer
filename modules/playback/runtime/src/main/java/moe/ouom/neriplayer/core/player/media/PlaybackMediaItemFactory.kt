@@ -2,6 +2,8 @@
 
 package moe.ouom.neriplayer.core.player.media
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -34,6 +36,7 @@ internal object PlaybackMediaItemFactory {
         neteaseQuality: () -> String
     ): String {
         ServerSongRef.from(song)?.let { return it.cacheKey }
+        ModSongRef.from(song)?.let { return it.cacheKey(neteaseQuality()) }
         if (LocalSongSupport.isLocalSong(song, context)) return "local-${song.stableKey().hashCode()}"
         if (isYouTubeSource(song)) {
             return youtubeSongCacheKey(song, youtubeQualityOverride, youtubePreferM4a, youtubeQuality)
@@ -44,7 +47,7 @@ internal object PlaybackMediaItemFactory {
 
     /** [key] 是不是这首歌从自己的平台播放时的缓存，不管哪种音质；换源、一起听转来的地址和服务器歌曲都不是 */
     fun isOwnPlatformKey(song: SongItem, key: String): Boolean = when {
-        ServerSongRef.from(song) != null -> false
+        song.isExternalCatalogSong() -> false
         isYouTubeSource(song) -> key.startsWith(youtubeSongCacheKey(song, "", preferM4a = false) { "" })
         isBiliSource(song) -> key.startsWith(biliSongCacheKey(song) { "" })
         else -> key.startsWith("netease-${song.id}-")

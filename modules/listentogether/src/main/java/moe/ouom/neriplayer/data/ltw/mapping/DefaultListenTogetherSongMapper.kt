@@ -1,9 +1,7 @@
 package moe.ouom.neriplayer.data.ltw.mapping
 
-import moe.ouom.neriplayer.data.model.server.isServerSong
-
 import android.net.Uri
-import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
+import java.util.Locale
 import moe.ouom.neriplayer.data.ltw.playback.boundedAroundStableKey
 import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.data.ltw.playback.isListenTogetherPlaybackModeQueueUpdate
@@ -11,11 +9,13 @@ import moe.ouom.neriplayer.data.ltw.playback.isListenTogetherQueueUpdateCause
 import moe.ouom.neriplayer.data.ltw.session.state.normalized
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
-import java.util.Locale
+import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 
 class DefaultListenTogetherSongMapper(
     private val isLocalSong: (SongItem) -> Boolean,
@@ -80,7 +80,7 @@ class DefaultListenTogetherSongMapper(
     }
 
     override fun SongItem.toListenTogetherTrackOrNull(includeLocal: Boolean): ListenTogetherTrack? {
-        if (isServerSong()) return null
+        if (isExternalCatalogSong()) return null
         val channel = resolvedChannelId()
         if (channel.equals(ListenTogetherChannels.LOCAL, ignoreCase = true) && !includeLocal) {
             return null
@@ -89,6 +89,8 @@ class DefaultListenTogetherSongMapper(
         val audio = resolvedAudioId() ?: return null
         val subAudio = resolvedSubAudioId()
         val playlistContext = resolvedPlaylistContextId()
+        // 模组改过的歌名和封面只给自己看，房间里的人看到的是原来的
+        val original = SongLabels.original(this)
         return ListenTogetherTrack(
             stableKey = buildStableTrackKey(channel, audio, subAudio, playlistContext),
             channelId = channel,
@@ -98,11 +100,11 @@ class DefaultListenTogetherSongMapper(
             mediaUri = mediaUri,
             streamUrl = streamUrl,
             streamUrls = listOfNotNull(streamUrl),
-            name = customName ?: name,
-            artist = customArtist ?: artist,
+            name = customName ?: original.name,
+            artist = customArtist ?: original.artist,
             album = album,
             durationMs = durationMs,
-            coverUrl = customCoverUrl ?: coverUrl
+            coverUrl = customCoverUrl ?: original.coverUrl
         )
     }
 

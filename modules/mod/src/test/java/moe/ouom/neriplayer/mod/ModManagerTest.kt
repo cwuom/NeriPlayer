@@ -1,0 +1,447 @@
+package moe.ouom.neriplayer.mod
+
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.store.ModHalt
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ModManagerTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var harness: ModTestHarness
+    private val manager get() = harness.manager
+
+    @Before
+    fun setUp() {
+        HostEngine.require()
+        harness = ModTestHarness(folder.root)
+    }
+
+    @After
+    fun tearDown() {
+        if (::harness.isInitialized) harness.close()
+    }
+
+    private suspend fun transform(value: JsonElement, timeout: Long, manager: ModManager = this.manager) =
+        manager.hooks.transform(ModHook.LoadLyrics, value, timeout) { _, answer -> answer }
+
+    @Test
+    fun effectThatTookTheAppDownStaysOffUntilTheUserTriesAgain() = runBlocking {
+        harness.install(neri("neri.ui.effect('snow', { shader: 's' })", "permission ui.effect"))
+        harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
+        val effect = manager.appearance.value.layers.single()
+        assertTrue(manager.beginEffectTrial(effect))
+        // 没有收尾就重新创建，等于应用在试运行期间退出
+        val next = harness.create()
+        assertEquals(1, next.mods.value.size)
+        harness.waitFor("the verdict") { next.appearance.value.layers.isEmpty() }
+        assertTrue(next.logs.of(ID).any { "snow stopped" in it.message })
+        next.setEnabled(ID, true)
+        harness.waitFor("another chance") { next.appearance.value.layers.isNotEmpty() }
+        next.stopEffect(effect, "slow")
+        harness.waitFor("the effect to stop") { next.appearance.value.layers.isEmpty() }
+    }
+
+    @Test
+    fun safeModeDisablesModsWithoutStartingAny() = runBlocking {
+        harness.install(neri("neri.menu({ id: 'a', title: 'A', onClick() {} })", "permission ui.menu"))
+        // 索引在后台写盘，安全模式读到的是下次启动时磁盘上的样子
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "\"title\":\"A\"" in index.readText() }
+        assertEquals(1, disableAllMods(folder.root))
+        assertEquals(0, disableAllMods(folder.root))
+        val next = harness.create()
+        assertFalse(checkNotNull(next.find(ID)).running)
+        assertEquals("A", next.find(ID)?.contributions?.menu?.single()?.title)
+    }
+
+    @Test
+    fun hookTransformsValueAndUndefinedKeepsIt() = runBlocking {
+        harness.install(
+            neri(
+                "neri.hook('lyrics.load', (data) => data.keep ? undefined : { ...data, lyric: data.lyric.toUpperCase() })",
+                "permission lyrics.modify"
+            )
+        )
+        assertTrue(manager.hooks.isActive(ModHook.LoadLyrics))
+        val changed = transform( buildJsonObject { put("lyric", "héllo 😀") }, 5_000)
+        assertEquals("HÉLLO 😀", changed.jsonObject["lyric"].text())
+        val kept = buildJsonObject { put("lyric", "abc"); put("keep", true) }
+        assertEquals(kept, transform( kept, 5_000))
+    }
+
+    @Test
+    fun whoeverSeesTheNewListAlsoSeesTheNewHooks() = runBlocking {
+        val seen = ArrayList<Boolean>()
+        val watching = launch(Dispatchers.Unconfined) { manager.mods.map { manager.hooks.isActive(ModHook.LoadLyrics) }.toList(seen) }
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'x' }))", "permission lyrics.modify"))
+        assertTrue(seen.last())
+        manager.setEnabled(ID, false)
+        assertFalse("switched off", seen.last())
+        manager.setEnabled(ID, true)
+        manager.setGranted(ID, ModPermission.LyricsModify, false)
+        assertFalse("permission taken back", seen.last())
+        watching.cancel()
+    }
+
+    @Test
+    fun undeclaredOrUngrantedHookIsNeverCalled() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'x' }))"))
+        assertFalse(manager.hooks.isActive(ModHook.LoadLyrics))
+        harness.install(
+            neri("neri.hook('lyrics.load', () => ({ lyric: 'x' }))", "permission lyrics.modify"),
+            grants = emptySet()
+        )
+        assertFalse(manager.hooks.isActive(ModHook.LoadLyrics))
+    }
+
+    @Test
+    fun revokingPermissionTakesEffectOnTheNextRequest() = runBlocking {
+        harness.install(
+            neri(
+                """
+                neri.menu({ id: 'go', title: 'Go', onClick: async () => {
+                  try { await neri.player.next(); return 'ok' } catch (error) { return error.code }
+                } })
+                """.trimIndent(),
+                "permission player.control", "permission ui.menu"
+            )
+        )
+        suspend fun click() = manager.call(ID, "menu.go", buildJsonObject { put("song", JsonNull) }, ModPermission.Menu)
+        assertEquals("ok", click().text())
+        manager.setGranted(ID, ModPermission.PlayerControl, false)
+        assertEquals("denied:player.control", click().text())
+        assertEquals(listOf("next"), harness.services.calls.toList())
+        manager.setGranted(ID, ModPermission.Menu, false)
+        assertThrows(IOException::class.java) { runBlocking { click() } }
+        Unit
+    }
+
+    @Test
+    fun grantOutsideTheManifestIsIgnored() = runBlocking {
+        harness.install(neri("neri.player.next().catch((error) => console.log('code ' + error.code))"))
+        manager.setGranted(ID, ModPermission.PlayerControl, true)
+        manager.setEnabled(ID, false)
+        manager.setEnabled(ID, true)
+        harness.waitFor("denied request") { "code denied:player.control" in harness.log(ID) }
+        assertTrue(harness.services.calls.isEmpty())
+    }
+
+    @Test
+    fun runawayScriptIsHaltedAfterRepeatedTimeoutsWithoutAffectingOthers() = runBlocking {
+        harness.install(
+            neri("neri.hook('lyrics.load', () => { for (;;) {} })", "permission lyrics.modify")
+        )
+        val input = buildJsonObject { put("lyric", "a") }
+        repeat(3) { attempt ->
+            assertEquals(input, transform( input, 15_000))
+            harness.waitFor("fault ${attempt + 1}") { harness.log(ID).split("time budget").size > attempt + 1 }
+        }
+        harness.waitFor("halt") { manager.find(ID)?.halt == ModHalt.Faulty }
+        harness.waitFor("hook removal") { !manager.hooks.isActive(ModHook.LoadLyrics) }
+        manager.setEnabled(ID, true)
+        assertNull(manager.find(ID)?.halt)
+    }
+
+    @Test
+    fun startupErrorKeepsModInstalledAndLogsTheReason() = runBlocking {
+        val mod = harness.install(neri("throw new Error('no luck')"))
+        assertTrue(mod.contributions.hooks.isEmpty())
+        assertTrue("no luck" in harness.log(ID))
+        assertEquals("the switch must not claim it is running", ModHalt.Faulty, mod.halt)
+        assertTrue("no luck" in mod.haltMessage)
+        assertNull("a corrected version starts clean", harness.install(neri("")).halt)
+    }
+
+    private val answers = "neri.menu({ id: 'who', title: 'Who', onClick: () => '%s' })"
+
+    private suspend fun who(manager: ModManager = this.manager) =
+        manager.call(ID, "menu.who", buildJsonObject { put("song", JsonNull) }, ModPermission.Menu).text()
+
+    @Test
+    fun updateThatCannotBeSavedLeavesTheOldVersionInPlace() = runBlocking {
+        harness.install(neri(answers.format("old"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val saved = index.readText()
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        assertThrows(IOException::class.java) { runBlocking { harness.install(neri(answers.format("new"), "permission ui.menu")) } }
+        assertEquals("old", who())
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertEquals("the script on disk still matches", "old", who(harness.create()))
+    }
+
+    @Test
+    fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
+        val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
+        harness.install(first)
+        harness.install(old)
+        harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
+        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        val restarted = harness.create()
+        assertEquals("old", who(restarted))
+        assertEquals("the version before it is still known", first, restarted.previousSource(ID))
+    }
+
+    @Test
+    fun permissionTakenBackWhileAnUpdateLoadsStaysBack() = runBlocking {
+        harness.install(neri("", "permission storage", "permission ui.menu"))
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        assertFalse(preview.needsConsent)
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val updated = manager.install(preview, preview.manifest.requestedPermissions)
+        assertFalse(updated.isGranted(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Menu))
+    }
+
+    @Test
+    fun settingsChangedTogetherAreAllKept() = runBlocking {
+        val keys = List(20) { "s$it" }
+        harness.install(neri("", *keys.map { """setting {"key":"$it","type":"switch","title":"$it"}""" }.toTypedArray()))
+        keys.map { key -> launch(Dispatchers.Default) { manager.setSetting(ID, key, JsonPrimitive(true)) } }.joinAll()
+        assertEquals(keys.toSet(), harness.create().settings(ID).filterValues { it == JsonPrimitive(true) }.keys)
+    }
+
+    @Test
+    fun modTurnedOffWhileAnotherAnswersIsNotAsked() = runBlocking {
+        val body = "neri.hook('lyrics.load', async (data) => { console.log('asked'); if (data.wait) await new Promise((done) => setTimeout(done, 400)); return data })"
+        val second = "com.example.zebra"
+        harness.install(neri(body, "permission lyrics.modify"))
+        harness.install(neri(body, "permission lyrics.modify").replace(ID, second))
+        val answer = async { transform(buildJsonObject { put("wait", true) }, 5_000) }
+        harness.waitFor("the first mod") { listOf(ID, second).any { "asked" in harness.log(it) } }
+        val later = if ("asked" in harness.log(ID)) second else ID
+        manager.setEnabled(later, false)
+        answer.await()
+        assertFalse("asked" in harness.log(later))
+    }
+
+    @Test
+    fun lateMessagesOfAnEndedRunAreIgnored() = runBlocking {
+        harness.install(neri("neri.menu({ id: 'a', title: 'A', onClick() {} })", "permission ui.menu"))
+        val ended = harness.connector.outboxes.last()
+        harness.install(neri("neri.menu({ id: 'b', title: 'B', onClick() {} })", "permission ui.menu"))
+        val before = manager.find(ID)?.contributions
+        ended.message("contribute", """{"menu":[{"id":"late","title":"Late"}]}""")
+        assertEquals(before, manager.find(ID)?.contributions)
+        assertEquals("b", before?.menu?.single()?.id)
+    }
+
+    @Test
+    fun changingTheLanguageRestartsWhatIsRunning() = runBlocking {
+        harness.install(neri("neri.menu({ id: 'a', title: neri.app.language, onClick() {} })", "permission ui.menu"))
+        assertEquals("zh", manager.find(ID)?.contributions?.menu?.single()?.title)
+        harness.language = "en"
+        manager.refreshLanguage()
+        harness.waitFor("the new title") { manager.find(ID)?.contributions?.menu?.single()?.title == "en" }
+    }
+
+    @Test
+    fun accountIsKeptWhenTheSessionCannotBeDeleted() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        harness.vault.write(ID, "{}")
+        harness.vault.full = true
+        assertThrows(IOException::class.java) { runBlocking { manager.logout(ID) } }
+        assertThrows(IOException::class.java) { runBlocking { manager.uninstall(ID) } }
+        assertEquals("the user can try again", ID, manager.find(ID)?.id)
+        harness.vault.full = false
+        manager.uninstall(ID)
+        assertNull(manager.find(ID))
+    }
+
+    @Test
+    fun storageSurvivesRestartAndIsLimited() = runBlocking {
+        val script = neri(
+            """
+            neri.menu({ id: 'count', title: 'Count', onClick: async () => {
+              const next = ((await neri.storage.get('n')) ?? 0) + 1
+              await neri.storage.set('n', next)
+              return next
+            } })
+            neri.menu({ id: 'fill', title: 'Fill', onClick: () =>
+              neri.storage.set('big', 'x'.repeat(2000000)).then(() => 'stored', (error) => error.message) })
+            """.trimIndent(),
+            "permission storage", "permission ui.menu"
+        )
+        harness.install(script)
+        suspend fun click(id: String) =
+            manager.call(ID, "menu.$id", buildJsonObject { put("song", JsonNull) }, ModPermission.Menu).text()
+        assertEquals("1", click("count"))
+        manager.setEnabled(ID, false)
+        manager.setEnabled(ID, true)
+        assertEquals("2", click("count"))
+        assertEquals("storage is full", click("fill"))
+    }
+
+    @Test
+    fun settingsReachTheModAndRedeclareStaticContent() = runBlocking {
+        val speed = """setting {"key":"speed","type":"slider","title":"Speed","default":0.5,"min":0,"max":2}"""
+        val script = neri(
+            """
+            const apply = () => neri.ui.background({ speed: neri.settings.get('speed') })
+            apply()
+            neri.settings.onChange(apply)
+            """.trimIndent(),
+            "permission ui.background", speed
+        )
+        harness.install(script)
+        assertEquals(0.5f, manager.find(ID)?.contributions?.ui?.background?.speed)
+        manager.setSetting(ID, "speed", JsonPrimitive(1.5))
+        harness.waitFor("new background") { manager.find(ID)?.contributions?.ui?.background?.speed == 1.5f }
+        assertEquals(JsonPrimitive(1.5), manager.settings(ID)["speed"])
+    }
+
+    @Test
+    fun loginStoresOnlyWhatTheModReturns() = runBlocking {
+        harness.install(
+            neri(
+                """
+                neri.source({
+                  name: 'Demo',
+                  login: {
+                    fields: [{ key: 'user', title: 'User' }, { key: 'password', title: 'Password', type: 'password' }],
+                    submit: async ({ user, password }) => {
+                      if (password !== 'secret') throw new Error('wrong password')
+                      return { name: user, session: { token: 't-' + user } }
+                    },
+                  },
+                  search: async () => ({ items: [await neri.account.session()], hasMore: false }),
+                })
+                """.trimIndent(),
+                "permission account", "permission source"
+            )
+        )
+        val wrong = runCatching { manager.login(ID, mapOf("user" to "a", "password" to "b"), emptyList()) }
+        assertEquals("wrong password", wrong.exceptionOrNull()?.message)
+        assertNull(manager.find(ID)?.accountName)
+        assertEquals("a", manager.login(ID, mapOf("user" to "a", "password" to "secret"), emptyList()))
+        assertEquals("""{"token":"t-a"}""", harness.vault.sessions[ID])
+        val query = buildJsonObject { put("query", "q"); put("page", 1) }
+        assertTrue("t-a" in manager.call(ID, "source.search", query, ModPermission.Source).toString())
+        manager.logout(ID)
+        assertNull(harness.vault.sessions[ID])
+        assertNull(manager.find(ID)?.accountName)
+    }
+
+    @Test
+    fun updateKeepsOldGrantsAndReportsNewOnes() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        val preview = manager.inspect(neri("//2", "permission storage", "permission network api.example.com"))
+        assertTrue(preview.isUpdate)
+        assertEquals(setOf(ModPermission.Network), preview.newPermissions)
+        assertEquals(listOf("api.example.com"), preview.newHosts)
+    }
+
+    @Test
+    fun tamperedScriptOnDiskIsRefused() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
+        manager.setEnabled(ID, false)
+        folder.root.resolve("$ID/mod.js").appendText("\n// changed")
+        val failure = runCatching { manager.setEnabled(ID, true) }
+        assertTrue(failure.isFailure || "digest" in harness.log(ID))
+    }
+
+    @Test
+    fun nothingStartsUntilAModIsUsedAfterRestart() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
+        harness.waitFor("index") { folder.root.resolve("index.json").exists() && "lyrics.load" in folder.root.resolve("index.json").readText() }
+        val before = harness.connector.connections.get()
+        val restarted = harness.create()
+        assertTrue(restarted.hooks.isActive(ModHook.LoadLyrics))
+        assertEquals(before, harness.connector.connections.get())
+        transform(manager = restarted, value = buildJsonObject { put("lyric", "") }, timeout = 5_000)
+        assertEquals(before + 1, harness.connector.connections.get())
+    }
+
+    @Test
+    fun deadSandboxFailsPendingCallsAndRecovers() = runBlocking {
+        harness.install(
+            neri("neri.hook('lyrics.load', (data) => data.wait ? new Promise(() => {}) : { lyric: 'ok' })", "permission lyrics.modify")
+        )
+        val waiting = async {
+            transform( buildJsonObject { put("wait", true) }, 30_000)
+        }
+        kotlinx.coroutines.delay(200)
+        harness.connector.died()
+        assertEquals(buildJsonObject { put("wait", true) }, withTimeout(5_000) { waiting.await() })
+        val answer = transform( buildJsonObject { put("wait", false) }, 5_000)
+        assertEquals("ok", answer.jsonObject["lyric"].text())
+    }
+
+    /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */
+    @Test
+    fun abandonedRequestsMakeRoomForNewOnes() = runBlocking {
+        MockWebServer().use { server ->
+            val slow = java.util.concurrent.atomic.AtomicInteger()
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse =
+                    if (request.url.encodedPath != "/slow") MockResponse.Builder().body("ok").build() else {
+                        slow.incrementAndGet()
+                        MockResponse.Builder().headersDelay(60, java.util.concurrent.TimeUnit.SECONDS).build()
+                    }
+            }
+            server.start()
+            harness.install(neri(
+                """
+                neri.hook('lyrics.load', async ({ path, count }) => {
+                  await new Promise((resolve) => setTimeout(resolve, 1))
+                  const answers = await Promise.all(Array.from({ length: count }, () => neri.http.fetch('http://localhost:${server.port}' + path)))
+                  return { lyric: answers.at(-1).text() }
+                })
+                """.trimIndent(),
+                "permission lyrics.modify", "permission network localhost:${server.port}", "permission network.lan"
+            ))
+            fun ask(path: String, count: Int) = buildJsonObject { put("path", path); put("count", count) }
+            val waiting = async { transform(ask("/slow", 8), 60_000) }
+            val skipped = async { transform(ask("/slow", 8), 60_000) }
+            harness.waitFor("the slow requests") { slow.get() == 16 }
+            assertEquals("every place is taken by someone who waits", ask("/ok", 1), transform(ask("/ok", 1), 1_500))
+            skipped.cancel()
+            assertEquals("ok", transform(ask("/ok", 3), 5_000).jsonObject["lyric"].text())
+            assertTrue("whoever still waits is left alone", waiting.isActive)
+            waiting.cancel()
+        }
+    }
+
+    @Test
+    fun uninstallRemovesFilesAndSession() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        harness.vault.write(ID, "{}")
+        manager.uninstall(ID)
+        assertNull(manager.find(ID))
+        assertNull(harness.vault.sessions[ID])
+        assertFalse(folder.root.resolve(ID).exists())
+    }
+}
+
+internal fun kotlinx.serialization.json.JsonElement?.text(): String? = (this as? JsonPrimitive)?.content

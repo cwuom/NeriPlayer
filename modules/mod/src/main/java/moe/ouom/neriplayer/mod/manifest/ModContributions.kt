@@ -1,0 +1,179 @@
+package moe.ouom.neriplayer.mod.manifest
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * 模组运行一次后声明的全部接入点，随模组一起存盘
+ *
+ * 应用启动时只读这份快照：背景、文字、菜单直接生效，音源直接出现在列表里，
+ * 都不需要启动脚本引擎。真正要执行模组代码时才拉起隔离进程
+ */
+@Serializable
+data class ModContributions(
+    val events: List<String> = emptyList(),
+    val hooks: List<String> = emptyList(),
+    val source: ModSourceSpec? = null,
+    val lxSources: Map<String, LxSourceSpec> = emptyMap(),
+    val menu: List<ModMenuItem> = emptyList(),
+    val ui: ModUiContributions = ModUiContributions()
+)
+
+@Serializable
+data class ModSourceSpec(
+    val name: String,
+    val qualities: List<String> = emptyList(),
+    val methods: List<String> = emptyList(),
+    val login: ModLoginSpec? = null
+) {
+    fun supports(method: String): Boolean = method in methods
+}
+
+@Serializable
+data class ModLoginSpec(val hint: String = "", val fields: List<ModLoginField> = emptyList())
+
+@Serializable
+data class ModLoginField(
+    val key: String,
+    val title: String,
+    val type: String = TYPE_TEXT,
+    val placeholder: String = ""
+) {
+    companion object {
+        const val TYPE_TEXT = "text"
+        const val TYPE_PASSWORD = "password"
+
+        /** 自建服务器地址，用户填写后该主机才会加入这个模组的联网白名单 */
+        const val TYPE_SERVER = "server"
+    }
+}
+
+@Serializable
+data class LxSourceSpec(val name: String = "", val qualities: List<String> = emptyList())
+
+/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上 */
+@Serializable
+data class ModMenuItem(
+    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList()
+) {
+    fun appliesTo(source: String): Boolean = sources.isEmpty() || source in sources
+}
+
+@Serializable
+data class ModUiContributions(
+    val background: ModBackground? = null,
+    val effects: Map<String, ModEffect> = emptyMap(),
+    val texts: Map<String, Map<String, String>> = emptyMap(),
+    val icons: Map<String, ModIcon> = emptyMap(),
+    val theme: ModTheme? = null,
+    val schedule: List<ModScheduledLayer> = emptyList()
+)
+
+/**
+ * 只在指定日期生效的外观，盖在同一个模组平时的外观上面
+ *
+ * 由应用按当天日期挑选，到了节日不需要启动模组
+ */
+@Serializable
+data class ModScheduledLayer(
+    val dates: List<ModDateRange>,
+    val background: ModBackground? = null,
+    val effects: Map<String, ModEffect> = emptyMap(),
+    val texts: Map<String, Map<String, String>> = emptyMap(),
+    val icons: Map<String, ModIcon> = emptyMap(),
+    val theme: ModTheme? = null
+) {
+    /** [today] 的格式是 `yyyy-MM-dd` */
+    fun isActive(today: String): Boolean = dates.any { today in it }
+}
+
+/** 起止两天都包含在内。`MM-dd` 每年重复，可以跨年；`yyyy-MM-dd` 只算那一年，农历节日用这种 */
+@Serializable
+data class ModDateRange(val from: String, val to: String = from) {
+    operator fun contains(today: String): Boolean {
+        val day = today.takeLast(from.length)
+        // 补零的日期按文字比较就是按先后比较
+        return if (from <= to) day in from..to else day >= from || day <= to
+    }
+}
+
+/** 主题色，写成 `#RRGGBB`。[followCover] 为真时，正在播放的封面取得到颜色就用封面的 */
+@Serializable
+data class ModTheme(val color: String, val followCover: Boolean = false) {
+    /** 不带井号的六位色值，写错了就是 null */
+    val seedHex: String? get() = color.removePrefix("#").uppercase().takeIf(HEX::matches)
+
+    private companion object {
+        val HEX = Regex("[0-9A-F]{6}")
+    }
+}
+
+/** 省略的字段保持应用默认值。[shader] 为空时只调整内置背景的参数 */
+@Serializable
+data class ModBackground(
+    val shader: String? = null,
+    val uniforms: JsonObject? = null,
+    val speed: Float? = null,
+    val reactivity: Float? = null,
+    val saturation: Float? = null,
+    val brightness: Float? = null,
+    val colors: List<String>? = null
+)
+
+@Serializable
+data class ModEffect(
+    val shader: String,
+    val slot: String = SLOT_OVERLAY,
+    val uniforms: JsonObject? = null,
+    val alpha: Float = 1f
+) {
+    companion object {
+        /** 铺在播放页最上层，不接收触摸 */
+        const val SLOT_OVERLAY = "player.overlay"
+
+        /** 画在播放页的背景之上、封面和按钮之下 */
+        const val SLOT_BACKDROP = "player.backdrop"
+
+        /** 作用在封面图上，着色器用 `image` 取封面像素 */
+        const val SLOT_COVER = "player.cover"
+
+        /** `neri.ui.background` 自带着色器时使用，模组不能在 effect 里直接写这个位置 */
+        const val SLOT_BACKGROUND = "player.background"
+    }
+}
+
+/** 24×24 画布上的矢量图标。[selected] 是选中时换用的图层，省略时两种状态一样 */
+@Serializable
+data class ModIcon(val layers: List<ModIconLayer>, val selected: List<ModIconLayer>? = null) {
+    companion object {
+        const val VIEWPORT = 24f
+        const val MAX_LAYERS = 64
+
+        /** 清单里 `@icon` 的内容：一条填充的路径，或者 `stroke=2` 加一条只描边的路径 */
+        fun ofManifest(text: String): ModIcon {
+            val (width, path) = outlined.matchEntire(text)?.destructured ?: return ModIcon(listOf(ModIconLayer(text, evenOdd = true)))
+            return ModIcon(listOf(ModIconLayer(path, stroke = width.toFloat())))
+        }
+
+        private val outlined = Regex("stroke=(\\d+(?:\\.\\d+)?) (.+)")
+
+        const val STROKE = "stroke="
+
+        /** 首页标题旁边的小装饰，其余位置是 `nav.` 加导航项 */
+        const val HOME_TITLE = "home.title"
+    }
+}
+
+/** 先缩放、旋转，再移到 [x]、[y]。[color] 省略时跟随所在位置的主题色；[stroke] 是线宽，省略时填充 */
+@Serializable
+data class ModIconLayer(
+    val path: String,
+    val color: String? = null,
+    val stroke: Float? = null,
+    val alpha: Float = 1f,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotate: Float = 0f,
+    val evenOdd: Boolean = false
+)

@@ -87,6 +87,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -326,6 +327,7 @@ private fun SongRowMoreMenu(
                     showMoreMenu = false
                 }
             )
+            ModMenuItems(song) { showMoreMenu = false }
         }
     }
 }

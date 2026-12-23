@@ -1,0 +1,171 @@
+package moe.ouom.neriplayer.ui.viewmodel.mod
+
+import android.net.Uri
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.ModScriptLoader
+import moe.ouom.neriplayer.mod.ModInstallPreview
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.manifest.ManifestException
+import moe.ouom.neriplayer.mod.manifest.ManifestProblem
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.runtime.ModCallException
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.LxMode
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.screen.mod.modPermissionText
+import moe.ouom.neriplayer.ui.viewmodel.feedbackText
+
+/** 模组管理页的全部操作 */
+internal class ModsViewModel(
+    private val manager: ModManager = AppContainer.mods.manager,
+    private val loader: ModScriptLoader = AppContainer.mods.scripts
+) : ViewModel() {
+    val mods: StateFlow<List<InstalledMod>> = manager.mods
+
+    private val mutablePreview = MutableStateFlow<ModInstallPreview?>(null)
+
+    /** 等待用户确认安装的模组 */
+    val preview = mutablePreview.asStateFlow()
+
+    private val mutableBusy = MutableStateFlow(false)
+    val busy = mutableBusy.asStateFlow()
+
+    private val mutableSettings = MutableStateFlow<Map<String, JsonPrimitive>>(emptyMap())
+    private var settingsOwner: String? = null
+    private var settingsJob: Job? = null
+
+    /** 当前打开的模组的设置值 */
+    val settings = mutableSettings.asStateFlow()
+
+    private val messageQueue = Channel<UiText>(Channel.BUFFERED)
+    val messages = messageQueue.receiveAsFlow()
+
+    fun openFile(uri: Uri) = load { manager.inspect(loader.fromFile(uri)) }
+
+    fun openUrl(address: String) = load { manager.inspect(loader.fromUrl(address)) }
+
+    /** 更新走和安装一样的确认页，新增的权限和主机在那里标出来 */
+    fun checkUpdate(mod: InstalledMod) = load {
+        val found = manager.inspect(loader.fromUrl(mod.manifest.updateUrl))
+        when {
+            found.manifest.id != mod.id -> throw IOException("the update belongs to ${found.manifest.id}")
+            found.isUnchanged -> null.also { messageQueue.send(feedbackText(CoreCommonR.string.mod_update_none)) }
+            else -> found
+        }
+    }
+
+    fun dismissPreview() {
+        mutablePreview.value = null
+    }
+
+    fun install(preview: ModInstallPreview, grants: Set<ModPermission>) {
+        mutablePreview.value = null
+        busy {
+            val mod = manager.install(preview, grants)
+            val outcome = if (mod.halt == null) CoreCommonR.string.mod_installed else CoreCommonR.string.mod_installed_with_error
+            messageQueue.send(feedbackText(outcome, mod.manifest.name))
+        }
+    }
+
+    fun setEnabled(modId: String, enabled: Boolean) {
+        viewModelScope.launch { manager.setEnabled(modId, enabled) }
+    }
+
+    fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
+        viewModelScope.launch { manager.setGranted(modId, permission, granted) }
+    }
+
+    fun setLxMode(modId: String, mode: LxMode) = manager.setLxMode(modId, mode)
+
+    fun setAssisted(modId: String, assisted: Boolean) = manager.setAssisted(modId, assisted)
+
+    fun uninstall(modId: String) = busy { manager.uninstall(modId) }
+
+    /** 放弃对自带模组源码的修改 */
+    fun restore(mod: InstalledMod) = busy {
+        manager.restore(mod.id)
+        messageQueue.send(feedbackText(CoreCommonR.string.mod_restored, manager.find(mod.id)?.manifest?.name ?: mod.manifest.name))
+    }
+
+    /** 很快换到另一个模组时，前一个的设置不能晚到后盖住后一个的 */
+    fun loadSettings(modId: String) {
+        settingsJob?.cancel()
+        mutableSettings.value = emptyMap()
+        settingsOwner = modId
+        settingsJob = viewModelScope.launch {
+            val saved = manager.settings(modId)
+            // 还没读完就拨动了某一项时，以刚拨的为准
+            mutableSettings.update { saved + it }
+        }
+    }
+
+    fun setSetting(modId: String, key: String, value: JsonPrimitive) {
+        if (modId == settingsOwner) mutableSettings.update { it + (key to value) }
+        viewModelScope.launch {
+            try {
+                manager.setSetting(modId, key, value)
+            } catch (error: IOException) {
+                NPLogger.w("Mods", "mod setting was not saved", error)
+                messageQueue.send(modInstallFailureText(error))
+            }
+        }
+    }
+
+    private fun load(read: suspend () -> ModInstallPreview?) = busy {
+        read()?.let { mutablePreview.value = it }
+    }
+
+    private fun busy(action: suspend () -> Unit) {
+        if (!mutableBusy.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (error: IOException) {
+                NPLogger.w("Mods", "mod operation failed", error)
+                messageQueue.send(modInstallFailureText(error))
+            } catch (error: ManifestException) {
+                NPLogger.w("Mods", "mod script rejected", error)
+                messageQueue.send(modManifestText(error))
+            } finally {
+                mutableBusy.value = false
+            }
+        }
+    }
+}
+
+private fun modInstallFailureText(error: IOException): UiText =
+    if (error is ModScriptLoader.InsecureAddressException) feedbackText(CoreCommonR.string.mod_url_must_be_https)
+    else modFailureText(error, CoreCommonR.string.mod_load_failed)
+
+/** 因为缺权限而失败时直接说缺哪一项，其他错误原样给出模组的说明 */
+internal fun modFailureText(error: IOException, @StringRes fallback: Int): UiText {
+    val missing = (error as? ModCallException)?.missing ?: return feedbackText(fallback, error.message.orEmpty())
+    return feedbackText(CoreCommonR.string.mod_missing_permission, feedbackText(modPermissionText(missing).title))
+}
+
+internal fun modManifestText(error: ManifestException): UiText = when (error.problem) {
+    ManifestProblem.MissingHeader -> feedbackText(CoreCommonR.string.mod_problem_header)
+    ManifestProblem.MissingName -> feedbackText(CoreCommonR.string.mod_problem_name)
+    ManifestProblem.InvalidId -> feedbackText(CoreCommonR.string.mod_problem_id, error.detail)
+    ManifestProblem.UnsupportedApi -> feedbackText(CoreCommonR.string.mod_problem_api, error.detail)
+    ManifestProblem.UnknownPermission -> feedbackText(CoreCommonR.string.mod_problem_permission, error.detail)
+    ManifestProblem.InvalidHost -> feedbackText(CoreCommonR.string.mod_problem_host, error.detail)
+    ManifestProblem.InvalidSetting -> feedbackText(CoreCommonR.string.mod_problem_setting, error.detail)
+    ManifestProblem.InvalidUpdateUrl -> feedbackText(CoreCommonR.string.mod_problem_update, error.detail)
+    ManifestProblem.TooLarge -> feedbackText(CoreCommonR.string.mod_problem_size)
+}

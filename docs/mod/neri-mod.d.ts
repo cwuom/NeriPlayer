@@ -1,0 +1,576 @@
+/**
+ * NeriPlayer 模组接口，第 1 级
+ *
+ * 只用于编辑器补全和类型检查，不参与运行。把这个文件放在脚本旁边，再新建一个 jsconfig.json：
+ *   { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+ */
+
+declare namespace Neri {
+  /** 能力的名字，用 neri.has() 查询 */
+  type Feature =
+    | 'player.track' | 'player.state' | 'player.finished' | 'player.completed' | 'queue.changed' | 'lyrics.line' | 'lyrics.word'
+    | 'audio.analysis' | 'library.changed' | 'download.finished' | 'settings.changed'
+    | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
+    | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
+    | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
+    | 'source.login' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
+    | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url'
+
+  /** 写在清单里的 @permission */
+  type Permission =
+    | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
+    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
+    | 'library.read' | 'library.write'
+    | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
+
+  type Quality = 'standard' | 'high' | 'lossless' | 'hires'
+
+  type Json = null | boolean | number | string | Json[] | { [key: string]: Json | undefined }
+
+  /** 清单里的一条 @setting。button 没有值，点了以后运行 neri.settings.onClick 登记的函数 */
+  interface Setting {
+    key: string
+    type: 'switch' | 'select' | 'slider' | 'text' | 'button'
+    title: string
+    description?: string
+    default?: boolean | number | string
+    /** select 使用 */
+    options?: { value: string; title: string }[]
+    /** slider 使用 */
+    min?: number
+    max?: number
+    step?: number
+  }
+
+  /** 应用交给模组的歌曲 */
+  interface Song {
+    id: string
+    /** 模组提供的歌曲是模组的 id；local 和 server 的 id 只是摘要，不能还原出路径或地址 */
+    source: 'netease' | 'bilibili' | 'youtube' | 'local' | 'server' | (string & {})
+    /** 哔哩哔哩多 P 视频的分 P 编号 */
+    partId?: string
+    title: string
+    artist: string
+    album: string
+    durationMs: number
+    coverUrl: string | null
+  }
+
+  /** 模组交给应用的歌曲 */
+  interface SongInput {
+    /** 会存进歌单，以后原样传回来，必须长期不变 */
+    id: string | number
+    title: string
+    artist?: string | string[]
+    album?: string
+    durationMs?: number
+    /** 主机必须在联网名单里，否则不显示 */
+    coverUrl?: string | null
+  }
+
+  interface PlaylistInput {
+    id: string | number
+    title: string
+    description?: string
+    coverUrl?: string | null
+    songCount?: number
+  }
+
+  type SongPage = SongInput[] | { items: SongInput[]; hasMore?: boolean }
+
+  type ExploreSection =
+    | { title: string; type?: 'playlists'; items: PlaylistInput[] }
+    | { title: string; type: 'songs'; items: SongInput[] }
+
+  interface Stream {
+    url: string
+    /** 备用地址，第一个打不开时依次尝试 */
+    urls?: string[]
+    /** 播放器请求这个地址时附加的请求头 */
+    headers?: Record<string, string>
+    mimeType?: string
+    /** 实际给出的音质，省略时视为用户要的音质 */
+    quality?: Quality
+    durationMs?: number
+  }
+
+  interface Lyrics {
+    /** LRC 文本 */
+    lyric: string
+    translated?: string
+    romanized?: string
+  }
+
+  interface LoginField {
+    key: string
+    title: string
+    /** server：自建服务器地址，填写后该主机加入联网名单 */
+    type?: 'text' | 'password' | 'server'
+    placeholder?: string
+  }
+
+  interface Source {
+    /** 显示在探索页、媒体库和登录页上的名字 */
+    name: string
+    /** 支持的音质。省略表示应用要什么就直接传给 url() */
+    qualities?: Quality[]
+    login?: {
+      hint?: string
+      fields: LoginField[]
+      submit(values: Record<string, string>): Promise<{ name: string; session?: Json }> | { name: string; session?: Json }
+      logout?(): unknown
+    }
+    search?(query: string, page: number): Promise<SongPage> | SongPage
+    url?(song: Song, quality: Quality): Promise<string | Stream> | string | Stream
+    lyric?(song: Song): Promise<string | Lyrics | null | undefined> | string | Lyrics | null | undefined
+    playlists?(): Promise<PlaylistInput[]> | PlaylistInput[]
+    playlist?(id: string, page: number): Promise<SongPage> | SongPage
+    explore?(): Promise<ExploreSection[]> | ExploreSection[]
+  }
+
+  /** off 不循环，all 列表循环，one 单曲循环 */
+  type RepeatMode = 'off' | 'all' | 'one'
+
+  interface PlayerState {
+    song: Song | null
+    playing: boolean
+    positionMs: number
+    durationMs: number
+    repeat: RepeatMode
+    shuffle: boolean
+    /** 1 是原速 */
+    speed: number
+  }
+
+  interface Queue {
+    items: Song[]
+    /** 正在播放的序号，空队列是 -1 */
+    index: number
+  }
+
+  /** 正在播放的歌的歌词，都是 LRC 文本，没有的是 null */
+  interface CurrentLyrics {
+    lyric: string | null
+    translated: string | null
+    romanized: string | null
+  }
+
+  /**
+   * 交还给应用的歌：应用给过的歌原样传回来、自己音源的歌，或者 { source: 'netease', id, title } 这样只有平台编号的歌。
+   * 单独一首、数组和 player.queue() 的结果都可以
+   */
+  type Songs = Song | SongInput | (Song | SongInput)[] | Queue
+
+  /** 用户的本地歌单 */
+  interface LibraryPlaylist {
+    id: string
+    title: string
+    songCount: number
+    /** 是不是“我喜欢的音乐” */
+    favorites: boolean
+  }
+
+  /** 一首歌听完，或者没听完就换了歌 */
+  interface Finished {
+    song: Song
+    /** 真正听了多久，暂停和拖动不算 */
+    playedMs: number
+    completed: boolean
+  }
+
+  interface DialogItem {
+    title: string
+    detail?: string
+    /** 选中时得到的内容，省略时是 title */
+    value?: Json
+  }
+
+  /** 只写 title 是确认框，得到 true；写了 items 是列表，得到选中的 value；写了 fields 是表单，得到 { key: 内容 } */
+  interface Dialog {
+    title: string
+    message?: string
+    /** 最多 500 项 */
+    items?: (string | number | DialogItem)[]
+    /** 写法和 @setting 一样，不能用 button，最多 20 项 */
+    fields?: Setting[]
+    confirm?: string
+    cancel?: string
+  }
+
+  interface MenuItem {
+    /** 同一个模组里不重复 */
+    id: string
+    title: string
+    icon?: Icon
+    /** 只出现在这些来源的歌上，省略时每首歌都有 */
+    sources?: Song['source'] | Song['source'][]
+    onClick(song: Song): unknown
+  }
+
+  interface Events {
+    /** 换歌 */
+    'player.track': PlayerState
+    /** 播放或暂停 */
+    'player.state': PlayerState
+    /** 一首歌听完或被切走 */
+    'player.finished': Finished
+    /** 一首歌自己放到了结尾，手动切歌不算 */
+    'player.completed': { song: Song; durationMs: number }
+    /** 播放队列有改动，内容用 player.queue() 读 */
+    'queue.changed': { size: number; index: number }
+    /** 唱到了新的一行 */
+    'lyrics.line': LyricLine
+    /** 唱到了新的一个字，歌词要有逐字时间 */
+    'lyrics.word': LyricWord
+    /** 节拍、情绪和高潮位置算好了，有新的结论会再送一次 */
+    'audio.analysis': Analysis
+    /** 本地歌单有改动 */
+    'library.changed': Record<string, never>
+    /** 一首歌下载好了 */
+    'download.finished': { song: Song }
+    /** 用户改了模组设置，参数是全部设置 */
+    'settings.changed': Record<string, boolean | number | string>
+  }
+
+  /** 时刻都是歌曲里的位置，毫秒。没有在唱时 index 是 -1，text 是空的 */
+  interface LyricLine {
+    song: Song
+    index: number
+    text: string
+    translation: string | null
+    startMs: number
+    endMs: number
+    /** 没有逐字时间时是空数组 */
+    words: { text: string; startMs: number; endMs: number }[]
+    playing: boolean
+    positionMs: number
+    speed: number
+  }
+
+  interface LyricWord {
+    song: Song
+    /** 这一行的文字 */
+    line: string
+    lineIndex: number
+    /** 这一行的第几个字，从 0 开始 */
+    index: number
+    text: string
+    startMs: number
+    endMs: number
+  }
+
+  interface Analysis {
+    song: Song
+    bpm: number | null
+    /** 高潮的位置，毫秒 */
+    climaxes: { startMs: number; endMs: number }[]
+    /** share 加起来是 1；energy 0 沉静 1 亢奋；brightness 0 低落 1 明快 */
+    moods: { name: string; share: number; energy: number; brightness: number }[]
+    tags: string[]
+  }
+
+  /** 改写显示的内容，没有写的不变 */
+  interface SongDetails {
+    title?: string
+    artist?: string
+    /** 主机要在联网名单里 */
+    coverUrl?: string
+  }
+
+  /** 首页的一组。type 是 songs 时 items 是歌，是 playlists 时是歌单、专辑或视频 */
+  type Recommendations =
+    | { source: string; section: string; type: 'songs'; items: Song[] }
+    | { source: string; section: string; type: 'playlists'; items: { id: string; title: string; subtitle: string }[] }
+
+  type Answer<T> = T | null | undefined | Promise<T | null | undefined>
+
+  /** 返回 undefined 或 null 表示不改 */
+  interface Hooks {
+    'playback.resolve'(input: { song: Song; quality: Quality; reason: 'play' | 'unavailable' }): Answer<string | Stream>
+    'lyrics.load'(input: { song: Song; kind: 'original' | 'translation' | 'romanization'; lyric: string }): Answer<string | { lyric: string }>
+    'search.results'(input: { source: string; query: string; items: Song[] }): Answer<Song[] | { items: Song[] }>
+    /** 真正拿去搜索的文字 */
+    'search.query'(input: { source: string; query: string }): Answer<string | { query: string }>
+    /** 返回 false 跳过这首歌 */
+    'player.beforePlay'(input: { song: Song }): Answer<boolean | { allow: boolean }>
+    /** 返回接下来要放的歌。next 是本来的下一首 */
+    'player.beforeNext'(input: { song: Song; next: Song | null }): Answer<Song | SongInput | { song: Song | SongInput }>
+    /** 用户点了一个歌单以后，返回重新安排的整个队列，只放一首也要写成数组 */
+    'queue.transform'(input: { songs: Song[]; index: number }): Answer<(Song | SongInput)[] | { songs: (Song | SongInput)[] }>
+    /** 只能从 items 里挑选和排序 */
+    'playlist.load'(input: { source: string; id: string; title: string; items: Song[] }): Answer<Song[] | { items: Song[] }>
+    /** 只能从 items 里挑选和排序，返回空数组就隐藏这一组 */
+    'recommend.results'(input: Recommendations): Answer<Recommendations['items'] | { items: Recommendations['items'] }>
+    /** 只改播放队列里显示的内容 */
+    'metadata.load'(input: { song: Song }): Answer<SongDetails>
+    'cover.load'(input: { song: Song }): Answer<string | { coverUrl: string }>
+    /** 返回 false 不下载 */
+    'download.before'(input: { song: Song }): Answer<boolean | { allow: boolean }>
+  }
+
+  interface RequestOptions {
+    method?: string
+    headers?: Record<string, string>
+    /** 对象会转成 JSON，URLSearchParams 会当成表单，都会补上 Content-Type */
+    body?: string | ArrayBuffer | ArrayBufferView | URLSearchParams | { [key: string]: Json | undefined } | Json[]
+    /** 毫秒，默认 15000，最多 60000 */
+    timeout?: number
+    /** 按二进制读取，用 bytes() 取内容 */
+    binary?: boolean
+    /** manual 不跟随跳转，自己读 headers.location */
+    redirect?: 'follow' | 'manual'
+  }
+
+  interface Response {
+    ok: boolean
+    status: number
+    /** 名字一律小写，同名的用逗号连接 */
+    headers: Record<string, string>
+    /** 跳转之后的最终地址 */
+    url: string
+    text(): string
+    json(): any
+    bytes(): Uint8Array
+  }
+
+  type UniformValue = number | boolean | number[] | string
+
+  interface Background {
+    /** AGSL 源码，省略时只调整内置背景。需要 Android 13 */
+    shader?: string
+    uniforms?: Record<string, UniformValue>
+    /** 0 到 3，默认 1 */
+    speed?: number
+    /** 跟随节奏的强弱，0 到 3，默认 1 */
+    reactivity?: number
+    /** -0.5 到 0.5，默认 0 */
+    saturation?: number
+    /** -0.5 到 0.5，默认 0 */
+    brightness?: number
+    /** #RRGGBB，最多 5 个 */
+    colors?: string[]
+  }
+
+  interface Effect {
+    shader: string
+    /**
+     * player.overlay 盖在播放页最上层，是默认值；player.backdrop 画在背景之上、封面和按钮之下；
+     * player.cover 作用在封面图上。前两个位置加起来最多三层
+     */
+    slot?: 'player.overlay' | 'player.backdrop' | 'player.cover'
+    uniforms?: Record<string, UniformValue>
+    /** 0 到 1，对 player.cover 无效 */
+    alpha?: number
+  }
+
+  /** 图标里的一层。先缩放、旋转，再移到 x、y */
+  interface IconLayer {
+    /** 24×24 画布上的 SVG 路径 */
+    path: string
+    /** #RRGGBB 或 #AARRGGBB。省略时跟随所在位置的主题色，深浅色都清楚 */
+    color?: string
+    /** 线宽。省略时填充 */
+    stroke?: number
+    alpha?: number
+    x?: number
+    y?: number
+    scale?: number
+    /** 角度 */
+    rotate?: number
+    /** 重叠的部分镂空 */
+    evenOdd?: boolean
+  }
+
+  /** 一条路径、一层、几层，或者选中与未选中各一套。每套最多 64 层 */
+  type Icon = string | IconLayer | IconLayer[] | { layers: string | IconLayer | IconLayer[]; selected?: string | IconLayer | IconLayer[] }
+
+  /** 底部导航栏和侧边栏的四个图标，以及首页标题旁边的小装饰（默认没有） */
+  type IconSlot = 'nav.home' | 'nav.explore' | 'nav.library' | 'nav.settings' | 'home.title'
+
+  /** 'MM-dd' 每年都算，'yyyy-MM-dd' 只算那一年，两个日期组成的数组是一段时间，首尾都算 */
+  type DateRange = string | [from: string, to: string]
+
+  /** 只在指定日期生效的外观，盖在这个模组平时的外观上面 */
+  interface ScheduledLook {
+    dates: DateRange[]
+    background?: Background | null
+    effects?: Record<string, Effect>
+    texts?: Record<string, Record<string, string>>
+    icons?: Partial<Record<IconSlot, Icon>>
+    theme?: string | Theme | null
+  }
+
+  interface Theme {
+    /** #RRGGBB */
+    color: string
+    /** 用户开了封面取色时，仍然用封面的颜色 */
+    followCover?: boolean
+  }
+
+  type Data = string | number[] | ArrayBuffer | ArrayBufferView
+  type Encoding = 'utf8' | 'hex' | 'base64' | 'latin1'
+
+  /**
+   * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"
+   */
+  interface ModError extends Error {
+    code?: string
+  }
+
+  interface Api {
+    /** 应用支持的最高接口级别 */
+    readonly api: number
+    readonly app: { readonly version: string; readonly language: string }
+    readonly mod: { readonly id: string; readonly name: string; readonly version: string }
+    /** 这个版本的应用有没有某项能力 */
+    has(feature: Feature | (string & {})): boolean
+    /** 返回取消订阅的函数 */
+    on<K extends keyof Events>(event: K, listener: (value: Events[K]) => unknown): () => void
+    hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
+    source(definition: Source): void
+    menu(item: MenuItem): void
+    readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
+    /** 一共 1 MB，卸载时删除 */
+    readonly storage: {
+      get(key: string): Promise<any>
+      set(key: string, value: Json | undefined): Promise<void>
+      remove(key: string): Promise<void>
+      keys(): Promise<string[]>
+    }
+    readonly settings: {
+      get(key: string): any
+      all(): Record<string, boolean | number | string>
+      onChange(listener: (values: Events['settings.changed']) => unknown): () => void
+      /** 用户点了 type 是 button 的设置项 */
+      onClick(key: string, handler: () => unknown): void
+    }
+    /** login.submit 返回的 session，没有登录时是 null */
+    readonly account: { session(): Promise<any> }
+    readonly player: {
+      current(): Promise<PlayerState>
+      queue(): Promise<Queue>
+      /** 没有歌时是 null */
+      lyrics(): Promise<CurrentLyrics | null>
+      play(): Promise<void>
+      pause(): Promise<void>
+      toggle(): Promise<void>
+      next(): Promise<void>
+      previous(): Promise<void>
+      seek(positionMs: number): Promise<void>
+      setRepeat(mode: RepeatMode): Promise<void>
+      setShuffle(enabled: boolean): Promise<void>
+      /** 0.25 到 4 */
+      setSpeed(speed: number): Promise<void>
+      /** 换掉播放队列，从第 index 首开始播放 */
+      playSongs(songs: Songs, index?: number): Promise<void>
+      /** next 为 true 时排在正在播放的后面，否则加到最后。返回加进去的数量 */
+      enqueue(songs: Songs, options?: { next?: boolean }): Promise<number>
+      skipTo(index: number): Promise<void>
+    }
+    /** 用户的本地歌单。不能删除歌单 */
+    readonly library: {
+      playlists(): Promise<LibraryPlaylist[]>
+      songs(playlistId: string): Promise<Song[]>
+      isFavorite(song: Song | SongInput): Promise<boolean>
+      setFavorite(song: Song | SongInput, favorite: boolean): Promise<void>
+      /** 返回新歌单的 id */
+      create(title: string, songs?: Songs): Promise<string>
+      /** 返回真正加进去的数量，已有的不会重复 */
+      add(playlistId: string, songs: Songs): Promise<number>
+      remove(playlistId: string, songs: Songs): Promise<void>
+    }
+    readonly ui: {
+      toast(message: string): Promise<void>
+      /**
+       * 用户关掉时得到 null。dialog、copy、open 和 share 只能在用户点了这个模组的菜单或按钮以后用，
+       * 动作结束一分钟后或用户关掉弹窗以后就不能再用
+       */
+      dialog(definition: string | Dialog): Promise<any>
+      copy(text: string): Promise<void>
+      /** 先给用户看网址，返回用户有没有同意 */
+      open(url: string): Promise<boolean>
+      share(text: string): Promise<void>
+      /** 传 null 取消 */
+      background(definition: Background | null): void
+      /** 同一个 id 再次调用会覆盖，传 null 取消 */
+      effect(id: string, definition: Effect | null): void
+      /** language 可以是 zh、zh-TW、en、ja 这样的标签，或者表示所有语言的 * */
+      text(language: string, entries: Record<string, string>): void
+      /** 传 null 恢复应用自己的图标 */
+      icon(slot: IconSlot | (string & {}), definition: Icon | null): void
+      /** '#RRGGBB' 或 Theme，传 null 恢复用户选的主题色 */
+      theme(value: string | Theme | null): void
+      /** 由应用按当天日期挑选，到了那天不需要运行模组。再次调用会整个替换 */
+      schedule(looks: ScheduledLook[]): void
+    }
+    readonly crypto: {
+      md5(data: Data): string
+      sha1(data: Data): string
+      sha256(data: Data): string
+      sha512(data: Data): string
+      hmacSha256(key: Data, data: Data): string
+      hmac(algorithm: 'md5' | 'sha1' | 'sha256' | 'sha512', key: Data, data: Data): string
+      /** publicKey 可以是整段 PEM。padding 默认 pkcs1，oaep 使用 SHA-1 */
+      rsaEncrypt(publicKey: string, data: Data, padding?: 'pkcs1' | 'oaep' | 'none'): Uint8Array
+      /** mode 形如 aes-128-cbc，后一段可以是 cbc、ecb、ctr 或 gcm。gcm 的校验值接在密文后面 */
+      aesEncrypt(mode: string, data: Data, key: Data, iv?: Data | null): Uint8Array
+      aesDecrypt(mode: string, data: Data, key: Data, iv?: Data | null): Uint8Array
+      randomBytes(size: number): Uint8Array
+    }
+    readonly bytes: {
+      from(text: Data, encoding?: Encoding): Uint8Array
+      toString(data: Data, encoding?: Encoding): string
+    }
+    readonly zlib: {
+      inflate(data: Data): Uint8Array
+      deflate(data: Data): Uint8Array
+    }
+  }
+}
+
+declare const neri: Neri.Api
+
+declare const console: Record<'log' | 'info' | 'debug' | 'warn' | 'error' | 'trace' | 'group' | 'groupEnd', (...values: unknown[]) => void>
+declare function setTimeout(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number
+/** 间隔最短 250 毫秒 */
+declare function setInterval(callback: (...args: any[]) => void, delay?: number, ...args: any[]): number
+declare function clearTimeout(id: number): void
+declare function clearInterval(id: number): void
+declare function atob(text: string): string
+declare function btoa(text: string): string
+
+declare class URLSearchParams {
+  constructor(init?: string | Record<string, string> | [string, string][])
+  get(name: string): string | null
+  getAll(name: string): string[]
+  has(name: string): boolean
+  set(name: string, value: string): void
+  append(name: string, value: string): void
+  delete(name: string): void
+  toString(): string
+}
+
+declare class URL {
+  constructor(address: string, base?: string)
+  readonly href: string
+  protocol: string
+  readonly host: string
+  hostname: string
+  port: string
+  pathname: string
+  search: string
+  hash: string
+  readonly origin: string
+  readonly searchParams: URLSearchParams
+  toString(): string
+}
+
+declare class TextEncoder {
+  encode(text?: string): Uint8Array
+}
+
+declare class TextDecoder {
+  constructor(encoding?: string)
+  decode(data?: ArrayBuffer | ArrayBufferView): string
+}

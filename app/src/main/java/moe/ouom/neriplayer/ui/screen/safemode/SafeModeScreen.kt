@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.IOException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
@@ -274,6 +275,8 @@ fun SafeModeScreen(
                     onShowMessage = ::showMessage
                 )
 
+                SafeModeModsCard(busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
+
                 RecoveryActionCard(
                     busy = busy,
                     onResetLogin = { showResetLoginDialog = true },
@@ -387,6 +390,48 @@ internal fun CrashLogPreviewCard(
                 ) {
                     Text(stringResource(AppR.string.safe_mode_export_log))
                 }
+            }
+        }
+    }
+}
+
+/** 停用可以随时撤回，不需要再弹一次确认 */
+@Composable
+private fun SafeModeModsCard(busy: Boolean, onBusyChange: (Boolean) -> Unit, onShowMessage: (String, SnackbarDuration) -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    Card {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(CoreCommonR.string.mod_disable_all),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(CoreCommonR.string.mod_disable_all_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = {
+                    onBusyChange(true)
+                    scope.launch {
+                        val message = try {
+                            resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableAllMods(context))
+                        } catch (error: IOException) {
+                            NPLogger.e("SafeModeScreen", "Disable mods failed", error)
+                            resources.getString(CoreCommonR.string.mod_load_failed, error.message.orEmpty())
+                        } finally {
+                            onBusyChange(false)
+                        }
+                        onShowMessage(message, SnackbarDuration.Short)
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(CoreCommonR.string.mod_disable_all))
             }
         }
     }

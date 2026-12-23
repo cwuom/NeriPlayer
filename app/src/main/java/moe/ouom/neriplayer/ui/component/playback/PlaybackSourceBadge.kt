@@ -29,9 +29,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
@@ -53,14 +56,17 @@ enum class PlaybackSourceType {
     BILIBILI,
     YOUTUBE_MUSIC,
     LOCAL,
-    SUBSONIC
+    SUBSONIC,
+    MOD
 }
 
 @Composable
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    modName: String? = null
 ) {
+    val shownModName = modName.takeIf { source == PlaybackSourceType.MOD }
     Row(
         modifier = modifier
             .background(
@@ -72,17 +78,20 @@ fun PlaybackSourceBadge(
     ) {
         Icon(
             painter = playbackSourceIcon(source),
-            contentDescription = stringResource(playbackSourceDescription(source)),
+            contentDescription = shownModName ?: stringResource(playbackSourceDescription(source)),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(16.dp)
         )
         Text(
-            text = stringResource(playbackSourceLabel(source)),
+            text = shownModName ?: stringResource(playbackSourceLabel(source)),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.hideWhenTooWide().padding(start = 6.dp)
+                // 模组名由作者起，可能很长，不能盖住封面
+                .then(if (shownModName != null) Modifier.widthIn(max = 160.dp) else Modifier)
         )
     }
 }
@@ -94,6 +103,7 @@ private fun playbackSourceIcon(source: PlaybackSourceType): Painter = when (sour
     PlaybackSourceType.YOUTUBE_MUSIC -> painterResource(CoreCommonR.drawable.ic_youtube)
     PlaybackSourceType.LOCAL -> rememberVectorPainter(Icons.Outlined.LibraryMusic)
     PlaybackSourceType.SUBSONIC -> rememberVectorPainter(Icons.Outlined.Dns)
+    PlaybackSourceType.MOD -> rememberVectorPainter(Icons.Outlined.Extension)
 }
 
 @StringRes
@@ -111,6 +121,7 @@ private fun playbackSourceLabel(source: PlaybackSourceType): Int = when (source)
     PlaybackSourceType.YOUTUBE_MUSIC -> CoreCommonR.string.nowplaying_youtube_music
     PlaybackSourceType.LOCAL -> CoreCommonR.string.local_files
     PlaybackSourceType.SUBSONIC -> CoreCommonR.string.server_source
+    PlaybackSourceType.MOD -> CoreCommonR.string.mod_source
 }
 
 /** 小封面放不下整行文字时只留图标，不把文字挤成竖排 */

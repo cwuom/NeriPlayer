@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -92,6 +93,19 @@ class PlaybackTitleAndBadgeComposeTest {
         source = PlaybackSourceType.SUBSONIC
 
         assertFalse(local.sameAs(picture()))
+    }
+
+    @Test
+    fun `mod badge names the source and keeps long names off the cover`() {
+        var name by mutableStateOf<String?>("星尘音乐源")
+        composeRule.setContent { PlaybackSourceBadge(source = PlaybackSourceType.MOD, modName = name) }
+        composeRule.onNodeWithText("星尘音乐源").assertExists()
+
+        name = "很长的名字".repeat(20)
+        composeRule.onNodeWithText(name.orEmpty()).assertWidthIsEqualTo(160.dp)
+
+        name = null
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.mod_source)).assertExists()
     }
 
     @Test

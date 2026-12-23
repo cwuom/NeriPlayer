@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.core.player.download.transfer
 import java.io.EOFException
 import java.net.URI
 import java.security.MessageDigest
+import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.data.traffic.TrafficByteAccumulator
+import okhttp3.Request
 import okio.BufferedSink
 import okio.BufferedSource
 
@@ -14,6 +16,8 @@ import okio.BufferedSource
  * 和下载生命周期锁在同一个对象里
  */
 internal object AudioHlsSegmentSupport {
+    private const val TS_SYNC_BYTE: Byte = 0x47
+
     internal fun parseSegmentUrls(
         playlistUrl: String,
         playlistText: String
@@ -46,6 +50,30 @@ internal object AudioHlsSegmentSupport {
                 runCatching { URI(playlistUrl).resolve(segment).toString() }
                     .getOrElse { segment }
             }
+    }
+
+    /**
+     * [playlistRequest] 地址的片段里写着播放列表是哪个模组给的，分片也要带上，联网范围才核对得到
+     *
+     * 模组的播放列表五花八门，这里只会拼纯音频的分片。拼不了时说来源不可用，不反复重试
+     */
+    internal fun ownedSegmentUrls(
+        playlistRequest: Request, playlistUrl: String, playlistText: String
+    ): List<String> {
+        val owner = playlistRequest.url.fragment ?: return parseSegmentUrls(playlistUrl, playlistText)
+        val urls = try {
+            parseSegmentUrls(playlistUrl, playlistText)
+        } catch (error: IllegalArgumentException) {
+            throw DownloadSourceUnavailableException("playlist cannot be downloaded: ${error.message}")
+        }
+        return urls.map { "${it.substringBefore('#')}#$owner" }
+    }
+
+    /** 视频常用的 TS 分片拼起来不是音频文件，存下来也写不进歌名和封面 */
+    internal fun requirePackedAudio(segment: Request, source: BufferedSource) {
+        if (segment.url.fragment != null && source.request(1) && source.buffer[0] == TS_SYNC_BYTE) {
+            throw DownloadSourceUnavailableException("playlist cannot be downloaded: segments are MPEG-TS")
+        }
     }
 
     private fun isUnsupportedKeyDeclaration(line: String): Boolean {

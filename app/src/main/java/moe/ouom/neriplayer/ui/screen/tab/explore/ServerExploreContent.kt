@@ -175,14 +175,8 @@ internal fun ServerExploreTab(
         isFavoriteSong = favoriteSongLookup::contains,
         favoriteActionEnabled = localPlaylistsReady,
         songActions = { song, songs, index ->
-            ExploreSongRowActions(
-                onClick = { onSongClick(songs, index) },
-                onPlayNow = { onSongPlayPreservingQueue(song) },
-                onPlayNext = { onSongPlayNext(song) },
-                onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                onDownload = { songActionHandlers.download(song) },
-                onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
-                onCopyInfo = { songActionHandlers.copyInfo(song) }
+            songActionHandlers.rowActions(
+                song, { onSongClick(songs, index) }, onSongPlayPreservingQueue, onSongPlayNext, onSongAddToQueueEnd
             )
         },
         onPlaySongs = onSongClick,

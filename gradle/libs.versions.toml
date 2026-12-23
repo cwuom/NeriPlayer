@@ -146,6 +146,7 @@ newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", versio
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 doh = { module = "com.squareup.okhttp3:okhttp-dnsoverhttps", version.ref = "okhttp" }
 mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "mockwebserver" }
+okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version.ref = "mockwebserver" }
 executorch-android = { module = "org.pytorch:executorch-android", version.ref = "executorch" }
 soloader-nativeloader = { module = "com.facebook.soloader:nativeloader", version.ref = "soloaderNativeloader" }
 lyricon-provider = { module = "io.github.proify.lyricon:provider", version.ref = "lyriconProvider" }

@@ -84,6 +84,12 @@ internal object SafeModeManager {
         NPLogger.w(TAG, "All platform logins cleared from safe mode")
     }
 
+    suspend fun disableAllMods(context: Context): Int {
+        val disabled = SafeModeResetActions(context).disableAllMods()
+        NPLogger.w(TAG, "Mods disabled from safe mode: $disabled")
+        return disabled
+    }
+
     suspend fun resetAppSettings(context: Context) {
         SafeModeResetActions(context).resetAppSettings()
         NPLogger.w(TAG, "App settings reset from safe mode")

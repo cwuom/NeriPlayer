@@ -5,6 +5,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.json.mapObjectsNotNull
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.music.QQMusicSongKeys
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import org.json.JSONArray
 import org.json.JSONException
@@ -69,7 +70,7 @@ internal fun parseQQMusicuSearchSongs(root: JSONObject): List<SongSearchInfo> {
             albumMid = album?.optCleanString("mid"),
             albumName = album?.optCleanString("name"),
             intervalSeconds = item.optLong("interval", 0L)
-        )
+        )?.withKeys(item.optLong("id"), item.optJSONObject("file")?.optCleanString("media_mid"), album?.optCleanString("mid"))
     }
 }
 
@@ -86,7 +87,7 @@ internal fun parseQQMusicLegacySearchSongs(root: JSONObject): List<SongSearchInf
             albumMid = item.optCleanString("albummid"),
             albumName = item.optCleanString("albumname"),
             intervalSeconds = item.optLong("interval", 0L)
-        )
+        )?.withKeys(item.optLong("songid"), item.optCleanString("strMediaMid"), item.optCleanString("albummid"))
     }
 }
 
@@ -144,6 +145,9 @@ private fun qqMusicSong(
         coverUrl = albumMid?.let { String.format(Locale.ROOT, QQ_MUSIC_COVER_URL, it) }
     )
 }
+
+private fun SongSearchInfo.withKeys(songId: Long, mediaMid: String?, albumMid: String?): SongSearchInfo =
+    if (songId > 0L) copy(qqMusicKeys = QQMusicSongKeys(songId, mediaMid, albumMid)) else this
 
 // 缺少业务码说明响应不是搜索接口的（比如被替换成 {}），不能当作“没有结果”
 private fun JSONObject.requireQQMusicSuccess(where: String) {
