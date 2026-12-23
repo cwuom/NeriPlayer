@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.mod.forgetModCrash
 import java.io.File
 
 internal class SafeModeCrashReports(
@@ -80,7 +81,9 @@ internal class SafeModeCrashReports(
         }
     }
 
+    /** 只在模组系统启动以前调用，运行起来以后那份记录说的就是这一次了 */
     fun clearPendingReport() {
         CrashReportStore.clearPendingCrashReport(appContext)
+        forgetModCrash(appContext)
     }
 }

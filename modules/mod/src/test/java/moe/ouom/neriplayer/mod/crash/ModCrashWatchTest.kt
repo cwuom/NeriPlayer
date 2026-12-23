@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.crash
 
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -101,6 +102,25 @@ class ModCrashWatchTest {
     private fun circular(): Throwable {
         val inner = IllegalStateException()
         return IllegalStateException(inner).also(inner::initCause)
+    }
+
+    /** 旧的那份只说到前一个模组，换上新的音效以后再崩溃就怪错了 */
+    @Test
+    fun aRecordThatCouldNotBeUpdatedIsNotLeftBehind() = runTest {
+        var full = false
+        ModCrashWatch.open(object : ModCrashFiles(directory) {
+            override var clues: ModCrashClues?
+                get() = super.clues
+                set(value) {
+                    if (full && value != null) throw IOException("no space left")
+                    super.clues = value
+                }
+        })
+        ModCrashWatch.join(ModWork.Sound, setOf("a.b"))
+        assertEquals("written before the sound starts", mapOf(ModWork.Sound to setOf("a.b")), files.clues?.active)
+        full = true
+        ModCrashWatch.join(ModWork.Sound, setOf("c.d"))
+        assertNull(files.clues)
     }
 
     @Test

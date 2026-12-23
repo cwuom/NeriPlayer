@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.keepModCrashClues
+import moe.ouom.neriplayer.mod.openModCrashClues
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
@@ -117,6 +118,7 @@ class AppMods internal constructor(
 
     /** 只读一份索引。没有安装模组时这里就结束了，不会启动隔离进程 */
     fun start() {
+        openModCrashClues(context)
         scope.launch(Dispatchers.IO) { manager.load() }
         scope.launch { reportPlayerEvents(manager, sources.plays) }
         scope.launch { sources.keepLikes(visibility.visible) }

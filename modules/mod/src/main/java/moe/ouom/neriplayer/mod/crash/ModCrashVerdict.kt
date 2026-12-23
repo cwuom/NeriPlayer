@@ -8,6 +8,18 @@ enum class ModCrashKind {
     Other
 }
 
+/** 查过上次崩溃以后，这次该怎么启动 */
+enum class ModCrashOutcome {
+    /** 没有崩溃过 */
+    None,
+
+    /** 弄崩应用的模组已经停用，可以照常启动 */
+    Settled,
+
+    /** 崩溃过，也没有停用谁，要先问用户。没有崩溃报告时也一样，否则可能一直启动、一直崩溃 */
+    Open
+}
+
 /** 应用上次出事时写下的报告。[name] 是文件名，报告没写成时为空，[text] 是报告开头的一段 */
 class ModCrashReport(internal val name: String, internal val kind: ModCrashKind, private val text: String = "") {
     private val native: Boolean get() = kind == ModCrashKind.Native
@@ -17,6 +29,9 @@ class ModCrashReport(internal val name: String, internal val kind: ModCrashKind,
 
     /** 着色器在系统的这个线程上画 */
     internal val inDrawing: Boolean get() = native && line("Thread: ") == "RenderThread"
+
+    /** 内存用完时，正好轮到谁谁就出错，不一定是它占的 */
+    internal val outOfMemory: Boolean get() = native && "bad_alloc" in line("Reason: ").orEmpty()
 
     /** 着色器在应用的后台线程里编译，那里还有很多别的事在做 */
     internal val inBackground: Boolean get() = native && line("Thread: ").orEmpty().startsWith("DefaultDispatch")
@@ -45,7 +60,7 @@ internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Se
          */
         fun of(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict = when (report.kind) {
             ModCrashKind.Kotlin -> if (clues.thrownBy != null) ModCrashVerdict(clues.thrownBy) else ModCrashVerdict(suspects = clues.shownOnMain)
-            ModCrashKind.Native -> inNative(report, clues, trials)
+            ModCrashKind.Native -> if (report.outOfMemory) ModCrashVerdict() else inNative(report, clues, trials)
             ModCrashKind.Other -> ModCrashVerdict()
         }
 
@@ -53,8 +68,9 @@ internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Se
             val drawing = clues.active[ModWork.Shader].orEmpty() + trials
             return when {
                 report.inSound -> clues.active[ModWork.Sound].orEmpty().let { pin(it, near = it) }
-                // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错
-                report.inDrawing -> pin(trials, near = drawing)
+                // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错。
+                // 试运行的记录可能是更早留下的，所以还要当时真的在用它
+                report.inDrawing -> pin(trials.intersect(clues.active[ModWork.Shader].orEmpty()), near = drawing)
                 report.inBackground -> ModCrashVerdict(suspects = drawing)
                 else -> ModCrashVerdict()
             }

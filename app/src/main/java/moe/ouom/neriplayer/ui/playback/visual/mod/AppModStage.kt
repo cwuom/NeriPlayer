@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.mod.authoring.LookProblem
 import moe.ouom.neriplayer.mod.authoring.ModStage
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
@@ -39,15 +41,15 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         }
         val icons = looks.flatMap { look -> look.icons.map { "icon ${it.key}" to it.value } } +
             mod.contributions.menu.mapNotNull { item -> item.icon?.let { "icon of menu item ${item.id}" to it } }
-        shaders.distinct().flatMap { (id, effect) -> shaderProblems(id, effect) } +
+        shaders.distinct().flatMap { (id, effect) -> shaderProblems(mod.id, id, effect) } +
             icons.mapNotNull { (name, icon) -> iconProblem(name, icon) } +
             textProblems(looks.flatMap { look -> look.texts.values.flatMap { it.entries } }.map { it.key to it.value }.distinct())
     }
 
-    private fun shaderProblems(id: String, effect: ModEffect): List<LookProblem> {
+    private fun shaderProblems(modId: String, id: String, effect: ModEffect): List<LookProblem> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
         try {
-            ModShader(effect)
+            ModCrashWatch.during(ModWork.Shader, modId) { ModShader(effect) }
         } catch (error: IllegalArgumentException) {
             return listOf(LookProblem("effect $id does not compile: ${error.message.orEmpty().trim()}", effect.shader))
         }

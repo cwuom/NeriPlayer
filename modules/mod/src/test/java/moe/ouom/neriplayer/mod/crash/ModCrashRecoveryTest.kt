@@ -39,7 +39,7 @@ class ModCrashRecoveryTest {
     @Test
     fun theModBehindTheCrashIsTurnedOffAndTheRestStays() {
         files.clues = shown(mod.id, other.id).copy(thrownBy = other.id)
-        assertTrue("the app can start normally", recovery.settle(kotlinCrash()))
+        assertEquals("the app can start normally", ModCrashOutcome.Settled, recovery.settle(kotlinCrash()))
         val halted = found(other.id)
         assertEquals(ModHalt.Crashed, halted.halt)
         assertEquals("IllegalStateException: boom", halted.haltMessage)
@@ -54,19 +54,19 @@ class ModCrashRecoveryTest {
     fun crashingAgainWithoutARunningModOpensSafeMode() {
         val clues = shown(mod.id).copy(thrownBy = mod.id)
         files.clues = clues
-        assertTrue(recovery.settle(kotlinCrash("1.log")))
+        assertEquals(ModCrashOutcome.Settled, recovery.settle(kotlinCrash("1.log")))
         files.clues = clues
-        assertFalse(recovery.settle(kotlinCrash("2.log")))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("2.log")))
     }
 
     @Test
     fun suspectsAreNamedAndOnlyTheUserDecides() {
         files.clues = shown(mod.id, other.id)
-        assertFalse(recovery.settle(kotlinCrash()))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash()))
         assertTrue(found(mod.id).switchedOn && found(other.id).switchedOn)
         assertEquals(listOf(mod.manifest.name, "另一个"), recovery.suspects("crash.log"))
         assertEquals("another crash has nothing to do with them", emptyList<String>(), recovery.suspects("earlier.log"))
-        assertFalse("opening safe mode again asks nothing new", recovery.settle(kotlinCrash()))
+        assertEquals("opening safe mode again asks nothing new", ModCrashOutcome.Open, recovery.settle(kotlinCrash()))
 
         assertEquals(2, recovery.disableSuspects())
         assertEquals(listOf(false, false), store.readAll().map(InstalledMod::enabled))
@@ -80,24 +80,27 @@ class ModCrashRecoveryTest {
     fun beingThereEveryTimeProvesNothing() {
         repeat(5) { attempt ->
             files.clues = shown(mod.id)
-            assertFalse(recovery.settle(kotlinCrash("$attempt.log")))
+            assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("$attempt.log")))
             assertEquals(listOf(mod.manifest.name), recovery.suspects("$attempt.log"))
         }
         assertTrue(found(mod.id).switchedOn)
     }
 
-    /** 崩溃日志没写成就没有报告，也不会进安全模式，只能靠模组这边记下的 */
+    /** 崩溃日志没写成就没有报告，只能靠模组这边记下的 */
     @Test
     fun aCrashWithoutAReportIsSettledToo() {
         files.clues = shown(mod.id, other.id).copy(thrownBy = mod.id)
-        assertTrue(recovery.settle(null))
+        assertEquals(ModCrashOutcome.Settled, recovery.settle(null))
         assertEquals(ModHalt.Crashed, found(mod.id).halt)
         assertNull(files.clues)
-        assertFalse(recovery.settle(null))
+        assertEquals("a normal start", ModCrashOutcome.None, recovery.settle(null))
         files.clues = shown(other.id)
-        assertFalse("only a suspect, and there is no safe mode to ask in", recovery.settle(null))
+        repeat(2) { assertEquals("asked until the user decides, or it could crash forever", ModCrashOutcome.Open, recovery.settle(null)) }
+        assertEquals(listOf("另一个"), recovery.suspects(""))
+        recovery.forget()
+        assertEquals(ModCrashOutcome.None, recovery.settle(null))
         files.clues = shown(other.id).copy(thrownBy = other.id)
-        assertTrue("one without a report says nothing about the next", recovery.settle(null))
+        assertEquals("one without a report says nothing about the next", ModCrashOutcome.Settled, recovery.settle(null))
     }
 
     @Test
@@ -106,7 +109,7 @@ class ModCrashRecoveryTest {
         val full = object : ModStore(folder.root) {
             override fun saveAll(mods: List<InstalledMod>): Unit = throw IOException("no space left")
         }
-        assertFalse(ModCrashRecovery(folder.root, full).settle(kotlinCrash("1.log")))
+        assertEquals(ModCrashOutcome.Open, ModCrashRecovery(folder.root, full).settle(kotlinCrash("1.log")))
         assertTrue(found(mod.id).switchedOn)
         assertEquals(listOf(mod.manifest.name), recovery.suspects("1.log"))
         assertEquals(1, recovery.disableSuspects())
@@ -118,7 +121,7 @@ class ModCrashRecoveryTest {
     fun namesThatCouldNotBeWrittenDownAreStillKnown() {
         files.clues = shown(mod.id).copy(thrownBy = mod.id)
         val occupied = File(folder.root, "suspects.json/occupied").apply { mkdirs() }
-        assertFalse(recovery.settle(kotlinCrash("full.log")))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("full.log")))
         assertEquals(listOf(mod.manifest.name), ModCrashRecovery(folder.root).suspects("full.log"))
         occupied.parentFile?.deleteRecursively()
         assertEquals(1, ModCrashRecovery(folder.root).disableSuspects())
@@ -127,36 +130,37 @@ class ModCrashRecoveryTest {
     @Test
     fun aRecordThatGrewOutOfHandIsNotRead() {
         File(folder.root, "running.json").writeText("""{"thrownBy":"${mod.id}","message":"${"x".repeat(70_000)}"}""")
-        assertFalse(recovery.settle(kotlinCrash()))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash()))
         assertTrue(found(mod.id).switchedOn)
     }
 
     @Test
     fun aShaderOnTrialIsFoundInTheLedger() {
         EffectLedger(File(folder.root, ModCrashRecovery.EFFECTS)).begin("${mod.id}/background")
-        assertTrue(recovery.settle(nativeReport("RenderThread")))
+        files.clues = ModCrashClues(mapOf(ModWork.Shader to setOf(mod.id)))
+        assertEquals(ModCrashOutcome.Settled, recovery.settle(nativeReport("RenderThread")))
         assertEquals("SIGSEGV while its effect was shown", found(mod.id).haltMessage)
     }
 
     @Test
     fun aNormalStartOnlyTidiesUp() {
         files.clues = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
-        assertFalse(recovery.settle(null))
+        assertEquals(ModCrashOutcome.None, recovery.settle(null))
         assertNull("the next crash must not be blamed on this run", files.clues)
         assertTrue(found(mod.id).switchedOn)
-        assertFalse("nothing is known about this crash", recovery.settle(kotlinCrash()))
+        assertEquals("nothing is known about this crash", ModCrashOutcome.Open, recovery.settle(kotlinCrash()))
     }
 
     @Test
     fun aRecordThatCannotBeReadOrWrittenOpensSafeMode() {
         File(folder.root, "running.json").writeText("{")
-        assertFalse(recovery.settle(kotlinCrash("1.log")))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("1.log")))
 
         val index = File(folder.root, "index.json")
         files.clues = shown(mod.id).copy(thrownBy = mod.id)
         index.delete()
         File(index, "occupied").mkdirs()
-        assertFalse(recovery.settle(kotlinCrash("2.log")))
+        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("2.log")))
         files.suspects = ModSuspects("3.log", setOf(mod.id))
         assertEquals(emptyList<String>(), recovery.suspects("3.log"))
         assertThrows(IOException::class.java) { recovery.disableSuspects() }

@@ -109,7 +109,7 @@ class SafeModeScreenTest {
         val index = File(mods, "index.json")
         index.writeText(Json.encodeToString(listOf(seen, seen.copy(manifest = seen.manifest.copy(id = "c.d", name = "Rain")))))
         val report = File(checkNotNull(ExceptionHandler.resolveCrashDirectory(context)), "crash.log").apply { writeText("trace") }
-        File(mods, "suspects.json").writeText("""{"report":"${report.name}","mods":{"a.b":""},"at":0}""")
+        File(mods, "suspects.json").writeText("""{"report":"${report.name}","mods":["a.b"]}""")
         CrashReportStore.markPendingCrash(context, report, CrashReportStore.CrashOrigin.Jvm)
         try {
             composeRule.setContent { MaterialTheme { SafeModeScreen(onRestoreNormal = {}) } }

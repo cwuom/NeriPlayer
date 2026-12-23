@@ -81,6 +81,19 @@ class SafeModeModCrashTest {
         assertEquals(emptyList<String>(), SafeModeManager.suspectedMods(context, report))
     }
 
+    /** 空间满了写不成报告，也不能一直启动、一直崩溃 */
+    @Test
+    fun `a crash that left no report still opens safe mode`() = runBlocking {
+        File(mods, "running.json").writeText("""{"active":{"view":["a.b"]},"onMain":true,"message":"IllegalStateException: x"}""")
+        SafeModeManager.settleModCrash(context)
+        assertTrue(SafeModeManager.shouldEnterSafeMode(context))
+        assertEquals(listOf("雪花"), SafeModeManager.suspectedMods(context, null))
+        SafeModeManager.restoreNormalStartup(context)
+        assertFalse(SafeModeManager.shouldEnterSafeMode(context))
+        SafeModeManager.settleModCrash(context)
+        assertFalse("the user has seen it", SafeModeManager.shouldEnterSafeMode(context))
+    }
+
     @Test
     fun `a normal start leaves the mods alone`() {
         SafeModeManager.settleModCrash(context)
