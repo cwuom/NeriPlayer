@@ -77,6 +77,14 @@ class MetalShaderTest {
             inputs.usePinned { encoder.setFragmentBytes(it.addressOf(0), (inputs.size * 4).toULong(), 0u) }
             floatArrayOf(8f, 8f, 1f, 0f).usePinned { encoder.setFragmentBytes(it.addressOf(0), 16u, 1u) }
             encoder.setFragmentTexture(picture, 0u)
+            // 频谱从左到右越来越响，最高处总是多一点；波形停在中间
+            for ((place, points) in mapOf(1uL to 64, 2uL to 128)) {
+                val strip = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(MTLPixelFormatRGBA32Float, points.toULong(), 1u, false)
+                val texture = assertNotNull(gpu.newTextureWithDescriptor(strip))
+                FloatArray(points * 4) { index -> if (index % 4 > 1) 0f else if (place == 2uL) 0.5f else index / 4 / 64f + index % 4 * 0.125f }
+                    .usePinned { texture.replaceRegion(MTLRegionMake2D(0u, 0u, points.toULong(), 1u), 0u, it.addressOf(0), (points * 16).toULong()) }
+                encoder.setFragmentTexture(texture, place)
+            }
             encoder.drawPrimitives(MTLPrimitiveTypeTriangle, 0u, 3u)
             encoder.endEncoding()
             buffer.commit()
@@ -167,6 +175,22 @@ class MetalShaderTest {
         // 超出封面的地方是透明的
         assertDraws(listOf(0.0, 0.0, 0.0, 0.0), "uniform shader image; half4 main(float2 p) { return image.eval(p + 100.0); }")
         assertTrue(MetalShader.translate("uniform shader image; half4 main(float2 p) { return image.eval(p); }").usesImage)
+    }
+
+    @Test
+    fun theSoundIsReadPointByPoint() {
+        assertDraws(listOf(0.5, 0.625, 0.5, 1.0), """
+            uniform shader spectrum;
+            uniform shader waveform;
+            half4 main(float2 p) { return half4(spectrum.eval(float2(32.5, 0.5)).rg, waveform.eval(float2(90.0, 0.5)).r, 1.0); }
+        """)
+        // 两个点之间平滑过渡，两头以外停在最边上的那个
+        assertDraws(listOf(0.507812, 0.0, 0.984375, 1.0), """
+            uniform shader spectrum;
+            half4 main(float2 p) { return half4(spectrum.eval(float2(33.0, 0.5)).r, spectrum.eval(float2(-20.0, 9.0)).r, spectrum.eval(float2(500.0, 0.5)).r, 1.0); }
+        """)
+        val heard = MetalShader.translate("uniform shader spectrum; half4 main(float2 p) { return spectrum.eval(p); }")
+        assertTrue(heard.usesSpectrum && !heard.usesWaveform && !heard.usesImage)
     }
 
     /** 名字撞上 Metal 的关键字和函数也不要紧 */

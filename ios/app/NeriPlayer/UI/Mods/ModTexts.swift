@@ -8,6 +8,8 @@ enum ModRightText: String, CaseIterable {
     case metadataModify = "metadata.modify", downloads, libraryRead = "library.read", libraryWrite = "library.write"
     case platformRead = "platform.read", platformWrite = "platform.write", server, serverLan = "server.lan", menu = "ui.menu", toast = "ui.toast"
     case dialog = "ui.dialog", share = "ui.share", background = "ui.background", effect = "ui.effect", icon = "ui.icon", theme = "ui.theme", text = "ui.text"
+    case audioEffects = "audio.effects", audioRead = "audio.read", historyRead = "history.read", downloadsRead = "downloads.read"
+    case downloadsWrite = "downloads.write", vibrate = "ui.vibrate", volume = "player.volume"
 
     var title: LocalizedStringResource {
         switch self {
@@ -39,6 +41,13 @@ enum ModRightText: String, CaseIterable {
         case .icon: "更换图标"
         case .theme: "更换主题色"
         case .text: "替换界面文字"
+        case .audioEffects: "处理声音"
+        case .audioRead: "读取正在播放的声音"
+        case .historyRead: "查看收听记录"
+        case .downloadsRead: "查看下载的歌曲"
+        case .downloadsWrite: "下载和删除歌曲"
+        case .vibrate: "震动"
+        case .volume: "调整音量"
         }
     }
 
@@ -75,6 +84,13 @@ enum ModRightText: String, CaseIterable {
         case .icon: "更换底部导航栏的图标，并在首页标题旁加一个小装饰"
         case .theme: "代替你选的主题色，停用模组就恢复"
         case .text: "可以改写应用里的文字，按钮的说明也可能被改。模组管理和授权页面不受影响"
+        case .audioEffects: "改变音乐听起来的样子，例如低音、混响和压缩。它拿不到声音本身，播放时会多用一点电"
+        case .audioRead: "知道播放中的声音每一刻的音高、响度和鼓点。得不到录音，也碰不到麦克风，但能联网的模组可以把这些发出去，据此猜出在听什么"
+        case .historyRead: "可以看到你听过的每一首歌、听了多少次和多久，以及是哪一天听的。能联网的模组可以把这些发出去。只能看，不能修改或删除"
+        case .downloadsRead: "可以看到你下载了哪些歌、文件多大和什么时候下载的，看不到文件在哪里。能联网的模组可以把这份名单发出去"
+        case .downloadsWrite: "可以替你下载歌曲，或者删掉已经下载的文件。每次都会先列出歌曲问你"
+        case .vibrate: "让手机短短地震一下。一次最长 1 秒，也不能一直震个不停"
+        case .volume: "读取和调整手机的媒体音量。iOS 只让用户自己调音量，所以这一项在这里不起作用"
         }
     }
 
@@ -108,6 +124,13 @@ enum ModRightText: String, CaseIterable {
         case .icon: "app.badge"
         case .theme: "paintpalette"
         case .text: "textformat"
+        case .audioEffects: "slider.vertical.3"
+        case .audioRead: "waveform.path.ecg"
+        case .historyRead: "clock.arrow.circlepath"
+        case .downloadsRead: "tray.full"
+        case .downloadsWrite: "square.and.arrow.down.on.square"
+        case .vibrate: "iphone.radiowaves.left.and.right"
+        case .volume: "speaker.wave.2"
         }
     }
 
@@ -115,7 +138,7 @@ enum ModRightText: String, CaseIterable {
     var isCapability: Bool {
         switch self {
         case .source, .playbackModify, .lyricsModify, .searchModify, .listsModify, .metadataModify, .downloads, .libraryWrite, .platformWrite, .menu,
-             .background, .effect, .icon, .theme, .text: true
+             .background, .effect, .icon, .theme, .text, .audioEffects, .downloadsWrite: true
         default: false
         }
     }

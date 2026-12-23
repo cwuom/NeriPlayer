@@ -1,5 +1,7 @@
 #pragma once
 
+#include "NeriChain.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -56,6 +58,9 @@ void neri_sound_reset(NeriSound *sound);
 
 /// 原地处理。channels 里每个指针是一个声道，stride 是同一声道相邻两个采样的间隔
 void neri_sound_process(NeriSound *sound, float *_Nonnull const *_Nonnull channels, int count, int stride, int frames);
+
+/// 模组的效果链，和这首歌的处理一起创建和释放
+NeriChain *neri_sound_chain(NeriSound *sound);
 
 /// 这次实际播放量到的响度
 NeriLoudness neri_sound_loudness(const NeriSound *sound);

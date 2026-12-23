@@ -174,7 +174,7 @@ final class AppModel {
         await lan.load()
         isReady = true
         mods.reserve(port: settings.dataServer.port)
-        mods.start()
+        mods.start(on: bridge)
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()

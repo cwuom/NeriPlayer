@@ -53,7 +53,7 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         }
         val declared = ShaderUniforms(effect.shader)
         val usable = declared.values(effect.uniforms)
-        val offered = setOfNotNull(ModLiveTextures.SPECTRUM, ModLiveTextures.WAVEFORM, "image".takeIf { effect.slot == ModEffect.SLOT_COVER })
+        val offered = setOfNotNull(ModLiveStrips.SPECTRUM, ModLiveStrips.WAVEFORM, "image".takeIf { effect.slot == ModEffect.SLOT_COVER })
         val unknown = (declared.inputs - offered).map { name ->
             LookProblem("effect $id: the app has no input called $name, use one of ${offered.joinToString()}", effect.shader)
         }

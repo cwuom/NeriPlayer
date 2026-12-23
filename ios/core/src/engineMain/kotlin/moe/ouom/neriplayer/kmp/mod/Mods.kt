@@ -63,6 +63,10 @@ class Mods internal constructor(
     /** 告诉模组正在唱哪一行 */
     val lines: ModLyricLines,
     val downloads: ModDownloads,
+    /** 模组对声音的处理 */
+    val effects: ModEffects,
+    /** 模组和画面听到的声音 */
+    val ears: ModEars,
     readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)

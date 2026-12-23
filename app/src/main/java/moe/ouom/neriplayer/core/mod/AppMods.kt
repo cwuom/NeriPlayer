@@ -15,7 +15,10 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.mod.data.appModUserData
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
+import moe.ouom.neriplayer.core.player.audio.live.LiveSound
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -69,7 +72,12 @@ class AppMods internal constructor(
             language = { appLanguageTag(context) },
             services = ModHostServices(
                 PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts),
-                appModUserData(context, screen, accounts), AppModDevice(context), AppModLive(visibility.visible), AudioChain::status
+                appModUserData(context, screen, accounts), AppModDevice(context),
+                AppModLive(
+                    visibility.visible, DlnaCastManager::isCastingActive, LiveSound.state, PlayerManager.playbackPositionFlow::value,
+                    speed = { PlayerManager.playbackSoundStateFlow.value.speed }
+                ),
+                AudioChain::status
             ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,

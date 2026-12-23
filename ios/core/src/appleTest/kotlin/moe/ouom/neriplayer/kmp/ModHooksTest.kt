@@ -25,44 +25,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** 模组管放什么、改歌词、管下载、开端口，以及收得到哪些通知。脚本、曲库和播放器都是真的，只有出声的那一层是假的 */
-internal class ModHooksTest : ModTestCase() {
-    /** 一装上就开始放，进度由测试拨 */
-    private inner class Speaker : AudioEngine {
-        val loaded = mutableListOf<EngineItem>()
-        var position = 0L
-        override fun prepareForLoad() = Unit
-        override fun load(item: EngineItem, startMs: Long, autoplay: Boolean) {
-            loaded += item
-            position = startMs
-            core.player.onPlaybackChanged(item.token, playing = autoplay, buffering = false)
-        }
-        override fun enqueueNext(item: EngineItem?) = Unit
-        override fun skipToEnqueued() = Unit
-        override fun play() = core.player.onPlaybackChanged(loaded.last().token, playing = true, buffering = false)
-        override fun pause() = core.player.onPlaybackChanged(loaded.last().token, playing = false, buffering = false)
-        override fun stop() = Unit
-        override fun seek(positionMs: Long) { position = positionMs }
-        override fun setRate(rate: Float) = Unit
-        override fun positionMs(): Long = position
-    }
-
-    private val speaker = Speaker()
-
-    /** 本机文件不用联网就能放 */
-    private fun file(name: String) = Song(Platform.LOCAL, id = name, title = name, artist = "歌手", durationMs = 200_000, relativePath = "$name.mp3")
-
-    private fun withPlayer(block: suspend () -> Unit) = withMods {
-        withContext(main) { core.player.attach(speaker) }
-        block()
-    }
-
-    private suspend fun play(vararg names: String, index: Int = 0) = withContext(main) { core.player.play(names.map(::file), index, shuffle = false) }
-
-    private suspend fun playing(name: String) = until("$name is playing") { core.player.current.let { it.song?.title == name && it.status == PlaybackStatus.PLAYING } }
-
+internal class ModHooksTest : ModPlayerCase() {
     private val queue: List<String> get() = core.player.current.queue.songs.map { it.title }
-
-    private fun said(id: String): List<String> = core.mods.logs(id).asReversed().map { it.message }
 
     private suspend fun listen(seconds: IntRange) = withContext(main) {
         for (second in seconds) {
@@ -70,9 +34,6 @@ internal class ModHooksTest : ModTestCase() {
             core.player.onProgress(speaker.loaded.last().token, speaker.position, 200_000)
         }
     }
-
-    private fun script(id: String, permissions: List<String>, body: String) =
-        (listOf("/**", " * @neri 1", " * @id com.example.$id", " * @name $id") + permissions.map { " * @permission $it" } + " */" + body.trimIndent()).joinToString("\n")
 
     @Test
     fun aRefusedSongIsSkippedAndTheUserIsTold() = withPlayer {

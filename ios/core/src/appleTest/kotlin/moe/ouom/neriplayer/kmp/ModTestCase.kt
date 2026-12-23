@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
@@ -23,8 +24,13 @@ import moe.ouom.neriplayer.kmp.mod.ModQuestion
 import moe.ouom.neriplayer.kmp.mod.ModSurface
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.mod.ModsConfig
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.playback.AudioEngine
+import moe.ouom.neriplayer.kmp.playback.EngineItem
+import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 
 /** 真正的脚本引擎加上完整的核心，网络是假的。各个测试共用 */
 internal abstract class ModTestCase {
@@ -58,6 +64,7 @@ internal abstract class ModTestCase {
         core = MusicCore(config, vault, http, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
         core.start()
         core.mods.start(surface)
+        core.mods.visibilityChanged(isShown = true)
         val watching = core.mods.observe { shown = it }
         until("the bundled mods are listed") { shown.size >= 11 }
         try {
@@ -93,6 +100,48 @@ internal abstract class ModTestCase {
         assertEquals(ErrorKind.MOD, error.kind)
         return assertNotNull(error.trouble).kind
     }
+}
+
+/** 再加上一个假的发声器，歌能真的一首首放下去 */
+internal abstract class ModPlayerCase : ModTestCase() {
+    /** 一装上就开始放，进度由测试拨 */
+    protected inner class Speaker : AudioEngine {
+        val loaded = mutableListOf<EngineItem>()
+        var position = 0L
+        override fun prepareForLoad() = Unit
+        override fun load(item: EngineItem, startMs: Long, autoplay: Boolean) {
+            loaded += item
+            position = startMs
+            core.player.onPlaybackChanged(item.token, playing = autoplay, buffering = false)
+        }
+        override fun enqueueNext(item: EngineItem?) = Unit
+        override fun skipToEnqueued() = Unit
+        override fun play() = core.player.onPlaybackChanged(loaded.last().token, playing = true, buffering = false)
+        override fun pause() = core.player.onPlaybackChanged(loaded.last().token, playing = false, buffering = false)
+        override fun stop() = Unit
+        override fun seek(positionMs: Long) { position = positionMs }
+        override fun setRate(rate: Float) = Unit
+        override fun positionMs(): Long = position
+    }
+
+    protected val speaker = Speaker()
+
+    /** 本机文件不用联网就能放 */
+    protected fun file(name: String) = Song(Platform.LOCAL, id = name, title = name, artist = "歌手", durationMs = 200_000, relativePath = "$name.mp3")
+
+    protected fun withPlayer(block: suspend () -> Unit) = withMods {
+        withContext(main) { core.player.attach(speaker) }
+        block()
+    }
+
+    protected suspend fun play(vararg names: String, index: Int = 0) = withContext(main) { core.player.play(names.map(::file), index, shuffle = false) }
+
+    protected suspend fun playing(name: String) = until("$name is playing") { core.player.current.let { it.song?.title == name && it.status == PlaybackStatus.PLAYING } }
+
+    protected fun said(id: String): List<String> = core.mods.logs(id).asReversed().map { it.message }
+
+    protected fun script(id: String, permissions: List<String>, body: String) =
+        (listOf("/**", " * @neri 1", " * @id com.example.$id", " * @name $id") + permissions.map { " * @permission $it" } + " */" + body.trimIndent()).joinToString("\n")
 }
 
 internal class RecordingSurface : ModSurface {

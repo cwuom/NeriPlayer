@@ -35,8 +35,11 @@ internal fun createMods(
     val work = scope + Dispatchers.Default
     val songs = SongBridge(library)
     val now = { Clock.System.now().toEpochMilliseconds() }
+    val ui = CoroutineScope(SupervisorJob() + main)
     val screen = HostScreen(main, now) { action -> work.launch { action() } }
     val ports = HostPorts()
+    val ears = ModEars(screen, player, work, ui)
+    val effects = ModEffects(ui)
     val host = HostPlayer(player, songs, main, lyricTexts)
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
@@ -48,7 +51,7 @@ internal fun createMods(
             language = { config.language },
             services = ModHostServices(
                 host, HostLibrary(library, songs, edits), screen,
-                HostPlatforms(accounts(songs)), hostUserData(screen), HostDevice(screen)
+                HostPlatforms(accounts(songs)), hostUserData(screen), HostDevice(screen), ears.live, effects
             ),
             vault = KeychainModSessions(vault),
             httpClient = client,
@@ -62,15 +65,16 @@ internal fun createMods(
     val media = ModMedia(::isTunnelled)
     val audio = ModAudio(manager, HostLxPlatforms(songs, netease), media)
     val files = ModFiles(manager, media, Dispatchers.IO)
-    val ui = CoroutineScope(SupervisorJob() + main)
+    effects.connect(manager)
     val playback = ModPlayback(manager, screen::refused)
     val lines = ModLyricLines(manager, player, songs, main, ui)
     return Mods(
         manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), files, ModLyricEdits(manager, audio, songs), lines,
-        ModDownloads(playback, songs), { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
+        ModDownloads(playback, songs), effects, ears, { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen) }
+        ears.start()
         work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main).follow() }
     }
 }

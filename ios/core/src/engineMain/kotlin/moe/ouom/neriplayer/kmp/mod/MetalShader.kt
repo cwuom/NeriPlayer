@@ -1,11 +1,17 @@
 package moe.ouom.neriplayer.kmp.mod
 
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModLiveStrips
+
 /**
  * 换成 Metal 写法的模组着色器。
  *
- * [inputs] 是它声明的 uniform，按顺序每个占缓冲区里的一个 float4。[usesImage] 表示要读封面
+ * [inputs] 是它声明的 uniform，按顺序每个占缓冲区里的一个 float4。它要读的图按 [ShaderImage] 的顺序放在对应的贴图位置上
  */
-data class MetalShader(val source: String, val inputs: List<ShaderInput>, val usesImage: Boolean) {
+class MetalShader internal constructor(val source: String, val inputs: List<ShaderInput>, private val images: Set<ShaderImage>) {
+    val usesImage: Boolean get() = ShaderImage.COVER in images
+    val usesSpectrum: Boolean get() = ShaderImage.SPECTRUM in images
+    val usesWaveform: Boolean get() = ShaderImage.WAVEFORM in images
+
     internal companion object {
         /** 写法不合规时抛 IllegalArgumentException，说明里带行号，会写进模组的日志 */
         fun translate(agsl: String): MetalShader = ShaderTranslator(agsl).translate()
@@ -13,6 +19,15 @@ data class MetalShader(val source: String, val inputs: List<ShaderInput>, val us
 }
 
 data class ShaderInput(val name: String, val size: Int)
+
+/** 着色器能读的图。[points] 是一条一个点高的图有几个点，封面的大小要画的时候才知道 */
+internal enum class ShaderImage(val word: String, val points: Int?) {
+    COVER("image", null), SPECTRUM(ModLiveStrips.SPECTRUM, ModLiveStrips.BANDS), WAVEFORM(ModLiveStrips.WAVEFORM, ModLiveStrips.POINTS);
+
+    companion object {
+        fun named(word: String): ShaderImage? = entries.firstOrNull { it.word == word }
+    }
+}
 
 /**
  * 把安卓的 AGSL 逐词改写成 Metal。
@@ -31,7 +46,7 @@ private class ShaderTranslator(agsl: String) {
     private var writtenLine = 1
     private val inputs = ArrayList<ShaderInput>()
     private val members = StringBuilder()
-    private var usesImage = false
+    private val images = LinkedHashSet<ShaderImage>()
     private val functions = HashMap<String, Int>()
     private val structs = HashSet<String>()
 
@@ -62,7 +77,7 @@ private class ShaderTranslator(agsl: String) {
         val main = functions["main"] ?: throw IllegalArgumentException("the shader has no main function")
         check(text(main + 2).let { types[it] } == "float2" && text(main + 4) == ")", main) { "main takes one float2" }
         checkWork(main)
-        return MetalShader(assemble(), inputs, usesImage)
+        return MetalShader(assemble(), inputs, images)
     }
 
     // region 先看一遍：有哪些函数、结构体和常量
@@ -146,8 +161,9 @@ private class ShaderTranslator(agsl: String) {
         val written = text(index)
         val end = until(index, ";")
         if (written == "shader") {
-            check(text(index + 1) == "image" && index + 2 == end, index) { "the only picture a shader can read is image" }
-            usesImage = true
+            val image = ShaderImage.named(text(index + 1))
+            check(image != null && index + 2 == end, index) { "a shader can only read " + ShaderImage.entries.joinToString { it.word } }
+            images += image!!
             return end + 1
         }
         val type = types[written] ?: fail(index, "unknown uniform type $written")
@@ -197,8 +213,8 @@ private class ShaderTranslator(agsl: String) {
                     if (byReference) put(index, "&")
                     byReference = false
                 }
-                usesImage && word == "image" && text(index + 1) == "." && text(index + 2) == "eval" && text(index + 3) == "(" -> {
-                    put(index, "n_eval (")
+                images.any { it.word == word } && text(index + 1) == "." && text(index + 2) == "eval" && text(index + 3) == "(" -> {
+                    put(index, "n_eval_$word (")
                     index += 3
                 }
                 word in builtins && text(index + 1) == "(" && word !in functions -> put(index, "n_$word")
@@ -375,14 +391,22 @@ private class ShaderTranslator(agsl: String) {
     private fun assemble(): String = buildString {
         append(PRELUDE)
         append("struct Mod {\n").append(members)
-        if (usesImage) {
-            append("    float2 n_size;\n    metal::texture2d<float> n_image;\n    float4 n_eval(float2 at) {\n")
-            append("        constexpr metal::sampler smooth(metal::filter::linear, metal::address::clamp_to_edge);\n        float2 spot = at / n_size;\n")
-            append("        return spot.x < 0 || spot.y < 0 || spot.x > 1 || spot.y > 1 ? float4(0) : n_image.sample(smooth, spot);\n    }\n")
+        if (ShaderImage.COVER in images) append("    float2 n_size;\n")
+        images.forEach { image ->
+            append("    metal::texture2d<float> n_${image.word};\n    float4 n_eval_${image.word}(float2 at) {\n")
+            append("        constexpr metal::sampler smooth(metal::filter::linear, metal::address::clamp_to_edge);\n")
+            if (image.points != null) append("        return n_${image.word}.sample(smooth, float2(at.x / ${image.points}, 0.5));\n    }\n")
+            else {
+                append("        float2 spot = at / n_size;\n")
+                append("        return spot.x < 0 || spot.y < 0 || spot.x > 1 || spot.y > 1 ? float4(0) : n_${image.word}.sample(smooth, spot);\n    }\n")
+            }
         }
         append("#line 1\n").append(out).append("\n};\n")
         append("fragment float4 modFragment(float4 at [[position]], constant float4 *inputs [[buffer(0)]], constant float4 &frame [[buffer(1)]]")
-        append(if (usesImage) ", metal::texture2d<float> image [[texture(0)]]) {\n    Mod mod;\n    mod.n_size = frame.xy;\n    mod.n_image = image;\n" else ") {\n    Mod mod;\n")
+        images.forEach { append(", metal::texture2d<float> ${it.word} [[texture(${it.ordinal})]]") }
+        append(") {\n    Mod mod;\n")
+        if (ShaderImage.COVER in images) append("    mod.n_size = frame.xy;\n")
+        images.forEach { append("    mod.n_${it.word} = ${it.word};\n") }
         inputs.forEachIndexed { index, input -> append("    mod.m_${input.name} = inputs[$index]${"." + "xyzw".take(input.size)};\n") }
         append("    return metal::clamp(mod.m_main(at.xy), 0.0, 1.0) * frame.z;\n}\n")
     }

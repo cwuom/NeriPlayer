@@ -1,3 +1,5 @@
 #import "NeriSound.h"
+#import "NeriChain.h"
+#import "NeriEar.h"
 #import "NeriVocal.h"
 #import "NeriAlign.h"

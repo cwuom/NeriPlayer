@@ -24,6 +24,8 @@ nonisolated final class SoundTarget: @unchecked Sendable {
         var meter = NeriSoundMeter()
     }
 
+    /// 模组的效果链
+    let chains = ChainRoom()
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     func set(_ values: Values) {
@@ -77,6 +79,7 @@ nonisolated final class SoundProcessor {
     }
 
     deinit {
+        target.chains.leave(neri_sound_chain(sound))
         neri_sound_destroy(sound)
         params.deallocate()
     }
@@ -87,6 +90,7 @@ nonisolated final class SoundProcessor {
         // 新歌从目标值直接开始，不用再渐变一遍
         version = target.read(after: 0, origin: origin, params: params, controls: &controls)
         neri_sound_update(sound, controls, true)
+        target.chains.join(neri_sound_chain(sound), sampleRate: sampleRate)
     }
 
     func reset() { neri_sound_reset(sound) }
@@ -109,14 +113,14 @@ nonisolated final class SoundProcessor {
     var loudness: NeriLoudness { neri_sound_loudness(sound) }
 }
 
-/// 把 SoundProcessor 接到 AVPlayerItem 上。开了音效、分离人声，或者播放页背景要跟着音乐动的时候才装
+/// 把 SoundProcessor 接到 AVPlayerItem 上。开了音效、分离人声、播放页背景要跟着音乐动，或者有模组要处理、要听声音的时候才装
 nonisolated enum SoundTap {
     /// 每个条目要有自己的滤波状态，所以每次都新建。`onFinish` 在这首歌用完时给出量到的响度，不一定在主线程
     static func makeMix(
-        for track: AVAssetTrack, target: SoundTarget, origin: SoundOrigin, vocals: VocalFeed, pulse: SoundPulse, shiftsPitch: Bool,
+        for track: AVAssetTrack, target: SoundTarget, origin: SoundOrigin, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, shiftsPitch: Bool,
         prior: NeriLoudness, onFinish: @escaping @Sendable (NeriLoudness) -> Void
     ) -> AVAudioMix? {
-        let context = Context(processor: SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch), vocals: vocals, pulse: pulse, prior: prior, onFinish: onFinish)
+        let context = Context(processor: SoundProcessor(target: target, origin: origin, shiftsPitch: shiftsPitch), vocals: vocals, pulse: pulse, ear: ear, prior: prior, onFinish: onFinish)
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: Unmanaged.passRetained(context).toOpaque(),
@@ -158,6 +162,7 @@ nonisolated enum SoundTap {
         private let processor: SoundProcessor
         private let vocals: VocalFeed
         private let pulse: SoundPulse
+        private let ear: SoundEar
         private let prior: NeriLoudness
         private let onFinish: @Sendable (NeriLoudness) -> Void
         private let pointers = UnsafeMutablePointer<UnsafeMutablePointer<Float>>.allocate(capacity: 8)
@@ -165,10 +170,14 @@ nonisolated enum SoundTap {
         private var isInterleaved = false
         private var hasStarted = false
 
-        init(processor: SoundProcessor, vocals: VocalFeed, pulse: SoundPulse, prior: NeriLoudness, onFinish: @escaping @Sendable (NeriLoudness) -> Void) {
+        init(
+            processor: SoundProcessor, vocals: VocalFeed, pulse: SoundPulse, ear: SoundEar, prior: NeriLoudness,
+            onFinish: @escaping @Sendable (NeriLoudness) -> Void
+        ) {
             self.processor = processor
             self.vocals = vocals
             self.pulse = pulse
+            self.ear = ear
             self.prior = prior
             self.onFinish = onFinish
         }
@@ -183,6 +192,7 @@ nonisolated enum SoundTap {
             processor.prepare(sampleRate: rate, maxFrames: maxFrames, prior: prior)
             vocals.prepare(sampleRate: rate, maxFrames: maxFrames)
             pulse.prepare(sampleRate: rate)
+            ear.prepare(sampleRate: rate)
         }
 
         func finish() { onFinish(processor.loudness) }
@@ -218,6 +228,7 @@ nonisolated enum SoundTap {
             vocals.process(channels: pointers, count: count, stride: stride, frames: frames, time: time)
             processor.process(channels: pointers, count: count, stride: stride, frames: frames)
             pulse.process(channels: pointers, count: count, stride: stride, frames: frames, at: time.start.seconds)
+            ear.process(channels: pointers, count: count, stride: stride, frames: frames, at: time.start.seconds)
         }
     }
 }

@@ -57,6 +57,7 @@ modules/common/src/main/java/moe/ouom/neriplayer/common/logging/LogFailure.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/insight/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/insight/NeteaseMoodTags.kt
 modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/analysis/*.kt
+modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/live/*.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/MoodListening.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodec.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricEntryTransforms.kt

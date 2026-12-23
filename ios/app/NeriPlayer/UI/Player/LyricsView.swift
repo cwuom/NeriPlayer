@@ -80,7 +80,7 @@ struct LyricsView: View {
         return ScrollViewReader { scroller in
             ScrollView {
                 // 几百行文字，懒加载只排看得见的
-                LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale) {
+                LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale * settings.lineSpacing) {
                     ForEach(model.rows) { row in
                         LyricRowView(row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, scale: scale, settings: settings) {
                             if synced { play(from: row) }
@@ -217,12 +217,14 @@ private struct LyricRowView: View {
                 .accessibilityHidden(true)
         } else {
             Button(action: seek) {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 7 * settings.lineSpacing) {
                     line.font(.system(size: 27 * scale * settings.scale, weight: .bold))
                     if settings.showsRomanized, let romanized = row.romanized { secondary(romanized, size: 15) }
                     if settings.showsTranslation, let translation = row.translation { secondary(translation, size: 17) }
                 }
                 .multilineTextAlignment(.leading)
+                // 折成几行时也跟着松开
+                .lineSpacing(max(0, settings.lineSpacing - 1) * 9 * scale * settings.scale)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
             }

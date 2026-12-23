@@ -164,10 +164,10 @@ private struct SampleLyrics: View {
         Ticking(isRunning: isPlaying) { date in
             let current = Self.index(at: date, since: began)
             let time = max(0, date.timeIntervalSince(began)).truncatingRemainder(dividingBy: PlayerSample.duration)
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16 * settings.lineSpacing) {
                 ForEach(PlayerSample.lines.filter { (current...current + 2).contains($0.id) }) { line in
                     let isCurrent = line.id == current
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 5 * settings.lineSpacing) {
                         PlayerSample.text(line).font(.system(size: 27 * settings.scale, weight: .bold))
                             .textRenderer(WordHighlighter(time: isCurrent ? time : -1))
                         if settings.showsTranslation {

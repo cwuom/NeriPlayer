@@ -138,6 +138,7 @@ struct LyricDisplayControls: View {
         if hasRomanized { Toggle("显示音译", isOn: $settings.lyrics.showsRomanized) }
         ScaleSlider(title: "歌词字号", value: $settings.lyrics.scale)
         ScaleSlider(title: "翻译字号", value: $settings.lyrics.translationScale)
+        ScaleSlider(title: "歌词行间距", value: $settings.lyrics.lineSpacing, range: LyricSettings.spacings)
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("远处的歌词变虚") {
                 if settings.lyrics.blur == 0 { Text("关闭") } else { Text(settings.lyrics.blur.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
@@ -151,11 +152,12 @@ struct LyricDisplayControls: View {
 private struct ScaleSlider: View {
     let title: LocalizedStringKey
     @Binding var value: Double
+    var range = LyricSettings.scales
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent(title) { Text(value.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit() }
-            Slider(value: $value, in: LyricSettings.scales, step: 0.05) { Text(title) }
+            Slider(value: $value, in: range, step: 0.05) { Text(title) }
         }
         .haptic(.selection, trigger: value == 1) { _, isDefault in isDefault }
     }

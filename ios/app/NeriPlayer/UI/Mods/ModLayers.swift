@@ -33,7 +33,7 @@ struct ModPicture: View {
 
     var body: some View {
         ModPictureSurface(
-            layer: layer, visuals: app.mods.core.visuals, patience: patience, shortSide: shortSide, cover: cover,
+            layer: layer, core: app.mods.core, patience: patience, shortSide: shortSide, cover: cover,
             isMoving: app.player.isAdvancing && !reduceMotion && !lowPower && scenePhase == .active,
             accent: app.player.backdrop.palette.lively, pulse: { app.sound.pulse() }
         )
@@ -69,7 +69,7 @@ extension CoverPalette {
 
 private struct ModPictureSurface: UIViewRepresentable {
     let layer: ModLayer
-    let visuals: ModVisuals
+    let core: Mods
     let patience: Int
     let shortSide: CGFloat
     let cover: UIImage?
@@ -77,7 +77,7 @@ private struct ModPictureSurface: UIViewRepresentable {
     let accent: SIMD3<Float>
     let pulse: () -> SoundPulse.Moment
 
-    func makeUIView(context: Context) -> ModPictureView { ModPictureView(visuals: visuals, patience: patience, shortSide: shortSide) }
+    func makeUIView(context: Context) -> ModPictureView { ModPictureView(core: core, patience: patience, shortSide: shortSide) }
 
     func updateUIView(_ view: ModPictureView, context: Context) {
         view.pulse = pulse
@@ -95,7 +95,8 @@ final class ModPictureView: UIView {
     var pulse: (() -> SoundPulse.Moment)?
     var accent = SIMD3<Float>(repeating: 0.6) { didSet { if accent != oldValue { redraw() } } }
 
-    private let visuals: ModVisuals
+    private let core: Mods
+    private var visuals: ModVisuals { core.visuals }
     private let shortSide: CGFloat
     private var guardian: ModFrameGuard
     private var layerShown: ModLayer?
@@ -119,12 +120,14 @@ final class ModPictureView: UIView {
     private var beat: Float = 0
     private var coverImage: UIImage?
     private var coverTexture: (any MTLTexture)?
+    /// 着色器要画频谱或波形时才有
+    private var sound: ModSoundTextures?
 
     override class var layerClass: AnyClass { CAMetalLayer.self }
     private var surface: CAMetalLayer { layer as! CAMetalLayer }
 
-    init(visuals: ModVisuals, patience: Int, shortSide: CGFloat) {
-        self.visuals = visuals
+    init(core: Mods, patience: Int, shortSide: CGFloat) {
+        self.core = core
         self.shortSide = shortSide
         guardian = ModFrameGuard(patience: patience)
         super.init(frame: .zero)
@@ -157,6 +160,8 @@ final class ModPictureView: UIView {
                 guard !Task.isCancelled else { return }
                 self.shader = shader
                 pipeline = made
+                sound = core.ears.strips(shader: shader).map { ModSoundTextures($0, shader, engine.device) }
+                sound?.isListening = isMoving
                 apply(next, shader)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -184,6 +189,12 @@ final class ModPictureView: UIView {
         if isOnTrial, let layerShown { visuals.left(layer: layerShown) }
         isOnTrial = false
         (shader, pipeline) = (nil, nil)
+        dropSound()
+    }
+
+    private func dropSound() {
+        sound?.isListening = false
+        sound = nil
     }
 
     // MARK: 时钟
@@ -191,6 +202,7 @@ final class ModPictureView: UIView {
     func set(isMoving: Bool) {
         guard isMoving != self.isMoving else { return }
         self.isMoving = isMoving
+        sound?.isListening = isMoving
         restart()
     }
 
@@ -200,6 +212,7 @@ final class ModPictureView: UIView {
         if let layerShown, isOnTrial { visuals.left(layer: layerShown) }
         isOnTrial = false
         preparing?.cancel()
+        dropSound()
     }
 
     override func didMoveToWindow() {
@@ -249,7 +262,10 @@ final class ModPictureView: UIView {
     private func step(_ link: CADisplayLink) {
         guard isMoving else {
             // 静止时只画一张。还没动过的停在淡入以后的样子，不然什么也看不到
-            if time < Self.still { time = Self.still }
+            if time < Self.still {
+                time = Self.still
+                sound?.freeze(at: time)
+            }
             if !needsDraw || draw() {
                 needsDraw = false
                 link.isPaused = true
@@ -263,6 +279,7 @@ final class ModPictureView: UIView {
         // 着色器里的小数精度有限，每小时从淡入结束的地方重新开始
         if time > 3600 { time = Self.fade }
         let moment = pulse?() ?? .init()
+        sound?.advance(to: now)
         level += (moment.level - level) * 0.12
         beat = max(moment.beat, beat * 0.88)
         judge(guardian.next(gap: gap, expected: link.targetTimestamp - link.timestamp, gpu: ModPictureEngine.shared?.lastCost(of: ObjectIdentifier(self)) ?? 0))
@@ -284,6 +301,7 @@ final class ModPictureView: UIView {
             isOnTrial = false
             link?.isPaused = true
             pipeline = nil
+            dropSound()
             visuals.stop(layer: layerShown, reason: "it kept dropping frames")
         }
     }
@@ -306,7 +324,7 @@ final class ModPictureView: UIView {
         // 封面效果盖在封面上，淡入会让封面跟着变暗
         let opacity = shader.usesImage ? 1 : Float(layerShown.alpha * min(1, time / Self.fade))
         return ModPictureEngine.shared?.draw(
-            on: surface, with: pipeline, inputs: values, frame: SIMD4(Float(size.width), Float(size.height), opacity, 0), image: shader.usesImage ? coverTexture : nil,
+            on: surface, with: pipeline, inputs: values, frame: SIMD4(Float(size.width), Float(size.height), opacity, 0), images: [shader.usesImage ? coverTexture : nil, sound?.spectrum, sound?.waveform],
             owner: ObjectIdentifier(self)
         ) == true
     }
@@ -314,6 +332,68 @@ final class ModPictureView: UIView {
     private func set(_ name: String, _ numbers: [Float]) {
         guard let place = places[name], let count = shader.map({ Int($0.inputs[place].size) }), count <= numbers.count else { return }
         for index in 0..<count { values[place * 4 + index] = numbers[index] }
+    }
+}
+
+/// 着色器里的 `spectrum` 和 `waveform`：各是一条一个点高的图，里面是数值不是颜色
+private final class ModSoundTextures {
+    private let strips: ModStrips
+    private let bands: Strip?
+    private let wave: Strip?
+
+    init(_ strips: ModStrips, _ shader: MetalShader, _ device: any MTLDevice) {
+        self.strips = strips
+        bands = shader.usesSpectrum ? Strip(device, points: Int(ModStrips.companion.BANDS)) : nil
+        wave = shader.usesWaveform ? Strip(device, points: Int(ModStrips.companion.POINTS)) : nil
+        fill()
+    }
+
+    var spectrum: (any MTLTexture)? { bands?.current }
+    var waveform: (any MTLTexture)? { wave?.current }
+    /// 画面停着就不听，免得白白分析
+    var isListening = false { didSet { strips.setListening(isListening: isListening) } }
+
+    func advance(to time: Double) {
+        strips.advance(nanos: Int64(time * 1_000_000_000))
+        fill()
+    }
+
+    func freeze(at time: Double) {
+        strips.freeze(seconds: Float(time), level: 0.6)
+        fill()
+    }
+
+    private func fill() {
+        bands?.fill(strips.doCopySpectrum(target:))
+        wave?.fill(strips.doCopyWaveform(target:))
+    }
+
+    private final class Strip {
+        private let points: Int
+        private let textures: [any MTLTexture]
+        private var turn = 0
+        private var numbers: [Float]
+        private var halves: [Float16]
+
+        /// 上一张可能还在画，几张轮流用
+        init?(_ device: any MTLDevice, points: Int) {
+            let layout = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Float, width: points, height: 1, mipmapped: false)
+            layout.usage = .shaderRead
+            textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: layout) }
+            self.points = points
+            numbers = .init(repeating: 0, count: points * 2)
+            halves = .init(repeating: 0, count: points * 2)
+            if textures.count < 3 { return nil }
+        }
+
+        var current: any MTLTexture { textures[turn] }
+
+        func fill(_ write: (UnsafeMutableRawPointer) -> Void) {
+            numbers.withUnsafeMutableBytes { write($0.baseAddress!) }
+            for index in numbers.indices { halves[index] = Float16(numbers[index]) }
+            turn = (turn + 1) % textures.count
+            textures[turn].replace(region: MTLRegionMake2D(0, 0, points, 1), mipmapLevel: 0, withBytes: halves, bytesPerRow: halves.count * MemoryLayout<Float16>.stride)
+        }
     }
 }
 
@@ -385,7 +465,7 @@ final class ModPictureEngine {
     func lastCost(of owner: ObjectIdentifier) -> Double { costs.removeValue(forKey: owner) ?? 0 }
 
     /// 系统暂时不给画布时返回假
-    func draw(on surface: CAMetalLayer, with pipeline: any MTLRenderPipelineState, inputs: [Float], frame: SIMD4<Float>, image: (any MTLTexture)?, owner: ObjectIdentifier) -> Bool {
+    func draw(on surface: CAMetalLayer, with pipeline: any MTLRenderPipelineState, inputs: [Float], frame: SIMD4<Float>, images: [(any MTLTexture)?], owner: ObjectIdentifier) -> Bool {
         guard surface.drawableSize.width > 0, let drawable = surface.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return false }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -397,7 +477,7 @@ final class ModPictureEngine {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(numbers, length: numbers.count * MemoryLayout<Float>.stride, index: 0)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
-        if let image { encoder.setFragmentTexture(image, index: 0) }
+        for (index, image) in images.enumerated() where image != nil { encoder.setFragmentTexture(image, index: index) }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         buffer.present(drawable)

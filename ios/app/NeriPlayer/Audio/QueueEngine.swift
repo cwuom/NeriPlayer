@@ -47,6 +47,8 @@ final class QueueEngine {
         var feed: VocalFeed
         /// 音量和鼓点，播放页的背景跟着它动
         let pulse = SoundPulse()
+        /// 给模组听的
+        let ear = SoundEar()
         var format: (rate: Int, seconds: Double)?
     }
 
@@ -72,6 +74,8 @@ final class QueueEngine {
     private let loudness = LoudnessMemory()
     private var usesSound = false
     private var followsMusic = false
+    private var usesChain = false
+    private var isListening = false
     /// 上一次取鼓点时放到了第几秒
     private var pulseSeen = 0.0
     let vocalTarget = VocalTarget()
@@ -298,8 +302,33 @@ final class QueueEngine {
         return current.pulse.moment(from: from, to: now)
     }
 
+    /// 模组的效果链，空表示不要了
+    func apply(chain: ChainRoom.Plan?) {
+        sound.chains.publish(chain)
+        usesChain = chain != nil
+        attachSound()
+    }
+
+    /// 有模组要听正在放的声音
+    func listen(_ wanted: Bool) {
+        guard isListening != wanted else { return }
+        isListening = wanted
+        [current, next].compactMap(\.self).forEach { $0.ear.listen(wanted) }
+        attachSound()
+    }
+
+    /// 正听到的是哪一首的第几秒，没有声音时为空
+    var heard: (ear: SoundEar, seconds: Double, speed: Float)? {
+        guard let current, handover == nil, player.timeControlStatus == .playing else { return nil }
+        let now = player.currentTime().seconds
+        return now.isFinite ? (current.ear, now, player.rate) : nil
+    }
+
+    /// 声音要经过应用自己。锁着屏听时看不到背景，只为它的话就原样交给系统，更省电
+    private var needsSound: Bool { usesSound || usesChain || isListening }
+
     private func attachSound() {
-        for slot in [current, next].compactMap(\.self) where (usesSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil {
+        for slot in [current, next].compactMap(\.self) where (needsSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil {
             attachSound(to: slot)
         }
     }
@@ -372,16 +401,18 @@ final class QueueEngine {
     }
 
     private func attachSound(to slot: Slot) {
-        let target = sound, key = slot.songKey, origin = slot.origin, token = slot.token, feed = slot.feed, pulse = slot.pulse
+        let target = sound, key = slot.songKey, origin = slot.origin, token = slot.token, feed = slot.feed, pulse = slot.pulse, ear = slot.ear
         Task { [weak self, weak item = slot.item] in
             guard let track = try? await item?.asset.loadTracks(withMediaType: .audio).first else { return }
             // 等轨道信息期间可能已经关掉音效、换了歌，或者另一次调用已经接好
-            guard let self, let item, self.usesSound || self.usesVocals || self.followsMusic else { return }
+            guard let self, let item, self.needsSound || self.usesVocals || self.followsMusic else { return }
             if self.usesVocals { await self.readFormat(of: track, token: token) }
             let withPitch = self.shiftsPitch
             guard let known = [self.current, self.next].compactMap(\.self).first(where: { $0.token == token }) else { return }
             guard item.audioMix == nil || withPitch && !known.shiftsPitch else { return }
-            item.audioMix = SoundTap.makeMix(for: track, target: target, origin: origin, vocals: feed, pulse: pulse, shiftsPitch: withPitch, prior: self.loudness[key]) { [weak self] measured in
+            item.audioMix = SoundTap.makeMix(
+                for: track, target: target, origin: origin, vocals: feed, pulse: pulse, ear: ear, shiftsPitch: withPitch, prior: self.loudness[key]
+            ) { [weak self] measured in
                 DispatchQueue.main.async { self?.loudness.record(key, measured) }
             }
             if self.current?.token == token { self.current?.shiftsPitch = withPitch }
@@ -441,8 +472,8 @@ final class QueueEngine {
         item.audioTimePitchAlgorithm = pitchAlgorithm
         // 调用的地方随后就把它存进 current 或 next，等轨道信息读出来时已经找得到
         let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget))
-        // 锁着屏听时看不到背景，声音原样交给系统，更省电
-        if usesSound || usesVocals || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
+        slot.ear.listen(isListening)
+        if needsSound || usesVocals || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
         return slot
     }
 

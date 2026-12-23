@@ -17,6 +17,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private var mixesWithOthers = false
 
     private let engine: QueueEngine
+    private nonisolated let chains: ChainRoom
     private weak var controller: PlayerController?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var pausedByInterruption = false
@@ -27,6 +28,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
 
     init(cache: StreamCache, controller: PlayerController) {
         engine = QueueEngine(cache: cache)
+        chains = engine.sound.chains
         self.controller = controller
         engine.delegate = self
         configureSession()
@@ -83,6 +85,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     func apply(vocals gains: NeriVocalGains, waits: Bool) { engine.apply(vocals: gains, waits: waits) }
 
     func follow(music: Bool) { engine.follow(music: music) }
+    func listen(_ wanted: Bool) { engine.listen(wanted) }
+    var heard: (ear: SoundEar, seconds: Double, speed: Float)? { engine.heard }
 
     var meter: NeriSoundMeter { engine.sound.meter }
     func pulse() -> SoundPulse.Moment { engine.pulse() }
@@ -258,6 +262,16 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         UIApplication.shared.endBackgroundTask(backgroundTask)
         backgroundTask = .invalid
     }
+}
+
+/// 模组怎么处理声音由核心合成一份，这里照着做
+extension PlaybackBridge: ModChainPlayer {
+    nonisolated func load(chain: ModChain?) {
+        let plan = chain.map(ChainRoom.Plan.init)
+        MainActor.assumeIsolated { engine.apply(chain: plan) }
+    }
+
+    nonisolated func state() -> ModChainState { chains.status().core }
 }
 
 nonisolated extension StreamSource {

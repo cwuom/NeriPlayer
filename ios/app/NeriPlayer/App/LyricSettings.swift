@@ -7,6 +7,8 @@ nonisolated struct LyricSettings: Codable, Equatable, Sendable {
     var showsRomanized = false
     var scale = 1.0
     var translationScale = 1.0
+    /// 句子之间、折行之间隔多开
+    var lineSpacing = 1.0
     /// 离当前句越远越虚，这是最远处的虚化程度，0 是不虚化
     var blur = 3.2
     var showsOnCover = true
@@ -31,6 +33,7 @@ nonisolated struct LyricSettings: Codable, Equatable, Sendable {
     var offsets: [String: Int64] = [:]
 
     static let scales = 0.5...1.6
+    static let spacings = 0.5...2.0
     static let blurs = 0.0...8.0
     static let offsetLimit: Int64 = 5_000
     static let offsetStep: Int64 = 50

@@ -16,6 +16,10 @@ extension ModMenuEntry: @retroactive @unchecked Sendable {}
 extension ModInstallResult: @retroactive @unchecked Sendable {}
 extension ModWebPage: @retroactive @unchecked Sendable {}
 extension ModVisuals: @retroactive @unchecked Sendable {}
+extension ModEffects: @retroactive @unchecked Sendable {}
+extension ModEffectStatus: @retroactive @unchecked Sendable {}
+extension ModEars: @retroactive @unchecked Sendable {}
+extension ModStrips: @retroactive @unchecked Sendable {}
 extension ModScene: @retroactive @unchecked Sendable {
     /// 没有模组改外观时的样子
     static var plain: ModScene {
@@ -40,6 +44,7 @@ final class ModsModel {
     @ObservationIgnored let core: Mods
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
+    @ObservationIgnored private var listening: SoundListening?
     @ObservationIgnored private lazy var questions = ModQuestionWindow(model: self)
 
     private(set) var list: [ModInfo] = []
@@ -51,6 +56,8 @@ final class ModsModel {
     private(set) var ports: [String: ModPort] = [:]
     /// 有新日志时加一
     private(set) var logRevision = 0
+    /// 用户在询问里打开了模组的某个选项时加一
+    private(set) var agreedRevision = 0
     /// 全部模组合起来的外观
     private(set) var scene = ModScene.plain
     @ObservationIgnored var onScene: ((ModScene) -> Void)?
@@ -68,17 +75,22 @@ final class ModsModel {
 
     func info(_ id: String) -> ModInfo? { list.first { $0.id == id } }
 
-    func start() {
+    func start(on bridge: PlaybackBridge) {
         guard subscriptions.isEmpty else { return }
+        core.effects.attach(player: bridge, engineLayout: neri_chain_layout())
+        listening = SoundListening(ears: core.ears, bridge: bridge)
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
+            core.observeAgreed { [weak self] _ in MainActor.assumeIsolated { self?.agreedRevision += 1 } },
             core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },
             core.lines.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.app?.lyrics.tellsMods = wanted.boolValue } },
             core.observeLyricEditors { [weak self] in MainActor.assumeIsolated { self?.app?.lyrics.contentChanged() } }
         ]
         core.start(surface: self)
+        // 启动时场景的变化可能早就通知过了
+        core.visibilityChanged(isShown: UIApplication.shared.applicationState != .background)
     }
 
     // MARK: 外观

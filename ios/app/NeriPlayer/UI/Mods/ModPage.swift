@@ -10,6 +10,7 @@ struct ModPage: View {
     @State private var isAdding = false
     @State private var signsIn = false
     @State private var confirmsRemoval = false
+    @State private var sound: ModEffectStatus?
 
     var body: some View {
         if let mod = app.mods.info(id) {
@@ -19,14 +20,19 @@ struct ModPage: View {
                 if !fields.isEmpty { settings(mod) }
                 if let login = mod.login { account(mod, login) }
                 if let port = app.mods.ports[id] { ModPortSection(id: id, port: port) }
+                if let sound, sound.reason != "none" { ModSoundSection(status: sound) }
                 rights(mod, mod.rights.filter(\.isRisky), title: "需要留意")
                 rights(mod, mod.rights.filter { !$0.isRisky }, title: "一般权限")
+                if !mod.muted.isEmpty { muted(mod) }
                 if mod.rights.isEmpty { Section("权限") { Text("这个模组不需要任何权限").foregroundStyle(.secondary) } }
                 actions(mod)
             }
             .navigationTitle(Text(verbatim: mod.name))
             .navigationBarTitleDisplayMode(.inline)
             .task(id: mod) { await loadFields() }
+            .task { await watchSound() }
+            // 在询问里打开了选项，开关要跟着变
+            .onChange(of: app.mods.agreedRevision) { Task { await loadFields() } }
             .modifier(ModInstalling(isAdding: $isAdding))
             .sheet(isPresented: $signsIn) { ModSignInSheet(mod: mod) }
         } else {
@@ -35,6 +41,15 @@ struct ModPage: View {
     }
 
     private func loadFields() async { if let latest = try? await app.mods.core.fields(id: id), latest != fields { fields = latest } }
+
+    /// 播放侧的状态没有通知，页面开着的时候隔一会儿问一次
+    private func watchSound() async {
+        while !Task.isCancelled {
+            let latest = app.mods.core.effects.status(id: id)
+            if latest != sound { sound = latest }
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
 
     private func identity(_ mod: ModInfo) -> some View {
         Section {
@@ -127,6 +142,24 @@ struct ModPage: View {
         }
     }
 
+    /// 选过“不再提示”的几项，想改主意时从这里恢复
+    private func muted(_ mod: ModInfo) -> some View {
+        Section {
+            ForEach(mod.muted, id: \.key) { wish in
+                let right = wish.right.flatMap(ModRightText.init(rawValue:))
+                HStack(spacing: 12) {
+                    Image(systemName: right?.symbol ?? "switch.2").foregroundStyle(.secondary).frame(width: 26)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let right { Text(right.title) } else { Text(verbatim: wish.title) }
+                        if right == nil { Text("模组的选项").font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                    Button("恢复询问") { app.mods.core.askAgain(id: mod.id, wish: wish) }.buttonStyle(.borderless)
+                }
+            }
+        } header: { Text("不再提示") } footer: { Text("这些都关着，模组用到时也不会再弹窗问你") }
+    }
+
     // MARK: 其他
 
     private func actions(_ mod: ModInfo) -> some View {
@@ -141,6 +174,14 @@ struct ModPage: View {
             }
             if mod.canCheckUpdate { Button("检查更新", systemImage: "arrow.triangle.2.circlepath") { app.mods.checkUpdate(mod) }.disabled(app.mods.isBusy) }
             if let page = URL(string: mod.homepage), page.scheme == "https" || page.scheme == "http" { Link(destination: page) { Label("主页", systemImage: "house") } }
+            NavigationLink { ModActivityPage(mod: mod).pageBackdrop() } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("执行轨迹")
+                        Text("它做过什么、连接过哪些网站、改过什么").font(.footnote).foregroundStyle(.secondary)
+                    }
+                } icon: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
+            }
             NavigationLink { ModSourcePage(id: mod.id, name: mod.name).pageBackdrop() } label: { Label("源码", systemImage: "chevron.left.forwardslash.chevron.right") }
             NavigationLink { ModLogPage(id: mod.id).pageBackdrop() } label: { Label("日志", systemImage: "list.bullet.rectangle") }
             if mod.isBundled, mod.isEdited { Button("恢复原版", systemImage: "arrow.uturn.backward") { app.mods.restore(mod) } }
@@ -153,6 +194,36 @@ struct ModPage: View {
                         }
                     } message: { Text("模组保存的数据、设置和登录状态会一起删除，无法恢复。歌单里来自它的歌曲会保留，但不能再播放") }
             }
+        }
+    }
+}
+
+/// 模组对声音的处理有没有在起作用
+private struct ModSoundSection: View {
+    let status: ModEffectStatus
+
+    var body: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "waveform.path").foregroundStyle(status.reason == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("声音处理")
+                    words.font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var words: Text {
+        switch status.reason {
+        case nil: Text("正在处理，占用一个处理器核心的 \(Double(status.cpuPercent).formatted(.number.precision(.fractionLength(1))))%")
+        case "permission": Text("没有“处理声音”的权限，现在是原来的声音")
+        case "full": Text("几个模组加起来太多，这个模组的没有放进去")
+        case "idle", "starting": Text("播放音乐时起作用")
+        case "format": Text("处理不了这首歌的音频格式")
+        case "overload": Text("太占处理器，已经停下。减少环节以后会再试")
+        default: Text("这台设备上用不了")
         }
     }
 }

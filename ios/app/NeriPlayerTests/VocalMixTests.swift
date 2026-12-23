@@ -45,7 +45,7 @@ struct VocalMixTests {
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
             AVLinearPCMIsBigEndianKey: false, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2
         ])
-        output.audioMix = SoundTap.makeMix(for: track, target: SoundTarget(), origin: .other, vocals: feed, pulse: SoundPulse(), shiftsPitch: false, prior: NeriLoudness()) { _ in }
+        output.audioMix = SoundTap.makeMix(for: track, target: SoundTarget(), origin: .other, vocals: feed, pulse: SoundPulse(), ear: SoundEar(), shiftsPitch: false, prior: NeriLoudness()) { _ in }
         reader.add(output)
         #expect(reader.startReading())
         var channels: [[Float]] = [[], []]

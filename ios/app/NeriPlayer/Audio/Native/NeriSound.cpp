@@ -1,6 +1,7 @@
 #include "NeriSound.h"
 
 #include "Leveller.h"
+#include "NeriChainEngine.h"
 #include "PitchShifter.h"
 #include "dsp/neri_dsp_engine.h"
 
@@ -11,6 +12,7 @@
 
 struct NeriSound {
     neri::dsp::Engine engine;
+    NeriChain chain;
     neri::ios::Leveller leveller;
     std::unique_ptr<neri::ios::PitchShifter> pitch;
     std::vector<float> interleaved, left, right;
@@ -67,12 +69,16 @@ void neri_sound_update(NeriSound *sound, NeriSoundControls controls, bool immedi
 
 void neri_sound_reset(NeriSound *sound) {
     sound->engine.reset();
+    sound->chain.reset();
     if (sound->pitch) sound->pitch->reset();
 }
 
 void neri_sound_process(NeriSound *sound, float *const *channels, int count, int stride, int frames) {
     // 多声道的歌很少，音效引擎只认双声道，原样放过去
-    if (count < 1 || count > 2 || sound->maxFrames == 0) return;
+    if (count < 1 || count > 2 || sound->maxFrames == 0) {
+        sound->chain.refuse();
+        return;
+    }
     for (int start = 0; start < frames; start += sound->maxFrames) {
         const int length = std::min(sound->maxFrames, frames - start);
         const float *sourceLeft = channels[0] + start * stride;
@@ -95,6 +101,8 @@ void neri_sound_process(NeriSound *sound, float *const *channels, int count, int
                 block[2 * i + 1] = sourceRight[i * stride];
             }
         }
+        // 和安卓一样，模组的在应用自己的音效之前
+        sound->chain.process(block, length);
         if (sound->levels) sound->leveller.process(block, length);
         if (sound->usesEffects || !sound->engine.idle()) {
             auto *bytes = reinterpret_cast<uint8_t *>(block);
@@ -111,6 +119,8 @@ void neri_sound_process(NeriSound *sound, float *const *channels, int count, int
         }
     }
 }
+
+NeriChain *neri_sound_chain(NeriSound *sound) { return &sound->chain; }
 
 NeriLoudness neri_sound_loudness(const NeriSound *sound) { return sound->leveller.measured(); }
 

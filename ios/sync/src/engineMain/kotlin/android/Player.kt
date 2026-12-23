@@ -12,3 +12,16 @@ object Player {
     const val REPEAT_MODE_ONE = 1
     const val REPEAT_MODE_ALL = 2
 }
+
+/** 只有声音的几种采样格式 */
+object C {
+    const val ENCODING_INVALID = 0
+    const val ENCODING_PCM_16BIT = 2
+    const val ENCODING_PCM_8BIT = 3
+    const val ENCODING_PCM_FLOAT = 4
+    const val ENCODING_PCM_24BIT = 21
+    const val ENCODING_PCM_32BIT = 22
+    const val ENCODING_PCM_16BIT_BIG_ENDIAN = 268_435_456
+    const val ENCODING_PCM_24BIT_BIG_ENDIAN = 1_342_177_280
+    const val ENCODING_PCM_32BIT_BIG_ENDIAN = 1_610_612_736
+}
