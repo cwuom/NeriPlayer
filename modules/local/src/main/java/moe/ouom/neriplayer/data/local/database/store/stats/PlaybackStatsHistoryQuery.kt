@@ -78,8 +78,7 @@ internal suspend fun PlaybackStatsRoomStore.readHistoryRanks(
     val sql = PlaybackStatsSqlQuery(query, dao.hasBuckets(), dao.hasLegacyStats())
     dao.queryRanking(
         insightRankingQuery(
-            sql.filteredTracksSql(), sql.filteredArguments(), artist, slice.limit, slice.offset,
-            byPlays = query.sort == PlaybackStatsSort.PLAY_COUNT
+            sql.filteredTracksSql(), sql.filteredArguments(), artist, slice.limit, slice.offset, query.sort
         )
     ).map { it.toRank(totalMs = 0L) }
 }
