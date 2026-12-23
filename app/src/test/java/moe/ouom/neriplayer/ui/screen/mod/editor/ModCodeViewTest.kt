@@ -181,6 +181,15 @@ class ModCodeViewTest {
         assertTrue("the caret has a place for the list", (view.caretBox()?.left ?: 0) > 0)
     }
 
+    @Test
+    fun resultsOfALongerScriptDoNoHarm() {
+        open("find|")
+        view.showMatches(intArrayOf(0, 5_000), 4, 1)
+        settle()
+        view.draw(Canvas(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)))
+        assertEquals("find", view.source)
+    }
+
     private fun spans() = input.text.getSpans(0, input.text.length, android.text.style.ForegroundColorSpan::class.java).size
 
     @Test
