@@ -76,14 +76,16 @@ internal class DlnaTrackCasting(
         startPositionMs: Long,
         autoPlay: Boolean,
         preassignedGen: Long?,
-        expectedConnectionGen: Long
+        expectedConnectionGen: Long,
+        admit: suspend () -> Boolean = { true }
     ) {
         castJob = session.scope.launch {
-            castSongInternal(song, startPositionMs, autoPlay, preassignedGen, expectedConnectionGen)
+            if (admit()) castSongInternal(song, startPositionMs, autoPlay, preassignedGen, expectedConnectionGen)
         }
     }
 
-    fun castSong(song: SongItem, startPositionMs: Long = 0L, autoPlay: Boolean = true) {
+    /** [admit] 不让放时什么都不交给渲染器，换哪一首由它安排 */
+    fun castSong(song: SongItem, startPositionMs: Long = 0L, autoPlay: Boolean = true, admit: suspend () -> Boolean = { true }) {
         if (!session.castState.isCastingActive) return
         castJob?.cancel()
         nextPrequeueJob?.cancel()
@@ -118,7 +120,8 @@ internal class DlnaTrackCasting(
                     song = song,
                     startPositionMs = startPositionMs,
                     autoPlay = autoPlay,
-                    trackGen = newTrackGen
+                    trackGen = newTrackGen,
+                    admit = admit
                 ))
                 deferredUntilConnected = true
             } else {
@@ -149,7 +152,8 @@ internal class DlnaTrackCasting(
             startPositionMs = startPositionMs,
             autoPlay = autoPlay,
             preassignedGen = newTrackGen,
-            expectedConnectionGen = connGen
+            expectedConnectionGen = connGen,
+            admit = admit
         )
     }
 

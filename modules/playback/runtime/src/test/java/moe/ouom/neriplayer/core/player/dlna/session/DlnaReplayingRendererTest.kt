@@ -210,6 +210,20 @@ class DlnaReplayingRendererTest {
     }
 
     @Test
+    fun aRefusedTrackNeverReachesTheRenderer() {
+        host.next = null
+        val asked = CopyOnWriteArrayList<Long>()
+
+        tracks.castSong(NEXT_SONG, admit = { asked += NEXT_SONG.id; false })
+        waitFor("asked") { asked.isNotEmpty() && !tracks.isCastRunning() }
+        assertTrue(renderer.commands.isEmpty())
+
+        tracks.castSong(NEXT_SONG, admit = { asked += NEXT_SONG.id; true })
+        waitFor("cast") { "Play" in renderer.commands }
+        assertEquals(listOf(NEXT_SONG.id, NEXT_SONG.id), asked)
+    }
+
+    @Test
     fun aRejectedStartPositionIsNotTreatedAsPlayed() {
         host.next = null
         renderer.rejects += "Seek"
