@@ -61,7 +61,7 @@ internal fun PageProgress(block: ProgressBlock) = Column(
 @Composable
 internal fun PageStats(block: StatsBlock, width: Dp) {
     val columns = statColumns(width, block.items.size)
-    Column(Modifier.fillMaxWidth().padding(horizontal = PageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         block.items.chunked(columns).forEach { row ->
             // 同一行的几格一样高，有没有说明都对得齐
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
