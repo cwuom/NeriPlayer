@@ -63,7 +63,7 @@ internal class LanPlayer(
     private val onDetailsChanged: () -> Unit
 ) : LanPlaybackPort, LanScheduledAudioPort, LanAudio.Events {
     /** 房间让放的那份声音，以及它对应队列里的哪一行 */
-    private class Incoming(val track: ListenTogetherTrack, val resource: LanStreamResource, val entryId: String?)
+    private data class Incoming(val track: ListenTogetherTrack, val resource: LanStreamResource, val entryId: String?)
 
     lateinit var session: LanSessionManager
     private val state: LanSessionState get() = session.state.value
@@ -268,7 +268,7 @@ internal class LanPlayer(
         val sound = LanSound(resource.mediaId, resource.mimeType, resource.byteLength ?: 0, from.url(resource.mediaId), from.token, publisher.file(resource.mediaId))
         var problem = if (sound.file == null && resource.mimeType.substringBefore(';') in FOREIGN_FORMATS) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
         if (problem == "AUDIO_FORMAT" && !isHost && incoming === source) problem = prepareOwn(output, source, sound, positionMs)
-        if (incoming !== source || endpoint != from || !isCurrent(source)) return refuse("SOURCE_CHANGED")
+        if (incoming != source || endpoint != from || !isCurrent(source)) return refuse("SOURCE_CHANGED")
         if (problem != null) return refuse(problem)
         if (StartTiming.isPreview(track.channelId, track.durationMs, output.durationMs.takeIf { it > 0 })) {
             output.clear()
@@ -297,7 +297,7 @@ internal class LanPlayer(
         } catch (_: Exception) {
             return "AUDIO_FORMAT"
         }
-        if (incoming !== source) {
+        if (incoming != source) {
             file.close()
             return "SOURCE_CHANGED"
         }
@@ -404,15 +404,18 @@ internal class LanPlayer(
     }
 
     /** 房间的状态、声音的状态，有一样变了就重新算一遍播放按钮和时长 */
+    /** 按下去是暂停还是接着放，以房间说的为准。暂停时拖进度也要准备一下，那时并没有要放 */
+    private val wantsToPlay: Boolean get() = !state.audioSuspended && LanSessionManager.playPauseIntent(state) == "PAUSE"
+
     fun refresh() {
         val output = audio ?: return
         val room = state
-        val wants = !room.audioSuspended && LanSessionManager.playPauseIntent(room) == "PAUSE"
         val status = when {
             player.current.song == null -> PlaybackStatus.IDLE
             room.audioSuspended -> PlaybackStatus.PAUSED
             isPlaying() -> PlaybackStatus.PLAYING
-            wants || room.preparing -> if (shownMediaId == null) PlaybackStatus.LOADING else PlaybackStatus.BUFFERING
+            wantsToPlay -> if (shownMediaId == null) PlaybackStatus.LOADING else PlaybackStatus.BUFFERING
+            room.preparing && room.room?.playback?.track == null -> PlaybackStatus.LOADING
             else -> PlaybackStatus.PAUSED
         }
         val duration = output.durationMs.takeIf { it > 0 && shownMediaId == output.mediaId } ?: player.current.song?.durationMs ?: 0
@@ -440,16 +443,24 @@ internal class LanPlayer(
         if (isHost || songs.song(source.track).coverUrl != null) return
         coverJob?.cancel()
         coverJob = scope.launch {
-            val file = try {
-                rooms.cover(from, cover, coverDirectory)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                return@launch
-            }
+            val file = coverFile(from, cover) ?: return@launch
             if (incoming?.resource?.mediaId != source.resource.mediaId) return@launch
             if (songs.update(source.track) { it.copy(coverUrl = "file://${file.path}") }) showQueue()
         }
+    }
+
+    /** 房主一次只应付得来两份歌词和封面，人多时要排一会儿 */
+    private suspend fun coverFile(from: LanEndpoint, cover: LanFileResource): File? {
+        repeat(COVER_TRIES) { tried ->
+            if (tried > 0) delay(COVER_RETRY_MS * tried)
+            try {
+                return rooms.cover(from, cover, coverDirectory)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun forgetPresentation() {
@@ -513,8 +524,8 @@ internal class LanPlayer(
         }
 
         override fun toggle() = request("TOGGLE")
-        override fun resume() { if (!player.current.wantsToPlay) request("PLAY_PAUSE") }
-        override fun pause() { if (player.current.wantsToPlay) request("PAUSE") }
+        override fun resume() { if (!wantsToPlay) request("PLAY_PAUSE") }
+        override fun pause() { if (wantsToPlay || isPlaying()) request("PAUSE") }
         override fun step(direction: Int) = this@LanPlayer.step(direction)
         override fun select(index: Int) { rows.getOrNull(index)?.let { queue?.select(it) } }
         override fun seek(positionMs: Long) = request("SEEK", positionMs / 1000.0)
@@ -573,6 +584,8 @@ internal class LanPlayer(
         const val REPEAT_ONE = 1
         const val REPEAT_ALL = 2
         const val TICK_MS = 500L
+        const val COVER_TRIES = 4
+        const val COVER_RETRY_MS = 500L
         const val COVER_WAIT_MS = 4_000L
 
         /** AVPlayer 读不了的容器 */
