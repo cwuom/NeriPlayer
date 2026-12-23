@@ -6,11 +6,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
@@ -33,6 +38,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.audio.ModListType
 import moe.ouom.neriplayer.mod.audio.listType
 import moe.ouom.neriplayer.mod.manifest.ModListKind
+import moe.ouom.neriplayer.ui.screen.tab.explore.exploreHorizontalEdgeFade
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModSuggestViewModel
 
@@ -60,10 +67,26 @@ private fun UnfoldingRow(visible: Boolean, row: @Composable () -> Unit) = Animat
 ) { row() }
 
 @Composable
-private fun ModKindBar(kinds: List<ModListKind>, selected: ModListKind?, onSelect: (ModListKind) -> Unit) = LazyRow(
-    Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mod_search_kinds"), horizontalArrangement = Arrangement.spacedBy(8.dp)
-) {
-    items(kinds, key = { it.id }) { kind -> ModChip(modKindLabel(kind), kind == selected, modKindIcon(kind.listType)) { onSelect(kind) } }
+private fun ModKindBar(kinds: List<ModListKind>, selected: ModListKind?, onSelect: (ModListKind) -> Unit) =
+    ModChipRow(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mod_search_kinds")) {
+        items(kinds, key = { it.id }) { kind ->
+            // 只露出一半的那一个点了以后要整个露出来
+            val place = remember { BringIntoViewRequester() }
+            LaunchedEffect(kind == selected) { if (kind == selected) place.bringIntoView() }
+            Box(Modifier.bringIntoViewRequester(place)) {
+                ModChip(modKindLabel(kind), kind == selected, modKindIcon(kind.listType).takeUnless { NeriDesign.isClean }) { onSelect(kind) }
+            }
+        }
+    }
+
+/** 一排放不下时可以左右滑，还有没露出来的那一边慢慢变淡，不会把字切成一半 */
+@Composable
+internal fun ModChipRow(modifier: Modifier, content: LazyListScope.() -> Unit) {
+    val state = rememberLazyListState()
+    LazyRow(
+        modifier.exploreHorizontalEdgeFade(state.canScrollBackward, state.canScrollForward), state,
+        horizontalArrangement = Arrangement.spacedBy(8.dp), content = content
+    )
 }
 
 /** 只在输入时问模组。点一个词就去搜它，搜索框失去焦点后这一排收起来 */
@@ -74,9 +97,7 @@ private fun ModSuggestRow(
     LaunchedEffect(modId, input.focused, input.query) { if (input.focused) vm.show(modId, input.query) }
     val found by vm.state.collectAsStateWithLifecycle()
     UnfoldingRow(input.focused && found.modId == modId && found.words.isNotEmpty()) {
-        LazyRow(
-            Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mod_search_words"), horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        ModChipRow(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("mod_search_words")) {
             val icon = if (found.query.isEmpty()) Icons.AutoMirrored.Outlined.TrendingUp else Icons.Outlined.Search
             items(found.words, key = { it }) { word -> ModChip(word, selected = false, icon) { onWord(word) } }
         }

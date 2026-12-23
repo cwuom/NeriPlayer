@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -188,6 +191,9 @@ private fun ExploreMaterialSourceSwitcher(
 @Composable
 private fun ExploreMaterialSource(label: String, selected: Boolean, modifier: Modifier, icon: ImageVector?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // 模组多的时候后面的来源在屏幕外面，选中的要露出来
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) place.bringIntoView() }
     val container by animateColorAsState(
         if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
         label = "explore_source_container"
@@ -199,6 +205,7 @@ private fun ExploreMaterialSource(label: String, selected: Boolean, modifier: Mo
     Row(
         modifier = modifier
             .height(40.dp)
+            .bringIntoViewRequester(place)
             .clip(CircleShape)
             .background(container)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
