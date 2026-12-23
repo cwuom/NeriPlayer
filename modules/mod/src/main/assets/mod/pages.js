@@ -139,14 +139,16 @@
         timers.clear()
         const running = cleanups
         cleanups = []
+        // 马上就做，等一下再做的话，收拾的就是新一次载入的东西了
         for (const run of running) {
-          Promise.resolve().then(run).catch((error) => console.error(`${id}:`, error))
+          const cleaning = async () => { await run() }
+          cleaning().catch((error) => console.error(`${id}:`, error))
         }
       }
       // 连着重新载入几次时只认最后一次，前面的等它的结果
       const load = () => {
-        const mine = ++turn
         settle()
+        const mine = ++turn
         latest = (async () => {
           const made = await definition.load(params, page)
           return mine === turn ? contentOf(made) : latest

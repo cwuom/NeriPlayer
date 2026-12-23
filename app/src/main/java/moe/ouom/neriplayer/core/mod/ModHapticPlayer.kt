@@ -145,11 +145,11 @@ internal class ModHapticPlayer(
         return curve.build()
     }
 
-    /** 调不了强弱的马达只在比较强的那一段震 */
+    /** 调不了强弱的马达只在比较强的那一段震，一直是 0 的曲线从头到尾都不震 */
     private fun Vibrator.wave(steps: List<Float>): VibrationEffect {
-        val peak = steps.max()
+        val from = steps.max() * PLAIN_FROM
         val levels = steps.map { step ->
-            if (hasAmplitudeControl()) (step * MAX_AMPLITUDE).roundToInt() else if (step >= peak * PLAIN_FROM) VibrationEffect.DEFAULT_AMPLITUDE else 0
+            if (hasAmplitudeControl()) (step * MAX_AMPLITUDE).roundToInt() else if (step > 0f && step >= from) VibrationEffect.DEFAULT_AMPLITUDE else 0
         }
         return VibrationEffect.createWaveform(LongArray(levels.size) { HAPTIC_STEP_MILLIS }, levels.toIntArray(), NO_REPEAT)
     }

@@ -73,6 +73,21 @@ class ModHapticPlayerTest {
         }
     }
 
+    /** 调不了强弱的马达只有开和关，全是 0 的曲线不能变成全程用力震 */
+    @Test
+    @Config(sdk = [35])
+    fun aSilentCurveStaysSilentOnEveryMotor() = runTest {
+        fun strengths(vararg points: Float): Set<Float> {
+            player().play(ModVibration.Curve(points.map { HapticPoint(it, 0.5f, 60L) }))
+            return Regex("amplitude=([-0-9.]+)").findAll(vibrator.vibrationEffectSegments.toString()).map { it.groupValues[1].toFloat() }.toSet()
+        }
+        vibrator.setHasAmplitudeControl(false)
+        assertEquals(setOf(0f), strengths(0f, 0f))
+        assertEquals("on where it is strong, off where it is weak", 2, strengths(0f, 1f).size)
+        vibrator.setHasAmplitudeControl(true)
+        assertEquals(setOf(0f), strengths(0f, 0f))
+    }
+
     /** 能拼接的马达一次拿到整段，间隔由它自己掌握 */
     @Test
     @Config(sdk = [35])
