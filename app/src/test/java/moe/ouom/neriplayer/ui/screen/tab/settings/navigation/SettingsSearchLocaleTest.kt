@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.locale.LanguageManager.Language
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomeGroups
@@ -52,9 +53,9 @@ class SettingsSearchLocaleTest {
     private lateinit var navigation: SettingsNavigationState
 
     @Test
-    fun lyricLineSpacingIsSearchableInBothLanguages() {
-        for (locale in listOf("en", "zh")) {
-            val resources = resourcesFor(locale)
+    fun lyricLineSpacingIsSearchableInEveryLanguage() {
+        for (language in Language.translated) {
+            val resources = resourcesFor(language.code)
             val entries = buildSettingsSearchEntries(resources)
             val entry = entries.single { it.id == "setting:lyric_line_spacing_scale" }
             val label = resources.getString(CoreCommonR.string.settings_lyrics_line_spacing)
