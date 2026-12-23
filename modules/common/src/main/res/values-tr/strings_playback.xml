@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">Dikkat</string>
     <string name="player_loud_volume_risk_high">Yüksek risk</string>
     <string name="player_loud_volume_risk_critical">Çok yüksek risk</string>
+    <string name="player_usb_exclusive_blocked_hint">Cihazı kontrol edip yeniden deneyin veya USB özel çıkışı kapatıp sistem çıkışından çalın.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Kapat ve çalmaya devam et</string>
     <string name="player_shuffle_play">Karışık çal</string>
     <string name="player_play_all">Tümünü çal</string>
     <string name="player_play_selected">Seçilenleri çal</string>

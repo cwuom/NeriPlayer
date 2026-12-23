@@ -43,6 +43,8 @@
     <string name="player_loud_volume_risk_elevated">Caution</string>
     <string name="player_loud_volume_risk_high">High risk</string>
     <string name="player_loud_volume_risk_critical">Very high risk</string>
+    <string name="player_usb_exclusive_blocked_hint">Check the device and try again, or turn off USB exclusive to play through the system output.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Turn off and keep playing</string>
     <string name="player_shuffle_play">Shuffle play</string>
     <string name="player_play_all">Play all</string>
     <string name="player_play_selected">Play selected</string>
