@@ -162,7 +162,9 @@ class HomeModSectionsTest {
     /** 只放了一张卡片也算首页有东西，标签没有了就再也看不到它 */
     @Test
     fun aCardAloneKeepsHome() {
-        `when`(fake.manager.home).thenReturn(mock(ModHome::class.java).also { `when`(it.sections).thenReturn(MutableStateFlow(emptyMap())) })
+        val home = mock(ModHome::class.java)
+        `when`(home.sections).thenReturn(MutableStateFlow(emptyMap()))
+        `when`(fake.manager.home).thenReturn(home)
         val page = ModContributions(pages = listOf(ModPageSpec("report", "Report")), cards = listOf(ModCard("c", "home", ModPageTarget("report"))))
         fake.installed.value = listOf(fake.mod(contributions = page, permissions = setOf("ui.page", "ui.bar")))
         var held: Boolean? = null
