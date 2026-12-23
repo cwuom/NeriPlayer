@@ -41,13 +41,18 @@ class SongLyrics internal constructor(
     private val repository: LyricsRepository,
     private val edits: SongEditStore,
     /** 跟着别人听的歌，用房间里传来的那份 */
-    private val fromRoom: suspend (Song) -> Lyrics? = { null }
+    private val fromRoom: suspend (Song) -> Lyrics? = { null },
+    /** 模组改写显示出来的样子 */
+    private val change: suspend (Song, Lyrics) -> Lyrics = { _, lyrics -> lyrics }
 ) {
     fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
 
     /** [embedded] 是本机文件里自带的歌词 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { fromRoom(song) ?: repository.load(song, embedded) }
+    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { fromRoom(song) ?: shown(song, embedded) }
+
+    /** 不看房间里传来的 */
+    internal suspend fun shown(song: Song, embedded: String?): Lyrics = change(song, repository.load(song, embedded))
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<LyricMatch> = guarded {

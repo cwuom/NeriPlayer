@@ -32,13 +32,18 @@ final class LyricsModel {
     @ObservationIgnored private var systemTask: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var savingKey: String?
+    /// 有模组想知道正在唱哪一行。没人看歌词时也要为它读
+    @ObservationIgnored var tellsMods = false { didSet { if tellsMods { need(); tellMods() } } }
 
     init(core: MusicCore, player: PlayerModel, settings: AppSettings) {
         self.core = core
         self.player = player
         self.settings = settings
         core.lyrics.setPreferences(preferences: settings.lyrics.preferences)
-        player.trackObservers.append { [weak self] in self?.updateSystemPlayer() }
+        player.trackObservers.append { [weak self] in
+            self?.updateSystemPlayer()
+            if self?.tellsMods == true { self?.need() }
+        }
     }
 
     /// 来源默认的加上单独给这首歌调的，正数提前
@@ -61,6 +66,7 @@ final class LyricsModel {
             songOffsetMs = 0
             original = nil
             isRetimed = false
+            core.mods.lines.clear()
         }
         loadedKey = song?.key
         guard let song else { return }
@@ -81,8 +87,16 @@ final class LyricsModel {
         }
     }
 
-    /// 局域网里房主的歌词到了或者撤走了，看着歌词的人换成新的
-    func roomLyricsChanged() { if loadedKey != nil { reload() } }
+    /// 局域网里房主的歌词到了或者撤走了，或者改歌词的模组换了，看着歌词的人换成新的
+    func contentChanged() { if loadedKey != nil { reload() } }
+
+    private func tellMods() {
+        guard tellsMods, let lyrics = state.value, let song = player.song, song.key == loadedKey else { return }
+        core.mods.lines.show(song: song, lyrics: lyrics, offsetMs: offsetMs)
+    }
+
+    /// 设置里改了来源默认的提前量
+    func offsetsChanged() { tellMods() }
 
     /// 换上按歌声定的时间
     func show(_ retimed: Lyrics) { display(retimed, isRetimed: true) }
@@ -96,6 +110,7 @@ final class LyricsModel {
         self.isRetimed = isRetimed
         rows = LyricRow.make(lyrics)
         withAnimation(Motion.gentle) { state = .ready(lyrics) }
+        tellMods()
         updateSystemPlayer()
         onLoaded?()
     }
@@ -118,6 +133,7 @@ final class LyricsModel {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
             try? await core.lyrics.setOffset(song: song, offsetMs: ms)
+            tellMods()
             updateSystemPlayer()
             onLoaded?()
         }

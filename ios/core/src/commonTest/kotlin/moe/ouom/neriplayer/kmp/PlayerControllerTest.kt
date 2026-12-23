@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -22,13 +23,16 @@ import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.AudioEngine
 import moe.ouom.neriplayer.kmp.playback.EngineItem
+import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 import moe.ouom.neriplayer.kmp.playback.PlaySession
+import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackOptions
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlaybackWatcher
 import moe.ouom.neriplayer.kmp.playback.PlayerController
+import moe.ouom.neriplayer.kmp.playback.QueueStart
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -116,6 +120,160 @@ class PlayerControllerTest {
         rig.player.play(songs(count), index, shuffle = false)
         runCurrent()
         rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+    }
+
+    /** 不让放 [refused] 里的歌，问过谁都记下来 */
+    private class FakeGate(var refused: Set<String> = emptySet()) : PlaybackGate {
+        val asked = mutableListOf<String>()
+        var allRefused = 0
+        var answer: CompletableDeferred<Unit>? = null
+        override var asks = true
+        override suspend fun mayPlay(song: Song): Boolean {
+            asked += song.id
+            answer?.await()
+            return song.id !in refused
+        }
+        override fun onAllRefused() { allRefused++ }
+    }
+
+    private fun Rig.guard(vararg refused: String) = FakeGate(refused.toSet()).also { player.gate = it }
+
+    @Test
+    fun aRefusedSongIsSkippedWithoutCountingAsAFailure() = rig { rig ->
+        val gate = rig.guard("1", "2")
+        rig.player.play(songs(4), 0, shuffle = false)
+        advanceTimeBy(1_000)
+        assertEquals(listOf("1", "2", "3"), gate.asked)
+        assertEquals("3", rig.state.song?.id)
+        assertEquals(1, rig.engine.loaded.size)
+        assertEquals(0, gate.allRefused)
+        assertNull(rig.state.error)
+    }
+
+    @Test
+    fun playbackStopsOnceEverySongWasRefused() = rig { rig ->
+        val gate = rig.guard("1", "2", "3")
+        rig.player.setRepeat(RepeatMode.ALL)
+        rig.player.play(songs(3), 1, shuffle = false)
+        advanceTimeBy(5_000)
+        assertEquals(listOf("2", "3", "1"), gate.asked)
+        assertEquals(1, gate.allRefused)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        assertTrue(rig.engine.loaded.isEmpty())
+        // 再按一次播放要重新问，不能记着上一轮
+        gate.refused = emptySet()
+        rig.player.resume()
+        advanceTimeBy(1_000)
+        assertEquals(1, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun aRefusedSongOnRepeatStillMovesOn() = rig { rig ->
+        rig.guard("1")
+        rig.player.setRepeat(RepeatMode.ONE)
+        rig.player.play(songs(2), 0, shuffle = false)
+        advanceTimeBy(1_000)
+        assertEquals("2", rig.state.song?.id)
+    }
+
+    @Test
+    fun songsThatMustBeAskedAboutAreNotPreparedAhead() = rig { rig ->
+        val gate = rig.guard()
+        playing(rig)
+        advanceTimeBy(10_000)
+        assertNull(rig.engine.queued)
+        assertEquals(listOf("1"), gate.asked)
+        gate.asks = false
+        rig.player.onGateChanged()
+        advanceTimeBy(10_000)
+        assertNotNull(rig.engine.queued)
+        gate.asks = true
+        rig.player.onGateChanged()
+        assertNull(rig.engine.queued)
+        rig.player.next()
+        advanceTimeBy(1_000)
+        assertEquals(listOf("1", "2"), gate.asked)
+        assertEquals("2", rig.state.song?.id)
+    }
+
+    /** 模组还没回答就换歌了，那个回答不能影响新的歌 */
+    @Test
+    fun aLateAnswerDoesNotTouchTheNextSong() = rig { rig ->
+        val gate = rig.guard("1")
+        val answer = CompletableDeferred<Unit>().also { gate.answer = it }
+        rig.player.play(songs(3), 0, shuffle = false)
+        runCurrent()
+        gate.answer = null
+        rig.player.next()
+        advanceTimeBy(1_000)
+        answer.complete(Unit)
+        advanceTimeBy(1_000)
+        assertEquals("2", rig.state.song?.id)
+        assertEquals(1, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun changingTheQualityDoesNotAskAgain() = rig { rig ->
+        val gate = rig.guard()
+        playing(rig)
+        rig.player.changeOptions(rig.player.options.copy(netease = AudioQuality.LOSSLESS), reloadCurrent = true)
+        advanceTimeBy(1_000)
+        assertEquals(2, rig.engine.loaded.size)
+        assertEquals(listOf("1"), gate.asked)
+    }
+
+    @Test
+    fun aQueueStartTellsThePlainOrderAndWhoStartedIt() = rig { rig ->
+        val starts = mutableListOf<QueueStart>()
+        val listening = launch { rig.player.queueStarts.collect(starts::add) }
+        runCurrent()
+        rig.player.play(songs(5), 2, shuffle = true)
+        rig.player.playFromMod(songs(2), 1)
+        runCurrent()
+        assertEquals(listOf("1", "2", "3", "4", "5"), starts.first().songs.map { it.id })
+        assertEquals(listOf(2 to false, 1 to true), starts.map { it.index to it.isFromMod })
+        listening.cancel()
+    }
+
+    @Test
+    fun rearrangingKeepsTheSongThatIsPlaying() = rig { rig ->
+        playing(rig, count = 4, index = 1)
+        val all = songs(4)
+        assertFalse(rig.player.rearrange(all.reversed(), all))
+        assertTrue(rig.player.rearrange(all, listOf(all[3], all[1], all[0])))
+        assertEquals(listOf("4", "2", "1"), rig.state.queue.songs.map { it.id })
+        assertEquals("2", rig.state.song?.id)
+        // 漏掉了正在放的歌
+        assertTrue(rig.player.rearrange(rig.state.queue.songs, listOf(all[2])))
+        assertEquals(listOf("2", "3"), rig.state.queue.songs.map { it.id })
+        assertEquals(1, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun rearrangingAShuffledQueueChangesTheOrderBehindIt() = rig { rig ->
+        rig.player.play(songs(4), 0, shuffle = true)
+        runCurrent()
+        val all = songs(4)
+        assertTrue(rig.player.rearrange(all, listOf(all[2], all[0], all[1])))
+        assertEquals(setOf("1", "2", "3"), rig.state.queue.songs.map { it.id }.toSet())
+        rig.player.toggleShuffle()
+        assertEquals(listOf("3", "1", "2"), rig.state.queue.songs.map { it.id })
+    }
+
+    @Test
+    fun aFinishedPlayTellsWhetherTheSongEndedByItself() = rig { rig ->
+        val plays = mutableListOf<FinishedPlay>()
+        val listening = launch { rig.player.finishedPlays.collect(plays::add) }
+        playing(rig)
+        for (second in 1..5) rig.player.onProgress(rig.engine.last.token, second * 1_000L, 200_000)
+        rig.player.next()
+        runCurrent()
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+        rig.player.onEnded(rig.engine.last.token)
+        runCurrent()
+        assertEquals(listOf(Triple("1", false, false), Triple("2", true, true)), plays.map { Triple(it.song.id, it.completed, it.ended) })
+        assertEquals(5_000L, plays.first().heardMs)
+        listening.cancel()
     }
 
     @Test

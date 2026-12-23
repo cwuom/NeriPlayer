@@ -31,15 +31,15 @@ struct ModsPage: View {
             if mods.list.contains(where: \.isOn) {
                 Section {
                     Button("停用全部模组", role: .destructive) { confirmsOff = true }
+                        .confirmationDialog("停用全部模组？", isPresented: $confirmsOff, titleVisibility: .visible) {
+                            Button("全部停用", role: .destructive) { mods.turnOffAll() }
+                        }
                 } footer: { Text("应用出现异常时，先全部停用再逐个打开。设置和数据会保留。") }
             }
         }
         .navigationTitle("模组")
         .navigationBarTitleDisplayMode(.inline)
         .modifier(ModInstalling(isAdding: $isAdding))
-        .confirmationDialog("停用全部模组？", isPresented: $confirmsOff, titleVisibility: .visible) {
-            Button("全部停用", role: .destructive) { mods.turnOffAll() }
-        }
     }
 }
 

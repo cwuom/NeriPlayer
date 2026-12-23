@@ -60,7 +60,7 @@ internal class HostPlayer(
     override suspend fun playSongs(songs: List<SongItem>, index: Int) {
         val chosen = songs.getOrNull(index)?.let { this.songs.song(it) }
         val list = this.songs.songs(songs)
-        onMain { player.play(list, list.indexOfFirst { it.key == chosen?.key }.coerceAtLeast(0), shuffle = false) }
+        onMain { player.playFromMod(list, list.indexOfFirst { it.key == chosen?.key }.coerceAtLeast(0)) }
     }
 
     override suspend fun skipTo(index: Int) = onMain { player.jumpTo(index) }
@@ -69,7 +69,7 @@ internal class HostPlayer(
     override suspend fun enqueue(songs: List<SongItem>, next: Boolean): Int {
         val list = this.songs.songs(songs)
         if (onMain { player.current.queue.songs.isEmpty() }) {
-            onMain { player.play(list, 0, shuffle = false) }
+            onMain { player.playFromMod(list, 0) }
             return onMain { player.current.queue.songs.size }
         }
         return onMain {

@@ -17,7 +17,6 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.usePinned
@@ -75,7 +74,7 @@ class NativeScriptEngine(host: ScriptHost, limits: ScriptLimits = ScriptLimits()
 
     private fun failure(script: CPointer<NeriScript>, outcome: Int): ScriptException = memScoped {
         val size = alloc<ULongVar>()
-        val message = neri_script_error(script, size.ptr)?.readBytes(size.value.toInt())?.decodeToString().orEmpty()
+        val message = neri_script_error(script, size.ptr)?.copyOut(size.value)?.decodeToString().orEmpty()
         ScriptException(outcome, message)
     }
 
@@ -130,6 +129,13 @@ private fun CPointer<UShortVar>.readText(length: ULong): String {
     return chars.concatToString()
 }
 
+/** 自带的 readBytes 是一个字节一个字节抄的，几兆的封面要抄半秒 */
+private fun CPointer<*>.copyOut(length: ULong): ByteArray {
+    val bytes = ByteArray(length.toInt())
+    if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), this, length) }
+    return bytes
+}
+
 /** 异常不能穿过 C 的栈帧，在这里变成脚本能接住的错误 */
 private inline fun answer(reply: CPointer<NeriScriptReply>?, block: () -> Unit): Boolean = try {
     block()
@@ -153,7 +159,7 @@ private fun onTransform(
 ): Boolean = answer(reply) {
     val (first, second, third) = List(3) { index ->
         val input = inputs!![index]
-        if (!input.present) null else if (input.size == 0uL) ByteArray(0) else input.data!!.readBytes(input.size.toInt())
+        if (!input.present) null else if (input.size == 0uL) ByteArray(0) else input.data!!.copyOut(input.size)
     }
     val result = host!!.asStableRef<ScriptHost>().get()
         .transform(operation!!.readText(operationLength), text?.readText(textLength), first, second, third)

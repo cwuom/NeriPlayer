@@ -31,6 +31,11 @@ extension ModShape: @retroactive @unchecked Sendable {}
 extension ModLook: @retroactive @unchecked Sendable {}
 extension ModRight: @retroactive @unchecked Sendable {}
 extension ModTrouble: @retroactive @unchecked Sendable {}
+extension ModPort: @retroactive @unchecked Sendable {}
+extension ModPortAddress: @retroactive @unchecked Sendable {}
+extension ModOpenPorts: @retroactive @unchecked Sendable {}
+extension ModDownloads: @retroactive @unchecked Sendable {}
+extension ModLyricLines: @retroactive @unchecked Sendable {}
 
 /// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
 @Observable
@@ -48,6 +53,8 @@ final class ModsModel {
     var candidate: ModCandidate?
     private(set) var isBusy = false
     private(set) var question: ModQuestion?
+    /// 哪个模组开着哪个端口，没有声明端口的不在里面
+    private(set) var ports: [String: ModPort] = [:]
     /// 有新日志时加一
     private(set) var logRevision = 0
     /// 全部模组合起来的外观
@@ -73,7 +80,10 @@ final class ModsModel {
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
             core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
-            core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } }
+            core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
+            core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },
+            core.lines.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.app?.lyrics.tellsMods = wanted.boolValue } },
+            core.observeLyricEditors { [weak self] in MainActor.assumeIsolated { self?.app?.lyrics.contentChanged() } }
         ]
         core.start(surface: self)
     }
@@ -153,6 +163,17 @@ final class ModsModel {
     }
 
     private static let selected = "/selected"
+
+    // MARK: 端口
+
+    /// 听歌统计的端口是应用自己要用的，模组占不了
+    func reserve(port: Int) { core.ports.reserve(port: Int32(port)) }
+
+    /// 切到后台时系统可能已经收走端口，回来重新开
+    func reopenPorts() {
+        guard !ports.isEmpty else { return }
+        Task { try? await core.ports.reopen() }
+    }
 
     // MARK: 安装
 

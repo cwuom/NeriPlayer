@@ -1,5 +1,6 @@
 import NeriCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 围绕一首歌弹出的几种面板
 struct SongSheetRequest: Identifiable {
@@ -48,4 +49,10 @@ struct SongHeading: View {
 func copyText(_ text: String, app: AppModel) {
     UIPasteboard.general.string = text
     app.show("已复制", symbol: "doc.on.doc")
+}
+
+/// 带着令牌或密钥的文字，十分钟后从剪贴板里消失
+func copySecret(_ text: String, app: AppModel, told: LocalizedStringResource = "已复制") {
+    UIPasteboard.general.setItems([[UTType.plainText.identifier: text]], options: [.expirationDate: Date.now.addingTimeInterval(600)])
+    app.show(told, symbol: "doc.on.doc")
 }

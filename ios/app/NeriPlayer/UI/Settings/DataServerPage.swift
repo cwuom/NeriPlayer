@@ -1,6 +1,5 @@
 import NeriCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 局域网 MCP：开关、地址和给 AI 工具用的提示词
 struct DataServerPage: View {
@@ -62,9 +61,9 @@ struct DataServerPage: View {
     @ViewBuilder private func connection(_ address: String) -> some View {
         Section {
             Button("复制提示词", systemImage: "text.bubble") {
-                copy(String(localized: "请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：\(address)\n请求头：Authorization: Bearer \(app.dataServer.token)\n请调用 get_listening_stats，按我指定的时段总结听歌情况。查近几天时请传正整数 days，例如近 14 天传 days=14，包含今天。回复时请勿显示访问令牌。"))
+                copySecret(String(localized: "请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：\(address)\n请求头：Authorization: Bearer \(app.dataServer.token)\n请调用 get_listening_stats，按我指定的时段总结听歌情况。查近几天时请传正整数 days，例如近 14 天传 days=14，包含今天。回复时请勿显示访问令牌。"), app: app)
             }
-            Button("复制客户端配置", systemImage: "curlybraces") { copy(app.core.listeningData.clientConfig(address: address, token: app.dataServer.token)) }
+            Button("复制客户端配置", systemImage: "curlybraces") { copySecret(app.core.listeningData.clientConfig(address: address, token: app.dataServer.token), app: app) }
         } header: { Text("下一步：发给电脑上的 AI 工具") } footer: { Text("提示词可以直接发给 AI，配置用来填进支持 MCP 的软件。里面带着访问令牌，只发给自己的工具。") }
         Section("地址") {
             Text(verbatim: address).monospaced().textSelection(.enabled)
@@ -83,12 +82,7 @@ struct DataServerPage: View {
     private func start() {
         guard let validPort else { return }
         app.settings.dataServer.port = validPort
+        app.mods.reserve(port: validPort)
         Task { await app.dataServer.start(app.settings.dataServer) }
-    }
-
-    /// 带着令牌的文字十分钟后从剪贴板里消失
-    private func copy(_ text: String) {
-        UIPasteboard.general.setItems([[UTType.plainText.identifier: text]], options: [.expirationDate: Date.now.addingTimeInterval(600)])
-        app.show("已复制")
     }
 }

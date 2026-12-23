@@ -5,6 +5,8 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackInsightAnalyzer
@@ -15,6 +17,7 @@ import moe.ouom.neriplayer.data.model.insight.InsightFusion
 import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
+import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.kmp.library.ChorusMark
@@ -47,6 +50,9 @@ class SongInsights internal constructor(
     private val lyrics: suspend (Song, String?) -> List<TimedLyric>
 ) {
     private val database get() = context.database
+
+    /** 存进新的结论就加一 */
+    internal val revision = MutableStateFlow(0L)
 
     /** 两边都有结论时以本机分析为准；同时不再向平台查询 */
     @Volatile
@@ -176,13 +182,20 @@ class SongInsights internal constructor(
         preferred
     )
 
-    private fun resolve(rows: List<Row>, durationMs: Long): SongInsight? {
+    /** 和 [stored] 是同一个结论，给模组看的 */
+    internal suspend fun fused(key: String, durationMs: Long): TrackInsight? = fuse(rows(key), durationMs)
+
+    private fun fuse(rows: List<Row>, durationMs: Long): TrackInsight? {
         val chorus = if (!showsChorus) null else InsightFusion.chorus(
             rows.filter { it.source.coversAudio(it.audioMs, durationMs) }.mapNotNull { TrackInsights.decodeChorus(it.chorus.orEmpty(), it.source) },
             preferred, durationMs.takeIf { it > 0 } ?: rows.firstNotNullOfOrNull { row -> row.audioMs.takeIf { it > 0 } }
         )
         val mood = if (showsMood) mood(rows) else null
-        if (chorus == null && mood == null) return null
+        return if (chorus == null && mood == null) null else TrackInsight(chorus, mood)
+    }
+
+    private fun resolve(rows: List<Row>, durationMs: Long): SongInsight? {
+        val (chorus, mood) = fuse(rows, durationMs) ?: return null
         val origins = listOfNotNull(chorus?.source, chorus?.supplement, mood?.source, mood?.supplement)
         return SongInsight(
             moods = mood?.moods.orEmpty().map { MoodWeight(it.mood.storageKey, it.weight) },
@@ -228,7 +241,7 @@ class SongInsights internal constructor(
             "INSERT OR REPLACE INTO track_insights($COLUMNS) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             row.key, row.source.storageKey, row.chorus, row.moods, row.tags, row.bpm, row.audioMs, row.revision, row.updatedAt
         )
-    }
+    }.also { revision.update { it + 1 } }
 
     // endregion
 

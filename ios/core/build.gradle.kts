@@ -6,6 +6,8 @@ plugins {
 }
 
 val syncSharedSources = registerSharedSources("Shared", "shared-sources.txt")
+val jvmEngineSources = registerSharedSources("JvmEngine", "shared-engine-sources.txt")
+val appleEngineSources = registerSharedSources("AppleEngine", "shared-engine-sources.txt") { useAppleNames() }
 
 kotlin {
     compilerOptions {
@@ -44,8 +46,12 @@ kotlin {
             implementation(kotlin("test"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
         }
+        // 苹果平台上这些类型由 :sync 里的替身提供
+        jvmMain.dependencies { implementation("com.squareup.okhttp3:okhttp:5.4.0") }
         // 同步模块里用到 JDK 类的部分没有公共声明, 用到它的代码只能两个平台各编一遍
         listOf(jvmMain, appleMain).forEach { it { kotlin.srcDir("src/engineMain/kotlin") } }
+        jvmMain { kotlin.srcDir(jvmEngineSources) }
+        appleMain { kotlin.srcDir(appleEngineSources) }
         listOf(jvmTest, appleTest).forEach { it { kotlin.srcDir("src/engineTest/kotlin") } }
     }
 }

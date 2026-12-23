@@ -6,9 +6,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import moe.ouom.neriplayer.kmp.app.CredentialVault
+import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
@@ -22,17 +24,20 @@ import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
+import moe.ouom.neriplayer.mod.hook.ModPlayback
 import okhttp3.OkHttpClient
 
 /** 把应用里现成的能力接到模组系统上。这里不读盘也不启动任何模组，等 [Mods.start] */
 internal fun createMods(
     config: ModsConfig, vault: CredentialVault, scope: CoroutineScope, main: CoroutineDispatcher, player: PlayerController, library: LibraryStore,
-    netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
+    insights: SongInsights, netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
 ): Mods {
     val work = scope + Dispatchers.Default
     val songs = SongBridge(library)
     val now = { Clock.System.now().toEpochMilliseconds() }
     val screen = HostScreen(main, now) { action -> work.launch { action() } }
+    val ports = HostPorts()
+    val host = HostPlayer(player, songs, main, lyricTexts)
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
     val manager = createModManager(
@@ -41,7 +46,7 @@ internal fun createMods(
             appVersion = config.appVersion,
             language = { config.language },
             services = ModHostServices(
-                HostPlayer(player, songs, main, lyricTexts), HostLibrary(library, songs, edits), screen,
+                host, HostLibrary(library, songs, edits), screen,
                 HostPlatforms(accounts(songs))
             ),
             vault = KeychainModSessions(vault),
@@ -49,7 +54,8 @@ internal fun createMods(
             directory = File(config.homePath),
             readAsset = { name -> File(config.assetsPath, name).readBytes().decodeToString() },
             installStamp = config.installStamp,
-            tunnelled = ::isTunnelled
+            tunnelled = ::isTunnelled,
+            ports = ports
         )
     )
     val media = ModMedia(::isTunnelled)
@@ -57,5 +63,15 @@ internal fun createMods(
     val audio = ModAudio(manager, platforms, media)
     val catalog = ModCatalog(manager, platforms)
     val files = ModFiles(manager, media, Dispatchers.IO)
-    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, work, main)
+    val ui = CoroutineScope(SupervisorJob() + main)
+    val playback = ModPlayback(manager, screen::refused)
+    val lines = ModLyricLines(manager, player, songs, main, ui)
+    return Mods(
+        manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, ModLyricEdits(manager, audio, songs), lines,
+        ModDownloads(playback, songs), ports, work, ui
+    ) {
+        // 播放器只在主线程上碰
+        ui.launch { player.gate = HostGate(playback, songs, screen) }
+        work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main).follow() }
+    }
 }

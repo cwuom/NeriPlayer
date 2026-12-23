@@ -50,14 +50,14 @@ class DiscoveryTest {
         val guest = LanDiscovery(Context)
         try {
             var problems = 0
-            host.advertise("0123456789ab-room", "客厅", 43210) { problems++ }
+            host.advertise(KEY, "客厅", 43210) { problems++ }
             guest.discover { problems++ }
-            assertTrue(waitFor { guest.nearby.value.isNotEmpty() }, "没有找到房间")
-            val room = guest.nearby.value.single { it.key == "0123456789ab-room" }
-            assertEquals(LanDiscoveredRoom("0123456789ab-room", "客厅", room.address, 43210), room)
+            assertTrue(waitFor { guest.nearby.value.any { it.key == KEY } }, "没有找到房间")
+            val room = guest.nearby.value.single { it.key == KEY }
+            assertEquals(LanDiscoveredRoom(KEY, "客厅", room.address, 43210), room)
             assertEquals(4, room.address.split('.').size)
             host.unregister()
-            assertTrue(waitFor { guest.nearby.value.isEmpty() }, "房间没有消失")
+            assertTrue(waitFor { guest.nearby.value.none { it.key == KEY } }, "房间没有消失")
             assertEquals(0, problems)
         } finally {
             host.unregister()
@@ -73,4 +73,7 @@ class DiscoveryTest {
         }
         return done()
     }
+
+    /** 这台电脑的模拟器里可能正开着别的房间，只看自己的 */
+    private companion object { const val KEY = "0123456789ab-room" }
 }

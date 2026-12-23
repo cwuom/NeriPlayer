@@ -173,6 +173,7 @@ final class AppModel {
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
         isReady = true
+        mods.reserve(port: settings.dataServer.port)
         mods.start()
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
@@ -264,7 +265,7 @@ final class AppModel {
         }
         together.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
         lan.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
-        lan.onLyricsChanged = { [weak self] in self?.lyrics.roomLyricsChanged() }
+        lan.onLyricsChanged = { [weak self] in self?.lyrics.contentChanged() }
         downloads.onFailures = { [weak self] failures in
             if failures.count == 1, let only = failures.first {
                 self?.show("《\(only.song.title)》没下成：\(self?.downloadReason(only.kind, for: only.song) ?? "")", symbol: "exclamationmark.triangle")

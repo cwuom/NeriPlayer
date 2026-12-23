@@ -18,6 +18,7 @@ struct ModPage: View {
                 if mod.isScriptHost { scripts(mod) }
                 if !fields.isEmpty { settings(mod) }
                 if let login = mod.login { account(mod, login) }
+                if let port = app.mods.ports[id] { ModPortSection(id: id, port: port) }
                 rights(mod, mod.rights.filter(\.isRisky), title: "需要留意")
                 rights(mod, mod.rights.filter { !$0.isRisky }, title: "一般权限")
                 if mod.rights.isEmpty { Section("权限") { Text("这个模组不需要任何权限").foregroundStyle(.secondary) } }
@@ -28,14 +29,6 @@ struct ModPage: View {
             .task(id: mod) { await loadFields() }
             .modifier(ModInstalling(isAdding: $isAdding))
             .sheet(isPresented: $signsIn) { ModSignInSheet(mod: mod) }
-            .confirmationDialog(
-                Text("卸载「\(mod.name)」？"), isPresented: $confirmsRemoval, titleVisibility: .visible
-            ) {
-                Button(mod.isScript ? "移除脚本" : "卸载", role: .destructive) {
-                    app.mods.uninstall(mod)
-                    dismiss()
-                }
-            } message: { Text("模组保存的数据、设置和登录状态会一起删除，无法恢复。歌单里来自它的歌曲会保留，但不能再播放") }
         } else {
             ContentUnavailableView("这个模组已经卸载", systemImage: "puzzlepiece.extension")
         }
@@ -151,7 +144,15 @@ struct ModPage: View {
             NavigationLink { ModSourcePage(id: mod.id, name: mod.name).pageBackdrop() } label: { Label("源码", systemImage: "chevron.left.forwardslash.chevron.right") }
             NavigationLink { ModLogPage(id: mod.id).pageBackdrop() } label: { Label("日志", systemImage: "list.bullet.rectangle") }
             if mod.isBundled, mod.isEdited { Button("恢复原版", systemImage: "arrow.uturn.backward") { app.mods.restore(mod) } }
-            if !mod.isBundled { Button(mod.isScript ? "移除脚本" : "卸载", systemImage: "trash", role: .destructive) { confirmsRemoval = true } }
+            if !mod.isBundled {
+                Button(mod.isScript ? "移除脚本" : "卸载", systemImage: "trash", role: .destructive) { confirmsRemoval = true }
+                    .confirmationDialog(Text("卸载「\(mod.name)」？"), isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                        Button(mod.isScript ? "移除脚本" : "卸载", role: .destructive) {
+                            app.mods.uninstall(mod)
+                            dismiss()
+                        }
+                    } message: { Text("模组保存的数据、设置和登录状态会一起删除，无法恢复。歌单里来自它的歌曲会保留，但不能再播放") }
+            }
         }
     }
 }

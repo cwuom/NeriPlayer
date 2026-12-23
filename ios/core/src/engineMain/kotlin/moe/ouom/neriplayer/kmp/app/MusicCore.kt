@@ -230,7 +230,9 @@ class MusicCore internal constructor(
 
     val comments: SongComments = SongComments(NeteaseComments(neteaseTransport), BiliComments(bili))
 
-    val lyrics: SongLyrics = SongLyrics(lyricsRepository, edits) { song -> withContext(mainDispatcher) { lan.lyrics(song) } }
+    val lyrics: SongLyrics = SongLyrics(
+        lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }
+    )
     val files: SongFiles = SongFiles(lyricsRepository)
 
     /** 给一整张歌单的文件补歌词和封面 */
@@ -268,7 +270,7 @@ class MusicCore internal constructor(
     /** 和同一个 Wi-Fi 里的设备一起出声 */
     val lan: LanTogether = LanTogether(
         scope, player, library, resolve = { song -> withContext(Dispatchers.Default) { resolveAnywhere(song, playbackOptions) } },
-        loadLyrics = { song, embedded -> runCatchingApi { lyricsRepository.load(song, embedded) } },
+        loadLyrics = { song, embedded -> runCatchingApi { lyrics.shown(song, embedded) } },
         isInCloudRoom = { together.isActive }, deviceName = config.deviceName, onJoined = ::stopStations
     )
 
@@ -308,7 +310,7 @@ class MusicCore internal constructor(
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
-        config.mods, vault, scope, mainDispatcher, player, library, netease,
+        config.mods, vault, scope, mainDispatcher, player, library, insights, netease,
         lyricTexts = { lyricsRepository.texts(it, null) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
@@ -502,11 +504,13 @@ class MusicCore internal constructor(
     private suspend fun resolveForPlayback(song: Song, options: PlaybackOptions): ResolvedStream =
         withContext(Dispatchers.Default) {
             together.resolve(song) { allowsReplacement ->
-                resolveAnywhere(song, if (allowsReplacement) options else options.copy(findsLocalSource = false, findsBiliSource = false))
+                if (allowsReplacement) resolveAnywhere(song, options)
+                else resolveAnywhere(song, options.copy(findsLocalSource = false, findsBiliSource = false), asksMods = false)
             }
         }
 
-    private suspend fun resolveAnywhere(song: Song, options: PlaybackOptions): ResolvedStream {
+    /** [asksMods] 是能不能用模组找来的音源 */
+    private suspend fun resolveAnywhere(song: Song, options: PlaybackOptions, asksMods: Boolean = true): ResolvedStream {
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
             val path = library.localPath(song.key) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
@@ -519,27 +523,29 @@ class MusicCore internal constructor(
             library.removeDownload(song.key)
         }
         val quality = options.quality(song.platform)
-        if (song.platform != Platform.NETEASE || !(options.findsLocalSource || options.findsBiliSource)) return resolveOnline(song, quality)
+        // 用户让模组优先时先问模组
+        if (asksMods) mods.sounds.replacement(song, quality, unavailable = false)?.let { return it }
         val original = try {
-            netease.resolve(song, quality)
+            resolveOnline(song, quality)
         } catch (error: NeriException) {
             if (error.kind != ErrorKind.PURCHASE_REQUIRED && error.kind != ErrorKind.UNAVAILABLE) throw error
-            return replacement(song, options) ?: throw error
+            return replacement(song, options, asksMods) ?: throw error
         }
         // 只给试听片段也算放不了，但没找到替代时试听总比没有强
-        return if (original.isPreview) replacement(song, options) ?: original else original
+        return if (original.isPreview) replacement(song, options, asksMods) ?: original else original
     }
 
     private val matcher = BiliMatcher(bili)
 
-    /** 先找本地同一首，再去哔哩哔哩找 */
-    private suspend fun replacement(song: Song, options: PlaybackOptions): ResolvedStream? {
-        if (options.findsLocalSource) {
+    /** 平台放不了时，先找本地同一首，再问模组，最后去哔哩哔哩找 */
+    private suspend fun replacement(song: Song, options: PlaybackOptions, asksMods: Boolean): ResolvedStream? {
+        if (options.findsLocalSource && song.platform == Platform.NETEASE) {
             library.localSongs().firstOrNull { it.isSameRecording(song) }?.let { local ->
                 return localStream(local, "${config.documentsPath}/${local.relativePath}").copy(replacement = Platform.LOCAL)
             }
         }
-        if (!options.findsBiliSource) return null
+        if (asksMods) mods.sounds.replacement(song, options.quality(song.platform), unavailable = true)?.let { return it }
+        if (!options.findsBiliSource || song.platform != Platform.NETEASE) return null
         val video = matcher.find(song) ?: return null
         return runCatchingApi { bili.resolve(video, options.bilibili) }?.copy(replacement = Platform.BILIBILI)
     }
@@ -568,9 +574,17 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun resolveForDownload(song: Song, quality: AudioQuality): ResolvedStream = guarded {
-        resolveOnline(song, quality).also {
-            if (it.isPreview) throw NeriException(ErrorKind.PURCHASE_REQUIRED, "only a preview clip is available")
+        suspend fun fromMods(unavailable: Boolean) = if (song.platform == Platform.NETEASE) mods.sounds.replacement(song, quality, unavailable) else null
+        fromMods(unavailable = false)?.let { return@guarded it }
+        val refusal = try {
+            val found = resolveOnline(song, quality)
+            if (!found.isPreview) return@guarded found
+            NeriException(ErrorKind.PURCHASE_REQUIRED, "only a preview clip is available")
+        } catch (error: NeriException) {
+            if (error.kind != ErrorKind.PURCHASE_REQUIRED && error.kind != ErrorKind.UNAVAILABLE) throw error
+            error
         }
+        fromMods(unavailable = true) ?: throw refusal
     }
 
     // endregion

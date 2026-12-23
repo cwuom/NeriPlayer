@@ -63,7 +63,10 @@ private struct OffsetStepper: View {
 
     var body: some View {
         let value = app.settings.lyrics.offset(source)
-        Stepper(value: .init(get: { value }, set: { app.settings.lyrics.offsets[source.name] = $0 }), in: -LyricSettings.offsetLimit...LyricSettings.offsetLimit, step: Int(LyricSettings.offsetStep)) {
+        Stepper(value: .init(get: { value }, set: {
+            app.settings.lyrics.offsets[source.name] = $0
+            app.lyrics.offsetsChanged()
+        }), in: -LyricSettings.offsetLimit...LyricSettings.offsetLimit, step: Int(LyricSettings.offsetStep)) {
             LabeledContent(String(localized: source.displayName)) { Text("\(seconds(value)) 秒").monospacedDigit() }
         }
     }
