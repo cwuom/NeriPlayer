@@ -93,6 +93,10 @@ class MockWebServer : AutoCloseable {
         private set
     var requestCount = 0
         private set
+
+    /** 有多少次以加密的方式找上门来 */
+    var greetings = 0
+        private set
     var protocols: List<Protocol> = emptyList()
 
     var dispatcher: Dispatcher = object : Dispatcher() {
@@ -192,7 +196,7 @@ class MockWebServer : AutoCloseable {
         val end = "\r\n\r\n".let { okio.ByteString.Companion.run { it.encodeUtf8() } }
         while (input.indexOf(end) < 0) {
             if (!more(peer, input)) return null
-            if (input[0] == TLS_HANDSHAKE) return null.also { reply(peer, HANDSHAKE_FAILURE) }
+            if (input[0] == TLS_HANDSHAKE) return null.also { locked { greetings++ }; reply(peer, HANDSHAKE_FAILURE) }
         }
         val lines = input.readUtf8(input.indexOf(end)).split("\r\n")
         input.skip(4)
@@ -201,7 +205,9 @@ class MockWebServer : AutoCloseable {
         val headers = Headers.headersOf(*lines.drop(1).flatMap { listOf(it.substringBefore(':').trim(), it.substringAfter(':').trim()) }.toTypedArray())
         val length = headers["Content-Length"]?.toLong()
         while (input.size < (length ?: 0)) if (!more(peer, input)) return null
-        return RecordedRequest(first[0], "http://${headers["Host"]}${first[1]}".toHttpUrl(), headers, length?.let(input::readByteString))
+        // CONNECT 后面跟的是要去的地方，不是路径
+        val path = first[1].takeIf { first[0] != "CONNECT" }.orEmpty()
+        return RecordedRequest(first[0], "http://${headers["Host"]}$path".toHttpUrl(), headers, length?.let(input::readByteString))
     }
 
     private fun write(peer: Int, response: MockResponse, isHead: Boolean): Boolean {

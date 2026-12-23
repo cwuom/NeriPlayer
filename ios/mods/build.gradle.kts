@@ -38,6 +38,7 @@ fun KotlinNativeTarget.scriptEngine(sdk: String, triple: String) {
             inputs.file(library.flatMap { it.archive })
         }
     }
+    compilations.getByName("test").cinterops.create("route") { definitionFile.set(layout.projectDirectory.file("src/native/route_test.def")) }
 }
 
 kotlin {

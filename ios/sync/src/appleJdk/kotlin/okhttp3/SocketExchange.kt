@@ -7,6 +7,7 @@ import java.net.Proxy
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import moe.ouom.neriplayer.engine.network.SessionRoute
 import moe.ouom.neriplayer.kmp.jdk.synchronized
 import okio.Buffer
 import okio.BufferedSource
@@ -29,13 +30,17 @@ interface Wire {
     fun write(bytes: ByteArray)
     fun close()
 
-    /** 连上之后才有 */
+    /** 连上之后才有。走代理时看不到真正的地址，这里只有名字 */
     val peer: InetSocketAddress
+
+    /** 真正用上的代理，直接连上的是 [Proxy.NO_PROXY] */
+    val proxy: Proxy get() = Proxy.NO_PROXY
     val handshake: Handshake?
 }
 
 fun interface WireFactory {
-    fun create(url: HttpUrl, dns: Dns, idleMs: Long): Wire
+    /** [isDirect] 为真时无论如何都不走代理 */
+    fun create(url: HttpUrl, dns: Dns, idleMs: Long, isDirect: Boolean): Wire
 }
 
 internal class PooledConnection(val key: String, val wire: Wire) : Connection {
@@ -53,7 +58,7 @@ internal class PooledConnection(val key: String, val wire: Wire) : Connection {
 
     var idleSince: TimeMark = TimeSource.Monotonic.markNow()
 
-    override fun route(): Route = Route(Proxy.NO_PROXY, wire.peer)
+    override fun route(): Route = Route(wire.proxy, wire.peer)
     override fun handshake(): Handshake? = wire.handshake
 }
 
@@ -134,7 +139,8 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
 
     /** 闲置的连接可能早被对面关掉。还没收到任何回答就断开时换一条新的再发一次 */
     private fun connect(request: Request): Response {
-        val key = "${request.url.scheme}://${request.url.host}:${request.url.port}"
+        val isDirect = client.isDirect || SessionRoute.bypassesSystemProxy
+        val key = "${request.url.scheme}://${request.url.host}:${request.url.port} $isDirect ${SessionRoute.generation}"
         client.pool.take(key)?.let { reused ->
             call.attach(reused.wire::close)
             var answered = false
@@ -144,7 +150,7 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
                 if (answered || call.isCanceled() || !isDisconnect(error)) throw error
             }
         }
-        val wire = client.wires.create(request.url, client.dns, client.idleMs)
+        val wire = client.wires.create(request.url, client.dns, client.idleMs, isDirect)
         call.attach(wire::close)
         try {
             wire.open(client.connectMs)

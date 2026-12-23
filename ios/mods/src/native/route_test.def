@@ -1,0 +1,25 @@
+package = okhttp3.route
+language = Objective-C
+headers = Network/Network.h
+headerFilter = none
+---
+/* 应用里由 NetworkRoute.swift 设的代理和加密解析，测试在这里照样设一遍。默认的 nw_privacy_context_t 是个块，不能露给 Kotlin */
+static inline void neri_route_proxy(const char* _Nonnull port) {
+    nw_proxy_config_t config = nw_proxy_config_create_http_connect(nw_endpoint_create_host("127.0.0.1", port), NULL);
+    nw_proxy_config_add_excluded_domain(config, "localhost");
+    nw_proxy_config_add_excluded_domain(config, "127.0.0.1");
+    nw_proxy_config_add_excluded_domain(config, "192.168.0.0/16");
+    nw_privacy_context_add_proxy(NW_DEFAULT_PRIVACY_CONTEXT, config);
+}
+
+static inline void neri_route_resolver(const char* _Nonnull url, const char* _Nonnull port) {
+    nw_resolver_config_t resolver = nw_resolver_config_create_https(nw_endpoint_create_url(url));
+    nw_resolver_config_add_server_address(resolver, nw_endpoint_create_host("127.0.0.1", port));
+    nw_privacy_context_require_encrypted_name_resolution(NW_DEFAULT_PRIVACY_CONTEXT, true, resolver);
+}
+
+static inline void neri_route_reset(void) {
+    nw_privacy_context_clear_proxies(NW_DEFAULT_PRIVACY_CONTEXT);
+    nw_privacy_context_require_encrypted_name_resolution(NW_DEFAULT_PRIVACY_CONTEXT, false, NULL);
+    nw_privacy_context_flush_cache(NW_DEFAULT_PRIVACY_CONTEXT);
+}

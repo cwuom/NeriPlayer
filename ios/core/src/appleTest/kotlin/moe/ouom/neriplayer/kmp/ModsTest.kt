@@ -1,104 +1,23 @@
 package moe.ouom.neriplayer.kmp
 
-import java.io.File
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
-import moe.ouom.neriplayer.kmp.app.CoreConfig
-import moe.ouom.neriplayer.kmp.app.CredentialVault
-import moe.ouom.neriplayer.kmp.app.MusicCore
-import moe.ouom.neriplayer.kmp.library.Database
-import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
-import moe.ouom.neriplayer.kmp.library.createSqliteDriver
-import moe.ouom.neriplayer.kmp.mod.ModCandidate
 import moe.ouom.neriplayer.kmp.mod.ModFieldKind
-import moe.ouom.neriplayer.kmp.mod.ModInfo
 import moe.ouom.neriplayer.kmp.mod.ModNotice
 import moe.ouom.neriplayer.kmp.mod.ModNoticeKind
-import moe.ouom.neriplayer.kmp.mod.ModQuestion
 import moe.ouom.neriplayer.kmp.mod.ModQuestionKind
-import moe.ouom.neriplayer.kmp.mod.ModSurface
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
-import moe.ouom.neriplayer.kmp.mod.ModsConfig
 import moe.ouom.neriplayer.kmp.mod.WebCookie
 import moe.ouom.neriplayer.kmp.mod.turnOffAllMods
 import moe.ouom.neriplayer.kmp.model.Platform
-import moe.ouom.neriplayer.kmp.net.ErrorKind
-import moe.ouom.neriplayer.kmp.net.NeriException
 
 /** 用真正的脚本引擎跑一遍应用会走的路：安装、开关、权限、设置、菜单、弹窗和登录 */
-class ModsTest {
-    private val main: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
-    private val folder = temporaryDatabasePath().removeSuffix(".db")
-    private val secrets = HashMap<String, String>()
-    private val vault = object : CredentialVault {
-        override fun read(name: String) = secrets[name]
-        override fun write(name: String, value: String?) {
-            if (value == null) secrets.remove(name) else secrets[name] = value
-        }
-        override fun clear() = secrets.clear()
-    }
-    private val surface = RecordingSurface()
-    private var answer = "{}"
-    private val http = FakeHttp { answer }
-    private lateinit var core: MusicCore
-    private var shown: List<ModInfo> = emptyList()
-
-    @AfterTest
-    fun cleanUp() {
-        File(folder).deleteRecursively()
-    }
-
-    private fun withMods(assets: String = testEnvironment("NERI_MOD_ASSETS")!!, block: suspend () -> Unit) = runBlocking(Dispatchers.Default) {
-        File(folder).mkdirs()
-        val config = CoreConfig(
-            "$folder/library.db", "$folder/files", "$folder/downloads", "$folder/sync", "$folder/cache", "测试",
-            mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN")
-        )
-        core = MusicCore(config, vault, http, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
-        core.start()
-        core.mods.start(surface)
-        val watching = core.mods.observe { shown = it }
-        until("the bundled mods are listed") { shown.size >= 11 }
-        try {
-            block()
-        } finally {
-            watching.cancel()
-        }
-    }
-
-    private suspend fun until(what: String, check: suspend () -> Boolean) = try {
-        withTimeout(10_000) { while (!check()) delay(20) }
-    } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-        throw AssertionError("timed out waiting until $what; notices ${surface.notices}; logs ${shown.associate { it.id to core.mods.logs(it.id).map { line -> line.message } }.filterValues { it.isNotEmpty() }}")
-    }
-
-    private fun mod(id: String) = shown.first { it.id == id }
-
-    private suspend fun read(script: String): ModCandidate {
-        val file = File(folder, "mod.js").apply { writeBytes(script.encodeToByteArray()) }
-        return core.mods.readFile(file.path)
-    }
-
-    private suspend fun install(script: String, vararg more: String): String {
-        val candidate = read(script)
-        core.mods.install(candidate, candidate.info.rights.filter { it.isGranted }.map { it.id }.toSet() + more)
-        val id = candidate.info.id
-        until("$id is installed") { shown.any { it.id == id } }
-        return id
-    }
-
+internal class ModsTest : ModTestCase() {
     @Test
     fun theBundledModsAreListedAndCanBeTurnedOn() = withMods {
         assertEquals(11, shown.size)
@@ -194,12 +113,6 @@ class ModsTest {
         assertTrue(shown.all { it.isBundled })
     }
 
-    private suspend fun trouble(action: suspend () -> Unit): ModTroubleKind {
-        val error = assertFailsWith<NeriException> { action() }
-        assertEquals(ErrorKind.MOD, error.kind)
-        return assertNotNull(error.trouble).kind
-    }
-
     @Test
     fun aSourceSignsInAndKeepsItsSessionInTheVault() = withMods {
         val id = install(SOURCE, "account")
@@ -273,21 +186,6 @@ class ModsTest {
         // 用户自己点的才会到账号里
         core.setFavorite(song("7"), false)
         assertEquals(1, likes())
-    }
-
-    private class RecordingSurface : ModSurface {
-        val notices = mutableListOf<ModNotice>()
-        var question: ModQuestion? = null
-        override val isVisible = true
-        override fun say(notice: ModNotice) {
-            notices += notice
-        }
-        override fun show(question: ModQuestion?) {
-            this.question = question
-        }
-        override fun copy(text: String) = Unit
-        override fun open(url: String) = Unit
-        override fun share(text: String) = Unit
     }
 
     private companion object {
