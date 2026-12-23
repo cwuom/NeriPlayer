@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
 import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
+import moe.ouom.neriplayer.core.player.url.cache.CachedQualityRecheck
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -97,6 +99,14 @@ class SongUrlResolverNeteaseRetryTest {
             else -> RETURNS_DEFAULTS.answer(invocation)
         }
     })
+    /** 整首缓存好的低音质，平台已经说过有更好的 */
+    private var cachedCopy: SongUrlResult.Success? = null
+    private val urlCache = mock(PlaybackUrlCache::class.java, Answer<Any?> { invocation ->
+        if (invocation.method.name.startsWith("tryReadVerified")) cachedCopy else RETURNS_DEFAULTS.answer(invocation)
+    })
+    private val recheck = mock(CachedQualityRecheck::class.java).also {
+        `when`(it.hasBetterQualityOnline(CACHE_KEY)).thenReturn(true)
+    }
     private val modAudio = FakeModAudio()
     private val mods = ModPlaybackUrls({ modAudio }, { "exhigh" }, { true }, events, { 0L })
     private var biliAttempts = 0
@@ -327,6 +337,53 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
+    fun `a cached copy is played without searching elsewhere when the platform refuses`() = runTest {
+        cachedCopy = CACHED
+        autoBiliEnabled = true
+        modAudio.afterFailure = STREAM
+
+        assertSame(CACHED, resolver().resolveSongUrl(SONG))
+
+        assertTrue(modAudio.asked.isEmpty())
+        assertEquals(0, autoBiliSearches)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `a preferred mod still wins over a cached copy that awaits a better quality`() = runTest {
+        cachedCopy = CACHED
+        modAudio.beforePlatform = STREAM
+
+        assertEquals(STREAM.url, (resolver().resolveSongUrl(SONG) as SongUrlResult.Success).url)
+    }
+
+    @Test
+    fun `other cached qualities step back whenever a mod decides about the audio`() = runTest {
+        val steppedBack = mutableListOf<Boolean>()
+        val completeCache = mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
+            if (invocation.method.name.startsWith("find")) {
+                steppedBack += invocation.getArgument<() -> Boolean>(MODS_GO_FIRST_ARGUMENT)()
+                CachedSongPlayback(CACHED, playNow = true)
+            } else {
+                RETURNS_DEFAULTS.answer(invocation)
+            }
+        })
+        val resolver = resolver(completeCache = completeCache)
+
+        modAudio.afterFailure = STREAM
+        resolver.resolveSongUrl(SONG)
+        modAudio.beforePlatform = STREAM
+        resolver.resolveSongUrl(SONG)
+        modAudio.beforePlatform = null
+        resolver.resolveSongUrl(MOD_SONG)
+        qualityChosenByMod = true
+        resolver.resolveSongUrl(SONG)
+
+        assertEquals(listOf(false, true, true, true), steppedBack)
+        assertTrue("a complete copy is played without asking anyone", modAudio.asked.isEmpty() && requestedLevels.isEmpty())
+    }
+
+    @Test
     fun `a song of a missing mod is reported once and never sent to netease`() = runTest {
         modAudio.own = { throw ModUnavailableException() }
 
@@ -393,18 +450,26 @@ class SongUrlResolverNeteaseRetryTest {
         )
     }
 
+    private var qualityChosenByMod = false
+    private val mediaItems = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
+        when {
+            invocation.method.name.startsWith("computeCacheKey") -> CACHE_KEY
+            invocation.method.name.startsWith("isQualityChosenByMod") -> qualityChosenByMod
+            else -> RETURNS_DEFAULTS.answer(invocation)
+        }
+    })
+
     private fun resolver(
-        prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java)
+        prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java),
+        completeCache: CompletePlaybackCache = CompletePlaybackCache(engine, mediaItems, urlCache, recheck)
     ) = SongUrlResolver(
         engine = engine,
         currentMedia = CurrentPlaybackMediaOwner(),
         playbackAttempt = PlaybackAttemptOwner(Any()) { 0L },
         listenTogetherGate = listenTogetherGate,
         listenTogetherStreams = listenTogetherStreams,
-        playbackMediaItems = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
-            if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
-        }),
-        playbackUrlCache = mock(PlaybackUrlCache::class.java),
+        playbackMediaItems = mediaItems,
+        completeCache = completeCache,
         localPlayback = mock(LocalPlaybackUrls::class.java),
         genericUrlPrefetch = prefetch,
         storagePermissionEvents = mock(StoragePermissionEvents::class.java),
@@ -422,6 +487,14 @@ class SongUrlResolverNeteaseRetryTest {
         }
         val BILI_SONG = SongItem(7L, "video", "up", "Bilibili", 0L, 1_000L, null, channelId = "bilibili")
         const val CACHE_KEY = "netease-1-exhigh"
+
+        /** find 的第几个参数说明这首歌要先听模组的 */
+        const val MODS_GO_FIRST_ARGUMENT = 4
+        val CACHED = SongUrlResult.Success(
+            url = "http://offline.cache/$CACHE_KEY",
+            audioInfo = PlaybackAudioInfo(source = PlaybackAudioSource.NETEASE, qualityKey = "standard"),
+            cacheKeyOverride = CACHE_KEY
+        )
         const val NO_COPYRIGHT = """{"code":200,"data":[{"id":1,"url":null,"code":404}]}"""
         const val NO_URL = """{"code":200,"data":[{"id":1,"url":null,"code":200}]}"""
         val SONG = SongItem(

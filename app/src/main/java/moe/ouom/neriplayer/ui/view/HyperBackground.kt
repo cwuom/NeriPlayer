@@ -143,6 +143,7 @@ private val dynamicBackgroundPaletteCache by lazy {
  * 渲染 Hyper 背景
  * - Android 13+ (API 33) 启用 RuntimeShader; 低版本自动降级为透明
  * - 通过 withFrameNanos 获取逐帧时间, 驱动 BgEffectPainter
+ * - [coverIdentityKey] 决定取色结果能不能复用, [refreshKey] 变化时只重试还没取到颜色的封面
  */
 @Composable
 fun HyperBackground(
@@ -159,12 +160,11 @@ fun HyperBackground(
     val applicationContext = context.applicationContext
     val currentIsDark by rememberUpdatedState(isDark)
     val coverRequestIdentity = remember(
-        coverIdentityKey, coverUrl, refreshKey, offlineMode, currentIsDark
+        coverIdentityKey, coverUrl, offlineMode, currentIsDark
     ) {
         listOf(
             coverIdentityKey.orEmpty(),
             coverUrl.orEmpty(),
-            refreshKey.toString(),
             offlineMode.toString(),
             currentIsDark.toString()
         ).joinToString("|")
@@ -235,7 +235,7 @@ fun HyperBackground(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(coverRequestIdentity) {
+    LaunchedEffect(coverRequestIdentity, refreshKey) {
         val requestIdentity = coverRequestIdentity
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || coverUrl.isNullOrBlank()) {
             return@LaunchedEffect

@@ -31,12 +31,14 @@ import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModHome
 import moe.ouom.neriplayer.mod.audio.ModHomeContent
 import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
 import moe.ouom.neriplayer.ui.screen.mod.source.ModCoverRow
 import moe.ouom.neriplayer.ui.screen.mod.source.ModOpener
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModOpener
@@ -150,7 +152,7 @@ private fun LazyGridScope.addHomeModBlock(section: HomeModSection, opener: ModOp
 private const val HomeContentTypeModCovers = "home:mod:covers"
 private const val LOAD_WAIT_MILLIS = 2_000L
 
-/** 内置的分区全藏起来时，首页还有没有模组的内容。模组列表还没读出来时返回 null，最多等一小会儿 */
+/** 内置的分区全藏起来时，首页还有没有模组的分区或者卡片。模组列表还没读出来时返回 null，最多等一小会儿 */
 @Composable
 private fun rememberHomeKeptByMods(offline: Boolean, mods: AppMods? = LocalSongMenuMods.current): Boolean? {
     if (mods == null) return false
@@ -161,7 +163,7 @@ private fun rememberHomeKeptByMods(offline: Boolean, mods: AppMods? = LocalSongM
         withTimeoutOrNull(LOAD_WAIT_MILLIS) { manager.awaitLoaded() }
         if (manager.mods.value.any(ModHome::hasHome)) manager.home.open()
         combine(manager.mods, manager.home.sections, AppContainer.settingsRepo.sourceOrders.hiddenModHomeFlow) { installed, answers, hidden ->
-            homeModSections(installed, answers).any { it.key !in hidden }
+            ModBars.cards(installed, ModCardPlaces.HOME).isNotEmpty() || homeModSections(installed, answers).any { it.key !in hidden }
         }.collect { value = it }
     }
     return kept

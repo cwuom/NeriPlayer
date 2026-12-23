@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lifecycle
 
+import androidx.media3.datasource.cache.Cache
 import coil.Coil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.core.player.cache.estimateRetainingImageCache
+import moe.ouom.neriplayer.core.player.lifecycle.quality.IdleAudioRemoval
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -62,14 +64,7 @@ internal class StorageCacheMaintenance(
                     if (options.audioCache) {
                         val available = withStoredAudioCaches(engine.application, active, engine.playbackMediaCacheOwner?.activeDirectory) { stored ->
                             val result = clearAudioStorageCache(stored, plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped) { remove ->
-                                synchronized(storageCachePlaybackLock) {
-                                    if (playbackAttempt.requestToken != plan.requestToken || nowPlaying.currentSong.value?.stableKey() != plan.currentSongKey) {
-                                        false
-                                    } else {
-                                        remove()
-                                        true
-                                    }
-                                }
+                                removeUnlessTrackChanged(plan, remove)
                             }
                             audio = ExtraCacheClearResult(audio.success && result.success,
                                 audio.freedBytes + result.freedBytes, 0, audio.deletedFiles + result.deletedFiles)
@@ -128,6 +123,62 @@ internal class StorageCacheMaintenance(
             PlayerCacheClearEstimate(audioBytes, null)
         }
     }
+
+    /**
+     * 后台慢慢清理用：最多清掉 [limit] 条符合 [isExpired] 的音频，正在放的歌哪种音质都不动。
+     * 用户正在手动清理时不排队，切歌时立刻停手，剩下的留给下一次；缓存设为 0 时已有音频按约定保留
+     */
+    suspend fun removeIdleAudio(limit: Int, isExpired: (String) -> Boolean): IdleAudioRemoval {
+        if (!storageCacheClearMutex.tryLock()) return IdleAudioRemoval.NOTHING.copy(hasMore = true)
+        try {
+            return withContext(Dispatchers.IO) {
+                val cache = engine.awaitPlaybackMediaCache() ?: return@withContext IdleAudioRemoval.NOTHING
+                val owner = engine.playbackMediaCacheOwner ?: return@withContext IdleAudioRemoval.NOTHING
+                if (owner.maxCacheSize == 0L) return@withContext IdleAudioRemoval.NOTHING
+                // 只有记录没有音频的键删不掉，留在里面会一直占着名额
+                val expired = cache.keys.filter { isExpired(it) && cache.getCachedSpans(it).isNotEmpty() }
+                if (expired.isEmpty()) return@withContext IdleAudioRemoval.NOTHING
+                val plan = snapshotStorageCacheRetention(emptyList(), retainRecentSongs = 0)
+                val retention = AudioStorageCacheRetention(plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
+                removeAudio(owner, cache, expired.filterNot { retention.retains(cache, it) }, plan, limit)
+            }
+        } finally {
+            storageCacheClearMutex.unlock()
+        }
+    }
+
+    private suspend fun removeAudio(
+        owner: PlaybackMediaCacheOwner,
+        cache: Cache,
+        keys: List<String>,
+        plan: StorageCacheRetentionPlan,
+        limit: Int
+    ): IdleAudioRemoval {
+        var removed = 0
+        var freedBytes = 0L
+        for (key in keys.take(limit)) {
+            currentCoroutineContext().ensureActive()
+            val bytes = cache.getCachedSpans(key).sumOf { it.length }
+            var keyRemoved = false
+            removeUnlessTrackChanged(plan) { keyRemoved = owner.removeWhileEnabled(cache, key) }
+            // 换了歌、缓存设为 0 或缓存正忙，剩下的都留着
+            if (!keyRemoved) break
+            removed++
+            freedBytes += bytes
+        }
+        return IdleAudioRemoval(removed, freedBytes, hasMore = removed < keys.size)
+    }
+
+    /** 清理期间换了歌就不再删，否则可能删掉刚开始放的那首 */
+    private fun removeUnlessTrackChanged(plan: StorageCacheRetentionPlan, remove: () -> Unit): Boolean =
+        synchronized(storageCachePlaybackLock) {
+            if (playbackAttempt.requestToken != plan.requestToken || nowPlaying.currentSong.value?.stableKey() != plan.currentSongKey) {
+                false
+            } else {
+                remove()
+                true
+            }
+        }
 
     private suspend fun loadRetainedStorageCacheSongs(count: Int): List<SongItem>? {
         if (count <= 0) return emptyList()

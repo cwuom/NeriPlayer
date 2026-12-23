@@ -412,7 +412,10 @@ internal fun AppSceneBackground(
         modifier = Modifier
             .fillMaxSize()
             .captureAdvancedGlassBackdrop(backgroundGlassBackdrop)
-            .background(MaterialTheme.colorScheme.background)
+            // 有背景图时 CustomBackground 自己会铺同样的底色，不用整屏画两遍
+            .then(
+                if (imageUri == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier
+            )
     ) {
         CustomBackground(
             imageUri = imageUri,

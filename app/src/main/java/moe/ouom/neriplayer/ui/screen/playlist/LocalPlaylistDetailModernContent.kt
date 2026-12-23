@@ -367,7 +367,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
             },
             selectionActions = {
-                val displayedSongKeys = displayedSongs.map { it.stableKey() }.toSet()
+                val displayedSongKeys = remember(displayedSongs) { displayedSongs.mapTo(HashSet()) { it.stableKey() } }
                 val allSelected = areDisplayedSongKeysSelected(
                     selectedKeys = selectedKeysState.value,
                     displayedKeys = displayedSongKeys

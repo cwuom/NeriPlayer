@@ -568,7 +568,7 @@ object PlayerManager {
         neteaseInputFormat, nowPlaying, queueStore, queueSessionBindings, localPlaylists, dlnaPlayback, externalLyricOutput,
         lyricSettingsObservers, platformPlayHistoryObserver, cacheAndQualitySettingsObservers, playbackBehaviorSettingsObservers,
         soundSettingsObservers, outputSettings, lyricPersistence, statePersistence, statePersistenceCoordinator,
-        statePersistenceWriter, statePersistClock, playbackProgressOwner, urlRefresh
+        statePersistenceWriter, statePersistClock, playbackProgressOwner, urlRefresh, playbackStatus, storageCacheMaintenance
     )
     private val playerRelease = PlayerManagerLifecycleWiring.createRelease(
         engine, runtimeSession, nowPlaying, queueStore, playerPreferences, playbackProgressOwner, playbackResume, playbackVolume,

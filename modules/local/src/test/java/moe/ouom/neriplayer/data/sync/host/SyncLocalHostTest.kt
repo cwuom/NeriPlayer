@@ -491,6 +491,7 @@ class SyncLocalHostTest {
             `when`(playHistory.syncSnapshot()).thenAnswer { history.value }
             `when`(playlist.playlists).thenReturn(playlists)
             `when`(playHistory.historyFlow).thenReturn(history)
+            `when`(playHistory.historyWithLatestPosition()).thenAnswer { history.value }
             `when`(storage.getOrCreateDeviceId()).thenReturn("device")
             `when`(storage.getDeletedPlaylistTimestamps()).thenReturn(emptyMap())
             `when`(storage.getRecentPlayDeletions()).thenReturn(emptyList())

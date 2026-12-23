@@ -594,11 +594,11 @@ fun NowPlayingScreen(
     val coverOwner = rememberNowPlayingCoverOwner()
     val coverSource = remember(
         currentCoverUrl, coverSongKey, coverSongKeyAliases,
-        downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+        coverAssetRootGeneration, coverAssetSongRevision, currentSong
     ) {
         buildNowPlayingCoverSource(
             currentCoverUrl, coverSongKey, coverSongKeyAliases,
-            downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+            coverAssetRootGeneration, coverAssetSongRevision, currentSong
         )
     }
 
