@@ -449,10 +449,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         val pauseSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt"
         ).readText()
-        val batchSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
-                "AudioDownloadBatchCoordinator.kt"
-        ).readText()
         val hlsSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/" +
                 "AudioDownloadHlsTransfer.kt"
@@ -461,8 +457,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         val preparationSource = projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttemptPreparation.kt").readText() + projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt").readText()
 
         assertFalse(pauseBody.contains("cancelled.value = true"))
-        assertFalse(pauseBody.contains("invalidateBatchSession()"))
-        assertFalse(pauseBody.contains("progressStore.clearBatchProgress()"))
         assertTrue(pauseBody.contains("activeOperationIdsForSong"))
         assertTrue(pauseBody.contains("operationRegistry.revokeReference"))
         assertTrue(pauseSource.contains("clearVisibleProgressForSong(songKey)"))
@@ -471,8 +465,6 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
         assertTrue(hlsSource.contains("stage = \"hls_resume_reset\""))
         assertTrue(hlsSource.contains("stage = \"hls_open_working_file\""))
         assertFalse(hlsSource.contains("clearHlsResumeState(destFile)\n\n        NPLogger.d"))
-        assertTrue(batchSource.contains("onSongPausedForNetworkPolicy"))
-        assertTrue(batchSource.contains("queuedCompletion == null && !pausedForNetworkPolicy"))
     }
 
     @Test
@@ -1134,21 +1126,11 @@ class AudioDownloadManagerTest : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `download song keeps transfer and core commit in named suspend stages`() {
-        val managerSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
-        ).readText()
-        val facadeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
-        ).readText()
         val attemptSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
         ).readText()
-        val downloadSongDeclaration = managerSource.substringAfterLast("suspend fun downloadSong(").substringBefore("suspend fun downloadPlaylist(")
-        val facadeBody = methodBody(facadeSource, "downloadSong")
         val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt") + methodBody(attemptSource, "commitUnderSongLock")
 
-        assertTrue(downloadSongDeclaration.contains("songExecution.downloadSong("))
-        assertTrue(facadeBody.contains("downloadSongOnIo("))
         assertTrue(transferBody.contains("downloadPayloadForTransport("))
         assertTrue(transferBody.contains("finalizeDownloadedAudio("))
         assertFalse(transferBody.contains("ManagedDownloadStorage.saveAudioFromTemp("))

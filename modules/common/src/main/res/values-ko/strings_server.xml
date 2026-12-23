@@ -8,7 +8,6 @@
     <string name="server_retry">다시 시도</string>
     <string name="server_no_results">결과 없음</string>
     <string name="server_more">더 보기</string>
-    <string name="server_close">닫기</string>
     <string name="server_remove">삭제</string>
     <string name="server_label">이름(선택)</string>
     <string name="server_address">서버 주소</string>

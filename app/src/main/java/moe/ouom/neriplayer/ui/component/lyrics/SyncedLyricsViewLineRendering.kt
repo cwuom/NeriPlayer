@@ -45,9 +45,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -821,59 +819,6 @@ internal fun resolveHeadGlowTarget(
         HeadGlowTarget(
             x = nextCharLeft,
             y = nextLineCenterY
-        )
-    }
-}
-
-/**
- * 解析 LRC (逐句)
- * 支持 [mm:ss.SSS] 或 [mm:ss]
- * 没有逐字信息时, 逐字揭示会按整句线性推进
- */
-@Composable
-fun DebugActiveLine(
-    line: LyricEntry,
-    currentTimeMs: Long,
-    activeColor: Color,
-    inactiveColor: Color,
-    fontSize: TextUnit
-) {
-    val progressTarget = remember(line, currentTimeMs) {
-        calculateLineProgress(line, currentTimeMs)
-    }
-
-    val revealCharIndex = (line.text.length * progressTarget).toInt()
-
-    val highlightedText = line.text.substring(0, revealCharIndex.coerceIn(0, line.text.length))
-    val remainingText = line.text.substring(revealCharIndex.coerceIn(0, line.text.length))
-
-    val textStyle = TextStyle(
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center
-    )
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row {
-            Text(
-                text = highlightedText,
-                style = textStyle,
-                color = activeColor,
-            )
-            Text(
-                text = remainingText,
-                style = textStyle,
-                color = inactiveColor,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "Time: $currentTimeMs ms | Progress: ${(progressTarget * 100).toInt()}% | Chars: $revealCharIndex/${line.text.length}",
-            fontSize = 12.sp,
-            color = Color.Gray,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
         )
     }
 }

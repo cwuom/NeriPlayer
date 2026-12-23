@@ -320,4 +320,12 @@ class ModTracesTest {
         waiting.join(5_000L)
         assertEquals("network.lan", read().single { it.name == ModTraces.REVOKED }.permission)
     }
+
+    @Test
+    fun anUnreadableRecordOnlyHidesWhatIsOlder() = runBlocking {
+        install(menu("await neri.player.pause()"), "ui.menu", "player.control")
+        assertTrue(file.mkdirs())
+        tap()
+        assertTrue("what happened since the start is still listed", read().isNotEmpty())
+    }
 }

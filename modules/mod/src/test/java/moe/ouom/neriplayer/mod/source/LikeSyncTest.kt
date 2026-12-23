@@ -19,8 +19,12 @@ import org.junit.Test
 internal class FakeFavorites : ModFavorites {
     val songs = MutableStateFlow<List<SongItem>?>(emptyList())
     override val changes = songs
+    var full = false
     override suspend fun current() = songs.value
-    override suspend fun add(songs: List<SongItem>) { this.songs.value = this.songs.value.orEmpty() + songs }
+    override suspend fun add(songs: List<SongItem>) {
+        if (full) throw IOException("no space left")
+        this.songs.value = this.songs.value.orEmpty() + songs
+    }
     override suspend fun remove(songs: List<SongItem>) {
         val gone = songs.map(SongItem::audioId)
         this.songs.value = this.songs.value.orEmpty().filter { it.audioId !in gone }
@@ -39,6 +43,7 @@ class LikeSyncTest {
     private var silent = false
     private var asked = 0
     private var full = false
+    private var unreadable = false
     private var hold: suspend () -> Unit = {}
     private var ledger = LikeLedger("a")
 
@@ -60,7 +65,7 @@ class LikeSyncTest {
         override fun note(message: String) { notes += message }
     }
     private val book = object : LikeBook {
-        override suspend fun read() = ledger
+        override suspend fun read() = if (unreadable) throw IOException("read error") else ledger
         override suspend fun write(ledger: LikeLedger) {
             if (full) throw IOException("no space left")
             this@LikeSyncTest.ledger = ledger
@@ -109,6 +114,35 @@ class LikeSyncTest {
         assertEquals(setOf("2"), theirs)
         assertEquals(1, told.size)
         assertEquals(LikeLedger("a", setOf("2")), ledger)
+    }
+
+    @Test
+    fun anUnreadableRecordPausesTheSyncInsteadOfSendingEverythingAgain() = runBlocking {
+        ledger = LikeLedger("a", setOf("1"))
+        unreadable = true
+        set("1", "2")
+        assertFalse(sync.check())
+        sync.push()
+        sync.look(song("3"))
+        assertEquals(emptyList<String>(), writes)
+        assertEquals("the platform is not asked either", 0, asked)
+        assertEquals("the record is left alone", LikeLedger("a", setOf("1")), ledger)
+        unreadable = false
+        sync.push()
+        assertEquals("only what is new", listOf("2:true"), writes)
+    }
+
+    @Test
+    fun aFavoriteThatCannotBeSavedIsTriedAgain() = runBlocking {
+        theirs += "1"
+        favorites.full = true
+        sync.look(song("1"))
+        assertEquals(emptyList<String>(), mine())
+        assertEquals("nothing is written down as done", LikeLedger("a"), ledger)
+        favorites.full = false
+        sync.look(song("1"))
+        assertEquals(listOf("1"), mine())
+        assertEquals("it was liked there already", emptyList<String>(), writes)
     }
 
     @Test
