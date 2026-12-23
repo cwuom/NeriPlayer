@@ -15,6 +15,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Shown on the second line in place of the translation</string>
     <string name="lyrics_translation_use_phonetic_unavailable">This lyric has no phonetics, so it can\'t be enabled</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Turn on lyric translation first</string>
+    <string name="settings_lyric_chinese_conversion">Simplified/Traditional conversion</string>
+    <string name="settings_lyric_chinese_conversion_desc">Show Chinese lyrics in the script of your system language. Saved lyrics stay as they are</string>
     <string name="lyrics_translation_short">Trans</string>
     <string name="lyrics_phonetic_short">Phon</string>
     <string name="lyrics_secondary_mode_translation">Show translation</string>

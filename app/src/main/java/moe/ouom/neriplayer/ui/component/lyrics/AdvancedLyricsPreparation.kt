@@ -86,7 +86,7 @@ internal fun rememberAdvancedSyncedLyrics(
     return cache.shown(entry)
 }
 
-private fun buildPreparedAdvancedLyrics(input: AdvancedLyricsPreparationInput): SyncedLyrics =
+internal fun buildPreparedAdvancedLyrics(input: AdvancedLyricsPreparationInput): SyncedLyrics =
     buildAdvancedSyncedLyrics(
         rawLyrics = input.rawLyrics,
         rawTranslatedLyrics = input.rawTranslatedLyrics,

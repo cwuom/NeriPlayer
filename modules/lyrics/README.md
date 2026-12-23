@@ -12,6 +12,7 @@
 - `parser`：歌词解析
 - `embedded`：嵌入歌词兼容
 - `offset`：偏移计算
+- `script`：简繁转换；转换表由 `tools_pub/lyrics/chinese_script_tables.py` 生成
 - 依赖：`:model`、`:common` 和基础解析库 `:accompanist-lyrics-core`
 - 歌词设置由 `:local` 保存
 
@@ -48,6 +49,7 @@ JVM 测试覆盖解析与输出时序；嵌入歌词的 Unicode 时间戳回归�
 - `parser`: lyric parsing
 - `embedded`: embedded lyric compatibility
 - `offset`: offset calculations
+- `script`: Simplified/Traditional conversion; its tables come from `tools_pub/lyrics/chinese_script_tables.py`
 - Dependencies: `:model`, `:common`, and the base parsing library `:accompanist-lyrics-core`
 - `:local` persists lyric settings
 

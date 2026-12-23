@@ -27,6 +27,9 @@ internal interface LyriconLyricsPlayerHost {
         lyrics: List<LyricEntry>,
         source: LyricSourcePreference?
     ): AlignedLyrics?
+
+    /** 对齐认的是原文，换字形要放在对齐以后 */
+    fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> = lyrics
 }
 
 internal object PlayerManagerLyriconLyricsLoader :
@@ -51,13 +54,12 @@ internal class PlayerLyriconLyricsLoader(private val host: LyriconLyricsPlayerHo
         val resolvedSource = preferred?.source
             ?: peekResolvedServerLyricSource(song, host.prefersWordTimedLyrics())
         currentCoroutineContext().ensureActive()
-        val translatedLyrics = preferred?.translatedLyrics
-            ?: host.loadTranslatedLyrics(song)
+        val translatedLyrics = host.inReaderScript(preferred?.translatedLyrics ?: host.loadTranslatedLyrics(song))
         currentCoroutineContext().ensureActive()
-        publish(lyrics, translatedLyrics, resolvedSource)
+        publish(host.inReaderScript(lyrics), translatedLyrics, resolvedSource)
         host.awaitVisible()
         host.alignedLyrics(song, lyrics, resolvedSource)?.let { aligned ->
-            publish(aligned.lyrics, aligned.follow(translatedLyrics), resolvedSource)
+            publish(host.inReaderScript(aligned.lyrics), aligned.follow(translatedLyrics), resolvedSource)
         }
     }
 }

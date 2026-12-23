@@ -198,6 +198,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.rememberReaderScriptLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
@@ -720,7 +721,7 @@ fun NowPlayingScreen(
     val totalOffset = rememberNowPlayingLyricOffset(settingsRepo, currentSong, sourceLyrics.preferredSource,
         isBiliCcSubtitleLyrics = playbackSource.isBiliCcSubtitleLyricsActive(currentSong))
     val wordAlignment = rememberNowPlayingWordAlignment(currentSong, sourceLyrics.lyrics, totalOffset, RunningLyricAligner)
-    val loadedLyricsState = rememberWordTimedLyrics(sourceLyrics, wordAlignment)
+    val loadedLyricsState = rememberReaderScriptLyrics(rememberWordTimedLyrics(sourceLyrics, wordAlignment))
     val secondaryLyricsResolved = lyricsLoadOwner.secondaryResolved
     LaunchedEffect(lyricsLoadOwner, lyricsLoadOwner.errorMessage) {
         val message = lyricsLoadOwner.errorMessage ?: return@LaunchedEffect

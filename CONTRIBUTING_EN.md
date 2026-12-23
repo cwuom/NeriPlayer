@@ -856,6 +856,8 @@ Verification commands:
 4. Japanese translation spacing separates kana from ordinary CJK text. When changing it, check both the app-side `resolveLyricTranslationExtraGap` and `resolveJapaneseLyricTranslationTopPadding` in the `:accompanist-lyrics-ui` submodule.
 5. Long-press on lyrics opens the share sheet. When changing gestures, also check tap-to-seek, manual lyric offset, and advanced lyric viewport scrolling.
 6. Lyric cards are shared as `FileProvider` cache files. When changing the output location, update `file_paths.xml` and cache cleanup too.
+7. Simplified/Traditional conversion is controlled by the `lyric_chinese_conversion_enabled` setting and happens only when lyrics are shown: the playback page goes through `LoadedLyricsState.inScript`, floating, Bluetooth and other external lyrics through `ReaderLyricScript`. Saving, downloading, sharing and word alignment always use the original text.
+8. The tables in `modules/lyrics/src/main/resources/chinese-script/` are generated from a pinned OpenCC release by `python3 -B tools_pub/lyrics/chinese_script_tables.py`; do not edit them by hand. A replacement must keep the length of the text, or word timings shift. For Simplified to Traditional, only words that a character-by-character pass gets wrong are kept, plus common words that stop matches across word boundaries (without `思念`, `思念的` becomes `思唸的`).
 
 #### 10. Modify storage usage and cache cleanup
 

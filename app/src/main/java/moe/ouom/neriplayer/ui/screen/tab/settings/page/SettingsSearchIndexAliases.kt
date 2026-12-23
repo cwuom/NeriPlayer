@@ -278,6 +278,9 @@ private val SettingSearchAliases = mapOf(
     "background_image_alpha" to listOf("opacity", "transparent", "touming"),
     "show_lyric_translation" to listOf("translation", "fanyi", "yiyu"),
     "lyric_translation_use_phonetic" to listOf("phonetic", "romaji", "kana", "zhuyin"),
+    "lyric_chinese_conversion_enabled" to listOf(
+        "simplified", "traditional", "simplified chinese", "traditional chinese", "jianti", "fanti", "jianfan"
+    ),
     "advanced_lyrics_enabled" to listOf("lyrics animation", "amll", "dongci"),
     "coherent_feedback_enabled" to listOf("transition", "handoff", "drawer", "fankui"),
     "advanced_blur_enabled" to listOf("glass", "haze", "blur", "gaoji mohu"),

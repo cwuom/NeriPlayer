@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Ditampilkan di baris kedua menggantikan terjemahan</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Lirik ini tidak punya fonetik, jadi tidak bisa diaktifkan</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Aktifkan terjemahan lirik dulu</string>
+    <string name="settings_lyric_chinese_conversion">Konversi Tionghoa Sederhana/Tradisional</string>
+    <string name="settings_lyric_chinese_conversion_desc">Tampilkan lirik Tionghoa dengan aksara sesuai bahasa sistem. Lirik tersimpan tidak berubah</string>
     <string name="lyrics_translation_short">Terj</string>
     <string name="lyrics_phonetic_short">Fon</string>
     <string name="lyrics_secondary_mode_translation">Tampilkan terjemahan</string>

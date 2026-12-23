@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.lyrics.offset.resolveEffectiveLyricOffsetMs
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.screen.lyrics.LyricsSecondaryLineMode
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveLyricsSecondaryLineMode
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.LyricChineseConversionToggle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -335,6 +336,7 @@ private fun LyricBehaviorActionLayer(
             actions.commitOffset()
             onDismiss()
         },
+        chineseConversion = { LyricChineseConversionToggle() },
         wordAlignment = { LyricWordAlignmentToggle() },
         calibration = { onCalibrated -> LyricOffsetCalibration(song, offsetState, onCalibrated) },
         preview = {
@@ -373,6 +375,7 @@ internal fun LyricBehaviorContent(
     onOffsetCommit: () -> Unit,
     onDismiss: () -> Unit,
     calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit,
+    chineseConversion: @Composable () -> Unit = {},
     wordAlignment: @Composable () -> Unit = {},
     preview: @Composable () -> Unit = {}
 ) {
@@ -392,6 +395,7 @@ internal fun LyricBehaviorContent(
                 checked = phoneticSwitchChecked,
                 onCheckedChange = onPhoneticChange
             )
+            chineseConversion()
             wordAlignment()
         }
         LyricOffsetControls(offsetState, onOffsetCommit, calibration)

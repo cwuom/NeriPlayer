@@ -11,11 +11,14 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
+import moe.ouom.neriplayer.ui.component.lyrics.buildPreparedAdvancedLyrics
+import moe.ouom.neriplayer.ui.component.lyrics.inScript
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
+import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
@@ -44,6 +47,23 @@ internal data class LoadedLyricsState(
     // 高级歌词与完整显示快照共用寿命，重开可复用结果，内容 copy 则建立新准备状态
     var advancedLyricsPreparation = AdvancedLyricsPreparationCache()
         private set
+
+    // 跟着快照一起留下，重开播放页不用再转一遍，高级歌词也能接着用排好的版
+    private var converted: Pair<ChineseScriptConverter, LoadedLyricsState>? = null
+
+    // rawLyrics 留着原文：高级歌词要先解析它，解析完才换字形
+    fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
+        converted?.takeIf { it.first === converter }?.second ?: copy(
+            lyrics = converter.convert(lyrics),
+            translatedLyrics = converter.convert(translatedLyrics),
+            plainLyrics = converter.convert(plainLyrics),
+            plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
+        ).also {
+            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) { input ->
+                buildPreparedAdvancedLyrics(input).inScript(converter)
+            }
+            converted = converter to it
+        }
 
     /** 换上逐词时间。新歌词排好版之前继续显示原来的，同一份歌词不能闪成空白 */
     fun withWordTimes(aligned: AlignedLyrics): LoadedLyricsState {

@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Mostrata nella seconda riga al posto della traduzione</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Il testo non ha la pronuncia, non si può attivare</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Attiva prima la traduzione del testo</string>
+    <string name="settings_lyric_chinese_conversion">Conversione cinese semplificato/tradizionale</string>
+    <string name="settings_lyric_chinese_conversion_desc">Mostra i testi cinesi nella scrittura della lingua di sistema. I testi salvati non cambiano</string>
     <string name="lyrics_translation_short">Trad.</string>
     <string name="lyrics_phonetic_short">Pron.</string>
     <string name="lyrics_secondary_mode_translation">Mostra traduzione</string>

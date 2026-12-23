@@ -15,6 +15,8 @@
     <string name="lyrics_translation_use_phonetic_desc">代替翻译显示在第二行</string>
     <string name="lyrics_translation_use_phonetic_unavailable">当前歌词没有音译，无法开启</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">需要先开启歌词翻译</string>
+    <string name="settings_lyric_chinese_conversion">简繁自动转换</string>
+    <string name="settings_lyric_chinese_conversion_desc">中文歌词按系统语言显示成简体或繁体，保存的歌词不变</string>
     <string name="lyrics_translation_short">译</string>
     <string name="lyrics_phonetic_short">音</string>
     <string name="lyrics_secondary_mode_translation">显示翻译</string>
