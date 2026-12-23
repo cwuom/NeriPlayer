@@ -21,6 +21,8 @@ SIMPLIFIED_EXTRA_PHRASES = {
 }
 # 台湾和香港两种写法都通行，跟着原文写“了解”不会错，按词转反而会把“得到了解脱”转坏
 INTERCHANGEABLE = ("了解", "瞭解")
+# OpenCC 词典里各有一个字漏了转
+UPSTREAM_TYPOS = {"不可貲計": "不可赀计", "类别范本": "類別範本"}
 # 词频不高，但在两万多行热门歌词里实测会和例外词相撞
 LYRIC_GUARDS = frozenset("椅里 梦里 断念 撤回 找回 速回 心向 无尽 云天 烟波 舞娘 便签".split())
 
@@ -105,6 +107,10 @@ def changed(entries):
     return {key: value for key, value in entries.items() if key != value and fits(key, value)}
 
 
+def correct(phrases):
+    phrases.update({key: value for key, value in UPSTREAM_TYPOS.items() if key in phrases})
+
+
 def exceptions(chars, phrases):
     # 短词先定，长词才能借用短词的结果
     kept = Longest(chars)
@@ -137,6 +143,7 @@ def to_simplified(source):
         phrases.update({key: standard.convert(value) for key, value in source.first(name).items()})
     phrases = {key: substitute(value, SIMPLIFIED_EXTRAS) for key, value in phrases.items()}
     phrases.update(SIMPLIFIED_EXTRA_PHRASES)
+    correct(phrases)
     return single, exceptions(single, phrases)
 
 
@@ -156,6 +163,7 @@ def to_traditional(source):
     phrases = {key: substitute(value, shared) for key, value in phrases.items()}
     simplified_form, traditional_form = INTERCHANGEABLE
     phrases = {key: value.replace(traditional_form, simplified_form) for key, value in phrases.items()}
+    correct(phrases)
     kept = with_guards(exceptions(single, phrases), phrases, source.frequencies())
     own = lambda variants: {key: value for key, value in variants.items() if key not in shared}
     return single, kept, own(taiwan), own(hong_kong)

@@ -27,7 +27,7 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.lyrics.script.ChineseScript
 import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 
-/** 只在显示时转换：保存、共享和逐字对齐都要用原文 */
+/** 只在显示时转换：保存、局域网共享和逐字对齐都要用原文 */
 object ReaderLyricScript {
     private val off = MutableStateFlow<ChineseScriptConverter?>(null)
     private val chosen by lazy(LazyThreadSafetyMode.SYNCHRONIZED, ::create)

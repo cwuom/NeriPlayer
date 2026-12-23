@@ -49,21 +49,28 @@ internal data class LoadedLyricsState(
         private set
 
     // 跟着快照一起留下，重开播放页不用再转一遍，高级歌词也能接着用排好的版
-    private var converted: Pair<ChineseScriptConverter, LoadedLyricsState>? = null
+    private var converted: ConvertedLyrics? = null
+
+    // 换上逐词时间以前显示的那一份
+    private var convertedBefore: ConvertedLyrics? = null
+
+    fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
+        converted.by(converter) ?: convertedBy(converter).also { converted = ConvertedLyrics(converter, it) }
 
     // rawLyrics 留着原文：高级歌词要先解析它，解析完才换字形
-    fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
-        converted?.takeIf { it.first === converter }?.second ?: copy(
+    private fun convertedBy(converter: ChineseScriptConverter): LoadedLyricsState {
+        val replaced = convertedBefore.by(converter) ?: this
+        return copy(
             lyrics = converter.convert(lyrics),
             translatedLyrics = converter.convert(translatedLyrics),
             plainLyrics = converter.convert(plainLyrics),
             plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
         ).also {
-            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) { input ->
+            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = replaced.advancedLyricsPreparation) { input ->
                 buildPreparedAdvancedLyrics(input).inScript(converter)
             }
-            converted = converter to it
         }
+    }
 
     /** 换上逐词时间。新歌词排好版之前继续显示原来的，同一份歌词不能闪成空白 */
     fun withWordTimes(aligned: AlignedLyrics): LoadedLyricsState {
@@ -80,9 +87,17 @@ internal data class LoadedLyricsState(
             plainLyrics = timed.flattenWordTimedEntries(),
             plainTranslatedLyrics = aligned.follow(plainTranslatedLyrics),
             embeddedPhoneticLyrics = aligned.follow(embeddedPhoneticLyrics)
-        ).also { it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) }
+        ).also {
+            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation)
+            it.convertedBefore = converted
+        }
     }
 }
+
+private class ConvertedLyrics(val converter: ChineseScriptConverter, val state: LoadedLyricsState)
+
+private fun ConvertedLyrics?.by(converter: ChineseScriptConverter): LoadedLyricsState? =
+    if (this?.converter === converter) state else null
 
 internal fun LoadedLyricsState.effectivePhoneticLyrics(): List<LyricEntry> =
     resolveEffectivePhoneticLyrics(rawPhoneticLyrics, phoneticLyrics, embeddedPhoneticLyrics)

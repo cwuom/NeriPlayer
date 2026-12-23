@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +16,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LoadedLyricsState
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricRowHint
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricSettingRow
 import moe.ouom.neriplayer.ui.settings.rememberUnavailableSettingKeys
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 @Composable
@@ -32,7 +32,7 @@ internal fun rememberReaderScriptLyrics(
 internal fun LyricChineseConversionToggle(repository: SettingsRepository = AppContainer.settingsRepo) {
     val setting = AutoSettingsSchema.display.lyricChineseConversionEnabled
     if (setting.key in rememberUnavailableSettingKeys()) return
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val enabled by remember(repository) { repository.settingFlow(setting) }
         .collectAsStateWithLifecycle(initialValue = ReaderLyricScript.converter.value != null)
     LyricSettingRow(

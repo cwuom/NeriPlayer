@@ -60,6 +60,16 @@ class ChineseScriptConverterTest {
         assertNull(simplified.forLyrics(japanese))
         assertNull(taiwan.forLyrics(japanese + "未来"))
         assertEquals(listOf("사랑해 愛", "我爱你", "I love you"), simplified.read("사랑해 愛", "我愛你", "I love you"))
+        assertNull(simplified.forLyrics(listOf("사랑해", "運命", "愛", "보고 싶어")))
+    }
+
+    @Test
+    fun `a Japanese song with many kanji-only lines is not taken for Chinese`() {
+        val kana = listOf("君の声が", "会いたい", "愛してる", "夢を見た")
+        assertNull(simplified.forLyrics(listOf("運命", "時間", "東京") + kana))
+        assertNull(simplified.forLyrics(listOf("運命", "時間", "東京", "無我夢中", "前時代的境界線") + kana.take(2)))
+        assertNull(taiwan.forLyrics(listOf("未来", "世界", "恋愛") + kana))
+        assertEquals(listOf("命运", "时间", "这是东京"), simplified.read("命運", "時間", "這是東京", *kana.toTypedArray()).take(3))
     }
 
     @Test
@@ -74,7 +84,27 @@ class ChineseScriptConverterTest {
             listOf("時間が流れて", "时间缓缓流逝", "愛してる", "我爱你"),
             simplified.read("時間が流れて", "時間緩緩流逝", "愛してる", "我愛你")
         )
-        assertEquals(listOf("時間が流れて\n时间流逝", "愛してる\n我爱你"), simplified.read("時間が流れて\n時間流逝", "愛してる\n我愛你"))
+        assertEquals(
+            listOf("時間が流れて\n时间流逝", "運命\n命运", "愛してる\n我爱你"),
+            simplified.read("時間が流れて\n時間流逝", "運命\n命運", "愛してる\n我愛你")
+        )
+    }
+
+    @Test
+    fun `a Japanese line in kanji only is told apart from the translation shown with it`() {
+        fun moment(start: Long, vararg lines: String) = lines.map { LyricEntry(it, start, start + 1_000L) }
+        val translationBelow = moment(0L, "時間が流れて", "時間流逝") + moment(1_000L, "運命", "命運") + moment(2_000L, "君の声が", "妳的聲音")
+        assertEquals(
+            listOf("時間が流れて", "时间流逝", "運命", "命运", "君の声が", "你的声音"),
+            simplified.convert(translationBelow).map { it.text }
+        )
+        val translationAbove = moment(0L, "時間流逝", "時間が流れて") + moment(1_000L, "命運", "運命") + moment(2_000L, "妳的聲音", "君の声が")
+        assertEquals(
+            listOf("时间流逝", "時間が流れて", "命运", "運命", "你的声音", "君の声が"),
+            simplified.convert(translationAbove).map { it.text }
+        )
+        val credits = moment(0L, "作詞：林夕", "作曲：陳輝陽") + moment(1_000L, "我愛妳")
+        assertEquals(listOf("作词：林夕", "作曲：陈辉阳", "我爱你"), simplified.convert(credits).map { it.text })
     }
 
     @Test
@@ -121,9 +151,26 @@ class ChineseScriptConverterTest {
     }
 
     @Test
+    fun `words left half converted in the source dictionary are corrected`() {
+        assertEquals(listOf("不可赀计"), simplified.read("不可貲計"))
+        assertEquals(listOf("類別範本", "別走"), taiwan.read("类别范本", "别走"))
+        assertEquals(listOf("別走"), hongKong.read("别走"))
+    }
+
+    @Test
+    fun `tables checked out with Windows line breaks work the same`() {
+        val table = ChineseScriptTable.parse(tableText("to-traditional.txt").replace("\n", "\r\n"), 3)
+        assertEquals("以後的心裏話", table.convert("以后的心里话"))
+        assertEquals("你的头发", ChineseScriptTable.parse(tableText("to-simplified.txt").replace("\n", "\r\n"), null).convert("妳的頭髮"))
+    }
+
+    private fun tableText(file: String): String =
+        checkNotNull(javaClass.getResourceAsStream("/chinese-script/$file")).bufferedReader().readText().replace("\r\n", "\n")
+
+    @Test
     fun `every word in the tables comes out as listed`() {
         listOf("to-simplified.txt" to simplified, "to-traditional.txt" to hongKong).forEach { (file, converter) ->
-            val blocks = checkNotNull(javaClass.getResourceAsStream("/chinese-script/$file")).bufferedReader().readText().split("\n\n")
+            val blocks = tableText(file).split("\n\n")
             val variants = blocks.getOrNull(3)?.trim()?.chunked(2)?.associate { it[0] to it[1] }.orEmpty()
             val phrases = blocks[1].split(' ', '\n').filter(String::isNotEmpty)
             val table = ChineseScriptTable.load(file, if (converter === simplified) null else 3)

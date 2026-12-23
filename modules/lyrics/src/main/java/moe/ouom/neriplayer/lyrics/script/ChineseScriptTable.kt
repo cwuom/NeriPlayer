@@ -30,7 +30,8 @@ internal class ChineseScriptTable private constructor(
         }
 
         fun parse(text: String, variantBlock: Int?): ChineseScriptTable {
-            val blocks = text.trimEnd().split("\n\n")
+            // 在 Windows 上检出仓库时，Git 默认把换行改成 CRLF
+            val blocks = text.replace("\r\n", "\n").trimEnd().split("\n\n")
             val variants = variantBlock?.let { blocks[it].toPairs() }.orEmpty()
             val characters = blocks[0].toPairs()
             val phrases = blocks[1].split(' ', '\n')

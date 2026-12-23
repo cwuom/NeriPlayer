@@ -6,6 +6,7 @@ import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
 import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
+import moe.ouom.neriplayer.lyrics.script.convertedTogether
 
 private typealias TextConversion = (String) -> String
 
@@ -47,12 +48,5 @@ private fun ISyncedLine.converted(text: TextConversion, translate: TextConversio
 private fun KaraokeLine.AccompanimentKaraokeLine.converted(text: TextConversion, translate: TextConversion) =
     copy(syllables = syllables.converted(text), translation = translation?.let(translate))
 
-// 一个词常被拆成几个音节，连起来才选得对字；转换前后长度不变，可以按原来的位置切回去
-private fun List<KaraokeSyllable>.converted(text: TextConversion): List<KaraokeSyllable> {
-    val line = text(joinToString("") { it.content })
-    var start = 0
-    return map { syllable ->
-        val end = start + syllable.content.length
-        syllable.copy(content = line.substring(start, end)).also { start = end }
-    }
-}
+private fun List<KaraokeSyllable>.converted(text: TextConversion): List<KaraokeSyllable> =
+    zip(map { it.content }.convertedTogether("", text)) { syllable, content -> syllable.copy(content = content) }

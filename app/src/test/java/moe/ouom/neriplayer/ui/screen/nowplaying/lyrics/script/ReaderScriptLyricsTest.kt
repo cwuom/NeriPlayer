@@ -21,12 +21,16 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
+import moe.ouom.neriplayer.lyrics.align.LyricAlignment
+import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.lyrics.script.ChineseScript
 import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationInput
 import moe.ouom.neriplayer.ui.component.lyrics.inScript
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LoadedLyricsState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +109,28 @@ class ReaderScriptLyricsTest {
         assertEquals("說愛你", shown.translation)
         assertEquals(listOf("以後"), backing.syllables.map { it.content.trim() })
         assertEquals("心裡話", backing.translation)
+    }
+
+    @Test
+    fun `converted lyrics stay on screen until the word-timed ones are laid out`() {
+        val source = loaded(null, listOf(line))
+        val aligned = applyLyricAlignment(
+            source.lyrics,
+            LyricAlignment(
+                listOf(AlignedLyricLine(0, intArrayOf(2, 5), intArrayOf(0, 400), intArrayOf(400, 900), trusted = true)), 0, true
+            ),
+            lyricOffsetMs = 0L
+        )
+        fun LoadedLyricsState.input() = AdvancedLyricsPreparationInput(rawLyrics, rawTranslatedLyrics, lyrics, emptyList(), false)
+        fun LoadedLyricsState.onScreen() = advancedLyricsPreparation.shown(advancedLyricsPreparation.entryFor(input()))
+        val before = source.inScript(converter)
+        val laidOut = before.advancedLines()
+
+        val timed = source.withWordTimes(aligned).inScript(converter)
+        assertSame(laidOut, timed.onScreen())
+
+        assertEquals("以後的頭髮", (timed.advancedLines().lines.single() as KaraokeLine).syllables.joinToString("") { it.content })
+        assertNotSame(laidOut, timed.onScreen())
     }
 
     @Test
