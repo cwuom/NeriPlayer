@@ -92,20 +92,28 @@ class LyricLineSpacingLayoutTest {
     }
 
     @Test
-    fun `the rows of a wrapped line follow the spacing on the cover page`() {
+    fun `only wrapped rows change height on the cover page`() {
+        val lyrics = listOf(
+            LyricEntry("Line 0", 0L, 1_000L, translation = "短句"),
+            LyricEntry(LONG_LINE, 1_000L, 30_000L),
+            LyricEntry("一句歌词", 30_000L, 31_000L)
+        )
         composeRule.setContent {
-            CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
-                SyncedLyricsView(
-                    lyrics = wrappingLyrics,
-                    currentTimeMs = 250L,
-                    modifier = Modifier.size(320.dp, 640.dp),
-                    lyricBlurEnabled = false,
-                    visualEffectsEnabled = false,
-                    stableEmbeddedViewport = true
-                )
+            MaterialTheme {
+                CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
+                    SyncedLyricsView(
+                        lyrics = lyrics,
+                        currentTimeMs = 250L,
+                        modifier = Modifier.size(320.dp, 640.dp),
+                        lyricBlurEnabled = false,
+                        visualEffectsEnabled = false,
+                        stableEmbeddedViewport = true
+                    )
+                }
             }
         }
         assertWrappedRowsFollowTheSpacing()
+        for (text in listOf("一句歌词", "短句")) assertRowHeightIsConstant(text)
     }
 
     @Test
@@ -115,10 +123,12 @@ class LyricLineSpacingLayoutTest {
             listOf(LyricEntry("Short", 0L, 1_000L), LyricEntry(LONG_LINE, 1_000L, 30_000L))
         )
         assertWrappedRowsFollowTheSpacing()
-        for (text in listOf("Line 1", "Short")) {
-            val heights = heightsAtEverySpacing(text)
-            assertEquals("$text $heights", 1, heights.distinct().size)
-        }
+        for (text in listOf("Line 1", "Short")) assertRowHeightIsConstant(text)
+    }
+
+    private fun assertRowHeightIsConstant(text: String) {
+        val heights = heightsAtEverySpacing(text)
+        assertEquals("$text $heights", 1, heights.distinct().size)
     }
 
     private fun assertWrappedRowsFollowTheSpacing() {
