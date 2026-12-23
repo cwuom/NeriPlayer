@@ -14,6 +14,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.audio.PackedPictures
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.SvgPath
 import moe.ouom.neriplayer.mod.manifest.ModIcon
@@ -159,7 +160,7 @@ private class DialogReading(private val mod: InstalledMod, input: JsonElement, r
             "square" -> false
             else -> throw IOException("unknown image shape: $shape. It is wide or square")
         }
-        val usable = ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to JsonPrimitive(url))))
+        val usable = PackedPictures.addressOf(mod, url) ?: ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to JsonPrimitive(url))))
             ?: throw IOException("this image is not on a site the mod may connect to: ${url.take(MAX_TITLE_CHARS)}")
         return ModDialogImage(usable, wide, image.words("description", MAX_TITLE_CHARS).orEmpty())
     }
