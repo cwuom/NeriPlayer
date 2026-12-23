@@ -84,6 +84,9 @@ internal class DlnaTrackCasting(
         }
     }
 
+    fun startPendingCast(request: PendingCastRequest, autoPlay: Boolean, connectionGen: Long) =
+        startCast(request.song, request.startPositionMs, autoPlay, request.trackGen, connectionGen, request.admit)
+
     /** [admit] 不让放时什么都不交给渲染器，换哪一首由它安排 */
     fun castSong(song: SongItem, startPositionMs: Long = 0L, autoPlay: Boolean = true, admit: suspend () -> Boolean = { true }) {
         if (!session.castState.isCastingActive) return
