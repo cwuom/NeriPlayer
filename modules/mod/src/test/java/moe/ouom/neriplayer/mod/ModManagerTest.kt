@@ -422,7 +422,7 @@ class ModManagerTest {
         harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
         repeat(3) { attempt ->
             assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
-            harness.connector.died(setOf(ID, "com.example.stopped"))
+            harness.connector.died(setOf(ID))
             harness.waitFor("crash ${attempt + 1}") { harness.log(ID).split("script process crashed").size > attempt + 1 }
         }
         harness.waitFor("halt") { manager.haltNews.value.singleOrNull()?.id == ID }
@@ -445,9 +445,12 @@ class ModManagerTest {
         harness.install(neri(hook, "permission lyrics.modify"))
         harness.install(neri(hook, "permission lyrics.modify").replace(ID, "com.example.second"))
         transform(buildJsonObject { put("lyric", "") }, 5_000)
-        harness.connector.died(setOf(ID, "com.example.second"))
-        // 重新连上说明上一次已经处理完了
-        assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        // 编辑器正在检查的脚本也在里面运行，它不是装着的模组
+        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "?check"))) {
+            harness.connector.died(running)
+            // 重新连上说明上一次已经处理完了
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        }
         assertFalse("script process crashed" in harness.log(ID) + harness.log("com.example.second"))
     }
 

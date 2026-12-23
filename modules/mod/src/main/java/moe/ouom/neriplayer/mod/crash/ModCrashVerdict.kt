@@ -8,8 +8,8 @@ enum class ModCrashKind {
     Other
 }
 
-/** 应用上次出事时写下的报告。[name] 是文件名，[at] 是出事的时刻，[text] 是报告开头的一段 */
-class ModCrashReport(internal val name: String, internal val at: Long, internal val kind: ModCrashKind, private val text: String = "") {
+/** 应用上次出事时写下的报告。[name] 是文件名，报告没写成时为空，[text] 是报告开头的一段 */
+class ModCrashReport(internal val name: String, internal val kind: ModCrashKind, private val text: String = "") {
     private val native: Boolean get() = kind == ModCrashKind.Native
 
     /** 模组的效果链正在处理声音，这一行由原生的崩溃处理器写 */
@@ -17,6 +17,9 @@ class ModCrashReport(internal val name: String, internal val at: Long, internal 
 
     /** 着色器在系统的这个线程上画 */
     internal val inDrawing: Boolean get() = native && line("Thread: ") == "RenderThread"
+
+    /** 着色器在应用的后台线程里编译，那里还有很多别的事在做 */
+    internal val inBackground: Boolean get() = native && line("Thread: ").orEmpty().startsWith("DefaultDispatch")
 
     internal fun describe(clues: ModCrashClues): String = when {
         !native -> clues.message
@@ -35,42 +38,30 @@ class ModCrashReport(internal val name: String, internal val at: Long, internal 
 internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Set<String> = emptySet()) {
     companion object {
         /**
-         * [trials] 是着色器正在试运行的模组，[doubted] 是不久前那次崩溃的嫌疑者
+         * [trials] 是着色器正在试运行的模组
          *
-         * 要同时满足两样才算查清楚：崩溃的地方正是模组的内容在画或在算，而且指得出是哪一个。
-         * 只是当时也在屏幕上的，出现多少次都不算
+         * 只有直接的证据才算查清楚：异常从它的内容里抛出来，或者出错的那种工作这次运行期间只有它一个在做。
+         * 当时也在屏幕上、连着几次都在场，这些都只是可疑，出现多少次都不停用
          */
-        fun of(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>, doubted: Set<String>): ModCrashVerdict = when (report.kind) {
-            ModCrashKind.Kotlin -> inKotlin(clues, doubted)
-            ModCrashKind.Native -> inNative(report, clues, trials, doubted)
+        fun of(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict = when (report.kind) {
+            ModCrashKind.Kotlin -> if (clues.thrownBy != null) ModCrashVerdict(clues.thrownBy) else ModCrashVerdict(suspects = clues.shownOnMain)
+            ModCrashKind.Native -> inNative(report, clues, trials)
             ModCrashKind.Other -> ModCrashVerdict()
         }
 
-        private fun inKotlin(clues: ModCrashClues, doubted: Set<String>): ModCrashVerdict {
-            val shown = clues.active[ModWork.View].orEmpty()
+        private fun inNative(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict {
+            val drawing = clues.active[ModWork.Shader].orEmpty() + trials
             return when {
-                clues.thrownBy != null -> ModCrashVerdict(clues.thrownBy)
-                clues.inView -> weigh(shown, shown, doubted)
-                clues.onMain -> ModCrashVerdict(suspects = shown)
+                report.inSound -> clues.active[ModWork.Sound].orEmpty().let { pin(it, near = it) }
+                // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错
+                report.inDrawing -> pin(trials, near = drawing)
+                report.inBackground -> ModCrashVerdict(suspects = drawing)
                 else -> ModCrashVerdict()
             }
         }
 
-        private fun inNative(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>, doubted: Set<String>): ModCrashVerdict {
-            val sounding = clues.active[ModWork.Sound].orEmpty()
-            return when {
-                report.inSound -> weigh(sounding, sounding, doubted)
-                // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错，正在试的才最可疑
-                report.inDrawing -> weigh(trials, clues.active[ModWork.Shader].orEmpty() + trials, doubted)
-                // 着色器在后台的线程里编译，那里还有别的事在做，只能算可疑
-                else -> ModCrashVerdict(suspects = trials)
-            }
-        }
-
-        /** [likely] 只有一个时就是它，否则看 [near] 里有没有唯一一个上次也在的 */
-        private fun weigh(likely: Set<String>, near: Set<String>, doubted: Set<String>): ModCrashVerdict {
-            val guilty = likely.singleOrNull() ?: (near intersect doubted).singleOrNull()
-            return if (guilty != null) ModCrashVerdict(guilty) else ModCrashVerdict(suspects = near)
-        }
+        /** 做这件事的 [near] 只有一个，而且它就在 [likely] 里，才说得准 */
+        private fun pin(likely: Set<String>, near: Set<String>): ModCrashVerdict =
+            near.singleOrNull()?.takeIf(likely::contains)?.let { ModCrashVerdict(it) } ?: ModCrashVerdict(suspects = near)
     }
 }

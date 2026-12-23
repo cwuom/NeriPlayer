@@ -32,12 +32,13 @@ internal data class ModCrashClues(
     val active: Map<ModWork, Set<String>> = emptyMap(),
     /** 异常是量或画这个模组的内容时抛出来的 */
     val thrownBy: String? = null,
-    /** 出错的调用经过画模组内容的代码 */
-    val inView: Boolean = false,
     /** 出错的是画界面的线程 */
     val onMain: Boolean = false,
     val message: String = ""
-)
+) {
+    /** 界面都在一个线程上画，别的线程出错和屏幕上有什么没有关系 */
+    val shownOnMain: Set<String> get() = if (onMain) active[ModWork.View].orEmpty() else emptySet()
+}
 
 /**
  * 记着哪些模组正在应用自己的进程里起作用，崩溃以后才说得出是谁
@@ -47,8 +48,7 @@ internal data class ModCrashClues(
 object ModCrashWatch {
     private const val TAG = "ModCrash"
 
-    /** 画模组内容块的那些类，都在记着是谁的那一层里面。正式包的混淆规则里保留了它们的名字 */
-    private val VIEW_CLASSES = listOf("Page", "ModPage").map { "moe.ouom.neriplayer.ui.screen.mod.page.$it" }
+    private const val MAX_MESSAGE_CHARS = 500
 
     private class Passed(val modId: String, val error: Throwable)
 
@@ -64,7 +64,8 @@ object ModCrashWatch {
     /** 同一个模组可能有几处同时显示，最后一处离开才算没有了 */
     fun leave(work: ModWork, modId: String) = active.update { it + (work to it[work].orEmpty() - modId) }
 
-    fun replace(work: ModWork, modIds: Collection<String>) = active.update { it + (work to modIds.toList()) }
+    /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上 */
+    fun join(work: ModWork, modIds: Collection<String>) = active.update { it + (work to (it[work].orEmpty() + modIds).distinct()) }
 
     inline fun <T> during(work: ModWork, modId: String, block: () -> T): T {
         enter(work, modId)
@@ -110,12 +111,10 @@ object ModCrashWatch {
         // 内存用完时，正好轮到谁谁就抛出异常，不一定是它占的
         val causes = error.withCauses().takeUnless { all -> all.any { it is OutOfMemoryError } }.orEmpty()
         return ModCrashClues(
-            active.value.asSets(), passed?.takeIf { it.error in causes }?.modId, causes.any { it.inContent() },
-            onMain, "${error.javaClass.simpleName}: ${error.message.orEmpty()}"
+            active.value.asSets(), passed?.takeIf { it.error in causes }?.modId, onMain,
+            "${error.javaClass.simpleName}: ${error.message.orEmpty()}".take(MAX_MESSAGE_CHARS)
         )
     }
-
-    private fun Throwable.inContent(): Boolean = stackTrace.any { frame -> VIEW_CLASSES.any(frame.className::startsWith) }
 
     private fun save(target: ModCrashFiles, clues: ModCrashClues?) = try {
         target.clues = clues

@@ -115,10 +115,6 @@ internal object CrashReportStore {
         return bytes.copyOf(size)
     }
 
-    /** 待处理的那次崩溃是什么时候发生的。日志之后还可能被追加，标记只在崩溃时写 */
-    fun pendingSince(context: Context): Long =
-        ExceptionHandler.resolveCrashDirectory(context)?.let { File(it, PENDING_STARTUP_CRASH_FLAG).lastModified() } ?: 0L
-
     fun hasPendingCrashReport(context: Context): Boolean =
         synchronized(pendingMarkerLock) { hasValidPendingMarker(context) }
 
