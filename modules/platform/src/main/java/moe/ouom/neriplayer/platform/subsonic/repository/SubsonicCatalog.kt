@@ -34,6 +34,9 @@ internal fun JSONObject.collectionRows(name: String, requireId: Boolean = true):
     }
 }
 
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else
+    (0 until length()).mapNotNull { optJSONObject(it) }
+
 internal suspend fun <T> completeServerCatalog(id: (T) -> String, load: suspend (Int) -> List<T>): List<T> {
     val items = linkedMapOf<String, T>()
     var offset = 0

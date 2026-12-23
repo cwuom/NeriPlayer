@@ -69,6 +69,16 @@
     <string name="server_search_genres_hint">Tìm thể loại</string>
     <string name="server_similar_play">Phát bài hát tương tự</string>
     <string name="server_similar_empty">Máy chủ không có bài hát tương tự</string>
+    <string name="server_queue_continue">Phát tiếp từ thiết bị khác</string>
+    <string name="server_queue_save">Lưu hàng đợi lên máy chủ</string>
+    <string name="server_queue_saved">Số bài hát đã lưu lên máy chủ: %1$d</string>
+    <string name="server_queue_empty">Chưa có hàng đợi nào được lưu trên máy chủ</string>
+    <string name="server_queue_nothing">Hàng đợi không có bài hát nào từ máy chủ này</string>
+    <string name="server_scan_start">Quét nhạc mới trên máy chủ</string>
+    <string name="server_scan_started">Máy chủ đang quét. Hãy làm mới sau ít phút để thấy nhạc mới</string>
+    <string name="server_share_link">Tạo liên kết công khai</string>
+    <string name="server_share_disabled">Máy chủ này đã tắt chia sẻ</string>
+    <string name="server_share_too_many">Quá nhiều bài hát để chia sẻ cùng lúc trên máy chủ này</string>
     <string name="server_artist_top_songs">Bài hát nổi bật</string>
     <string name="server_artist_similar">Nghệ sĩ tương tự</string>
     <string name="server_search_playlists_hint">Tìm danh sách phát</string>

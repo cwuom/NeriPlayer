@@ -68,8 +68,8 @@ class SubsonicClient(private val client: OkHttpClient) {
         internal const val RESPONSE_BYTES = 4L * 1024 * 1024
         // 歌单和收藏没有分页参数，每首歌约 1 KB，几千首就会超过普通上限
         internal const val UNPAGED_RESPONSE_BYTES = 16L * 1024 * 1024
-        private val UNPAGED_SONG_METHODS = setOf("getPlaylist", "getStarred2")
-        private val UNREPEATABLE_METHODS = setOf("createPlaylist", "updatePlaylist")
+        private val UNPAGED_SONG_METHODS = setOf("getPlaylist", "getStarred2", "getPlayQueue", "createShare")
+        private val UNREPEATABLE_METHODS = setOf("createPlaylist", "updatePlaylist", "createShare")
         private val random = SecureRandom()
         fun requestUrl(profile: SubsonicProfile, password: String, method: String,
                        parameters: Map<String, String> = emptyMap(),

@@ -9,7 +9,10 @@ enum class ServerCollectionKind(internal val browseKind: String) {
     GENRE("genre"),
 
     /** 歌手的热门歌曲，接口按歌手名查询，ID 就是歌手名 */
-    TOP_SONGS("top-songs")
+    TOP_SONGS("top-songs");
+
+    /** 流派和热门歌曲在服务器上没有 ID，不能生成分享链接 */
+    val shareable: Boolean get() = this == ALBUM || this == PLAYLIST
 }
 
 /** 按 ID 打开的一组服务器歌曲；歌单的 [artist] 存放所有者 */

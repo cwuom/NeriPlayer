@@ -189,11 +189,14 @@
 | deletePlaylist | id | 无 | 删除歌单，不影响歌曲文件 |
 | setRating | id、rating（0–5） | 无 | 当前账号的评分，0 为清除；原评分取自 getSong 的 `userRating` |
 | star / unstar | albumId、artistId | 无 | 在专辑页或歌手页点收藏时写入 |
+| getPlayQueue / savePlayQueue | 保存时：id（可重复）、current、position | playQueue.entry[]、current、position、changedBy | 手动存取跨设备的播放队列，每次最多存 200 首；取回时保留服务器上的顺序和位置，随机播放打开时也不重新打乱 |
+| createShare | id（歌曲、专辑或歌单） | shares.share[].url | 生成公开链接，返回后打开系统分享；Navidrome 直接分享歌单，其他服务器把歌单拆成歌曲，超过 200 首时提示分享不了 |
+| startScan | 无 | scanStatus | 让服务器扫描曲库，需要管理员账号 |
 | getSong | id | song | 读取服务器声明的音频元数据，forceRefresh 绕过进程缓存 |
 | stream | id、format=raw | 二进制音频 | Media3 在线播放 |
 | download | id、format=raw | 二进制音频 | 原文件下载，遵循服务器下载权限 |
 | getCoverArt | id、size | 二进制图片 | Coil 与系统封面 |
-| getLyricsBySongId | id | lyricsList.structuredLyrics[] | 需已知 songLyrics 版本，逐行/普通歌词 |
+| getLyricsBySongId | id；第 2 版另加 enhanced=true | lyricsList.structuredLyrics[] | 需已知 songLyrics 版本，逐行/普通歌词；第 2 版的 `cueLine` 提供逐字时间 |
 | getLyrics | artist、title（省略空字段） | lyrics.value | 不支持结构化歌词时的标准文本/LRC 回退 |
 
 主接口依据：[专辑列表](https://opensubsonic.netlify.app/docs/endpoints/getalbumlist2/)、[专辑详情](https://opensubsonic.netlify.app/docs/endpoints/getalbum/)、[搜索](https://opensubsonic.netlify.app/docs/endpoints/search3/)、[歌曲详情](https://opensubsonic.netlify.app/docs/endpoints/getsong/)。

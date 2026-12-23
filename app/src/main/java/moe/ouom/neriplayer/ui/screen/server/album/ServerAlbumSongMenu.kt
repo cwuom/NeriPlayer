@@ -7,12 +7,12 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PlaylistRemove
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
+import moe.ouom.neriplayer.ui.screen.server.ServerShareMenuItem
 
 @Composable
 internal fun ServerAlbumSongMenu(
@@ -52,6 +53,7 @@ internal fun ServerAlbumSongMenu(
     onPlayNext: () -> Unit = { PlayerManager.addToQueueNext(song) },
     onAddToQueue: () -> Unit = { PlayerManager.addToQueueEnd(song) },
     onPlaySimilar: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -99,6 +101,7 @@ internal fun ServerAlbumSongMenu(
                 leadingIcon = { Icon(Icons.Outlined.StarBorder, null) },
                 onClick = { expanded = false; showRating = true }
             )
+            if (onShare != null) ServerShareMenuItem { expanded = false; onShare() }
             DropdownMenuItem(
                 text = { Text(stringResource(if (downloaded) CoreCommonR.string.download_manager else CoreCommonR.string.download_to_local)) },
                 leadingIcon = { Icon(if (downloaded) Icons.Outlined.DownloadDone else Icons.Outlined.Download, null) },

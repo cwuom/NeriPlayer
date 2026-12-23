@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
+import moe.ouom.neriplayer.ui.screen.server.ServerSessionActions
+import moe.ouom.neriplayer.ui.screen.server.ServerShareMenuItem
 import moe.ouom.neriplayer.ui.screen.server.ServerSimilarSongs
 import moe.ouom.neriplayer.ui.screen.server.playlist.ServerLibraryActions
 import moe.ouom.neriplayer.ui.screen.server.playlist.ServerPlaylistDialogs
@@ -16,6 +18,7 @@ import moe.ouom.neriplayer.ui.screen.server.playlist.ServerPlaylistMenuItems
 import moe.ouom.neriplayer.ui.screen.server.playlist.ServerStarMenuItem
 import moe.ouom.neriplayer.ui.screen.server.playlist.ServerStarState
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerLibraryActions
+import moe.ouom.neriplayer.ui.screen.server.rememberServerSession
 import moe.ouom.neriplayer.ui.screen.server.rememberServerSimilarSongs
 
 /** 歌曲列表详情页里只有音乐服务器的集合才有的操作；模组歌单用同一个页面，但没有这些 */
@@ -23,6 +26,7 @@ internal class ServerCollectionTools(
     private val album: ServerAlbum,
     val library: ServerLibraryActions,
     val similarSongs: ServerSimilarSongs,
+    val session: ServerSessionActions,
     private val playlist: ServerPlaylistEditState
 ) {
     /** 改名后先显示新名字，不等页面重新打开 */
@@ -38,6 +42,7 @@ internal class ServerCollectionTools(
     fun MenuItems(onClose: () -> Unit) {
         ServerPlaylistMenuItems(playlist, onClose)
         if (album.kind == ServerCollectionKind.ALBUM) AlbumItems(onClose)
+        if (album.kind.shareable) ServerShareMenuItem { onClose(); session.share(album) }
     }
 
     /** 只有真正的专辑能在服务器上收藏 */
@@ -58,8 +63,9 @@ internal fun rememberServerCollectionTools(
 ): ServerCollectionTools {
     val library = rememberServerLibraryActions(snackbar)
     val similarSongs = rememberServerSimilarSongs(snackbar)
-    return remember(serverAlbumDetailKey(album), library, similarSongs) {
-        ServerCollectionTools(album, library, similarSongs, ServerPlaylistEditState(
+    val session = rememberServerSession(snackbar)
+    return remember(serverAlbumDetailKey(album), library, similarSongs, session) {
+        ServerCollectionTools(album, library, similarSongs, session, ServerPlaylistEditState(
             album, { AppContainer.subsonicRepository.playlistAccess(album) }, library, onDeleted
         ))
     }

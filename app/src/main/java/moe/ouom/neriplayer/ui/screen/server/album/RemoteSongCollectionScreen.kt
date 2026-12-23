@@ -247,6 +247,7 @@ internal fun RemoteSongCollectionScreen(
                         onFavorite = { songFavorites.toggle(song) }, onDownload = { download(listOf(song)) },
                         onAddToPlaylist = { exportSongs = listOf(song) },
                         onPlaySimilar = server?.let { { it.similarSongs.play(song) } },
+                        onShare = server?.let { { it.session.share(song) } },
                         onRemoveFromPlaylist = server?.takeIf { it.canRemoveSongs }?.let { { it.removeSongs(listOf(song)) } }
                     )
                 }

@@ -69,6 +69,16 @@
     <string name="server_search_genres_hint">장르 검색</string>
     <string name="server_similar_play">비슷한 곡 재생</string>
     <string name="server_similar_empty">서버에 비슷한 곡 정보가 없습니다</string>
+    <string name="server_queue_continue">다른 기기에서 듣던 곡 이어 듣기</string>
+    <string name="server_queue_save">재생 목록을 서버에 저장</string>
+    <string name="server_queue_saved">서버에 %1$d곡을 저장했습니다</string>
+    <string name="server_queue_empty">서버에 저장된 재생 목록이 없습니다</string>
+    <string name="server_queue_nothing">재생 목록에 이 서버의 곡이 없습니다</string>
+    <string name="server_scan_start">서버에서 새 음악 검색</string>
+    <string name="server_scan_started">서버가 검색 중입니다. 잠시 후 새로 고치면 새 음악이 표시됩니다</string>
+    <string name="server_share_link">공개 링크 만들기</string>
+    <string name="server_share_disabled">이 서버에서는 공유가 꺼져 있습니다</string>
+    <string name="server_share_too_many">곡이 너무 많아 이 서버에서는 한 번에 공유할 수 없습니다</string>
     <string name="server_artist_top_songs">인기곡</string>
     <string name="server_artist_similar">비슷한 아티스트</string>
     <string name="server_search_playlists_hint">재생목록 검색</string>
