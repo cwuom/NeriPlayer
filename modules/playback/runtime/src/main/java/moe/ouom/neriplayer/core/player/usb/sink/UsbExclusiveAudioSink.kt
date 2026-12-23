@@ -1319,7 +1319,7 @@ internal class UsbExclusiveAudioSink(
             paused = usingNative,
             sinkPlaying = playing
         )
-        StartupAudioFocusController.forceRelease("native_transport_paused")
+        StartupAudioFocusController.releaseUnlessAwaitingReturn("native_transport_paused")
         host.applyAudioFocusPolicy()
     }
 

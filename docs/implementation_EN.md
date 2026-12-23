@@ -228,6 +228,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback state is persisted periodically, restoring the queue and state after a process restart.
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
+- With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues unless the user has used the playback controls in the meantime.
 
 ### Highlights and music moods
 

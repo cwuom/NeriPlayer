@@ -5,6 +5,8 @@ import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.runtime.transport.PlaybackTransportOwner
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -14,6 +16,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -162,6 +168,75 @@ class StartupAudioFocusControllerTest {
         )
 
         assertNotNull(shadowAudioManager.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `USB playback pauses when another app takes focus and resumes when it is returned`() = withTransportOwner { owner ->
+        refreshForeground(usbExclusiveNativeActive = true, transportActive = true)
+        val listener = shadowAudioManager.lastAudioFocusRequest.listener
+
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        verify(owner).pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        verify(owner, never()).resumeAfterUsbFocusReturn()
+
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        verify(owner).resumeAfterUsbFocusReturn()
+
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        verify(owner).pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+    }
+
+    @Test
+    fun `ducking request does not pause USB playback`() = withTransportOwner { owner ->
+        val change = AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK
+        refreshForeground(usbExclusiveNativeActive = true, transportActive = true)
+
+        shadowAudioManager.lastAudioFocusRequest.listener.onAudioFocusChange(change)
+
+        verify(owner).markUsbFocusDisrupted(change)
+        verify(owner, never()).pauseForUsbFocusLoss(change)
+    }
+
+    @Test
+    fun `stopped USB transport keeps its request only while focus is expected back`() = withTransportOwner { owner ->
+        refreshForeground(usbExclusiveNativeActive = true, transportActive = true)
+        val request = shadowAudioManager.lastAudioFocusRequest
+        `when`(owner.isAwaitingUsbFocusReturn()).thenReturn(true)
+
+        StartupAudioFocusController.releaseUnlessAwaitingReturn("test_paused")
+        refreshForeground()
+        assertNull(shadowAudioManager.lastAbandonedAudioFocusRequest)
+        assertSame(request, shadowAudioManager.lastAudioFocusRequest)
+
+        `when`(owner.isAwaitingUsbFocusReturn()).thenReturn(false)
+        StartupAudioFocusController.releaseUnlessAwaitingReturn("test_paused")
+        assertSame(request.audioFocusRequest, shadowAudioManager.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `explicit release drops the USB request even while focus is expected back`() = withTransportOwner { owner ->
+        refreshForeground(usbExclusiveNativeActive = true, transportActive = true)
+        val request = shadowAudioManager.lastAudioFocusRequest
+        `when`(owner.isAwaitingUsbFocusReturn()).thenReturn(true)
+
+        StartupAudioFocusController.release("test_usb_detached")
+        request.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+
+        assertSame(request.audioFocusRequest, shadowAudioManager.lastAbandonedAudioFocusRequest)
+        verify(owner, never()).resumeAfterUsbFocusReturn()
+    }
+
+    private fun withTransportOwner(block: (PlaybackTransportOwner) -> Unit) {
+        val session = PlayerManager.runtimeSession
+        val previous = session.playbackTransportOwner
+        val owner = mock(PlaybackTransportOwner::class.java)
+        session.installForTest(playbackTransportOwner = owner)
+        try {
+            block(owner)
+        } finally {
+            StartupAudioFocusController.release("test_owner_restored")
+            session.installForTest(playbackTransportOwner = previous)
+        }
     }
 
     private fun refreshForeground(
