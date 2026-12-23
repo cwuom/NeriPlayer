@@ -33,25 +33,33 @@ internal data class AdvancedLyricsPreparationInput(
 internal class AdvancedLyricsPreparationCache(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** 同一首歌原来那份歌词的准备状态 */
-    var replacing: AdvancedLyricsPreparationCache? = null,
+    replacing: AdvancedLyricsPreparationCache? = null,
     private val build: (AdvancedLyricsPreparationInput) -> SyncedLyrics = ::buildPreparedAdvancedLyrics
 ) {
     private val entries = mutableListOf<AdvancedLyricsPreparationEntry>()
+
+    /** 同一首歌的几份歌词（原文、换过字形的、换上逐词时间的）共用，最近显示的排在最后 */
+    private val recent: MutableList<AdvancedLyricsPreparationEntry> = replacing?.recent ?: mutableListOf()
 
     /** 还没准备好时先显示原来那份歌词的结果，换上逐词时间的瞬间不会闪成空白 */
     fun shown(entry: AdvancedLyricsPreparationEntry): SyncedLyrics =
         entry.ready ?: standInFor(entry.input) ?: EmptyAdvancedSyncedLyrics
 
-    private fun standInFor(input: AdvancedLyricsPreparationInput): SyncedLyrics? = replacing?.entries
-        ?.lastOrNull { it.input.showPhoneticAsTranslation == input.showPhoneticAsTranslation && it.ready != null }
+    private fun standInFor(input: AdvancedLyricsPreparationInput): SyncedLyrics? = recent
+        .lastOrNull { it !in entries && it.input.showPhoneticAsTranslation == input.showPhoneticAsTranslation && it.ready != null }
         ?.ready
 
     fun entryFor(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
-        entries.firstOrNull { it.input == input }?.let { return it }
-        return AdvancedLyricsPreparationEntry(input, dispatcher, build).also { entry ->
-            entries.add(entry)
-            if (entries.size > AdvancedLyricsPreparationCacheSize) entries.removeAt(0)
-        }
+        val entry = entries.firstOrNull { it.input == input } ?: newEntry(input)
+        recent.remove(entry)
+        recent.add(entry)
+        if (recent.size > AdvancedLyricsPreparationCacheSize) recent.removeAt(0)
+        return entry
+    }
+
+    private fun newEntry(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
+        if (entries.size == AdvancedLyricsPreparationCacheSize) recent.remove(entries.removeAt(0))
+        return AdvancedLyricsPreparationEntry(input, dispatcher, build).also(entries::add)
     }
 }
 

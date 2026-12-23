@@ -128,6 +128,20 @@ class ChineseScriptConverterTest {
     }
 
     @Test
+    fun `lines that can only be Chinese are converted however few they are`() {
+        val repeated = moment(0L, "愛してる", "我愛你") + moment(1_000L, "君を愛してる", "我愛你") + moment(2_000L, "世界")
+        assertEquals(listOf("愛してる", "我爱你", "君を愛してる", "我爱你", "世界"), simplified.convert(repeated).map { it.text })
+
+        val untranslated = arrayOf("君の声が", "会いたい", "夢を見た", "運命", "ありがとう")
+        val partly = moment(0L, "時間が流れて", "時間流逝") + moment(1L, "愛してる", "我愛你") + lyricsOf(*untranslated)
+        assertEquals(
+            listOf("時間が流れて", "时间流逝", "愛してる", "我爱你", *untranslated),
+            simplified.convert(partly).map { it.text }
+        )
+        assertEquals(listOf(*untranslated, "我爱你"), simplified.read(*untranslated, "我愛你"))
+    }
+
+    @Test
     fun `a Chinese song with a few translated Japanese lines is converted as a whole`() {
         val lyrics = moment(0L, "我們的愛") + moment(1_000L, "愛してる", "深愛著") + moment(2_000L, "這樣的夜", "以後的夜")
         assertEquals(

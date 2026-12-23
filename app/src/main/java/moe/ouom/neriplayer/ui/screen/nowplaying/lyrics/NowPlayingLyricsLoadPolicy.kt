@@ -51,27 +51,19 @@ internal data class LoadedLyricsState(
     // 跟着快照一起留下，重开播放页不用再转一遍，高级歌词也能接着用排好的版
     private var converted: ConvertedLyrics? = null
 
-    // 换上逐词时间以前显示的那一份
-    private var convertedBefore: ConvertedLyrics? = null
-
     fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
         converted?.takeIf { it.converter === converter }?.state
             ?: convertedBy(converter).also { converted = ConvertedLyrics(converter, it) }
 
     // rawLyrics 留着原文：高级歌词要先解析它，解析完才换字形
-    private fun convertedBy(converter: ChineseScriptConverter): LoadedLyricsState {
-        val replaced = (converted ?: convertedBefore)?.state ?: this
-        return copy(
-            lyrics = converter.convert(lyrics),
-            translatedLyrics = converter.convert(translatedLyrics),
-            plainLyrics = converter.convert(plainLyrics),
-            plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
-        ).also {
-            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = replaced.advancedLyricsPreparation) { input ->
-                buildPreparedAdvancedLyrics(input).inScript(converter)
-            }
-            // 一直开着转换时原文没有排过版，关掉的瞬间先留着转换过的
-            advancedLyricsPreparation.replacing = it.advancedLyricsPreparation
+    private fun convertedBy(converter: ChineseScriptConverter): LoadedLyricsState = copy(
+        lyrics = converter.convert(lyrics),
+        translatedLyrics = converter.convert(translatedLyrics),
+        plainLyrics = converter.convert(plainLyrics),
+        plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
+    ).also {
+        it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) { input ->
+            buildPreparedAdvancedLyrics(input).inScript(converter)
         }
     }
 
@@ -92,7 +84,6 @@ internal data class LoadedLyricsState(
             embeddedPhoneticLyrics = aligned.follow(embeddedPhoneticLyrics)
         ).also {
             it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation)
-            it.convertedBefore = converted
         }
     }
 }

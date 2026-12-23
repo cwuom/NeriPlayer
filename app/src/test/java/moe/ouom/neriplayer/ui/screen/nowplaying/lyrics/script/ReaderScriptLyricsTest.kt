@@ -79,6 +79,16 @@ class ReaderScriptLyricsTest {
         embeddedPhoneticLyrics = emptyList()
     )
 
+    private fun LoadedLyricsState.wordTimed(): LoadedLyricsState = withWordTimes(
+        applyLyricAlignment(
+            lyrics,
+            LyricAlignment(
+                listOf(AlignedLyricLine(0, intArrayOf(2, 5), intArrayOf(0, 400), intArrayOf(400, 900), trusted = true)), 0, true
+            ),
+            lyricOffsetMs = 0L
+        )
+    )
+
     private fun LoadedLyricsState.advancedEntry() = advancedLyricsPreparation.entryFor(
         AdvancedLyricsPreparationInput(rawLyrics, rawTranslatedLyrics, lyrics, emptyList(), false)
     )
@@ -119,17 +129,9 @@ class ReaderScriptLyricsTest {
     @Test
     fun `converted lyrics stay on screen until the word-timed ones are laid out`() {
         val source = loaded(null, listOf(line))
-        val aligned = applyLyricAlignment(
-            source.lyrics,
-            LyricAlignment(
-                listOf(AlignedLyricLine(0, intArrayOf(2, 5), intArrayOf(0, 400), intArrayOf(400, 900), trusted = true)), 0, true
-            ),
-            lyricOffsetMs = 0L
-        )
-        val before = source.inScript(converter)
-        val laidOut = before.advancedLines()
+        val laidOut = source.inScript(converter).advancedLines()
 
-        val timed = source.withWordTimes(aligned).inScript(converter)
+        val timed = source.wordTimed().inScript(converter)
         assertSame(laidOut, timed.onScreen())
 
         assertEquals("以後的頭髮", (timed.advancedLines().lines.single() as KaraokeLine).syllables.joinToString("") { it.content })
@@ -149,6 +151,21 @@ class ReaderScriptLyricsTest {
 
         assertEquals(listOf(SyncedLine("以后的头发", null, 0, 1_000)), source.advancedLines().lines)
         assertNotSame(laidOut, source.onScreen())
+    }
+
+    @Test
+    fun `the switch does not blank word-timed lyrics that are still being laid out`() {
+        val converting = loaded(null, listOf(line))
+        val converted = converting.inScript(converter).advancedLines()
+        val timed = converting.wordTimed()
+        assertSame(converted, timed.inScript(converter).onScreen())
+        assertSame(converted, timed.onScreen())
+
+        val original = loaded(null, listOf(line))
+        val laidOut = original.advancedLines()
+        val timedOriginal = original.wordTimed()
+        assertSame(laidOut, timedOriginal.onScreen())
+        assertSame(laidOut, timedOriginal.inScript(converter).onScreen())
     }
 
     @Test

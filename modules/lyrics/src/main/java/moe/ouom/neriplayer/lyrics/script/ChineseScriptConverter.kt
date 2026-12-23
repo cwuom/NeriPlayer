@@ -37,16 +37,18 @@ private data class ShownLine(val text: String, val opensMoment: Boolean)
 private class LyricPart(lines: List<ShownLine>) {
     private val foreignLines = lines.count { isForeign(it.text) }
     private val hanOnly = lines.filter { isChinese(it.text) }
-    private val foreign = foreignLines > 0 &&
-        (isSparseBeside(foreignLines) || hanOnly.none { line -> line.text.any { it in CHINESE_ONLY_CHARACTERS } })
+    private val surelyChinese = hanOnly.filter { line -> line.text.any { it in CHINESE_ONLY_CHARACTERS } }
+    private val foreign = foreignLines > 0 && (surelyChinese.isEmpty() || isSparseBeside(foreignLines))
 
-    fun chinese(beside: LyricPart): List<ShownLine> =
-        if (foreign || beside.foreign && isSparseBeside(beside.foreignLines)) emptyList() else hanOnly
+    fun chinese(beside: LyricPart): List<ShownLine> {
+        val backingVocals = surelyChinese.isEmpty() && beside.foreign && isSparseBeside(beside.foreignLines)
+        return if (foreign || backingVocals) surelyChinese else hanOnly
+    }
 
     private fun isSparseBeside(foreignLines: Int): Boolean = hanOnly.size * 2 <= foreignLines
 }
 
-// 原文和译文混在同一份里时，“運命”“東京”这样的句子分不出是哪种语言，要看有没有日文不写的字
+// 日文不写这些字，出现了就一定是中文；“運命”“東京”这样的句子单看分不出来，跟着所在的那一份走
 private const val CHINESE_ONLY_CHARACTERS = "你妳您们們这這吗嗎吧呢啊她它什麼很怎"
 
 private fun isForeign(line: String): Boolean = line.any { characterKind(it) == CharacterKind.KANA || it in '가'..'힣' }
