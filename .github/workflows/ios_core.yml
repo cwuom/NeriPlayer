@@ -49,4 +49,4 @@ jobs:
         run: |
           chmod +x gradlew
           install -Dm644 ../.github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
-          python3 -B ../.github/scripts/retry_on_network_failure.py -- ./gradlew :core:jvmTest --stacktrace
+          python3 -B ../.github/scripts/retry_on_network_failure.py -- ./gradlew :core:jvmTest :lan:jvmTest --stacktrace
