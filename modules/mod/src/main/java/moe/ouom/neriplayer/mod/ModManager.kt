@@ -81,6 +81,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.ModHomeDesk
 import moe.ouom.neriplayer.mod.page.ModPages
 import moe.ouom.neriplayer.mod.page.PageFrames
@@ -105,12 +106,12 @@ import moe.ouom.neriplayer.mod.source.ModSync
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
-import moe.ouom.neriplayer.mod.store.ModQualityPicks
+import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModFile
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.mod.store.ModQualityPicks
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
-import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
@@ -895,6 +896,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             if (contributions.tasks != registry.find(modId)?.contributions?.tasks) {
                 ModTasks.problems(contributions.tasks).forEach { logs.append(modId, 'w', it) }
             }
+            // 每次声明都会送来全部内容，只写这次才有的
+            val known = registry.find(modId)?.contributions?.let(ModBars::problems).orEmpty()
+            (ModBars.problems(contributions) - known.toSet()).forEach { logs.append(modId, 'w', it) }
             registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions)) }
         }
 

@@ -90,6 +90,7 @@ class ModSourceAnswersTest {
             assertEquals("unavailable" to 300, it.reason to it.userMessage?.length)
             assertNull("only addresses of the web are opened", it.action)
         }
+        assertTrue("the author is told", "a button was left out" in harness.log(ID))
     }
 
     @Test

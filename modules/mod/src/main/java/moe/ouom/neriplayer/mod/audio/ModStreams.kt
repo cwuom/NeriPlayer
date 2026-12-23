@@ -46,7 +46,7 @@ enum class ModQuality(val id: String, val key: String, val lx: String) {
 internal class NoAddressException : IOException("no playable url")
 
 /** 核对模组给出的播放地址，并交代 [owners] 这些地址归谁、要带什么请求头 */
-internal class ModStreams(private val owners: ModMedia) {
+internal class ModStreams(private val owners: ModMedia, private val noting: (modId: String) -> (String) -> Unit) {
     /**
      * [route] 说明同一个模组里音频是从哪条路来的，不同来源的文件字节不同，缓存不能接在一起
      *
@@ -73,7 +73,7 @@ internal class ModStreams(private val owners: ModMedia) {
         owners.remember(media, mod.id, fields["headers"] as? JsonObject)
         val said = fields.text("quality")
         val quality = levels?.find(said) ?: ModQuality.find(said)?.let(ModLevels::common) ?: wanted
-        val answers = ModAnswers(mod)
+        val answers = ModAnswers(mod, noting(mod.id))
         val preview = answers.preview(fields["preview"])
         val (notice, action) = answers.notice(fields["notice"])
         return ModStream(

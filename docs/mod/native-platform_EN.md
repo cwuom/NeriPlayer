@@ -361,7 +361,7 @@ Servers often send numbers, while the ids in the app are text, and `has(123)` do
 
 **Links.** `link` gives the address of a song, so that whoever receives it can open it. Put your website into `linkHosts`, and the app asks `open` when people paste a link into the search box. Return `null` for a link you do not recognize, and the app asks the next mod. You only see links to your own website.
 
-**Radio.** `radio` gives some songs at a time, for example 20, and the app asks again before they run out. `recent` contains the songs that played last, so leave those out. If your platform has no radio of its own, `similar` alone is enough, and the app keeps going with it.
+**Radio.** `radio` gives some songs at a time, for example 20, and the app asks again before they run out. `recent` contains the songs that played last, so leave those out. If your platform has no radio of its own, `similar` alone is enough, and the app keeps going with it. If your source has a `login`, both appear only after the user signs in.
 
 ## When to say something
 
