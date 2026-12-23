@@ -208,7 +208,7 @@ class MusicCore internal constructor(
 
     val comments: SongComments = SongComments(NeteaseComments(neteaseTransport), BiliComments(bili))
 
-    val lyrics: SongLyrics = SongLyrics(lyricsRepository, edits)
+    val lyrics: SongLyrics = SongLyrics(lyricsRepository, edits) { song -> withContext(mainDispatcher) { lan.lyrics(song) } }
     val files: SongFiles = SongFiles(lyricsRepository)
 
     /** 听着歌声给歌词补上逐字时间 */
@@ -229,8 +229,18 @@ class MusicCore internal constructor(
     /** 和朋友同步听歌 */
     val together: ListenTogether = ListenTogether(
         scope, player, library, resolveOnline = { song -> withContext(Dispatchers.Default) { resolveOnline(song, playbackOptions.quality(song.platform)) } },
-        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread
-    ) {
+        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() }, onJoined = ::stopStations
+    )
+
+    /** 和同一个 Wi-Fi 里的设备一起出声 */
+    val lan: LanTogether = LanTogether(
+        scope, player, library, resolve = { song -> withContext(Dispatchers.Default) { resolveAnywhere(song, playbackOptions) } },
+        loadLyrics = { song, embedded -> runCatchingApi { lyricsRepository.load(song, embedded) } },
+        isInCloudRoom = { together.isActive }, deviceName = config.deviceName, onJoined = ::stopStations
+    )
+
+    /** 房间里放什么由大家定，自动补歌的都停下 */
+    private fun stopStations() {
         heartbeat.stop()
         roaming.stop()
     }
@@ -397,10 +407,16 @@ class MusicCore internal constructor(
     suspend fun imageUrl(reference: String, pixels: Int): String? = guarded {
         when {
             reference.startsWith(SubsonicApi.COVER_SCHEME) -> subsonic.coverUrl(reference, pixels)
-            ".music.126.net/" in reference -> "${reference.substringBefore('?')}?param=${pixels}y$pixels"
-            ".hdslb.com/" in reference && '@' !in reference -> "$reference@${pixels}w_${pixels}h_1c.jpg"
-            else -> reference
+            // 只有一行高的小图才问房主要，那边也只给这么大的
+            pixels <= THUMBNAIL_PIXELS && lan.isActive -> withContext(mainDispatcher) { lan.thumbnail(reference) } ?: sized(reference, pixels)
+            else -> sized(reference, pixels)
         }
+    }
+
+    private fun sized(reference: String, pixels: Int): String = when {
+        ".music.126.net/" in reference -> "${reference.substringBefore('?')}?param=${pixels}y$pixels"
+        ".hdslb.com/" in reference && '@' !in reference -> "$reference@${pixels}w_${pixels}h_1c.jpg"
+        else -> reference
     }
 
     // endregion
@@ -704,6 +720,7 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavorite(song: Song, favorite: Boolean) = guarded {
+        if (song.isBorrowed) throw NeriException(ErrorKind.UNAVAILABLE, "the song lives on another device")
         // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
         val before = favorites.value
         favorites.value = if (favorite) before + song.key else before - song.key
@@ -730,7 +747,7 @@ class MusicCore internal constructor(
 
     /** 把一批歌存成新的本地歌单，返回最后用的名字 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun savePlaylist(name: String, songs: List<Song>): String = guarded { library.savePlaylist(name, songs) }
+    suspend fun savePlaylist(name: String, songs: List<Song>): String = guarded { library.savePlaylist(name, songs.filterNot { it.isBorrowed }) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun renamePlaylist(id: Long, name: String) = guarded { library.renamePlaylist(id, name) }
@@ -743,7 +760,7 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = guarded {
-        library.addToPlaylist(id, songs).also { favorites.value = library.favoriteKeys() }
+        library.addToPlaylist(id, songs.filterNot { it.isBorrowed }).also { favorites.value = library.favoriteKeys() }
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -897,6 +914,7 @@ class MusicCore internal constructor(
         const val MINUTE_MS = 60_000L
         const val SAME_RECORDING_MS = 5_000L
         const val SHELF_SONGS = 30
+        const val THUMBNAIL_PIXELS = 160
         val PERSONAL_SHELVES = arrayOf(ShelfId.DAILY_SONGS, ShelfId.DAILY_PLAYLISTS, ShelfId.PRIVATE_RADAR, ShelfId.RADAR_PLAYLISTS)
         val cookieSerializer = MapSerializer(String.serializer(), String.serializer())
     }

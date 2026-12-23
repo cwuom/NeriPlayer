@@ -20,6 +20,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private let networkFailure = OSAllocatedUnfairLock(initialState: false)
     /// 播放器没要、人声分离要用的那一段
     private var filler: URLSessionDataTask?
+    private var fillFailures = 0
 
     /// 从网上收的和从缓存里给播放器的字节数，两者之差就是省下来的流量
     private var servedFromDisk: Int64 = 0
@@ -38,6 +39,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         /// 服务器一边转码一边发，多长要等收完才知道
         var isLengthUnknown = false
         var waiting: [Job] = []
+        /// 分享给房间的，只等文件头
+        var openings: [CheckedContinuation<Void, any Error>] = []
     }
 
     init(source: StreamSource, cache: StreamCache, network: StreamNetwork) {
@@ -51,7 +54,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let cache = cache
         let tasks = jobs.values.compactMap(\.task) + [head.task, filler].compactMap(\.self)
         nonisolated(unsafe) let entry = entry
-        let saved = servedFromDisk - headBytes
+        let saved = source.isFromRoom ? 0 : servedFromDisk - headBytes
         cache.queue.async {
             tasks.forEach { $0.cancel() }
             if let entry { cache.release(entry) }
@@ -85,10 +88,13 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             if entry.info.ranges.covers(offset..<end) { return try? entry.read(at: offset, count: Int(end - offset)) }
             guard asks, filler == nil, !head.isWholeFile else { return nil }
             let from = entry.info.ranges.contiguousEnd(from: offset)
-            let to = min(length, max(end, from + 256 << 10))
-            filler = network.start(request(from: from, to: min(to, entry.info.ranges.nextStart(after: from) ?? to)), handler: Filler(loader: self, offset: from))
+            fill(entry, from: from, to: min(length, max(end, from + 256 << 10)))
             return nil
         }
+    }
+
+    private func fill(_ entry: CacheEntry, from: Int64, to: Int64) {
+        filler = network.start(request(from: from, to: min(to, entry.info.ranges.nextStart(after: from) ?? to)), handler: Filler(loader: self, offset: from))
     }
 
     private final class Filler: StreamTransferHandler {
@@ -103,14 +109,47 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
         func received(_ data: Data) {
             guard let loader, let entry = loader.entry else { return }
+            loader.fillFailures = 0
             try? loader.write(data, to: entry, at: offset)
             offset += Int64(data.count)
         }
 
         func finished(_ error: (any Error)?) {
             guard let loader else { return }
+            loader.fillFailures += error == nil ? 0 : 1
             // 失败了歇一会儿再让人来要，不连着敲服务器
             loader.cache.queue.asyncAfter(deadline: .now() + (error == nil ? 0 : 2)) { [weak loader] in loader?.filler = nil }
+        }
+    }
+
+    // MARK: 分享给房间
+
+    /// 等文件头到齐，返回缓存文件在哪、总长和开头的一小段
+    func open() async throws -> (file: URL, start: Data, length: Int64) {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            cache.queue.async { [self] in
+                guard !openEntry().info.isHeadReady else { return continuation.resume() }
+                head.openings.append(continuation)
+                if head.task == nil { startHead() }
+            }
+        }
+        return try cache.queue.sync {
+            guard let entry, let length = entry.info.contentLength, let start = try entry.read(at: 0, count: 64) else { throw StreamError.replaced }
+            return (entry.fileURL, start, length)
+        }
+    }
+
+    /// 从 `offset` 起连着有多少字节，缺的顺手去要；内容换过或者要不到时为 -1。会从别的线程来问
+    func available(from offset: Int64, of length: Int64) -> Int64 {
+        cache.queue.sync {
+            guard let entry, entry.info.contentLength == length else { return -1 }
+            let ready = entry.info.ranges.contiguousEnd(from: offset) - offset
+            guard ready <= 0 else { return ready }
+            if fillFailures >= 5 { return -1 }
+            // 自己的播放器正在往这里下，等它就好
+            guard filler == nil, !head.isWholeFile, !jobs.values.contains(where: { $0.task != nil && ($0.writeOffset == offset || $0.position == offset) }) else { return 0 }
+            fill(entry, from: offset, to: min(length, offset + 512 << 10))
+            return 0
         }
     }
 
@@ -228,6 +267,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let waiting = head.waiting
         head.waiting = []
         waiting.forEach(advance)
+        guard !head.openings.isEmpty else { return }
+        guard openEntry().info.isHeadReady else { return head.task == nil ? startHead() : () }
+        head.openings.forEach { $0.resume() }
+        head.openings = []
     }
 
     private func failWaiting(_ error: any Error) {
@@ -237,6 +280,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let waiting = head.waiting
         head.waiting = []
         waiting.forEach { finish($0, error: error) }
+        head.openings.forEach { $0.resume(throwing: error) }
+        head.openings = []
     }
 
     private final class HeadTransfer: StreamTransferHandler {
@@ -248,6 +293,14 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     }
 
     private func acceptHead(_ response: HTTPURLResponse) -> Bool {
+        if isBusy(response), head.attempts < 8 {
+            head.attempts += 1
+            cache.queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, self.head.task == nil else { return }
+                self.releaseWaiting()
+            }
+            return false
+        }
         if let problem = Self.problem(with: response) {
             failWaiting(problem)
             return false
@@ -350,7 +403,16 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         func finished(_ error: Error?) { loader?.transferEnded(error, job) }
     }
 
+    private func isBusy(_ response: HTTPURLResponse) -> Bool { source.isFromRoom && response.statusCode == 503 }
+
     private func accept(_ response: HTTPURLResponse, _ job: Job) -> Bool {
+        if isBusy(response) {
+            job.task = nil
+            job.attempts += 1
+            guard job.attempts <= 8 else { return refuseBusy(job) }
+            cache.queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.advance(job) }
+            return false
+        }
         if let problem = Self.problem(with: response) {
             finish(job, error: problem)
             return false
@@ -361,6 +423,11 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard length == entry.info.contentLength else { return refuse(job, entry) }
         job.writeOffset = isPart ? job.position : 0
         return true
+    }
+
+    private func refuseBusy(_ job: Job) -> Bool {
+        finish(job, error: URLError(.networkConnectionLost))
+        return false
     }
 
     private static func problem(with response: HTTPURLResponse) -> StreamError? {
@@ -459,6 +526,7 @@ nonisolated protocol StreamTransferHandler: AnyObject {
 /// 所有歌共用一个会话，切歌时能复用到同一个 CDN 的连接
 nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let queue: DispatchQueue
+    private let isLocal: Bool
     private var handlers: [Int: any StreamTransferHandler] = [:]
     private var session: URLSession!
 
@@ -471,14 +539,16 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
         // 连不上时要尽快知道，由上面的重试决定等多久；交给系统等的话会无限转圈
         configuration.waitsForConnectivity = false
         configuration.networkServiceType = .avStreaming
+        if isLocal { configuration.connectionProxyDictionary = [:] }
         let callbacks = OperationQueue()
         callbacks.underlyingQueue = queue
         callbacks.maxConcurrentOperationCount = 1
         return URLSession(configuration: configuration, delegate: self, delegateQueue: callbacks)
     }
 
-    init(queue: DispatchQueue) {
-        self.queue = queue
+    /// `isLocal` 为真时只在局域网里直连，不走代理，也不算流量
+    init(queue: DispatchQueue, isLocal: Bool = false) {
+        (self.queue, self.isLocal) = (queue, isLocal)
         super.init()
         session = makeSession()
     }
@@ -500,7 +570,7 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        TrafficMeter.shared.add(Int64(data.count), .playback)
+        if !isLocal { TrafficMeter.shared.add(Int64(data.count), .playback) }
         handlers[dataTask.taskIdentifier]?.received(data)
     }
 

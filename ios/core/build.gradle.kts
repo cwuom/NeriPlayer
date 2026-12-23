@@ -31,6 +31,7 @@ kotlin {
             kotlin.srcDir(syncSharedSources)
             dependencies {
                 implementation(project(":sync"))
+                implementation(project(":lan"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
