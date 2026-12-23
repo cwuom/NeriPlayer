@@ -35,7 +35,8 @@ class ModPlaylistOrderTest {
         compose.waitUntil { shown == songs.drop(1) }
         assertEquals(2, mods.asked.size)
 
-        title = "renamed"
+        compose.runOnIdle { title = "renamed" }
+        compose.waitForIdle()
         compose.waitUntil { mods.titles.last() == "renamed" }
     }
 }
