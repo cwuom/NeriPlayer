@@ -69,6 +69,7 @@
     <string name="listen_together_error_reconnecting">Connection lost. Reconnecting…</string>
     <string name="listen_together_error_rejoining">Session expired. Rejoining…</string>
     <string name="listen_together_error_reconnect_exhausted">Couldn\'t reach the server, so you left the room</string>
+    <string name="listen_together_error_server_unconfirmed">The Listen Together server address was lost. Check it in Settings and tap Apply. Leave it empty to use the default server.</string>
     <string name="listen_together_status_joining">Joining Listen Together</string>
     <string name="listen_together_status_syncing">Syncing Listen Together state</string>
     <string name="listen_together_status_active">Listen Together active</string>

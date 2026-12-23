@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ClearAll
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,7 +119,7 @@ fun PlaybackStatsScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(AppR.string.stats_clear_title)) },
-            text = { Text(stringResource(AppR.string.stats_clear_message)) },
+            text = { DialogMessage(stringResource(AppR.string.stats_clear_message)) },
             confirmButton = {
                 HapticTextButton(onClick = {
                     AppContainer.playbackStatsRepo.clearAll()

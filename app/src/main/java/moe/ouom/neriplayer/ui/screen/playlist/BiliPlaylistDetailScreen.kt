@@ -111,6 +111,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
@@ -225,7 +226,7 @@ fun BiliPlaylistDetailScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {

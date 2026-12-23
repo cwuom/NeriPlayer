@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
@@ -94,7 +95,7 @@ internal fun AuthLoginStorageDialogs(gate: AuthLoginStorageGate, isPersistent: B
         MiuixSettingsDialog(
             onDismissRequest = gate::dismiss,
             title = { Text(stringResource(CoreCommonR.string.auth_storage_compatibility_title)) },
-            text = { Text(stringResource(CoreCommonR.string.auth_storage_compatibility_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.auth_storage_compatibility_message)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = { gate.confirm(isPersistent) }) {
                     Text(stringResource(CoreCommonR.string.auth_storage_compatibility_continue))
@@ -111,7 +112,7 @@ internal fun AuthLoginStorageDialogs(gate: AuthLoginStorageGate, isPersistent: B
         MiuixSettingsDialog(
             onDismissRequest = gate::dismiss,
             title = { Text(stringResource(CoreCommonR.string.auth_storage_unavailable_title)) },
-            text = { Text(stringResource(CoreCommonR.string.auth_storage_unavailable_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.auth_storage_unavailable_message)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = gate::dismiss) {
                     Text(stringResource(CoreCommonR.string.action_ok))

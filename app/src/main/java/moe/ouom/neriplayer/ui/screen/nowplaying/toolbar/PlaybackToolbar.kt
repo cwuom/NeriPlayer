@@ -97,6 +97,12 @@ internal class PlaybackToolbarActions(
         PlaybackToolbarItem.KARAOKE -> onHiddenKaraokePanel
         PlaybackToolbarItem.LYRICS -> onLyrics ?: {}
     }
+
+    /** 工具栏没有位置显示时，让更多菜单列出全部操作 */
+    fun withoutItems() = PlaybackToolbarActions(
+        emptyList(), previewNotice, sleepTimerActive, onQueue, onSleepTimer, onVolume, onAddToPlaylist, onShare,
+        onHiddenKaraokePanel, onLyrics, lyricsShown
+    )
 }
 
 // 面板由播放页持有。关闭「更多」后，隐藏的卡拉 OK 按钮会离开组合。

@@ -74,12 +74,14 @@ import moe.ouom.neriplayer.core.download.execution.recovery.loadExplicitDownload
 import moe.ouom.neriplayer.core.download.execution.recovery.resumeExplicitDownload
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val INITIAL_DOWNLOAD_PROGRESS_PROBE_ATTEMPTS = 3
 private const val INITIAL_DOWNLOAD_PROGRESS_PROBE_DELAY_MS = 250L
@@ -347,7 +349,7 @@ fun DownloadProgressScreen(
     listState: LazyListState
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
     val batchDownloadProgress by GlobalDownloadManager.batchDownloadProgressFlow
         .collectAsStateWithLifecycle()
     val downloadTasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
@@ -593,7 +595,7 @@ fun DownloadProgressScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(CoreCommonR.string.download_clear_confirm_title)) },
-            text = { Text(stringResource(CoreCommonR.string.download_clear_confirm_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.download_clear_confirm_message)) },
             confirmButton = {
                 DialogActionTextButton(
                     onClick = {

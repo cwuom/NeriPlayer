@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">การเชื่อมต่อหลุด กำลังเชื่อมต่อใหม่…</string>
     <string name="listen_together_error_rejoining">เซสชันหมดอายุ กำลังเข้าร่วมใหม่…</string>
     <string name="listen_together_error_reconnect_exhausted">ติดต่อเซิร์ฟเวอร์ไม่ได้ คุณจึงออกจากห้อง</string>
+    <string name="listen_together_error_server_unconfirmed">ที่อยู่เซิร์ฟเวอร์ฟังด้วยกันหายไป ตรวจสอบในการตั้งค่าแล้วแตะใช้ เว้นว่างเพื่อใช้เซิร์ฟเวอร์เริ่มต้น</string>
     <string name="listen_together_status_joining">กำลังเข้าร่วมฟังด้วยกัน</string>
     <string name="listen_together_status_syncing">กำลังซิงค์สถานะฟังด้วยกัน</string>
     <string name="listen_together_status_active">กำลังฟังด้วยกัน</string>

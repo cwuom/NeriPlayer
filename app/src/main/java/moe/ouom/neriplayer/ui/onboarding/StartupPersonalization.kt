@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,6 +29,7 @@ import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScaleRange
 import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
 import moe.ouom.neriplayer.ui.effect.glass.isAdvancedGlassBackendSupported
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 设置里存的界面大小和背景图 */
 private class StartupStoredLook(
@@ -134,7 +134,7 @@ internal class StartupPersonalization private constructor(
         fun remember(repo: SettingsRepository): StartupPersonalization {
             val context = LocalContext.current
             val configuration = LocalConfiguration.current
-            val scope = rememberCoroutineScope()
+            val scope = rememberStorageSafeScope()
             val stored = StartupStoredLook(
                 uiScale = repo.uiDensityScaleFlow.collectAsStateWithLifecycle(initialValue = 1f),
                 backgroundUri = repo.backgroundImageUriFlow.collectAsStateWithLifecycle(initialValue = null),

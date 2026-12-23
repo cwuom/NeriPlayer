@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  */
 
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
@@ -769,7 +770,7 @@ internal fun LocalPlaylistDetailModernContent(
                     AlertDialog(
                         onDismissRequest = { showDeletePlaylistConfirm = false },
                         title = { Text(stringResource(CoreCommonR.string.local_playlist_delete)) },
-                        text = { Text(stringResource(CoreCommonR.string.local_playlist_delete_confirm)) },
+                        text = { DialogMessage(stringResource(CoreCommonR.string.local_playlist_delete_confirm)) },
                         confirmButton = {
                             HapticTextButton(onClick = {
                                 showDeletePlaylistConfirm = false
@@ -1153,7 +1154,7 @@ internal fun LocalPlaylistDetailModernContent(
                     AlertDialog(
                         onDismissRequest = { showNeteaseSyncConfirm = false },
                         title = { Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_title)) },
-                        text = { Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_message)) },
+                        text = { DialogMessage(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_message)) },
                         confirmButton = {
                             HapticTextButton(
                                 onClick = {
