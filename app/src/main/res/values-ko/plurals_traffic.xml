@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="other">%1$s에 연결되어 있습니다. %2$d곡을 다운로드하면 데이터를 많이 사용할 수 있습니다.</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="other">%1$s(으)로 전환되었습니다. 다운로드 %2$d개가 Wi-Fi를 기다립니다.</item>
+    </plurals>
+</resources>

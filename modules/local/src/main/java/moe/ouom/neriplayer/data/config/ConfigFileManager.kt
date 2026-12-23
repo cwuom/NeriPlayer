@@ -463,12 +463,8 @@ private fun AppConfigBackup.syncSectionCount(sections: AppConfigBackupSections):
 }
 
 private fun LanguageConfigSnapshot.toLanguageOrNull(): LanguageManager.Language? {
-    return when (code.trim()) {
-        LanguageManager.Language.CHINESE.code -> LanguageManager.Language.CHINESE
-        LanguageManager.Language.ENGLISH.code -> LanguageManager.Language.ENGLISH
-        LanguageManager.Language.SYSTEM.code -> LanguageManager.Language.SYSTEM
-        else -> null
-    }
+    val storedCode = code.trim()
+    return LanguageManager.Language.entries.find { it.code == storedCode }
 }
 
 private fun YouTubeAuthBundle.toConfigSnapshot(): YouTubeAuthConfigSnapshot {

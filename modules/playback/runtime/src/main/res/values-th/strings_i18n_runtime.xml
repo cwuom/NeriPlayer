@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">การเล่นของ NeriPlayer</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">เนื้อเพลงบน Xiaomi Super Island</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">การอัปเดตเนื้อเพลงบน HyperOS Super Island</string>
+    <string name="notification_xiaomi_super_island_play_pause">เล่น/หยุด</string>
+</resources>

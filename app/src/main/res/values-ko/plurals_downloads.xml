@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">%1$d / %2$d개 항목 처리됨</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">다운로드 파일 %1$d개를 옮기고 폴더를 전환했습니다</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">파일 %1$d개를 옮겼지만 정리 후 %2$d개가 남았습니다</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">파일 %1$d개를 옮겼습니다. 그사이 변경된 %2$d개는 이전 폴더에 남았습니다.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">파일 %1$d개를 옮길 수 없어 원래 폴더를 유지했습니다</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">작업 %d개</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">다운로드 %d개 실패</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">다운로드 %d개에 조치가 필요합니다</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">스캔 실패: 항목 %d개</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">%d곡 삭제 확인 중…</item>
+    </plurals>
+</resources>

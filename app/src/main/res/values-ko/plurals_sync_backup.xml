@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">앱 설정 %1$d개 복원됨</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">함께 듣기 설정 %1$d개 복원됨</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">로그인 상태 %1$d개 복원됨</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">동기화 설정 %1$d개 복원됨</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">%1$d분마다</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">재생 기록을 최대 %1$d분마다 한 번 동기화</item>
+    </plurals>
+</resources>

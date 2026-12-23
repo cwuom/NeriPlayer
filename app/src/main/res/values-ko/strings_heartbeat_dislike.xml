@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">전체</string>
+    <string name="heartbeat_dislike_kind_song">곡</string>
+    <string name="heartbeat_dislike_kind_artist">아티스트</string>
+    <string name="heartbeat_dislike_kind_song_single">곡</string>
+    <string name="heartbeat_dislike_kind_artist_single">아티스트</string>
+    <string name="heartbeat_dislike_overview_blocking">개 차단 중</string>
+    <string name="heartbeat_dislike_status_permanent">영구</string>
+    <string name="heartbeat_dislike_status_count">횟수제</string>
+    <string name="heartbeat_dislike_status_date">기간제</string>
+    <string name="heartbeat_dislike_status_expired">만료됨</string>
+    <string name="heartbeat_dislike_default_label">새로 표시할 때 기본값</string>
+    <string name="heartbeat_dislike_default_hint">지금부터 표시하는 곡과 아티스트에 적용됩니다</string>
+    <string name="heartbeat_dislike_template_permanent">영구 차단</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">곡 또는 아티스트 검색</string>
+    <string name="heartbeat_dislike_sort">정렬</string>
+    <string name="heartbeat_dislike_sort_recent">최신순</string>
+    <string name="heartbeat_dislike_sort_oldest">오래된 순</string>
+    <string name="heartbeat_dislike_sort_name_asc">이름 A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">이름 Z–A</string>
+    <string name="heartbeat_dislike_select">선택</string>
+    <string name="heartbeat_dislike_select_all">전체 선택</string>
+    <string name="heartbeat_dislike_deselect_all">선택 해제</string>
+    <string name="heartbeat_dislike_exit_selection">선택 종료</string>
+    <string name="heartbeat_dislike_batch_edit">규칙 변경</string>
+    <string name="heartbeat_dislike_remove">삭제</string>
+    <string name="heartbeat_dislike_confirm_remove_message">하트비트 모드에서 다시 추천될 수 있습니다.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">삭제</string>
+    <string name="heartbeat_dislike_cancel">취소</string>
+    <string name="heartbeat_dislike_empty_title">아직 항목이 없습니다</string>
+    <string name="heartbeat_dislike_empty_hint">재생 중 더보기에서 \"이 곡 싫어요\" 또는 \"이 아티스트 싫어요\"를 누르세요. 하트비트에서 건너뜁니다.</string>
+    <string name="heartbeat_dislike_empty_filtered">필터와 일치하는 항목 없음</string>
+    <string name="heartbeat_dislike_empty_query">\"%1$s\" 검색 결과 없음</string>
+    <string name="heartbeat_dislike_footer">하트비트에만 적용됩니다. 만료된 항목은 2일 후 삭제됩니다.</string>
+    <string name="heartbeat_dislike_artist_subtitle">아티스트 · 모든 곡</string>
+    <string name="heartbeat_dislike_song_subtitle">곡</string>
+    <string name="heartbeat_dislike_unknown_song">곡 %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">아티스트 %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">영구</string>
+    <string name="heartbeat_dislike_badge_expired">만료됨</string>
+    <string name="heartbeat_dislike_badge_days">%1$d일 남음</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d일</string>
+    <string name="heartbeat_dislike_badge_count">건너뛰기 %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">규칙</string>
+    <string name="heartbeat_dislike_mode_permanent">영구</string>
+    <string name="heartbeat_dislike_mode_temporary">일정 기간</string>
+    <string name="heartbeat_dislike_count_title">건너뛴 횟수로 해제</string>
+    <string name="heartbeat_dislike_days_title">일수로 해제</string>
+    <string name="heartbeat_dislike_both_hint">둘 다 켜면 먼저 끝나는 쪽에서 차단이 해제됩니다.</string>
+    <string name="heartbeat_dislike_decrease">줄이기</string>
+    <string name="heartbeat_dislike_increase">늘리기</string>
+    <string name="heartbeat_dislike_policy_reset_note">저장하면 건너뛴 횟수를 다시 셉니다.</string>
+    <string name="heartbeat_dislike_save">저장</string>
+    <string name="heartbeat_dislike_default_sheet_title">새로 표시할 때 기본값</string>
+    <string name="heartbeat_dislike_default_sheet_desc">지금부터 표시하는 항목에 적용됩니다</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">건너뛴 횟수를 다시 셉니다.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">영구 차단됨</string>
+    <string name="heartbeat_dislike_hero_permanent_body">하트비트 모드에서 추천하지 않습니다.</string>
+    <string name="heartbeat_dislike_hero_count_title">%2$d회 중 %1$d회 건너뜀</string>
+    <string name="heartbeat_dislike_hero_count_done">건너뛰기 횟수를 모두 채웠습니다. 다음번에는 재생되며 알려드립니다.</string>
+    <string name="heartbeat_dislike_hero_date_body">%1$s 이후 다시 추천</string>
+    <string name="heartbeat_dislike_hero_expired_title">만료됨</string>
+    <string name="heartbeat_dislike_hero_both_note">먼저 끝나는 조건에서 차단이 해제됩니다.</string>
+    <string name="heartbeat_dislike_marked_at">%1$s에 표시함</string>
+    <string name="heartbeat_dislike_marked_early">이전 버전에서 표시함</string>
+    <string name="heartbeat_dislike_artist_picker_title">어느 아티스트인가요?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">하트비트가 이 아티스트의 모든 곡을 건너뜁니다</string>
+    <string name="heartbeat_dislike_artist_picker_done">완료</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">%d회 건너뛰기</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">%d일 차단</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">추천되면 %d회 건너뜀</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">%d일 동안 차단 후 다시 추천</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d회</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d일</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">%d개 선택됨</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">항목 %d개를 삭제할까요?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">항목 %d개의 규칙 변경</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">항목 %d개에 적용</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">%d일 남음</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">%d회 더 건너뛰면 다시 추천</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">하트비트 모드에서 평소처럼 처리합니다. %d일 후 삭제됩니다</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d개</item>
+    </plurals>
+</resources>

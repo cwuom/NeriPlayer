@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">Vos réglages de contenu masquent tous les titres ici</string>
+    <string name="youtube_tracks_empty">Aucun titre dans cette collection</string>
+</resources>

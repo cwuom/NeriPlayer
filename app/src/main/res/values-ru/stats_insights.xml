@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">В ротации</string>
+    <string name="stats_rank_description">Доля времени прослушивания</string>
+    <string name="stats_artist_tab">Исполнители · %1$s</string>
+    <string name="stats_album_tab">Альбомы · %1$s</string>
+    <string name="stats_spotlight">Лидер по времени прослушивания</string>
+    <string name="stats_weekday_mode">Дни недели</string>
+    <string name="stats_hour_mode">Часы</string>
+    <string name="stats_rhythm">Ритм прослушивания</string>
+    <string name="stats_peak">Пик</string>
+    <string name="stats_previous_slot">Предыдущий интервал</string>
+    <string name="stats_next_slot">Следующий интервал</string>
+    <string name="stats_active_days">Дни с музыкой</string>
+    <string name="stats_daily_average">В среднем за день с музыкой</string>
+    <string name="stats_play_average">В среднем за раз</string>
+    <string name="stats_share_label">Доля времени</string>
+    <string name="stats_exact_duration">%1$d ч %2$d мин %3$d с</string>
+    <string name="stats_short_hour">%1$d ч %2$d мин</string>
+    <string name="stats_short_min">%1$d мин</string>
+    <string name="stats_short_sec">%1$d с</string>
+    <string name="stats_rank_detail_close">Закрыть</string>
+    <string name="stats_chart_selected">%1$s, прослушано %2$s</string>
+    <string name="stats_rank_more">Показать топ-%1$d</string>
+    <string name="stats_rank_less">Свернуть</string>
+    <string name="stats_top_track_action">Слушать: %1$s</string>
+    <string name="stats_since_date">Первая запись: %1$s</string>
+    <string name="stats_exact_minutes">%1$d мин %2$d с</string>
+    <string name="stats_album_rank">Альбом · № %1$d</string>
+    <string name="stats_artist_rank">Исполнитель · № %1$d</string>
+</resources>

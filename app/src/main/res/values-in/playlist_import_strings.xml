@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">Impor playlist</string>
+    <string name="playlist_import_entry">Impor playlist dari papan klip</string>
+    <string name="playlist_import_default_name">Playlist impor</string>
+    <string name="playlist_import_status_uncertain">Perlu dicek</string>
+    <string name="playlist_import_pick">Pilih</string>
+    <string name="playlist_import_input_placeholder">Satu lagu per baris: Judul - Artis\nLink playlist juga bisa</string>
+    <string name="playlist_import_paste">Tempel dari papan klip</string>
+    <string name="playlist_import_clear">Hapus</string>
+    <string name="playlist_import_clipboard_empty">Tidak ada teks di papan klip</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d baris</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">Tidak ada lagu yang dikenali. Periksa format teks.</string>
+    <string name="playlist_import_parsing">Mengenali</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">%1$d link playlist</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">%1$d duplikat dihapus</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">Batas terlampaui. %1$d lagu terakhir tidak akan diimpor.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">%1$d lainnya</item>
+    </plurals>
+    <string name="playlist_import_link_hint">Lagu dalam link dimuat setelah pencocokan dimulai</string>
+    <string name="playlist_import_order_title">Urutan di tiap baris</string>
+    <string name="playlist_import_order_auto">Otomatis</string>
+    <string name="playlist_import_order_title_first">Judul dulu</string>
+    <string name="playlist_import_order_artist_first">Artis dulu</string>
+    <string name="playlist_import_start">Mulai cocokkan</string>
+    <string name="playlist_import_resolving">Memuat link playlist</string>
+    <string name="playlist_import_matching">Mencocokkan lagu</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">Batal</string>
+    <string name="playlist_import_name_label">Nama playlist</string>
+    <string name="playlist_import_name_append">Playlist ini sudah ada. Lagu akan ditambahkan ke dalamnya.</string>
+    <string name="playlist_import_fetch_lyrics">Tambahkan lirik ke lagu Bilibili</string>
+    <string name="playlist_import_fetch_lyrics_hint">Kugou dipakai dulu, lalu QQ Music</string>
+    <string name="playlist_import_select_all">Pilih semua</string>
+    <string name="playlist_import_filter_empty">Tidak ada lagu</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">Tidak ada sumber yang cocok</string>
+    <string name="playlist_import_original_text">Teks asli: %1$s</string>
+    <string name="playlist_import_include">Impor lagu ini</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">Tidak bisa memuat %1$d link. Mungkin privat atau kedaluwarsa.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">Platform tidak mengirim %1$d lagu dari playlist</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">NetEase tidak tersedia. %1$d lagu hanya dicari di Bilibili.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">Pilih sumber</string>
+    <string name="playlist_import_candidates_empty">Sumber tidak ditemukan</string>
+    <string name="playlist_import_candidates_skip">Jangan impor lagu ini</string>
+    <string name="playlist_import_importing">Menambahkan sampul dan lirik</string>
+    <string name="playlist_import_importing_plain">Menyimpan playlist</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">%1$d lagu sudah ada di playlist</item>
+    </plurals>
+    <string name="playlist_import_done_open">Buka playlist</string>
+    <string name="playlist_import_done_again">Impor lagi</string>
+    <string name="playlist_import_error_nothing_found">Tidak ada lagu untuk diimpor</string>
+    <string name="playlist_import_error_links_failed">Tidak bisa memuat link. Mungkin privat atau kedaluwarsa.</string>
+    <string name="playlist_import_error_nothing_selected">Pilih lagu yang akan diimpor</string>
+    <string name="playlist_import_error_name_reserved">Nama ini sudah dicadangkan. Coba nama lain.</string>
+    <string name="playlist_import_error_save_failed">Impor gagal. Coba lagi nanti.</string>
+    <string name="playlist_import_leave_title">Buang impor ini?</string>
+    <string name="playlist_import_leave_message">Hasil pencocokan tidak akan disimpan.</string>
+    <string name="playlist_import_leave_confirm">Buang</string>
+    <string name="playlist_import_leave_stay">Lanjutkan</string>
+    <string name="playlist_import_first_line_as_name">Pakai baris pertama sebagai nama playlist</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">Semua</string>
+    <string name="playlist_import_filter_uncertain">Perlu dicek</string>
+    <string name="playlist_import_filter_unmatched">Tidak cocok</string>
+    <string name="playlist_import_action">Impor</string>
+    <string name="playlist_import_stop">Hentikan</string>
+    <string name="playlist_import_preview">Pratinjau</string>
+    <string name="playlist_import_preview_stop">Hentikan pratinjau</string>
+    <string name="playlist_import_error_preview_failed">Pratinjau gagal. Coba lagi nanti.</string>
+    <string name="playlist_import_error_preview_blocked">Pratinjau tidak tersedia saat Dengar Bersama</string>
+    <string name="playlist_import_done_stat_added">Diimpor</string>
+    <string name="playlist_import_done_stat_lyrics">Lirik</string>
+    <string name="playlist_import_done_finish">Selesai</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">%1$d lagu dipilih</item>
+    </plurals>
+    <string name="playlist_import_review_ready">Pencocokan selesai</string>
+    <string name="playlist_import_section_tracks">Lagu</string>
+    <string name="playlist_import_select_none">Batal pilih semua</string>
+    <string name="playlist_import_name_new">Playlist baru akan dibuat</string>
+    <string name="playlist_import_done_title">Impor selesai</string>
+    <string name="playlist_import_done_created">“%1$s” dibuat</string>
+    <string name="playlist_import_done_appended">Ditambahkan ke “%1$s”</string>
+</resources>

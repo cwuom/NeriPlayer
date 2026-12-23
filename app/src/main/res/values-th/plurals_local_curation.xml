@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">เพลงในเครื่อง %d เพลง</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">เลือกแล้ว %d เพลง</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">เขียน %d เพลง</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">เขียน %d เพลงใช่ไหม</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">เขียนแล้ว %d เพลง</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">ไม่มีสิทธิ์เข้าถึงโฟลเดอร์ของ %d เพลง จึงอ่านรูปปกไม่ได้</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">ไม่สำเร็จ %d เพลง</item>
+    </plurals>
+</resources>

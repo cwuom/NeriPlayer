@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">สถิติการเล่น</string>
+    <string name="stats_previous_page">หน้าก่อนหน้า</string>
+    <string name="stats_next_page">หน้าถัดไป</string>
+    <string name="stats_load_failed">อ่านสถิติการเล่นไม่ได้ ลองอีกครั้ง</string>
+    <string name="stats_play_page">เล่นหน้านี้</string>
+    <string name="stats_empty">ยังไม่มีข้อมูล\nเล่นเพลงเพื่อดูสถิติของคุณ</string>
+    <string name="stats_period_empty">ยังไม่มีสถิติการเล่นในช่วงนี้</string>
+    <string name="stats_period_missing_breakdown">ข้อมูลซิงค์เก่าไม่มีรายละเอียดรายวัน\nอัปเดตแอปในอีกอุปกรณ์แล้วซิงค์อีกครั้ง</string>
+    <string name="stats_period_compat_notice">แสดงเฉพาะสิ่งที่ข้อมูลเก่าบอกได้แน่นอน</string>
+    <string name="stats_total_plays">การเล่น</string>
+    <string name="stats_total_time">เวลาฟัง</string>
+    <string name="stats_track_count">จำนวนเพลง</string>
+    <string name="stats_top_tracks">เล่นบ่อยที่สุด</string>
+    <string name="stats_period_day">วัน</string>
+    <string name="stats_period_week">สัปดาห์</string>
+    <string name="stats_period_month">เดือน</string>
+    <string name="stats_period_year">ปี</string>
+    <string name="stats_period_all">ทั้งหมด</string>
+    <string name="stats_sort_play_count">ตามจำนวนครั้งที่เล่น</string>
+    <string name="stats_sort_listen_time">ตามเวลาฟัง</string>
+    <string name="stats_sort_recent">ตามการเล่นล่าสุด</string>
+    <string name="stats_sort_first_played">ตามการเล่นครั้งแรก</string>
+    <string name="stats_clear_title">ล้างสถิติ</string>
+    <string name="stats_clear_message">ล้างสถิติการฟังทั้งหมดใช่ไหม เลิกทำไม่ได้</string>
+    <string name="stats_song_first_played">เล่นครั้งแรก</string>
+    <string name="stats_song_total_listen">ฟังรวม</string>
+    <string name="stats_song_play_count_label">จำนวนครั้งที่เล่น</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="one">%d yerel şarkı</item>
+        <item quantity="other">%d yerel şarkı</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="one">%d seçili</item>
+        <item quantity="other">%d seçili</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="one">%d şarkıya yaz</item>
+        <item quantity="other">%d şarkıya yaz</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="one">%d şarkıya yazılsın mı?</item>
+        <item quantity="other">%d şarkıya yazılsın mı?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="one">%d şarkı yazıldı</item>
+        <item quantity="other">%d şarkı yazıldı</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="one">%d şarkının klasörüne erişim yok, bu yüzden kapak görselleri okunamıyor</item>
+        <item quantity="other">%d şarkının klasörlerine erişim yok, bu yüzden kapak görselleri okunamıyor</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="one">%d başarısız</item>
+        <item quantity="other">%d başarısız</item>
+    </plurals>
+</resources>

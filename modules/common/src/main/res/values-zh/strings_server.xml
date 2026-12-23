@@ -4,9 +4,7 @@
     <string name="server_manage">音乐服务器</string>
     <string name="server_manage_accounts">管理服务器</string>
     <string name="server_empty">请在设置 → 第三方平台登录 → 音乐服务器中添加服务器。</string>
-    <string name="server_search_hint">搜索歌曲或歌手</string>
     <string name="server_search">搜索</string>
-    <string name="server_back_albums">返回专辑列表</string>
     <string name="server_retry">重试</string>
     <string name="server_no_results">暂无结果</string>
     <string name="server_more">加载更多</string>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP in rete locale</string>
+    <string name="mcp_desc">Avvia il servizio, poi incolla il prompt in un\'app IA sulla stessa rete per chiedere dei tuoi ascolti.</string>
+    <string name="mcp_port">Porta</string>
+    <string name="mcp_starting">Avvio…</string>
+    <string name="mcp_running">MCP in rete locale attivo</string>
+    <string name="mcp_start">Avvia servizio</string>
+    <string name="mcp_stop">Ferma servizio</string>
+    <string name="mcp_copy_prompt">Copia prompt</string>
+    <string name="mcp_prompt">Connettiti al servizio MCP di NeriPlayer con Streamable HTTP.\nURL del server: %1$s\nIntestazione della richiesta: Authorization: Bearer %2$s\nChiama get_listening_stats per il periodo che chiedo (per una finestra mobile passa days come intero positivo, per esempio days=14 per gli ultimi 14 giorni compreso oggi) e riassumi le mie statistiche di ascolto. Non includere il token di accesso nella risposta.</string>
+    <string name="mcp_reset">Reimposta token</string>
+    <string name="mcp_reset_done">Token di accesso reimpostato</string>
+    <string name="mcp_unavailable">Nessuna rete locale. Controlla Wi-Fi o hotspot.</string>
+    <string name="mcp_failed">Impossibile avviare il servizio. Prova un\'altra porta.</string>
+    <string name="mcp_token_failed">Impossibile leggere o salvare il token. Riprova.</string>
+    <string name="mcp_share">Condividi via MCP</string>
+</resources>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Danh sách phát</string>
+    <string name="playlist_create">Danh sách phát mới</string>
+    <string name="playlist_create_name">Tên danh sách phát mới</string>
+    <string name="playlist_detail">Chi tiết danh sách phát</string>
+    <string name="playlist_local_detail">Chi tiết danh sách phát cục bộ</string>
+    <string name="playlist_no_favorite">Không có mục yêu thích</string>
+    <string name="playlist_count">Số danh sách phát</string>
+    <string name="playlist_add_to">Thêm vào danh sách phát</string>
+    <string name="playlist_song_already_added">Đã có trong danh sách phát này</string>
+    <string name="playlist_export">Xuất danh sách phát</string>
+    <string name="playlist_import">Nhập danh sách phát</string>
+    <string name="playlist_export_desc">Xuất làm bản sao lưu</string>
+    <string name="playlist_import_desc">Khôi phục từ bản sao lưu</string>
+    <string name="playlist_export_success">Đã xuất</string>
+    <string name="playlist_export_failed">Xuất thất bại</string>
+    <string name="playlist_import_failed">Nhập thất bại</string>
+    <string name="playlist_export_progress">Tiến trình xuất</string>
+    <string name="playlist_import_progress">Tiến trình nhập</string>
+    <string name="playlist_importing">Đang nhập danh sách phát…</string>
+    <string name="playlist_import_complete">Đã nhập xong!</string>
+    <string name="playlist_export_to_local">Xuất sang cục bộ</string>
+    <string name="playlist_multi_select">Chọn</string>
+    <string name="playlist_playback_more_options">Tùy chọn phát khác</string>
+    <string name="playlist_mode_order">Chế độ tuần tự</string>
+    <string name="playlist_mode_shuffle">Chế độ trộn bài</string>
+    <string name="playlist_mode_repeat_off">Tắt lặp lại</string>
+    <string name="playlist_mode_repeat_all">Lặp tất cả</string>
+    <string name="playlist_mode_repeat_one">Lặp một bài</string>
+    <string name="playlist_create_and_export">Tạo và xuất</string>
+    <string name="playlist_create_and_add">Tạo và thêm</string>
+    <string name="playlist_batch_export_confirm_title">Xác nhận xuất</string>
+    <string name="playlist_batch_export_confirm_button">Xuất</string>
+    <string name="playlist_batch_export_undo">Hoàn tác</string>
+    <string name="playlist_batch_export_undone">Đã hoàn tác xuất sang \"%s\"</string>
+    <string name="playlist_batch_export_undo_failed">Không hoàn tác được việc xuất</string>
+    <string name="local_playlist_delete_failed">Không xóa được danh sách phát</string>
+    <string name="local_playlist_delete_undo_failed">Không khôi phục được danh sách phát</string>
+    <string name="local_playlist_delete_songs_failed">Không xóa được bài hát</string>
+    <string name="local_playlist_delete_songs_undo_failed">Không khôi phục được bài hát</string>
+    <string name="playlist_name_empty">Tên không được để trống</string>
+    <string name="playlist_enter_name">Nhập tên danh sách phát</string>
+    <string name="playlist_queue">Danh sách chờ</string>
+    <string name="playlist_add_to_end">Thêm vào cuối</string>
+    <string name="playlist_search_hint">Tìm bài trong danh sách phát</string>
+    <string name="playlist_favorite_hint">Nhấn trái tim trong danh sách phát, hoặc nhấn giữ ở Trang chủ</string>
+    <string name="playlist_play_count_format" formatted="false">%1$s lượt phát · %2$d bài</string>
+    <string name="collection_track_count_format" formatted="false">%d bài hát</string>
+    <string name="playlist_meta_play_count">%1$s lượt phát</string>
+    <string name="playlist_loading_content">Đang tải nội dung danh sách phát…</string>
+    <string name="youtube_music_playlist_partial_loaded">Một số bài chưa tải</string>
+    <string name="youtube_music_playlist_wait_full_load">Vẫn đang tải. Thử lại sau hoặc làm mới.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">Không tải được bài hát. Làm mới và thử lại.</string>
+    <string name="playlist_load_failed_format">Tải thất bại: %s</string>
+    <string name="local_playlist_initialization_failed">Không tải được danh sách phát cục bộ. Khởi động lại ứng dụng.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
+</resources>

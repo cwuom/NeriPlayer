@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s kapağı</string>
+    <string name="media_folder_persist_permission_failed">Klasöre erişim korunamadı. Yeniden başlatınca şarkılar kullanılamayabilir.</string>
+    <string name="media_favorite_netease_album">NetEase albümü</string>
+    <string name="media_follow_load_failed">Yerel favoriler yüklenemedi</string>
+    <string name="media_follow_save_failed">Yerel takip kaydedilemedi</string>
+    <string name="storage_permission_lost_title">Depolama erişimi sona erdi</string>
+    <string name="storage_permission_lost_download_streaming">İndirme klasörüne erişim kayboldu, şarkılar internetten çalınıyor. Çevrimdışı çalmak için yeniden izin verin.</string>
+    <string name="storage_permission_lost_download_check">İndirme klasörü açılamıyor. Şarkılar internetten çalınır, yeni indirmeler başarısız olabilir. Yeniden izin verin.</string>
+    <string name="storage_permission_lost_local_streaming">Şarkının klasörüne erişim kayboldu, internetten çalınıyor. Dosyayı çalmak için yeniden izin verin.</string>
+    <string name="storage_permission_lost_local_skipped">Şarkının klasörüne erişim kayboldu, şarkılar atlandı. Çalmak için yeniden izin verin.</string>
+    <string name="storage_permission_lost_directory">Klasör: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Şarkı açılamıyor. Yerel müzikten yeniden içe aktarın.</string>
+    <string name="storage_permission_lost_skipped_notice">Klasör erişimi kayboldu. Bazı şarkılar atlandı.</string>
+    <string name="storage_permission_reauthorize">Yeniden izin ver</string>
+    <string name="storage_permission_later">Sonra</string>
+    <string name="storage_permission_restored">Erişim geri yüklendi</string>
+    <string name="storage_permission_mismatch">Bu farklı bir klasör. Özgün klasörü seçin.</string>
+    <string name="storage_permission_restore_failed">Erişim geri yüklenemedi. Özgün klasörü seçip tekrar deneyin.</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Bilibili 웹 로그인</string>
+    <string name="bili_qr_login">Bilibili QR 로그인</string>
+    <string name="bili_qr_login_title">Bilibili 계정 연결</string>
+    <string name="bili_qr_login_subtitle">Bilibili 앱으로 스캔한 후 여기로 돌아오세요</string>
+    <string name="bili_qr_login_loading">QR 코드 생성 중…</string>
+    <string name="bili_qr_login_waiting">Bilibili 앱으로 스캔하세요</string>
+    <string name="bili_qr_login_scanned">스캔 완료. 휴대전화에서 로그인을 확인하세요</string>
+    <string name="bili_qr_login_expired">QR 코드가 만료되었습니다. 새로고침하세요</string>
+    <string name="bili_qr_login_failed">Bilibili QR 로그인 실패: %1$s</string>
+    <string name="bili_qr_login_retry">QR 코드 새로고침</string>
+    <string name="bili_qr_login_web_fallback">웹 로그인으로 대신하기</string>
+    <string name="bili_qr_login_cookie_incomplete">로그인이 완료되지 않았습니다. 다시 시도하세요.</string>
+    <string name="bili_qr_login_hint">Bilibili에서 발급한 코드입니다. 확인하면 바로 로그인됩니다.</string>
+    <string name="bili_loading_favorites">즐겨찾기 불러오는 중…</string>
+    <string name="bili_loading_watch_later">나중에 볼 동영상 불러오는 중…</string>
+    <string name="bili_watch_later_account_changed">Bilibili 계정이 변경되었습니다. 나중에 볼 동영상을 다시 여세요.</string>
+    <string name="bili_favorites_incomplete">일부 즐겨찾기를 불러오지 못했습니다. 나중에 새로고침하세요.</string>
+    <string name="bili_get_parts_failed">분할 영상을 가져올 수 없음</string>
+    <string name="bili_cc_subtitle_manage">CC 자막</string>
+    <string name="bili_cc_subtitle_auto">자동(중국어 우선)</string>
+    <string name="bili_cc_subtitle_auto_desc">동영상에서 제공하는 자막 트랙을 자동으로 선택</string>
+    <string name="bili_cc_subtitle_ai_badge">AI 자막</string>
+    <string name="bili_cc_subtitle_current">현재: %1$s</string>
+    <string name="bili_cc_subtitle_empty">이 동영상에는 CC 자막이 없습니다</string>
+    <string name="bili_cc_subtitle_login_required">CC 자막을 보려면 Bilibili에 로그인하세요</string>
+    <string name="bili_cc_subtitle_load_failed">자막 트랙을 읽을 수 없음</string>
+    <string name="bili_cc_subtitle_language_dialog_title">기본 CC 자막 트랙 선택</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">중국어(간체)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">중국어(번체)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">중국어(자동 생성)</string>
+    <string name="bili_cc_subtitle_lang_en">영어</string>
+    <string name="bili_cc_subtitle_lang_ja">일본어</string>
+    <string name="bili_cc_subtitle_lang_ko">한국어</string>
+    <string name="settings_bili_cc_subtitle_group">Bilibili CC 자막</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">사용 중 · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">사용 안 함</string>
+    <string name="bili_cc_subtitle_off">CC 자막 끄기</string>
+    <string name="bili_cc_subtitle_off_desc">동영상 자막을 가사로 사용하지 않음</string>
+    <string name="bili_cc_subtitle_ai_fallback">AI 자막 대체 사용</string>
+</resources>

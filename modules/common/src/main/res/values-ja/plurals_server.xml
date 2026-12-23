@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="server_add_playlist_confirm_message">
+        <item quantity="other">選択した%1$d曲を「%2$s」に追加しますか？</item>
+    </plurals>
+    <plurals name="server_artist_album_count">
+        <item quantity="other">アルバム%1$d枚</item>
+    </plurals>
+</resources>

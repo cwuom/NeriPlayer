@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Proxy personalizzato</string>
+    <string name="settings_custom_proxy_desc">Per nuove richieste, riproduzione e download. Senza autenticazione.</string>
+    <string name="network_proxy_off">No</string>
+    <string name="network_proxy_disabled">Proxy personalizzato spento</string>
+    <string name="network_proxy_priority">Il proxy personalizzato è attivo.</string>
+    <string name="network_proxy_host">Nome host o indirizzo IP</string>
+    <string name="network_proxy_port">Porta (1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Per nuove connessioni. Non per nomi locali o dietro proxy.</string>
+    <string name="network_system_dns">DNS di sistema</string>
+    <string name="network_custom_dns">Provider personalizzato</string>
+    <string name="network_resolver_url">URL del resolver HTTPS</string>
+    <string name="network_webview_proxy_unavailable">WebView non può usare il proxy. Aggiorna Android System WebView o disattiva il proxy personalizzato e Ignora proxy di sistema, poi riapri l\'accesso.</string>
+</resources>

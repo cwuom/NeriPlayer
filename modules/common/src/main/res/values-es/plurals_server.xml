@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="server_add_playlist_confirm_message">
+        <item quantity="one">¿Añadir la canción seleccionada a “%2$s”?</item>
+        <item quantity="other">¿Añadir las %1$d canciones seleccionadas a “%2$s”?</item>
+    </plurals>
+    <plurals name="server_artist_album_count">
+        <item quantity="one">%1$d álbum</item>
+        <item quantity="other">%1$d álbumes</item>
+    </plurals>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">%d lagu lokal</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">%d dipilih</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">Tulis %d lagu</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">Tulis %d lagu?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">%d lagu ditulis</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">Tidak ada akses ke folder %d lagu, jadi gambar sampulnya tidak bisa dibaca</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">%d gagal</item>
+    </plurals>
+</resources>

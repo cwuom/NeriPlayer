@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_error_title">โหลดเพลย์ลิสต์ไม่ได้</string>
+    <string name="playlist_error_bili_risk_control">Bilibili จำกัดคำขออยู่ (412) ลองอีกครั้งภายหลัง</string>
+    <string name="playlist_error_http">เพลย์ลิสต์นี้ใช้ไม่ได้ในตอนนี้ (HTTP %1$d) ลองอีกครั้งภายหลัง</string>
+    <string name="playlist_error_network">เชื่อมต่อไม่ได้ ตรวจสอบเครือข่ายแล้วลองอีกครั้ง</string>
+    <string name="playlist_error_unknown">โหลดเพลย์ลิสต์นี้ไม่ได้ในตอนนี้ ลองอีกครั้งภายหลัง</string>
+    <string name="playlist_error_offline_no_cache">คุณออฟไลน์อยู่ และเพลย์ลิสต์นี้ไม่ได้บันทึกไว้ในอุปกรณ์</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">Thêm vào danh sách NetEase</string>
+    <string name="nowplaying_netease_playlist_adding">Đang thêm vào “%1$s”</string>
+    <string name="nowplaying_netease_playlist_added">Đã thêm vào “%1$s”</string>
+    <string name="nowplaying_netease_playlist_existing">Bài hát đã có trong “%1$s”</string>
+    <string name="nowplaying_netease_playlist_failed">Không thêm được vào “%1$s”. Hãy thử lại sau.</string>
+    <string name="nowplaying_netease_playlist_login_required">Đăng nhập NetEase để thêm bài vào danh sách phát</string>
+    <string name="nowplaying_netease_playlist_offline">Bạn đang ngoại tuyến. Kết nối để thêm vào danh sách NetEase.</string>
+</resources>

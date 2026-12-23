@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">อัลบั้ม</string>
+    <string name="local_library_tab_folders">โฟลเดอร์</string>
+    <string name="local_library_album_search_hint">ค้นหาอัลบั้ม ศิลปิน หรือเพลง</string>
+    <string name="local_library_folder_search_hint">ค้นหาโฟลเดอร์</string>
+    <string name="local_library_album_empty">ยังไม่มีอัลบั้มในเครื่อง</string>
+    <string name="local_library_album_hint">เพิ่มเพลงในโฟลเดอร์เพื่อดูอัลบั้มที่นี่</string>
+    <string name="local_library_folder_empty">ยังไม่มีโฟลเดอร์ในเครื่อง</string>
+    <string name="local_library_folder_hint">เพิ่มโฟลเดอร์เพลงเพื่อเรียกดูเพลงที่นี่</string>
+    <string name="local_library_search_empty">ไม่พบรายการที่ตรงกัน</string>
+    <string name="local_library_search_empty_hint">ลองใช้คำค้นอื่น</string>
+    <string name="local_library_sort">จัดเรียง</string>
+    <string name="local_library_folder_menu">เพิ่มโฟลเดอร์และจัดเรียง</string>
+    <string name="local_library_sort_name">เรียงตามชื่อ</string>
+    <string name="local_library_sort_artist">เรียงตามศิลปิน</string>
+    <string name="local_library_sort_year">เรียงตามปีที่เผยแพร่</string>
+    <string name="local_library_sort_count">เรียงตามจำนวนเพลง</string>
+    <string name="local_library_sort_recent">เรียงตามการเพิ่มล่าสุด</string>
+    <string name="local_library_indexing">กำลังอ่านข้อมูลเพลง %1$d / %2$d</string>
+    <string name="local_album_unknown">ไม่ทราบอัลบั้ม</string>
+    <string name="local_album_various_artists">รวมศิลปิน</string>
+    <string name="local_album_disc">แผ่นที่ %1$d</string>
+    <string name="local_album_search_hint">ค้นหาในอัลบั้มนี้</string>
+    <string name="local_album_empty">อัลบั้มนี้ไม่มีเพลงในเครื่องแล้ว</string>
+    <string name="local_folder_search_hint">ค้นหาในโฟลเดอร์นี้</string>
+    <string name="local_folder_empty">โฟลเดอร์นี้ไม่มีเพลงในเครื่องแล้ว</string>
+    <string name="local_folder_internal_storage">ที่จัดเก็บข้อมูลภายใน</string>
+    <string name="local_folder_removable_storage">การ์ด SD %1$s</string>
+    <string name="local_folder_all_storage">ตำแหน่งทั้งหมด</string>
+    <string name="local_folder_other_locations">ตำแหน่งอื่น</string>
+    <string name="local_folder_other_locations_hint">เพลงที่ระบุโฟลเดอร์ไม่ได้</string>
+    <string name="local_folder_section_folders">โฟลเดอร์</string>
+    <string name="local_folder_section_songs">เพลง</string>
+    <string name="local_audio_import_undone">เลิกทำการนำเข้าแล้ว</string>
+    <string name="local_audio_import_undo_failed">เลิกทำการนำเข้าไม่ได้</string>
+    <string name="local_library_remove">นำออกจากคลังเพลง</string>
+    <string name="local_library_remove_action">นำออก</string>
+    <string name="local_library_remove_from_playlists">เพลงเหล่านี้อยู่ในเพลย์ลิสต์อื่น ให้นำออกจากที่นั่น</string>
+    <string name="local_songs_already_downloaded">มีในอุปกรณ์นี้แล้ว ไม่ต้องดาวน์โหลดอีก</string>
+    <string name="moved_local_songs_title">ย้ายเพลงที่เพิ่มเองไปที่โฟลเดอร์แล้ว</string>
+    <string name="moved_local_songs_confirm">รับทราบ</string>
+    <string name="local_song_view_artist">ไปที่ศิลปิน</string>
+    <string name="local_song_view_album">ไปที่อัลบั้ม</string>
+    <string name="local_song_view_folder">ไปที่โฟลเดอร์</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d โฟลเดอร์</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d เพลง</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">นำออก %1$d เพลงใช่ไหม ไฟล์เสียงจะยังอยู่</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">%1$d เพลงใน “%2$s” จะออกจากคลังเพลง โฟลเดอร์และไฟล์ยังอยู่ในอุปกรณ์</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">นำ %1$d เพลงออกจากคลังเพลงแล้ว</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">นำออก %1$d เพลงแล้ว อีก %2$d เพลงยังอยู่ในเพลย์ลิสต์อื่น</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">เพลงที่นำเข้า %1$d เพลงจะออกจากคลังเพลงเท่านั้น ไฟล์จะยังอยู่</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">เพลง %1$d เพลงที่คุณเพิ่มอยู่ที่ คลังเพลง → ในเครื่อง → โฟลเดอร์ แล้ว ไฟล์ไม่มีการเปลี่ยนแปลง\n\nรายการนี้แสดงเฉพาะเพลงที่ดาวน์โหลด รวมถึงเพลงที่เพิ่มเองซึ่งจับคู่กับ NetEase ได้</item>
+    </plurals>
+    <string name="local_library_sort_reset">กลับสู่ลำดับเริ่มต้นแล้ว</string>
+    <string name="local_library_sort_switched">เปลี่ยนเป็นลำดับที่กำหนดเองแล้ว</string>
+    <string name="local_library_sort_save_failed">บันทึกลำดับไม่ได้ ลองอีกครั้ง</string>
+</resources>

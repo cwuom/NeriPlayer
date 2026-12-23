@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">หยุดชั่วคราวขณะปิด YouTube Music</string>
+    <string name="youtube_session_incomplete">ข้อมูลการเข้าสู่ระบบไม่ครบ เข้าสู่ระบบอีกครั้งในเบราว์เซอร์</string>
+    <string name="youtube_session_waiting">ต่ออายุอัตโนมัติ รอการตรวจครั้งแรก</string>
+    <string name="youtube_session_checked">ต่ออายุอัตโนมัติ ตรวจล่าสุด: %1$s</string>
+    <string name="youtube_session_failed">ตรวจครั้งล่าสุดไม่สำเร็จ (%1$s) จะลองใหม่ หากยังเกิดซ้ำ ให้เข้าสู่ระบบอีกครั้ง</string>
+</resources>
