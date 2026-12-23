@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.ModPageAction
@@ -28,15 +29,18 @@ import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
+/** 页面画在哪里。首页先画出上次的样子再等脚本，弹窗里的内容是临时的，没有登记过 */
+internal enum class PageUse { Page, Home, Dialog }
+
 /**
  * 一个打开着的模组页面，单独打开的和标签里的都用它
  *
  * 点过的动作不跟着页面走：用户点了马上返回，脚本也会把它做完，做不成时照样提示
  */
-internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods) : ViewModel() {
+internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods, private val use: PageUse = PageUse.Page) : ViewModel() {
     private class Typed(val edit: PageEdit, val job: Job)
 
-    private val view = mods.manager.pages.open(link.modId, link.target)
+    private val view = with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
     private val typed = LinkedHashMap<String, Typed>()
 
     /** 已经交给脚本、可能还没做完的改动和点击 */
@@ -59,6 +63,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     init {
         viewModelScope.launch {
             mods.manager.awaitLoaded()
+            if (use == PageUse.Home) view.restore()
             mods.manager.mods.map(::version).distinctUntilChanged().collectLatest { version ->
                 if (version == null) {
                     // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
@@ -74,7 +79,10 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到 */
     private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
-        ?.takeIf { mod -> ModBars.pages(mod).any { it.id == link.target.page } }?.sha256
+        ?.takeIf(::offers)?.sha256
+
+    private fun offers(mod: InstalledMod): Boolean =
+        if (use == PageUse.Dialog) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
 
     /** 同一页可以同时放在几个标签里，[viewer] 是其中一处。只要有一处看得见，就算看得见 */
     fun setShown(viewer: Any, visible: Boolean) {
@@ -119,7 +127,10 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     fun open(target: ModPageTarget) = mods.openPage(link.modId, target)
 
-    fun change(key: String, value: JsonPrimitive) = settle(view.edit(key, value), submit = false)
+    /** 文字里的链接，打开之前先给用户看网址 */
+    fun openLink(url: String) = mods.openLink(link.modId, url)
+
+    fun change(key: String, value: JsonElement) = settle(view.edit(key, value), submit = false)
 
     /** 每敲一个字都马上记下来，停一下才告诉脚本 */
     fun type(key: String, text: String) {
@@ -139,7 +150,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     }
 
     /** 输入框里现在应该是什么，脚本改过就是脚本给的 */
-    fun textOf(key: String): String = (state.value.blocks.firstOrNull { it.key == key } as? InputBlock)?.value.orEmpty()
+    fun textOf(key: String): String = (state.value.find(key) as? InputBlock)?.value.orEmpty()
 
     private fun settle(edit: PageEdit?, submit: Boolean) {
         if (edit != null) edits.keep(mods.act(link.modId, "page control") { view.settle(edit, submit) })

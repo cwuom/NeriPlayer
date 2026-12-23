@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.authoring.ModTrials
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModAuthoring
 import moe.ouom.neriplayer.mod.createModDrafts
@@ -46,6 +47,7 @@ import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
@@ -169,6 +171,11 @@ class AppMods internal constructor(
         manager.runMenuItem(modId, itemId, song)
     }
 
+    /** 几首歌、歌单、专辑和歌手的菜单 */
+    fun runMenuItem(modId: String, itemId: String, subject: ModSubject) = act(modId, "menu item $itemId") {
+        manager.runMenuItem(modId, itemId, subject)
+    }
+
     /** 接手的那个模组没做成时告诉用户，只是想知道的不用 */
     internal fun onGesture(spot: GestureSpot, owner: String?, listeners: List<String>, direction: String?) {
         if (owner != null) act(owner, "gesture ${spot.handler}") { manager.runGesture(owner, spot, direction) }
@@ -183,10 +190,17 @@ class AppMods internal constructor(
         onDone()
     }
 
-    /** 顶栏上没有写页面的按钮，点了以后做什么由脚本决定 */
-    fun pressBar(modId: String, id: String) = act(modId, "bar button $id") { manager.pressBar(modId, id) }
+    /** 顶栏上没有写页面的按钮，点了以后做什么由脚本决定。[subject] 是按钮所在的歌单、专辑或歌手 */
+    fun pressBar(modId: String, id: String, subject: ModSubject? = null) = act(modId, "bar button $id") { manager.pressBar(modId, id, subject) }
 
-    fun openPage(modId: String, target: ModPageTarget) = screen.openPage(modId, target)
+    fun openPage(modId: String, target: ModPageTarget, subject: ModSubject? = null) = screen.openPage(modId, manager.pageFor(target, subject))
+
+    /** 用户点了模组写在文字里的链接。和脚本自己打开网页要一样的权限，也先给用户看网址 */
+    fun openLink(modId: String, url: String) = act(modId, "link") {
+        val mod = manager.find(modId) ?: return@act
+        if (!mod.isGranted(ModPermission.Share)) throw ModDeniedException(ModPermission.Share, "a link in a page needs ui.share")
+        screen.open(mod.manifest.name, url)
+    }
 
     internal fun editPlaylists(modId: String, edit: suspend ModPlaylistKeeper.() -> String?) = act(modId, "playlist edit") {
         playlists.edit()?.let {

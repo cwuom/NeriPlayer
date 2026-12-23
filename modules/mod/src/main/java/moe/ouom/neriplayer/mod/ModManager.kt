@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.PlatformOperations
 import moe.ouom.neriplayer.mod.broker.ProgressOperations
 import moe.ouom.neriplayer.mod.broker.ScreenOperations
+import moe.ouom.neriplayer.mod.broker.SnackbarOperations
 import moe.ouom.neriplayer.mod.broker.SongOperations
 import moe.ouom.neriplayer.mod.broker.data.UserDataOperations
 import moe.ouom.neriplayer.mod.broker.describe
@@ -71,12 +72,17 @@ import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.page.ModHomeDesk
 import moe.ouom.neriplayer.mod.page.ModPages
+import moe.ouom.neriplayer.mod.page.PageFrames
 import moe.ouom.neriplayer.mod.page.PageHost
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.runtime.ModFaultPolicy
@@ -147,6 +153,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val attention = ModAttention(environment.now)
 
     private val dialogs = ModDialogReader { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")) }
+
+    /** 页面上每个图标都可能是名字，不能每次都读一遍 */
+    private val glyphs by lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -180,6 +189,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 模组自己的页面 */
     val pages: ModPages = ModPages(PagesHost(), attention)
 
+    /** 首页归谁管 */
+    val home = ModHomeDesk(registry, environment.services.screen, { id, message -> logs.append(id, 'w', message) }, environment.now)
+
     private val runtime = ModRuntime(
         scope = scope,
         connector = environment.connector,
@@ -190,6 +202,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 SongOperations(environment.services, book, attention).all,
                 PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ScreenOperations(environment.services.screen, attention, dialogs).all,
+                SnackbarOperations(environment.services.screen, attention, dialogs, environment.now).all,
                 ProgressOperations(environment.services.screen, attention, dialogs, environment.now).all,
                 servers.operations,
                 SoundOperations { sound }.all,
@@ -199,7 +212,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 }.all,
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ConsentOperations(questions).all,
-                pages.operations
+                pages.operations,
+                home.operations
             ),
             traces::moved,
             ask = { mod, permission -> questions.agree(mod.id, ModWish.Permission(permission)) }
@@ -510,7 +524,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             bundled = previous?.bundled == true,
             edited = previous?.bundled == true,
             activatedAt = previous?.activatedAt ?: environment.now(),
-            assisted = assisted || previous?.assisted == true
+            assisted = assisted || previous?.assisted == true,
+            homeTurn = previous?.homeTurn ?: 0L
         )
         registry.put(mod)
         try {
@@ -540,8 +555,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         registry.change(modId) {
-            if (granted) it.copy(grants = it.grants + permission.id).forgetting(permission.id)
-            else it.copy(grants = it.grants - permission.id)
+            if (granted) home.seat(it.copy(grants = it.grants + permission.id).forgetting(permission.id))
+            else it.copy(grants = it.grants - permission.id, homeTurn = if (permission == ModPermission.Home) 0L else it.homeTurn)
         }
         traces.note(modId, if (granted) ModTraces.GRANTED else ModTraces.REVOKED, permission)
         if (!granted) managedBy(modId).forEach(runtime::cancelRequests)
@@ -673,11 +688,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
-    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = runMenuItem(modId, itemId, song, ModTrigger.Tap)
+    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = runMenuItem(modId, itemId, ModSubject.Song(song))
 
-    internal suspend fun runMenuItem(modId: String, itemId: String, song: SongItem, trigger: ModTrigger): JsonElement =
+    suspend fun runMenuItem(modId: String, itemId: String, subject: ModSubject): JsonElement = runMenuItem(modId, itemId, subject, ModTrigger.Tap)
+
+    internal suspend fun runMenuItem(modId: String, itemId: String, subject: ModSubject, trigger: ModTrigger): JsonElement =
         attention.during(modId, trigger) {
-            val value = buildJsonObject { put("song", book.describe(song)) }
+            val value = describe(subject)
             call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
 
@@ -719,12 +736,23 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         if (direction != null) put("direction", direction)
     }
 
-    /** 用户点了顶栏上的按钮 */
-    suspend fun pressBar(modId: String, id: String) = pressBar(modId, id, ModTrigger.Tap)
+    /** 说清楚是哪一种东西，脚本按种类的名字取 */
+    private fun describe(subject: ModSubject): JsonObject = buildJsonObject {
+        put("target", subject.kind)
+        put(subject.kind, subject.describe(book))
+    }
 
-    internal suspend fun pressBar(modId: String, id: String, trigger: ModTrigger) {
+    /** 从歌单、专辑这些页面上打开模组的页面时，把说的是哪一个放进参数里。模组自己写了的不换 */
+    fun pageFor(target: ModPageTarget, subject: ModSubject?): ModPageTarget =
+        if (subject == null || target.playlist != null) target
+        else target.copy(params = JsonObject(mapOf(subject.kind to subject.describe(book)) + target.params))
+
+    /** 用户点了顶栏上的按钮，[subject] 是在哪个歌单、专辑、歌手或哪首歌的页面上点的 */
+    suspend fun pressBar(modId: String, id: String, subject: ModSubject? = null) = pressBar(modId, id, subject, ModTrigger.Tap)
+
+    internal suspend fun pressBar(modId: String, id: String, subject: ModSubject?, trigger: ModTrigger) {
         attention.during(modId, trigger) {
-            call(modId, "bar.$id", JsonNull, ModPermission.Bar, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
+            call(modId, "bar.$id", subject?.let(::describe) ?: JsonNull, ModPermission.Bar, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
     }
 
@@ -858,7 +886,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             if (contributions.tasks != registry.find(modId)?.contributions?.tasks) {
                 ModTasks.problems(contributions.tasks).forEach { logs.append(modId, 'w', it) }
             }
-            registry.change(modId) { it.copy(contributions = contributions) }
+            registry.change(modId) { home.seat(it.copy(contributions = contributions)) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
@@ -886,6 +914,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override suspend fun during(modId: String, trigger: ModTrigger, action: suspend () -> JsonElement) = attention.during(modId, trigger, action)
         override fun log(modId: String, message: String) = logs.append(modId, 'w', message)
         override fun open(modId: String, target: ModPageTarget) = environment.services.screen.openPage(modId, target)
+        override fun glyph(name: String) = glyphs[name]
+        override fun frames(modId: String, target: ModPageTarget) =
+            PageFrames(store, modId, "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}", scope)
     }
 
     private inner class PrivateData : ModPrivateData {
@@ -905,7 +936,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
         /** 闲置后第一帧要先把脚本启动起来 */
         private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
-        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "source.js", "neri.js")
+        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "surfaces.js", "source.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000

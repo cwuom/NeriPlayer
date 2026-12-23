@@ -86,6 +86,8 @@ data class InstalledMod(
     /** 用户选了“不再提示”的，自己打开它或在详情页恢复以前都不再问 */
     val muted: Set<String> = emptySet(),
     val quality: ModQualityPicks = ModQualityPicks(),
+    /** 想要首页的模组按它从小到大排队，0 是还没排上，-1 是用户把首页要回去了，见 ModHomes */
+    val homeTurn: Long = 0L,
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null,
     /** 设置改过几次。改过以后，这个模组之前的回答就不一定对了 */

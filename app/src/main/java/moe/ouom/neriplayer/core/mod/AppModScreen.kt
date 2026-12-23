@@ -4,13 +4,16 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +32,8 @@ import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
+import moe.ouom.neriplayer.mod.broker.ModSnackbar
+import moe.ouom.neriplayer.mod.broker.ModSnackbarEnd
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialog
@@ -45,6 +50,9 @@ internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: Lis
 
     /** 界面放在这里的草稿。转屏时界面会整个重建，填到一半的内容不能跟着没了 */
     var draft: Any? = null
+
+    /** 弹窗里的内容块由一页临时的页面管着，弹窗没了才能关掉它 */
+    var onGone: () -> Unit = {}
 
     fun reply(value: JsonElement?) {
         answer.complete(value)
@@ -97,6 +105,17 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     private val works = MutableStateFlow<List<ModWorking>>(emptyList())
     val working: StateFlow<List<ModWorking>> = works.asStateFlow()
     override val visible: Boolean get() = AppFeedback.isAppVisible
+    val snackbars = AppModSnackbars({ visible }) { millis, action -> patience(millis, action) }
+
+    override suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = snackbars.show(modName, snackbar)
+
+    /** 开着读屏或者开关控制的人要更多时间，系统设置里写了多久就等多久 */
+    private fun patience(millis: Long, action: Boolean): Long {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return millis
+        val controls = if (action) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0
+        return context.getSystemService(AccessibilityManager::class.java)
+            ?.getRecommendedTimeoutMillis(millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or controls)?.toLong() ?: millis
+    }
 
     /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
     override suspend fun consent(question: ModConsent): ModConsentAnswer = turn.withLock {
@@ -146,6 +165,7 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         } finally {
             // 模组中途被停用时，还没回答的弹窗也一起收走
             shown.value = null
+            withContext(NonCancellable + Dispatchers.Main.immediate) { request.onGone() }
         }
     }
 

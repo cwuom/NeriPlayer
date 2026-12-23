@@ -48,7 +48,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.page.ModPageState
-import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
@@ -66,12 +65,15 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.util.shouldAllowCollapsingTopAppBar
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.PageUse
 import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
 
 /** 看得见的时候才让脚本定时更新，切到别的标签或者退到后台就停下 */
 @Composable
-internal fun rememberModPage(link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods): ModPageViewModel {
-    val page = viewModel(key = "mod-page:${link.encode()}") { ModPageViewModel(link, mods) }
+internal fun rememberModPage(
+    link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods, use: PageUse = PageUse.Page
+): ModPageViewModel {
+    val page = viewModel(key = "mod-${use.name.lowercase()}:${link.encode()}") { ModPageViewModel(link, mods, use) }
     val onScreen = LocalPageOnScreen.current && active
     val viewer = remember { Any() }
     LifecycleStartEffect(page, onScreen) {
@@ -177,10 +179,7 @@ private fun PageList(
     page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean
 ) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     val slots = remember(state.blocks) { pageSlots(state.blocks) }
-    val songs = if (state.blocks.any { it is SongsBlock }) rememberPageSongs(page.link, snackbar, offlineMode) else null
-    val width = minOf(maxWidth, PageMaxWidth)
-    // 只有真的变了才换一个，不然脚本每更新一次进度，看得见的每一行都要重画
-    val scene = remember(page, state.running, offlineMode, width, songs) { PageScene(page, state.running, offlineMode, width, songs) }
+    val scene = rememberPageScene(page, state.blocks, minOf(maxWidth, PageMaxWidth), snackbar, offlineMode, listState)
     LazyColumn(
         Modifier.widthIn(max = PageMaxWidth).fillMaxSize(), listState,
         contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
