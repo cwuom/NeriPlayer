@@ -21,12 +21,13 @@ internal class AudioChainBuilder(
     private val native: AudioChainNative,
     private val executor: Executor = Dispatchers.Default.limitedParallelism(1).asExecutor()
 ) {
-    private val finished = AtomicReference<BuiltChain?>()
-    private var requestedPlan: AudioChainPlan? = null
-    private var requestedFormat: PcmFormat? = null
+    private class Request(val plan: AudioChainPlan, val format: PcmFormat)
 
+    private val finished = AtomicReference<BuiltChain?>()
+
+    /** 现在还要的那一份，只有播放线程会改。后台看到换了就知道自己那份作废了 */
     @Volatile
-    private var closed = false
+    private var request: Request? = null
 
     /** 取这份计划在这个格式下的链，还没建好时返回空并开始建 */
     fun poll(plan: AudioChainPlan, format: PcmFormat): BuiltChain? {
@@ -35,26 +36,30 @@ internal class AudioChainBuilder(
             if (built.matches(plan, format)) return built
             free(built.program)
         }
-        val waiting = requestedPlan
-        if (waiting != null && requestedFormat == format && waiting.sameShape(plan)) return null
-        requestedPlan = plan
-        requestedFormat = format
-        executor.execute {
-            // 播放线程可能已经改要别的了，那时这份会在下次来取的时候被扔掉
-            finished.getAndSet(build(plan, format))?.let { native.freeIfAny(it.program) }
-            if (closed) finished.getAndSet(null)?.let { native.freeIfAny(it.program) }
-        }
+        val waiting = request
+        if (waiting != null && waiting.format == format && waiting.plan.sameShape(plan)) return null
+        val wanted = Request(plan, format)
+        request = wanted
+        executor.execute { deliver(wanted) }
         return null
+    }
+
+    private fun deliver(wanted: Request) {
+        if (request !== wanted) return
+        finished.getAndSet(build(wanted.plan, wanted.format))?.let { native.freeIfAny(it.program) }
+        // 建的这段时间里可能已经不要了，那边不会再来取
+        if (request !== wanted) finished.getAndSet(null)?.let { native.freeIfAny(it.program) }
     }
 
     /** 还没开始出声时可以当场建，免得开头几块没有效果 */
     fun build(plan: AudioChainPlan, format: PcmFormat): BuiltChain =
         BuiltChain(plan, format.sampleRate, format.channelCount, native.build(plan.layout, format.sampleRate, format.channelCount))
 
-    /** 取到的链已经用上了，或者不再需要：下一次重新建 */
+    /** 取到的链已经用上了，或者不再需要：建好没取的和正在建的都扔掉，下一次重新建 */
     fun forget() {
-        requestedPlan = null
-        requestedFormat = null
+        if (request == null) return
+        request = null
+        finished.getAndSet(null)?.let { free(it.program) }
     }
 
     fun free(program: Long) {
@@ -62,12 +67,6 @@ internal class AudioChainBuilder(
     }
 
     fun release(engine: Long) = executor.execute { native.release(engine) }
-
-    fun close() {
-        closed = true
-        forget()
-        finished.getAndSet(null)?.let { free(it.program) }
-    }
 
     private fun BuiltChain.matches(plan: AudioChainPlan, format: PcmFormat) =
         sampleRate == format.sampleRate && channelCount == format.channelCount && this.plan.sameShape(plan)

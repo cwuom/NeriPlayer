@@ -333,6 +333,46 @@ bool testCeilingsHold() {
     return true;
 }
 
+// 上限移动的时候，每个样本也不许超过它当时走到的地方
+bool testAMovingCeilingIsNeverPassed() {
+    PeakLimiter limiter;
+    limiter.configure(48000.0);
+    limiter.setParams(1.0f, 5.0f, true);
+    Glide ceiling;
+    ceiling.set(1.0f, true);
+    std::vector<float> samples(32);
+    const ChainBlock block{{samples.data()}, 1, 32, timeCoefficient(48000.0 / 32.0, 12.0)};
+    int at = 0;
+    // 放半秒，返回最后四分之一秒里最响的一个；超过了上限就返回负数
+    const auto play = [&](float target, float amplitude) {
+        limiter.setParams(target, 5.0f, false);
+        ceiling.set(target, false);
+        float loudest = 0.0f;
+        for (int count = 0; count < 750; ++count) {
+            for (auto& sample : samples) {
+                sample = at % 997 == 0 ? amplitude * 1.2f : static_cast<float>(amplitude * std::sin(2.0 * kPi * 220.0 * at / 48000.0));
+                ++at;
+            }
+            const auto limit = ceiling.ramp(block);
+            limiter.process(block);
+            for (int i = 0; i < 32; ++i) {
+                if (std::fabs(samples[static_cast<size_t>(i)]) > limit.at(i) * 1.00001f) return -1.0f;
+            }
+            if (count >= 375) loudest = std::max(loudest, peak(samples));
+        }
+        return loudest;
+    };
+    CHECK(play(1.0f, 0.8f) > 0.95f);
+    CHECK(play(0.1f, 0.8f) > 0.099f);
+    CHECK(play(0.7f, 0.8f) > 0.69f);
+    // 换成小声的音乐，再移动上限时不能还记着刚才的响声
+    CHECK(play(0.7f, 0.05f) > 0.059f);
+    limiter.takeMinGain();
+    CHECK(play(0.5f, 0.05f) > 0.059f);
+    CHECK(limiter.takeMinGain() == 1.0f);
+    return true;
+}
+
 // 220 Hz 的纯音里不该有 5 kHz 以上的东西，断了一下才会有。返回那部分的峰值，相对满幅的分贝
 double tickDb(const std::vector<float>& samples, int channel) {
     const auto shape = designBiquad(FilterType::HighPass, 48000.0, 5000.0, 0.0, 0.707);
@@ -383,6 +423,8 @@ bool testParameterChangesDoNotClick() {
     CHECK(changeIsSmooth("switch off", {Kind::Gain, {6.0f}}, {Kind::Gain, {6.0f}, 1.0f, 0.0f}));
     CHECK(changeIsSmooth("reverb size", {Kind::Reverb, {1.0f, 0.2f, 0.3f, 0.0f, 1.0f}}, {Kind::Reverb, {3.0f, 0.9f, 0.1f, 30.0f, 0.2f}}));
     CHECK(changeIsSmooth("compressor", {Kind::Compressor, {0.0f, 2.0f, 10.0f, 100.0f}}, {Kind::Compressor, {-40.0f, 8.0f, 10.0f, 100.0f}}));
+    CHECK(changeIsSmooth("ceiling down", {Kind::Limiter, {0.0f, 80.0f}}, {Kind::Limiter, {-24.0f, 80.0f}}));
+    CHECK(changeIsSmooth("ceiling up", {Kind::Limiter, {-24.0f, 80.0f}}, {Kind::Limiter, {0.0f, 80.0f}}));
     CHECK(changeIsSmooth("pan", {Kind::Pan, {-1.0f}}, {Kind::Pan, {1.0f}}));
     CHECK(changeIsSmooth("balance", {Kind::Balance, {-1.0f}}, {Kind::Balance, {1.0f}}));
     CHECK(changeIsSmooth("channels", {Kind::Channels, {1.0f, 0.0f, 0.0f, 1.0f}}, {Kind::Channels, {-0.5f, 0.0f, 0.0f, 1.0f}}));
@@ -597,6 +639,7 @@ int main(int argc, char** argv) {
         {"tails_reach_real_silence", testTailsReachRealSilence},
         {"compressor_follows_its_curve", testCompressorFollowsItsCurve},
         {"ceilings_hold", testCeilingsHold},
+        {"a_moving_ceiling_is_never_passed", testAMovingCeilingIsNeverPassed},
         {"parameter_changes_do_not_click", testParameterChangesDoNotClick},
         {"switching_chains_fades", testSwitchingChainsFades},
         {"echoes_start_cleanly", testEchoesStartCleanly},

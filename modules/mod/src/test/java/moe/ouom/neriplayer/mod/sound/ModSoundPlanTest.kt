@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSoundNode
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.ModGroup
+import moe.ouom.neriplayer.mod.store.ModHalt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,6 +125,18 @@ class ModSoundPlanTest {
         for (reason in AudioChainReason.entries) {
             output = AudioChainStatus(reason)
             assertEquals(reason.id, sound.status("a").reason)
+        }
+    }
+
+    @Test
+    fun aStoppedModDoesNotPassOffTheSoundOfAnotherAsItsOwn() {
+        val stopped = mod("b", node("b"), at = 2)
+        for (off in listOf(stopped.copy(enabled = false), stopped.copy(halt = ModHalt.Faulty), stopped.copy(group = ModGroup(running = false, grants = stopped.grants)))) {
+            mods.value = listOf(mod("a", node("a"), at = 1), off)
+            assertEquals(listOf("a"), chain)
+            assertEquals(ModSoundStatus(null, 0.4f, 2f), sound.status("a"))
+            assertEquals(ModSoundStatus("none"), sound.status("b"))
+            assertEquals(JsonPrimitive(false), sound.describe("b")["active"])
         }
     }
 

@@ -187,8 +187,8 @@ public:
         limiter_.configure(format.sampleRate);
     }
 
-    void setParams(const ChainParams& params, bool /*snap*/) override {
-        limiter_.setParams(dbToGain(params[0]), params[1]);
+    void setParams(const ChainParams& params, bool snap) override {
+        limiter_.setParams(dbToGain(params[0]), params[1], snap);
     }
 
     void reset() override {
@@ -304,14 +304,17 @@ void PeakLimiter::configure(double sampleRate) {
     reset();
 }
 
-void PeakLimiter::setParams(float ceiling, float releaseMs) {
-    ceiling_ = ceiling;
+void PeakLimiter::setParams(float ceiling, float releaseMs, bool snap) {
+    // 上一次移动时记下的峰值早就过时了
+    if (ceiling_.settled()) peak_ = lastPeak_ = 0.0f;
+    ceiling_.set(ceiling, snap);
     release_ = timeCoefficient(sampleRate_, releaseMs);
 }
 
 void PeakLimiter::reset() {
     gain_ = 1.0f;
     held_ = 0;
+    peak_ = lastPeak_ = 0.0f;
 }
 
 float PeakLimiter::takeMinGain() {
@@ -320,7 +323,22 @@ float PeakLimiter::takeMinGain() {
     return lowest;
 }
 
+// 返回这一段之前的最近峰值，再把这一段记下来
+float PeakLimiter::listen(float highest, int frames) {
+    const float recent = std::max(peak_, lastPeak_);
+    peak_ = std::max(peak_, highest);
+    peakFrames_ += frames;
+    if (peakFrames_ >= holdFrames_) {
+        lastPeak_ = peak_;
+        peak_ = 0.0f;
+        peakFrames_ = 0;
+    }
+    return recent;
+}
+
 void PeakLimiter::process(const ChainBlock& block) {
+    const bool moving = !ceiling_.settled();
+    const auto ceiling = ceiling_.ramp(block);
     // 绝大多数时候一个样本都没越线，先整段看一遍最大值
     float highest = 0.0f;
     for (int channel = 0; channel < block.channels; ++channel) {
@@ -329,13 +347,17 @@ void PeakLimiter::process(const ChainBlock& block) {
             highest = std::max(highest, std::fabs(data[i]));
         }
     }
-    if (gain_ == 1.0f && highest <= ceiling_) return;
+    // 上限移动时增益要跟着它一路走。只在波峰越线时才压，每个波峰都会被削出一个折角
+    float recent = moving ? listen(highest, block.frames) : 0.0f;
+    if (gain_ == 1.0f && std::max(recent, highest) <= std::min(ceiling.start, ceiling.end)) return;
     for (int i = 0; i < block.frames; ++i) {
-        float level = 0.0f;
+        const float limit = ceiling.at(i);
+        float level = recent;
         for (int channel = 0; channel < block.channels; ++channel) {
             level = std::max(level, std::fabs(block.data[static_cast<size_t>(channel)][i]));
         }
-        const float allowed = level > ceiling_ ? ceiling_ / level : 1.0f;
+        if (moving) recent = level;
+        const float allowed = level > limit ? limit / level : 1.0f;
         if (allowed <= gain_) {
             gain_ = allowed;
             held_ = holdFrames_;
@@ -348,7 +370,7 @@ void PeakLimiter::process(const ChainBlock& block) {
         minGain_ = std::min(minGain_, gain_);
         for (int channel = 0; channel < block.channels; ++channel) {
             float& sample = block.data[static_cast<size_t>(channel)][i];
-            sample = clampf(sample * gain_, -ceiling_, ceiling_);
+            sample = clampf(sample * gain_, -limit, limit);
         }
     }
 }
