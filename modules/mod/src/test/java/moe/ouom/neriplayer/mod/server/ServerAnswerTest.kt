@@ -23,7 +23,7 @@ class ServerAnswerTest {
 
     @Test
     fun whatTheAppDecidesCannotBeChanged() {
-        for (name in listOf("Set-Cookie", "Connection", "content-length", "Access-Control-Allow-Origin")) {
+        for (name in listOf("Set-Cookie", "Referrer-Policy", "Connection", "content-length", "Access-Control-Allow-Origin")) {
             assertEquals("the header $name is set by the app", refusal("""{"headers":{"$name":"x"}}"""))
         }
         assertEquals("the header X-A is not usable", refusal("""{"headers":{"X-A":"b\r\nSet-Cookie: c"}}"""))

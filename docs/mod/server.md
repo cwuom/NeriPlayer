@@ -55,11 +55,13 @@ curl -H "Authorization: Bearer 密钥" http://手机地址:8790/now
 
 | 带法 | 适合 |
 |---|---|
-| 地址后面加 `?key=密钥` | 用浏览器打开。打开过一次以后浏览器会记住，网页里的请求不用再带 |
+| 地址后面加 `?key=密钥` | 用浏览器打开。应用会把浏览器带到 `/~密钥/` 开头的网址，网页里的请求不用再带 |
 | 请求头 `Authorization: Bearer 密钥` | 命令行、快捷指令、其他程序 |
-| 应用给浏览器设置的 Cookie | 自动的，不用管 |
+| 网址以 `/~密钥/` 开头 | 自动的，不用管。脚本收到的 `path` 里没有这一段 |
 
 用户在模组详情页可以复制带密钥的地址、显示二维码、更换密钥。更换以后旧地址马上失效，正在连着的也会断开。
+
+网页里的图片、脚本和 `fetch` 写成 `api/next` 或 `/api/next` 都可以，应用认得出是哪个网页发来的。密钥在网址里，所以网址不要发给别人；浏览器只把它告诉同一个端口，不会告诉别的网站。
 
 模组自己要用地址时（例如在弹窗里显示），调用 `await neri.server.address()`：
 
@@ -147,7 +149,7 @@ new EventSource('/events').onmessage = (event) => {
 - **会改动东西的都用 `POST`。** 浏览器、聊天软件会自己预先打开链接，用 `GET /next` 切歌会莫名其妙地跳歌。
 - **歌名用 `textContent` 放进网页。** 歌名来自网络，拼进 `innerHTML` 等于让别人在你的网页里写代码。
 - 别的网站的网页默认访问不了这个端口。确实需要时写明是哪些：`origins: ['https://example.com']`，对方用 `Authorization` 头带密钥。不支持 `*`。
-- 应用会加上 `Cache-Control: no-store` 等几个请求头，`Set-Cookie`、`Access-Control-…`、`Content-Length` 不能自己写。
+- 应用会加上 `Cache-Control: no-store` 等几个请求头，`Set-Cookie`、`Referrer-Policy`、`Access-Control-…`、`Content-Length` 不能自己写。
 
 ## 什么时候能访问
 
