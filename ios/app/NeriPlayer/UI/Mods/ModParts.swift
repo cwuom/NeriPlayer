@@ -29,15 +29,32 @@ struct ModArt: Equatable {
         self.layers = layers
     }
 
-    /// 导航栏只收图片。没有自己指定颜色时，跟着选中与否变色
+    /// 导航栏只收图片。都没有指定颜色时，跟着选中与否变色；有的指定、有的没指定时，没指定的跟着深浅色走
     func image(size: CGFloat) -> UIImage {
-        let drawn = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { renderer in
+        guard layers.contains(where: { $0.color != nil }) else { return draw(size: size, ink: .black).withRenderingMode(.alwaysTemplate) }
+        let light = draw(size: size, ink: .black).withRenderingMode(.alwaysOriginal)
+        guard layers.contains(where: { $0.color == nil }) else { return light }
+        let both = UIImageAsset()
+        // 屏幕倍数也要写上，不写会按一倍算，图标变得很大
+        func traits(_ style: UIUserInterfaceStyle) -> UITraitCollection {
+            UITraitCollection {
+                $0.userInterfaceStyle = style
+                $0.displayScale = light.scale
+            }
+        }
+        both.register(light, with: traits(.light))
+        both.register(draw(size: size, ink: .white).withRenderingMode(.alwaysOriginal), with: traits(.dark))
+        return both.image(with: traits(UITraitCollection.current.userInterfaceStyle))
+    }
+
+    private func draw(size: CGFloat, ink: Color) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { renderer in
             let context = renderer.cgContext
             context.scaleBy(x: size / 24, y: size / 24)
             for layer in layers {
                 context.setAlpha(layer.opacity)
                 context.addPath(layer.path.cgPath)
-                let color = UIColor(layer.color ?? .black).cgColor
+                let color = UIColor(layer.color ?? ink).cgColor
                 if let line = layer.line {
                     context.setStrokeColor(color)
                     context.setLineWidth(line)
@@ -50,7 +67,6 @@ struct ModArt: Equatable {
                 }
             }
         }
-        return drawn.withRenderingMode(layers.contains { $0.color != nil } ? .alwaysOriginal : .alwaysTemplate)
     }
 }
 
@@ -98,11 +114,14 @@ struct ModGlyph: View {
 struct ModTile: View {
     let look: ModLook
     var size: CGFloat = 40
+    /// 当封面用时按封面的大小和圆角铺满，不写就是一个小方块
+    var frame: CGSize?
+    var cornerRadius: CGFloat?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let isDark = scheme == .dark
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        let isDark = scheme == .dark, box = frame ?? CGSize(width: size, height: size)
+        RoundedRectangle(cornerRadius: cornerRadius ?? size * 0.26, style: .continuous)
             .fill(Color(hue: look.hue, softness: isDark ? 0.36 : 0.52, lightness: isDark ? 0.27 : 0.86))
             .overlay {
                 Group {
@@ -114,7 +133,7 @@ struct ModTile: View {
                 }
                 .foregroundStyle(Color(hue: look.hue, softness: isDark ? 0.60 : 0.58, lightness: isDark ? 0.84 : 0.28))
             }
-            .frame(width: size, height: size)
+            .frame(width: box.width, height: box.height)
             .accessibilityHidden(true)
     }
 }
@@ -237,7 +256,8 @@ struct ModFieldRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 label
                 TextField(text: $text) { Text(verbatim: field.title) }
-                    .foregroundStyle(.secondary)
+                    // 弹窗里要像已经填好的内容，灰色的会被当成提示
+                    .foregroundStyle(isLive ? .primary : .secondary)
                     .focused($isFocused)
                     .submitLabel(.done)
                     .onChange(of: text) { if isLive { onText(text) } }

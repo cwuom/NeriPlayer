@@ -16,6 +16,7 @@ import platform.darwin.ifaddrs
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.IFF_LOOPBACK
+import platform.posix.IFF_POINTOPOINT
 import platform.posix.IFF_UP
 import platform.posix.sockaddr_in
 import platform.posix.sockaddr_in6
@@ -24,6 +25,7 @@ import platform.posix.sockaddr_in6
 class NetworkInterface private constructor(val name: String, private val flags: Int, val inetAddresses: List<InetAddress>) {
     val isUp: Boolean get() = flags and IFF_UP != 0
     val isLoopback: Boolean get() = flags and IFF_LOOPBACK != 0
+    val isPointToPoint: Boolean get() = flags and IFF_POINTOPOINT != 0
 
     companion object {
         fun getByInetAddress(address: InetAddress): NetworkInterface? = getNetworkInterfaces().firstOrNull { address in it.inetAddresses }

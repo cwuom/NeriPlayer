@@ -9,7 +9,8 @@ enum ModRightText: String, CaseIterable {
     case platformRead = "platform.read", platformWrite = "platform.write", server, serverLan = "server.lan", menu = "ui.menu", toast = "ui.toast"
     case dialog = "ui.dialog", share = "ui.share", background = "ui.background", effect = "ui.effect", icon = "ui.icon", theme = "ui.theme", text = "ui.text"
     case audioEffects = "audio.effects", audioRead = "audio.read", historyRead = "history.read", downloadsRead = "downloads.read"
-    case downloadsWrite = "downloads.write", vibrate = "ui.vibrate", volume = "player.volume"
+    case downloadsWrite = "downloads.write", vibrate = "ui.vibrate", volume = "player.volume", device = "device.state", historyModify = "history.modify"
+    case gesture = "ui.gesture", page = "ui.page", bar = "ui.bar"
 
     var title: LocalizedStringResource {
         switch self {
@@ -48,6 +49,11 @@ enum ModRightText: String, CaseIterable {
         case .downloadsWrite: "下载和删除歌曲"
         case .vibrate: "震动"
         case .volume: "调整音量"
+        case .device: "了解手机状态"
+        case .historyModify: "过问最近播放"
+        case .gesture: "接管播放页手势"
+        case .page: "添加页面"
+        case .bar: "在首页、媒体库和探索页添加入口"
         }
     }
 
@@ -61,14 +67,14 @@ enum ModRightText: String, CaseIterable {
         case .storage: "保存自己的缓存和记录，读不到你的文件"
         case .source: "在探索页、媒体库和搜索里添加歌曲，并提供播放地址"
         case .account: "你在它的登录框里填写的账号和密码会交给模组"
-        case .playerRead: "知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器"
+        case .playerRead: "知道当前歌曲、播放状态和进度，也知道音质、音量、定时停止，以及声音从扬声器还是耳机出来。能联网的模组可以把这些发给它的服务器"
         case .playerControl: "播放、暂停、切歌和调整进度"
-        case .playbackModify: "播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列"
+        case .playbackModify: "播放任何歌曲前都会问它。它可以换成别的音频、换音质、不让播放、决定下一首和放完以后接着放什么，或者重排整个队列"
         case .lyricsModify: "歌词显示前可以改写或补充"
         case .searchModify: "能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器"
         case .listsModify: "打开歌单和首页时能看到里面有什么，可以隐藏、重新排序、改显示的名字。存着的歌单不会变"
-        case .metadataModify: "正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先"
-        case .downloads: "下载前可以拦下一首歌，下载完会收到通知"
+        case .metadataModify: "正在播放的歌可以换上它给的歌名、歌手和封面，通知、锁屏和车机上显示的文字也可以由它决定。你自己改过的歌名和封面优先"
+        case .downloads: "下载前可以拦下一首歌，可以修正写进文件里的歌名和歌手，下载完会收到通知"
         case .libraryRead: "读取你的歌单和里面的歌曲，还有收藏的歌曲、歌单、专辑和歌手"
         case .libraryWrite: "可以新建歌单、改名和排序，往歌单和收藏里添加或移出歌曲，收藏或取消收藏歌单、专辑和歌手。删除歌单每次都会先问你"
         case .platformRead: "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里的歌单、收藏的专辑和歌手、每日推荐和稍后再看，并在这些平台上搜索。能联网的模组可以把这些发出去。拿不到登录凭据"
@@ -78,7 +84,7 @@ enum ModRightText: String, CaseIterable {
         case .menu: "在播放页的更多菜单里添加操作"
         case .toast: "弹出带有模组名字的短提示"
         case .dialog: "在你点了它的菜单或按钮以后弹出窗口，写明模组的名字"
-        case .share: "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。不能读取剪贴板"
+        case .share: "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。你分享歌曲时，附带的文字也可以由它改写。不能读取剪贴板"
         case .background: "修改播放页动态背景的颜色、速度，或换成自己的画面"
         case .effect: "在播放页和封面上叠加画面，持续掉帧时会自动关闭"
         case .icon: "更换底部导航栏的图标，并在首页标题旁加一个小装饰"
@@ -89,8 +95,13 @@ enum ModRightText: String, CaseIterable {
         case .historyRead: "可以看到你听过的每一首歌、听了多少次和多久，以及是哪一天听的。能联网的模组可以把这些发出去。只能看，不能修改或删除"
         case .downloadsRead: "可以看到你下载了哪些歌、文件多大和什么时候下载的，看不到文件在哪里。能联网的模组可以把这份名单发出去"
         case .downloadsWrite: "可以替你下载歌曲，或者删掉已经下载的文件。每次都会先列出歌曲问你"
-        case .vibrate: "让手机短短地震一下。一次最长 1 秒，也不能一直震个不停"
+        case .vibrate: "用点击、心跳、蓄力等触感给你反馈。一次最长 1 秒，也不能一直震个不停"
         case .volume: "读取和调整手机的媒体音量。iOS 只让用户自己调音量，所以这一项在这里不起作用"
+        case .device: "知道用的是 Wi-Fi 还是流量、是否在充电、应用是否开着、界面是深色还是浅色。不知道是哪个 Wi-Fi，也不知道电量"
+        case .historyModify: "歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录"
+        case .gesture: "你在播放页、封面和歌词上双击、长按、滑动或拖动封面时，可以由它来处理，应用原来的操作会让给它。它只知道是哪种手势，不知道手指在哪里"
+        case .page: "能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码"
+        case .bar: "能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮"
         }
     }
 
@@ -131,6 +142,11 @@ enum ModRightText: String, CaseIterable {
         case .downloadsWrite: "square.and.arrow.down.on.square"
         case .vibrate: "iphone.radiowaves.left.and.right"
         case .volume: "speaker.wave.2"
+        case .device: "iphone"
+        case .historyModify: "clock.badge.checkmark"
+        case .gesture: "hand.tap"
+        case .page: "rectangle.on.rectangle"
+        case .bar: "rectangle.topthird.inset.filled"
         }
     }
 

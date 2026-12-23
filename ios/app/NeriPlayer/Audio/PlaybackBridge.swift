@@ -13,6 +13,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     var onDetails: ((AudioDetails) -> Void)?
     /// 换了耳机、音箱，按设备存的音效要跟着换
     var onOutputChanged: ((SoundOutput) -> Void)?
+    private var outputFollowers: [(SoundOutput) -> Void] = []
     private(set) var output = SoundOutput()
     private var mixesWithOthers = false
 
@@ -160,6 +161,12 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         return SoundOutput(route: route, name: port.portName)
     }
 
+    /// 马上报一次现在的，以后每次换设备再报
+    func followOutput(_ tell: @escaping (SoundOutput) -> Void) {
+        outputFollowers.append(tell)
+        tell(output)
+    }
+
     private func outputMayHaveChanged() {
         let now = Self.currentOutput()
         guard now != output else { return }
@@ -167,6 +174,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         // 设备名常带着人名，不写进日志
         Self.log.notice("output is now \(String(describing: now.route), privacy: .public)")
         onOutputChanged?(now)
+        outputFollowers.forEach { $0(now) }
     }
 
     /// 激活要等系统的音频服务答复，机器忙时能等上几百毫秒，所以放到后台做。

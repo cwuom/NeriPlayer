@@ -16,6 +16,7 @@ struct NowPlayingView: View {
     @State private var showsTools = false
     @State private var showsSkips = false
     @State private var picture: PictureRequest?
+    @State private var claims = TouchClaims()
     @Namespace private var shared
 
     var body: some View {
@@ -36,7 +37,10 @@ struct NowPlayingView: View {
             // 折叠屏的状态栏在侧边，顶上不留安全区，按键会贴到屏幕边缘
             .padding(.top, proxy.safeAreaInsets.top < 8 && size.height > 520 ? 10 : 0)
             .animation(Motion.cover, value: fold?.isBent)
+            .contentShape(.rect)
+            .modTouches(.player)
         }
+        .environment(\.touchClaims, claims)
         .foregroundStyle(.white)
         .tint(.white)
         .background { PlayerBackground() }
@@ -63,8 +67,25 @@ struct NowPlayingView: View {
             pane = .lyrics
             router.opensLyrics = false
         }
+        .onChange(of: router.playerSpot, initial: true) { _, spot in
+            guard let spot else { return }
+            router.playerSpot = nil
+            show(spot)
+        }
         .persistentSystemOverlays(pane == .lyrics ? .hidden : .automatic)
     }
+
+    /// 模组要看的地方
+    private func show(_ spot: ModPlayerSpot) {
+        switch spot {
+        case .lyrics: pane = .lyrics
+        case .queue: pane = .queue
+        case .cover: zoom()
+        default: pane = .cover
+        }
+    }
+
+    private func zoom() { if let cover = app.player.song?.coverUrl { picture = PictureRequest(references: [cover]) } }
 
     // MARK: 竖屏
 
@@ -112,7 +133,7 @@ struct NowPlayingView: View {
                         cover(min(max(size.height - 240, 64), 132))
                         titles(titleFont: .headline, artistFont: .subheadline)
                         Spacer(minLength: 0)
-                        FavoriteButton()
+                        FavoriteButton().claimsTouches()
                     }
                     .frame(width: width)
                 } else {
@@ -155,7 +176,7 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func panel(horizontalPadding: CGFloat, isLarge: Bool) -> some View {
         if pane == .queue {
-            QueueView(horizontalPadding: horizontalPadding)
+            QueueView(horizontalPadding: horizontalPadding).claimsTouches()
         } else {
             LyricsView(horizontalPadding: horizontalPadding, scale: isLarge ? 1.3 : 1)
         }
@@ -220,6 +241,7 @@ struct NowPlayingView: View {
             .accessibilityLabel("更多操作")
         }
         .buttonStyle(.pressable)
+        .claimsTouches()
     }
 
     private func setSpeed(_ value: Float) {
@@ -228,7 +250,7 @@ struct NowPlayingView: View {
     }
 
     private func cover(_ width: CGFloat) -> some View {
-        CoverPager(size: width) { pane = .lyrics } zoom: { if let cover = app.player.song?.coverUrl { picture = PictureRequest(references: [cover]) } }
+        CoverPager(size: width) { pane = .lyrics } zoom: { zoom() }
             .matchedGeometryEffect(id: "cover", in: shared)
             // 暂停时缩小，播放时弹回来
             .scaleEffect(app.player.isPlaying ? 1 : 0.88)
@@ -241,7 +263,7 @@ struct NowPlayingView: View {
         HStack(alignment: .center, spacing: 12) {
             titles(titleFont: .title3.weight(.semibold), artistFont: .body)
             Spacer(minLength: 0)
-            FavoriteButton()
+            FavoriteButton().claimsTouches()
         }
     }
 
@@ -252,7 +274,7 @@ struct NowPlayingView: View {
                 .onTapGesture { pane = .cover }
             titles(titleFont: .headline, artistFont: .subheadline)
             Spacer(minLength: 0)
-            FavoriteButton()
+            FavoriteButton().claimsTouches()
         }
     }
 
@@ -277,7 +299,8 @@ struct NowPlayingView: View {
         }
         .contentShape(.rect)
         .contextMenu {
-            if let song = app.player.song {
+            // 长按由模组接手时，应用自己的菜单让开
+            if let song = app.player.song, app.mods.gestures["player"]?.taken.contains(TouchKind.longPress) != true {
                 Button("复制歌名", systemImage: "doc.on.doc") { copyText(song.title, app: app) }
                 if !song.artist.isEmpty { Button("复制歌手", systemImage: "music.microphone") { copyText(song.artist, app: app) } }
                 Button("复制歌名和歌手", systemImage: "text.quote") { copyText([song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "), app: app) }
@@ -296,6 +319,7 @@ struct NowPlayingView: View {
             transport(scale)
             tools(isWide: isWide).environment(\.controlScale, scale)
         }
+        .claimsTouches()
     }
 
     private func transport(_ scale: CGFloat) -> some View {
@@ -448,135 +472,6 @@ nonisolated struct Fold: Equatable {
                 x: frame.minX - margins.leading, y: frame.minY - margins.top,
                 width: frame.width + margins.leading + margins.trailing, height: frame.height + margins.top + margins.bottom
             ), isBent: region.isActive)
-        }
-    }
-}
-
-/// 当前歌的大封面。换歌时新旧两张交叉淡化
-private struct ArtworkView: View {
-    let size: CGFloat
-    var cornerRadius: CGFloat = 14
-    /// 刚用手指滑过来的封面已经在原位，再淡一次反而会闪
-    var fades = true
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let image = image
-        ZStack {
-            shape.fill(.white.opacity(0.08))
-            if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).id(ObjectIdentifier(image)).transition(.opacity)
-            } else {
-                Image(systemName: "music.note").font(.system(size: size * 0.28, weight: .medium)).foregroundStyle(.white.opacity(0.35))
-            }
-        }
-        .animation(fades ? .smooth(duration: 0.5) : nil, value: image)
-        .overlay {
-            if let layer = app.mods.scene.cover, let image, size > 120 { ModPicture(layer: layer, patience: ModPicture.coverPatience, shortSide: 1080, cover: image).id(layer.key) }
-        }
-        .frame(width: size, height: size)
-        .clipShape(shape)
-    }
-
-    /// 内存里有就直接用；没有时留着上一张，等新的到了再换
-    private var image: UIImage? {
-        guard let cover = app.player.song?.coverUrl else { return nil }
-        return ImagePipeline.shared.cached(cover, pixels: 1080) ?? app.player.artwork
-    }
-}
-
-/// 可以左右滑动切歌的封面，滑动时旁边能看到上一首和下一首
-private struct CoverPager: View {
-    let size: CGFloat
-    let open: () -> Void
-    /// 长按看大图，能放大，也能存到相册
-    let zoom: () -> Void
-
-    init(size: CGFloat, open: @escaping () -> Void, zoom: @escaping () -> Void) {
-        self.size = size
-        self.open = open
-        self.zoom = zoom
-    }
-
-    @Environment(AppModel.self) private var app
-    @State private var offset: CGFloat = 0
-    @State private var fades = true
-    @GestureState private var isTouching = false
-
-    var body: some View {
-        let step = size + 28
-        ZStack {
-            if offset > 0, let song = neighbor(-1) { side(song).offset(x: offset - step) }
-            if offset < 0, let song = neighbor(1) { side(song).offset(x: offset + step) }
-            ArtworkView(size: size, fades: fades).offset(x: offset)
-        }
-        .frame(width: size, height: size)
-        .contentShape(.rect)
-        .onTapGesture(perform: open)
-        .onLongPressGesture(minimumDuration: 0.45, perform: zoom)
-        .gesture(swipe(step: step))
-        .onChange(of: app.player.song?.key) { settle() }
-        .task(id: app.player.song?.key) { await preload() }
-        .onChange(of: isTouching) { _, touching in
-            // 手势被系统打断时没有结束回调，封面不能停在半路
-            if !touching, fades, offset != 0 { withAnimation(Motion.cover) { offset = 0 } }
-        }
-    }
-
-    private func neighbor(_ step: Int) -> Song? {
-        let index = app.player.queueIndex + step
-        return app.player.queue.indices.contains(index) ? app.player.queue[index] : nil
-    }
-
-    private func side(_ song: Song) -> some View {
-        CoverImage(reference: song.coverUrl, size: size, cornerRadius: 14)
-    }
-
-    private func swipe(step: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
-            .updating($isTouching) { _, touching, _ in touching = true }
-            .onChanged { value in
-                let shift = value.translation.width
-                // 那一边没有歌时拉不动
-                offset = neighbor(shift < 0 ? 1 : -1) == nil ? shift * 0.18 : shift
-            }
-            .onEnded { value in
-                let direction = offset < 0 ? 1 : -1
-                guard abs(value.predictedEndTranslation.width) > size * 0.45, value.translation.width * offset > 0, neighbor(direction) != nil else {
-                    withAnimation(Motion.cover) { offset = 0 }
-                    return
-                }
-                fades = false
-                let target = app.player.queueIndex + direction
-                withAnimation(.snappy(duration: 0.26)) { offset = direction > 0 ? -step : step } completion: {
-                    app.core.player.jumpTo(index: Int32(target))
-                    // 一起听时可能不让切，歌没换就把封面滑回来
-                    guard app.core.player.current.queue.index != Int32(target) else { return }
-                    fades = true
-                    withAnimation(Motion.cover) { offset = 0 }
-                }
-            }
-    }
-
-    /// 新歌已经接上，中间这张换成它，位置归零，看起来没有跳动
-    private func settle() {
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { offset = 0 }
-        guard !fades else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            fades = true
-        }
-    }
-
-    /// 停下来一会儿再取两边的封面，连续切歌时不白下
-    private func preload() async {
-        try? await Task.sleep(for: .seconds(1.5))
-        for step in [1, -1] {
-            guard !Task.isCancelled, let cover = neighbor(step)?.coverUrl else { continue }
-            _ = await ImagePipeline.shared.image(cover, pixels: 1080)
         }
     }
 }

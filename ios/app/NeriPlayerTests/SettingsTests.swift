@@ -50,20 +50,33 @@ struct SettingsTests {
         #expect(reopened.look == LookSettings() && reopened.hasConsented)
     }
 
-    /// 只崩过一次可能是碰巧，连着两次才停下来
-    @Test func safeModeWaitsForTheSecondCrash() {
-        #expect(!LaunchGuard.shouldPause(after: 0) && !LaunchGuard.shouldPause(after: 1) && LaunchGuard.shouldPause(after: 2))
+    /// 只崩过一次可能是碰巧，连着两次才停下来，用上了才重新算
+    @Test func safeModeWaitsForTheSecondCrash() throws {
+        let name = "test.launch.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        for isLast in [false, true] {
+            let tally = LaunchTally(store: store)
+            #expect(!tally.isSafeMode)
+            tally.begin()
+            #expect(LaunchTally(store: store).isSafeMode == isLast)
+        }
+        // 安全模式里又退出，下次还在安全模式
+        LaunchTally(store: store).begin()
+        #expect(LaunchTally(store: store).isSafeMode)
+        LaunchTally(store: store).settled()
+        #expect(!LaunchTally(store: store).isSafeMode)
     }
 
     /// 只有窗口出来以后没用上的才算，系统在后台拉起来又收走的不算
-    @Test func backgroundLaunchesAreNotCounted() {
-        let store = UserDefaults.standard, key = "launch.unfinished", saved = store.integer(forKey: key)
-        defer { store.set(saved, forKey: key) }
-        LaunchGuard.settled()
-        LaunchGuard.begin()
-        #expect(store.integer(forKey: key) == 1, "建根状态时崩溃也要算")
-        LaunchGuard.built()
-        #expect(store.integer(forKey: key) == 0)
+    @Test func backgroundLaunchesAreNotCounted() throws {
+        let name = "test.launch.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        for _ in 1...3 {
+            let tally = LaunchTally(store: store)
+            tally.begin()
+            tally.built()
+            #expect(!LaunchTally(store: store).isSafeMode)
+        }
     }
 
     /// 没自己选过平台时，搜索默认跟着地区走

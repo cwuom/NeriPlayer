@@ -14,7 +14,7 @@ nonisolated struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         for row in arrange(subviews, width: bounds.width) {
             for (index, x) in zip(row.items, row.xs) {
-                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y), proposal: .unspecified)
+                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y + row.height / 2), anchor: .leading, proposal: .unspecified)
             }
         }
     }

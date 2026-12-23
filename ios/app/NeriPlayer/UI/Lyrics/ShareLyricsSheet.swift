@@ -94,7 +94,7 @@ struct ShareLyricsSheet: View {
             Button("复制", systemImage: "doc.on.doc") { copyText(text, app: app); dismiss() }
             ShareLink("发文字", item: "\(text)\n\n— \(song.title) · \(song.artist)")
             NavigationLink {
-                LyricCardDesigner(content: LyricCardContent(title: song.title, artist: song.artist, lines: chosen.map { .init(text: $0.text, translation: $0.translation) }), coverReference: song.coverUrl)
+                LyricCardDesigner(content: LyricCardContent(title: song.title, artist: song.artist, lines: chosen.map { .init(text: $0.text, translation: $0.translation) }), song: song)
             } label: { Label("做成图片", systemImage: "photo").frame(maxWidth: .infinity) }
             .buttonStyle(.borderedProminent)
         }
@@ -114,7 +114,7 @@ struct ShareLyricsSheet: View {
 /// 选版式、比例和颜色，上面实时看效果
 struct LyricCardDesigner: View {
     let content: LyricCardContent
-    let coverReference: String?
+    let song: Song
     @Environment(AppModel.self) private var app
     @State private var cover: UIImage?
     @State private var seed: CardColor?
@@ -122,7 +122,7 @@ struct LyricCardDesigner: View {
     @State private var preview: LyricCardRenderer.Output?
     @State private var shared: SharedCard?
 
-    private struct SharedCard: Identifiable { let id = UUID(); let url: URL }
+    private struct SharedCard: Identifiable { let id = UUID(); let url: URL; let note: String? }
     private struct RenderKey: Equatable { var style: LyricCardStyle; var cover: ObjectIdentifier?; var isReady: Bool }
 
     private static let colors: [UInt32] = [0x1D1C21, 0xF7F3EA, 0xC8553D, 0xE0A458, 0x4F7C62, 0x3D6B8C, 0x5B4B8A, 0xB5657B]
@@ -152,8 +152,8 @@ struct LyricCardDesigner: View {
                 Button("分享", systemImage: "square.and.arrow.up", action: share).disabled(seed == nil)
             }
         }
-        .sheet(item: $shared) { ActivityView(url: $0.url).presentationDetents([.medium, .large]) }
-        .task { if seed == nil { await use(coverReference.asyncImage()) } }
+        .sheet(item: $shared) { ActivityView(url: $0.url, note: $0.note).presentationDetents([.medium, .large]) }
+        .task { if seed == nil { await use(song.coverUrl.asyncImage()) } }
         .task(id: RenderKey(style: app.settings.lyricCard, cover: cover.map(ObjectIdentifier.init), isReady: seed != nil)) {
             guard let seed else { return }
             let output = await LyricCardRenderer(content: content, style: app.settings.lyricCard, cover: cover, seed: seed).render(pixels: 810)
@@ -205,7 +205,7 @@ struct LyricCardDesigner: View {
                         if picked != nil {
                             Button("用回封面") {
                                 picked = nil
-                                Task { await use(coverReference.asyncImage()) }
+                                Task { await use(song.coverUrl.asyncImage()) }
                             }
                         }
                     }
@@ -306,7 +306,7 @@ struct LyricCardDesigner: View {
             guard let data = await finished() else { return }
             let url = URL.temporaryDirectory.appending(path: "NeriPlayer.png")
             try data.write(to: url, options: .atomic)
-            shared = SharedCard(url: url)
+            shared = SharedCard(url: url, note: await app.mods.note(for: song))
         }
     }
 }
@@ -322,6 +322,9 @@ private extension String? {
 /// 系统的分享面板
 struct ActivityView: UIViewControllerRepresentable {
     let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+    var note: String?
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url as Any] + (note.map { [$0] } ?? []), applicationActivities: nil)
+    }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

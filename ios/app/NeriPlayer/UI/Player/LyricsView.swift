@@ -12,6 +12,7 @@ struct LyricsView: View {
     @State private var active: Int?
     @State private var isBrowsing = false
     @State private var resumeTask: Task<Void, Never>?
+    @State private var tapTask: Task<Void, Never>?
 
     private var model: LyricsModel { app.lyrics }
 
@@ -76,17 +77,17 @@ struct LyricsView: View {
     }
 
     private func list(synced: Bool) -> some View {
-        let settings = app.settings.lyrics
+        let settings = app.settings.lyrics, wish = app.mods.gestures[TouchArea.lyrics.rawValue]
         return ScrollViewReader { scroller in
             ScrollView {
                 // 几百行文字，懒加载只排看得见的
                 LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale * settings.lineSpacing) {
                     ForEach(model.rows) { row in
                         LyricRowView(row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, scale: scale, settings: settings) {
-                            if synced { play(from: row) }
+                            if synced { tapped(row) }
                         }
                         .contextMenu {
-                            if !row.isInterlude {
+                            if !row.isInterlude, wish?.taken.contains(TouchKind.longPress) != true {
                                 Button("分享歌词", systemImage: "square.and.arrow.up") { open(.lyricShare(line: row.id)) }
                                 Button("复制这一句", systemImage: "doc.on.doc") { copyText([row.text, row.translation].compactMap { $0 }.joined(separator: "\n"), app: app) }
                                 if synced { Button("从这一句开始放", systemImage: "play") { play(from: row) } }
@@ -121,6 +122,19 @@ struct LyricsView: View {
             }
         }
         .haptic(.selection, trigger: isBrowsing) { _, new in new }
+        .modTouches(.lyrics) { tapTask?.cancel() }
+    }
+
+    /// 模组接手了双击时要等一会儿才算数，不然双击的第一下就跳过去了
+    private func tapped(_ row: LyricRow) {
+        guard app.mods.gestures[TouchArea.lyrics.rawValue]?.taken.contains(TouchKind.doubleTap) == true else { return play(from: row) }
+        tapTask?.cancel()
+        let song = app.player.song?.key
+        tapTask = Task {
+            try? await Task.sleep(for: .seconds(TouchTrackRecognizer.doubleTapGap))
+            // 等的时候换了歌就不点了，点的是上一首的歌词
+            if !Task.isCancelled, app.player.song?.key == song { play(from: row) }
+        }
     }
 
     /// 当前句停在偏上的位置，下面留出要唱的几句

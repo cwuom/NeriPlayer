@@ -44,6 +44,37 @@ struct CoverImage: View {
     }
 }
 
+/// 任意比例的网络图片，填满给它的地方。[symbol] 为空时没有载入就什么也不画，露出垫在下面的内容
+struct WebPicture: View {
+    let reference: String?
+    let size: CGSize
+    var cornerRadius: CGFloat = 0
+    var symbol: String?
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var picture = Fetched<UIImage>()
+
+    var body: some View {
+        // 按长边解码，窄的那边裁掉以后也还清楚
+        let pixels = min(1080, Int(max(size.width, size.height) * displayScale)), shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let image = picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: pixels) }) { await ImagePipeline.shared.image($0, pixels: pixels) }
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).transition(.opacity)
+            } else if let symbol {
+                Rectangle().fill(.fill.tertiary)
+                Image(systemName: symbol).font(.title).foregroundStyle(.tertiary)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+    }
+}
+
 /// 一个标识对应一份要异步取的东西。从 `body` 里发起，不靠 `task`：
 /// 页面被别的页面盖住时插进来的视图，系统不会补发出现事件，图会一直空着
 @Observable

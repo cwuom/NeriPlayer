@@ -111,18 +111,8 @@ struct ModShelf: View {
         if let source = sources.first(where: { $0.id == chosen }) ?? sources.first {
             VStack(spacing: 14) {
                 if sources.count > 1 { ModSourceChips(sources: sources, selected: source) { chosen = $0.id } }
-                ModSignInNotice(source: source, needsAccount: true)
-                if source.login == .notNeeded {
-                    HStack(spacing: 10) {
-                        if source.canCreate { ShelfButton("新建歌单", symbol: "plus") { isNaming = true } }
-                        ShelfButton("刷新", symbol: "arrow.clockwise") { refreshes += 1 }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                RemoteRows(
-                    key: "mod-\(source.accountKey)-\(app.mods.playlistRevision)-\(refreshes)", zoom: zoom, source: source.id, isQuiet: source.login != .notNeeded
-                ) { try await $0.remotePlaylists(platform: .mod, serverId: source.id) }
-                    .id(source.id)
+                // 模组自己画的一页，歌单这些都由它来安排
+                if let page = source.page { ModPageTab(link: page) } else { playlists(of: source) }
             }
             .modifier(ModPlaylistNaming(isPresented: $isNaming, action: "创建") { name in
                 app.perform {
@@ -131,6 +121,22 @@ struct ModShelf: View {
                 }
             })
         }
+    }
+
+    @ViewBuilder
+    private func playlists(of source: ModSource) -> some View {
+        ModSignInNotice(source: source, needsAccount: true)
+        if source.login == .notNeeded {
+            HStack(spacing: 10) {
+                if source.canCreate { ShelfButton("新建歌单", symbol: "plus") { isNaming = true } }
+                ShelfButton("刷新", symbol: "arrow.clockwise") { refreshes += 1 }
+            }
+            .padding(.horizontal, 20)
+        }
+        RemoteRows(
+            key: "mod-\(source.accountKey)-\(app.mods.playlistRevision)-\(refreshes)", zoom: zoom, source: source.id, isQuiet: source.login != .notNeeded
+        ) { try await $0.remotePlaylists(platform: .mod, serverId: source.id) }
+            .id(source.id)
     }
 }
 

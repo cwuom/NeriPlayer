@@ -25,6 +25,8 @@ OWN = [
     "UI/Mods/Mod[!SL]*.swift", "UI/Mods/ModSignInSheet.swift", "App/ModsModel.swift", "App/ModTouch.swift", "UI/SafeModeView.swift", "App/LaunchGuard.swift", "UI/Welcome/*.swift",
     "UI/Settings/*Login*.swift", "UI/Settings/AccountSheet.swift", "Support/Interop.swift",
 ]
+# 页面和弹窗里的字是模组写的, 应用只补上“刷新”“全选”这类到处都有的说法
+DRAWN = {"ModPageView.swift", "ModPartView.swift", "ModBarButtons.swift", "ModDialogView.swift"}
 # 和安卓 TextOverrides.PROTECTED_PREFIXES 一致
 PROTECTED = ("mod_", "mcp_")
 
@@ -54,7 +56,7 @@ def literals(source):
 
 
 def table():
-    paths = [path for pattern in OWN for path in glob.glob(os.path.join(APP, pattern))]
+    paths = [path for pattern in OWN for path in glob.glob(os.path.join(APP, pattern)) if os.path.basename(path) not in DRAWN]
     own = {shape(text) for path in paths for text in literals(open(path, encoding="utf-8").read())}
     keys = collections.defaultdict(list)
     for key in load("app")["strings"]:

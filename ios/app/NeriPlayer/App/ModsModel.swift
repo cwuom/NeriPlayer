@@ -27,7 +27,7 @@ extension ModStrips: @retroactive @unchecked Sendable {}
 extension ModScene: @retroactive @unchecked Sendable {
     /// 没有模组改外观时的样子
     static var plain: ModScene {
-        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false, texts: [:])
+        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false, texts: [:], coverMotion: nil)
     }
 }
 extension ModLayer: @retroactive @unchecked Sendable {}
@@ -43,6 +43,13 @@ extension ModDownloads: @retroactive @unchecked Sendable {}
 extension ModLyricLines: @retroactive @unchecked Sendable {}
 extension ModListEdits: @retroactive @unchecked Sendable {}
 extension ModArranging: @retroactive @unchecked Sendable {}
+extension ModBuzzBeat: @retroactive @unchecked Sendable {}
+extension ModGestures: @retroactive @unchecked Sendable {}
+extension ModGestureArea: @retroactive @unchecked Sendable {}
+extension ModPlaces: @retroactive @unchecked Sendable {}
+extension ModShownText: @retroactive @unchecked Sendable {}
+extension ModDeviceFacts: @retroactive @unchecked Sendable {}
+extension ModPlayerSpot: @retroactive @unchecked Sendable {}
 
 /// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
 @Observable
@@ -51,6 +58,7 @@ final class ModsModel {
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
     @ObservationIgnored private var listening: SoundListening?
+    @ObservationIgnored private var device: ModDevice?
     @ObservationIgnored private lazy var questions = ModQuestionWindow(model: self)
 
     private(set) var list: [ModInfo] = []
@@ -61,6 +69,12 @@ final class ModsModel {
     var candidate: ModCandidate?
     private(set) var isBusy = false
     private(set) var question: ModQuestion?
+    /// 模组正在做的一件事，和问话在同一层
+    private(set) var work: ModWork?
+    /// 放在几个页面顶栏上的按钮
+    private(set) var bars: [ModBar: [ModBarItem]] = [:]
+    /// 播放页上由模组认的手势，按地方分开。没有模组要时是空的
+    private(set) var gestures: [String: ModGestureArea] = [:]
     /// 哪个模组开着哪个端口，没有声明端口的不在里面
     private(set) var ports: [String: ModPort] = [:]
     /// 有没有模组要整理歌单和首页，没有时是 0；数字变了要重新问
@@ -105,6 +119,7 @@ final class ModsModel {
         guard subscriptions.isEmpty else { return }
         core.effects.attach(player: bridge, engineLayout: neri_chain_layout())
         listening = SoundListening(ears: core.ears, bridge: bridge)
+        device = ModDevice(facts: core.device, bridge: bridge)
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
             core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
@@ -114,6 +129,13 @@ final class ModsModel {
             core.observeAgreed { [weak self] _ in MainActor.assumeIsolated { self?.agreedRevision += 1 } },
             core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },
             core.lines.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.app?.lyrics.tellsMods = wanted.boolValue } },
+            core.places.observe(bar: .home) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.home, items) } },
+            core.places.observe(bar: .library) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.library, items) } },
+            core.places.observe(bar: .explore) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.explore, items) } },
+            core.gestures.observe { [weak self] areas in
+                MainActor.assumeIsolated { self?.gestures = Dictionary(uniqueKeysWithValues: areas.filter { !$0.wanted.isEmpty }.map { ($0.area, $0) }) }
+            },
+            core.observeShownText { [weak self] text in MainActor.assumeIsolated { self?.app?.player.ownText = text } },
             core.observeLyricEditors { [weak self] in MainActor.assumeIsolated { self?.app?.lyrics.contentChanged() } }
         ]
         core.start(surface: self)
@@ -197,6 +219,26 @@ final class ModsModel {
     }
 
     private static let selected = "/selected"
+
+    private func barChanged(_ bar: ModBar, _ items: [ModBarItem]) { withAnimation(Motion.snappy) { bars[bar] = items } }
+
+    // MARK: 分享
+
+    /// 附带的文字先让模组看过，它没有改就照原来的样子
+    func share(_ song: Song, url: URL) {
+        Task { questions.share(await words(for: song, url: url)) }
+    }
+
+    /// 分享歌词图片时，模组想附带的文字。没有模组要改就只发图片
+    func note(for song: Song) async -> String? {
+        guard core.changesSharedText, let url = song.shareURL else { return nil }
+        return await words(for: song, url: url)
+    }
+
+    private func words(for song: Song, url: URL) async -> String {
+        let text = "\(song.title) - \(song.artist)\n\(url.absoluteString)"
+        return (try? await core.sharedText(song: song, text: text, url: url.absoluteString)) ?? text
+    }
 
     // MARK: 端口
 
@@ -304,18 +346,33 @@ extension ModsModel: ModSurface {
         }
     }
 
-    nonisolated func vibrate(preset: String) -> Bool {
-        guard ModTouch.isAvailable else { return false }
-        Task { @MainActor in ModTouch.play(preset) }
+    nonisolated func canVibrate() -> Bool { ModTouch.isAvailable }
+
+    nonisolated func vibrate(beats: [ModBuzzBeat]) -> Bool {
+        guard ModTouch.isAvailable, !beats.isEmpty else { return false }
+        Task { @MainActor in ModTouch.play(beats) }
         return true
     }
 
-    nonisolated func vibrate(pattern: [KotlinLong]) -> Bool {
-        guard ModTouch.isAvailable else { return false }
-        let millis = pattern.map(\.doubleValue)
-        Task { @MainActor in ModTouch.play(millis) }
-        return true
+    nonisolated func showWork(work: ModWork?) {
+        MainActor.assumeIsolated {
+            self.work = work
+            questions.update()
+        }
     }
+
+    nonisolated func open(page: ModPageLink) {
+        MainActor.assumeIsolated {
+            // 指的是它自己音源里的一张歌单时，直接开歌单
+            if page.isPlaylist {
+                if let list = core.places.playlist(link: page) { Router.shared.open(.collection(list)) }
+            } else {
+                Router.shared.open(.modPage(page))
+            }
+        }
+    }
+
+    nonisolated func open(spot: ModPlayerSpot) { MainActor.assumeIsolated { Router.shared.openPlayer(at: spot) } }
 
     nonisolated func share(text: String) { MainActor.assumeIsolated { questions.share(text) } }
 
@@ -337,15 +394,19 @@ final class ModQuestionWindow {
     private unowned let model: ModsModel
     private var window: UIWindow?
     private weak var below: UIWindow?
+    private var isSharing = false
 
     init(model: ModsModel) { self.model = model }
 
     func update() {
-        if model.question == nil { close() } else { host(AnyView(ModQuestionHost(model: model))) }
+        if model.question == nil, model.work == nil { return close() }
+        // 已经开着时它自己会跟着换，重新装一遍就看不到过渡了
+        if window == nil || isSharing { host(AnyView(ModQuestionHost(model: model))) }
     }
 
     func share(_ text: String) {
         host(AnyView(Color.clear))
+        isSharing = true
         guard let root = window?.rootViewController else { return }
         let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = root.view
@@ -356,8 +417,11 @@ final class ModQuestionWindow {
 
     private func host(_ content: AnyView) {
         guard let app = model.app, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else {
-            return model.question?.dismiss() ?? ()
+            model.question?.dismiss()
+            model.work?.cancel()
+            return
         }
+        isSharing = false
         if window == nil { below = scene.keyWindow }
         let window = window ?? UIWindow(windowScene: scene)
         let controller = UIHostingController(rootView: content.environment(app).tint(app.accentColor))
@@ -373,6 +437,7 @@ final class ModQuestionWindow {
     private func close() {
         guard let window else { return }
         self.window = nil
+        isSharing = false
         window.rootViewController?.dismiss(animated: true)
         Task {
             try? await Task.sleep(for: .seconds(0.4))

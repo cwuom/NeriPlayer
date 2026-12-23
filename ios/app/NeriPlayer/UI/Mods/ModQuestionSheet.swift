@@ -4,13 +4,42 @@ import SwiftUI
 /// 模组弹窗所在的那一层。样子由应用来画，并且始终写明来自哪个模组，模组没法装成应用自己的提示
 struct ModQuestionHost: View {
     let model: ModsModel
-    @State private var shown: ModQuestion?
+    @State private var sheet: ModQuestion?
+    @State private var card: ModQuestion?
+    @State private var work: ModWork?
 
     var body: some View {
-        Color.clear
-            .sheet(item: $shown, onDismiss: { model.question?.dismiss() }) { ModQuestionSheet(question: $0) }
-            .onAppear { shown = model.question }
-            .onChange(of: model.question) { shown = model.question }
+        GeometryReader { proxy in
+            ZStack {
+                if card != nil || work != nil {
+                    Color.black.opacity(0.32).ignoresSafeArea().transition(.opacity).onTapGesture { card?.dismiss() }.accessibilityHidden(true)
+                }
+                if let card {
+                    ModDialogCard(question: card, room: proxy.size).id(card.id).transition(Self.pop)
+                } else if let work {
+                    ModWorkCard(work: work, room: proxy.size).id(ObjectIdentifier(work)).transition(Self.pop)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .sheet(item: $sheet, onDismiss: { model.question?.dismiss() }) { question in
+            if question.kind == .dialog { ModDialogSheet(question: question) } else { ModQuestionSheet(question: question) }
+        }
+        .onAppear(perform: follow)
+        .onChange(of: model.question, follow)
+        .onChange(of: model.work.map(ObjectIdentifier.init), follow)
+    }
+
+    private static let pop = AnyTransition.scale(scale: 0.92).combined(with: .opacity)
+
+    /// 问话的时候进度先让开
+    private func follow() {
+        let question = model.question, isCard = question.map { $0.kind == .dialog && !$0.isSheet } == true
+        sheet = isCard ? nil : question
+        withAnimation(.spring(duration: 0.34, bounce: 0.16)) {
+            card = isCard ? question : nil
+            work = question == nil ? model.work : nil
+        }
     }
 }
 
@@ -42,8 +71,7 @@ private struct ModQuestionSheet: View {
                 if isConsent, !question.reason.isEmpty { ModWords(label: "模组的说明", words: question.reason) }
                 if isConsent { Text(question.canMute ? "选“不再提示”以后，要到这个模组的详情页里才能打开" : "以后随时可以在这个模组的详情页里更改").font(.footnote).foregroundStyle(.secondary) }
                 if !question.lines.isEmpty { songs }
-                if !question.fields.isEmpty { fields }
-                if question.choices.isEmpty { buttons } else { choices }
+                buttons
             }
             .padding(22)
             .frame(maxWidth: 560, alignment: .leading)
@@ -93,42 +121,6 @@ private struct ModQuestionSheet: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
-    }
-
-    private var fields: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(question.fields, id: \.key) { field in
-                ModFieldRow(field: field, isLive: true) {
-                    question.setText(key: field.key, value: $0)
-                } onSwitch: {
-                    question.setSwitch(key: field.key, isOn: $0)
-                } onNumber: { question.setNumber(key: field.key, value: $0) }
-            }
-        }
-        .padding(14)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
-    }
-
-    /// 点一项就算回答，不需要再确认一次
-    private var choices: some View {
-        VStack(spacing: 8) {
-            ForEach(Array(question.choices.enumerated()), id: \.offset) { index, choice in
-                Button { question.pick(index: Int32(index)) } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: choice.title)
-                            if !choice.detail.isEmpty { Text(verbatim: choice.detail).font(.footnote).foregroundStyle(.secondary) }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(14)
-                    .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.pressable(0.98))
-            }
-            Button { question.dismiss() } label: { cancelText.frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 6)
-        }
     }
 
     private var buttons: some View {

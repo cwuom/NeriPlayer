@@ -30,6 +30,8 @@ enum Route: Hashable {
     case dislikes
     case setting(SettingsPage)
     case mod(String)
+    /// 模组自己的一页
+    case modPage(ModPageLink)
 }
 
 struct AddRequest: Identifiable {
@@ -49,9 +51,11 @@ final class Router {
     var libraryPath: [Route] = []
     var settingsPath: [Route] = []
     var playlistPath: [Route] = []
-    var showsPlayer = false { didSet { if !showsPlayer { opensLyrics = false } } }
+    var showsPlayer = false { didSet { if !showsPlayer { (opensLyrics, playerSpot) = (false, nil) } } }
     /// 打开播放页时直接翻到歌词
     var opensLyrics = false
+    /// 模组要看播放页的哪一处，翻过去以后清掉
+    var playerSpot: ModPlayerSpot?
     var addingToPlaylist: AddRequest?
     var showsTogether = false
     /// 评论、百科、歌曲信息这些围绕一首歌的面板
@@ -66,6 +70,12 @@ final class Router {
         case .settings: settingsPath.append(route)
         case .playlist: playlistPath.append(route)
         }
+    }
+
+    func openPlayer(at spot: ModPlayerSpot) {
+        guard AppModel.shared.player.hasSong else { return }
+        playerSpot = spot
+        showsPlayer = true
     }
 
     /// 从外面打开页面时，先收起正盖在上面的面板

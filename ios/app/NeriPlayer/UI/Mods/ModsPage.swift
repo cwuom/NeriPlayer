@@ -4,6 +4,7 @@ import SwiftUI
 /// 设置 → 模组。第一次来的人先看到它是什么、怎么添加，再往下是已有的
 struct ModsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.onAccent) private var onAccent
     @State private var isAdding = false
     @State private var confirmsOff = false
 
@@ -14,7 +15,7 @@ struct ModsPage: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("模组是装上就能用的小功能，随时可以关掉。").font(.subheadline).foregroundStyle(.secondary)
                     Button { isAdding = true } label: {
-                        Label("添加模组", systemImage: "plus").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 4)
+                        Label("添加模组", systemImage: "plus").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 4).foregroundStyle(onAccent)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)

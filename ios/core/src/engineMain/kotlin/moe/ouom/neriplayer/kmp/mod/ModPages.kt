@@ -145,12 +145,16 @@ private fun InstalledMod.login(): ModLogin? {
     )
 }
 
+internal fun initialOf(name: String): String = name.firstOrNull(Char::isLetterOrDigit)?.let { first ->
+    val start = name.indexOf(first)
+    if (first.isHighSurrogate() && start + 1 < name.length) name.substring(start, start + 2) else first.uppercase()
+} ?: "♪"
+
+internal fun hueOfId(id: String): Double = (abs(id.hashCode().toLong() * HUE_SPREAD) % 360L).toDouble()
+
 internal fun ModManifest.look() = ModLook(
-    initial = name.firstOrNull(Char::isLetterOrDigit)?.let { first ->
-        val start = name.indexOf(first)
-        if (first.isHighSurrogate() && start + 1 < name.length) name.substring(start, start + 2) else first.uppercase()
-    } ?: "♪",
-    hue = hueOf(color) ?: (abs(id.hashCode().toLong() * HUE_SPREAD) % 360L).toDouble(),
+    initial = initialOf(name),
+    hue = hueOf(color) ?: hueOfId(id),
     shapes = if (icon.isEmpty()) emptyList() else ModIcon.ofManifest(icon).layers.map(ModShape::of)
 )
 

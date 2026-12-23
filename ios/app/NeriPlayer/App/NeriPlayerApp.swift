@@ -44,6 +44,7 @@ private struct MainView: View {
                 // 地区还是那个地区，只是写法变了，界面上的文字会因此重新查一遍，正在看的页面不会被打断
                 if changes > 0 { locale = ReplacedTexts.marked(locale, changes) }
             }
+            .background { ThemeWatch() }
             .onChange(of: app.settings.look.textSize, initial: true) { _, size in size.apply() }
             .task {
                 await app.start()
@@ -51,6 +52,14 @@ private struct MainView: View {
                 LaunchGuard.settled()
             }
             .onOpenURL { url in DeepLink.handle(url, app: app, router: router) }
+    }
+}
+
+/// 模组想知道界面是深色还是浅色
+private struct ThemeWatch: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Color.clear.onChange(of: scheme, initial: true) { AppModel.shared.core.mods.device.themeChanged(isDark: scheme == .dark) }
     }
 }
 

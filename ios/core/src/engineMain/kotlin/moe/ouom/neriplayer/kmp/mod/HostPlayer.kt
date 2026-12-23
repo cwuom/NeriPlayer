@@ -49,7 +49,7 @@ internal class HostPlayer(
 
     override suspend fun next() = onMain { player.next() }
 
-    override suspend fun previous() = onMain { player.previous() }
+    override suspend fun previous() = onMain { player.stepBack() }
 
     override suspend fun seekTo(positionMs: Long) = onMain { player.seekTo(positionMs) }
 

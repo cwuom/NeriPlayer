@@ -34,6 +34,7 @@ struct RouteView: View {
         case .dislikes: DislikesPage()
         case .setting(let page): SettingsPageView(page: page)
         case .mod(let id): ModPage(id: id)
+        case .modPage(let link): ModPageScreen(link: link)
         case .categories: CategoriesPage()
         case .category(let category): CategoryPage(category: category, zoom: zoom)
         case .similar(let song):

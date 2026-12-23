@@ -536,6 +536,20 @@ class PlayerControllerTest {
         assertEquals(before + 2, rig.state.seeks)
     }
 
+    /** 按键先回到开头，滑动和模组直接换到上一首 */
+    @Test
+    fun steppingBackDoesNotRestartTheSong() = rig { rig ->
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 60_000, 200_000)
+        rig.engine.position = 60_000
+        val before = rig.state.queue.index
+        rig.player.next()
+        runCurrent()
+        rig.engine.position = 60_000
+        rig.player.stepBack()
+        assertEquals(before, rig.state.queue.index)
+    }
+
     @Test
     fun pausingWhileLoadingKeepsQuietUntilResumed() = rig { rig ->
         rig.gate = CompletableDeferred()

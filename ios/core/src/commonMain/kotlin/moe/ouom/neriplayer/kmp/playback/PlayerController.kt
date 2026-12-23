@@ -309,8 +309,11 @@ class PlayerController internal constructor(
         tell(LocalAction.NEXT)
     }
 
-    fun previous() {
-        if (positionMs() > RESTART_THRESHOLD_MS) return seekTo(0)
+    /** “上一首”按键：和系统自带的播放器一样，放过几秒以后先回到这首的开头 */
+    fun previous() = if (positionMs() > RESTART_THRESHOLD_MS) seekTo(0) else stepBack()
+
+    /** 直接去上一首，不管这首放了多久。滑动和模组说的“上一首”是这个意思，和安卓一样 */
+    fun stepBack() {
         director?.let { return it.step(-1) }
         val queue = current.queue.skipBackward() ?: return
         if (!mayControl(queue.current)) return

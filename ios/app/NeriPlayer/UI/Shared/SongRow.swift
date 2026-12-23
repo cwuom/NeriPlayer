@@ -247,7 +247,7 @@ struct SongMenu: View {
                 sheet("编辑歌曲信息", "pencil", .edit)
                 copyButton
             }
-            if let url = song.shareURL { ShareLink("分享", item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) }
+            if let url = song.shareURL { SongShareLink(song: song, url: url) { Label("分享", systemImage: "square.and.arrow.up") } }
         }
         ModMenuSection(song: song)
     }

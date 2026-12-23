@@ -12929,12 +12929,12 @@
         }
       }
     },
-    "下载前可以拦下一首歌，下载完会收到通知": {
+    "下载前可以拦下一首歌，可以修正写进文件里的歌名和歌手，下载完会收到通知": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "May stop a song from being downloaded and is told when a download is done"
+            "value": "May stop a song from being downloaded, correct the title and artist written into the file, and is told when a download is done"
           }
         },
         "zh-Hant": {
@@ -18645,6 +18645,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "คันทรี"
+          }
+        }
+      }
+    },
+    "了解手机状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Know the state of the phone"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "得知手機狀態"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマホの状態の把握"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴대전화 상태 확인"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conocer el estado del teléfono"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conhecer o estado do celular"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connaître l’état du téléphone"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zustand des Handys kennen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conoscere lo stato del telefono"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сведения о состоянии телефона"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonun durumunu bilme"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ketahui status ponsel"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biết trạng thái điện thoại"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รู้สถานะของโทรศัพท์"
           }
         }
       }
@@ -25421,6 +25509,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ทุกอย่างที่คุณพิมพ์ในแบบฟอร์มเข้าสู่ระบบของม็อดจะส่งให้ม็อด"
+          }
+        }
+      }
+    },
+    "你在播放页、封面和歌词上双击、长按、滑动或拖动封面时，可以由它来处理，应用原来的操作会让给它。它只知道是哪种手势，不知道手指在哪里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double taps, long presses, swipes and cover drags on the player page, the cover and the lyrics can be handled by it instead of the app. It learns which gesture you made, not where your finger was"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你在播放頁、封面和歌詞上點兩下、長按、滑動或拖曳封面時，可以由它代替應用程式處理。它知道你做了哪種手勢，但不知道手指的位置"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生画面、アートワーク、歌詞でのダブルタップ、長押し、スワイプ、アートワークのドラッグを、アプリの代わりにModが処理できます。どのジェスチャーをしたかは伝わりますが、指の位置は伝わりません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 재생 중 화면, 커버, 가사에서 두 번 탭하기, 길게 누르기, 밀기, 커버 드래그를 앱 대신 모드가 처리할 수 있습니다. 어떤 제스처를 했는지는 알지만 손가락 위치는 알 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El mod puede encargarse, en lugar de la app, de los toques dobles, las pulsaciones largas, los deslizamientos y el arrastre de la portada en el reproductor, la portada y la letra. Sabe qué gesto hiciste, no dónde estaba tu dedo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mod pode cuidar, no lugar do app, dos toques duplos, dos toques longos, dos deslizes e do arraste da capa no player, na capa e na letra. Ele sabe qual gesto você fez, não onde estava o seu dedo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les doubles appuis, appuis longs, balayages et glissements de la pochette sur l’écran de lecture, la pochette et les paroles peuvent être gérés par lui à la place de l’appli. Il sait quel geste vous avez fait, pas où était votre doigt"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doppeltippen, langes Drücken, Wischen und Ziehen des Covers in Wiedergabeansicht, Cover und Songtext kann sie statt der App verarbeiten. Sie erfährt, welche Geste du gemacht hast, nicht, wo dein Finger war"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doppi tocchi, pressioni lunghe, scorrimenti e trascinamenti della copertina nella schermata del player, sulla copertina e sul testo possono essere gestiti dalla mod al posto dell'app. Sa quale gesto hai fatto, non dove si trovava il dito"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мод может вместо приложения обрабатывать двойные нажатия, удержания, смахивания и перетаскивание обложки на экране плеера, обложке и тексте песни. Он узнаёт, какой жест вы сделали, но не где был палец"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdi Çalıyor sayfasında, kapakta ve sözlerde çift dokunma, uzun basma, kaydırma ve kapağı sürükleme hareketlerini uygulama yerine mod işleyebilir. Hangi dokunma hareketini yaptığınızı öğrenir, parmağınızın nerede olduğunu öğrenmez"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ketuk dua kali, tekan lama, geseran, dan seretan sampul di Sedang Diputar, sampul, dan lirik bisa ditangani mod, bukan aplikasi. Mod tahu gestur apa yang Anda lakukan, bukan posisi jari Anda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod có thể xử lý thay ứng dụng các cử chỉ nhấn đúp, nhấn giữ, vuốt và kéo ảnh bìa trên màn hình Đang phát, ảnh bìa và lời. Mod biết bạn dùng cử chỉ nào, không biết ngón tay ở đâu"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การแตะสองครั้ง กดค้าง ปัด และลากปกในหน้ากำลังเล่น ปก และเนื้อเพลง ม็อดจะจัดการแทนแอปได้ ม็อดรู้ว่าคุณใช้ท่าทางใด แต่ไม่รู้ตำแหน่งนิ้วของคุณ"
           }
         }
       }
@@ -55329,6 +55505,94 @@
         }
       }
     },
+    "后面的内容没能取到": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest could not be loaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入其餘內容"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残りを読み込めません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지를 불러올 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar el resto"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar o restante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger la suite"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Rest konnte nicht geladen werden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile caricare il resto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить остальное"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri kalanı yüklenemedi"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisanya tidak bisa dimuat"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tải được phần còn lại"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "โหลดส่วนที่เหลือไม่ได้"
+          }
+        }
+      }
+    },
     "后面的没有载入，点这里重试": {
       "localizations": {
         "en": {
@@ -61809,12 +62073,12 @@
         }
       }
     },
-    "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。不能读取剪贴板": {
+    "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。你分享歌曲时，附带的文字也可以由它改写。不能读取剪贴板": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After you tap its menu item or button, it can write to the clipboard, share text or open a web page. You see the address before a page opens. It cannot read the clipboard"
+            "value": "After you tap its menu item or button, it can write to the clipboard, share text or open a web page. You see the address before a page opens. It can also change the text you share with a song. It cannot read the clipboard"
           }
         },
         "zh-Hant": {
@@ -64625,6 +64889,94 @@
         }
       }
     },
+    "在首页、媒体库和探索页添加入口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add entries to Home, Library and Explore"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在首頁、媒體庫和探索加入入口"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホーム、ライブラリ、「探索」への項目の追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈, 보관함, 탐색에 항목 추가"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir accesos en Inicio, Biblioteca y Explorar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar acessos ao Início, à Biblioteca e ao Explorar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter des entrées à l’accueil, à la bibliothèque et à Explorer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einträge in Start, Mediathek und Entdecken hinzufügen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungere voci a Home, Libreria ed Esplora"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавление элементов на Главную, в медиатеку и «Обзор»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfa, Kitaplık ve Keşfet'e öğe ekleme"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tambah entri ke Beranda, Koleksi, dan Jelajahi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm mục vào Trang chủ, Thư viện và Khám phá"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มรายการในหน้าแรก คลังเพลง และสำรวจ"
+          }
+        }
+      }
+    },
     "地区和服务条款": {
       "localizations": {
         "en": {
@@ -66029,6 +66381,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "พิมพ์เอง"
+          }
+        }
+      }
+    },
+    "填写的内容会交给「%@」，不要填其他应用的密码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you type goes to %@. Do not enter a password of another app"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你輸入的內容會傳給「%@」，請勿輸入其他應用程式的密碼"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力した内容は%@に渡されます。他のアプリのパスワードは入力しないでください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입력한 내용은 %@에 전달됩니다. 다른 앱의 비밀번호를 입력하지 마세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que escribas se entrega a %@. No introduzcas la contraseña de otra app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que você digita é entregue a %@. Não digite a senha de outro app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que vous saisissez est transmis à %@. Ne saisissez pas le mot de passe d’une autre appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du eingibst, geht an %@. Gib kein Passwort einer anderen App ein"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciò che scrivi viene dato a %@. Non inserire la password di un'altra app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введённое получит «%@». Не вводите пароль от другого приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazdıklarınız %@ moduna gider. Başka bir uygulamanın şifresini girmeyin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yang Anda ketik dikirim ke %@. Jangan masukkan sandi aplikasi lain"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Những gì bạn nhập được gửi cho \"%@\". Đừng nhập mật khẩu của ứng dụng khác"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สิ่งที่คุณพิมพ์จะส่งให้ %@ อย่าป้อนรหัสผ่านของแอปอื่น"
           }
         }
       }
@@ -88425,6 +88865,94 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "已选 %lld 项，最多 %lld 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of up to %2$lld selected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選擇 %1$lld 項，最多 %2$lld 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld件選択中（最大%2$lld件）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개 선택됨(최대 %2$lld개)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleccionados: %1$lld de un máximo de %2$lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecionados: %1$lld de no máximo %2$lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélection : %1$lld sur %2$lld au maximum"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von höchstens %2$lld ausgewählt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selezionati: %1$lld su un massimo di %2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрано: %1$lld, максимум: %2$lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld seçildi, en fazla %2$lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld dari maksimal %2$lld dipilih"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã chọn %1$lld, tối đa %2$lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลือกแล้ว %1$lld จากสูงสุด %2$lld รายการ"
           }
         }
       }
@@ -111181,6 +111709,94 @@
         }
       }
     },
+    "接管播放页手势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take over gestures on the player page"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管播放頁的手勢"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生画面のジェスチャーの引き継ぎ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 재생 중 화면의 제스처 대신 처리"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomar el control de los gestos del reproductor"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assumir os gestos do player"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre le contrôle des gestes de l’écran de lecture"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesten in der Wiedergabeansicht übernehmen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendere il controllo dei gesti nella schermata del player"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перехват жестов на экране плеера"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdi Çalıyor'da dokunma hareketlerini devralma"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambil alih gestur di Sedang Diputar"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếp quản cử chỉ ở màn hình Đang phát"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ควบคุมท่าทางในหน้ากำลังเล่นแทนแอป"
+          }
+        }
+      }
+    },
     "控件大小": {
       "localizations": {
         "en": {
@@ -113821,12 +114437,12 @@
         }
       }
     },
-    "播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列": {
+    "播放任何歌曲前都会问它。它可以换成别的音频、换音质、不让播放、决定下一首和放完以后接着放什么，或者重排整个队列": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asked before any song plays. It may use other audio, refuse the song, choose the next one or rearrange the whole queue"
+            "value": "Asked before any song plays. It may use other audio or another quality, refuse the song, choose the next one, add songs when the queue ends or rearrange the whole queue"
           }
         },
         "zh-Hant": {
@@ -124657,6 +125273,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lossless ขึ้นไปต้องเป็นสมาชิก NetEase ถ้าไม่เป็นอาจเล่นไม่ได้"
+          }
+        }
+      }
+    },
+    "无搜索结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無搜尋結果"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索結果はありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과 없음"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin resultados"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem resultados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun résultat"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Ergebnisse"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun risultato"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç yok"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak ada hasil"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có kết quả"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่มีผลการค้นหา"
           }
         }
       }
@@ -148261,6 +148965,94 @@
         }
       }
     },
+    "歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked before a song goes into Recent, and may leave it out. It can neither see nor change what is already there"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歌曲加入最近播放前會先詢問它，它可以決定不記錄。它看不到也無法修改已有的記錄"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を「最近の再生」に加える前に毎回Modに確認し、Modはその曲を残さないようにできます。すでにある記録を見ることも変えることもできません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡을 최근 재생에 넣기 전에 매번 모드에 묻고, 모드는 곡을 제외할 수 있습니다. 이미 있는 기록은 보거나 바꿀 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se le consulta antes de que una canción entre en Recientes, y puede dejarla fuera. No puede ver ni cambiar lo que ya hay"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "É consultado antes de uma música entrar em Recentes e pode deixá-la de fora. Não pode ver nem mudar o que já está lá"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulté avant l’ajout d’un titre à Récents, il peut l’en écarter. Il ne peut ni voir ni modifier ce qui s’y trouve déjà"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gefragt, bevor ein Song in „Zuletzt“ landet, und kann ihn weglassen. Was schon dort steht, kann sie weder sehen noch ändern"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viene interpellata prima che un brano entri in Recenti, e può escluderlo. Non può né vedere né modificare ciò che c'è già"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение спрашивает его перед добавлением трека в «Недавние», и мод может его не пропустить. Уже сохранённые записи он не видит и не меняет"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir şarkı Son çalınanlar'a girmeden önce ona sorulur ve şarkıyı dışarıda bırakabilir. Orada zaten olanları ne görebilir ne de değiştirebilir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ditanya sebelum lagu masuk ke “Baru diputar”, dan bisa membuatnya tidak dicatat. Mod tidak bisa melihat atau mengubah yang sudah ada di sana"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod được hỏi trước khi một bài vào mục Gần đây và có thể bỏ bài đó ra. Mod không thấy và không thay đổi được những gì đã có ở đó"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ม็อดจะถูกถามก่อนบันทึกเพลงลงใน “เล่นล่าสุด” และเลือกไม่บันทึกได้ แต่ดูหรือเปลี่ยนสิ่งที่มีอยู่แล้วไม่ได้"
+          }
+        }
+      }
+    },
     "歌曲资料": {
       "localizations": {
         "en": {
@@ -153277,12 +154069,12 @@
         }
       }
     },
-    "正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先": {
+    "正在播放的歌可以换上它给的歌名、歌手和封面，通知、锁屏和车机上显示的文字也可以由它决定。你自己改过的歌名和封面优先": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "May replace the title, artist and cover of the playing song. What you edited yourself comes first"
+            "value": "May replace the title, artist and cover of the playing song, and decide what notifications, the lock screen and car displays say. Titles and covers you edited yourself come first"
           }
         },
         "zh-Hant": {
@@ -163957,6 +164749,94 @@
         }
       }
     },
+    "添加页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入頁面"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページの追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페이지 추가"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir páginas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter des pages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten hinzufügen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungere pagine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавление страниц"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sayfa ekleme"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tambah halaman"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm trang"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มหน้า"
+          }
+        }
+      }
+    },
     "添加频段": {
       "localizations": {
         "en": {
@@ -171437,6 +172317,94 @@
         }
       }
     },
+    "用点击、心跳、蓄力等触感给你反馈。一次最长 1 秒，也不能一直震个不停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clicks, a heartbeat, a build-up and other touches you can feel. One second at most, and it cannot keep vibrating"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輕點、心跳、漸強和其他感受得到的觸感。每次最長 1 秒，而且無法持續震動"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリック、鼓動、徐々に強まる振動など、手に伝わる感触を出します。1回は最長1秒で、振動し続けることはできません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클릭, 심장 박동, 점점 강해지는 진동 등 손끝으로 느끼는 반응을 줍니다. 한 번에 최대 1초이며 계속 진동할 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toques, un latido, una vibración que crece y otras sensaciones que puedes notar. Un segundo como máximo, y no puede vibrar sin parar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toques, um batimento cardíaco, uma vibração que cresce e outras sensações que você pode sentir. Um segundo no máximo, e não pode vibrar sem parar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clics, battement de cœur, montée progressive et autres sensations au toucher. Une seconde au maximum, sans pouvoir vibrer en continu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicks, ein Herzschlag, ein Anschwellen und andere spürbare Haptik. Höchstens eine Sekunde, und sie kann nicht dauerhaft vibrieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clic, un battito cardiaco, una vibrazione crescente e altre sensazioni al tatto. Un secondo al massimo, e non può vibrare di continuo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Щелчки, биение сердца, нарастание и другие ощутимые отклики. Не дольше одной секунды, вибрировать непрерывно мод не может"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tıklama, kalp atışı, giderek güçlenme ve hissedebileceğiniz başka titreşimler. En fazla bir saniye sürer, sürekli titretemez"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klik, detak jantung, getaran yang makin kuat, dan efek haptik lainnya. Paling lama satu detik, dan tidak bisa bergetar terus-menerus"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhịp gõ nhẹ, nhịp tim, rung tăng dần và các kiểu rung khác bạn cảm nhận được. Mỗi lần tối đa một giây và không thể rung liên tục"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การสั่นแบบคลิก แบบจังหวะหัวใจ แบบค่อยๆ แรงขึ้น และแบบอื่นที่คุณรู้สึกได้ ครั้งละไม่เกินหนึ่งวินาที และสั่นต่อเนื่องไม่ได้"
+          }
+        }
+      }
+    },
     "用现在放到的位置": {
       "localizations": {
         "en": {
@@ -175573,12 +176541,12 @@
         }
       }
     },
-    "知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器": {
+    "知道当前歌曲、播放状态和进度，也知道音质、音量、定时停止，以及声音从扬声器还是耳机出来。能联网的模组可以把这些发给它的服务器": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Knows the current song, playback state and position. A mod with network access can send them to its server"
+            "value": "Knows the current song, playback state and position, and also the quality, the volume, the sleep timer and whether sound comes from the speaker or headphones. A mod with network access can send them to its server"
           }
         },
         "zh-Hant": {
@@ -175745,6 +176713,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "รู้ระดับเสียงสูงต่ำ ความดัง และจังหวะของเสียงในแต่ละขณะ ไม่ได้รับเสียงที่บันทึกและเข้าถึงไมโครโฟนไม่ได้ แต่ม็อดที่เข้าถึงเครือข่ายได้อาจส่งข้อมูลนี้ออกไป ซึ่งอาจเผยให้รู้ว่ากำลังเล่นอะไร"
+          }
+        }
+      }
+    },
+    "知道用的是 Wi-Fi 还是流量、是否在充电、应用是否开着、界面是深色还是浅色。不知道是哪个 Wi-Fi，也不知道电量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knows whether you use Wi-Fi or mobile data, whether the phone is charging, whether the app is open and whether it is dark. It learns neither the name of the Wi-Fi nor the battery level"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道你使用 Wi-Fi 還是行動數據、手機是否正在充電、應用程式是否開啟，以及是否為深色模式。它不會知道 Wi-Fi 的名稱，也不會知道電量"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fiとモバイル通信のどちらを使っているか、充電中か、アプリを開いているか、ダークモードかがわかります。Wi-Fiの名前と電池残量はわかりません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi와 모바일 데이터 중 무엇을 쓰는지, 충전 중인지, 앱이 열려 있는지, 다크 모드인지 압니다. Wi-Fi 이름과 배터리 잔량은 알 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabe si usas Wi-Fi o datos móviles, si el teléfono se está cargando, si la app está abierta y si está en modo oscuro. No conoce ni el nombre del Wi-Fi ni el nivel de batería"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabe se você usa Wi-Fi ou dados móveis, se o celular está carregando, se o app está aberto e se está no modo escuro. Não conhece nem o nome do Wi-Fi nem o nível da bateria"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sait si vous utilisez le Wi-Fi ou les données mobiles, si le téléphone est en charge, si l’appli est ouverte et si le thème est sombre. Il ne connaît ni le nom du Wi-Fi ni le niveau de batterie"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiß, ob du WLAN oder mobile Daten nutzt, ob das Handy lädt, ob die App offen ist und ob es dunkel ist. Weder den Namen des WLANs noch den Akkustand erfährt sie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa se usi il Wi-Fi o i dati mobili, se il telefono è in carica, se l'app è aperta e se il tema è scuro. Non conosce né il nome del Wi-Fi né il livello della batteria"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знает, используете ли вы Wi-Fi или мобильную сеть, заряжается ли телефон, открыто ли приложение и тёмное ли оформление. Не узнаёт ни название сети Wi-Fi, ни уровень заряда"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi mi mobil veri mi kullandığınızı, telefonun şarj olup olmadığını, uygulamanın açık olup olmadığını ve ekranın koyu modda olup olmadığını bilir. Wi-Fi adını da pil düzeyini de öğrenmez"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mengetahui apakah Anda memakai Wi-Fi atau data seluler, apakah ponsel sedang diisi daya, apakah aplikasi terbuka, dan apakah temanya gelap. Mod tidak mengetahui nama Wi-Fi maupun level baterai"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biết bạn dùng Wi-Fi hay dữ liệu di động, điện thoại có đang sạc không, ứng dụng có đang mở không và giao diện có đang tối không. Mod không biết tên Wi-Fi hay mức pin"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รู้ว่าคุณใช้ Wi-Fi หรือเน็ตมือถือ โทรศัพท์กำลังชาร์จหรือไม่ แอปเปิดอยู่หรือไม่ และหน้าจอเป็นโหมดมืดหรือไม่ แต่ไม่รู้ชื่อ Wi-Fi หรือระดับแบตเตอรี่"
           }
         }
       }
@@ -188301,6 +189357,182 @@
         }
       }
     },
+    "能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can put buttons in the title bar of these pages and tabs in Library and Explore. Extra ones move into a menu and never push out the app's own buttons"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以在這些頁面的標題列加入按鈕，並在媒體庫和探索中加入標籤。放不下的會收進選單，不會擠掉應用程式自己的按鈕"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらの画面のタイトルバーにボタンを、ライブラリと「探索」にタブを追加できます。多すぎる分はメニューにまとめられ、アプリ自体のボタンが押し出されることはありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 화면들의 제목 표시줄에 버튼을, 보관함과 탐색에 탭을 넣을 수 있습니다. 많으면 메뉴로 모이며 앱의 버튼을 밀어내지 않습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede poner botones en la barra de título de estas páginas y pestañas en Biblioteca y Explorar. Los que no caben pasan a un menú y nunca desplazan los botones de la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pode colocar botões na barra de título dessas páginas e abas na Biblioteca e no Explorar. Os que sobram vão para um menu e nunca tiram os botões do app do lugar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peut placer des boutons dans la barre de titre de ces pages et des onglets dans la bibliothèque et Explorer. Ceux en trop vont dans un menu et n’évincent jamais les boutons de l’appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann Tasten in die Titelleiste dieser Seiten und Tabs in Mediathek und Entdecken setzen. Überzählige wandern in ein Menü und verdrängen nie die Tasten der App"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Può mettere pulsanti nella barra del titolo di queste pagine e schede in Libreria ed Esplora. Quelli in più finiscono in un menu e non scalzano mai i pulsanti dell'app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может добавлять кнопки в верхнюю панель этих страниц и вкладки в медиатеку и «Обзор». Лишние уходят в меню и никогда не вытесняют кнопки приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sayfaların başlık çubuğuna düğme, Kitaplık ve Keşfet'e sekme koyabilir. Fazlası bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisa menaruh tombol di bilah judul halaman-halaman ini dan tab di Koleksi dan Jelajahi. Kelebihannya dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể đặt nút trên thanh tiêu đề của các trang này và tab trong Thư viện và Khám phá. Mục thừa được dồn vào menu và không bao giờ đẩy nút của ứng dụng ra"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วางปุ่มบนแถบชื่อของหน้าเหล่านี้ และวางแท็บในคลังเพลงและสำรวจได้ ส่วนที่เกินจะย้ายไปอยู่ในเมนู และไม่เบียดปุ่มของแอปออกไป"
+          }
+        }
+      }
+    },
+    "能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can have pages of its own. The mod decides what is on them and the app draws them. Titles are written by the mod, so never enter a password of another app there"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以擁有自己的頁面，內容由模組決定，畫面由應用程式繪製。標題是模組寫的，所以絕對不要在這些頁面輸入其他應用程式的密碼"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "独自のページを持てます。内容はModが決め、表示はアプリが行います。タイトルはModが書いたものなので、他のアプリのパスワードは絶対に入力しないでください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자체 페이지를 가질 수 있습니다. 내용은 모드가 정하고 화면은 앱이 그립니다. 제목은 모드가 작성한 것이므로 다른 앱의 비밀번호를 절대 입력하지 마세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede tener páginas propias. El mod decide qué hay en ellas y la app las dibuja. Los títulos los escribe el mod, así que nunca introduzcas ahí la contraseña de otra app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pode ter páginas próprias. O mod decide o que há nelas e o app as desenha. Os títulos são escritos pelo mod, então nunca digite ali a senha de outro app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peut avoir ses propres pages. Le mod décide de leur contenu et l’appli les dessine. Les titres des pages sont écrits par le mod : n’y saisissez jamais le mot de passe d’une autre appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann eigene Seiten haben. Den Inhalt bestimmt die Mod, gezeichnet werden sie von der App. Die Titel stammen von der Mod, gib dort also nie das Passwort einer anderen App ein"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Può avere pagine proprie. La mod decide cosa contengono e l'app le disegna. I titoli delle pagine li scrive la mod, quindi non inserirvi mai la password di un'altra app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может иметь собственные страницы. Их содержимое определяет мод, а рисует приложение. Заголовки пишет мод, поэтому никогда не вводите там пароль от другого приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kendi sayfaları olabilir. İçeriğe mod karar verir, sayfayı uygulama çizer. Başlıkları mod yazar, bu yüzden oraya asla başka bir uygulamanın şifresini girmeyin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisa punya halaman sendiri. Mod menentukan isinya dan aplikasi yang menggambarnya. Judulnya ditulis oleh mod, jadi jangan pernah memasukkan sandi aplikasi lain di sana"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể có trang riêng. Mod quyết định nội dung trang còn ứng dụng vẽ ra. Tiêu đề do mod viết, vì vậy đừng bao giờ nhập mật khẩu của ứng dụng khác vào đó"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มีหน้าของตัวเองได้ ม็อดเป็นผู้กำหนดเนื้อหาและแอปเป็นผู้แสดงผล ชื่อหน้าเขียนโดยม็อด จึงอย่าป้อนรหัสผ่านของแอปอื่นในหน้านั้นเด็ดขาด"
+          }
+        }
+      }
+    },
     "能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器": {
       "localizations": {
         "en": {
@@ -191293,6 +192525,94 @@
         }
       }
     },
+    "至少选 %lld 项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick at least %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請至少選擇 %lld 項"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件以上選んでください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 이상 선택하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige al menos %lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha pelo menos %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez-en au moins %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle mindestens %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegline almeno %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите не меньше %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En az %lld tane seçin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilih minimal %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn ít nhất %lld mục"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลือกอย่างน้อย %lld รายการ"
+          }
+        }
+      }
+    },
     "至少选一样": {
       "localizations": {
         "en": {
@@ -194017,94 +195337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ให้โทรศัพท์ฟังเพลง"
-          }
-        }
-      }
-    },
-    "让手机短短地震一下。一次最长 1 秒，也不能一直震个不停": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can make the phone vibrate briefly. One second at most, and it cannot keep vibrating"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "輕點、心跳、漸強和其他感受得到的觸感。每次最長 1 秒，而且無法持續震動"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "クリック、鼓動、徐々に強まる振動など、手に伝わる感触を出します。1回は最長1秒で、振動し続けることはできません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "클릭, 심장 박동, 점점 강해지는 진동 등 손끝으로 느끼는 반응을 줍니다. 한 번에 최대 1초이며 계속 진동할 수 없습니다"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toques, un latido, una vibración que crece y otras sensaciones que puedes notar. Un segundo como máximo, y no puede vibrar sin parar"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toques, um batimento cardíaco, uma vibração que cresce e outras sensações que você pode sentir. Um segundo no máximo, e não pode vibrar sem parar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clics, battement de cœur, montée progressive et autres sensations au toucher. Une seconde au maximum, sans pouvoir vibrer en continu"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klicks, ein Herzschlag, ein Anschwellen und andere spürbare Haptik. Höchstens eine Sekunde, und sie kann nicht dauerhaft vibrieren"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clic, un battito cardiaco, una vibrazione crescente e altre sensazioni al tatto. Un secondo al massimo, e non può vibrare di continuo"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Щелчки, биение сердца, нарастание и другие ощутимые отклики. Не дольше одной секунды, вибрировать непрерывно мод не может"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tıklama, kalp atışı, giderek güçlenme ve hissedebileceğiniz başka titreşimler. En fazla bir saniye sürer, sürekli titretemez"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klik, detak jantung, getaran yang makin kuat, dan efek haptik lainnya. Paling lama satu detik, dan tidak bisa bergetar terus-menerus"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nhịp gõ nhẹ, nhịp tim, rung tăng dần và các kiểu rung khác bạn cảm nhận được. Mỗi lần tối đa một giây và không thể rung liên tục"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "การสั่นแบบคลิก แบบจังหวะหัวใจ แบบค่อยๆ แรงขึ้น และแบบอื่นที่คุณรู้สึกได้ ครั้งละไม่เกินหนึ่งวินาที และสั่นต่อเนื่องไม่ได้"
           }
         }
       }
@@ -202086,6 +203318,94 @@
         }
       }
     },
+    "过问最近播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide what Recent keeps"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "決定最近播放要記錄什麼"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「最近の再生」に残す曲の決定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 재생에 남길 곡 결정"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decidir qué guarda Recientes"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decidir o que fica em Recentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Décider de ce que garde Récents"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestimmen, was „Zuletzt“ behält"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decidere cosa resta in Recenti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбор того, что попадает в «Недавние»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son çalınanlar'a ne gireceğine karar verme"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentukan isi “Baru diputar”"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quyết định mục Gần đây giữ gì"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำหนดว่า “เล่นล่าสุด” เก็บอะไร"
+          }
+        }
+      }
+    },
     "运动": {
       "localizations": {
         "en": {
@@ -204018,6 +205338,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่มีเพลงในหมวดนี้"
+          }
+        }
+      }
+    },
+    "这一页已经关掉了。模组可能停用了，或者不再允许它添加页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page is no longer available. The mod may be off, or it may no longer add pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個頁面已無法使用。模組可能已關閉，或不再獲准加入頁面"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは利用できなくなりました。Modがオフか、ページの追加が許可されていない可能性があります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 페이지는 더 이상 사용할 수 없습니다. 모드가 꺼져 있거나 페이지 추가가 더 이상 허용되지 않을 수 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página ya no está disponible. Puede que el mod esté desactivado o que ya no tenga permiso para añadir páginas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página não está mais disponível. O mod pode estar desativado ou não ter mais permissão para adicionar páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page n’est plus disponible. Le mod est peut-être désactivé, ou n’est plus autorisé à ajouter des pages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ist nicht mehr verfügbar. Vielleicht ist die Mod aus oder sie darf keine Seiten mehr hinzufügen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa pagina non è più disponibile. Forse la mod è disattivata o non può più aggiungere pagine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница больше недоступна. Возможно, мод выключен или больше не может добавлять страницы"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sayfa artık yok. Mod kapalı olabilir veya artık sayfa ekleyemiyor olabilir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halaman ini sudah tidak tersedia. Mungkin mod nonaktif, atau tidak lagi diizinkan menambah halaman"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang này không còn nữa. Có thể mod đang tắt hoặc không còn được thêm trang"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หน้านี้ใช้ไม่ได้แล้ว ม็อดอาจปิดอยู่ หรืออาจไม่ได้รับอนุญาตให้เพิ่มหน้าอีกต่อไป"
+          }
+        }
+      }
+    },
+    "这一页没能打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page could not be opened"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟這個頁面"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページを開けません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 페이지를 열 수 없습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir esta página"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível abrir esta página"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir cette page"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite konnte nicht geöffnet werden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile aprire questa pagina"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть страницу"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sayfa açılamadı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halaman ini tidak bisa dibuka"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mở được trang này"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เปิดหน้านี้ไม่ได้"
           }
         }
       }
@@ -220474,6 +221970,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ความยาวเสียงไม่ตรงกับเพลงนี้ ตรวจสอบที่โฮสต์"
+          }
+        }
+      }
+    },
+    "页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페이지"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страницы"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sayfalar"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halaman"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หน้า"
           }
         }
       }

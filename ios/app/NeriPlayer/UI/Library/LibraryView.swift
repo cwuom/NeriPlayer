@@ -64,6 +64,7 @@ struct LibraryView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                ModBarButtons(bar: .library)
                 NavigationLink(value: Route.listening) { Label("听歌统计", systemImage: "chart.bar") }
                 NavigationLink(value: Route.history) { Label("最近播放", systemImage: "clock") }
                 NavigationLink(value: Route.downloads) { Label("下载", systemImage: "arrow.down.circle") }

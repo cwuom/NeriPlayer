@@ -12,6 +12,9 @@ final class NowPlayingCenter {
     private var shownRate: Float = 0
     private var shownSeeks: Int32 = -1
     private var shownLyric: String?
+    private var shownOwn: ModShownText?
+    /// 模组写的字，只对它说的那首歌有效，比歌词优先
+    var own: ModShownText?
 
     init(controller: PlayerController) {
         self.controller = controller
@@ -27,8 +30,10 @@ final class NowPlayingCenter {
         }
         let playing = state.status == .playing
         guard shownKey != song.key || shownArtwork !== artwork || shownPlaying != playing
-            || shownDuration != state.durationMs || shownRate != state.rate || shownSeeks != state.seeks || shownLyric != lyric
+            || shownDuration != state.durationMs || shownRate != state.rate || shownSeeks != state.seeks || shownLyric != lyric || shownOwn != own
         else { return }
+        shownOwn = own
+        let own = own?.songKey == song.key ? own : nil
         shownKey = song.key
         shownArtwork = artwork
         shownPlaying = playing
@@ -37,8 +42,8 @@ final class NowPlayingCenter {
         shownSeeks = state.seeks
         shownLyric = lyric
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: lyric ?? song.title,
-            MPMediaItemPropertyArtist: lyric == nil ? song.artist : [song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "),
+            MPMediaItemPropertyTitle: own?.title ?? lyric ?? song.title,
+            MPMediaItemPropertyArtist: own?.subtitle ?? (lyric == nil ? song.artist : [song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - ")),
             MPMediaItemPropertyAlbumTitle: song.album,
             MPMediaItemPropertyPlaybackDuration: Double(state.durationMs) / 1000,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,

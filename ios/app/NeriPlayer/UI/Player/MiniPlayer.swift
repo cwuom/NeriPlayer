@@ -72,7 +72,7 @@ struct MiniPlayer: View {
             }
             .onEnded { value in
                 let distance = value.predictedEndTranslation.width
-                if distance < -90 { app.player.next() } else if distance > 90 { app.player.previous() }
+                if distance < -90 { app.player.next() } else if distance > 90 { app.player.controller.stepBack() }
             }
     }
 }

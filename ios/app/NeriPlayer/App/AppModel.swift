@@ -259,7 +259,11 @@ final class AppModel {
                 self?.show("已跳过《\(song.title)》：\(self?.reason(reason, for: song) ?? "")", symbol: "forward.end")
             }
         }
-        bridge.onDetails = { [weak self] details in self?.player.details = details }
+        bridge.onDetails = { [weak self] details in
+            guard let self else { return }
+            player.details = details
+            if let song = player.song { core.mods.device.soundRead(song: song, codec: details.codec, sampleRateHz: Int32(details.sampleRate), bitDepth: Int32(details.bits)) }
+        }
         bridge.onBlocked = { [weak self] in
             self?.show("现在不能出声，可能正在通话", symbol: "speaker.slash")
         }
@@ -275,8 +279,11 @@ final class AppModel {
         }
         network.pathUpdateHandler = { [weak self] path in
             let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
-            let online = path.status == .satisfied
-            DispatchQueue.main.async { self?.networkChanged(online: online, cellular: cellular) }
+            let online = path.status == .satisfied, isMetered = path.isExpensive || path.isConstrained
+            DispatchQueue.main.async {
+                self?.networkChanged(online: online, cellular: cellular)
+                self?.core.mods.device.networkChanged(isOnline: online, isCellular: cellular, isMetered: isMetered)
+            }
         }
         network.start(queue: DispatchQueue(label: "moe.ouom.neriplayer.network", qos: .utility))
     }

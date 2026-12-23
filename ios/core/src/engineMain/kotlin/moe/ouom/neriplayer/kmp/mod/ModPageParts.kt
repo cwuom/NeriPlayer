@@ -31,7 +31,10 @@ import moe.ouom.neriplayer.mod.page.TextBlock
 
 /** 点了以后要做的事，交给 [ModPageSession.act] */
 @ConsistentCopyVisibility
-data class ModPress internal constructor(internal val action: ModPageAction, internal val value: JsonElement? = null)
+data class ModPress internal constructor(internal val action: ModPageAction, internal val value: JsonElement? = null) {
+    /** 点了直接到另一页，不经过脚本 */
+    val opensPage: Boolean get() = action.open != null
+}
 
 enum class ModButtonStyle { TONAL, PRIMARY, OUTLINE, TEXT, DANGER }
 
@@ -67,14 +70,14 @@ sealed class ModPart {
 
     data class Buttons(override val key: String, val items: List<ModPageKey>) : ModPart()
 
-    data class Rows(override val key: String, val items: List<ModRow>, val more: ModMore) : ModPart()
+    data class Rows(override val key: String, val items: List<ModPageRow>, val more: ModMore) : ModPart()
 
     /** 点一首就从那一首开始放这一组。[press] 不为空时改由脚本处理点击 */
     data class Songs(override val key: String, val songs: List<Song>, val isNumbered: Boolean, internal val action: ModPageAction?, val more: ModMore) : ModPart() {
         val isHandledByMod: Boolean get() = action != null
     }
 
-    data class Covers(override val key: String, val items: List<ModCover>, val isGrid: Boolean, val shape: ModCoverShape, val more: ModMore) : ModPart()
+    data class Covers(override val key: String, val items: List<ModPageCover>, val isGrid: Boolean, val shape: ModCoverShape, val more: ModMore) : ModPart()
 
     data class Tabs(override val key: String, val options: List<ModPageOptionLook>, val selected: Int) : ModPart()
 
@@ -100,9 +103,9 @@ sealed class ModPart {
     /** [value] 从 0 到 1，不知道还要多久时为 null */
     data class Progress(override val key: String, val title: String, val detail: String, val value: Double?) : ModPart()
 
-    data class Stats(override val key: String, val items: List<ModStat>) : ModPart()
+    data class Stats(override val key: String, val items: List<ModPageStat>) : ModPart()
 
-    data class Bars(override val key: String, val items: List<ModBarLine>) : ModPart()
+    data class Bars(override val key: String, val items: List<ModPageBar>) : ModPart()
 
     data class Divider(override val key: String) : ModPart()
 
@@ -119,20 +122,25 @@ enum class ModCoverShape { SQUARE, ROUND, WIDE }
 
 enum class ModInputKind { TEXT, SEARCH, NUMBER, PASSWORD, MULTILINE }
 
-data class ModRow(
+data class ModPageRow(
     val key: String, val title: String, val detail: String, val shapes: List<ModShape>, val cover: String?, val value: String, val isDangerous: Boolean,
     val isEnabled: Boolean, val press: ModPress?
-)
+) {
+    /** 封面没有载入时垫在下面的 */
+    val face: ModLook get() = ModLook(initialOf(title), hueOfId(key), shapes)
+}
 
 /** [count] 是歌单里有几首歌，不知道时是 0 */
-data class ModCover(
+data class ModPageCover(
     val key: String, val title: String, val detail: String, val count: Int, val cover: String?, val shapes: List<ModShape>, val press: ModPress?
-)
+) {
+    val face: ModLook get() = ModLook(initialOf(title), hueOfId(key), shapes)
+}
 
-data class ModStat(val index: Int, val title: String, val value: String, val detail: String, val shapes: List<ModShape>)
+data class ModPageStat(val index: Int, val title: String, val value: String, val detail: String, val shapes: List<ModShape>)
 
 /** [fraction] 是一条占满格的多少 */
-data class ModBarLine(val index: Int, val title: String, val label: String, val fraction: Double)
+data class ModPageBar(val index: Int, val title: String, val label: String, val fraction: Double)
 
 /** 把脚本给的内容换成界面要的样子。没有变的块不重新换算，几千行的列表旁边有个进度条在走时也不费事 */
 internal class ModPartMaker(private val songs: SongBridge) {
@@ -164,8 +172,8 @@ internal class ModPartMaker(private val songs: SongBridge) {
             block.enabled
         )
         is ProgressBlock -> ModPart.Progress(block.key, block.title, block.detail, block.value?.toDouble())
-        is StatsBlock -> ModPart.Stats(block.key, block.items.mapIndexed { index, it -> ModStat(index, it.title, it.value, it.detail, shapes(it.icon)) })
-        is BarsBlock -> ModPart.Bars(block.key, block.items.mapIndexed { index, it -> ModBarLine(index, it.title, it.label, block.fraction(it).toDouble()) })
+        is StatsBlock -> ModPart.Stats(block.key, block.items.mapIndexed { index, it -> ModPageStat(index, it.title, it.value, it.detail, shapes(it.icon)) })
+        is BarsBlock -> ModPart.Bars(block.key, block.items.mapIndexed { index, it -> ModPageBar(index, it.title, it.label, block.fraction(it).toDouble()) })
         is DividerBlock -> ModPart.Divider(block.key)
         is SpaceBlock -> ModPart.Space(block.key, block.size.toDouble())
         is EmptyBlock -> ModPart.Empty(block.key, block.title, block.detail, shapes(block.icon), block.button?.let(::button))
@@ -175,11 +183,11 @@ internal class ModPartMaker(private val songs: SongBridge) {
         ModPageKey(button.title, shapes(button.icon), ModButtonStyle.entries[button.style.ordinal], button.enabled, button.action?.let(::ModPress))
 
     private fun rows(block: ListBlock) = block.items.map {
-        ModRow(it.key, it.title, it.detail, shapes(it.icon), it.cover, it.value, it.danger, it.enabled, it.action?.let(::ModPress))
+        ModPageRow(it.key, it.title, it.detail, shapes(it.icon), it.cover, it.value, it.danger, it.enabled, it.action?.let(::ModPress))
     }
 
     private fun covers(block: CoversBlock) =
-        block.items.map { ModCover(it.key, it.title, it.detail, it.count ?: 0, it.cover, shapes(it.icon), it.action?.let(::ModPress)) }
+        block.items.map { ModPageCover(it.key, it.title, it.detail, it.count ?: 0, it.cover, shapes(it.icon), it.action?.let(::ModPress)) }
 
     private fun shapes(icon: ModIcon?): List<ModShape> = icon?.shapes().orEmpty()
 

@@ -16,6 +16,7 @@ struct ModPage: View {
         if let mod = app.mods.info(id) {
             Form {
                 identity(mod)
+                if !mod.pages.isEmpty { pages(mod) }
                 if mod.isScriptHost { scripts(mod) }
                 if !fields.isEmpty { settings(mod) }
                 if let login = mod.login { account(mod, login) }
@@ -60,6 +61,25 @@ struct ModPage: View {
                 if !mod.summary.isEmpty { Text(verbatim: mod.summary) }
                 if let reason = mod.haltReason {
                     Label("这个模组多次超时或占用过多内存，已自动停用：\(reason)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    // MARK: 它的页面
+
+    private func pages(_ mod: ModInfo) -> some View {
+        Section("页面") {
+            ForEach(mod.pages, id: \.link.id) { page in
+                NavigationLink(value: Route.modPage(page.link)) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: page.title)
+                            if !page.detail.isEmpty { Text(verbatim: page.detail).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                    } icon: {
+                        if let art = ModArt(page.shapes) { ModGlyph(art: art, size: 24) } else { Image(systemName: "rectangle.on.rectangle") }
+                    }
                 }
             }
         }

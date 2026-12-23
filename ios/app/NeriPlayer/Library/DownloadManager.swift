@@ -459,7 +459,9 @@ final class DownloadManager {
         guard isOnline else { return }
         let cover = await OfflineCovers.store(song.coverUrl)
         if settings.download.writesTags {
-            guard let tags = try? await core.files.tags(song: song), downloadedKeys.contains(song.key) else { return }
+            // 模组可以修正写进文件里的歌名和歌手
+            let written = (try? await core.mods.downloads.tagged(song: song)) ?? song
+            guard let tags = try? await core.files.tags(song: written), downloadedKeys.contains(song.key) else { return }
             let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
             let url = Self.folder.appending(path: fileName)
             do {

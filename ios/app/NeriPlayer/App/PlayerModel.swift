@@ -63,6 +63,14 @@ final class PlayerModel {
     /// 锁屏上代替歌名显示的歌词
     @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
 
+    /// 锁屏和控制中心上由模组写的字
+    @ObservationIgnored var ownText: ModShownText? {
+        didSet {
+            nowPlaying.own = ownText
+            nowPlaying.update(controller.current, artwork: artwork, lyric: lyric)
+        }
+    }
+
     init(controller: PlayerController) {
         self.controller = controller
         nowPlaying = NowPlayingCenter(controller: controller)

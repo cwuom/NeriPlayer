@@ -46,28 +46,20 @@ struct SearchView: View {
         }
     }
 
+    /// 选中的是模组自己的一页时，这里显示它。有很多内容要一点点画出来，不能塞进列表的一行里
+    private var ownPage: ModPageLink? { query.isEmpty && (typed.isEmpty || modSource?.canSearch != true) ? modSource?.page : nil }
+
     var body: some View {
-        List(selection: $selection) {
-            Group {
-                filters.selectionDisabled().listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
-                if text != query, !typed.isEmpty {
-                    suggestionSection
-                } else if let modSource, query.isEmpty || !modSource.canSearch {
-                    ModFrontPage(source: modSource, zoom: zoom).id(modSource.id).listRowInsets(.init(top: 6, leading: 0, bottom: 24, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
-                } else if query.isEmpty {
-                    SearchLanding(history: history, submit: submit) { word in
-                        app.perform {
-                            if let word { try await app.core.forgetSearch(query: word) } else { try await app.core.clearSearchHistory() }
-                            withAnimation(Motion.gentle) { history = history.filter { word != nil && $0 != word } }
-                        }
-                    }
-                } else {
-                    resultSection
+        Group {
+            if let ownPage {
+                ScrollView {
+                    filters.padding(.top, 4).padding(.bottom, 10)
+                    ModPageTab(link: ownPage).padding(.bottom, 24)
                 }
+            } else {
+                listing
             }
-            .listRowBackground(Color.clear)
         }
-        .listStyle(.plain)
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .contentMargins(.bottom, isSelecting ? 84 : 0, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
@@ -90,6 +82,30 @@ struct SearchView: View {
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 
+    private var listing: some View {
+        List(selection: $selection) {
+            Group {
+                filters.selectionDisabled().listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
+                if text != query, !typed.isEmpty {
+                    suggestionSection
+                } else if let modSource, query.isEmpty || !modSource.canSearch {
+                    ModFrontPage(source: modSource, zoom: zoom).id(modSource.id).listRowInsets(.init(top: 6, leading: 0, bottom: 24, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
+                } else if query.isEmpty {
+                    SearchLanding(history: history, submit: submit) { word in
+                        app.perform {
+                            if let word { try await app.core.forgetSearch(query: word) } else { try await app.core.clearSearchHistory() }
+                            withAnimation(Motion.gentle) { history = history.filter { word != nil && $0 != word } }
+                        }
+                    }
+                } else {
+                    resultSection
+                }
+            }
+            .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+    }
+
     // MARK: 多选
 
     private var foundSongs: [Song] {
@@ -107,6 +123,7 @@ struct SearchView: View {
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
         let songs = foundSongs
+        if !isSelecting { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: .explore) } }
         if isSelecting {
             ToolbarItem(placement: .topBarLeading) {
                 let isAll = selection.count == songs.count
