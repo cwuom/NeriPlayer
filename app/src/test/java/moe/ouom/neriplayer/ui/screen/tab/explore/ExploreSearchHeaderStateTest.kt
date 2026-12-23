@@ -187,10 +187,15 @@ class ExploreSearchHeaderStateTest {
 
     @Test
     fun theHeaderLeavesRoomForTheListAboveTheMiniPlayer() {
-        composeRule.setContent { ShallowPage(windowHeight = 300.dp, bottomInset = 64.dp) }
+        var windowHeight by mutableStateOf(300.dp)
+        composeRule.setContent { ShallowPage(windowHeight, bottomInset = 64.dp) }
 
         composeRule.onNodeWithTag(HEADER_TAG).assertHeightIsEqualTo(120.dp)
         composeRule.runOnIdle { assertTrue(header.clipped) }
+
+        // 搜索框下面只剩 104dp，播放器占 64dp，头部和列表平分看得见的 40dp
+        windowHeight = 164.dp
+        composeRule.onNodeWithTag(HEADER_TAG).assertHeightIsEqualTo(20.dp)
     }
 
     @Composable

@@ -183,7 +183,9 @@ fun ListenTogetherRoomPanel(
         if (hosting) pendingRoomSettings = updated
         scope.launch {
             runCatching {
-                persistRoomSettings(preferences, updated)
+                runCatchingNonCancellation { persistRoomSettings(preferences, updated) }
+                    .onFailure { if (pendingRoomSettings == updated) pendingRoomSettings = null }
+                    .getOrThrow()
                 if (hosting) {
                     val result = sessionManager.updateRoomSettings(updated)
                     check(result.ok) {
@@ -191,7 +193,7 @@ fun ListenTogetherRoomPanel(
                     }
                 }
             }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: hosting=$hosting" }.onFailure {
-                // 连接断开时会改走 HTTP 补发，这里先不撤回，真没改成的话到时间会自己变回去
+                // 已经提交的先不撤回：连接断开时会改走 HTTP 补发，真没改成的话到时间会自己变回去
                 showMessage(it.message ?: it.javaClass.simpleName)
             }
         }
@@ -225,7 +227,9 @@ fun ListenTogetherRoomPanel(
     }
     LaunchedEffect(savedNickname) {
         if (nickname.isBlank()) {
-            nickname = savedNickname.ifBlank { createIdentity(preferences::getOrCreateNickname) }
+            val initial = savedNickname.ifBlank { createIdentity(preferences::getOrCreateNickname) }
+            // 等待重试期间可能已经自己填了一个
+            if (nickname.isBlank()) nickname = initial
         }
     }
     LaunchedEffect(sessionState.roomId) { sessionState.roomId?.let { roomIdInput = it } }
@@ -926,7 +930,8 @@ internal fun rememberPendingRoomSettings(
     return pending
 }
 
-private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 5.seconds
+/** 补发请求最长要 28 秒才知道成败 */
+private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 30.seconds
 private val IDENTITY_RETRY_INTERVAL = 5.seconds
 
 /** 页面关闭时协程被取消，不是操作失败，不该弹提示 */

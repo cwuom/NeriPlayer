@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -175,6 +176,7 @@ private fun DownloadParallelismSettingItem() {
     val savedValue by flow.collectAsState(initial = setting.defaultValue)
     val normalizedValue = normalizeDownloadParallelism(savedValue)
     var sliderValue by remember { mutableFloatStateOf(normalizedValue.toFloat()) }
+    var edits by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(normalizedValue) {
         if (sliderValue.roundToInt() != normalizedValue) {
@@ -199,15 +201,17 @@ private fun DownloadParallelismSettingItem() {
                 MiuixSettingsSlider(
                     value = sliderValue,
                     onValueChange = { value ->
+                        edits++
                         sliderValue = normalizeDownloadParallelism(value.roundToInt()).toFloat()
                     },
                     onValueChangeFinished = {
                         val nextValue = normalizeDownloadParallelism(sliderValue.roundToInt())
                         sliderValue = nextValue.toFloat()
+                        val edit = edits
                         scope.launch {
                             val saved = saveSafely { repository.setDownloadParallelism(nextValue) }
-                            // 期间又拖到别处的话，以新的为准
-                            if (!saved && sliderValue == nextValue.toFloat()) sliderValue = normalizedValue.toFloat()
+                            // 期间又拖过的话，以新的为准
+                            if (!saved && edits == edit) sliderValue = normalizedValue.toFloat()
                         }
                     },
                     valueRange = 1f..MAX_DOWNLOAD_PARALLELISM.toFloat(),

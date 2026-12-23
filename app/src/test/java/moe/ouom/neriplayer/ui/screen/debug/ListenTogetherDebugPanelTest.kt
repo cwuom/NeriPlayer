@@ -245,7 +245,7 @@ class ListenTogetherDebugPanelTest {
         assertNull(pending.value)
 
         // 服务器一直不照办时，显示要回到房间里真正的设置
-        change(6_000L) { pending.value = opened }
+        change(31_000L) { pending.value = opened }
         assertEquals(both, shown())
     }
 

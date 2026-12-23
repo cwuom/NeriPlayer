@@ -103,7 +103,8 @@ internal fun Modifier.exploreCollapsingHeader(state: ExploreCollapsingHeaderStat
         // 极矮的窗口放不下时只裁掉下面：报出超过上限的高度，父布局会把它居中，向上盖住搜索框
         // 头部靠列表的滑动收起，所以要给列表留一截能按住的高度，再矮就各占一半
         val limit = if (constraints.hasBoundedHeight) {
-            (constraints.maxHeight - (MinimumListHeight + bottomInset).roundToPx()).coerceAtLeast(constraints.maxHeight / 2)
+            val reachable = (constraints.maxHeight - bottomInset.roundToPx()).coerceAtLeast(0)
+            (reachable - MinimumListHeight.roundToPx()).coerceAtLeast(reachable / 2)
         } else {
             Constraints.Infinity
         }
