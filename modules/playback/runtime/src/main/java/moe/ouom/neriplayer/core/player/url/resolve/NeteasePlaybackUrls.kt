@@ -219,13 +219,13 @@ internal class NeteasePlaybackUrls(
         retryFollows = { false }
     )
 
-    /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
     private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
         requiresLogin -> ModFailure.Login
         reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION -> ModFailure.Unavailable
         else -> null
     }?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it.id) }
 
+    /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
     private fun finishNeteaseFailure(
         lastFailureReason: NeteasePlaybackResponseParser.FailureReason?,
         suppressError: Boolean,
