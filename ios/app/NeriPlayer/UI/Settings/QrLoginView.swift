@@ -43,7 +43,7 @@ struct QrLoginView: View {
         }
         .onChange(of: state) { _, state in
             isBusy = state.step == .signingIn
-            if let content = state.content { code = Self.draw(content) }
+            if let content = state.content { code = QrPicture.draw(content) }
             if let account = state.account { onDone(account) }
         }
     }
@@ -116,9 +116,11 @@ struct QrLoginView: View {
         watch = session.observe { next in MainActor.assumeIsolated { withAnimation(Motion.gentle) { state = next } } }
         session.start()
     }
+}
 
+enum QrPicture {
     /// 每个小方块放大成 12 个像素，四周留出扫码器要的白边
-    private static func draw(_ content: String) -> UIImage? {
+    static func draw(_ content: String) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(content.utf8)
         filter.correctionLevel = "M"

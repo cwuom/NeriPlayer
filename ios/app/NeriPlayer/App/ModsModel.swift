@@ -1,0 +1,221 @@
+import NeriCore
+import Observation
+import SwiftUI
+
+// 对外只有挂起函数和线程安全的状态流
+extension Mods: @retroactive @unchecked Sendable {}
+extension ModLogins: @retroactive @unchecked Sendable {}
+// 数据不可变，或者只在主线程上改
+extension ModInfo: @retroactive @unchecked Sendable {}
+extension ModCandidate: @retroactive @unchecked Sendable {}
+extension ModField: @retroactive @unchecked Sendable {}
+extension ModQuestion: @retroactive @unchecked Sendable {}
+extension ModNotice: @retroactive @unchecked Sendable {}
+extension ModCodeState: @retroactive @unchecked Sendable {}
+extension ModMenuEntry: @retroactive @unchecked Sendable {}
+extension ModInstallResult: @retroactive @unchecked Sendable {}
+extension ModWebPage: @retroactive @unchecked Sendable {}
+extension ModShape: @retroactive @unchecked Sendable {}
+extension ModLook: @retroactive @unchecked Sendable {}
+extension ModRight: @retroactive @unchecked Sendable {}
+extension ModTrouble: @retroactive @unchecked Sendable {}
+
+/// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
+@Observable
+final class ModsModel {
+    @ObservationIgnored let core: Mods
+    @ObservationIgnored weak var app: AppModel?
+    @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
+    @ObservationIgnored private lazy var questions = ModQuestionWindow(model: self)
+
+    private(set) var list: [ModInfo] = []
+    /// 等着用户看过再装的模组
+    var candidate: ModCandidate?
+    private(set) var isBusy = false
+    private(set) var question: ModQuestion?
+    /// 有新日志时加一
+    private(set) var logRevision = 0
+
+    init(core: Mods) { self.core = core }
+
+    /// 脚本归“洛雪音源”管，在它的页面里列出
+    var installed: [ModInfo] { list.filter { !$0.isBundled && !$0.isScript } }
+    var bundled: [ModInfo] { list.filter(\.isBundled) }
+    var scripts: [ModInfo] { list.filter(\.isScript) }
+
+    /// 没有模组能加菜单时，不必为每一首歌都去问一遍
+    var hasMenu: Bool { list.contains { $0.isRunning && $0.rights.contains { $0.id == ModRightText.menu.rawValue && $0.isGranted } } }
+
+    func info(_ id: String) -> ModInfo? { list.first { $0.id == id } }
+
+    func start() {
+        guard subscriptions.isEmpty else { return }
+        subscriptions = [
+            core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
+            core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } }
+        ]
+        core.start(surface: self)
+    }
+
+    // MARK: 安装
+
+    func read(file url: URL) {
+        load {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try await self.core.readFile(path: url.path)
+        }
+    }
+
+    func read(link: String) { load { try await self.core.readLink(address: link) } }
+
+    func checkUpdate(_ mod: ModInfo) {
+        load {
+            let found = try await self.core.checkUpdate(id: mod.id)
+            if found == nil { self.app?.show("已经是最新版本") }
+            return found
+        }
+    }
+
+    private func load(_ read: @escaping () async throws -> ModCandidate?) {
+        busy { if let found = try await read() { self.candidate = found } }
+    }
+
+    func install(_ candidate: ModCandidate, granted: Set<String>) {
+        busy {
+            let result = try await self.core.install(candidate: candidate, granted: granted)
+            if result.failedToRun {
+                self.app?.show("「\(result.name)」已安装，但运行时出错，可以在日志里查看原因", symbol: "exclamationmark.triangle")
+            } else {
+                self.app?.show("「\(result.name)」已安装")
+            }
+        }
+    }
+
+    func uninstall(_ mod: ModInfo) { busy { try await self.core.uninstall(id: mod.id) } }
+
+    func restore(_ mod: ModInfo) {
+        busy {
+            try await self.core.restore(id: mod.id)
+            self.app?.show("「\(self.info(mod.id)?.name ?? mod.name)」已恢复原版")
+        }
+    }
+
+    /// 同一时间只做一件会改动模组文件的事
+    private func busy(_ work: @escaping () async throws -> Void) {
+        guard !isBusy else { return }
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            do { try await work() } catch { app?.report(error) }
+        }
+    }
+
+    // MARK: 开关
+
+    func setOn(_ mod: ModInfo, _ isOn: Bool) { app?.perform { try await self.core.setOn(id: mod.id, isOn: isOn) } }
+
+    func setGranted(_ mod: ModInfo, _ right: String, _ granted: Bool) {
+        app?.perform { try await self.core.setGranted(id: mod.id, right: right, granted: granted) }
+    }
+
+    func turnOffAll() {
+        app?.perform {
+            let count = try await self.core.turnOffAll().intValue
+            self.app?.show("已停用 \(count) 个模组")
+        }
+    }
+}
+
+// 都由核心在主线程上调用
+extension ModsModel: ModSurface {
+    nonisolated var isVisible: Bool { MainActor.assumeIsolated { UIApplication.shared.applicationState == .active } }
+
+    nonisolated func say(notice: ModNotice) {
+        MainActor.assumeIsolated {
+            guard UIApplication.shared.applicationState == .active, let text = notice.words else { return }
+            app?.show(text, symbol: notice.symbol)
+        }
+    }
+
+    nonisolated func show(question: ModQuestion?) {
+        MainActor.assumeIsolated {
+            self.question = question
+            questions.update()
+        }
+    }
+
+    nonisolated func doCopy(text: String) { MainActor.assumeIsolated { UIPasteboard.general.string = text } }
+
+    nonisolated func open(url: String) {
+        MainActor.assumeIsolated {
+            guard let url = URL(string: url), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
+            UIApplication.shared.open(url)
+        }
+    }
+
+    nonisolated func share(text: String) { MainActor.assumeIsolated { questions.share(text) } }
+}
+
+/// 模组的弹窗放在单独一层，播放页、歌词页或别的面板开着时也看得到、答得了
+final class ModQuestionWindow {
+    private unowned let model: ModsModel
+    private var window: UIWindow?
+    private weak var below: UIWindow?
+
+    init(model: ModsModel) { self.model = model }
+
+    func update() {
+        if model.question == nil { close() } else { host(AnyView(ModQuestionHost(model: model))) }
+    }
+
+    func share(_ text: String) {
+        host(AnyView(Color.clear))
+        guard let root = window?.rootViewController else { return }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = root.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.maxY - 40, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in self?.close() }
+        root.present(sheet, animated: true)
+    }
+
+    private func host(_ content: AnyView) {
+        guard let app = model.app, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else {
+            return model.question?.dismiss() ?? ()
+        }
+        if window == nil { below = scene.keyWindow }
+        let window = window ?? UIWindow(windowScene: scene)
+        let controller = UIHostingController(rootView: content.environment(app).tint(app.settings.accentColor))
+        controller.view.backgroundColor = .clear
+        window.rootViewController = controller
+        window.windowLevel = .normal + 1
+        window.overrideUserInterfaceStyle = scene.keyWindow?.traitCollection.userInterfaceStyle ?? .unspecified
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+
+    /// 等面板收好再拿掉这一层，不然会一下子消失
+    private func close() {
+        guard let window else { return }
+        self.window = nil
+        window.rootViewController?.dismiss(animated: true)
+        Task {
+            try? await Task.sleep(for: .seconds(0.4))
+            window.isHidden = true
+            if self.window == nil { below?.makeKey() }
+        }
+    }
+}
+
+extension ModsConfig {
+    static func app(support: URL) -> ModsConfig {
+        let bundle = Bundle.main
+        let built = bundle.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return ModsConfig(
+            homePath: support.appending(path: "mods-home", directoryHint: .isDirectory).path,
+            assetsPath: bundle.bundleURL.appending(path: "mod", directoryHint: .isDirectory).path,
+            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))", language: bundle.preferredLocalizations.first ?? "zh-Hans"
+        )
+    }
+}

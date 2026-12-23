@@ -33,6 +33,7 @@ final class AppModel {
     @ObservationIgnored let sound: SoundModel
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
+    @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let wallpaper = Wallpaper()
     @ObservationIgnored private(set) var surfaces: SystemSurfaces?
     @ObservationIgnored private let bridge: PlaybackBridge
@@ -75,7 +76,8 @@ final class AppModel {
                 syncPath: support.appending(path: "sync", directoryHint: .isDirectory).path,
                 syncCachePath: URL.cachesDirectory.appending(path: "sync", directoryHint: .isDirectory).path,
                 deviceName: UIDevice.current.model,
-                language: Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh-CN" : "en"
+                language: Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh-CN" : "en",
+                mods: .app(support: support)
             ),
             vault: KeychainVault()
         )
@@ -92,6 +94,8 @@ final class AppModel {
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
+        mods = ModsModel(core: core.mods)
+        mods.app = self
         wallpaper.load(blur: settings.look.wallpaperBlur)
         observe()
         MXMetricManager.shared.add(CrashReceiver.shared)
@@ -130,6 +134,7 @@ final class AppModel {
             return
         }
         isReady = true
+        mods.start()
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()
@@ -394,7 +399,7 @@ final class AppModel {
     func report(_ error: any Error) {
         guard !error.isCancellation else { return }
         AppLog.app.error("shown to the user: \(error.kind.name, privacy: .public) \(error.localizedDescription, privacy: .public)")
-        show(error.kind.text, symbol: error.kind.symbol)
+        show(error.words, symbol: error.kind.symbol)
     }
 
     /// 执行一个会失败的操作，失败就提示

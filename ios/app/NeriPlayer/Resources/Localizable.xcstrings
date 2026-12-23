@@ -4177,6 +4177,16 @@
         }
       }
     },
+    "iOS 版暂时不支持，这一项不会生效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not supported on iOS yet. This has no effect"
+          }
+        }
+      }
+    },
     "“我喜欢的音乐”还是空的": {
       "localizations": {
         "en": {
@@ -4225,6 +4235,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” didn’t download: %@"
+          }
+        }
+      }
+    },
+    "「%@」已安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” installed"
+          }
+        }
+      }
+    },
+    "「%@」已安装，但运行时出错，可以在日志里查看原因": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was installed but failed to run. See its log for details"
+          }
+        }
+      }
+    },
+    "「%@」已恢复原版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is back to the original"
           }
         }
       }
@@ -4421,6 +4461,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Total used"
+          }
+        }
+      }
+    },
+    "一般权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordinary permissions"
           }
         }
       }
@@ -6095,6 +6145,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดาวน์โหลดไม่ครบ ดาวน์โหลดอีกครั้ง"
+          }
+        }
+      }
+    },
+    "下载前可以拦下一首歌，下载完会收到通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May stop a song from being downloaded and is told when a download is done"
           }
         }
       }
@@ -7785,6 +7845,16 @@
         }
       }
     },
+    "主页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homepage"
+          }
+        }
+      }
+    },
     "主题": {
       "localizations": {
         "en": {
@@ -8065,6 +8135,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "อนิเมะ"
+          }
+        }
+      }
+    },
+    "二维码已过期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This code has expired"
           }
         }
       }
@@ -9009,6 +9089,16 @@
         }
       }
     },
+    "从「%@」移出 %lld 首歌？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %2$lld songs from “%1$@”?"
+          }
+        }
+      }
+    },
     "从上一处选到这里": {
       "localizations": {
         "en": {
@@ -9117,6 +9207,16 @@
         }
       }
     },
+    "从文件安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a file"
+          }
+        }
+      }
+    },
     "从缓存播放的比例": {
       "localizations": {
         "en": {
@@ -9167,12 +9267,32 @@
         }
       }
     },
+    "从链接安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a link"
+          }
+        }
+      }
+    },
     "仓库名": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Repository name"
+          }
+        }
+      }
+    },
+    "代替你选的主题色，停用模组就恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the theme color you chose until the mod is turned off"
           }
         }
       }
@@ -9207,6 +9327,16 @@
         }
       }
     },
+    "优先使用洛雪音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prefer LX Music sources"
+          }
+        }
+      }
+    },
     "优先用哪家": {
       "localizations": {
         "en": {
@@ -9223,6 +9353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prefer word-by-word lyrics"
+          }
+        }
+      }
+    },
+    "会直接改动你的%@账号，应用没法替你恢复": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This changes your %@ account directly, and the app cannot undo it"
           }
         }
       }
@@ -10313,6 +10453,46 @@
         }
       }
     },
+    "作者发布了新版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new version is available"
+          }
+        }
+      }
+    },
+    "作者发给你的 .js 文件，存进“文件”以后就能选。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the .js file you got from the author to Files, then pick it here."
+          }
+        }
+      }
+    },
+    "你在它的登录框里填写的账号和密码会交给模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whatever you type into its sign-in form is given to the mod"
+          }
+        }
+      }
+    },
+    "你填写的内容会直接交给模组「%@」，请确认你信任它的作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you type is given directly to the mod “%@”. Make sure you trust its author"
+          }
+        }
+      }
+    },
     "你常听的歌手": {
       "localizations": {
         "en": {
@@ -11047,12 +11227,32 @@
         }
       }
     },
+    "保存数据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store data"
+          }
+        }
+      }
+    },
     "保存现在的声音": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Save this sound"
+          }
+        }
+      }
+    },
+    "保存自己的缓存和记录，读不到你的文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps its own cache and records. It cannot read your files"
           }
         }
       }
@@ -11425,6 +11625,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "เปลี่ยนกฎ"
+          }
+        }
+      }
+    },
+    "修改平台账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change your platform accounts"
+          }
+        }
+      }
+    },
+    "修改播放页动态背景的颜色、速度，或换成自己的画面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes the player background’s colors and speed, or replaces it"
+          }
+        }
+      }
+    },
+    "修改本地歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change your playlists"
+          }
+        }
+      }
+    },
+    "修改歌词": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change lyrics"
+          }
+        }
+      }
+    },
+    "修正歌曲信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct song details"
           }
         }
       }
@@ -11807,6 +12057,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "หยุด"
+          }
+        }
+      }
+    },
+    "停用全部模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable all mods"
+          }
+        }
+      }
+    },
+    "停用全部模组？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable all mods?"
           }
         }
       }
@@ -12463,6 +12733,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดาวน์โหลดทั้งหมด"
+          }
+        }
+      }
+    },
+    "全部停用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable all"
           }
         }
       }
@@ -13219,6 +13499,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write into the audio file"
+          }
+        }
+      }
+    },
+    "决定怎么播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide what plays"
           }
         }
       }
@@ -15229,6 +15519,16 @@
         }
       }
     },
+    "加载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load"
+          }
+        }
+      }
+    },
     "加速时声音变尖，减速时变低沉。关闭后可以单独调音调。": {
       "localizations": {
         "en": {
@@ -16217,6 +16517,26 @@
         }
       }
     },
+    "卸载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
+          }
+        }
+      }
+    },
+    "卸载「%@」？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall “%@”?"
+          }
+        }
+      }
+    },
     "压缩强度（比率）": {
       "localizations": {
         "en": {
@@ -17183,6 +17503,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlike"
+          }
+        }
+      }
+    },
+    "取消喜欢这 %lld 首歌？": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unlike this song?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Unlike these %lld songs?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "取消喜欢这首歌？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlike this song?"
           }
         }
       }
@@ -18201,6 +18553,16 @@
         }
       }
     },
+    "只支持 https 开头的链接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only https links are supported"
+          }
+        }
+      }
+    },
     "只支持中文、英文和日文歌词": {
       "localizations": {
         "en": {
@@ -18437,12 +18799,42 @@
         }
       }
     },
+    "只能访问下面列出的网站，看不到你在其他平台的登录信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limited to the sites listed below. Your sign-ins on other platforms stay hidden"
+          }
+        }
+      }
+    },
+    "只能访问你在登录时亲手填写的服务器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can only reach the server you enter when signing in"
+          }
+        }
+      }
+    },
     "只记录这次打开应用以后的情况，不含登录信息，也不会自己传出去。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Covers only the time since the app was last opened. It contains no sign-in info and is never sent anywhere by itself."
+          }
+        }
+      }
+    },
+    "可以在这些账号里新建歌单、添加歌曲和点喜欢，改动会直接出现在对应的平台上。移出歌曲和取消喜欢每次都会先问你": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. You are asked every time before songs are removed or unliked"
           }
         }
       }
@@ -18457,12 +18849,72 @@
         }
       }
     },
+    "可以改写应用里的文字，按钮的说明也可能被改。模组管理和授权页面不受影响": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can rewrite text in the app, including button labels. Mod management and permission screens are not affected"
+          }
+        }
+      }
+    },
+    "可以新建歌单，往歌单和收藏里添加或移出歌曲。不能删除歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can create playlists, and add or remove songs in playlists and favorites. It cannot delete a playlist"
+          }
+        }
+      }
+    },
     "可以添加": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Can be added"
+          }
+        }
+      }
+    },
+    "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里建的歌单和歌曲，并在这些平台上搜索。拿不到登录凭据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can see the playlists and songs in the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. It never gets your sign-in details"
+          }
+        }
+      }
+    },
+    "可以访问任意网址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can reach any website"
+          }
+        }
+      }
+    },
+    "可以连接任何网站，但看不到你在其他平台的登录信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can connect to any website, but cannot see your sign-in details for other platforms"
+          }
+        }
+      }
+    },
+    "可以连接家里的路由器、NAS 等设备，只在模组需要连接自建服务器时允许": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can reach your router, NAS and other devices. Allow only if the mod connects to your own server"
           }
         }
       }
@@ -18689,6 +19141,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Guitar"
+          }
+        }
+      }
+    },
+    "同一个 Wi-Fi 里的其他设备也能访问模组开放的端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other devices on the same Wi-Fi can reach the port the mod opens"
           }
         }
       }
@@ -20153,6 +20615,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streamed songs stay on this device so playing them again uses no data. Over the limit, the ones you haven't heard for longest are removed. Clearing the cache doesn't touch downloads or lyrics you picked or edited."
+          }
+        }
+      }
+    },
+    "启用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enabled"
           }
         }
       }
@@ -22671,6 +23143,26 @@
         }
       }
     },
+    "在你点了它的菜单或按钮以后弹出窗口，写明模组的名字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a window labelled with the mod’s name after you tap its menu item or button"
+          }
+        }
+      }
+    },
+    "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。不能读取剪贴板": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you tap its menu item or button, it can write to the clipboard, share text or open a web page. You see the address before a page opens. It cannot read the clipboard"
+          }
+        }
+      }
+    },
     "在列表里找": {
       "localizations": {
         "en": {
@@ -22687,6 +23179,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Videos you marked on Bilibili"
+          }
+        }
+      }
+    },
+    "在打开的网页上登录，完成后会自动回到这里": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in on the page that opens. You come back here when it is done"
+          }
+        }
+      }
+    },
+    "在打开的网页上登录，完成后点右上角的「完成」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in on the page that opens, then tap “Done” at the top right"
+          }
+        }
+      }
+    },
+    "在探索页、媒体库和搜索里添加歌曲，并提供播放地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds songs to Explore, Library and search, and supplies their stream addresses"
+          }
+        }
+      }
+    },
+    "在播放页和封面上叠加画面，持续掉帧时会自动关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draws over the player and cover. Turned off automatically if frames keep dropping"
+          }
+        }
+      }
+    },
+    "在播放页的更多菜单里添加操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds actions to the player’s More menu"
           }
         }
       }
@@ -22845,6 +23387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Its online songs will stop playing. Downloads are kept, and music on the server isn’t touched."
+          }
+        }
+      }
+    },
+    "在这台设备上开放一个端口，让别的程序使用这个模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a port on this device so other programs can use the mod"
           }
         }
       }
@@ -23209,6 +23761,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Violet"
+          }
+        }
+      }
+    },
+    "填写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type in"
+          }
+        }
+      }
+    },
+    "填写脚本文件的 https 链接。加载后会先显示它需要的权限，不会直接运行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an https link to the script file. Its permissions are shown first and nothing runs until you confirm"
           }
         }
       }
@@ -24201,6 +24773,16 @@
         }
       }
     },
+    "复制、分享和打开网页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy, share and open pages"
+          }
+        }
+      }
+    },
     "复制全部信息": {
       "localizations": {
         "en": {
@@ -24541,6 +25123,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adds a translated line under foreign-language lyrics."
+          }
+        }
+      }
+    },
+    "多次出错，已自动停用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped after repeated failures"
           }
         }
       }
@@ -24943,6 +25535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ลำโพงใหญ่"
+          }
+        }
+      }
+    },
+    "如果安装模组后应用出现异常，可以先全部停用再逐个打开。模组的设置和数据会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the app misbehaves after installing a mod, disable them all and turn them back on one by one. Their settings and data are kept."
           }
         }
       }
@@ -25561,6 +26163,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "อ่านหนังสือ"
+          }
+        }
+      }
+    },
+    "安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install"
           }
         }
       }
@@ -26813,6 +27425,16 @@
         }
       }
     },
+    "导入洛雪音乐的自定义源脚本后，网易云放不了的歌会交给它们播放。应用不附带任何脚本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import custom source scripts made for LX Music. They play the songs NetEase cannot. The app does not come with any script"
+          }
+        }
+      }
+    },
     "导入的歌单": {
       "localizations": {
         "en": {
@@ -26897,6 +27519,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพลย์ลิสต์ที่นำเข้า"
+          }
+        }
+      }
+    },
+    "导入脚本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a script"
           }
         }
       }
@@ -28407,6 +29039,28 @@
         }
       }
     },
+    "已停用 %lld 个模组": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mod disabled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mods disabled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已加入下载，联网后开始": {
       "localizations": {
         "en": {
@@ -29413,6 +30067,16 @@
         }
       }
     },
+    "已安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
+          }
+        }
+      }
+    },
     "已完成的匹配结果将不会保留。": {
       "localizations": {
         "en": {
@@ -29703,6 +30367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scanned"
+          }
+        }
+      }
+    },
+    "已扫码，请在手机上确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned. Confirm it on the phone"
           }
         }
       }
@@ -30001,6 +30675,16 @@
         }
       }
     },
+    "已新建「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created “%@”"
+          }
+        }
+      }
+    },
     "已标记不喜欢": {
       "localizations": {
         "en": {
@@ -30265,6 +30949,26 @@
         }
       }
     },
+    "已添加 %lld 首到「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %1$lld to “%2$@”"
+          }
+        }
+      }
+    },
+    "已添加 %lld 首，还有 %lld 首没有找到": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %1$lld, %2$lld could not be found"
+          }
+        }
+      }
+    },
     "已添加到「%@」": {
       "localizations": {
         "en": {
@@ -30281,6 +30985,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Added %2$lld to “%1$@”"
+          }
+        }
+      }
+    },
+    "已登录：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in as %@"
+          }
+        }
+      }
+    },
+    "已移出 %lld 首": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld songs"
+                }
+              }
+            }
           }
         }
       }
@@ -30399,6 +31135,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lyrics that were already aligned will be cleared too."
+          }
+        }
+      }
+    },
+    "已经是最新版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already up to date"
           }
         }
       }
@@ -32575,6 +33321,16 @@
         }
       }
     },
+    "开放端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a port"
+          }
+        }
+      }
+    },
     "开源许可": {
       "localizations": {
         "en": {
@@ -32669,6 +33425,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Crash reports"
+          }
+        }
+      }
+    },
+    "弹出带有模组名字的短提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows short messages labelled with the mod’s name"
           }
         }
       }
@@ -34385,6 +35151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "คืนค่า"
+          }
+        }
+      }
+    },
+    "恢复原版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the original"
           }
         }
       }
@@ -36175,6 +36951,16 @@
         }
       }
     },
+    "打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        }
+      }
+    },
     "打开“%@”": {
       "localizations": {
         "en": {
@@ -36191,6 +36977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Listen Together"
+          }
+        }
+      }
+    },
+    "打开后网易云的歌先用导入的脚本播放，关闭时只在原平台放不了的时候用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, NetEase songs try the imported scripts first. When off, the scripts are used only if NetEase cannot play the song"
           }
         }
       }
@@ -36309,6 +37105,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เปิดเพลย์ลิสต์"
+          }
+        }
+      }
+    },
+    "打开歌单和首页时能看到里面有什么，可以隐藏、重新排序、改显示的名字。存着的歌单不会变": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sees what is in the playlists and recommendations you open, and may hide, reorder or relabel items. Saved playlists stay as they are"
           }
         }
       }
@@ -38997,6 +39803,16 @@
         }
       }
     },
+    "控制播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control playback"
+          }
+        }
+      }
+    },
     "推后 %@ 秒": {
       "localizations": {
         "en": {
@@ -39189,6 +40005,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพลย์ลิสต์แนะนำ"
+          }
+        }
+      }
+    },
+    "提供音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provide music"
           }
         }
       }
@@ -40367,12 +41193,32 @@
         }
       }
     },
+    "播放、暂停、切歌和调整进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can play, pause, skip and seek"
+          }
+        }
+      }
+    },
     "播放与声音": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Playback & sound"
+          }
+        }
+      }
+    },
+    "播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked before any song plays. It may use other audio, refuse the song, choose the next one or rearrange the whole queue"
           }
         }
       }
@@ -43007,6 +43853,16 @@
         }
       }
     },
+    "整理歌单和首页推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrange playlists and recommendations"
+          }
+        }
+      }
+    },
     "整理顺序": {
       "localizations": {
         "en": {
@@ -43679,6 +44535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Songs you add to Favorites download on their own over Wi‑Fi."
+          }
+        }
+      }
+    },
+    "新增": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
           }
         }
       }
@@ -44577,6 +45443,16 @@
         }
       }
     },
+    "日志": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
+          }
+        }
+      }
+    },
     "日期": {
       "localizations": {
         "en": {
@@ -45269,6 +46145,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Display name (optional)"
+          }
+        }
+      }
+    },
+    "显示弹窗": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show dialogs"
+          }
+        }
+      }
+    },
+    "显示提示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show messages"
           }
         }
       }
@@ -46271,6 +47167,46 @@
         }
       }
     },
+    "更换主题色": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the theme color"
+          }
+        }
+      }
+    },
+    "更换图标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change icons"
+          }
+        }
+      }
+    },
+    "更换底部导航栏的图标，并在首页标题旁加一个小装饰": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the navigation icons and add a small ornament next to the home title"
+          }
+        }
+      }
+    },
+    "更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update"
+          }
+        }
+      }
+    },
     "更新了 %lld 首": {
       "localizations": {
         "en": {
@@ -46289,6 +47225,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "替换界面文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace interface text"
           }
         }
       }
@@ -47845,6 +48791,16 @@
         }
       }
     },
+    "服务器地址不正确": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server address is not valid"
+          }
+        }
+      }
+    },
     "服务器地址要以 https:// 或 http:// 开头，请检查一下": {
       "localizations": {
         "en": {
@@ -49089,6 +50045,16 @@
         }
       }
     },
+    "权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        }
+      }
+    },
     "杜比全景声": {
       "localizations": {
         "en": {
@@ -49193,6 +50159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "From on-device analysis"
+          }
+        }
+      }
+    },
+    "来自模组「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the mod “%@”"
           }
         }
       }
@@ -49561,12 +50537,42 @@
         }
       }
     },
+    "查看平台账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See your platform accounts"
+          }
+        }
+      }
+    },
+    "查看本地歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See your playlists"
+          }
+        }
+      }
+    },
     "查看歌手：%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Go to artist: %@"
+          }
+        }
+      }
+    },
+    "查看正在播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what is playing"
           }
         }
       }
@@ -49963,6 +50969,16 @@
         }
       }
     },
+    "检查更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for updates"
+          }
+        }
+      }
+    },
     "模型只能用于非商业用途，用到时才从项目的发布页下载。": {
       "localizations": {
         "en": {
@@ -50273,6 +51289,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blurred cover"
+          }
+        }
+      }
+    },
+    "模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mods"
+          }
+        }
+      }
+    },
+    "模组「%@」没能完成这个操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod “%@” could not complete this action"
+          }
+        }
+      }
+    },
+    "模组「%@」没让下载《%@》": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod “%1$@” did not let “%2$@” be downloaded"
+          }
+        }
+      }
+    },
+    "模组「%@」跳过了《%@》": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod “%1$@” skipped “%2$@”"
+          }
+        }
+      }
+    },
+    "模组一直没有回应，请稍后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod did not respond. Please try again later"
+          }
+        }
+      }
+    },
+    "模组保存的数据、设置和登录状态会一起删除，无法恢复。歌单里来自它的歌曲会保留，但不能再播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its data, settings and sign-in are deleted and cannot be recovered. Songs from it stay in your playlists but will no longer play"
+          }
+        }
+      }
+    },
+    "模组是别人写好的小功能，装上就能给应用加音源、歌词和新外观。随时能关掉，也能卸载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mods are small add-ons written by other people. They can bring new music sources, lyrics and looks to the app. Turn them off or remove them whenever you like."
+          }
+        }
+      }
+    },
+    "模组没有写名字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod has no name"
+          }
+        }
+      }
+    },
+    "模组没有在运行，确认它已经打开，然后再试一次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod is not running. Check that it is turned on, then try again"
+          }
+        }
+      }
+    },
+    "模组没有声明要访问这个登录页，或者你没有允许它联网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod did not say it would use this sign-in page, or you have not allowed it to use the network"
+          }
+        }
+      }
+    },
+    "模组由第三方编写，未经 NeriPlayer 审核。它只能做你允许的事": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mods are written by third parties and are not reviewed by NeriPlayer. They can only do what you allow"
+          }
+        }
+      }
+    },
+    "模组申请了不存在的权限：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod asks for an unknown permission: %@"
+          }
+        }
+      }
+    },
+    "模组的更新地址必须是 https：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update address must use https: %@"
+          }
+        }
+      }
+    },
+    "模组的标识不合规：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid mod id: %@"
+          }
+        }
+      }
+    },
+    "模组的设置项写得不对：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid setting: %@"
+          }
+        }
+      }
+    },
+    "模组设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod settings"
+          }
+        }
+      }
+    },
+    "模组音源无法播放：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod source could not play this song: %@"
           }
         }
       }
@@ -53215,6 +54401,16 @@
         }
       }
     },
+    "歌词显示前可以改写或补充": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can rewrite or add to lyrics before they are shown"
+          }
+        }
+      }
+    },
     "歌词来源": {
       "localizations": {
         "en": {
@@ -54299,6 +55495,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "กำลังเล่น"
+          }
+        }
+      }
+    },
+    "正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May replace the title, artist and cover of the playing song. What you edited yourself comes first"
           }
         }
       }
@@ -56597,6 +57803,16 @@
         }
       }
     },
+    "没能完成：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not complete: %@"
+          }
+        }
+      }
+    },
     "没读到字幕，再试一次": {
       "localizations": {
         "en": {
@@ -56867,6 +58083,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "อาบน้ำ"
+          }
+        }
+      }
+    },
+    "洛雪音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LX Music sources"
+          }
+        }
+      }
+    },
+    "洛雪音源脚本没有权限声明，按它的规则需要能访问任意网址。它看不到你的登录信息和文件，也不能访问局域网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LX Music scripts declare no permissions and need access to any website. They cannot see your sign-ins, files or local network"
           }
         }
       }
@@ -58095,6 +59331,16 @@
         }
       }
     },
+    "添加到%@歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to a %@ playlist"
+          }
+        }
+      }
+    },
     "添加到歌单": {
       "localizations": {
         "en": {
@@ -58193,6 +59439,16 @@
         }
       }
     },
+    "添加动效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add visual effects"
+          }
+        }
+      }
+    },
     "添加时间": {
       "localizations": {
         "en": {
@@ -58277,6 +59533,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "วันที่เพิ่ม"
+          }
+        }
+      }
+    },
+    "添加模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a mod"
+          }
+        }
+      }
+    },
+    "添加菜单项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add menu items"
           }
         }
       }
@@ -59829,6 +61105,16 @@
         }
       }
     },
+    "源码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source code"
+          }
+        }
+      }
+    },
     "滚动显示长歌名": {
       "localizations": {
         "en": {
@@ -60959,6 +62245,16 @@
         }
       }
     },
+    "用对应的手机应用扫码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan it with the matching app on a phone"
+          }
+        }
+      }
+    },
     "用户名": {
       "localizations": {
         "en": {
@@ -61597,6 +62893,16 @@
         }
       }
     },
+    "登录%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %@"
+          }
+        }
+      }
+    },
     "登录二维码": {
       "localizations": {
         "en": {
@@ -61607,12 +62913,32 @@
         }
       }
     },
+    "登录以后，模组「%@」可以使用你的账号，请确认你信任它的作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once you sign in, the mod “%@” can use your account. Make sure you trust its author"
+          }
+        }
+      }
+    },
     "登录信息只存在这台设备的钥匙串里。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sign-in info stays in this device's Keychain."
+          }
+        }
+      }
+    },
+    "登录刚刚续好，请再试一次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sign-in was just renewed. Please try again"
           }
         }
       }
@@ -61663,6 +62989,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in to Bilibili to use video subtitles"
+          }
+        }
+      }
+    },
+    "登录失败：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in failed: %@"
+          }
+        }
+      }
+    },
+    "登录好了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in"
           }
         }
       }
@@ -61755,6 +63101,26 @@
         }
       }
     },
+    "登录已过期，请重新登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sign-in has expired. Please sign in again"
+          }
+        }
+      }
+    },
+    "登录已过期：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in expired: %@"
+          }
+        }
+      }
+    },
     "登录方式": {
       "localizations": {
         "en": {
@@ -61791,6 +63157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shown after you sign in to NetEase"
+          }
+        }
+      }
+    },
+    "登录账号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account sign-in"
           }
         }
       }
@@ -62007,6 +63383,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sleep timer"
+          }
+        }
+      }
+    },
+    "知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knows the current song, playback state and position. A mod with network access can send them to its server"
           }
         }
       }
@@ -63611,6 +64997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove server"
+          }
+        }
+      }
+    },
+    "移除脚本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove script"
           }
         }
       }
@@ -66859,6 +68255,26 @@
         }
       }
     },
+    "联网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internet access"
+          }
+        }
+      }
+    },
+    "联网权限里的网站写得不对：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid host in the network permission: %@"
+          }
+        }
+      }
+    },
     "背景图片": {
       "localizations": {
         "en": {
@@ -66875,6 +68291,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Background blur"
+          }
+        }
+      }
+    },
+    "能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sees what you search for, and may change the words and filter or reorder the results. A mod with network access can send these to its server"
+          }
+        }
+      }
+    },
+    "脚本太大": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The script is too large"
           }
         }
       }
@@ -67917,6 +69353,16 @@
         }
       }
     },
+    "自带": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built in"
+          }
+        }
+      }
+    },
     "自适应": {
       "localizations": {
         "en": {
@@ -68749,6 +70195,16 @@
         }
       }
     },
+    "要打开这个网页吗": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this page?"
+          }
+        }
+      }
+    },
     "要登录哔哩哔哩才能用。": {
       "localizations": {
         "en": {
@@ -69147,6 +70603,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ลดความต่างของช่วงเบาและดัง เหมาะกับตอนกลางคืนหรือที่เสียงดัง"
+          }
+        }
+      }
+    },
+    "让局域网访问端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port for the local network"
           }
         }
       }
@@ -69627,6 +71093,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Access token"
+          }
+        }
+      }
+    },
+    "访问局域网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local network access"
           }
         }
       }
@@ -70415,6 +71891,16 @@
         }
       }
     },
+    "读取你的歌单、收藏和里面的歌曲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads your playlists, favorites and the songs in them"
+          }
+        }
+      }
+    },
     "调整了 %d 首的位置": {
       "localizations": {
         "en": {
@@ -70735,6 +72221,16 @@
         }
       }
     },
+    "调整动态背景": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the dynamic background"
+          }
+        }
+      }
+    },
     "调整卡拉 OK": {
       "localizations": {
         "en": {
@@ -70819,6 +72315,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ปรับคาราโอเกะ"
+          }
+        }
+      }
+    },
+    "调整搜索结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjust search results"
           }
         }
       }
@@ -72469,6 +73975,16 @@
         }
       }
     },
+    "过问下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control downloads"
+          }
+        }
+      }
+    },
     "运动": {
       "localizations": {
         "en": {
@@ -72959,6 +74475,16 @@
         }
       }
     },
+    "还没有登录%@，请先在设置里登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are not signed in to %@. Sign in from Settings first"
+          }
+        }
+      }
+    },
     "还没有结论": {
       "localizations": {
         "en": {
@@ -72975,6 +74501,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No comments yet"
+          }
+        }
+      }
+    },
+    "还没有读到登录信息，登录好以后再点完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sign-in found yet. Tap Done after you have signed in"
           }
         }
       }
@@ -73005,6 +74541,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This isn't a NeriPlayer settings file"
+          }
+        }
+      }
+    },
+    "这不是模组脚本：文件开头缺少说明信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a mod script: the header comment is missing"
           }
         }
       }
@@ -73049,6 +74595,46 @@
         }
       }
     },
+    "这个模组不需要任何权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This mod asks for no permissions"
+          }
+        }
+      }
+    },
+    "这个模组多次超时或占用过多内存，已自动停用：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This mod timed out or used too much memory repeatedly and was stopped: %@"
+          }
+        }
+      }
+    },
+    "这个模组已经卸载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This mod is no longer installed"
+          }
+        }
+      }
+    },
+    "这个模组需要更新版本的 NeriPlayer（接口 %@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This mod needs a newer NeriPlayer (API %@)"
+          }
+        }
+      }
+    },
     "这个视频没有字幕": {
       "localizations": {
         "en": {
@@ -73059,12 +74645,32 @@
         }
       }
     },
+    "这个音源里没有找到同一首歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This source does not have the same song"
+          }
+        }
+      }
+    },
     "这些歌已经在「%@」里了": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Already in “%@”"
+          }
+        }
+      }
+    },
+    "这些随应用附带，不用下载，打开开关就能用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These come with the app. Flip the switch to use them, nothing to download."
           }
         }
       }
@@ -73163,6 +74769,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This invite is incomplete. Ask your friend to send it again"
+          }
+        }
+      }
+    },
+    "这几项影响比较大，默认没有打开。用不到的功能可以先不给，以后在模组详情里也能改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These have a bigger impact, so they start turned off. Leave out what you do not need. You can change this later on the mod’s page."
           }
         }
       }
@@ -73393,6 +75009,16 @@
         }
       }
     },
+    "这次更新后还会访问：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After this update it will also reach: %@"
+          }
+        }
+      }
+    },
     "这段时间还没有听歌": {
       "localizations": {
         "en": {
@@ -73517,6 +75143,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No songs here yet"
+          }
+        }
+      }
+    },
+    "这首歌来自模组，但模组没有安装、已停用或没有音源权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song comes from a mod that is not installed, is turned off or has no source permission"
           }
         }
       }
@@ -74209,6 +75845,16 @@
         }
       }
     },
+    "退出登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out"
+          }
+        }
+      }
+    },
     "退出登录？": {
       "localizations": {
         "en": {
@@ -74539,6 +76185,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose output device"
+          }
+        }
+      }
+    },
+    "选择脚本文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a script file"
           }
         }
       }
@@ -75865,6 +77521,16 @@
         }
       }
     },
+    "重新登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again"
+          }
+        }
+      }
+    },
     "重新看一遍欢迎页": {
       "localizations": {
         "en": {
@@ -76351,6 +78017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shown behind every page. Now Playing uses the cover's colors instead."
+          }
+        }
+      }
+    },
+    "链接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
           }
         }
       }
@@ -77383,6 +79059,16 @@
         }
       }
     },
+    "需要「%@」权限，可以在设置 → 模组里打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This needs the “%@” permission. You can allow it in Settings → Mods"
+          }
+        }
+      }
+    },
     "需要会员或单独购买才能播放完整版": {
       "localizations": {
         "en": {
@@ -77491,12 +79177,32 @@
         }
       }
     },
+    "需要先允许“登录账号”权限": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow “Account sign-in” first"
+          }
+        }
+      }
+    },
     "需要先登录，或登录已失效": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Sign in first, or your session has expired"
+          }
+        }
+      }
+    },
+    "需要留意": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worth a closer look"
           }
         }
       }
@@ -78143,6 +79849,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Audio from %@"
+          }
+        }
+      }
+    },
+    "音源脚本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source scripts"
           }
         }
       }

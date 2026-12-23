@@ -1,0 +1,199 @@
+import NeriCore
+import SwiftUI
+
+/// 每项权限叫什么、意味着什么，编号和安卓一样
+enum ModRightText: String, CaseIterable {
+    case network, networkLan = "network.lan", storage, source, account, playerRead = "player.read", playerControl = "player.control"
+    case playbackModify = "playback.modify", lyricsModify = "lyrics.modify", searchModify = "search.modify", listsModify = "lists.modify"
+    case metadataModify = "metadata.modify", downloads, libraryRead = "library.read", libraryWrite = "library.write"
+    case platformRead = "platform.read", platformWrite = "platform.write", server, serverLan = "server.lan", menu = "ui.menu", toast = "ui.toast"
+    case dialog = "ui.dialog", share = "ui.share", background = "ui.background", effect = "ui.effect", icon = "ui.icon", theme = "ui.theme", text = "ui.text"
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .network: "联网"
+        case .networkLan: "访问局域网"
+        case .storage: "保存数据"
+        case .source: "提供音源"
+        case .account: "登录账号"
+        case .playerRead: "查看正在播放"
+        case .playerControl: "控制播放"
+        case .playbackModify: "决定怎么播放"
+        case .lyricsModify: "修改歌词"
+        case .searchModify: "调整搜索结果"
+        case .listsModify: "整理歌单和首页推荐"
+        case .metadataModify: "修正歌曲信息"
+        case .downloads: "过问下载"
+        case .libraryRead: "查看本地歌单"
+        case .libraryWrite: "修改本地歌单"
+        case .platformRead: "查看平台账号"
+        case .platformWrite: "修改平台账号"
+        case .server: "开放端口"
+        case .serverLan: "让局域网访问端口"
+        case .menu: "添加菜单项"
+        case .toast: "显示提示"
+        case .dialog: "显示弹窗"
+        case .share: "复制、分享和打开网页"
+        case .background: "调整动态背景"
+        case .effect: "添加动效"
+        case .icon: "更换图标"
+        case .theme: "更换主题色"
+        case .text: "替换界面文字"
+        }
+    }
+
+    /// [hosts] 只影响联网这一项
+    func detail(hosts: [String]) -> LocalizedStringResource {
+        switch self {
+        case .network where hosts.isEmpty: "只能访问你在登录时亲手填写的服务器"
+        case .network where hosts.contains("*"): "可以连接任何网站，但看不到你在其他平台的登录信息"
+        case .network: "只能访问下面列出的网站，看不到你在其他平台的登录信息"
+        case .networkLan: "可以连接家里的路由器、NAS 等设备，只在模组需要连接自建服务器时允许"
+        case .storage: "保存自己的缓存和记录，读不到你的文件"
+        case .source: "在探索页、媒体库和搜索里添加歌曲，并提供播放地址"
+        case .account: "你在它的登录框里填写的账号和密码会交给模组"
+        case .playerRead: "知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器"
+        case .playerControl: "播放、暂停、切歌和调整进度"
+        case .playbackModify: "播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列"
+        case .lyricsModify: "歌词显示前可以改写或补充"
+        case .searchModify: "能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器"
+        case .listsModify: "打开歌单和首页时能看到里面有什么，可以隐藏、重新排序、改显示的名字。存着的歌单不会变"
+        case .metadataModify: "正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先"
+        case .downloads: "下载前可以拦下一首歌，下载完会收到通知"
+        case .libraryRead: "读取你的歌单、收藏和里面的歌曲"
+        case .libraryWrite: "可以新建歌单，往歌单和收藏里添加或移出歌曲。不能删除歌单"
+        case .platformRead: "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里建的歌单和歌曲，并在这些平台上搜索。拿不到登录凭据"
+        case .platformWrite: "可以在这些账号里新建歌单、添加歌曲和点喜欢，改动会直接出现在对应的平台上。移出歌曲和取消喜欢每次都会先问你"
+        case .server: "在这台设备上开放一个端口，让别的程序使用这个模组"
+        case .serverLan: "同一个 Wi-Fi 里的其他设备也能访问模组开放的端口"
+        case .menu: "在播放页的更多菜单里添加操作"
+        case .toast: "弹出带有模组名字的短提示"
+        case .dialog: "在你点了它的菜单或按钮以后弹出窗口，写明模组的名字"
+        case .share: "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。不能读取剪贴板"
+        case .background: "修改播放页动态背景的颜色、速度，或换成自己的画面"
+        case .effect: "在播放页和封面上叠加画面，持续掉帧时会自动关闭"
+        case .icon: "更换底部导航栏的图标，并在首页标题旁加一个小装饰"
+        case .theme: "代替你选的主题色，停用模组就恢复"
+        case .text: "可以改写应用里的文字，按钮的说明也可能被改。模组管理和授权页面不受影响"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .network: "globe"
+        case .networkLan: "wifi.router"
+        case .storage: "internaldrive"
+        case .source: "music.note.list"
+        case .account: "person.crop.circle"
+        case .playerRead: "waveform"
+        case .playerControl: "play.circle"
+        case .playbackModify: "arrow.left.arrow.right"
+        case .lyricsModify: "quote.bubble"
+        case .searchModify: "text.magnifyingglass"
+        case .listsModify: "arrow.up.arrow.down"
+        case .metadataModify: "tag"
+        case .downloads: "arrow.down.circle"
+        case .libraryRead: "music.note"
+        case .libraryWrite: "text.badge.plus"
+        case .platformRead: "cloud"
+        case .platformWrite: "icloud.and.arrow.up"
+        case .server: "server.rack"
+        case .serverLan: "network"
+        case .menu: "ellipsis.circle"
+        case .toast: "bell"
+        case .dialog: "bubble.left"
+        case .share: "square.and.arrow.up"
+        case .background: "photo"
+        case .effect: "sparkles"
+        case .icon: "app.badge"
+        case .theme: "paintpalette"
+        case .text: "textformat"
+        }
+    }
+
+    /// 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来
+    var isCapability: Bool {
+        switch self {
+        case .source, .playbackModify, .lyricsModify, .searchModify, .listsModify, .metadataModify, .downloads, .libraryWrite, .platformWrite, .menu,
+             .background, .effect, .icon, .theme, .text: true
+        default: false
+        }
+    }
+}
+
+/// 模组说的平台编号换成平台的名字
+func modPlatformName(_ id: String) -> String {
+    switch id {
+    case "netease": String(localized: Platform.netease.displayName)
+    case "bilibili": String(localized: Platform.bilibili.displayName)
+    case "youtube": String(localized: Platform.youtube.displayName)
+    default: id
+    }
+}
+
+extension ModTrouble {
+    /// 应用自己知道原因的，换成用户看得懂的话；其他的为空
+    var known: LocalizedStringResource? {
+        switch kind {
+        case .missingPermission:
+            "需要「\(ModRightText(rawValue: detail).map { String(localized: $0.title) } ?? detail)」权限，可以在设置 → 模组里打开"
+        case .stopped: "模组没有在运行，确认它已经打开，然后再试一次"
+        case .timeout: "模组一直没有回应，请稍后再试"
+        case .signedOut: "还没有登录\(modPlatformName(detail))，请先在设置里登录"
+        case .renewed: "登录刚刚续好，请再试一次"
+        case .expired: "登录已过期，请重新登录"
+        case .missingMod: "这首歌来自模组，但模组没有安装、已停用或没有音源权限"
+        case .insecureAddress: "只支持 https 开头的链接"
+        case .badServer: "服务器地址不正确"
+        case .noHeader: "这不是模组脚本：文件开头缺少说明信息"
+        case .noName: "模组没有写名字"
+        case .badId: "模组的标识不合规：\(detail)"
+        case .unsupportedApi: "这个模组需要更新版本的 NeriPlayer（接口 \(detail)）"
+        case .unknownPermission: "模组申请了不存在的权限：\(detail)"
+        case .badHost: "联网权限里的网站写得不对：\(detail)"
+        case .badSetting: "模组的设置项写得不对：\(detail)"
+        case .badUpdateUrl: "模组的更新地址必须是 https：\(detail)"
+        case .tooLarge: "脚本太大"
+        case .reason: "\(detail)"
+        default: nil
+        }
+    }
+
+    var text: LocalizedStringResource {
+        if let known { return known }
+        return kind == .unplayable ? "模组音源无法播放：\(detail)" : "没能完成：\(detail)"
+    }
+}
+
+extension Error {
+    var modTrouble: ModTrouble? { ((self as NSError).userInfo["KotlinException"] as? NeriException)?.trouble }
+}
+
+extension ModNotice {
+    /// 提示里一定写着模组的名字，用户才知道不是应用在说
+    var words: LocalizedStringResource? {
+        switch kind {
+        case .message: "\(modName)：\(text)"
+        case .copied: "已复制"
+        case .refusedPlay: "模组「\(modName)」跳过了《\(text)》"
+        case .refusedDownload: "模组「\(modName)」没让下载《\(text)》"
+        case .failed: trouble?.known.map { "\(modName)：\(String(localized: $0))" } ?? "模组「\(modName)」没能完成这个操作"
+        case .playlistCreated: "已新建「\(text)」"
+        case .playlistAdded: "已添加 \(Int(count)) 首到「\(text)」"
+        case .playlistAddedSome: "已添加 \(Int(count)) 首，还有 \(Int(missing)) 首没有找到"
+        case .playlistNotFound: "这个音源里没有找到同一首歌"
+        case .playlistRemoved: "已移出 \(Int(count)) 首"
+        default: nil
+        }
+    }
+
+    var symbol: String {
+        switch kind {
+        case .message: "puzzlepiece.extension"
+        case .copied: "doc.on.doc"
+        case .refusedPlay, .refusedDownload: "hand.raised"
+        case .failed, .playlistNotFound: "exclamationmark.triangle"
+        default: "checkmark"
+        }
+    }
+}

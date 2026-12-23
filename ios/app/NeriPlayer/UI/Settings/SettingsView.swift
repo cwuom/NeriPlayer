@@ -62,6 +62,7 @@ struct SettingsView: View {
             row(.look)
             row(.home)
             row(.tabs)
+            row(.mods)
         }
         Section("播放与声音") {
             row(.playback)

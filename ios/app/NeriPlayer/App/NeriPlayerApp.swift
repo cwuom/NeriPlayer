@@ -46,7 +46,10 @@ struct NeriPlayerApp: App {
             if phase == .active {
                 app.surfaces?.refreshWidgets()
                 app.surfaces?.updateActivity()
-                if app.isReady { app.core.sync.syncIfStale() }
+                if app.isReady {
+                    app.core.sync.syncIfStale()
+                    app.mods.core.refreshToday()
+                }
                 app.checkFiles()
             }
         }

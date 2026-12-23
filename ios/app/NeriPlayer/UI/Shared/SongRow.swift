@@ -234,6 +234,7 @@ struct SongMenu: View {
             }
             if let url = song.shareURL { ShareLink("分享", item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) }
         }
+        ModMenuSection(song: song)
     }
 
     private func sheet(_ title: LocalizedStringKey, _ symbol: String, _ kind: SongSheetRequest.Kind) -> some View {

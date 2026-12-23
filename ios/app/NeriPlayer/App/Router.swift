@@ -29,6 +29,7 @@ enum Route: Hashable {
     case sync
     case dislikes
     case setting(SettingsPage)
+    case mod(String)
 }
 
 struct AddRequest: Identifiable {
