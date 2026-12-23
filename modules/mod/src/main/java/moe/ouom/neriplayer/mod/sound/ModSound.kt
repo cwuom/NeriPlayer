@@ -60,6 +60,8 @@ class ModSound internal constructor(
         return when {
             mod == null || mod.contributions.audio.isEmpty() -> ModSoundStatus(AudioChainReason.NONE.id)
             !mod.isGranted(ModPermission.AudioEffects) -> ModSoundStatus(PERMISSION)
+            // 播放器只有一份总的状态，说的是正在运行的那些模组
+            !mod.running -> ModSoundStatus(AudioChainReason.NONE.id)
             modId in plan.value.left -> ModSoundStatus(FULL)
             else -> output.status().let { ModSoundStatus(it.reason?.id, it.cpuPercent, it.reductionDb) }
         }

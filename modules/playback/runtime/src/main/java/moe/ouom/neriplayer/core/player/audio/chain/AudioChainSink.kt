@@ -84,7 +84,6 @@ internal class AudioChainSink(
     override fun release() {
         clearPending()
         releaseEngine()
-        builder?.close()
         super.release()
     }
 
@@ -92,6 +91,7 @@ internal class AudioChainSink(
         val plan = link.plan
         val processed = if (plan == null && engine == 0L) {
             failed = null
+            dropWaiting()
             releaseBuffers()
             false
         } else {
@@ -118,6 +118,8 @@ internal class AudioChainSink(
     private fun runEngine(plan: AudioChainPlan?, buffer: ByteBuffer): Boolean {
         val pcm = format ?: return false
         val wanted = plan?.takeUnless(::hasFailed)
+        // 没有新的链要换上，还在后台的那一份就没人要了
+        if (wanted == null || wanted === installed) dropWaiting()
         if (buffer.remaining() < pcm.frameBytes) return false
         if (engine == 0L && (wanted == null || !start(wanted, pcm))) return false
         if (wanted !== installed) follow(wanted, pcm)
@@ -157,9 +159,9 @@ internal class AudioChainSink(
     private fun follow(plan: AudioChainPlan?, pcm: PcmFormat) {
         val current = installed
         if (plan == null) {
-            dropWaiting()
             if (native.install(engine, 0L, true)) installed = null
         } else if (current != null && current.sameShape(plan)) {
+            dropWaiting()
             if (native.setParams(engine, plan.layout)) installed = plan
         } else {
             replace(plan, pcm)
@@ -213,14 +215,15 @@ internal class AudioChainSink(
 
     private fun background(): AudioChainBuilder = builder ?: createBuilder().also { builder = it }
 
+    /** 还没装上的链都不要了，手里的和后台的都算 */
     private fun dropWaiting() {
         waiting?.let { background().free(it.program) }
         waiting = null
+        builder?.forget()
     }
 
     private fun dropEngine() {
         dropWaiting()
-        builder?.forget()
         if (engine != 0L) background().release(engine)
         engine = 0L
         installed = null

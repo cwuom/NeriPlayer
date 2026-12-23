@@ -77,7 +77,7 @@ void decodePlanes(
 void LoudnessGuard::configure(double sampleRate) {
     sampleRate_ = sampleRate;
     limiter_.configure(sampleRate);
-    limiter_.setParams(kSafetyCeiling, kSafetyReleaseMs);
+    limiter_.setParams(kSafetyCeiling, kSafetyReleaseMs, true);
     reset();
 }
 
