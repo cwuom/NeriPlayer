@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.page
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -180,6 +181,7 @@ internal class BlockReader(
     }
 
     private fun target(value: JsonElement): ModPageTarget? {
+        if (value is JsonNull) return null
         if (value is JsonPrimitive) return ModPageTarget(value.content)
         val target = targetOf(value) ?: return null.also { note("open needs a page id, { page, params }, { playlist }, { album } or { artist }") }
         return target.copy(playlist = target.playlist?.let(::playlistOf), album = target.album?.let(::albumOf), artist = target.artist?.let(::artistOf))

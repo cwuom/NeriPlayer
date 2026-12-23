@@ -164,10 +164,9 @@ private fun ModSourcePane(
     }
 }
 
-/** 页面代替了音源那一页时，换了账号，或者在应用里改过这个平台的歌单，都要重新载入 */
+/** 页面代替了音源那一页时，在应用里改过这个平台的歌单要重新载入。换了账号由页面自己管 */
 @Composable
 private fun ModSourcePageUpkeep(source: ModSourceEntry, page: ModPageViewModel) {
-    LaunchedEffect(page, source.account) { page.follow(source.account.orEmpty()) }
     RetryAfterLogin(source, page::retry)
     val mods = shownMods
     LaunchedEffect(source.id, page) { mods.editedPlaylists.collect { if (it == source.id) page.retry() } }

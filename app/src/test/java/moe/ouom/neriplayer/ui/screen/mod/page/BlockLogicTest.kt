@@ -63,6 +63,7 @@ class BlockLogicTest {
         assertEquals("light on the way back", -70f, swiped(-80f, 10f, remove, 100f), 0f)
         assertEquals(-100f, swiped(-99f, -50f, remove, 100f), 0f)
         assertEquals("a button without an action", 0f, swiped(0f, 40f, PageSwipe(start = button("收藏", null)), 100f), 0f)
+        assertEquals("a button that is off for now", 0f, swiped(0f, -40f, PageSwipe(end = button("移除").copy(enabled = false)), 100f), 0f)
         val both = PageSwipe(button("收藏"), button("移除"))
         assertEquals(listOf("收藏", null, "移除"), listOf(5f, 0f, -5f).map { chosen(both, it)?.title })
     }

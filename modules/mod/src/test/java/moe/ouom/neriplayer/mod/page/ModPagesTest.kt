@@ -460,8 +460,10 @@ class ModPagesTest {
         """
         neri.source({ name: 'S', search: () => [], playlists: () => [] })
         neri.ui.page({ id: 'a', title: 'Page A', inset: 32, load: () => [] })
-        neri.ui.page({ id: 'b', title: 'Page B', inset: 'wide', load: () => [] })
-        neri.ui.page({ id: 'c', title: 'Page C', inset: 500, load: () => [] })
+        neri.ui.page({ id: 'b', title: 'Page B', load: () => [] })
+        for (const inset of ['wide', 500, 7]) {
+          try { neri.ui.page({ id: 'c', title: 'Page C', inset, load: () => [] }) } catch (error) { console.log(error.message) }
+        }
         neri.ui.tab({ place: 'library', page: 'a', source: true })
         neri.ui.tab({ place: 'explore', page: 'b' })
         """,
@@ -469,7 +471,8 @@ class ModPagesTest {
     ) { harness ->
         fun mods() = harness.manager.mods.value
         fun placed() = (ModBars.tabs(mods(), ModBars.LIBRARY_TAB) + ModBars.tabs(mods(), ModBars.EXPLORE_TAB)).map { it.title to it.forSource }
-        assertEquals(listOf(32f, null, 64f), mods().single().contributions.pages.map { it.inset })
+        assertEquals(listOf(32f, null), mods().single().contributions.pages.map { it.inset })
+        assertEquals(3, harness.log(ID).lines().count { "the inset of a page is between 8 and 64" in it })
         assertEquals(listOf("Page A" to true, "Page B" to false), placed())
         harness.manager.setGranted(ID, ModPermission.Source, false)
         assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Page B" to false), placed())

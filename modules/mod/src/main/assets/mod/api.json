@@ -1460,13 +1460,14 @@
       {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "account.update"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"},
       {"name": "ui.snackbar"}, {"name": "ui.dialog"}, {"name": "ui.dialog.blocks"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"}, {"name": "http"}, {"name": "storage"}, {"name": "settings"},
-      {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.radio"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
+      {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"}, {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "ui.sound"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.blocks"}, {"name": "ui.button"},
-      {"name": "ui.tab"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "ui.card"}, {"name": "menu.targets"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"},
+      {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "ui.card"}, {"name": "menu.targets"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"},
       {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
       {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
-      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"}
+      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"},
+      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

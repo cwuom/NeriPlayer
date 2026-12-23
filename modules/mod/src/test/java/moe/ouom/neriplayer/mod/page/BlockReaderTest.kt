@@ -43,6 +43,9 @@ class BlockReaderTest {
         assertEquals(PageTone.Warning, note.tone)
         assertEquals("b", note.button?.action?.open?.page)
         assertEquals(PageButtonStyle.Primary, note.button?.style)
+        val picture = one("""{"type":"image","open":"b"}""") as ImageBlock
+        assertEquals("b", picture.action?.open?.page)
+        assertNull("null takes the link away", (change(picture, """{"open":null}""") as ImageBlock).action)
         assertEquals(PageTone.Info, (change(note, """{"tone":"unheard"}""") as NoteBlock).tone)
 
         val heading = one("""{"type":"heading","text":"Mine","open":"all"}""") as HeadingBlock

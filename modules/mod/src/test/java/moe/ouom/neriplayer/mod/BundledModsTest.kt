@@ -193,6 +193,22 @@ class BundledModsTest {
         after.waitFor("the new menu") { title(after) == "new" }
     }
 
+    /** 新的脚本已经记进列表，还没启动应用就关了。旧的菜单还在，但它不是这一版说的 */
+    @Test
+    fun aBundledModReplacedJustBeforeTheAppClosedIsStartedNextTime() = runBlocking {
+        val id = "neri.first"
+        val bundle = BundledMods("1", listOf(id)) { "/**\n * @neri 1\n * @id $id\n * @name x\n * @permission ui.menu\n */\nneri.menu({ id: 'm', title: 'new', onClick: () => 1 })" }
+        fun title(harness: ModTestHarness) = harness.manager.find(id)?.contributions?.menu?.singleOrNull()?.title
+        val before = ModTestHarness(folder.root, bundle).also(opened::add)
+        before.manager.setEnabled(id, true)
+        val index = folder.root.resolve("index.json")
+        before.waitFor("the menu on disk") { """"title":"new"""" in index.readText() && "declaredBy" in index.readText() }
+        before.close()
+        index.writeText(index.readText().replace(""""title":"new"""", """"title":"old"""").replace(Regex(""""declaredBy":"\w+""""), """"declaredBy":"1""""))
+        val after = ModTestHarness(folder.root, bundle).also(opened::add)
+        after.waitFor("the menu of this version") { title(after) == "new" }
+    }
+
     @Test
     fun importedLxScriptsObeyTheirHost() = runBlocking {
         val harness = open()

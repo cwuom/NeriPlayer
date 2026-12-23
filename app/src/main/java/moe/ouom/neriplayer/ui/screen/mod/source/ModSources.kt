@@ -31,20 +31,17 @@ internal val LocalModPlaylistOpener = staticCompositionLocalOf<((ModPlaylist) ->
 /**
  * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
  *
- * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[version] 变了说明模组换了一份，原来取到的内容要重新取。
+ * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[owner] 变了说明模组换了一份或者换了账号，原来取到的内容要重新取。
  * [places] 是音源用自己的页面代替的那几处，标签还是音源的，位置、登录提示和新建歌单都不变
  */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
     val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
-    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val version: String = "",
+    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val owner: String = "",
     private val places: Map<String, ModPageLink> = emptyMap()
 ) {
     /** [place] 是媒体库还是探索页。返回 null 时由应用来画 */
     fun pageAt(place: String): ModPageLink? = page ?: places[place]
-
-    /** 和 [moe.ouom.neriplayer.ui.viewmodel.mod.contentOwner] 一样，哪个版本、哪个账号 */
-    val owner: String get() = "$version/$account"
 
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
@@ -69,7 +66,7 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
             val places = placesOf(mod)
             ModSourceEntry(
                 mod.id, it.name, it.methods.toSet() + places.keys.map(PLACE_METHODS::getValue), mod.accountName, login = loginOf(mod), icon = it.icon,
-                kinds = it.kinds, tags = it.tags, version = mod.sha256, places = places
+                kinds = it.kinds, tags = it.tags, owner = mod.contentOwner, places = places
             )
         }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)

@@ -692,7 +692,7 @@
     {
      "name": "neri.player.startRadio",
      "more": "{{和用户在菜单里点无限漫游是同一件事，歌由自己音源的 radio 或 similar 一批批地给，快放完时应用自己来要。没登录、音源没写这两个方法时报错。|The same as tapping the endless radio in the menu. The radio or similar method of your own source hands out the songs in batches, and the app asks for more by itself. Fails when nobody is signed in or the source has neither method.}}",
-     "code": "if (await neri.player.radio() === 'off') await neri.player.startRadio()"
+     "code": "neri.menu({\n  id: 'radio',\n  title: '{{无限漫游|Endless radio}}',\n  onClick: async () => {\n    if (await neri.player.radio() === 'off') await neri.player.startRadio()\n  },\n})"
     },
     {
      "name": "neri.player.stopRadio",

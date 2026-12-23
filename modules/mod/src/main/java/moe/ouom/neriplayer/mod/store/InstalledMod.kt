@@ -63,6 +63,8 @@ data class InstalledMod(
     val grants: Set<String> = emptySet(),
     val serverHosts: List<String> = emptyList(),
     val contributions: ModContributions = ModContributions(),
+    /** [contributions] 是哪个版本说的。和 [sha256] 不一样时，现在这一版还没有启动好过 */
+    val declaredBy: String = "",
     val halt: ModHalt? = null,
     val haltMessage: String = "",
     /** 应用替用户停用的，还没有告诉过用户 */
@@ -72,6 +74,8 @@ data class InstalledMod(
     val accountName: String? = null,
     /** 登录或上一次续期的时刻，也用来认出换过账号 */
     val accountAt: Long = 0L,
+    /** 用户自己登录的时刻，续期不算。同名的账号可能在两台服务器上，看名字分不出来 */
+    val signedInAt: Long = 0L,
     /** 续不上了，要用户重新登录一次 */
     val accountExpired: Boolean = false,
     val accountCard: ModAccountCard = ModAccountCard(),
@@ -107,6 +111,13 @@ data class InstalledMod(
 ) {
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
+
+    /** 哪个版本、哪个账号。有一样换了，从它那里取到的内容就不再算数 */
+    val contentOwner: String get() = "$sha256/$accountName/$signedInAt"
+
+    /** 换上了新的版本，它还没说自己有什么。以前安装的没有记着版本，什么都没有的才算 */
+    val awaitsStart: Boolean
+        get() = running && if (declaredBy.isEmpty()) contributions == ModContributions() else declaredBy != sha256
 
     /** 有别的文件，是一个包 */
     val isPackage: Boolean get() = files.isNotEmpty()

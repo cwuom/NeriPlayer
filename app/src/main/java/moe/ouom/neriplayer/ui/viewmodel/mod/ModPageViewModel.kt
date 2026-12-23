@@ -44,6 +44,9 @@ internal enum class PageUse { Page, Home, Dialog }
 internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods, private val use: PageUse = PageUse.Page) : ViewModel() {
     private class Typed(val edit: PageEdit, val job: Job)
 
+    /** 页面是照着哪个版本、哪个账号画的。弹窗正开着时登录，里面的内容还要留着，所以它不看账号 */
+    private data class Edition(val sha256: String, val account: String?)
+
     private val view = with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
     private val typed = LinkedHashMap<String, Typed>()
 
@@ -51,7 +54,6 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     private val edits = ArrayList<Job>()
     private val presses = ArrayList<Job>()
     private val viewers = HashSet<Any>()
-    private val accounts = ModContentOwner()
     val state: StateFlow<ModPageState> = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
@@ -74,22 +76,25 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
             mods.manager.awaitLoaded()
             if (use == PageUse.Home) view.restore()
             // 更新以后重新启动要几秒，标签还在，页面也不能先说自己关掉了
-            mods.manager.steadyMods.filterNotNull().onEach { inset = insetIn(it) }.map(::version).distinctUntilChanged().collectLatest { version ->
-                if (version == null) {
+            var drawn: Edition? = null
+            mods.manager.steadyMods.filterNotNull().onEach { inset = insetIn(it) }.map(::edition).distinctUntilChanged().collectLatest { edition ->
+                if (edition == null) {
                     // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
                     delay(GONE_AFTER)
                     available = false
                 } else {
                     available = true
-                    view.renew()
+                    val emptied = drawn.let { it != null && it.account != edition.account }
+                    drawn = edition
+                    view.renew(emptied)
                 }
             }
         }
     }
 
-    /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到 */
-    private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
-        ?.takeIf(::offers)?.sha256
+    /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到。换了账号也一样 */
+    private fun edition(installed: List<InstalledMod>): Edition? = installed.firstOrNull { it.id == link.modId }?.takeIf(::offers)
+        ?.let { mod -> Edition(mod.sha256, if (use == PageUse.Dialog) null else "${mod.accountName}/${mod.signedInAt}") }
 
     private fun insetIn(installed: List<InstalledMod>): Dp? = installed.firstOrNull { it.id == link.modId }?.contributions?.pages
         ?.firstOrNull { it.id == link.target.page }?.inset?.coerceIn(NARROWEST, WIDEST)?.dp
@@ -117,11 +122,6 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     fun retry() {
         viewModelScope.launch { view.load() }
-    }
-
-    /** 页面代替了音源那一页时用。[account] 换了，里面的歌单和推荐就不再属于这个账号 */
-    fun follow(account: String) {
-        if (accounts.moveTo(account)) retry()
     }
 
     fun dismissError() = view.dismissError()

@@ -290,6 +290,22 @@ class PageBlocksTest {
         pressed(5)
     }
 
+    /** 模组把“移除”停用的时候，滑一下或者从读屏里都不能删掉东西 */
+    @Test
+    fun aSwipeThatIsOffDoesNothing() {
+        val off = ModPageButton("移除", enabled = false, action = tap(5))
+        show(ListBlock("l", listOf(PageRow("1", "晴天", action = tap(1), swipe = PageSwipe(ModPageButton("收藏", action = tap(4)), off)))))
+        rule.onNodeWithText("晴天").performTouchInput { swipeLeft() }
+        settle(2_000)
+        untouched(5)
+        val actions = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions), useUnmergedTree = true)
+            .onFirst().fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals(listOf("收藏"), actions.map { it.label })
+        rule.onNodeWithText("晴天").performTouchInput { swipeRight() }
+        settle(2_000)
+        pressed(4)
+    }
+
     @Test
     fun aHeroShowsEverythingItWasGiven() {
         show(HeroBlock("h", "晚安电台", "每天更新", listOf("128 首", "6 小时"), "适合睡前听的歌", icon = star, buttons = listOf(ModPageButton("播放全部", action = tap(1)))))

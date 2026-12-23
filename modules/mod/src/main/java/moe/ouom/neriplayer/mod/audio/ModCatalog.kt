@@ -94,7 +94,11 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
 
     private fun found(modId: String): ModListings? = manager.find(modId)?.let(::ModListings)
 
-    private fun reader(modId: String) = found(modId) ?: throw ModStoppedException("mod is not installed")
+    /** 系统恢复出来的页面会抢在模组读好以前来问 */
+    private suspend fun reader(modId: String): ModListings {
+        manager.awaitLoaded()
+        return found(modId) ?: throw ModStoppedException("mod is not installed")
+    }
 
     /** 有人正看着这一页，脚本可以弹出窗口说明情况，但不是用户点出来的 */
     private suspend fun call(modId: String, method: String, payload: JsonObjectBuilder.() -> Unit): JsonElement =

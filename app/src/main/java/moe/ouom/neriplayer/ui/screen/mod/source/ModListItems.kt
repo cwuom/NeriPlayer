@@ -47,7 +47,6 @@ import moe.ouom.neriplayer.ui.screen.tab.explore.SearchLoadingMoreRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.SongRow
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
-import moe.ouom.neriplayer.ui.viewmodel.mod.contentOwner
 
 /** 四首一页的那种歌曲列表另外要用到的 */
 internal class SongPageTools(val favorites: FavoriteSongLookup, val onFavorite: (SongItem) -> Unit, val onMessage: (String) -> Unit)
