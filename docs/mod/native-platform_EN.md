@@ -225,7 +225,7 @@ Two things in the answer of `url` are about quality:
 
 ### Let the app try a lower level
 
-`tryLower: true` means: this level does not work, but the next lower one is worth asking for. The app immediately asks again with the `id` of the next lower level, at most 5 levels down and within 20 seconds. If none works, it shows the **first** reason, because that is the level people wanted.
+`tryLower: true` means: this level does not work, but the next lower one is worth asking for. The app immediately asks again with the `id` of the next lower level. It asks for at most 5 levels, the first one included, and goes no lower once 20 seconds have passed. Without `qualities` it does not know your levels, so it asks only once. If none works, it shows the **first** reason, because that is the level people wanted.
 
 The example uses it twice. Once for a master that needs a membership, and once for something that has nothing to do with memberships, because the user decides it:
 

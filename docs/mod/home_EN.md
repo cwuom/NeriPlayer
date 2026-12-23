@@ -116,4 +116,4 @@ The app remembers what your page looked like last. The next time the app opens i
 | `homeSections` | Needs `ui.home` |
 | Older versions of the app | Check with `neri.has('ui.home')` first |
 
-The example [home-order.js](./examples/home-order.js) arranges the app's own Home by the time of day.
+Two complete examples: [my-home.js](./examples/my-home.js) replaces Home with a page of its own, and [home-order.js](./examples/home-order.js) arranges the app's own Home by the time of day.
