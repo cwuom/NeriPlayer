@@ -195,8 +195,8 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - Albümlere, şarkılara ve sanatçılara göz atın ve arama yapın; bir sanatçının albümlerini görüntüleyin.
 - Mevcut oynatıcıyı, kapak görsellerini ve şarkı sözlerini kullanır.
-- Yerel favorileri, çalma listesi yönetimini ve orijinal dosya çevrimdışı indirmelerini destekler.
-- Sınırlı testlere sahip önizleme aşamasındadır; sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+- Yerel favorileri, orijinal dosya çevrimdışı indirmelerini ve sunucunuzdaki çalma listeleri ile puanları düzenlemeyi destekler.
+- Sınırlı testlere sahip önizleme aşamasındadır; Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
 ### QQ Music
 
@@ -215,13 +215,13 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 ## Müzik sunucusuna bağlanma
 
 > [!WARNING]
-> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
 1. **Ayarlar → Hesaplar → Müzik sunucuları** altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
 2. `https://music.example.com:4533/navidrome/` gibi sunucunun temel adresini kullanın. Bağlantı noktaları ve ters proxy alt yolları sorunsuz çalışır; `/app/` ve `/rest/` kısımlarını eklemeyin.
 3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara, sanatçılara, çalma listelerine ve favorilere göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın. Çalma listeleri kendi listelerinizi ve diğer kullanıcıların sizinle paylaştıklarını içerir; favoriler sunucuda yıldızlanan şarkılardır.
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
-5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da yerel bir çalma listesine ekleyin.
+5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da bir çalma listesine ekleyin. Listeye ekleme ekranında uygulamadaki listeler ve şarkının sunucusunda değiştirebildiğiniz listeler görünür. Çalma listeleri kategorisinde sunucuda yeni liste oluşturabilir, listenin sağ üstündeki menüden adını değiştirebilir, paylaşabilir veya silebilir, şarkıları seçip kaldırabilirsiniz. Şarkı menüsündeki puan sunucuda saklanır. Bu değişiklikler hemen sunucuya yazılır ve diğer istemcilerde de görünür.
 6. Şarkı sözleri önce sunucunun yapılandırılmış şarkı sözlerinden, ardından standart şarkı sözü uç noktasından gelir.
 7. Bir şarkıya uzun basın veya birkaç şarkı seçin, ardından **Download to local** (Yerele indir) seçeneğini seçin. Sunucu izin veriyorsa dosyalar orijinal biçimini korur; indirme yöneticisinde ilerleme ve yeniden denemeler yer alır.
 8. Tamamlanan indirmeler **Yerel müzik → İndirildi** altında görünür ve çevrimdışı olarak veya profili kaldırdıktan sonra bile çalınabilir kalır.

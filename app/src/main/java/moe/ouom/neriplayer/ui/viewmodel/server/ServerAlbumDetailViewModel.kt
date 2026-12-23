@@ -34,7 +34,15 @@ class ServerAlbumDetailViewModel(
     private var version = 0L
     private var accountsReady = false
 
-    init { loadAccounts() }
+    init {
+        loadAccounts()
+        viewModelScope.launch {
+            repository.editor.changes.collect { change ->
+                val shown = state.value.album ?: return@collect
+                if (shown.playlist && change.profileId == shown.profileId && change.playlistId == shown.id) load(force = false)
+            }
+        }
+    }
 
     fun start(album: ServerAlbum) {
         val current = state.value.album

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.viewmodel.server
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -16,7 +17,10 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseStore
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
+import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicLibraryEditor
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
@@ -50,6 +54,7 @@ class ServerAlbumDetailViewModelTest {
     )
     private lateinit var profiles: MutableStateFlow<List<SubsonicProfile>>
     private lateinit var repository: SubsonicRepository
+    private val serverChanges = MutableSharedFlow<ServerLibraryChange>()
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -60,10 +65,36 @@ class ServerAlbumDetailViewModelTest {
         `when`(accounts.profile(otherProfile.id)).thenAnswer { profiles.value.firstOrNull { it.id == otherProfile.id && it.enabled } }
         repository = mock(SubsonicRepository::class.java)
         `when`(repository.accounts).thenReturn(accounts)
+        val editor = mock(SubsonicLibraryEditor::class.java)
+        `when`(editor.changes).thenReturn(serverChanges)
+        `when`(repository.editor).thenReturn(editor)
         `when`(repository.browseKey(profile.id, albumId = album.id)).thenReturn(key)
     }
 
     @After fun tearDown() { Dispatchers.resetMain() }
+
+    @Test fun `an open playlist follows its own song changes only`() = runTest(dispatcher) {
+        val playlist = album.copy(playlist = true)
+        val playlistKey = key.copy(kind = "playlist")
+        `when`(repository.playlistKey(profile.id, album.id)).thenReturn(playlistKey)
+        doReturn(ServerBrowsePage(songs = songs)).`when`(repository).browse(playlistKey, false)
+        val vm = ServerAlbumDetailViewModel(repository)
+        try {
+            vm.start(playlist)
+            runCurrent()
+            doReturn(ServerBrowsePage(songs = songs.take(1))).`when`(repository).browse(playlistKey, false)
+
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.PLAYLISTS))
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.PLAYLISTS, "another"))
+            serverChanges.emit(ServerLibraryChange(otherProfile.id, ServerLibraryCategory.PLAYLISTS, album.id))
+            runCurrent()
+            assertEquals(songs, vm.state.value.songs)
+
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.PLAYLISTS, album.id))
+            runCurrent()
+            assertEquals(songs.take(1), vm.state.value.songs)
+        } finally { vm.viewModelScope.cancel() }
+    }
 
     @Test fun `cold rebuilt album retains expired persisted songs when the server is offline`() = runTest(dispatcher) {
         val stored = mutableMapOf<ServerBrowseKey, ServerBrowsePage>()

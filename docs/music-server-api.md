@@ -179,6 +179,10 @@
 | getPlaylists | 无 | playlists.playlist[] | 当前账号可见的歌单，包括其他用户公开的歌单；`owner` 显示为所有者 |
 | getPlaylist | id | playlist，playlist.entry[] | 歌单完整曲目，保留服务器顺序，重复歌曲只显示一次 |
 | getStarred2 | 无 | starred2.song[] | 当前账号在服务器上收藏的歌曲，保留服务器顺序；收藏的专辑和歌手暂不展示 |
+| createPlaylist | name、songId（可重复） | playlist | 新建歌单，前 100 首随请求一起提交，其余用 updatePlaylist 追加 |
+| updatePlaylist | playlistId；name、public、songIdToAdd（可重复）、songIndexToRemove（可重复） | 无 | 改名、公开状态、加歌和移除；每次最多 100 首 |
+| deletePlaylist | id | 无 | 删除歌单，不影响歌曲文件 |
+| setRating | id、rating（0–5） | 无 | 当前账号的评分，0 为清除；原评分取自 getSong 的 `userRating` |
 | getSong | id | song | 读取服务器声明的音频元数据，forceRefresh 绕过进程缓存 |
 | stream | id、format=raw | 二进制音频 | Media3 在线播放 |
 | download | id、format=raw | 二进制音频 | 原文件下载，遵循服务器下载权限 |
@@ -481,7 +485,13 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 
 ## 7. 本地操作与能力边界
 
-- 服务器上的歌单和收藏只读展示；在音理里收藏和添加歌单只修改本地数据，不调用服务端 star/歌单写接口，也不上传播放统计。
+- 服务器歌单可以新建、改名、公开或隐藏、删除、加歌和移除歌曲。服务器返回 `readonly` 时以它为准（智能歌单为只读），没有这个字段时只允许修改自己的歌单，连所有者也没给出时按自己的处理；权限只取自本次运行的联网读取，离线缓存里的歌单不提供修改入口。
+- 加歌前重新读取歌单，已有的歌曲跳过。`updatePlaylist` 只接受行号，因此每次移除前都重新读取，再按歌曲 ID 换算成行号；同一首歌的重复行会一起移除。加完后再读一次，提示里的数量以歌单里真正有的为准，因为 Navidrome 会跳过已不在曲库里的歌却照样回答成功。同一歌单的改动排队执行，写请求在连接中断后不自动重发，新建后加歌失败会删掉这个没填完的歌单。
+- 有的服务器（包括 Navidrome 0.61 至 0.64）读歌单时跳过文件缺失的歌，移除时的行号却把它们算在内。除了 Navidrome 0.65 及以后的版本，移除前都会核对歌单总数，有歌没给出就拒绝移除，避免删错。
+- 只有选中的歌都来自同一台服务器时，才会列出该服务器的歌单作为添加目标。
+- 写入成功后重新读取对应目录；重读失败只影响显示的新旧，不会报成修改失败。
+- 歌单内排序未接入：接口只能整张覆盖，会丢掉其他客户端同时做的改动。
+- 在音理里收藏只修改本地数据，不调用服务端 star 接口。
 - GitHub/WebDAV 同步携带无凭据歌曲引用，不携带服务器配置和密码。
 - 另一设备缺少相同配置 ID 时不可播放，不按同名服务器自动重绑定。
 - 本地下载复用持久队列、工作文件、受管目录和 SAF 提交流程。
@@ -505,6 +515,8 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 | browseKey / browse | profileId、albumId/query、category、offset、size；force | ServerBrowseKey / ServerBrowsePage，绑定配置 revision，支持缓存及强制刷新 |
 | catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，专辑与单曲默认 500 条自动遍历；歌单目录的摘要放在 albums 并带 `playlist` 标记 |
 | playlistKey / songsKey | profileId、playlistId / 专辑或歌单摘要 | 歌单曲目快照键 / 按摘要类型选择专辑或歌单曲目键，同 ID 的专辑与歌单互不覆盖 |
+| editor | - | SubsonicLibraryEditor，修改服务器歌单和评分，`changes` 通知正在显示该内容的页面重新读取 |
+| playlistAccess | 歌单摘要 | 当前账号能否修改及是否公开；本次运行没有联网读过时为空 |
 | artistAlbumsKey / artistAlbums | profileId、artistId；force | 歌手专辑快照键 / ServerBrowsePage，含专辑与服务器歌手信息，缓存 24 小时 |
 | cachedArtist / cachedArtists | 歌手摘要 / profileId、歌手摘要列表 | 只读缓存，合并服务器头像与歌曲封面，批量读取不逐歌手请求网络或 Room |
 | albums | profileId、offset、size=30 | `List<ServerAlbum>`，根专辑目录 |

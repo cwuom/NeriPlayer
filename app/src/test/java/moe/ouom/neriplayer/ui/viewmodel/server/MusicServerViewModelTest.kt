@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.viewmodel.server
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -17,8 +18,10 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
+import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicLibraryEditor
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,6 +48,7 @@ class MusicServerViewModelTest {
     private val rootKey = ServerBrowseKey(profile.id, profile.revision, "catalog-albums", size = 500)
     private lateinit var repository: SubsonicRepository
     private val artworkUpdates = MutableStateFlow(0L)
+    private val serverChanges = MutableSharedFlow<ServerLibraryChange>()
     private var resolveArtwork: (ServerArtist) -> ServerArtist = { it }
 
     @Before fun setUp() = kotlinx.coroutines.test.runTest(dispatcher) {
@@ -63,6 +67,9 @@ class MusicServerViewModelTest {
         val cache = mock(SubsonicBrowseCache::class.java)
         `when`(cache.updates).thenReturn(artworkUpdates)
         `when`(repository.browseCache).thenReturn(cache)
+        val editor = mock(SubsonicLibraryEditor::class.java)
+        `when`(editor.changes).thenReturn(serverChanges)
+        `when`(repository.editor).thenReturn(editor)
         val page = ServerBrowsePage(savedAtMs = System.currentTimeMillis())
         ServerLibraryCategory.entries.forEach { category ->
             val key = rootKey.copy(kind = "catalog-${category.name.lowercase()}")
@@ -95,6 +102,40 @@ class MusicServerViewModelTest {
     }
 
     @After fun tearDown() { Dispatchers.resetMain() }
+
+    @Test fun `only the page that shows changed server content reloads`() = runTest(dispatcher) {
+        val created = ServerAlbum(profile.id, "new", "New list", "user", null, 0, playlist = true)
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.PLAYLISTS)
+            runCurrent()
+            assertTrue(vm.state.value.albums.isEmpty())
+            doReturn(ServerBrowsePage(albums = listOf(created), savedAtMs = System.currentTimeMillis()))
+                .`when`(repository).catalog(profile.id, ServerLibraryCategory.PLAYLISTS, false)
+
+            serverChanges.emit(ServerLibraryChange("another-server", ServerLibraryCategory.PLAYLISTS))
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.FAVORITES))
+            runCurrent()
+            assertTrue(vm.state.value.albums.isEmpty())
+
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.PLAYLISTS))
+            runCurrent()
+            assertEquals(listOf(created), vm.state.value.albums)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `only the playlist page offers an option row and not during search or selection`() {
+        fun keys(state: MusicServerState, selecting: Boolean = false) =
+            musicServerListItemKeys(state, false, true, selecting, emptyList())
+        val state = MusicServerState(profileId = profile.id)
+        for (category in ServerLibraryCategory.entries) {
+            val offered = category == ServerLibraryCategory.PLAYLISTS
+            assertEquals(offered, "category-option" in keys(state.copy(category = category)))
+            assertFalse("category-option" in keys(state.copy(category = category, query = "words")))
+            assertFalse("category-option" in keys(state.copy(category = category), selecting = true))
+        }
+    }
 
     @Test fun `saved item anchor follows the same album after loading row disappears`() {
         val album = ServerAlbum(profile.id, "first", "Album", "Artist", null, 1)

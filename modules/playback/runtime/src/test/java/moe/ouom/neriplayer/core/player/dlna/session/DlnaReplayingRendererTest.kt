@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.core.player.dlna.session
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -99,7 +101,8 @@ class DlnaReplayingRendererTest {
     @After
     fun tearDown() {
         monitor.cancelPolling()
-        session.scope.cancel()
+        // 轮询在后台线程，没停稳就撤掉主线程调度器的话，异常会算到后面别的测试头上
+        runBlocking { session.scope.coroutineContext.job.cancelAndJoin() }
         Dispatchers.resetMain()
         audioFile.delete()
     }

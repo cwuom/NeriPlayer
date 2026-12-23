@@ -31,7 +31,8 @@ fun ServerAlbumDetailScreen(
             songs = songs,
             loading = state.loading,
             error = state.error?.let { stringResource(it) },
-            onRetry = vm::retry
+            onRetry = vm::retry,
+            serverAlbum = album
         ),
         onBack, onSongClick, offlineMode
     )
