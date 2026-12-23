@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.mod.consent.ModCaller
@@ -23,10 +24,11 @@ internal enum class ModTrigger {
  * 用户是不是正在用某个模组
  *
  * 弹窗、复制和打开网页只在用户刚点过这个模组的菜单项或按钮时才允许，放着不管的模组不能自己跳出来。
- * 用户关掉一个弹窗，这一次就算结束，不能换一个接着弹
+ * 用户关掉一个弹窗，这一次就算结束，不能换一个接着弹。脚本可能还在运行，是谁让它运行的要一直记着
  */
 internal class ModAttention(private val now: () -> Long) {
-    private class Use(val running: Int, val until: Long)
+    /** [dismissed] 表示用户已经关掉了，不能再弹 */
+    private class Use(val running: Int, val until: Long, val dismissed: Boolean = false)
 
     /** 同时要问几件事时排队 */
     private val turn = Mutex()
@@ -40,10 +42,10 @@ internal class ModAttention(private val now: () -> Long) {
             return action()
         } catch (left: CancellationException) {
             // 试运行没有等到结果，后面再弹什么都不算数了
-            if (trigger == ModTrigger.Trial) uses.remove(modId)
+            if (trigger == ModTrigger.Trial) dismiss(uses, modId)
             throw left
         } finally {
-            uses.computeIfPresent(modId) { _, use -> Use(use.running - 1, now() + KEEP_MILLIS) }
+            uses.computeIfPresent(modId) { _, use -> Use(use.running - 1, now() + KEEP_MILLIS, use.dismissed) }
         }
     }
 
@@ -51,16 +53,16 @@ internal class ModAttention(private val now: () -> Long) {
     fun require(modId: String, silent: Boolean) {
         val trying = isUsing(modId, ModTrigger.Trial)
         // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
-        if (isRunning(modId, ModTrigger.Tap) || (!trying && isUsing(modId, ModTrigger.Tap))) return
-        if (trying && !silent) return
+        if (isRunning(modId, ModTrigger.Tap) || (!trying && mayShow(modId, ModTrigger.Tap))) return
+        if (!silent && mayShow(modId, ModTrigger.Trial)) return
         throw ModRefusedException(
-            if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
+            if (trying && silent) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
             else "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         )
     }
 
     /** 真的有人刚点过，不是 AI 工具在试 */
-    fun isTapped(modId: String): Boolean = isUsing(modId, ModTrigger.Tap)
+    fun isTapped(modId: String): Boolean = mayShow(modId, ModTrigger.Tap)
 
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
@@ -71,11 +73,25 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
     suspend fun <T : Any> ask(modId: String, question: suspend () -> T?): T? {
-        require(modId, silent = false)
+        requireWilling(modId)
         return turn.withLock {
-            require(modId, silent = false)
-            question().also { if (it == null) end(modId) }
+            requireWilling(modId)
+            question().also { if (it == null) stop(modId) }
         }
+    }
+
+    /** 拒绝过一次权限，也不能换成弹窗接着问 */
+    private suspend fun requireWilling(modId: String) {
+        require(modId, silent = false)
+        if (currentCoroutineContext()[ModCaller]?.refused == true) {
+            throw ModRefusedException("the user already said no during this tap, so nothing else can be asked")
+        }
+    }
+
+    /** 用户不想继续了，这一次里弹窗和权限询问都不再出现 */
+    suspend fun stop(modId: String) {
+        end(modId)
+        currentCoroutineContext()[ModCaller]?.refused = true
     }
 
     /** 从账号里删东西之前问一次 */
@@ -83,16 +99,26 @@ internal class ModAttention(private val now: () -> Long) {
         ask(mod.id) { Unit.takeIf { screen.confirmRemoval(mod.manifest.name, removal) } } ?: throw ModDeclinedException()
     }
 
-    private fun isRunning(modId: String, trigger: ModTrigger): Boolean = (uses.getValue(trigger)[modId]?.running ?: 0) > 0
+    /** 正在运行，用户也没有关掉它的弹窗 */
+    private fun isRunning(modId: String, trigger: ModTrigger): Boolean =
+        uses.getValue(trigger)[modId].let { it != null && it.running > 0 && !it.dismissed }
 
-    /** 用户点的那一次还没有运行完 */
-    fun isRunning(modId: String): Boolean = uses.values.any { (it[modId]?.running ?: 0) > 0 }
+    /** 用户点的那一次还没有运行完，也没有被他关掉 */
+    fun isRunning(modId: String): Boolean = ModTrigger.entries.any { isRunning(modId, it) }
 
+    /** 正在运行或者刚运行完，关掉了弹窗也算 */
     private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
-        isRunning(modId, trigger) || (uses.getValue(trigger)[modId]?.until ?: Long.MIN_VALUE) >= now()
+        uses.getValue(trigger)[modId].let { it != null && (it.running > 0 || it.until >= now()) }
+
+    private fun mayShow(modId: String, trigger: ModTrigger): Boolean =
+        isUsing(modId, trigger) && uses.getValue(trigger)[modId]?.dismissed == false
 
     /** 用户关掉了弹窗 */
-    fun end(modId: String) = uses.values.forEach { it.remove(modId) }
+    fun end(modId: String) = uses.values.forEach { dismiss(it, modId) }
+
+    private fun dismiss(uses: ConcurrentHashMap<String, Use>, modId: String) {
+        uses.computeIfPresent(modId) { _, use -> Use(use.running, use.until, dismissed = true) }
+    }
 
     private companion object {
         const val KEEP_MILLIS = 60_000L

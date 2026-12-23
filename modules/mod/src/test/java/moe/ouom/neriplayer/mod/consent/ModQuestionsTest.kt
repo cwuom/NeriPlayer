@@ -59,6 +59,14 @@ class ModQuestionsTest {
           await neri.player.pause().catch(() => {})
           return neri.permissions.request('player.volume')
         })
+        item('denied then dialog', async () => {
+          await neri.player.pause().catch(() => {})
+          return neri.ui.dialog('再问一次')
+        })
+        item('dialog then denied', async () => {
+          await neri.ui.dialog('先问一句')
+          return neri.player.pause()
+        })
         item('volume', () => neri.permissions.request('player.volume', ' 变小\n  声\u202e一点 ' + 'x'.repeat(200)))
         item('state', () => neri.permissions.state('player.volume'))
         item('bell', () => neri.settings.request('bell', 'ring'))
@@ -70,7 +78,7 @@ class ModQuestionsTest {
         neri.source({ name: 'S', search: async () => { await note('search', () => neri.player.pause())(); return [] } })
         """,
         "version $version", "permission player.control", "permission player.volume", "permission player.read", "permission playback.modify",
-        "permission ui.menu", "permission source",
+        "permission ui.menu", "permission ui.dialog", "permission source",
         """setting {"key":"bell","type":"switch","title":"铃声","default":false}""",
         """setting {"key":"size","type":"slider","title":"大小","min":0,"max":3,"step":1,"default":1}"""
     )
@@ -150,6 +158,26 @@ class ModQuestionsTest {
         click("both")
         assertEquals(listOf("player.control"), asked)
         assertEquals("both false", lastLine())
+    }
+
+    /** 弹窗和权限询问是两回事，对用户来说都是又跳出来一个 */
+    @Test
+    fun sayingNoToOneKindOfQuestionStopsTheOther() = runBlocking {
+        harness.install(script(), basic + ModPermission.Dialog)
+        click("denied then dialog")
+        assertEquals(listOf("player.control"), asked)
+        assertTrue(host.dialogs.isEmpty())
+        assertEquals("denied then dialog the user already said no during this tap, so nothing else can be asked", lastLine())
+
+        host.answer = null
+        click("dialog then denied")
+        assertEquals(listOf("先问一句"), host.dialogs.map { it.title })
+        assertEquals("nothing more after the dialog", listOf("player.control"), asked)
+        assertEquals("dialog then denied denied:player.control", lastLine())
+
+        host.answer = JsonPrimitive(true)
+        click("dialog then denied")
+        assertEquals("the next tap starts over", listOf("player.control", "player.control"), asked)
     }
 
     @Test

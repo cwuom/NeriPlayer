@@ -1,40 +1,54 @@
 package moe.ouom.neriplayer.mod.server
 
+import java.net.URI
 import java.security.MessageDigest
 
 /** 请求在交给脚本之前就被拒绝了，[message] 会原样回给对方 */
 internal class RequestRefused(val status: Int, message: String) : Exception(message)
 
 /**
- * [query] 已经去掉密钥。[cookie] 不为空时要让浏览器记住密钥，网页接下来的请求才不用再带。
+ * [path] 和 [query] 已经去掉密钥。[redirect] 不为空时先让浏览器换到这个网址，网页接下来的请求才不用再带密钥。
  * 脚本要想一阵才回答，这中间换了密钥的话 [recheck] 会拒绝
  */
-internal class Admission(val query: String, val cookie: String?, val allowedOrigin: String?, val recheck: () -> Unit = {})
+internal class Admission(
+    val path: String, val query: String, val redirect: String?, val allowedOrigin: String?, val recheck: () -> Unit = {}
+)
 
 /**
  * 核对每一个请求从哪里来、有没有密钥
  *
  * 浏览器里的任何网页都能往 `127.0.0.1` 发请求，所以只在本机开放也不能省掉这一步。
- * Host 必须是 IP 地址，网站把自己的域名指到这台设备上也进不来
+ * Host 必须是 IP 地址，网站把自己的域名指到这台设备上也进不来。
+ *
+ * 网页的密钥放在网址开头（`/~密钥/`），不用 Cookie：Cookie 不分端口，同一台设备上别的应用开的端口也会收到
  */
-internal class RequestGuard(
-    private val port: Int, private val open: Boolean, private val origins: Set<String>, private val key: () -> String
-) {
-    fun admit(headers: Map<String, String>, query: String): Admission {
+internal class RequestGuard(private val open: Boolean, private val origins: Set<String>, private val key: () -> String) {
+    /** [reads] 表示只是来取内容，可以让它换个网址重来 */
+    fun admit(headers: Map<String, String>, path: String, query: String, reads: Boolean = true): Admission {
         val host = headers["host"].orEmpty()
         if (!ADDRESS.matches(host)) throw RequestRefused(403, "open this address by its IP address")
         val allowedOrigin = checkOrigin(headers, host)
         val (secrets, rest) = query.split('&').filter(String::isNotEmpty).partition { it.substringBefore('=') == KEY }
         val cleaned = rest.joinToString("&")
-        if (open) return Admission(cleaned, null, allowedOrigin)
+        if (open) return Admission(path, cleaned, null, allowedOrigin)
         // 密钥里没有需要转义的字符，不用解码
         val given = secrets.firstOrNull()?.substringAfter('=', "")
-        val used = given ?: bearer(headers)?.takeIf(::isKey) ?: cookie(headers)?.takeIf { sameSite(headers) }
+        val inPath = if (path.startsWith(PAGE)) path.removePrefix(PAGE).substringBefore('/') else null
+        val fromPage = if (given == null && inPath == null) ofPage(headers, host) else null
+        val used = given ?: inPath ?: bearer(headers)?.takeIf(::isKey) ?: fromPage
         val recheck: () -> Unit = { if (!isKey(used)) refuseKey() }
         recheck()
-        val cookie = if (given == null) null else "${cookieName()}=$given; Path=/; Max-Age=$COOKIE_SECONDS; HttpOnly; SameSite=Strict"
-        return Admission(cleaned, cookie, allowedOrigin, recheck)
+        val asked = if (inPath == null) path else path.removePrefix(PAGE + inPath).ifEmpty { "/" }
+        val moves = reads && inPath == null && (fromPage != null || given != null && HTML in headers["accept"].orEmpty())
+        return Admission(asked, cleaned, if (moves) address(used, asked, cleaned) else null, allowedOrigin, recheck)
     }
+
+    private fun address(key: String?, path: String, query: String) =
+        URI(null, null, PAGE + key + path, null).toASCIIString() + if (query.isEmpty()) "" else "?$query"
+
+    /** 网页里写成 `/api` 这样的地址不带密钥，从发出请求的网页的网址里找。浏览器只把它告诉同一个端口 */
+    private fun ofPage(headers: Map<String, String>, host: String): String? =
+        headers["referer"]?.takeIf { it.startsWith("http://$host$PAGE") }?.removePrefix("http://$host$PAGE")?.substringBefore('/')?.takeIf(::isKey)
 
     /** 跨域的预检请求带不了密钥，只看来源在不在名单里 */
     fun preflight(headers: Map<String, String>): String {
@@ -65,16 +79,11 @@ internal class RequestGuard(
     private fun bearer(headers: Map<String, String>): String? =
         headers["authorization"]?.takeIf { it.startsWith(BEARER, ignoreCase = true) }?.substring(BEARER.length)?.trim()
 
-    private fun cookie(headers: Map<String, String>): String? =
-        headers["cookie"]?.split(';')?.map(String::trim)?.firstOrNull { it.startsWith("${cookieName()}=") }?.substringAfter('=')
-
-    /** 浏览器的 Cookie 不分端口，名字里带上端口，几个模组才不会互相覆盖 */
-    private fun cookieName() = "neri_key_$port"
-
     companion object {
         const val KEY = "key"
+        private const val PAGE = "/~"
+        private const val HTML = "text/html"
         private const val BEARER = "Bearer "
-        private const val COOKIE_SECONDS = 30 * 24 * 60 * 60
         private val ADDRESS = Regex("""(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-fA-F:.]+])(?::\d{1,5})?""", RegexOption.IGNORE_CASE)
     }
 }

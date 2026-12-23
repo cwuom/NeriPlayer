@@ -15,8 +15,8 @@
  * @result:en An address on the mod's page. Open it in a browser to see the song and skip
  */
 
-//zh TODO: 换成你要的网页。网页里不用写密钥，浏览器打开过带密钥的地址以后会记住
-//en TODO: change the page. It needs no key, the browser remembers it from the address
+//zh TODO: 换成你要的网页。网页里不用写密钥，应用认得出请求是哪个网页发来的
+//en TODO: change the page. It needs no key, the app can tell which page a request came from
 const page = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">

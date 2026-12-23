@@ -93,9 +93,15 @@ internal class StatsModHistory(
     private fun TrackStat.toSong(): SongItem {
         val song = toPlaybackStatsSongItem().copy(sourceStableKey = identityKey)
         val original = song.toSyncableRemoteSongOrNull(context) ?: song
-        if (ModSongs.sourceOf(original) != ModSongs.SOURCE_YOUTUBE) return original
         return with(PlayerListenTogetherSongMapper) {
-            original.copy(channelId = ListenTogetherChannels.YOUTUBE_MUSIC, audioId = original.resolvedAudioId())
+            when (ModSongs.sourceOf(original)) {
+                ModSongs.SOURCE_YOUTUBE -> original.copy(channelId = ListenTogetherChannels.YOUTUBE_MUSIC, audioId = original.resolvedAudioId())
+                // 是第几个分 P 只写在专辑里，丢了的话同一个视频的几个分 P 就分不开了
+                ModSongs.SOURCE_BILIBILI -> original.copy(
+                    channelId = ListenTogetherChannels.BILIBILI, audioId = original.resolvedAudioId(), subAudioId = original.resolvedSubAudioId()
+                )
+                else -> original
+            }
         }
     }
 

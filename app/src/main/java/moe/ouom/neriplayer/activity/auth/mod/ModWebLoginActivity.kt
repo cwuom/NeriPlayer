@@ -181,8 +181,14 @@ class ModWebLoginActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            !isAllowedMainFrameRequest(request) { page.mayOpen(it.toString()) }
+        /** 一个地址只换一次，网站非要跳回明文时停在原来的网页，不会来回跳 */
+        private val secured = mutableSetOf<String>()
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (isAllowedMainFrameRequest(request) { page.mayOpen(it.toString()) }) return false
+            page.secured(request.url.toString())?.takeIf(secured::add)?.let(view::loadUrl)
+            return true
+        }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             val address = Uri.parse(url)

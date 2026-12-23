@@ -55,7 +55,7 @@ internal class ProgressOperations(
                     send(false)
                 }
             }.first()
-            if (cancelled) attention.end(mod.id)
+            if (cancelled) attention.stop(mod.id)
             return JsonPrimitive(if (cancelled) "cancelled" else "closed")
         } finally {
             open.remove(mod.id, shown)
