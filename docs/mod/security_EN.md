@@ -54,7 +54,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `lists.modify` | Medium | See what is in the playlists and recommendations the user opens, and hide, reorder or relabel items. Saved playlists stay as they are | The hooks are not called |
 | `metadata.modify` | Medium | Change the title, artist and cover shown for the current song, and decide what notifications, the lock screen and car displays say. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
 | `downloads` | Medium | Refuse to download certain songs, correct the title and artist written into the file and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
-| `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
+| `ui.menu` | Low | Add actions to the menus of songs, playlists, albums and artists, and learn which one was tapped | The menu items do not appear |
 | `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
 | `ui.dialog` | Low | Open a window or show progress after the user tapped its menu item or button, with the mod's name on it and a button to close it that cannot be removed | The call throws an error |
 | `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. Change the text the user shares with a song. It cannot read the clipboard | The call throws an error and the hook is not called |
@@ -69,7 +69,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `history.modify` | Low | Keep a song out of Recent. It cannot see existing entries | The hook is not called |
 | `ui.gesture` | High | Know which gesture the user made on the player page, the cover or the lyrics, or handle it instead of the app. It does not learn where the finger was | The app handles the gesture as usual |
 | `ui.page` | Low | Add pages of its own. The mod writes the content and the app draws it. Below a password field the app says which mod gets the text | Pages do not open, and buttons and tabs that lead to them do not appear |
-| `ui.bar` | Low | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | Buttons and tabs do not appear |
+| `ui.bar` | Low | Put buttons, tabs and cards into the app's own pages. When the user opens a playlist, album, artist or the More menu of the player and it has a card, the mod learns which one it is | Buttons, tabs and cards do not appear |
 
 `ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 

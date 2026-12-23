@@ -11,6 +11,7 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | This page | Your first mod in five minutes, a list of examples, how to publish |
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
+| [Inside the app's own pages](./places_EN.md) | Cards and buttons on Home, playlists and the player, menus of playlists, albums, artists and several songs |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
 | [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
 | [Moving with the sound](./audio-live_EN.md) | Spectrum, waveform, loudness and beats, drawn in a shader or used in the script |
@@ -82,6 +83,7 @@ The mods that come with the app are written with the same API, and [their source
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
+| [quick-notes.js](./examples/quick-notes.js) | A line of text for songs, playlists, albums and artists: cards on their pages, their menus, a button in the player | Pages, title bars and tabs, menus, dialogs, storage |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [haptic-lab.js](./examples/haptic-lab.js) | Every feel on one page: set the strength, draw a curve, put your own together | Pages, Vibrate |
@@ -127,13 +129,14 @@ The mods that come with the app are written with the same API, and [their source
 | Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |
 | Do something every few hours | `neri.every` | None |
 | Add settings and buttons | `@setting` in the manifest | None |
-| Add actions to the menu of a song | `neri.menu` | `ui.menu` |
+| Add actions to the menus of songs, several songs, playlists, albums and artists | `neri.menu` | `ui.menu` |
 | Double taps, long presses and swipes on the player page and the lyrics, dragging the cover | `neri.gesture` | `ui.gesture` |
 | Open the player, the cover in full screen, the lyrics or the queue after a tap | `neri.ui.show` | None |
 | Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
 | Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
 | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |
+| Put a block of your own on Home, in Library, on a playlist or in the player, and buttons in the title bars of detail pages and the player | `neri.ui.card`, `neri.ui.button`, see [Inside the app's own pages](./places_EN.md) | `ui.bar`, cards also `ui.page` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate: clicks, a heartbeat, a build-up, your own sequence or a curve | `neri.ui.vibrate`, see the [guide](./guide_EN.md#vibration) | `ui.vibrate` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |

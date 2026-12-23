@@ -19,6 +19,7 @@
 - Call `neri.source`, `neri.menu`, `neri.hook`, `neri.gesture` and `neri.ui.*` at the top level, not after something asynchronous.
 - No network requests or slow work at the top level.
 - To explain why, or when one action needs several permissions, ask first with `neri.permissions.request(permission, reason)`. Stop when it gives `false`, and do not ask again and again. For a switch of your own use `neri.settings.request`.
+- To show something right on Home, a playlist, an album, an artist or the player, use `neri.ui.card`, and let `load` return `[]` when there is nothing to say. For an action on a whole playlist, album, artist or several selected songs use `targets` of `neri.menu` instead of making the user open your page and choose there.
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
 - A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay`, `playback.quality` and `notification.text` run for every song or every line of lyrics, so do not use the network in them.
 - In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform`, `queue.ending` or `neri.player`.

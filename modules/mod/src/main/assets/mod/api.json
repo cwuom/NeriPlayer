@@ -1,7 +1,7 @@
 {
   "calls": [
     {"name": "neri.source", "call": "(definition)", "insert": "({\n  name: '$0',\n})", "args": ["Source"], "needs": "source", "zh": "登记一个音源，出现在探索页和媒体库", "en": "Register a music source. It appears in Explore and Library"},
-    {"name": "neri.menu", "call": "(item)", "insert": "({\n  id: '$0',\n  title: '',\n  onClick: async (song) => {\n    \n  },\n})", "args": ["MenuItem"], "needs": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add an item to the song menu"},
+    {"name": "neri.menu", "call": "(item)", "insert": "({\n  id: '$0',\n  title: '',\n  onClick: async (song) => {\n    \n  },\n})", "args": ["MenuItem"], "needs": "ui.menu", "zh": "在歌曲的菜单里加一项，写上 targets 还能放进歌单、专辑、歌手和多选的菜单", "en": "Add an item to the song menu. With targets also to the menus of playlists, albums, artists and several songs"},
     {"name": "neri.hook", "call": "(name, handler)", "insert": "('$0', async (input) => {\n  return undefined\n})", "args": ["#hooks", "@handler"], "zh": "在应用做某件事之前插一手：放不放、下一首放什么、歌词和列表显示成什么样。返回 undefined 表示不改", "en": "Step in before the app does something: whether to play, what comes next, how lyrics and lists look. Return undefined to leave it alone"},
     {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
     {"name": "neri.ui", "zh": "外观和提示", "en": "Looks and messages"},
@@ -23,8 +23,9 @@
     {"name": "neri.ui.schedule", "call": "(looks)", "insert": "([{\n  dates: ['$0'],\n}])", "args": ["ScheduledLook[]"], "zh": "只在指定日期生效的外观", "en": "Looks that only apply on certain dates"},
     {"name": "neri.ui.page", "call": "(page)", "insert": "({\n  id: 'main',\n  title: '$0',\n  load: async (params, page) => [\n    { type: 'text', text: '' },\n  ],\n})", "args": ["PageSpec"], "needs": "ui.page", "zh": "登记一个页面，内容由应用来画", "en": "Register a page. The app draws the content"},
     {"name": "neri.ui.openPage", "call": "(page, params)", "insert": "('$0')", "needs": "ui.page", "zh": "打开自己的一个页面，参数会交给它的 load", "en": "Open a page of your own. The params go to its load"},
-    {"name": "neri.ui.button", "call": "(button)", "insert": "({\n  id: '$0',\n  place: 'library.top',\n  title: '',\n  page: 'main',\n})", "args": ["BarButton"], "needs": "ui.bar", "zh": "在首页、媒体库或探索页的顶栏放一个按钮。返回一个函数，调用它就收回按钮", "en": "Put a button in the title bar of Home, Library or Explore. Returns a function that removes it"},
+    {"name": "neri.ui.button", "call": "(button)", "insert": "({\n  id: '$0',\n  place: 'library.top',\n  title: '',\n  page: 'main',\n})", "args": ["BarButton"], "needs": "ui.bar", "zh": "在首页、媒体库、探索页、播放页或者详情页的顶栏放一个按钮。返回一个函数，调用它就收回按钮", "en": "Put a button in the title bar of Home, Library, Explore, the player or a detail page. Returns a function that removes it"},
     {"name": "neri.ui.tab", "call": "(tab)", "insert": "({ place: 'library', page: '$0' })", "args": ["PageTab"], "needs": "ui.bar", "zh": "把一个页面放进媒体库或探索页，成为那里的一个标签。返回一个函数，调用它就收回", "en": "Show a page as a tab in Library or Explore. Returns a function that removes it"},
+    {"name": "neri.ui.card", "call": "(card)", "insert": "({ place: 'home', page: '$0' })", "args": ["Card"], "needs": "ui.bar", "zh": "在首页、歌单页这些地方放一块自己的页面，看得见时才载入。返回一个函数，调用它就收回", "en": "Put a part of a page of yours on Home, a playlist and similar places. It loads when it is seen. Returns a function that removes it"},
     {"name": "neri.http", "zh": "联网", "en": "Network"},
     {"name": "neri.http.fetch", "call": "(url, options?)", "args": ["", "RequestOptions"], "returns": "Response", "needs": "network", "zh": "发起请求。主机要写在 @permission network 后面", "en": "Send a request. List the host after @permission network"},
     {"name": "neri.gesture", "call": "(definition)", "insert": "({\n  area: 'cover',\n  kind: '$0',\n  replace: true,\n  onGesture: async () => {\n    \n  },\n})", "args": ["Gesture"], "needs": "ui.gesture", "zh": "听播放页、封面和歌词上的手势，或者由你接手", "en": "Listen to gestures on the player page, its cover and lyrics, or take them over"},
@@ -422,7 +423,8 @@
       {"name": "title", "zh": "显示的文字", "en": "Text to show"},
       {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径，省略时用默认图标", "en": "SVG path on a 24×24 canvas. A default icon is used when left out"},
       {"name": "sources", "insert": "['$0']", "zh": "只出现在这些平台的歌上，例如 netease、local", "en": "Only on songs from these places, such as netease or local"},
-      {"name": "onClick", "call": "(song)", "insert": "onClick: async (song) => {\n  $0\n}", "zh": "点了以后做什么", "en": "What happens on tap"}
+      {"name": "targets", "words": "#targets", "insert": "['$0']", "zh": "放进哪些菜单，不写时只在歌曲的菜单里", "en": "Which menus it goes into. Only the song menu when left out"},
+      {"name": "onClick", "call": "(song)", "insert": "onClick: async (song) => {\n  $0\n}", "zh": "点了以后做什么。写了 targets 时收到点的那一样，第二个参数是哪一种", "en": "What happens on tap. With targets it gets the thing that was tapped, and its kind as the second argument"}
     ]},
     "Dialog": {"members": [
       {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
@@ -1074,7 +1076,14 @@
       {"name": "badge", "zh": "角标：true 是一个点，也可以是数字或很短的文字", "en": "Badge: true is a dot, a number or a very short text works too"},
       {"name": "page", "insert": "'$0'", "zh": "点了打开自己的哪一页。不用启动脚本，比 onClick 快", "en": "Which page of yours a tap opens. Faster than onClick, the script need not start"},
       {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"},
-      {"name": "onClick", "call": "()", "insert": "onClick: async () => {\n  $0\n}", "zh": "没写 page 时，点了以后做什么", "en": "What a tap does when there is no page"}
+      {"name": "onClick", "call": "()", "insert": "onClick: async () => {\n  $0\n}", "zh": "没写 page 时，点了以后做什么。在播放页和详情页上收到是哪首歌、哪个歌单", "en": "What a tap does when there is no page. On the player and detail pages it gets the song or the playlist"}
+    ]},
+    "Card": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "卡片的标识，可以不写。用同一个 id 再调用一次就换掉它", "en": "Id of the card, optional. Another call with the same id replaces it"},
+      {"name": "place", "words": "#cards", "insert": "'$0'", "zh": "放在哪一页", "en": "Which page of the app"},
+      {"name": "page", "insert": "'$0'", "zh": "显示自己的哪一页，只取开头几块", "en": "Which page of yours to show. Only its first blocks are used"},
+      {"name": "title", "insert": "'$0'", "zh": "写在卡片上面，点它打开整页", "en": "Shown above the card. A tap on it opens the whole page"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"}
     ]},
     "PageTab": {"members": [
       {"name": "id", "insert": "'$0'", "zh": "标签的标识，省略时是页面的 id", "en": "Id of the tab. The id of the page when left out"},
@@ -1146,6 +1155,7 @@
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"},
+      {"name": "ui.card"}, {"name": "menu.targets"},
       {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
     ],
     "#audioNodes": [
@@ -1192,7 +1202,7 @@
       {"name": "platform.write", "zh": "在内置平台的账号里建歌单、加歌和收藏", "en": "Create playlists, add songs and like songs in platform accounts"},
       {"name": "server", "zh": "在这台手机上开放端口", "en": "Open a port on this phone"},
       {"name": "server.lan", "zh": "让同一网络里的设备访问开放的端口", "en": "Let devices in the same network use the port"},
-      {"name": "ui.menu", "zh": "在歌曲菜单里加一项", "en": "Add song menu items"},
+      {"name": "ui.menu", "zh": "在歌曲、歌单、专辑和歌手的菜单里加一项", "en": "Add items to the menus of songs, playlists, albums and artists"},
       {"name": "ui.toast", "zh": "弹出提示", "en": "Show messages"},
       {"name": "ui.dialog", "zh": "用户点了菜单或按钮以后弹窗", "en": "Dialogs after the user taps something"},
       {"name": "ui.share", "zh": "复制、分享和打开网页", "en": "Copy, share and open pages"},
@@ -1210,7 +1220,7 @@
       {"name": "history.modify", "zh": "决定听过的歌要不要记进最近播放", "en": "Decide which songs go into Recent"},
       {"name": "ui.gesture", "zh": "听播放页上的手势，或者由你接手", "en": "Listen to gestures on the player page or take them over"},
       {"name": "ui.page", "zh": "自己的页面", "en": "Pages of your own"},
-      {"name": "ui.bar", "zh": "首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签", "en": "Buttons in the title bars of Home, Library and Explore, tabs in Library and Explore"}
+      {"name": "ui.bar", "zh": "应用自己的页面里的按钮、标签和卡片", "en": "Buttons, tabs and cards in the app's own pages"}
     ],
     "#vibrations": [
       {"name": "tick", "zh": "又轻又脆，像拨过一格", "en": "Light and crisp, like one notch"}, {"name": "soft", "zh": "轻而闷的一下", "en": "Light and dull"},
@@ -1331,7 +1341,28 @@
     "#bars": [
       {"name": "home.top", "zh": "首页", "en": "Home"},
       {"name": "library.top", "zh": "媒体库", "en": "Library"},
-      {"name": "explore.top", "zh": "探索页", "en": "Explore"}
+      {"name": "explore.top", "zh": "探索页", "en": "Explore"},
+      {"name": "player.top", "zh": "播放页，放得下时才显示", "en": "Player, when there is room"},
+      {"name": "playlist.top", "zh": "歌单详情页", "en": "Page of a playlist"},
+      {"name": "album.top", "zh": "专辑详情页", "en": "Page of an album"},
+      {"name": "artist.top", "zh": "歌手详情页", "en": "Page of an artist"}
+    ],
+    "#cards": [
+      {"name": "home", "zh": "首页", "en": "Home"},
+      {"name": "library", "zh": "媒体库", "en": "Library"},
+      {"name": "explore", "zh": "探索页", "en": "Explore"},
+      {"name": "player", "zh": "播放页的更多菜单", "en": "More menu of the player"},
+      {"name": "playlist", "zh": "歌单详情页", "en": "Page of a playlist"},
+      {"name": "album", "zh": "专辑详情页", "en": "Page of an album"},
+      {"name": "artist", "zh": "歌手详情页", "en": "Page of an artist"},
+      {"name": "settings", "zh": "设置", "en": "Settings"}
+    ],
+    "#targets": [
+      {"name": "song", "zh": "一首歌", "en": "One song"},
+      {"name": "songs", "zh": "选中的几首歌", "en": "Several selected songs"},
+      {"name": "playlist", "zh": "歌单", "en": "Playlist"},
+      {"name": "album", "zh": "专辑", "en": "Album"},
+      {"name": "artist", "zh": "歌手", "en": "Artist"}
     ],
     "#tabs": [
       {"name": "library", "zh": "媒体库", "en": "Library"},
