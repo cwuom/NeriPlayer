@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import moe.ouom.neriplayer.core.mod.ModPageLink
-import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.page.CoversBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
