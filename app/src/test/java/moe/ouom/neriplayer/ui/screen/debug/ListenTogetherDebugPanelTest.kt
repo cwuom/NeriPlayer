@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import java.io.IOException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -245,6 +247,16 @@ class ListenTogetherDebugPanelTest {
         // 服务器一直不照办时，显示要回到房间里真正的设置
         change(6_000L) { pending.value = opened }
         assertEquals(both, shown())
+    }
+
+    @Test
+    fun `the identity is created once storage is free again`() = runTest {
+        var attempts = 0
+
+        val created = createIdentity { if (++attempts < 3) throw IOException("disk full") else "uuid" }
+
+        assertEquals("uuid", created)
+        assertEquals(3, attempts)
     }
 
     @Test

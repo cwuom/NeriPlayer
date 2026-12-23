@@ -191,7 +191,7 @@ fun ListenTogetherRoomPanel(
                     }
                 }
             }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: hosting=$hosting" }.onFailure {
-                if (pendingRoomSettings == updated) pendingRoomSettings = null
+                // 连接断开时会改走 HTTP 补发，这里先不撤回，真没改成的话到时间会自己变回去
                 showMessage(it.message ?: it.javaClass.simpleName)
             }
         }
@@ -894,12 +894,17 @@ private fun ListenTogetherConfigSnapshot.toRoomSettings() =
 internal fun ListenTogetherSessionState.roomBaseUrl(savedBaseUrl: String): String =
     baseUrl?.takeIf { roomId != null && it.isNotBlank() } ?: savedBaseUrl
 
-/** 存储写满时先留空并提示，这时不能建房或加入，但面板照常可用 */
-private suspend fun createIdentity(create: suspend () -> String): String =
-    runCatchingNonCancellation(create)
+/** 存储写满时先提示一次，再隔一会儿重试：没有身份不能建房或加入，腾出空间后不必重开面板 */
+internal suspend fun createIdentity(create: suspend () -> String): String {
+    var attempt = runCatchingNonCancellation(create)
         .logFailure("ListenTogetherRoom") { "Create local identity failed" }
         .onFailure { ExceptionHandler.containStorageFailure("ListenTogetherRoom", it) }
-        .getOrDefault("")
+    while (attempt.isFailure) {
+        delay(IDENTITY_RETRY_INTERVAL)
+        attempt = runCatchingNonCancellation(create)
+    }
+    return attempt.getOrThrow()
+}
 
 /**
  * 房主刚改、服务器还没有回传的房间设置
@@ -922,6 +927,7 @@ internal fun rememberPendingRoomSettings(
 }
 
 private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 5.seconds
+private val IDENTITY_RETRY_INTERVAL = 5.seconds
 
 /** 页面关闭时协程被取消，不是操作失败，不该弹提示 */
 private fun <T> Result<T>.rethrowCancellation(): Result<T> = onFailure { if (it is CancellationException) throw it }
