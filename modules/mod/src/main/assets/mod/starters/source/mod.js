@@ -19,30 +19,11 @@
  * @needs:en A sample answer of the API, to compare the field names
  */
 
-//zh TODO: 换成你的接口地址，上面 @permission network 后面的主机也要一起改
-//en TODO: use the address of your API, and change the host after @permission network as well
-const BASE = 'https://api.example.com'
+import { getJson } from './lib/api.js'
+import { toSong } from './lib/songs.js'
 
-//zh 所有请求都从这里走，状态码不对就报错，用户会看到这句话
-//en Every request goes through here. A bad status becomes an error the user can read
-async function getJson(path) {
-  const response = await neri.http.fetch(BASE + path, { timeout: 10000 })
-  if (!response.ok) throw new Error(`{{接口返回|The API answered}} ${response.status}`)
-  return response.json()
-}
-
-//zh 把接口返回的一条数据变成应用认识的歌曲。id 会存进歌单，以后不能变
-//en Turns one item of the API into a song. The id is stored in playlists and must never change
-const toSong = (item) => ({
-  //zh TODO: 按接口返回的字段名修改
-  //en TODO: adjust to the field names of your API
-  id: item.id,
-  title: item.title,
-  artist: item.artist,
-  album: item.album,
-  durationMs: item.duration * 1000,
-})
-
+//zh 这里只登记：应用需要搜索结果、播放地址、歌词的时候来找这几个函数，具体的活在 lib 里
+//en Only the registration lives here: the app calls these functions for results, stream addresses and lyrics. The work is done in lib
 neri.source({
   name: neri.mod.name,
   qualities: ['high', 'lossless'],
@@ -50,12 +31,12 @@ neri.source({
   //zh page 从 1 开始，hasMore 为 true 时用户往下滑会继续要下一页
   //en page starts at 1. With hasMore the next page is requested while scrolling
   async search(query, page) {
-    const data = await getJson(`/search?q=${encodeURIComponent(query)}&page=${page}`)
+    const data = await getJson('/search', { q: query, page })
     return { items: data.songs.map(toSong), hasMore: data.hasMore === true }
   },
 
   async url(song, quality) {
-    const data = await getJson(`/songs/${encodeURIComponent(song.id)}/url?quality=${quality}`)
+    const data = await getJson(`/songs/${encodeURIComponent(song.id)}/url`, { quality })
     return { url: data.url }
   },
 

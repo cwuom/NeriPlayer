@@ -1,0 +1,10 @@
+{
+  "effect": ["mod.js", "i18n/en.json", "i18n/zh.json", "looks/light.agsl"],
+  "login": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/login.js", "lib/server.js"],
+  "page": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/blocks.js", "lib/notes.js"],
+  "playlist": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/put-into.js", "lib/save-queue.js"],
+  "server": ["mod.js", "i18n/en.json", "i18n/zh.json", "web/index.html"],
+  "sound": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/nodes.js"],
+  "source": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/api.js", "lib/songs.js"],
+  "spectrum": ["mod.js", "i18n/en.json", "i18n/zh.json", "looks/bars.agsl"]
+}

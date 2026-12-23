@@ -16,12 +16,14 @@ import moe.ouom.neriplayer.mod.authoring.ModStarter
 import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.OutlineKind
 import moe.ouom.neriplayer.mod.authoring.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
 import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 新建模组时填的内容。[icon]、[color] 和 [icons] 为空时用起点自己的，[icon] 是空字符串时显示名字的第一个字 */
 internal data class ModCreateForm(
@@ -162,5 +164,9 @@ internal class ModCreateViewModel(
     }
 
     /** 创建以后要改的几处，提前给人看 */
-    fun todos(): List<OutlineItem> = build()?.let { (_, code) -> ScriptOutline.of(code.script).filter { it.kind == OutlineKind.Todo } }.orEmpty()
+    fun todos(): List<OutlineItem> = build()?.let { (_, code) ->
+        // 清单所在的文件排在最前面
+        ScriptProject.of(code).texts.entries.sortedBy { it.key != PackPaths.ENTRY }
+            .flatMap { ScriptOutline.of(it.value) }.filter { it.kind == OutlineKind.Todo }
+    }.orEmpty()
 }

@@ -15,18 +15,9 @@
  * @result:en An address on the mod's page. Open it in a browser to see the song and skip
  */
 
-//zh TODO: 换成你要的网页。网页里不用写密钥，应用认得出请求是哪个网页发来的
-//en TODO: change the page. It needs no key, the app can tell which page a request came from
-const page = `<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<h1 id="title"></h1>
-<button onclick="fetch('/next', { method: 'POST' })">{{下一首|Next}}</button>
-<script>
-  new EventSource('/events').onmessage = (event) => { title.textContent = JSON.parse(event.data).title }
-</script>`
+import page from './web/index.html'
 
-const describe = (song) => ({ title: song ? `${song.title} · ${song.artist}` : '{{没有在播放|Nothing is playing}}' })
+const describe = (song) => ({ title: song ? `${song.title} · ${song.artist}` : neri.t('idle') })
 
 neri.server.listen({
   //zh 被别的程序占用时换一个，1024 到 65535 都可以
@@ -36,7 +27,7 @@ neri.server.listen({
   //en Also for devices in the same network. Remove this line and server.lan to keep it on this phone
   lan: true,
   routes: {
-    'GET /': () => ({ html: page }),
+    'GET /': () => ({ html: page.replace('{next}', neri.t('next')) }),
     'GET /events': async () => ({ stream: 'song', data: describe((await neri.player.current()).song) }),
     //zh TODO: 加上你要的操作。会改动东西的用 POST
     //en TODO: add what you need. Use POST for anything that changes something
