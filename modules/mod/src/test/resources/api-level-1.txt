@@ -1,0 +1,105 @@
+# 第 1 级接口的全部公开名字。只能增加，不能删除或改名
+neri.api
+neri.app
+neri.app.version
+neri.app.language
+neri.mod
+neri.mod.id
+neri.mod.name
+neri.mod.version
+neri.has
+neri.on
+neri.hook
+neri.source
+neri.menu
+neri.http
+neri.http.fetch
+neri.storage
+neri.storage.get
+neri.storage.set
+neri.storage.remove
+neri.storage.keys
+neri.settings
+neri.settings.get
+neri.settings.all
+neri.settings.onChange
+neri.account
+neri.account.session
+neri.player
+neri.player.current
+neri.player.play
+neri.player.pause
+neri.player.next
+neri.player.previous
+neri.player.seek
+neri.ui
+neri.ui.toast
+neri.ui.background
+neri.ui.effect
+neri.ui.text
+neri.ui.icon
+neri.ui.schedule
+neri.crypto
+neri.crypto.md5
+neri.crypto.sha1
+neri.crypto.sha256
+neri.crypto.hmacSha256
+neri.crypto.aesEncrypt
+neri.crypto.aesDecrypt
+neri.crypto.randomBytes
+neri.bytes
+neri.bytes.from
+neri.bytes.toString
+neri.zlib
+neri.zlib.inflate
+neri.zlib.deflate
+
+feature player.track
+feature player.state
+feature settings.changed
+feature playback.resolve
+feature lyrics.load
+feature search.results
+feature source.search
+feature source.url
+feature source.lyric
+feature source.playlists
+feature source.playlist
+feature source.explore
+feature source.login
+feature menu
+feature ui.background
+feature ui.effect
+feature ui.text
+feature ui.icon
+feature ui.schedule
+feature ui.toast
+feature http
+feature storage
+feature settings
+feature player.control
+feature crypto
+feature bytes
+feature zlib
+
+permission network
+permission network.lan
+permission storage
+permission source
+permission account
+permission player.read
+permission player.control
+permission playback.modify
+permission lyrics.modify
+permission search.modify
+permission ui.menu
+permission ui.toast
+permission ui.background
+permission ui.effect
+permission ui.icon
+permission ui.text
+
+setting switch
+setting select
+setting slider
+setting text

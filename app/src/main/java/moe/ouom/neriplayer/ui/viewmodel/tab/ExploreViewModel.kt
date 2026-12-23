@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.viewmodel.mod.adjustedByMods
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager.biliClient
 import moe.ouom.neriplayer.core.player.PlayerManager.neteaseClient
@@ -122,6 +123,7 @@ enum class SearchSource {
     NETEASE,
     BILIBILI,
     MUSIC_SERVER,
+    MODS,
     LINK_RECOGNITION
 }
 
@@ -534,7 +536,7 @@ class ExploreViewModel @JvmOverloads constructor(
             return
         }
         val source = _uiState.value.selectedSearchSource
-        if (source == SearchSource.MUSIC_SERVER) {
+        if (source == SearchSource.MUSIC_SERVER || source == SearchSource.MODS) {
             clearSearch()
             return
         }
@@ -547,7 +549,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> searchNetease(apiKeyword, matchQuery, requestVersion)
             SearchSource.BILIBILI -> searchBilibili(apiKeyword, matchQuery, requestVersion)
             SearchSource.YOUTUBE_MUSIC -> searchYouTubeMusic(apiKeyword, matchQuery, requestVersion)
-            SearchSource.MUSIC_SERVER -> Unit
+            SearchSource.MUSIC_SERVER, SearchSource.MODS -> Unit
             SearchSource.LINK_RECOGNITION -> searchRecognizedLink(apiKeyword, requestVersion)
         }
     }
@@ -555,7 +557,7 @@ class ExploreViewModel @JvmOverloads constructor(
     fun loadMoreSearchResults() {
         val state = _uiState.value
         val source = state.selectedSearchSource
-        if (source == SearchSource.MUSIC_SERVER) return
+        if (source == SearchSource.MUSIC_SERVER || source == SearchSource.MODS) return
         if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
             clearNeteaseSearchForAuthRequired()
             return
@@ -604,7 +606,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     SearchSource.YOUTUBE_MUSIC -> fetchYouTubeSearchPage(
                         keyword, matchQuery, state.selectedYouTubeMusicSearchType, nextPage, youtubeCursor
                     )
-                    SearchSource.MUSIC_SERVER,
+                    SearchSource.MUSIC_SERVER, SearchSource.MODS,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
                 if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
@@ -697,7 +699,7 @@ class ExploreViewModel @JvmOverloads constructor(
         page: Int,
         type: BilibiliExploreSearchType
     ): ExploreSearchFetchResult = withContext(Dispatchers.IO) {
-        biliClient.fetchExplorePage(keyword, matchQuery, page, type)
+        biliClient.fetchExplorePage(keyword, matchQuery, page, type).adjustedByMods("bilibili", keyword)
     }
 
     private fun beginSearchRequest(keyword: String, displayQuery: String): Long {
@@ -1286,7 +1288,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 pageItemCount = parsed.items.size,
                 pageSize = NETEASE_SEARCH_PAGE_SIZE
             )
-        )
+        ).adjustedByMods("netease", keyword)
     }
 
     suspend fun getVideoInfoByAvid(avid: Long): VideoBasicInfo {
@@ -1322,7 +1324,7 @@ class ExploreViewModel @JvmOverloads constructor(
             YouTubeExploreSearchType.VIDEO -> {
                 val response = client.searchPage(keyword, requireNotNull(type.filter), cursor)
                 val songs = rankExploreSongSearchResults(matchQuery, response.items.map { it.toSongItem(app) })
-                response.asExplorePage(songs.map(ExploreSearchResult::Song))
+                response.asExplorePage(songs.map(ExploreSearchResult::Song)).adjustedByMods("youtube", keyword)
             }
             YouTubeExploreSearchType.ALBUM,
             YouTubeExploreSearchType.FEATURED_PLAYLIST,
@@ -1438,7 +1440,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, reason)
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, reason)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, reason)
-            SearchSource.MUSIC_SERVER -> feedbackText(CoreCommonR.string.server_action_failed)
+            SearchSource.MUSIC_SERVER, SearchSource.MODS -> feedbackText(CoreCommonR.string.server_action_failed)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, reason)
         }
     }

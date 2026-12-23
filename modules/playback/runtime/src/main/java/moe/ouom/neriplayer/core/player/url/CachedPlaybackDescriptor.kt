@@ -48,7 +48,9 @@ internal data class CachedPlaybackDescriptor(
     val qualityOptionKeys: List<String>,
     val expectedContentLength: Long?,
     val representationIdentity: String?,
-    val representationFingerprint: String
+    val representationFingerprint: String,
+    /** 只用于显示，不参与比较：换个名字的同一份音频仍然可用 */
+    val sourceName: String? = null
 )
 
 internal fun cachedPlaybackDescriptorFromAudioInfo(
@@ -71,7 +73,8 @@ internal fun cachedPlaybackDescriptorFromAudioInfo(
             .distinct(),
         expectedContentLength = expectedContentLength?.takeIf { it > 0L },
         representationIdentity = representationIdentity.normalizedDescriptorValue(),
-        representationFingerprint = ""
+        representationFingerprint = "",
+        sourceName = audioInfo.sourceName.normalizedDescriptorValue()
     )
     return descriptor.copy(representationFingerprint = descriptor.fingerprint())
 }
@@ -159,7 +162,8 @@ internal fun CachedPlaybackDescriptor.toPlaybackAudioInfo(
         bitrateKbps = bitrateKbps,
         sampleRateHz = sampleRateHz,
         bitDepth = bitDepth,
-        channelCount = channelCount
+        channelCount = channelCount,
+        sourceName = sourceName
     )
 }
 
@@ -169,7 +173,7 @@ private fun qualityLabelForCachedSource(
     getLocalizedString: (Int) -> String
 ): String {
     return when (source) {
-        PlaybackAudioSource.NETEASE -> qualityLabelForNetease(key, getLocalizedString)
+        PlaybackAudioSource.NETEASE, PlaybackAudioSource.MOD -> qualityLabelForNetease(key, getLocalizedString)
         PlaybackAudioSource.BILIBILI -> qualityLabelForBili(key, getLocalizedString)
         PlaybackAudioSource.YOUTUBE_MUSIC -> qualityLabelForYouTube(key, getLocalizedString)
         PlaybackAudioSource.SUBSONIC -> getLocalizedString(moe.ouom.neriplayer.common.R.string.server_quality_original)
@@ -193,6 +197,7 @@ internal fun encodeCachedPlaybackDescriptor(
         put("qualityOptionKeys", JSONArray(descriptor.qualityOptionKeys))
         putNullable("expectedContentLength", descriptor.expectedContentLength)
         putNullable("representationIdentity", descriptor.representationIdentity)
+        putNullable("sourceName", descriptor.sourceName)
         put("representationFingerprint", descriptor.representationFingerprint)
     }.toString()
 }
@@ -221,7 +226,8 @@ internal fun decodeCachedPlaybackDescriptor(raw: String?): CachedPlaybackDescrip
             qualityOptionKeys = qualityOptionKeys,
             expectedContentLength = json.optNullableLong("expectedContentLength"),
             representationIdentity = json.optNullableString("representationIdentity"),
-            representationFingerprint = json.optString("representationFingerprint")
+            representationFingerprint = json.optString("representationFingerprint"),
+            sourceName = json.optNullableString("sourceName")
         )
     }.getOrNull()
 }

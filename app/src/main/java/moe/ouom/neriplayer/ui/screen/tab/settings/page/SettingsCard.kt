@@ -161,6 +161,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "manual:international_home_feed_album", "manual:international_home_feed_artist"
     ),
     HomeLibrary(Personalization, "library_tab_order"),
+    HomeExplore(Personalization, "explore_source_order"),
 
     MotionGeneral(
         Motion,

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.sync.identity
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,17 @@ class SyncSongIdentityCompatibilityTest {
         assertNotEquals(expected, wire.copy(mediaUri = null, channelId = "netease").identity())
         assertEquals(SongIdentity(0, "other", "neri-server://invalid"),
             SyncSong(id = 0, album = "other", mediaUri = "neri-server://invalid").identity())
+    }
+
+    @Test
+    fun `mod songs keep their identity across devices without the mod installed`() {
+        val ref = ModSongRef("neri.lx", "tx:{\"songmid\":\"003\"}")
+        val expected = SongIdentity(ref.numericId, ModSongRef.CHANNEL, ref.mediaUri)
+        val wire = SyncSong(id = 5, album = "叶惠美", channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+        assertEquals(expected, wire.identity())
+        assertEquals(expected, wire.copy(mediaUri = null).identity())
+        assertEquals(expected, wire.copy(audioId = null, channelId = null).identity())
+        assertNotEquals(expected, wire.copy(mediaUri = null, channelId = "netease").identity())
     }
 
     @Test

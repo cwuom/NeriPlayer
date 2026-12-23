@@ -1,0 +1,578 @@
+[English](./guide_EN.md) | [中文](./guide.md)
+
+# 模组开发手册
+
+这一页按功能讲第 1 级接口的全部用法。第一次写模组请先看 [README](./README.md#第一个模组)，权限和安全写法见[安全说明](./security.md)。
+
+- [1. 清单](#1-清单)
+- [2. 脚本怎样运行](#2-脚本怎样运行)
+- [3. 设置项](#3-设置项)
+- [4. 联网](#4-联网)
+- [5. 保存数据](#5-保存数据)
+- [6. 音源](#6-音源)
+- [7. 事件与播放控制](#7-事件与播放控制)
+- [8. 钩子：改写播放地址、歌词和搜索结果](#8-钩子改写播放地址歌词和搜索结果)
+- [9. 菜单与提示](#9-菜单与提示)
+- [10. 图标](#10-图标)
+- [11. 动态背景](#11-动态背景)
+- [12. 动效](#12-动效)
+- [13. 界面文字](#13-界面文字)
+- [14. 按日期生效的外观](#14-按日期生效的外观)
+- [15. 加密、编码与压缩](#15-加密编码与压缩)
+- [16. 调试](#16-调试)
+- [17. 限制一览](#17-限制一览)
+
+## 1. 清单
+
+文件最开头的注释块就是清单。应用只读这段注释就知道模组叫什么、要哪些权限，不需要先运行代码。
+
+```js
+/**
+ * @neri 1
+ * @id com.example.my-mod
+ * @name 我的模组
+ * @name:en My mod
+ * @version 1.0.0
+ * @author 你的名字
+ * @description 一句话说清楚它做什么
+ * @description:en What it does, in one sentence
+ * @homepage https://example.com/my-mod
+ * @update https://example.com/my-mod.js
+ * @color #4FA3D9
+ * @icon M12 2L22 20H2Z
+ * @permission network api.example.com *.cdn.example.com
+ * @permission storage
+ * @setting {"key":"enabled","type":"switch","title":"启用","title:en":"Enabled","default":true}
+ */
+```
+
+| 标签 | 必填 | 说明 |
+|---|---|---|
+| `@neri` | 是 | 接口级别，现在是 `1`。没有这一行的脚本按洛雪音源处理 |
+| `@id` | 是 | 小写字母、数字、`-`、`_` 组成的几段，用点连接，至少两段，最长 64 个字符。发布后不要改，改了就是另一个模组。`neri.` 开头的留给应用自带的模组 |
+| `@name` | 是 | 显示的名字 |
+| `@version` `@author` `@description` `@homepage` | 否 | 显示在列表和详情里，每项最长 256 个字符 |
+| `@update` | 否 | 新版本的 https 地址，用户点 **检查更新** 时从这里取 |
+| `@permission` | 否 | 每行一项，写法见[权限表](./security.md#权限)。`network` 后面跟主机名 |
+| `@setting` | 否 | 每行一个设置项，见[第 3 节](#3-设置项) |
+| `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空。不写就显示名字的第一个字 |
+| `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
+
+**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
+
+**主机的写法。**
+
+| 写法 | 匹配 |
+|---|---|
+| `api.example.com` | 只有这一个主机 |
+| `*.example.com` | 所有子域名，不包括 `example.com` 本身 |
+| `api.example.com:8443` | 这个主机的 8443 端口。不写端口时只允许默认端口 |
+| `*` | 任意主机，按高风险提示 |
+| 什么都不写 | 只允许用户在登录表单里亲手填写的服务器，需要同时申请 `account` |
+
+## 2. 脚本怎样运行
+
+理解这一节，能避开大多数“时灵时不灵”的问题。
+
+1. **安装时运行一次。** 应用执行整个脚本，把它登记的内容（音源、菜单、钩子、动效、文字……）记成一份快照。
+2. **应用启动时不运行。** 直接用快照显示界面，所以装再多模组也不拖慢启动。
+3. **用到时才运行。** 用户打开你的音源、点了菜单、触发了钩子，应用才启动脚本，再调用对应的函数。
+4. **闲下来就关掉。** 2 分钟没有事做就关闭，订阅了事件（包括 `neri.settings.onChange`）的是 10 分钟。下次用到时从头再运行一遍。
+
+由此得到四条规则：
+
+- 登记的内容写在脚本最外层，不要等到某个异步操作之后。快照记录的是运行到那一刻已经登记的内容，之后再登记也有效，但每次重新运行都要再等一遍。
+- 最外层不要联网，也不要做耗时的计算。安装和每次启动都会执行到那里，超过 8 秒会被中断。
+- 变量只在这一次运行期间有效。要长期保留的内容存进 `neri.storage`。
+- 每次回调里的同步代码不要超过 4 秒，否则会被中断。10 分钟里 3 次超时或占满内存，模组会自动停用。等待网络不算在内。
+
+运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval`、`new Function` 和 `import()` 都不可用。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
+
+用 `neri.has('能力名')` 判断应用有没有某项能力，例如 `'ui.icon'`、`'source.explore'`。全部名字见 [neri-mod.d.ts](./neri-mod.d.ts) 里的 `Feature`。
+
+```js
+if (neri.has('ui.icon')) neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')
+```
+
+## 3. 设置项
+
+在清单里声明，应用用自己的控件画出来，外观和其他设置一致。不需要权限。
+
+```js
+/**
+ * @setting {"key":"region","type":"select","title":"内容地区","default":"cn","options":[{"value":"cn","title":"中国大陆"},{"value":"global","title":"全球"}]}
+ * @setting {"key":"speed","type":"slider","title":"速度","description":"1 是原来的速度","min":0,"max":3,"step":0.1,"default":1}
+ * @setting {"key":"notify","type":"switch","title":"完成后提示我","default":true}
+ * @setting {"key":"server","type":"text","title":"备用地址","default":""}
+ */
+```
+
+| `type` | 值的类型 | 额外的字段 |
+|---|---|---|
+| `switch` | 布尔 | |
+| `select` | 字符串 | `options`：`{ value, title }` 的数组。选项超过 4 个时排成几行按钮 |
+| `slider` | 数字 | `min`、`max`、`step` |
+| `text` | 字符串 | |
+
+`key` 以字母开头，只能包含字母、数字和下划线。每个设置项占一行，JSON 不能换行。
+
+```js
+neri.settings.get('region')   // 'cn'
+neri.settings.all()           // { region: 'cn', speed: 1, notify: true, server: '' }
+neri.settings.onChange((all) => apply(all))
+```
+
+设置决定了外观时，一定要写 `onChange`：订阅了它，用户改设置时应用会启动脚本重新登记；没有订阅的话，要到脚本下次运行才生效。
+
+```js
+function apply() {
+  neri.ui.background({ speed: neri.settings.get('speed') })
+}
+apply()
+neri.settings.onChange(apply)
+```
+
+## 4. 联网
+
+权限：`network 主机…`；访问家里的路由器、NAS 还需要 `network.lan`。
+
+```js
+const response = await neri.http.fetch('https://api.example.com/songs', {
+  method: 'POST',
+  headers: { 'X-Client': 'my-mod' },
+  body: { page: 1 },      // 对象会转成 JSON，并补上 Content-Type
+  timeout: 10000,
+})
+if (!response.ok) throw new Error(`服务器返回 ${response.status}`)
+const data = response.json()
+```
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `method` | `GET` | |
+| `headers` | 无 | |
+| `body` | 无 | 字符串、`Uint8Array`、`ArrayBuffer`，或者能转成 JSON 的对象 |
+| `timeout` | 15000 | 毫秒，最多 60000 |
+| `binary` | `false` | 设为 `true` 时按二进制读取，用 `response.bytes()` 取 |
+
+返回值有 `ok`、`status`、`headers`（名字一律小写）、`url`（跳转之后的最终地址）、`text()`、`json()`、`bytes()`。和浏览器不同的是，`text()` 和 `json()` 直接返回结果，不是 Promise。加了 `await` 也没有问题。
+
+请求由应用代发，所以有几条规矩：
+
+- 每次跳转都要重新核对主机，最多跳 5 次。
+- 不带任何平台的 Cookie，也不会保存服务器设置的 Cookie。需要的话自己读 `response.headers['set-cookie']` 再带上。
+- 请求不超过 2 MB，响应不超过 8 MB，同时进行的不超过 32 个。
+- 明文 http 可以用，但地址不能指向本机或局域网，除非有 `network.lan`。
+
+## 5. 保存数据
+
+权限：`storage`。
+
+```js
+await neri.storage.set('history', [{ id: '1', at: Date.now() }])
+const history = (await neri.storage.get('history')) ?? []
+await neri.storage.remove('history')
+const keys = await neri.storage.keys()
+```
+
+能存任何可以转成 JSON 的内容，一共 1 MB。没有存过的键返回 `null`。数据不加密，也不会同步到其他设备，卸载时删除。登录凭证请交给[登录](#登录)，那里是加密的。
+
+## 6. 音源
+
+权限：`source`，通常还需要 `network`。完整例子见 [platform-source.js](./examples/platform-source.js)，能直接用的真实例子见 [internet-archive.js](./examples/internet-archive.js)。
+
+```js
+neri.source({
+  name: '示例平台',
+  search, url, lyric, playlists, playlist, explore,
+})
+```
+
+每个模组最多一个音源。除了 `name` 都可以省略，写了哪个，界面上就出现对应的入口：
+
+| 函数 | 出现在 | 返回 |
+|---|---|---|
+| `search(关键词, 页码)` | 探索页的搜索 | 歌曲列表 |
+| `explore()` | 探索页 | 分区列表 |
+| `playlists()` | 媒体库里它自己的标签；有多个音源时合在“模组”标签里 | 歌单列表 |
+| `playlist(id, 页码)` | 点开歌单 | 歌曲列表 |
+| `url(歌曲, 音质)` | 播放、下载、预加载 | 播放地址 |
+| `lyric(歌曲)` | 播放页 | 歌词 |
+| `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
+
+页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
+
+标签的先后由用户决定：在探索页或媒体库长按标签拖动就能排序，模组不能改变自己的位置。
+
+### 歌曲和歌单
+
+```js
+const toSong = (track) => ({
+  id: String(track.id),            // 必填。会存进用户的歌单，几年后原样传回来
+  title: track.title,              // 必填
+  artist: ['歌手一', '歌手二'],     // 字符串或数组
+  album: '专辑',
+  durationMs: 215000,
+  coverUrl: 'https://cdn.example.com/1.jpg',
+})
+const toPlaylist = (list) => ({ id: list.id, title: list.name, description: '', coverUrl: list.cover, songCount: 30 })
+```
+
+`id` 最要紧。请用平台自己的固定编号，不要用列表里的序号，也不要把会过期的地址放进去。封面的主机必须在联网名单里，不在名单里的不显示。
+
+`explore()` 返回若干分区，每个分区是一排歌单或者一组歌曲：
+
+```js
+explore: async () => [
+  { title: '推荐歌单', type: 'playlists', items: lists.map(toPlaylist) },
+  { title: '新歌', type: 'songs', items: tracks.map(toSong) },
+]
+```
+
+### 播放地址
+
+```js
+async url(song, quality) {
+  const result = await api(`/stream/${encodeURIComponent(song.id)}`, { quality })
+  if (!result.url) throw new Error('这首歌暂时无法播放')   // 这句话会显示给用户
+  return { url: result.url, quality: 'high', headers: { Referer: 'https://example.com/' } }
+}
+```
+
+`quality` 是用户设置的档位：`standard`、`high`、`lossless`、`hires`。只支持其中几档时用 `qualities: ['standard', 'high']` 声明，应用会自动换成不高于用户设置的最接近的一档。
+
+可以直接返回地址字符串，也可以返回一个对象：
+
+| 字段 | 说明 |
+|---|---|
+| `url` | 播放地址，主机必须在联网名单里 |
+| `urls` | 备用地址，前一个打不开时依次尝试。连同 `url` 最多 16 个 |
+| `headers` | 播放器请求音频时附加的请求头 |
+| `mimeType` | 例如 `audio/flac`。能写就写，省去一次探测 |
+| `quality` | 实际给出的音质，和用户要的不同时一定要写，界面会如实显示 |
+| `durationMs` | 实际时长 |
+
+播放地址可以是会过期的，每次播放都会重新问。
+
+`.m3u8` 播放列表也能播放。列表里分片、密钥所在的主机同样要写进联网名单，没写的取不到，日志里会说明是哪一个；`headers` 只用在列表本身的地址上。下载时只能拼没有加密的纯音频分片（AAC、MP3），能给整个文件的地址就放进 `urls`，下载会优先用它。
+
+### 歌词
+
+返回 LRC 文本，或者 `{ lyric, translated, romanized }`，后两项是翻译和注音，时间要和 `lyric` 对应。没有歌词返回 `null`。
+
+### 登录
+
+权限：`account`。
+
+```js
+login: {
+  hint: '密码只用来换取登录凭证，不会保存。',
+  fields: [
+    { key: 'user', title: '用户名' },
+    { key: 'password', title: '密码', type: 'password' },
+  ],
+  async submit({ user, password }) {
+    const { nickname, token } = await postJson('/login', { user, password })
+    return { name: nickname, session: { token } }   // name 显示在登录卡片上
+  },
+  logout: () => {},                                  // 可选
+}
+```
+
+`submit` 返回的 `session` 由应用加密保存，之后用 `await neri.account.session()` 取回，没有登录时是 `null`。登录失败就抛出错误，错误里的文字会显示给用户。
+
+`type: 'server'` 的字段用来填自建服务器的地址。用户填写之后，那个主机和端口才加进联网名单。没有写 `http://` 或 `https://` 时按 `https://` 处理。写法见 [webdav.js](./examples/webdav.js)。
+
+## 7. 事件与播放控制
+
+```js
+// 权限：player.read
+neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))
+neri.on('player.state', ({ playing }) => {})
+const { song, playing, positionMs } = await neri.player.current()
+
+// 权限：player.control
+await neri.player.play()
+await neri.player.pause()
+await neri.player.next()
+await neri.player.previous()
+await neri.player.seek(60000)
+```
+
+事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。
+
+`song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
+
+## 8. 钩子：改写播放地址、歌词和搜索结果
+
+钩子会让应用等你的回答。返回新内容表示替换，返回 `undefined` 或 `null` 表示不改。同一个钩子每个模组只能登记一次。
+
+### playback.resolve
+
+权限：`playback.modify`。对网易云、哔哩哔哩和 YouTube 的歌有效。
+
+```js
+neri.hook('playback.resolve', async ({ song, quality, reason }) => {
+  if (reason !== 'unavailable') return            // 原平台放得了就不插手
+  const found = await findInMyServer(song.title, song.artist)
+  return found && { url: found.url, quality: found.quality }
+})
+```
+
+`reason` 是 `'play'` 表示正常播放前先问你，`'unavailable'` 表示原平台放不了。两种情况都会来问，请务必按 `reason` 区分，否则用户每首歌都要多等你一次。下载时只有网易云的歌会来问。回答的格式和[播放地址](#播放地址)一样，最多等 15 秒。几个模组都登记了的话按顺序问，第一个给出能用的地址就算数。
+
+### lyrics.load
+
+权限：`lyrics.modify`。歌词显示之前调用，原文、翻译、注音各一次，`kind` 分别是 `original`、`translation`、`romanization`。返回改好的 LRC 文本。
+
+```js
+neri.hook('lyrics.load', ({ lyric, kind }) => {
+  if (kind !== 'original') return
+  return lyric.split('\n').filter((line) => !/作词|作曲|编曲/.test(line)).join('\n')
+})
+```
+
+### search.results
+
+权限：`search.modify`。返回过滤或重新排序后的数组，也可以改写显示的歌名和歌手。只能从给你的歌曲里挑，不能加进新的。
+
+```js
+neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴奏|DJ/.test(song.title)))
+```
+
+最多等 5 秒，超时就显示原来的结果。
+
+## 9. 菜单与提示
+
+```js
+// 权限：ui.menu
+neri.menu({
+  id: 'share-title',
+  title: '复制歌名给朋友',
+  onClick: async (song) => { /* … */ },
+})
+
+// 权限：ui.toast
+await neri.ui.toast('已完成')
+```
+
+菜单项出现在播放页的更多菜单里。`onClick` 出错时，用户会看到“模组「名字」没能完成这个操作”，具体原因在日志里。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+
+## 10. 图标
+
+权限：`ui.icon`。能力名：`ui.icon`。
+
+```js
+neri.ui.icon('nav.home', 'M3 11L12 3L21 11V21H3Z')                  // 一段路径，颜色跟着主题
+neri.ui.icon('home.title', { path: 'M12 2L22 20H2Z', color: '#F4B63C' })   // 一层，自己的颜色
+neri.ui.icon('nav.explore', {
+  layers: [{ path: outline, stroke: 1.6 }, { path: dot, color: '#E4402F' }],
+  selected: [{ path: solid }, { path: dot, color: '#E4402F' }],     // 选中时换用这一组
+})
+neri.ui.icon('nav.home', null)                                       // 恢复原来的
+```
+
+| 位置 | 说明 |
+|---|---|
+| `nav.home` `nav.explore` `nav.library` `nav.settings` | 底部导航栏，平板上是侧边栏 |
+| `home.title` | 首页标题旁边的小装饰，默认没有 |
+
+画布是 24×24，左上角是原点。每一层的字段：
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `path` | 必填 | SVG 路径 |
+| `color` | 跟随主题 | `#RRGGBB` 或 `#AARRGGBB` |
+| `stroke` | 填充 | 线宽。写了就只描边，线头和拐角是圆的 |
+| `alpha` | 1 | |
+| `x` `y` `scale` `rotate` | 0、0、1、0 | 先缩放、旋转（角度），再移动 |
+| `evenOdd` | `false` | 重叠的部分镂空 |
+
+建议主体轮廓不写 `color`，只给点缀的部分上色。这样浅色、深色、选中、未选中都看得清。应用自己的图标线宽大约是 1.6。
+
+图标写错（路径不对、颜色不认识、超过 64 层）时应用继续用原来的，原因写进日志。
+
+## 11. 动态背景
+
+权限：`ui.background`。
+
+只调整内置背景：
+
+```js
+neri.ui.background({ speed: 0.6, reactivity: 1.5, saturation: 0.1, colors: ['#2193B0', '#6DD5ED', '#1B4F72'] })
+```
+
+| 字段 | 范围 | 默认 |
+|---|---|---|
+| `speed` | 0 到 3 | 1 |
+| `reactivity` 跟随节奏的强弱 | 0 到 3 | 1 |
+| `saturation` `brightness` | -0.5 到 0.5 | 0 |
+| `colors` | 最多 5 个，省略时取自封面 | |
+
+整个换成自己的画面，需要 Android 13：
+
+```js
+neri.ui.background({
+  shader: `
+    uniform float2 resolution;
+    uniform float time;
+    uniform float beat;
+    uniform half4 accent;
+    uniform float glow;
+
+    half4 main(float2 position) {
+      float2 uv = position / resolution;
+      float wave = sin(uv.x * 6.0 + time) * 0.5 + 0.5;
+      half3 color = mix(half3(0.02), accent.rgb * 0.5, half(wave * uv.y * (glow + beat * 0.3)));
+      return half4(color, 1.0);
+    }`,
+  uniforms: { glow: 0.8 },
+})
+```
+
+着色器用的是 [AGSL](https://developer.android.com/develop/ui/views/graphics/agsl)，和 GLSL 很像。自带着色器的背景会显示出来，不管用户有没有打开内置的动态背景。
+
+应用提供的变量，声明了哪个就给哪个：
+
+| 变量 | 含义 |
+|---|---|
+| `uniform float2 resolution;` | 画布大小 |
+| `uniform float time;` | 秒，从画面打开时开始 |
+| `uniform float level;` | 当前音量，0 到 1，已经平滑 |
+| `uniform float beat;` | 节拍，有鼓点时跳到 1，再慢慢落下 |
+| `uniform half4 accent;` | 主题色 |
+| `uniform float dark;` | 深色界面是 1，浅色是 0。播放页总是 1 |
+
+自己的变量写在 `uniforms` 里，可以是数字、布尔、数字数组，或者 `#RRGGBB` 颜色（在着色器里声明成 `half4`）。名字和数量必须与着色器里的声明一致，对不上的会被忽略。
+
+## 12. 动效
+
+权限：`ui.effect`。需要 Android 13。
+
+```js
+neri.ui.effect('snow', { slot: 'player.overlay', shader, uniforms: { amount: 0.5 }, alpha: 0.8 })
+neri.ui.effect('snow', null)   // 关掉
+```
+
+| `slot` | 画在哪里 | 着色器返回 |
+|---|---|---|
+| `player.overlay` | 播放页最上层，不挡触摸 | 预乘透明度的颜色，大部分地方应该是透明的 |
+| `player.backdrop` | 背景之上、封面和按钮之下 | 同上 |
+| `player.cover` | 封面本身 | 用 `uniform shader image;` 和 `image.eval(position)` 读封面，返回变化后的颜色 |
+
+“预乘”是指颜色已经乘过透明度，半透明的白色写成 `half4(0.5)`，不是 `half4(1, 1, 1, 0.5)`。返回的颜色大于透明度时会过亮。
+
+想让动效不打扰看歌词，优先用 `player.backdrop`。前两个位置所有模组加起来最多三层。
+
+### 怎样不掉帧
+
+着色器每一帧要给画布上的每个点算一次，写法对性能影响极大。
+
+- 应用已经把画布缩小了：背景短边不超过 540 点，动效不超过 900 点，所以线条不要细于 1.5 点。
+- 循环次数写死，尽量少。飘雪用 4 层网格画出几百片雪花，不是用几百次循环。
+- 先判断再计算：离雪花很远的点直接返回 0。
+- `sin`、`pow`、`length` 比加减乘贵得多，能在循环外算好的就别放进循环。
+
+持续掉帧时，应用先降低画布精度，再把帧率减半，还不行就停掉这个效果，日志里会写 `it kept dropping frames`。画面暂停、应用退到后台或离开播放页时不会运行。
+
+第一次运行着色器时应用会先记录“正在试运行”，稳定运行几秒后才算通过。如果应用在这期间崩溃，下次启动时这个效果就不再启用。改了着色器代码会重新试运行。
+
+## 13. 界面文字
+
+权限：`ui.text`，高风险，安装时不会替用户勾选。
+
+```js
+neri.ui.text('zh', { home_greeting_evening: '晚上好呀' })
+neri.ui.text('*', { home_greeting_evening: 'Good evening' })
+```
+
+第一个参数是语言：`zh`、`zh-TW` 这样的标签，或者表示所有语言的 `*`。越具体的越优先。没有写到的语言先用 `*`，再用 `en`。
+
+第二个参数的键是文字资源的名字，可以在 [`modules/common/src/main/res/values`](../../modules/common/src/main/res/values) 里查到。规则：
+
+- 占位符必须和原文一致。原文是 `共 %1$d 首`，替换后的文字里也必须正好有一个 `%1$d`，否则这一条不生效。
+- 最多 500 个字符。
+- `mod_` 开头的不能改，它们用在模组管理、授权和登录页面。
+
+## 14. 按日期生效的外观
+
+能力名：`ui.schedule`。权限按用到的内容算：图标要 `ui.icon`，文字要 `ui.text`，以此类推。
+
+```js
+neri.ui.schedule([
+  {
+    dates: ['12-25', ['2027-02-05', '2027-02-13']],
+    icons: { 'home.title': treeIcon },
+    texts: { '*': { home_greeting_evening: 'Merry Christmas' }, zh: { home_greeting_evening: '圣诞快乐' } },
+    effects: { snow: { slot: 'player.backdrop', shader } },
+    background: { colors: ['#0B3D2E', '#8C1C13'] },
+  },
+])
+```
+
+`'12-25'` 每年都算，`'2027-02-06'` 只算那一年，两个日期组成的数组是一段时间，首尾都算，可以跨年（`['12-31', '01-01']`）。农历节日每年的日期不同，把未来若干年的日期算好写进去。
+
+为什么不自己用 `Date` 判断？因为脚本平时是不运行的。写进 `schedule` 以后由应用按当天日期挑选，到了那天自动换上、过后自动换回，一次都不用启动脚本。
+
+当天生效的内容盖在这个模组平时的外观上面。再次调用会整个替换之前的安排，传空数组就是取消。应用自带的 [neri.festival.js](../../modules/mod/src/main/assets/mod/bundled/neri.festival.js) 是一个完整的例子。
+
+## 15. 加密、编码与压缩
+
+不需要权限，都是同步函数，由应用用原生代码计算。
+
+```js
+neri.crypto.md5('abc')                                   // 十六进制字符串，另有 sha1、sha256
+neri.crypto.hmacSha256(key, data)
+neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // 返回 Uint8Array，另有 aesDecrypt
+neri.crypto.randomBytes(16)
+neri.bytes.from('aGk=', 'base64')                        // 字符串转 Uint8Array
+neri.bytes.toString(bytes, 'hex')                        // utf8、hex、base64、latin1
+neri.zlib.inflate(bytes)                                 // 另有 deflate
+```
+
+字符串参数按 UTF-8 处理。
+
+## 16. 调试
+
+**在手机上改。** 模组详情页的 **源码** 可以直接编辑，点 **保存** 立即运行新的代码。运行出错时，编辑页顶部会显示原因，点一下跳到出错的那一行。新要的权限和主机会重新请用户确认，其他情况不用。
+
+**看日志。** 详情页的 **日志** 里有 `console.log`、`console.warn`、`console.error` 的内容，以及没有捕获的错误和行号。保留最近 300 行，每行最多 4096 个字符，应用退出后清空。
+
+**在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 放在脚本旁边，再建一个 `jsconfig.json`，VS Code 就会给出补全和类型检查：
+
+```json
+{ "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+```
+
+**权限没给时怎么办。** 对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
+
+```js
+try {
+  await neri.ui.toast('你好')
+} catch (error) {
+  if (error.code !== 'denied:ui.toast') throw error
+}
+```
+
+## 17. 限制一览
+
+| 项目 | 限制 |
+|---|---|
+| 脚本大小 | 200 万个字符 |
+| 内存 | 每个模组 48 MB |
+| 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
+| 一次调用（音源函数、菜单、登录） | 20 秒；`playback.resolve`、`lyrics.load` 钩子 15 秒；`search.results` 钩子 5 秒 |
+| 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
+| 自动停用 | 10 分钟内 3 次超时或占满内存 |
+| 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
+| 保存的数据 | 1 MB |
+| 设置项 | 64 个 |
+| 一页歌曲或歌单 | 1000 条 |
+| 探索页分区 | 20 个 |
+| 歌名、歌手等文字 | 512 个字符 |
+| 动效 | 播放页最多 3 层，封面 1 个 |
+| 图标 | 每个最多 64 层 |
+| 提示 | 200 个字符 |
+| 日志 | 300 行，每行 4096 个字符 |
+
+几个模组改了同一处外观时，最后打开的那个生效。

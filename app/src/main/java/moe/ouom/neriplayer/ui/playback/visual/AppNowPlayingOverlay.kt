@@ -45,6 +45,8 @@ import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 
@@ -193,10 +195,12 @@ internal fun AppNowPlayingOverlay(
                 NowPlayingBackdrop(
                     NowPlayingBackdropRequest(cover, queueFlow, background)
                 )
+                ModPlayerLayers(ModEffect.SLOT_BACKDROP)
 
                 CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
                     content()
                 }
+                ModPlayerLayers(ModEffect.SLOT_OVERLAY)
             }
         }
     }

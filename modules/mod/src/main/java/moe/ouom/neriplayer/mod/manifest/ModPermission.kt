@@ -1,0 +1,51 @@
+package moe.ouom.neriplayer.mod.manifest
+
+/** 展示权限时的提醒强度，不影响核对规则 */
+enum class ModPermissionRisk { Low, Medium, High }
+
+/**
+ * 模组能申请的全部权限。[id] 写在脚本头部，也存进授权记录，公开后不能改名
+ *
+ * 没有列在这里的能力（账号凭据、文件、其他模组的数据）对模组不存在，也就无从申请
+ */
+enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
+    Network("network", ModPermissionRisk.Medium),
+    LocalNetwork("network.lan", ModPermissionRisk.High),
+    Storage("storage", ModPermissionRisk.Low),
+    Source("source", ModPermissionRisk.Medium),
+    Account("account", ModPermissionRisk.High),
+    PlayerRead("player.read", ModPermissionRisk.Medium),
+    PlayerControl("player.control", ModPermissionRisk.Medium),
+    PlaybackModify("playback.modify", ModPermissionRisk.High),
+    LyricsModify("lyrics.modify", ModPermissionRisk.Low),
+    SearchModify("search.modify", ModPermissionRisk.Medium),
+    Menu("ui.menu", ModPermissionRisk.Low),
+    Toast("ui.toast", ModPermissionRisk.Low),
+    Background("ui.background", ModPermissionRisk.Low),
+    Effect("ui.effect", ModPermissionRisk.Low),
+    Icon("ui.icon", ModPermissionRisk.Low),
+    Text("ui.text", ModPermissionRisk.High);
+
+    companion object {
+        private val byId = entries.associateBy(ModPermission::id)
+
+        fun find(id: String): ModPermission? = byId[id]
+    }
+}
+
+/** 钩子与事件要求的权限，注册快照和每次派发都会核对 */
+enum class ModHook(val id: String, val permission: ModPermission) {
+    TrackChanged("player.track", ModPermission.PlayerRead),
+    StateChanged("player.state", ModPermission.PlayerRead),
+    ResolvePlayback("playback.resolve", ModPermission.PlaybackModify),
+    LoadLyrics("lyrics.load", ModPermission.LyricsModify),
+    SearchResults("search.results", ModPermission.SearchModify);
+
+    val bit: Int get() = 1 shl ordinal
+
+    companion object {
+        private val byId = entries.associateBy(ModHook::id)
+
+        fun find(id: String): ModHook? = byId[id]
+    }
+}

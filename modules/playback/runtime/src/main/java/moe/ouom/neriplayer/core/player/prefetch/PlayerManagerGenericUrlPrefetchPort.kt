@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl as isDirect
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -67,6 +68,7 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
         neteaseAccountKey = PlayerManager.neteaseClient.commentCacheSessionKey(),
         alternateSourcesDeferred = PlayerManager.songUrlResolver.defersNeteaseAlternateSources(),
         localFallbackEnabled = isNeteaseLocalFallbackEnabled(),
-        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled()
+        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled(),
+        modRevision = PlayerDependencies.repositories.modAudio?.revision ?: 0
     )
 }

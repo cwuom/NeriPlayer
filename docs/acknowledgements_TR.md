@@ -56,6 +56,8 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [Coil](https://github.com/coil-kt/coil): kapak resimlerini ve diğer görselleri yükler ve önbelleğe alır
 - [ComposeReorderable](https://github.com/aclassen/ComposeReorderable) ve [Reorderable](https://github.com/Calvin-LL/Reorderable): listelerde sürükle bırak ile sıralama
 - [commonmark-java](https://github.com/commonmark/commonmark-java): uygulama içi sürüm notlarındaki Markdown'ı ayrıştırır
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs): mod betiklerini çalıştıran JavaScript motoru
+- [LX Music](https://github.com/lyswhut/lx-music-mobile): modlar, özel kaynak betiklerinin arayüzünü destekler
 
 ## Sistem ve araçlar
 

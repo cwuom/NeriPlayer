@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseSearchArtistResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -159,6 +160,9 @@ internal fun YouTubePlaylistSearchRow(
 internal fun biliCollectionSubtitle(subtitle: String, countLabel: String): String =
     listOfNotNull(subtitle.takeIf { it.isNotBlank() }, countLabel).joinToString(" · ")
 
+internal fun modPlaylistSubtitle(countLabel: String?, description: String): String =
+    listOfNotNull(countLabel, description.ifBlank { null }).joinToString(" · ")
+
 internal fun youtubeCollectionSubtitle(
     subtitle: String,
     trackCount: Int,
@@ -221,6 +225,26 @@ internal fun CreatorSearchRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(34.dp)
+            )
+        },
+        onClick = onClick
+    )
+}
+
+@Composable
+internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) {
+    val count = playlist.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+    LinkedCollectionRow(
+        title = playlist.title,
+        subtitle = modPlaylistSubtitle(count, playlist.description),
+        coverUrl = playlist.coverUrl,
+        offlineMode = offlineMode,
+        fallbackIcon = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp)
             )
         },
         onClick = onClick

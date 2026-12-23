@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.prefetch.PlayerCacheMediaPrefetcher
 import moe.ouom.neriplayer.core.player.prefetch.ServerMediaPrefetcher
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.resolver.netease.NeteaseFallbackResolver
+import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.source.SONG_URL_RESOLUTION_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
@@ -33,6 +34,10 @@ import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.extension.ModStream
+import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -89,13 +94,26 @@ class SongUrlResolverNeteaseRetryTest {
             else -> RETURNS_DEFAULTS.answer(invocation)
         }
     })
+    private val modAudio = FakeModAudio()
+    private val mods = ModPlaybackUrls({ modAudio }, { "exhigh" }, events)
+    private var biliAttempts = 0
+    private var respondBili: () -> SongUrlResult = { SongUrlResult.Failure }
+    private val bili = mock(BiliPlaybackUrls::class.java, Answer<Any?> { invocation ->
+        if (!invocation.method.name.startsWith("getBiliAudioUrl")) return@Answer RETURNS_DEFAULTS.answer(invocation)
+        biliAttempts++
+        respondBili().also { result ->
+            val sideEffects = invocation.arguments.filterIsInstance<RefreshResolverSideEffects>().single()
+            if (result is SongUrlResult.Failure && false in invocation.arguments) sideEffects.emitError { shownErrors += "bili" }
+        }
+    })
     private val netease = NeteasePlaybackUrls(
         engine = engine,
         neteaseClient = { client },
         trafficAwarePlaybackQuality = quality,
         neteaseFallbackResolver = fallback,
         listenTogetherStreams = listenTogetherStreams,
-        events = events
+        events = events,
+        mods = mods
     )
 
     @Test
@@ -214,6 +232,140 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
+    fun `a mod replaces a refused song before the bili search`() = runTest {
+        autoBiliEnabled = true
+        modAudio.afterFailure = STREAM
+
+        val result = resolver().resolveSongUrl(SONG) as SongUrlResult.Success
+
+        assertEquals(STREAM.url, result.url)
+        assertEquals(STREAM.cacheKey, result.cacheKeyOverride)
+        assertEquals(PlaybackAudioSource.MOD, result.audioInfo?.source)
+        assertEquals("the cache knows which mod it came from", "mod:com.example.demo", result.representationIdentity)
+        assertEquals(0, autoBiliSearches)
+        assertEquals(listOf(true), modAudio.asked)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `a mod that found nothing the first time is asked once more`() = runTest {
+        modAudio.afterFailure = STREAM
+        modAudio.misses = 1
+
+        val result = resolver().resolveSongUrl(SONG) as SongUrlResult.Success
+
+        assertEquals(STREAM.url, result.url)
+        assertEquals(listOf(true, true), modAudio.asked)
+        assertEquals(250L, currentTime)
+        assertTrue(shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `a mod is also asked when the platform gives no address`() = runTest {
+        respond = { NO_URL }
+        modAudio.afterFailure = STREAM
+
+        assertEquals(STREAM.url, (resolver().resolveSongUrl(SONG) as SongUrlResult.Success).url)
+    }
+
+    @Test
+    fun `a preferred mod is asked before the platform`() = runTest {
+        modAudio.beforePlatform = STREAM
+
+        assertEquals(STREAM.url, (resolver().resolveSongUrl(SONG) as SongUrlResult.Success).url)
+        assertTrue(requestedLevels.isEmpty())
+    }
+
+    @Test
+    fun `a mod is asked once after bilibili used up its retries`() = runTest {
+        modAudio.afterFailure = STREAM
+
+        val result = resolver().resolveSongUrl(BILI_SONG) as SongUrlResult.Success
+
+        assertEquals(STREAM.url, result.url)
+        assertEquals(STREAM.cacheKey, result.cacheKeyOverride)
+        assertEquals(SONG_URL_RESOLUTION_RETRY_COUNT + 1, biliAttempts)
+        assertEquals(listOf(true), modAudio.asked)
+        assertTrue("nothing went wrong for the user", shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `the bilibili error is shown when the mod has nothing either`() = runTest {
+        modAudio.afterFailure = STREAM
+        modAudio.misses = 1
+
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(BILI_SONG))
+
+        assertEquals(listOf(true), modAudio.asked)
+        assertEquals(listOf("bili"), shownErrors)
+    }
+
+    @Test
+    fun `mods are left alone while bilibili can play the song`() = runTest {
+        val own = SongUrlResult.Success(url = "https://upos.example/own.m4s")
+        modAudio.afterFailure = STREAM
+        respondBili = { if (biliAttempts == 1) SongUrlResult.Failure else own }
+
+        assertSame(own, resolver().resolveSongUrl(BILI_SONG))
+        assertTrue(modAudio.asked.isEmpty() && shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `mods wait behind the room audio link like other alternate sources`() = runTest {
+        `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
+        modAudio.beforePlatform = STREAM
+        modAudio.afterFailure = STREAM
+
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(SONG))
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(BILI_SONG))
+        assertTrue(modAudio.asked.isEmpty())
+    }
+
+    @Test
+    fun `a song of a missing mod is reported once and never sent to netease`() = runTest {
+        modAudio.own = { throw ModUnavailableException() }
+
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(MOD_SONG))
+
+        assertTrue(requestedLevels.isEmpty())
+        assertEquals(0L, currentTime)
+        assertEquals(listOf("res-${CoreCommonR.string.mod_song_unavailable}"), shownErrors)
+    }
+
+    @Test
+    fun `a prefetch that found the mod missing does not blame netease`() = runTest {
+        modAudio.own = { throw ModUnavailableException() }
+        val gate = CompletableDeferred<SongUrlResult>()
+        val prefetch = prefetchOwner(FakeGenericUrlPrefetchPort(this).apply {
+            playlist = listOf(SONG.copy(id = 2L), MOD_SONG)
+            cacheKeyOf = { CACHE_KEY }
+            failureKind = SongUrlFailureKind.DEFINITIVE
+            resolve = { gate.await() }
+        })
+        prefetch.prefetchNextTrack()
+        runCurrent()
+
+        val playback = async { resolver(prefetch).resolveSongUrl(MOD_SONG) }
+        runCurrent()
+        gate.complete(SongUrlResult.Failure)
+
+        assertSame(SongUrlResult.Failure, playback.await())
+        assertEquals(listOf("res-${CoreCommonR.string.mod_song_unavailable}"), shownErrors)
+    }
+
+    @Test
+    fun `a failing mod source is retried once then reported`() = runTest {
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(MOD_SONG))
+        assertEquals(250L, currentTime)
+        assertEquals(1, shownErrors.size)
+
+        modAudio.own = { STREAM }
+        val played = resolver().resolveSongUrl(MOD_SONG) as SongUrlResult.Success
+        assertEquals(STREAM.url, played.url)
+        assertEquals(null, played.cacheKeyOverride)
+    }
+
+    @Test
     fun `server answers are classified by how final they are`() {
         assertSame(SongUrlFailureKind.DEFINITIVE, neteaseFailureKind(FailureReason.NO_PERMISSION))
         assertSame(SongUrlFailureKind.UNCONFIRMED, neteaseFailureKind(FailureReason.NO_PLAY_URL))
@@ -253,11 +405,17 @@ class SongUrlResolverNeteaseRetryTest {
         storagePermissionEvents = mock(StoragePermissionEvents::class.java),
         serverPlayback = mock(ServerPlayback::class.java),
         netease = netease,
-        bili = mock(BiliPlaybackUrls::class.java),
-        youtube = mock(YouTubePlaybackUrls::class.java)
+        bili = bili,
+        youtube = mock(YouTubePlaybackUrls::class.java),
+        mods = mods
     )
 
     private companion object {
+        val STREAM = ModStream("https://cdn.example/a.flac", quality = "lossless", sourceName = "demo", cacheKey = "mod-a", origin = "com.example.demo")
+        val MOD_SONG = ModSongRef("com.example.demo", "1").let { ref ->
+            SongItem(ref.numericId, "song", "artist", "album", 0L, 1_000L, null, ref.mediaUri, channelId = "mod", audioId = ref.audioId)
+        }
+        val BILI_SONG = SongItem(7L, "video", "up", "Bilibili", 0L, 1_000L, null, channelId = "bilibili")
         const val CACHE_KEY = "netease-1-exhigh"
         const val NO_COPYRIGHT = """{"code":200,"data":[{"id":1,"url":null,"code":404}]}"""
         const val NO_URL = """{"code":200,"data":[{"id":1,"url":null,"code":200}]}"""

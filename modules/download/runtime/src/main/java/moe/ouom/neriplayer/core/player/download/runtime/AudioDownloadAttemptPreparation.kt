@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsResumeStore
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
@@ -46,9 +47,11 @@ internal class AudioDownloadAttemptPreparation(
         isBili: Boolean,
         state: DownloadExecutionAttemptState
     ): ResolvedDownloadSource? {
+        state.takeSpareSource()?.let { return it }
         return sourceResolveSemaphore.withPermit {
             when {
                 song.isServerSong() -> AudioDownloadSourceResolver.resolveServer(song)
+                song.isModSong() -> resolveModSong(song, downloadAudioQuality.neteaseQuality)
                 isYouTubeMusic -> AudioDownloadSourceResolver.resolveYouTubeMusic(
                     song = song,
                     preferredQuality = downloadAudioQuality.youtubeQuality,
@@ -59,10 +62,12 @@ internal class AudioDownloadAttemptPreparation(
                     song = song,
                     preferredQuality = downloadAudioQuality.biliQuality
                 )
-                else -> AudioDownloadSourceResolver.resolveNetease(
-                    songId = song.id,
-                    preferredQuality = downloadAudioQuality.neteaseQuality
-                )
+                else -> resolvePlatformSongWithMods(song, downloadAudioQuality.neteaseQuality) {
+                    AudioDownloadSourceResolver.resolveNetease(
+                        songId = song.id,
+                        preferredQuality = downloadAudioQuality.neteaseQuality
+                    )
+                }
             }
         }
     }

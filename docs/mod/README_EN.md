@@ -1,0 +1,110 @@
+[English](./README_EN.md) | [中文](./README.md)
+
+# Writing mods for NeriPlayer
+
+A mod is a single `.js` file. The user installs it on the phone and checks the permissions it asks for. It can then add music sources, settings, menu actions, dynamic backgrounds and visual effects to NeriPlayer, or change lyrics, search results and interface text.
+
+There are no development tools to install and nothing to compile. Write the file in a text editor, copy it to the phone and install it.
+
+| Document | Contents |
+|---|---|
+| This page | Your first mod in five minutes, a list of examples, how to publish |
+| [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
+| [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
+| [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
+| [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
+
+## Your first mod
+
+Create `hello.js` with this content:
+
+```js
+/**
+ * @neri 1
+ * @id com.example.hello
+ * @name Hello
+ * @version 1.0.0
+ * @author Your name
+ * @description Adds an action to the player's More menu
+ * @permission ui.menu
+ * @permission ui.toast
+ */
+
+neri.menu({
+  id: 'hello',
+  title: 'Say hello',
+  onClick: (song) => neri.ui.toast(`Listening to "${song.title}"`),
+})
+```
+
+Then:
+
+1. Copy the file to the phone, open **Settings → Mods → From a file** and select it. You can also tap **New mod** and write it directly on the phone.
+2. The confirmation page lists two permissions, "Add menu items" and "Show messages". Tap **Install**.
+3. Play any song and open the More menu on the player page. "Say hello" is at the bottom.
+
+There are two ways to change the code. Tap **Source code** on the mod's details page and edit it there; changes apply as soon as you save. Or install the same file again to overwrite the old one. Stored data, settings and permission choices are kept either way. When something goes wrong, the editor shows which line it is, and **Log** on the details page contains the output of `console.log`.
+
+The comment at the top is the manifest. The app reads it to learn the mod's name and the permissions it needs. `@neri 1` means the mod uses API level 1. [Section 1 of the developer guide](./guide_EN.md#1-manifest) covers everything the manifest can contain.
+
+## Examples
+
+All of these files can be installed as they are. Each one also runs in the automated tests, so an app change that would break any of them cannot be merged. The easiest way to write a new mod is to start from the closest example.
+
+The mods that come with the app are written with the same API, and [their source](../../modules/mod/src/main/assets/mod/bundled) can serve as more advanced examples: Snowfall, Falling petals, Drizzle, Fireflies, Fireworks, Sky lanterns, Aurora, Starry sky, Cover ripple and Festivals. Open **Source code** for any of them on the phone to read it. If you break one while editing, you can restore the original.
+
+| File | What it shows | Permissions |
+|---|---|---|
+| [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in, search, Explore, Library, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
+| [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Replace stream addresses |
+| [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
+| [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | Changing lyrics | Change lyrics |
+| [search-filter.js](./examples/search-filter.js) | Filtering and sorting search results | Adjust search results |
+| [background-tuner.js](./examples/background-tuner.js) | Adjusting the built-in dynamic background with settings | Change the dynamic background |
+| [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
+| [snow-effect.js](./examples/snow-effect.js) | Falling snow on the player page | Add visual effects |
+| [cover-ripple.js](./examples/cover-ripple.js) | A cover that changes shape with the beat | Add visual effects |
+| [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
+| [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
+| [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
+
+## What a mod can do
+
+| Goal | Use | Permission |
+|---|---|---|
+| Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
+| Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
+| Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
+| Filter and sort search results | `neri.hook('search.results')` | `search.modify` |
+| Do something when the song changes or playback pauses | `neri.on('player.track')`, `neri.on('player.state')` | `player.read` |
+| Control playback | `neri.player` | `player.control` |
+| Add settings | `@setting` in the manifest | None |
+| Add actions to the player's menu | `neri.menu` | `ui.menu` |
+| Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
+| Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
+| Change the navigation bar icons and add a small ornament next to the home title | `neri.ui.icon` | `ui.icon` |
+| Change interface text | `neri.ui.text` | `ui.text` |
+| Change the appearance on certain dates only | `neri.ui.schedule` | Depends on what it changes |
+
+When several mods change the same thing, the one turned on last wins.
+
+A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, download new code and run it, or change the mod management and permission screens.
+
+## Publishing
+
+- Put the `.js` file anywhere that can be reached directly over https. Users can then install it with **From a link**. A GitHub Raw address works.
+- Add `@update https://…` to the manifest. When the user taps **Check for updates**, the new version is fetched from there. If the new version asks for more permissions or hosts, the app marks them, and they take effect only after the user confirms again.
+- Go through the [checklist](./security_EN.md#pre-release-checklist) before you publish.
+- Please provide only content that you have the right to provide. NeriPlayer does not include, recommend or review any music source.
+
+## FAQ
+
+**It installed, but nothing happens.** First check the mod's details page for a red message, then check the log. If a permission is not allowed, the matching feature does not appear, and the log says which one is missing.
+
+**No visual effects on the player page.** Shaders need Android 13 or later. If frames keep dropping, the app turns the effect off by itself and writes `it kept dropping frames` to the log. Turn the mod off and on again in the mod list to retry.
+
+**Values in my variables disappear after a while.** A script is shut down after 2 minutes of inactivity (10 minutes if it subscribes to events) and runs again the next time it is needed. Put anything you want to keep in `neri.storage`.
+
+**Can I use npm packages?** Yes. Bundle them into one file with a tool such as esbuild, and make sure the manifest comment stays at the very top. The runtime is QuickJS. It has no browser DOM and none of the built-in Node.js modules.

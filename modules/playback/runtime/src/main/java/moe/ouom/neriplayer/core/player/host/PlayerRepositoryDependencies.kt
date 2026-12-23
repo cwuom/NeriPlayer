@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
@@ -25,6 +26,7 @@ import okhttp3.OkHttpClient
 
 interface PlayerRepositoryDependencies {
     val subsonicRepository: SubsonicRepository? get() = null
+    val modAudio: ModAudioProvider? get() = null
     val settingsRepo: SettingsRepository
     val biliCookieRepo: BiliCookieRepository
     val neteaseCookieRepo: NeteaseCookieRepository

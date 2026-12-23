@@ -56,6 +56,8 @@ import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.resolveBottomBarLayoutInsets
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.util.platform.isCarUiMode
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconImage
+import moe.ouom.neriplayer.ui.playback.visual.mod.modNavIcon
 
 internal val AppNavigationRailWidth = 96.dp
 private val AppNavigationRailMinWindowWidth = 840.dp
@@ -213,7 +215,9 @@ internal fun AppNavigationRail(
                                 } else {
                                     icon
                                 }
-                                Icon(railIcon, contentDescription = label)
+                                val custom = modNavIcon(destination)
+                                if (custom != null) ModIconImage(custom, label, selected = selected)
+                                else Icon(railIcon, contentDescription = label)
                             },
                             modifier = Modifier.testTag("appNavigationItem_${destination.route}"),
                             label = {

@@ -23,7 +23,7 @@ internal fun buildSettingsSearchEntries(
     internationalEnabled: Boolean = false,
     unavailableKeys: Set<String> = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = false)
 ): List<SettingsSearchEntry> {
-    val pageEntries = SettingsPage.entries.filter { it == it.destination }.map { page ->
+    val pageEntries = SettingsPage.entries.filter { it == it.destination && it != SettingsPage.ModDetail }.map { page ->
         val title = resources.safeString(page.titleRes)
         val description = resources.safeString(page.descriptionRes)
         SettingsSearchEntry(

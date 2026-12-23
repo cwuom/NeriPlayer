@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.download.runtime
 
 import android.content.Context
+import java.io.IOException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager.clearSongCancelled
@@ -283,6 +284,14 @@ internal class AudioDownloadAttemptFailure(
         references.clearPartialSidecarReferences(songKey, operationId = effectiveOperationId)
         val retryableFailure = state.storedAudio == null &&
             AudioDownloadTransferPolicy.shouldRetryDownloadFailureForSource(error, isYouTubeMusic)
+        if (state.storedAudio == null && error is IOException && state.moveToSpareSource()) {
+            // 续传会核对文件指纹，换了地址也不会把两份文件接在一起；内容校验失败的那份则不能留
+            if (!retryableFailure && cancellation.deleteWorkingFileUnlessNetworkPolicyPaused(songKey, state.tempFile)) {
+                state.tempFile = null
+            }
+            NPLogger.w(AUDIO_DOWNLOAD_TAG, "当前地址下载失败，换用备用地址: song=${song.name}, operationId=$effectiveOperationId", error)
+            return DownloadAttemptFailureAction.RETRY
+        }
         val retryAfterMs = SubsonicException.find(error)?.takeIf { it.retryable }
             ?.retryAfterMs?.takeIf { it > 0L }
         if (retryableFailure && retryAfterMs == null && state.attemptNumber < TRANSIENT_DOWNLOAD_MAX_ATTEMPTS) {

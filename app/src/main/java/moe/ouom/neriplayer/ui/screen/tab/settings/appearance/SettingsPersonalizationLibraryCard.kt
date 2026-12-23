@@ -44,8 +44,14 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreSourceOrder
+import moe.ouom.neriplayer.ui.screen.tab.explore.searchSourceLabel
+import moe.ouom.neriplayer.ui.screen.tab.explore.storageKey
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
+import moe.ouom.neriplayer.ui.screen.mod.source.MOD_LIBRARY_METHOD
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModSources
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabDisplayOrder
+import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabLabel
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabOrderAfterReorder
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
@@ -53,6 +59,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import sh.calvin.reorderable.ReorderableItem
 
 internal const val LibraryTabOrderSearchTarget = "setting:library_tab_order"
+internal const val ExploreSourceOrderSearchTarget = "setting:explore_source_order"
 
 @Composable
 internal fun SettingsPersonalizationLibraryCard(
@@ -65,6 +72,7 @@ internal fun SettingsPersonalizationLibraryCard(
         .collectAsStateWithLifecycle(initialValue = null)
     val youtubeEnabled by settingsRepository.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
+    val modsEnabled = rememberModSources(MOD_LIBRARY_METHOD).isNotEmpty()
     val saveOrder: (List<String>) -> Unit = { order ->
         scope.launch {
             try {
@@ -76,9 +84,9 @@ internal fun SettingsPersonalizationLibraryCard(
     }
     val signedOutTabs by rememberSignedOutLibraryTabs()
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, signedOutTabs) {
+        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, modsEnabled, signedOutTabs) {
             libraryTabDisplayOrder(
-                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), signedOutTabs.orEmpty()
+                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), modsEnabled, signedOutTabs.orEmpty()
             )
         },
         customized = !savedOrder.isNullOrEmpty(),
@@ -98,31 +106,65 @@ internal fun SettingsLibraryTabOrderCard(
     onReset: () -> Unit,
     reorderEnabled: Boolean = true
 ) {
-    val keys = tabs.map { it.storageKey }
-    val reorderKeys: (List<String>) -> Unit = { reorderedKeys ->
-        onReorder(reorderedKeys.mapNotNull { key -> tabs.firstOrNull { it.storageKey == key } })
-    }
+    SettingsTabOrderCard(
+        title = stringResource(CoreCommonR.string.settings_library_tab_order),
+        description = stringResource(CoreCommonR.string.settings_library_tab_order_desc),
+        searchTarget = LibraryTabOrderSearchTarget,
+        keys = tabs.map { it.storageKey },
+        label = { key -> libraryTabLabel(tabs.first { it.storageKey == key }) },
+        onReorder = { keys -> onReorder(keys.mapNotNull { key -> tabs.firstOrNull { it.storageKey == key } }) },
+        reorderEnabled = reorderEnabled,
+        onReset = onReset.takeIf { customized }
+    )
+}
+
+/** 探索页来源的顺序。在探索页长按拖动保存的是同一份 */
+@Composable
+internal fun SettingsPersonalizationExploreCard(scope: CoroutineScope, internationalEnabled: Boolean) {
+    val order = rememberExploreSourceOrder(internationalEnabled)
+    SettingsTabOrderCard(
+        title = stringResource(CoreCommonR.string.settings_explore_source_order),
+        description = stringResource(CoreCommonR.string.settings_explore_source_order_desc),
+        searchTarget = ExploreSourceOrderSearchTarget,
+        keys = order.sources.map { it.storageKey },
+        label = { key -> searchSourceLabel(order.sources.first { it.storageKey == key }) },
+        onReorder = { keys ->
+            scope.launch { order.save(keys.mapNotNull { key -> order.sources.firstOrNull { it.storageKey == key } }) }
+        },
+        reorderEnabled = order.loaded,
+        onReset = { scope.launch { order.reset() }; Unit }.takeIf { order.customized }
+    )
+}
+
+/** 一张可以拖动排序的卡片。[onReset] 为 null 表示还是默认顺序，不显示恢复按钮 */
+@Composable
+private fun SettingsTabOrderCard(
+    title: String,
+    description: String,
+    searchTarget: String,
+    keys: List<String>,
+    label: @Composable (String) -> String,
+    onReorder: (List<String>) -> Unit,
+    reorderEnabled: Boolean,
+    onReset: (() -> Unit)?
+) {
     Column(Modifier.fillMaxWidth()) {
-        MiuixSettingsSectionIntro(
-            title = stringResource(CoreCommonR.string.settings_library_tab_order),
-            description = stringResource(CoreCommonR.string.settings_library_tab_order_desc),
-            modifier = Modifier.settingsHighlightTarget(LibraryTabOrderSearchTarget)
-        )
-        HomeReorderableColumn(items = keys, onReorder = reorderKeys) { index, key, isDragging ->
-            val title = stringResource(tabs.first { it.storageKey == key }.labelResId)
+        MiuixSettingsSectionIntro(title = title, description = description, modifier = Modifier.settingsHighlightTarget(searchTarget))
+        HomeReorderableColumn(items = keys, onReorder = onReorder) { index, key, isDragging ->
+            val name = label(key)
             ReorderableItem {
                 ReorderDragLift(isDragging) {
                     ListItem(
                         leadingContent = {
-                            HomeReorderHandleIcon(title, keys, index, reorderKeys, enabled = reorderEnabled)
+                            HomeReorderHandleIcon(name, keys, index, onReorder, enabled = reorderEnabled)
                         },
-                        headlineContent = { Text(title) },
+                        headlineContent = { Text(name) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
             }
         }
-        if (customized) {
+        if (onReset != null) {
             HapticTextButton(
                 onClick = onReset,
                 modifier = Modifier

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.BILI
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.FAVORITE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.MODS
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.MY_MUSIC
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASEALBUM
@@ -72,6 +73,17 @@ class LibraryTabOrderTest {
     }
 
     @Test
+    fun `mod sources add a last tab that can be moved like the others`() {
+        val order = libraryTabDisplayOrder(isInternational = false, modsEnabled = true)
+        assertEquals(MODS, order.last())
+        assertEquals(
+            listOf(MODS, LOCAL),
+            libraryTabDisplayOrder(isInternational = false, customOrder = listOf("mods", "local"), modsEnabled = true).take(2)
+        )
+        assertFalse(MODS in libraryTabDisplayOrder(isInternational = false, customOrder = listOf("mods")))
+    }
+
+    @Test
     fun `reordering with YouTube disabled keeps its saved slot`() {
         val saved = listOf("youtube_music", "local", "favorite", "netease", "bilibili", "my_music")
         val visible = libraryTabDisplayOrder(isInternational = false, youtubeEnabled = false, customOrder = saved)
@@ -82,7 +94,7 @@ class LibraryTabOrderTest {
             reorderedVisibleTabs = listOf(FAVORITE) + (visible - FAVORITE)
         )
 
-        assertEquals(listOf("youtube_music", "favorite", "local", "netease", "bilibili", "my_music"), reordered)
+        assertEquals(listOf("youtube_music", "favorite", "local", "netease", "bilibili", "my_music", "mods"), reordered)
     }
 
     @Test

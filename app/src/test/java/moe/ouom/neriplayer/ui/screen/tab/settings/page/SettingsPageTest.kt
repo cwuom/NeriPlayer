@@ -333,6 +333,7 @@ class SettingsPageTest {
         assertCard(SettingsCard.HomeStart, "setting:default_start_destination")
         assertCard(SettingsCard.HomeSections, "setting:home_card_radar")
         assertCard(SettingsCard.HomeLibrary, "setting:library_tab_order")
+        assertCard(SettingsCard.HomeExplore, "setting:explore_source_order")
         assertCard(SettingsCard.NowPlayingProgress, "setting:nowplaying_progress_show_audio_spec")
         assertCard(SettingsCard.NowPlayingCover, "setting:nowplaying_song_title_marquee_enabled")
         assertCard(

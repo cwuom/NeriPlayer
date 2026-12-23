@@ -32,6 +32,7 @@ object DlnaTrackMetadataNormalizer {
     ): NormalizedMetadata {
         val isBiliTrack = source != PlaybackAudioSource.LOCAL &&
             source != PlaybackAudioSource.SUBSONIC &&
+            source != PlaybackAudioSource.MOD &&
             (source == PlaybackAudioSource.BILIBILI ||
                 song.channelId.equals("bilibili", ignoreCase = true) ||
                 INTERNAL_BILI_TAG_REGEX.matches(song.album.trim()))
@@ -82,7 +83,7 @@ object DlnaTrackMetadataNormalizer {
                 PlaybackAudioSource.NETEASE -> neteaseFallbackAlbum
                 PlaybackAudioSource.BILIBILI -> biliFallbackAlbum
                 PlaybackAudioSource.YOUTUBE_MUSIC -> youtubeFallbackAlbum
-                PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> localFallbackAlbum
+                PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> localFallbackAlbum
             }
         }
         if (LocalSongSupport.isPlaceholderAlbum(trimmed) || trimmed.equals("local", ignoreCase = true)) {

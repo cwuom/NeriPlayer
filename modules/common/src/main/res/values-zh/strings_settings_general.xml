@@ -63,6 +63,8 @@
     <string name="settings_home_recommended_order_desc">调整为你推荐、每日推荐、精品、热门与 ACG 歌单的顺序</string>
     <string name="settings_library_tab_order">媒体库标签顺序</string>
     <string name="settings_library_tab_order_desc">拖动调整媒体库标签的顺序，进入媒体库时默认打开第一个</string>
+    <string name="settings_explore_source_order">探索来源顺序</string>
+    <string name="settings_explore_source_order_desc">拖动调整探索页来源的顺序，进入探索页时默认打开第一个。在探索页长按来源也能直接拖动</string>
     <string name="settings_library_tab_order_reset">恢复默认顺序</string>
     <string name="settings_home_trending_visible">热力与榜单显示项</string>
     <string name="settings_home_radar_visible">私人雷达显示项</string>

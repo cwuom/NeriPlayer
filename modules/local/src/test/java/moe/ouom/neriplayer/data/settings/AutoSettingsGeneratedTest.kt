@@ -93,6 +93,27 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun exploreAndModSourceOrdersAreStoredSeparatelyAndBackedUp() = runBlocking {
+        assertEquals(SettingUiType.Custom, AutoSettingsMetadata.setting("explore_source_order")?.ui)
+        listOf("explore_source_order", "mod_source_order").forEach { key ->
+            assertTrue(key, AutoSettingsBackupKeys.stringKeys.any { it.name == key })
+        }
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            repository.sourceOrders.setExploreSourceOrder(listOf("mods", "netease"))
+            repository.sourceOrders.setModSourceOrder(listOf("com.example.b", "com.example.a"))
+            assertEquals(listOf("mods", "netease"), repository.sourceOrders.exploreSourceOrderFlow.first())
+            assertEquals(listOf("com.example.b", "com.example.a"), repository.sourceOrders.modSourceOrderFlow.first())
+
+            repository.sourceOrders.setExploreSourceOrder(emptyList())
+            assertEquals(emptyList<String>(), repository.sourceOrders.exploreSourceOrderFlow.first())
+        }
+    }
+
+    @Test
     fun homeSectionOrderDefaultsMatchTheSectionDefaults() = runBlocking {
         val context = IsolatedSettingsDataStore.context(
             moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()

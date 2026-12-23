@@ -289,6 +289,19 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="Solda açık ve koyu Clean görünümü, sağda açık ve koyu Material You görünümü" />
 
+### Modlar: kendinizden bir şey ekleyin
+
+Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.js` dosyasıdır ve bir anahtarla açılır.
+
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Üç telefon ekran görüntüsü: hazır gelen modlar, kar ve kutup ışığı olan oynatıcı sayfası, telefonda düzenlenen mod kodu" />
+
+- **On biri hazır gelir**: kar, kutup ışığı, yıldızlı gökyüzü, dökülen yapraklar, havai fişek, dilek fenerleri ve bayramlarda simgeleri değiştiren Festivals
+- **LX Music kaynak betikleri çalışır**: özel kaynakları dosyadan veya bağlantıdan içe aktarın. Uygulama hiçbir betik içermez ve önermez
+- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez
+- **Telefonda düzenlenir**: kodu açın, değiştirin, kaydedin, sonucu hemen görün
+
+Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama görülmedi; kullanılmayan modlar süreç tutmaz. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
+
 ### Ve dahası
 
 - **Özel Radyo ve Kalp Atışı modu**: şarkı seçmek istemediğinizde müziği sürdürür
@@ -331,6 +344,7 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 ## Geliştiriciler için
 
 - **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
+- **Mod yazmak**: [geliştirici belgeleri](./docs/mod/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
 **Yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın.

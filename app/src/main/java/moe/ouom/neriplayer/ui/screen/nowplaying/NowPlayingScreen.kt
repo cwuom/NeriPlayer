@@ -384,6 +384,7 @@ internal fun resolveNowPlayingPlaybackSourceType(
 
     when (playbackAudioSource) {
         PlaybackAudioSource.SUBSONIC -> return PlaybackSourceType.SUBSONIC
+        PlaybackAudioSource.MOD -> return PlaybackSourceType.MOD
         PlaybackAudioSource.NETEASE -> return PlaybackSourceType.NETEASE
         PlaybackAudioSource.BILIBILI -> return PlaybackSourceType.BILIBILI
         PlaybackAudioSource.YOUTUBE_MUSIC -> return PlaybackSourceType.YOUTUBE_MUSIC

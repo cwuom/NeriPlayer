@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.component.LanguageSettingItem
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationExploreCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationLibraryCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChoiceRow
@@ -52,6 +53,9 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
             scope = context.scope,
             internationalEnabled = context.bindings.state.other.internationalizationEnabled
         )
+    },
+    SettingsCard.HomeExplore to { context ->
+        SettingsPersonalizationExploreCard(context.scope, context.bindings.state.other.internationalizationEnabled)
     }
 )
 

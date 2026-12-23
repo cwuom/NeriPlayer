@@ -25,6 +25,10 @@ internal fun SettingsPage.searchAliases(): List<String> {
 }
 
 private val PageSearchAliases = mapOf(
+    SettingsPage.Mods to listOf(
+        "mod", "mods", "plugin", "extension", "addon", "script", "lx", "lxmusic", "source",
+        "mozu", "chajian", "luoxue", "yinyuan", "模组", "插件", "扩展", "脚本", "洛雪", "音源"
+    ),
     SettingsPage.General to listOf("general", "basic", "tongyong", "jichu"),
     SettingsPage.AudioEffects to listOf(
         "audio effects", "sound effects", "dsp", "eq", "equalizer", "preset", "speed", "pitch",
@@ -168,6 +172,17 @@ private val SettingSearchAliases = mapOf(
         "媒体库顺序",
         "媒体库排序",
         "标签顺序",
+        "排序"
+    ),
+    "explore_source_order" to listOf(
+        "explore order",
+        "source order",
+        "search source",
+        "reorder",
+        "探索顺序",
+        "来源排序",
+        "音源顺序",
+        "优先级",
         "排序"
     ),
     "home_major_order" to listOf(

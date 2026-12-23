@@ -10,6 +10,9 @@ import moe.ouom.neriplayer.lyrics.parser.hasEditableLyricWordTiming
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 被限流时回的也是合法 JSON，只是没有结果列表，不能当成“没有搜到” */
+internal fun isKugouSearchAnswer(body: String): Boolean = JSONObject(body).optJSONObject("data")?.optJSONArray("info") != null
+
 internal fun parseKugouSearchResults(body: String): List<KugouSongSearchResult> {
     val root = JSONObject(body)
     val items = root.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
@@ -27,12 +30,26 @@ internal fun parseKugouSearchResults(body: String): List<KugouSongSearchResult> 
                     title = title,
                     artist = artist,
                     album = item.optString("album_name").takeIf { it.isNotBlank() },
-                    durationMs = durationSeconds.takeIf { it > 0L }?.times(1_000L) ?: 0L
+                    durationMs = durationSeconds.takeIf { it > 0L }?.times(1_000L) ?: 0L,
+                    audioId = item.presentString("audio_id"),
+                    albumId = item.presentString("album_id"),
+                    coverUrl = item.optJSONObject("trans_param")?.presentString("union_cover")?.let(::kugouCoverUrl),
+                    highQualityHash = item.presentString("320hash"),
+                    losslessHash = item.presentString("sqhash")
                 )
             )
         }
     }
 }
+
+private fun JSONObject.presentString(name: String): String? =
+    if (isNull(name)) null else optString(name).takeIf { it.isNotBlank() && it != "0" }
+
+/** 封面地址里的尺寸由使用的人填 */
+private fun kugouCoverUrl(template: String): String =
+    template.replace("{size}", KUGOU_COVER_SIZE).replaceFirst("http://", "https://")
+
+private const val KUGOU_COVER_SIZE = "480"
 
 internal fun parseKugouLyricCandidates(body: String): List<KugouLyricCandidate> {
     val root = JSONObject(body)
