@@ -131,6 +131,69 @@ class AudioChainSinkTest {
     }
 
     @Test
+    fun `a chain switched off before it is installed leaves nothing in memory`() {
+        play()
+        link.plan = plan(AudioNodeKind.REVERB)
+        play()
+        runBackground()
+        assertEquals(1, native.livePrograms.size)
+        link.plan = null
+        play()
+        runBackground()
+        assertTrue(native.livePrograms.isEmpty())
+
+        val calls = native.log.size
+        repeat(3) { play() }
+        assertTrue("nothing left to do for the next blocks", background.isEmpty() && native.log.size == calls)
+
+        link.plan = plan(AudioNodeKind.REVERB)
+        play()
+        runBackground()
+        play()
+        assertEquals("switching it on again works", 1, delegate.lastAdded())
+    }
+
+    @Test
+    fun `a chain switched off while it is being built is thrown away when it is done`() {
+        play()
+        link.plan = plan(AudioNodeKind.REVERB)
+        play()
+        native.duringBuild = {
+            link.plan = null
+            play()
+        }
+        runBackground()
+        assertEquals(1, native.log.count { it.startsWith("build") })
+        assertTrue(native.livePrograms.isEmpty())
+
+        native.duringBuild = {}
+        link.plan = plan(AudioNodeKind.REVERB)
+        play()
+        link.plan = null
+        play()
+        runBackground()
+        assertEquals("not even started", 1, native.log.count { it.startsWith("build") })
+    }
+
+    @Test
+    fun `a replacement nobody waits for any more is thrown away while the old chain plays`() {
+        val original = plan(AudioNodeKind.GAIN)
+        link.plan = original
+        play()
+        for (back in listOf(original, plan(AudioNodeKind.GAIN, gain = 3f))) {
+            link.plan = plan(AudioNodeKind.GAIN, AudioNodeKind.REVERB)
+            play()
+            runBackground()
+            assertEquals(2, native.livePrograms.size)
+            link.plan = back
+            play()
+            runBackground()
+            assertEquals(1, native.livePrograms.size)
+        }
+        assertEquals(1, delegate.lastAdded())
+    }
+
+    @Test
     fun `removing the chain fades out and then everything is gone`() {
         link.plan = plan(AudioNodeKind.GAIN)
         play()
@@ -346,6 +409,7 @@ class AudioChainSinkTest {
         var fadeBlocks = 1
         var refuseBuild = false
         var failProcess = false
+        var duringBuild = {}
         var cpuPercent = 0f
         private var nextHandle = 1L
         private val engines = mutableMapOf<Long, Engine>()
@@ -367,6 +431,7 @@ class AudioChainSinkTest {
         override fun build(layout: FloatArray, sampleRate: Int, channelCount: Int): Long {
             val nodes = layout.size / AudioChainPlan.STRIDE
             log += "build $nodes"
+            duringBuild()
             if (refuseBuild) return 0L
             return nextHandle++.also { livePrograms[it] = nodes }
         }
