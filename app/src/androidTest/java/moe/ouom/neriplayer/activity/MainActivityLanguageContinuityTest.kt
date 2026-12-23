@@ -131,8 +131,11 @@ class MainActivityLanguageContinuityTest {
                 assertDialogText(AppR.string.onboarding_platforms_no_login_title)
                 assertDialogText(AppR.string.onboarding_platforms_no_login_desc)
                 clickText(AppR.string.onboarding_platforms_no_login_connect, Language.CHINESE)
-                waitForText(label(AppR.string.onboarding_platforms_title, Language.CHINESE))
+                awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 assertStep(Language.CHINESE, StartupStep.Platforms.ordinal + 1)
+                // 刚才滚到了下面的换源开关，标题要滚回来才看得到
+                composeRule.onNodeWithText(label(AppR.string.onboarding_platforms_title, Language.CHINESE))
+                    .performScrollTo().assertIsDisplayed()
             } else {
                 assertStep(Language.CHINESE, StartupStep.Permissions.ordinal + 1)
             }
