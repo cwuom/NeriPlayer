@@ -1,0 +1,367 @@
+import NeriCore
+import SwiftUI
+
+/// 歌词页：当前句逐字点亮，远处的句子变淡变虚，手指一碰就恢复清晰、停止跟随
+struct LyricsView: View {
+    let horizontalPadding: CGFloat
+    /// 平板离眼睛远，字要大一些
+    var scale: CGFloat = 1
+
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var active: Int?
+    @State private var isBrowsing = false
+    @State private var resumeTask: Task<Void, Never>?
+
+    private var model: LyricsModel { app.lyrics }
+
+    var body: some View {
+        Group {
+            switch model.state {
+            case .loading:
+                LyricsPlaceholder().padding(.horizontal, horizontalPadding).frame(maxHeight: .infinity)
+            case .failed(let kind):
+                FailureView(kind: kind) { model.reload() }
+            case .ready(let value) where value.lines.isEmpty:
+                empty
+            case .ready(let value):
+                list(synced: value.isSynced).overlay(alignment: .bottomTrailing) {
+                    optionsButton.padding(.trailing, max(12, horizontalPadding - 8)).padding(.bottom, 6)
+                }
+            }
+        }
+        .task(id: app.player.song?.key) {
+            active = nil
+            isBrowsing = false
+            model.need()
+        }
+        .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing)) {
+            // 滚动动画需要时间，提前一点切，唱到时正好就位；歌词本来就提前显示时不用再加
+            await model.follow(lead: lead) { if $0 != active { active = $0 } }
+        }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = app.settings.keepScreenOn || app.settings.look.keepsPlayerAwake }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = router.showsPlayer && app.settings.look.keepsPlayerAwake }
+    }
+
+    private struct FollowKey: Equatable { var model: AnyHashable; var browsing: Bool }
+
+    private var lead: Int64 { max(0, 220 - max(0, model.offsetMs)) }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label("没有找到歌词", systemImage: "quote.bubble")
+        } description: {
+            Text("纯音乐，或者还没有人上传")
+        } actions: {
+            Button("自己找一份") { open(.lyricSearch) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+    }
+
+    private var optionsButton: some View {
+        Button { open(.lyrics) } label: {
+            Image(systemName: "textformat.size")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: 36, height: 36)
+                .background(.white.opacity(0.14), in: .circle)
+                .contentShape(.circle.inset(by: -6))
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("歌词选项")
+    }
+
+    private func open(_ kind: SongSheetRequest.Kind) {
+        guard let song = app.player.song else { return }
+        router.songSheet = SongSheetRequest(kind: kind, song: song)
+    }
+
+    private func list(synced: Bool) -> some View {
+        let settings = app.settings.lyrics
+        return ScrollViewReader { scroller in
+            ScrollView {
+                // 几百行文字，懒加载只排看得见的
+                LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale) {
+                    ForEach(model.rows) { row in
+                        LyricRowView(row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, scale: scale, settings: settings) {
+                            if synced { play(from: row) }
+                        }
+                        .contextMenu {
+                            if !row.isInterlude {
+                                Button("分享歌词", systemImage: "square.and.arrow.up") { open(.lyricShare(line: row.id)) }
+                                Button("复制这一句", systemImage: "doc.on.doc") { copyText([row.text, row.translation].compactMap { $0 }.joined(separator: "\n"), app: app) }
+                                if synced { Button("从这一句开始放", systemImage: "play") { play(from: row) } }
+                            }
+                        }
+                        // 边距放在每一行上：放在外面的话，滚到某一行会把它的左边对齐到屏幕边
+                        .padding(.horizontal, horizontalPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(row.id)
+                    }
+                }
+                .padding(.top, 40)
+                .padding(.bottom, 260)
+            }
+            .scrollIndicators(.hidden)
+            .mask { EdgeFade() }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .tracking { startBrowsing() } else if phase == .idle, isBrowsing { scheduleResume() }
+            }
+            .onChange(of: active) { _, row in
+                guard let row, !isBrowsing else { return }
+                withAnimation(Motion.lyric) { scroller.scrollTo(row, anchor: Self.anchor) }
+            }
+            .onChange(of: isBrowsing) { _, browsing in
+                guard !browsing, let active else { return }
+                withAnimation(Motion.lyric) { scroller.scrollTo(active, anchor: Self.anchor) }
+            }
+            .onAppear {
+                guard synced else { return }
+                active = model.row(at: model.positionMs + lead)
+                if let active { scroller.scrollTo(active, anchor: Self.anchor) }
+            }
+        }
+        .haptic(.selection, trigger: isBrowsing) { _, new in new }
+    }
+
+    /// 当前句停在偏上的位置，下面留出要唱的几句
+    private static let anchor = UnitPoint(x: 0, y: 0.24)
+
+    private func distance(_ index: Int) -> Int {
+        guard let active else { return index + 1 }
+        return index - active
+    }
+
+    private func play(from row: LyricRow) {
+        app.player.seek(to: max(0, row.startMs - model.offsetMs))
+        app.player.controller.resume()
+        stopBrowsing()
+        active = row.id
+    }
+
+    // MARK: 手动翻看
+
+    private func startBrowsing() {
+        resumeTask?.cancel()
+        if !isBrowsing { withAnimation(Motion.gentle) { isBrowsing = true } }
+    }
+
+    private func scheduleResume() {
+        resumeTask?.cancel()
+        resumeTask = Task {
+            try? await Task.sleep(for: .seconds(2.8))
+            if !Task.isCancelled { stopBrowsing() }
+        }
+    }
+
+    private func stopBrowsing() {
+        resumeTask?.cancel()
+        withAnimation(Motion.gentle) { isBrowsing = false }
+    }
+}
+
+/// 封面页上正在唱的这一句。高度固定，有没有歌词都不会让封面上下跳
+struct CoverLyricLine: View {
+    @Environment(AppModel.self) private var app
+    @State private var text: String?
+    let open: () -> Void
+
+    var body: some View {
+        let model = app.lyrics
+        Button(action: open) {
+            ZStack(alignment: .leading) {
+                if let text {
+                    Text(verbatim: text).id(text).transition(.blurReplace)
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white.opacity(0.8))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(text == nil)
+        .task(id: app.player.song?.key) {
+            text = nil
+            model.need()
+        }
+        .task(id: AnyHashable(model.followKey)) {
+            await model.follow(lead: 120) { index in
+                let line = index.flatMap { model.rows[$0].isInterlude ? nil : model.rows[$0].text }
+                if line != text { withAnimation(Motion.gentle) { text = line } }
+            }
+        }
+    }
+}
+
+private struct LyricRowView: View {
+    let row: LyricRow
+    /// 和当前句隔几行；nil 表示没有时间，全部正常显示
+    let distance: Int?
+    let isBrowsing: Bool
+    let scale: CGFloat
+    let settings: LyricSettings
+    let seek: () -> Void
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isActive: Bool { distance == 0 }
+
+    var body: some View {
+        if row.isInterlude {
+            Interlude(row: row, isActive: isActive)
+                .frame(height: isActive ? 34 : 0, alignment: .leading)
+                .opacity(isActive ? 1 : 0)
+                .animation(Motion.lyric, value: isActive)
+                .accessibilityHidden(true)
+        } else {
+            Button(action: seek) {
+                VStack(alignment: .leading, spacing: 7) {
+                    line.font(.system(size: 27 * scale * settings.scale, weight: .bold))
+                    if settings.showsRomanized, let romanized = row.romanized { secondary(romanized, size: 15) }
+                    if settings.showsTranslation, let translation = row.translation { secondary(translation, size: 17) }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.pressable(0.97))
+            .opacity(opacity)
+            .scaleEffect(isActive || distance == nil || reduceMotion ? 1 : 0.95, anchor: .leading)
+            .blur(radius: blur)
+            .animation(Motion.lyric, value: distance)
+            .animation(Motion.gentle, value: isBrowsing)
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+        }
+    }
+
+    private func secondary(_ text: String, size: CGFloat) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: size * scale * settings.scale * settings.translationScale, weight: .medium))
+            .opacity(isActive || distance == nil ? 0.72 : 0.6)
+    }
+
+    @ViewBuilder
+    private var line: some View {
+        if isActive, !row.words.isEmpty {
+            // 只有当前句逐帧刷新，其余都是静态文字
+            Ticking(isRunning: app.player.isAdvancing) { _ in
+                text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs)))
+            }
+        } else {
+            text
+        }
+    }
+
+    private var text: Text {
+        guard !row.words.isEmpty else { return Text(verbatim: row.text) }
+        return row.words.reduce(Text(verbatim: "")) { result, word in
+            Text("\(result)\(Text(verbatim: word.text).customAttribute(WordTime(start: word.start, end: word.end)))")
+        }
+    }
+
+    private var opacity: Double {
+        guard let distance else { return 0.95 }
+        if distance == 0 { return 1 }
+        if isBrowsing { return 0.7 }
+        return distance < 0 ? 0.32 : max(0.28, 0.5 - Double(distance) * 0.05)
+    }
+
+    private var blur: CGFloat {
+        guard settings.blur > 0, let distance, distance != 0, !isBrowsing, !reduceMotion else { return 0 }
+        return min(1, CGFloat(abs(distance)) * 0.234) * settings.blur
+    }
+}
+
+nonisolated private struct WordTime: TextAttribute {
+    let start: Double
+    let end: Double
+}
+
+/// 逐字点亮：没唱到的字压暗，正在唱的字按进度从左往右亮起并轻轻抬高
+nonisolated private struct WordHighlighter: TextRenderer {
+    var time: Double
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                guard let word = run[WordTime.self] else {
+                    context.draw(run)
+                    continue
+                }
+                let progress = min(1, max(0, (time - word.start) / max(1, word.end - word.start)))
+                let eased = progress * progress * (3 - 2 * progress)
+                var layer = context
+                layer.translateBy(x: 0, y: -1.8 * eased)
+                if progress >= 1 {
+                    layer.draw(run)
+                    continue
+                }
+                var dim = layer
+                dim.opacity = 0.36
+                dim.draw(run)
+                guard progress > 0 else { continue }
+                let bounds = run.typographicBounds.rect.insetBy(dx: -2, dy: -6)
+                let isRightToLeft = run.layoutDirection == .rightToLeft
+                // 亮暗交界留一小段渐变，看起来是流过去的而不是一刀切
+                let edge = min(0.5, 14 / max(1, bounds.width))
+                let front = progress * (1 + edge)
+                layer.clipToLayer { mask in
+                    mask.fill(Path(bounds), with: .linearGradient(
+                        Gradient(stops: [.init(color: .white, location: max(0, front - edge)), .init(color: .clear, location: min(1, front))]),
+                        startPoint: CGPoint(x: isRightToLeft ? bounds.maxX : bounds.minX, y: bounds.midY),
+                        endPoint: CGPoint(x: isRightToLeft ? bounds.minX : bounds.maxX, y: bounds.midY)
+                    ))
+                }
+                layer.draw(run)
+            }
+        }
+    }
+}
+
+/// 间奏的三个圆点，随时间依次亮起
+private struct Interlude: View {
+    let row: LyricRow
+    let isActive: Bool
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Ticking(every: 1 / 30, isRunning: isActive && app.player.isAdvancing) { _ in
+            let length = max(1, Double(row.endMs - row.startMs))
+            let progress = min(1, max(0, Double(app.lyrics.positionMs - row.startMs) / length))
+            HStack(spacing: 9) {
+                ForEach(0..<3, id: \.self) { dot in
+                    let lit = min(1, max(0, progress * 3 - Double(dot)))
+                    Circle().frame(width: 11, height: 11).opacity(0.28 + 0.72 * lit)
+                }
+            }
+            .scaleEffect(1 + 0.08 * sin(progress * length / 1000 * 2.2), anchor: .leading)
+            // 快结束时收拢，提示要开唱了
+            .scaleEffect(progress > 0.96 ? max(0, (1 - progress) / 0.04) : 1)
+        }
+    }
+}
+
+/// 上下边缘渐隐
+struct EdgeFade: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36)
+            Rectangle()
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 70)
+        }
+    }
+}
+
+private struct LyricsPlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            ForEach([0.82, 0.6, 0.9, 0.5, 0.72], id: \.self) { width in
+                Capsule().fill(.white.opacity(0.13)).frame(height: 22).frame(maxWidth: .infinity).scaleEffect(x: width, anchor: .leading)
+            }
+        }
+        .modifier(Breathing())
+        .accessibilityLabel("正在载入歌词")
+    }
+}

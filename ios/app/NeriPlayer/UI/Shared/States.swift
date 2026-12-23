@@ -1,0 +1,84 @@
+import NeriCore
+import SwiftUI
+
+/// 载入中的灰色占位行，外形和真实内容一致，出现时不会跳
+struct SkeletonRows: View {
+    var count = 8
+
+    var body: some View {
+        ForEach(0..<count, id: \.self) { _ in
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 7).fill(.fill.tertiary).frame(width: 48, height: 48)
+                VStack(alignment: .leading, spacing: 8) {
+                    Capsule().fill(.fill.tertiary).frame(width: 170, height: 12)
+                    Capsule().fill(.fill.quaternary).frame(width: 110, height: 10)
+                }
+                Spacer()
+            }
+            .listRowSeparator(.hidden)
+        }
+        .modifier(Breathing())
+        .accessibilityHidden(true)
+    }
+}
+
+struct Breathing: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.phaseAnimator([1, 0.45]) { view, opacity in view.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.9) }
+        }
+    }
+}
+
+/// 整页的失败提示，永远给一个能点的出路
+struct FailureView: View {
+    let kind: ErrorKind
+    let retry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(String(localized: kind.text), systemImage: kind.symbol)
+        } actions: {
+            Button("重试", action: retry).buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+    }
+}
+
+struct ToastView: View {
+    let toast: Toast
+
+    var body: some View {
+        Label {
+            Text(toast.text).lineLimit(2)
+        } icon: {
+            Image(systemName: toast.symbol)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .glassSurface()
+        .padding(.horizontal, 24)
+        .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// 异步内容的三种样子
+enum Loadable<Value> {
+    case loading
+    case ready(Value)
+    case failed(ErrorKind)
+
+    var value: Value? { if case .ready(let value) = self { value } else { nil } }
+
+    func map<Other>(_ change: (Value) -> Other) -> Loadable<Other> {
+        switch self {
+        case .loading: .loading
+        case .ready(let value): .ready(change(value))
+        case .failed(let kind): .failed(kind)
+        }
+    }
+}

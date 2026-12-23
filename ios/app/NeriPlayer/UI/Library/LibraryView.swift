@@ -1,0 +1,618 @@
+import NeriCore
+import SwiftUI
+
+/// 媒体库顶上的来源，左右滑动或点名字切换，每一页各自记住滚到哪里
+enum LibrarySource: String, CaseIterable, Identifiable {
+    case local, saved, netease, bilibili, youtube, server
+
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .local: "本地"
+        case .saved: "收藏"
+        case .netease: "网易云"
+        case .bilibili: "哔哩哔哩"
+        case .youtube: "YouTube"
+        case .server: "我的音乐"
+        }
+    }
+}
+
+struct LibraryView: View {
+    @Environment(AppModel.self) private var app
+    @State private var source = LibrarySource.local
+    @State private var shown: LibrarySource?
+    @Namespace private var zoom
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SourceBar(selection: $source)
+            GeometryReader { proxy in
+                let inset = proxy.safeAreaInsets
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(app.settings.librarySources) { item in
+                            ScrollView { page(item).padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
+                                .contentMargins(.bottom, inset.bottom, for: .automatic)
+                                .scrollDismissesKeyboard(.immediately)
+                                // 每一页铺满到屏幕边缘，两侧有状态栏或标签栏时不会露出下一页
+                                .frame(width: proxy.size.width + inset.leading + inset.trailing)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $shown)
+                .scrollIndicators(.hidden)
+                .ignoresSafeArea(edges: [.horizontal, .bottom])
+                // 折叠屏开合、分屏改变宽度时留在原来那一页
+                .onChange(of: proxy.size.width) { shown = nil; Task { shown = source } }
+            }
+        }
+        .navigationTitle("媒体库")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink(value: Route.listening) { Label("听歌统计", systemImage: "chart.bar") }
+                NavigationLink(value: Route.history) { Label("最近播放", systemImage: "clock") }
+                NavigationLink(value: Route.downloads) { Label("下载", systemImage: "arrow.down.circle") }
+            }
+        }
+        .onAppear {
+            guard shown == nil else { return }
+            source = app.settings.librarySources.first ?? .local
+            shown = source
+        }
+        .onChange(of: source) { _, target in if shown != target { withAnimation(Motion.gentle) { shown = target } } }
+        .onChange(of: shown) { _, target in if let target, target != source { source = target } }
+        .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
+    }
+
+    @ViewBuilder
+    private func page(_ item: LibrarySource) -> some View {
+        switch item {
+        case .local: LocalShelf()
+        case .saved: SavedShelf(zoom: zoom)
+        case .netease: NeteaseShelf(zoom: zoom)
+        case .bilibili: BilibiliShelf(zoom: zoom)
+        case .youtube: YouTubeShelf(zoom: zoom)
+        case .server: ServerShelf(zoom: zoom)
+        }
+    }
+}
+
+private struct SourceBar: View {
+    @Binding var selection: LibrarySource
+    @Environment(AppModel.self) private var app
+    @Namespace private var pill
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(app.settings.librarySources) { item in
+                        let isSelected = item == selection
+                        Button { selection = item } label: {
+                            Text(item.title)
+                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 8)
+                                .background {
+                                    if isSelected { Capsule().fill(.tint.opacity(0.15)).matchedGeometryEffect(id: "pill", in: pill) }
+                                }
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(item)
+                    }
+                }
+                .animation(Motion.snappy, value: selection)
+            }
+            .contentMargins(.horizontal, 14, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .onChange(of: selection) { _, item in withAnimation(Motion.gentle) { reader.scrollTo(item, anchor: .center) } }
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .haptic(.selection, trigger: selection)
+    }
+}
+
+// MARK: 收藏
+
+/// 收藏的平台歌单、专辑和歌手，以及按听歌时间算出来的热点
+private struct SavedShelf: View {
+    private enum Section: String, CaseIterable { case playlists, artists, hot }
+
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @AppStorage("library.saved.section") private var section = Section.playlists
+    @State private var saved: [CollectionRef]?
+    @State private var hot: [Bool: [ListenedSong]] = [:]
+    @State private var isManaging = false
+    @State private var isImporting = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Picker("分类", selection: $section) {
+                Text("歌单").tag(Section.playlists)
+                Text("歌手").tag(Section.artists)
+                Text("热点").tag(Section.hot)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 20)
+            switch section {
+            case .playlists:
+                tools
+                list(saved?.filter { $0.kind != .artist }, empty: "打开平台上的歌单或专辑，点右上角的星标，就会收在这里", symbol: "star")
+            case .artists:
+                tools
+                list(saved?.filter { $0.kind == .artist }, empty: "打开歌手主页，点右上角的星标，就会收在这里", symbol: "music.microphone")
+            case .hot:
+                hotRow("本周热点", detail: "最近 7 天听了 10 分钟以上的歌", monthly: false)
+                hotRow("本月热点", detail: "最近 30 天听了 30 分钟以上的歌", monthly: true)
+            }
+        }
+        .sheet(isPresented: $isManaging) { ManageCollectionsSheet(items: shownItems, others: (saved ?? []).filter { !shownItems.contains($0) }) }
+        .task(id: app.libraryRevision) {
+            let list = try? await app.core.savedCollections()
+            let week = try? await app.core.hotSongs(monthly: false), month = try? await app.core.hotSongs(monthly: true)
+            withAnimation(Motion.gentle) {
+                saved = list ?? saved ?? []
+                hot = [false: week ?? [], true: month ?? []]
+            }
+        }
+    }
+
+    private var shownItems: [CollectionRef] { (saved ?? []).filter { ($0.kind == .artist) == (section == .artists) } }
+
+    private var tools: some View {
+        HStack(spacing: 10) {
+            if section == .artists, app.accounts.netease != nil || app.accounts.youtube != nil {
+                ShelfButton(isImporting ? "正在拉取…" : "拉取远端关注", symbol: "person.crop.circle.badge.plus") {
+                    isImporting = true
+                    app.perform {
+                        defer { isImporting = false }
+                        let count = try await app.core.importFollowedArtists().intValue
+                        app.show(count > 0 ? "新增 \(count) 位歌手" : "没有新的关注歌手")
+                    }
+                }
+                .disabled(isImporting)
+            }
+            ShelfButton("整理", symbol: "checklist") { isManaging = true }.disabled(shownItems.isEmpty)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    @ViewBuilder
+    private func list(_ items: [CollectionRef]?, empty: LocalizedStringKey, symbol: String) -> some View {
+        if let items {
+            if items.isEmpty { ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40) }
+            CollectionRows(items: items, zoom: zoom) { item in
+                Button("取消收藏", systemImage: "star.slash", role: .destructive) { app.perform { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+            }
+        } else {
+            RowPlaceholder()
+        }
+    }
+
+    private func hotRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, monthly: Bool) -> some View {
+        let songs = hot[monthly] ?? []
+        return NavigationLink(value: Route.hot(monthly: monthly)) {
+            ShelfRow(covers: distinctCovers(songs.map(\.song)), symbol: "flame") {
+                Text(title)
+            } detail: {
+                if songs.isEmpty { Text(detail) } else { Text("\(songs.count) 首") }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: 平台
+
+private struct NeteaseShelf: View {
+    private enum Section: String, CaseIterable { case playlists, albums, artists }
+
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @AppStorage("library.netease.section") private var section = Section.playlists
+
+    var body: some View {
+        if let account = app.accounts.netease {
+            VStack(spacing: 14) {
+                Picker("分类", selection: $section) {
+                    Text("歌单").tag(Section.playlists)
+                    Text("专辑").tag(Section.albums)
+                    Text("歌手").tag(Section.artists)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                if section == .playlists {
+                    CollectionRows(
+                        items: [.make(platform: .netease, kind: .cloudDrive, id: account.userId, title: String(localized: "云盘"), coverUrl: nil)], zoom: zoom,
+                        detail: { _ in Text("自己上传到网易云的歌") }
+                    )
+                }
+                let section = section
+                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
+                    switch section {
+                    case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
+                    case .albums: try await core.remoteAlbums(platform: .netease)
+                    case .artists: try await core.followedArtists(platform: .netease)
+                    }
+                }
+                .id(section)
+            }
+        } else {
+            SignInPrompt(site: .netease, title: "登录网易云音乐", detail: "登录后这里会有你的歌单、收藏的专辑、关注的歌手和云盘")
+        }
+    }
+}
+
+private struct BilibiliShelf: View {
+    private enum Section: String, CaseIterable { case folders, collected }
+
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @AppStorage("library.bilibili.section") private var section = Section.folders
+
+    var body: some View {
+        if let account = app.accounts.bilibili {
+            VStack(spacing: 14) {
+                Picker("分类", selection: $section) {
+                    Text("收藏夹").tag(Section.folders)
+                    Text("合集").tag(Section.collected)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                if section == .folders {
+                    CollectionRows(
+                        items: [.make(platform: .bilibili, kind: .watchLater, id: account.userId, title: String(localized: "稍后再看"), coverUrl: nil)], zoom: zoom,
+                        detail: { _ in Text("在哔哩哔哩里标记的视频") }
+                    )
+                }
+                let section = section
+                RemoteRows(key: "bilibili-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
+                    section == .folders ? try await core.remotePlaylists(platform: .bilibili, serverId: nil) : try await core.remoteAlbums(platform: .bilibili)
+                }
+                .id(section)
+            }
+        } else {
+            SignInPrompt(site: .bilibili, title: "登录哔哩哔哩", detail: "登录后这里会有你的收藏夹、收藏的合集和稍后再看")
+        }
+    }
+}
+
+private struct YouTubeShelf: View {
+    private enum Section: String, CaseIterable { case playlists, artists }
+
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @AppStorage("library.youtube.section") private var section = Section.playlists
+
+    var body: some View {
+        VStack(spacing: 14) {
+            NavigationLink(value: Route.youtubeHome) {
+                ShelfRow(covers: [], symbol: "sparkles") { Text("首页推荐") } detail: { Text(app.accounts.youtube == nil ? "大家都在听的" : "按你的口味推荐") }
+            }
+            .buttonStyle(.plain)
+            if let account = app.accounts.youtube {
+                Picker("分类", selection: $section) {
+                    Text("歌单").tag(Section.playlists)
+                    Text("歌手").tag(Section.artists)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                let section = section
+                RemoteRows(key: "youtube-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
+                    section == .playlists ? try await core.remotePlaylists(platform: .youtube, serverId: nil) : try await core.followedArtists(platform: .youtube)
+                }
+                .id(section)
+            } else {
+                SignInPrompt(site: .youtube, title: "登录 YouTube Music", detail: "登录后这里会有你的歌单和关注的歌手")
+            }
+        }
+    }
+}
+
+private struct ServerShelf: View {
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @State private var addsServer = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if app.accounts.servers.isEmpty {
+                ContentUnavailableView {
+                    Label("连上自己的音乐服务器", systemImage: "server.rack")
+                } description: {
+                    Text("支持 Navidrome 等兼容 Subsonic 的服务器")
+                } actions: {
+                    Button("添加音乐服务器") { addsServer = true }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }
+                .padding(.top, 40)
+            }
+            ForEach(app.accounts.servers, id: \.id) { server in
+                NavigationLink(value: Route.server(id: server.id, name: server.name)) {
+                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text(verbatim: server.address) }
+                }
+                .buttonStyle(.plain)
+                RemoteRows(key: "server-\(server.id)", zoom: zoom) { try await $0.remotePlaylists(platform: .subsonic, serverId: server.id) }
+            }
+        }
+        .sheet(isPresented: $addsServer) { ServerLoginView() }
+    }
+}
+
+private struct SignInPrompt: View {
+    let site: LoginSite
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
+    @State private var showsLogin = false
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "person.crop.circle.badge.plus")
+        } description: {
+            Text(detail)
+        } actions: {
+            Button("登录") { showsLogin = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+        }
+        .padding(.top, 60)
+        .sheet(isPresented: $showsLogin) { SignInSheet(site: site) }
+    }
+}
+
+// MARK: 行
+
+/// 封面、名字、一行说明，点开进详情
+struct ShelfRow<Title: View, Detail: View>: View {
+    let covers: [String]
+    var symbol = "music.note.list"
+    var isRound = false
+    @ViewBuilder let title: Title
+    @ViewBuilder let detail: Detail
+
+    var body: some View {
+        HStack(spacing: 14) {
+            MosaicCover(covers: covers, size: 54, cornerRadius: isRound ? 27 : 9, symbol: symbol)
+            VStack(alignment: .leading, spacing: 3) {
+                title
+                detail.font(.subheadline).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 1)
+        .contentShape(.rect)
+    }
+}
+
+/// 一组平台歌单、专辑或歌手；大屏排成两列
+struct CollectionRows<Actions: View>: View {
+    let items: [CollectionRef]
+    let zoom: Namespace.ID
+    var detail: ((CollectionRef) -> Text)?
+    @ViewBuilder let actions: (CollectionRef) -> Actions
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 0, alignment: .top)], spacing: 14) {
+            ForEach(items, id: \.key) { item in
+                NavigationLink(value: Route.collection(item)) {
+                    ShelfRow(covers: [item.coverUrl].compactMap { $0 }, symbol: item.symbol, isRound: item.kind == .artist) {
+                        Text(item.title)
+                    } detail: {
+                        detail?(item) ?? text(item)
+                    }
+                    .matchedTransitionSource(id: item.key, in: zoom)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { actions(item) }
+            }
+        }
+    }
+
+    private func text(_ item: CollectionRef) -> Text {
+        if item.trackCount > 0, item.subtitle.isEmpty { return Text("\(item.trackCount) 首") }
+        if item.trackCount > 0 { return Text("\(item.trackCount) 首 · \(item.subtitle)") }
+        return Text(item.subtitle.isEmpty ? String(localized: item.platform.displayName) : item.subtitle)
+    }
+}
+
+extension CollectionRows where Actions == EmptyView {
+    init(items: [CollectionRef], zoom: Namespace.ID, detail: ((CollectionRef) -> Text)? = nil) {
+        self.init(items: items, zoom: zoom, detail: detail) { _ in EmptyView() }
+    }
+}
+
+/// 从平台取一组列表。来回滑动不会重复请求，下拉别处改动后 `key` 变了才重新取
+private struct RemoteRows: View {
+    let key: String
+    let zoom: Namespace.ID
+    let load: @Sendable (MusicCore) async throws -> [CollectionRef]
+
+    @Environment(AppModel.self) private var app
+    @State private var state = Loadable<[CollectionRef]>.loading
+    @State private var attempt = 0
+    @State private var loaded: String?
+    @State private var filter = ""
+
+    var body: some View {
+        VStack(spacing: 14) {
+            switch state {
+            case .loading: RowPlaceholder()
+            case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 30)
+            case .ready(let list) where list.isEmpty: ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30)
+            case .ready(let list):
+                if list.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+                let shown = filter.trimmed.isEmpty ? list : list.filter { matches($0.title + " " + $0.subtitle, filter) }
+                if shown.isEmpty { ContentUnavailableView.search(text: filter).padding(.top, 30) }
+                CollectionRows(items: shown, zoom: zoom)
+            }
+        }
+        .task(id: "\(key)-\(attempt)") {
+            guard loaded != key else { return }
+            do {
+                let list = try await load(app.core)
+                loaded = key
+                withAnimation(Motion.gentle) { state = .ready(list) }
+            } catch {
+                guard !error.isCancellation, !Task.isCancelled else { return }
+                withAnimation(Motion.gentle) { state = .failed(error.kind) }
+            }
+        }
+    }
+}
+
+/// 列表顶上的筛选框
+struct FilterField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("筛选", text: $text).autocorrectionDisabled().submitLabel(.done)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除")
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 12)
+        .frame(height: 38)
+        .background(Color(.tertiarySystemFill), in: .capsule)
+    }
+}
+
+/// 列表顶上的操作，几个并排时平分宽度
+struct ShelfButton: View {
+    private let title: LocalizedStringKey
+    private let symbol: String
+    private let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) { ShelfButtonLabel(title: title, symbol: symbol) }
+            .buttonStyle(.pressable(0.95))
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
+struct ShelfButtonLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(title)
+        }
+        .font(.footnote.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 38)
+        .foregroundStyle(.tint)
+        .background(.tint.opacity(0.12), in: .capsule)
+        .contentShape(.capsule)
+    }
+}
+
+/// 收藏的歌单和歌手：拖动排序、一次取消几个
+private struct ManageCollectionsSheet: View {
+    @State var items: [CollectionRef]
+    /// 不在这一栏里的，保存顺序时要一起带上
+    let others: [CollectionRef]
+    @State private var selection: Set<String> = []
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(selection: $selection) {
+                ForEach(items, id: \.key) { item in
+                    HStack(spacing: 12) {
+                        CoverImage(reference: item.coverUrl, size: 44, cornerRadius: item.kind == .artist ? 22 : 7, symbol: item.symbol)
+                        Text(item.title).lineLimit(1)
+                    }
+                }
+                .onMove { source, target in
+                    items.move(fromOffsets: source, toOffset: target)
+                    let keys = (items + others).map(\.key)
+                    app.perform { try await app.core.reorderCollections(keys: keys) }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(selection.isEmpty ? String(localized: "整理收藏") : String(localized: "已选 \(selection.count) 个"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    let isAll = selection.count == items.count
+                    Button(isAll ? "取消全选" : "全选") { selection = isAll ? [] : Set(items.map(\.key)) }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .bottomBar) {
+                    Button("取消收藏", systemImage: "star.slash", role: .destructive) {
+                        let gone = items.filter { selection.contains($0.key) }
+                        app.perform { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+                        withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
+                        selection = []
+                        if items.isEmpty { dismiss() }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(selection.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// 设置里调整媒体库标签的先后
+struct LibraryTabsPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        List {
+            Section {
+                ForEach(settings.librarySources) { Text($0.title) }
+                    .onMove { settings.librarySources.move(fromOffsets: $0, toOffset: $1) }
+            } footer: { Text("拖动调整媒体库标签的顺序，进入媒体库时默认打开第一个") }
+            Button("恢复默认顺序") { withAnimation(Motion.gentle) { settings.librarySources = LibrarySource.allCases } }
+                .disabled(settings.librarySources == LibrarySource.allCases)
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("媒体库标签顺序")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct RowPlaceholder: View {
+    var body: some View {
+        VStack(spacing: 14) { SkeletonRows(count: 6) }.padding(.horizontal, 20)
+    }
+}
+
+/// 不重复的前四张封面，拼图用
+func distinctCovers(_ songs: [Song]) -> [String] {
+    var covers: [String] = []
+    for song in songs where covers.count < 4 {
+        if let cover = song.coverUrl, !covers.contains(cover) { covers.append(cover) }
+    }
+    return covers
+}

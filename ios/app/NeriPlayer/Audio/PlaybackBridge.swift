@@ -1,0 +1,262 @@
+import AVFoundation
+import NeriCore
+import OSLog
+import UIKit
+
+/// 把 Kotlin 播放状态机和 AVFoundation 接起来，并处理来电、拔耳机这些系统事件
+final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
+    private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "playback")
+
+    /// 系统不让出声，通常是正在通话
+    var onBlocked: (() -> Void)?
+    /// 解码器读出了当前这首的实际格式
+    var onDetails: ((AudioDetails) -> Void)?
+    /// 换了耳机、音箱，按设备存的音效要跟着换
+    var onOutputChanged: ((SoundOutput) -> Void)?
+    private(set) var output = SoundOutput()
+    private var mixesWithOthers = false
+
+    private let engine: QueueEngine
+    private weak var controller: PlayerController?
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    private var pausedByInterruption = false
+    private var isSessionActive = false
+    private var activation = 0
+    private var startedToken: Int64 = -1
+    private var observers: [any NSObjectProtocol] = []
+
+    init(cache: StreamCache, controller: PlayerController) {
+        engine = QueueEngine(cache: cache)
+        self.controller = controller
+        engine.delegate = self
+        configureSession()
+        observeSystemEvents()
+        controller.attach(engine: self)
+    }
+
+    // MARK: AudioEngine
+
+    func prepareForLoad() {
+        // 后台切歌要先联网拿地址，这段时间没有声音，不申请的话系统会把应用挂起
+        beginBackgroundTask()
+        engine.giveWay()
+    }
+
+    func load(item: EngineItem, startMs: Int64, autoplay: Bool) {
+        if autoplay { activateSession() }
+        engine.load(track(item), startMs: startMs, autoplay: autoplay)
+        if !autoplay { endBackgroundTask() }
+    }
+
+    func enqueueNext(item: EngineItem?) { engine.enqueueNext(item.map(track)) }
+    func skipToEnqueued() { engine.skipToEnqueued() }
+
+    func play() {
+        pausedByInterruption = false
+        activateSession()
+        engine.play()
+    }
+
+    func pause() {
+        engine.pause()
+        endBackgroundTask()
+    }
+
+    func stop() {
+        engine.stop()
+        endBackgroundTask()
+    }
+
+    func seek(positionMs: Int64) { engine.seek(positionMs) }
+    func setRate(rate: Float) { engine.setRate(rate) }
+
+    func apply(_ values: SoundTarget.Values, _ settings: SoundSettings) {
+        engine.apply(values)
+        engine.apply(fades: settings.fades)
+        engine.setPitchFollowsRate(settings.effects.speedPitchLinked)
+        guard mixesWithOthers != settings.mixesWithOthers else { return }
+        mixesWithOthers = settings.mixesWithOthers
+        configureSession()
+    }
+
+    func attach(vocals: VocalWorker) { engine.attach(vocals: vocals) }
+    func apply(vocals gains: NeriVocalGains, waits: Bool) { engine.apply(vocals: gains, waits: waits) }
+
+    func follow(music: Bool) { engine.follow(music: music) }
+
+    var meter: NeriSoundMeter { engine.sound.meter }
+    func pulse() -> SoundPulse.Moment { engine.pulse() }
+    func sound(of song: Song) -> PlayingSound? { engine.sound(of: song.key) }
+    func positionMs() -> Int64 { engine.positionMs }
+
+    private func track(_ item: EngineItem) -> EngineTrack {
+        let stream = item.stream
+        Self.log.notice("track \(item.token): \(item.song.platform.name, privacy: .public) \(stream.quality?.name ?? "-", privacy: .public) \(stream.bitrateKbps) kbps \(stream.fileExtension, privacy: .public)\(stream.isLocalFile ? " file" : "", privacy: .public)\(stream.isPreview ? " preview" : "", privacy: .public)")
+        let origin: SoundOrigin = switch stream.replacement ?? item.song.platform {
+        case .netease: .netease
+        case .bilibili: .bilibili
+        case .youtube: .youtube
+        default: .other
+        }
+        guard !stream.isLocalFile, let url = URL(string: stream.url) else {
+            return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .file(URL(filePath: stream.url)))
+        }
+        return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .stream(StreamSource(stream, url: url)))
+    }
+
+    // MARK: QueueEngineDelegate
+
+    func engine(_ engine: QueueEngine, token: Int64, playing: Bool, buffering: Bool) {
+        if playing {
+            endBackgroundTask()
+            if startedToken != token { Self.log.notice("track \(token) started") }
+            startedToken = token
+        }
+        controller?.onPlaybackChanged(token: token, playing: playing, buffering: buffering)
+    }
+
+    func engine(_ engine: QueueEngine, token: Int64, position: Int64, duration: Int64) {
+        controller?.onProgress(token: token, positionMs: position, durationMs: duration)
+    }
+
+    func engine(_ engine: QueueEngine, didEnd token: Int64) { controller?.onEnded(token: token) }
+    func engine(_ engine: QueueEngine, didAdvanceTo token: Int64) { controller?.onAdvanced(token: token) }
+
+    func engine(_ engine: QueueEngine, didFail token: Int64, message: String, isNetwork: Bool) {
+        Self.log.error("track \(token) failed: \(message, privacy: .public)")
+        controller?.onFailed(token: token, message: message, network: isNetwork)
+    }
+
+    func engine(_ engine: QueueEngine, token: Int64, didRead details: AudioDetails) { onDetails?(details) }
+
+    // MARK: 系统事件
+
+    private func configureSession() {
+        let session = AVAudioSession.sharedInstance()
+        if mixesWithOthers {
+            // 混在一起放时系统不允许按“听音乐”路由，锁屏上也不再显示播放控制
+            try? session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        } else {
+            // longFormAudio 让隔空播放和蓝牙按“听音乐”路由，切设备时不会被别的提示音打断
+            try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        }
+        output = Self.currentOutput()
+    }
+
+    private static func currentOutput() -> SoundOutput {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return SoundOutput() }
+        let route: SoundOutput.Route = switch port.portType {
+        case .builtInSpeaker, .builtInReceiver: .speaker
+        case .headphones, .lineOut: .wired
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: .bluetooth
+        case .usbAudio: .usb
+        case .HDMI: .hdmi
+        default: .other
+        }
+        return SoundOutput(route: route, name: port.portName)
+    }
+
+    private func outputMayHaveChanged() {
+        let now = Self.currentOutput()
+        guard now != output else { return }
+        output = now
+        // 设备名常带着人名，不写进日志
+        Self.log.notice("output is now \(String(describing: now.route), privacy: .public)")
+        onOutputChanged?(now)
+    }
+
+    /// 激活要等系统的音频服务答复，机器忙时能等上几百毫秒，所以放到后台做。
+    /// 第一次激活好之前引擎先按住不出声，歌曲照常开始加载
+    private func activateSession() {
+        if !isSessionActive { engine.hold() }
+        activation += 1
+        let ticket = activation
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var refusal: String?
+            do { try AVAudioSession.sharedInstance().setActive(true) } catch { refusal = errorTrail(error) }
+            await self?.sessionAnswered(ticket, refusal: refusal)
+        }
+    }
+
+    private func sessionAnswered(_ ticket: Int, refusal: String?) {
+        guard ticket == activation else { return }
+        guard let refusal else {
+            isSessionActive = true
+            engine.release()
+            return
+        }
+        // 通话中系统会拒绝。这时停在原地，不能当成这首歌坏了一首首往后跳
+        Self.log.error("audio session refused: \(refusal, privacy: .public)")
+        isSessionActive = false
+        controller?.onInterrupted()
+        onBlocked?()
+    }
+
+    private func observeSystemEvents() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers = [
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+                let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+                let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                MainActor.assumeIsolated { self?.interrupted(type, options) }
+            },
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+                let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+                MainActor.assumeIsolated {
+                    // 拔掉耳机或蓝牙断开时必须停，不能突然外放
+                    if reason == .oldDeviceUnavailable {
+                        self?.pausedByInterruption = false
+                        self?.engine.halt()
+                        self?.controller?.onInterrupted()
+                    }
+                    self?.outputMayHaveChanged()
+                }
+            },
+            center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isSessionActive = false
+                    self?.configureSession()
+                    self?.engine.rebuildAfterMediaServicesReset()
+                }
+            }
+        ]
+    }
+
+    private func interrupted(_ type: AVAudioSession.InterruptionType?, _ options: AVAudioSession.InterruptionOptions) {
+        guard let controller else { return }
+        if type == .began {
+            isSessionActive = false
+            // 系统有时先把播放器停住才来通知，这时看到的已经是“暂停”，不能当成用户自己按的
+            pausedByInterruption = pausedByInterruption || controller.current.wantsToPlay || engine.wasJustStoppedBySystem
+            Self.log.notice("interrupted by the system")
+            engine.halt()
+            controller.onInterrupted()
+        } else if type == .ended, pausedByInterruption {
+            pausedByInterruption = false
+            if options.contains(.shouldResume) { controller.resume() }
+        }
+    }
+
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "load-next-song") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+}
+
+extension StreamSource {
+    init(_ stream: ResolvedStream, url: URL) {
+        self.init(
+            key: stream.cacheKey, url: url, headers: stream.headers,
+            mimeType: stream.mimeType, fileExtension: stream.fileExtension
+        )
+    }
+}

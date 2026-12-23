@@ -1,0 +1,195 @@
+package moe.ouom.neriplayer.kmp.library
+
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import kotlin.time.Instant
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
+import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
+import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
+import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
+import moe.ouom.neriplayer.kmp.library.Database.Companion.LOCAL_FILES_ID
+
+/** 恢复之后告诉用户的几个数 */
+data class RestoreReport(val createdPlaylists: Int, val mergedPlaylists: Int, val addedSongs: Int)
+
+/**
+ * 歌单、历史、统计和不喜欢名单的备份文件，和安卓“备份歌单”导出的是同一种，两边可以互相导入。
+ *
+ * 恢复只添不减：已有的歌单补上缺的歌，没有的新建，播放次数取大的那份
+ */
+internal class LibraryBackup(private val context: LibraryContext, private val sync: LibrarySync) {
+    private val database = context.database
+
+    /** 安卓不认识的字段会跳过，所以多写了一项收藏的歌单和专辑 */
+    @Serializable
+    private class Content(
+        val version: String = "",
+        val playlists: List<SyncPlaylist> = emptyList(),
+        val favoritePlaylists: List<SyncFavoritePlaylist> = emptyList(),
+        val recentPlays: List<SyncRecentPlay> = emptyList(),
+        val legacyLyricCandidates: List<SyncSong> = emptyList(),
+        val lyricOverrides: List<SyncSong> = emptyList(),
+        val dislikeEntries: List<SyncDislikeEntry> = emptyList(),
+        val dislikeDeletions: List<SyncDislikeDeletion> = emptyList(),
+        val playbackStats: List<SyncTrackStat> = emptyList(),
+        val playbackStatBuckets: List<SyncPlaybackStatBucket> = emptyList(),
+        val playbackStatsClearedAt: Long = 0L
+    )
+
+    suspend fun write(path: String) {
+        val now = context.now()
+        sync.snapshot().use { dataset ->
+            val data = dataset.data
+            File(path).outputStream().use { file ->
+                val out = Writer(file)
+                out.raw("{\"version\":\"$VERSION\",\"timestamp\":$now")
+                out.list("playlists", SyncPlaylist.serializer(), data.playlists.filterNot { it.isDeleted })
+                out.list("favoritePlaylists", SyncFavoritePlaylist.serializer(), data.favoritePlaylists.filterNot { it.isDeleted })
+                out.list("recentPlays", SyncRecentPlay.serializer(), data.recentPlays)
+                out.list("legacyLyricCandidates", SyncSong.serializer(), emptyList())
+                out.list("lyricOverrides", SyncSong.serializer(), data.lyricOverrides)
+                out.list("dislikeEntries", SyncDislikeEntry.serializer(), data.dislikeEntries)
+                out.list("dislikeDeletions", SyncDislikeDeletion.serializer(), data.dislikeDeletions)
+                out.pages("playbackStats", SyncTrackStat.serializer(), dataset.playback.openTracks())
+                out.pages("playbackStatBuckets", SyncPlaybackStatBucket.serializer(), dataset.playback.openBuckets())
+                out.raw(",\"playbackStatsClearedAt\":${data.playbackStatsClearedAt},\"exportDate\":\"${Instant.fromEpochMilliseconds(now)}\"}")
+                out.flush()
+            }
+        }
+    }
+
+    /** 不是备份文件时返回 null */
+    suspend fun restore(path: String): RestoreReport? {
+        val file = File(path)
+        if (file.length() > MAX_BYTES) throw IOException("backup is too large")
+        val content = try {
+            Format.decodeFromString(Content.serializer(), file.readBytes().decodeToString().removePrefix("\uFEFF"))
+        } catch (_: SerializationException) {
+            return null
+        }
+        if (content.version !in SUPPORTED) return null
+        val report = context.edit {
+            val before = playlistStates()
+            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID })
+            recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT)
+            val kept = query("SELECT source, id FROM saved_collections") { it.getText(0) to it.getLong(1) }.toHashSet()
+            putSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted || (it.source to it.id) in kept })
+            addHistory(content.recentPlays)
+            adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true)
+            saveDislikeBook(dislikeBook().merging(content.dislikeEntries, content.dislikeDeletions, context.now()))
+            report
+        }
+        sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)
+        return report
+    }
+
+    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>): RestoreReport {
+        var created = 0
+        var merged = 0
+        var songs = 0
+        for (playlist in playlists) {
+            val target = existing(playlist)
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now()).also { created++ }
+            val added = addSongs(id, playlist.normalizedForDisplayOrder().songs)
+            if (target != null && added > 0) merged++
+            songs += added
+        }
+        return RestoreReport(created, merged, songs)
+    }
+
+    /** 先按编号认，再按名字认 */
+    private fun Database.Session.existing(playlist: SyncPlaylist): Long? {
+        if (SyncSystemPlaylists.isFavorites(playlist.id, playlist.name)) return FAVORITES_ID
+        return queryOne("SELECT id FROM playlists WHERE id = ?", playlist.id) { it.getLong(0) }
+            ?: queryOne("SELECT id FROM playlists WHERE name = ? AND is_favorites = 0 ORDER BY id LIMIT 1", playlist.name) { it.getLong(0) }
+    }
+
+    private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>): Int {
+        val records = songs.map { SongMapping.toSong(it) to it }.distinctBy { it.first.key }
+        addMissingSongs(records.map { it.first })
+        // 新加进来的才算，已经在歌单里的歌保持原来的位置
+        val payloads = records.associate { (song, sync) -> song.key to SyncSong.serializer().pack(sync) }
+        val added = insertOnTop(id, records.map { it.first }, context.now(), payloads)
+        adoptEdits(records.map { (song, sync) -> sync to song }, onlyMissing = true)
+        return added
+    }
+
+    private fun Database.Session.addHistory(plays: List<SyncRecentPlay>) {
+        val records = plays.map { it to SongMapping.toSong(it.song) }
+        addMissingSongs(records.map { it.second })
+        executeEach(
+            "INSERT INTO history(song_key, last_played_at, resume_ms, sync) VALUES (?, ?, ?, ?) " +
+                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = excluded.resume_ms " +
+                "WHERE excluded.last_played_at > history.last_played_at",
+            records
+        ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
+    }
+
+    /** 一条一条写，统计有几万行也不会在内存里拼成一整份 */
+    private class Writer(private val file: OutputStream) {
+        private val pending = StringBuilder()
+
+        fun raw(text: String) {
+            pending.append(text)
+            if (pending.length > BUFFER) flush()
+        }
+
+        fun <T> list(name: String, format: KSerializer<T>, items: List<T>) {
+            raw(",\"$name\":[")
+            items.forEachIndexed { index, item -> raw((if (index == 0) "" else ",") + Format.encodeToString(format, item)) }
+            raw("]")
+        }
+
+        suspend fun <T> pages(name: String, format: KSerializer<T>, cursor: SyncPlaybackCursor<T>) {
+            raw(",\"$name\":[")
+            var first = true
+            try {
+                while (true) {
+                    val page = cursor.nextPage().ifEmpty { break }
+                    for (item in page) {
+                        raw((if (first) "" else ",") + Format.encodeToString(format, item))
+                        first = false
+                    }
+                }
+            } finally {
+                cursor.close()
+            }
+            raw("]")
+        }
+
+        fun flush() {
+            file.write(pending.toString().encodeToByteArray())
+            pending.clear()
+        }
+    }
+
+    private companion object {
+        const val VERSION = "2.3"
+        val SUPPORTED = setOf("2.0", "2.1", "2.2", VERSION)
+        const val MAX_BYTES = 64L * 1024 * 1024
+        const val BUFFER = 1 shl 18
+
+        /** 安卓用 Gson 写，字段名就是属性名，没有值的写成 null 或者不写 */
+        @OptIn(ExperimentalSerializationApi::class)
+        val Format = Json {
+            encodeDefaults = true
+            explicitNulls = false
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
+    }
+}

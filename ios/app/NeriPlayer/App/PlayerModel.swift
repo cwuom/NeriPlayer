@@ -1,0 +1,189 @@
+import NeriCore
+import Observation
+import UIKit
+
+/// 播放状态在界面侧的镜像。每个字段只在真的变了时才赋值，界面就只重画用到它的那一小块
+@Observable
+final class PlayerModel {
+    private(set) var song: Song?
+    private(set) var queue: [Song] = []
+    private(set) var queueIndex = -1
+    /// 队列是从哪张本地歌单放起来的，0 表示不是
+    private(set) var queuePlaylist: Int64 = 0
+    /// 队列是从平台上哪一页放起来的
+    private(set) var queueSource: CollectionRef?
+    private(set) var isPlaying = false
+    private(set) var isBuffering = false
+    private(set) var failure: ErrorKind?
+    private(set) var durationMs: Int64 = 0
+    private(set) var repeatMode = RepeatMode.off
+    private(set) var isShuffled = false
+    private(set) var isHeartbeat = false
+    /// 心动模式补进队列的歌
+    private(set) var recommended: Set<String> = []
+    private(set) var rate: Float = 1
+    /// 每跳转一次变一下。暂停时进度条不会自己动，靠它重画
+    private(set) var seeks: Int32 = 0
+    private(set) var isPreview = false
+    /// 一起听里自己放不了，在等房主把播放地址发过来
+    private(set) var awaitsHost = false
+    private(set) var quality: AudioQuality?
+    private(set) var bitrateKbps = 0
+    /// 解码器读到的实际格式，刚换歌时还没有
+    var details: AudioDetails?
+    private(set) var sleepAt: Date?
+    private(set) var sleepsAtTrackEnd = false
+    private(set) var sleepsAtQueueEnd = false
+    private(set) var sleepFinishesSong = false
+    /// 原平台放不了时，声音实际来自哪里
+    private(set) var replacement: Platform?
+    /// 声音真的在走，歌词和进度条据此决定要不要逐帧刷新
+    private(set) var isAdvancing = false
+
+    /// 正在播放的歌的高潮和情绪，还没有结论时为空
+    var insight: SongInsight?
+
+    private(set) var artwork: UIImage?
+    private(set) var backdrop = Backdrop.neutral
+    /// 每次换歌加一；同一首歌重放也会变，动画按它触发
+    private(set) var songChanges = 0
+
+    @ObservationIgnored let controller: PlayerController
+    @ObservationIgnored private var subscription: NeriCore.Subscription?
+    @ObservationIgnored private var artworkTask: Task<Void, Never>?
+    @ObservationIgnored private let nowPlaying: NowPlayingCenter
+    @ObservationIgnored var onSkipped: ((Song, ErrorKind) -> Void)?
+    @ObservationIgnored var onSegmentSkipped: (() -> Void)?
+    @ObservationIgnored var onStateChanged: (() -> Void)?
+    /// 封面和它的颜色都备好了
+    @ObservationIgnored var onArtworkChanged: (() -> Void)?
+    @ObservationIgnored private var skippedSegments: Int32 = 0
+    /// 换歌、开始出声、时长确定时调用
+    @ObservationIgnored var trackObservers: [() -> Void] = []
+    /// 锁屏上代替歌名显示的歌词
+    @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
+
+    init(controller: PlayerController) {
+        self.controller = controller
+        nowPlaying = NowPlayingCenter(controller: controller)
+        subscription = controller.observe { [weak self] state in
+            MainActor.assumeIsolated { self?.apply(state) }
+        }
+    }
+
+    var positionMs: Int64 { controller.positionMs() }
+    var hasSong: Bool { song != nil }
+    var hasSleepTimer: Bool { sleepAt != nil || sleepsAtTrackEnd || sleepsAtQueueEnd }
+
+    /// 队列里排在后面的歌，带上在队列中的真实位置
+    var upcoming: ArraySlice<Song> {
+        queueIndex + 1 < queue.count ? queue[(queueIndex + 1)...] : []
+    }
+
+    func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
+
+    /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
+    /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
+    func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source)
+    }
+
+    func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source)
+    }
+
+    /// 立刻放这一首，原来的队列留着
+    func playNow(_ song: Song) { controller.playNow(song: song) }
+
+    func togglePlay() { controller.togglePlay() }
+    func next() { controller.next() }
+    func previous() { controller.previous() }
+
+    func seek(to ms: Int64) {
+        controller.seekTo(positionMs: ms)
+    }
+
+    private func apply(_ state: PlayerState) {
+        let current = state.queue.current
+        let before = (song?.key, isAdvancing, durationMs)
+        if song != current {
+            let changed = song?.key != current?.key
+            // 自己换了封面时歌还是那一首
+            let hasNewCover = !changed && song?.coverUrl != current?.coverUrl
+            song = current
+            if hasNewCover { loadArtwork(for: current) }
+            if changed {
+                songChanges += 1
+                insight = nil
+                lyric = nil
+                details = nil
+                loadArtwork(for: current)
+            }
+        }
+        // 队列对象没换就不用重新桥接整张列表
+        if lastQueue !== state.queue {
+            lastQueue = state.queue
+            let songs = state.queue.songs
+            if songs != queue { queue = songs }
+            set(\.queueIndex, Int(state.queue.index))
+            set(\.queuePlaylist, state.queue.playlistId)
+            set(\.queueSource, state.queue.source)
+            set(\.repeatMode, state.queue.repeat)
+            set(\.isShuffled, state.queue.shuffled)
+            set(\.isHeartbeat, state.queue.heartbeat)
+            set(\.recommended, state.queue.recommended)
+        }
+        set(\.isPlaying, state.wantsToPlay)
+        set(\.isBuffering, state.status == .loading || state.status == .buffering)
+        set(\.isAdvancing, state.status == .playing)
+        set(\.failure, state.error)
+        set(\.awaitsHost, state.awaitsRoomStream)
+        set(\.durationMs, state.durationMs)
+        set(\.rate, state.rate)
+        set(\.seeks, state.seeks)
+        set(\.isPreview, state.stream?.isPreview ?? false)
+        set(\.quality, state.stream?.quality)
+        set(\.bitrateKbps, Int(state.stream?.bitrateKbps ?? 0))
+        set(\.sleepAt, state.sleepAtMs > 0 ? Date(timeIntervalSince1970: Double(state.sleepAtMs) / 1000) : nil)
+        set(\.sleepsAtTrackEnd, state.sleepAtTrackEnd)
+        set(\.sleepsAtQueueEnd, state.sleepAtQueueEnd)
+        set(\.sleepFinishesSong, state.sleepFinishesSong)
+        set(\.replacement, state.stream?.replacement)
+        nowPlaying.update(state, artwork: artwork, lyric: lyric)
+        if before != (song?.key, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
+        onStateChanged?()
+        if state.skippedSegments > skippedSegments { onSegmentSkipped?() }
+        skippedSegments = state.skippedSegments
+        if let skipped = state.skippedSong, let reason = state.skippedReason {
+            onSkipped?(skipped, reason)
+            controller.consumeSkipNotice()
+        }
+    }
+
+    @ObservationIgnored private var lastQueue: PlayQueue?
+
+    private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<PlayerModel, Value>, _ value: Value) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+
+    private func loadArtwork(for song: Song?) {
+        artworkTask?.cancel()
+        guard let song, let reference = song.coverUrl else {
+            artwork = nil
+            backdrop = .neutral
+            onArtworkChanged?()
+            return
+        }
+        // 新封面到之前留着旧的，避免闪一下空白
+        artworkTask = Task {
+            let image = await ImagePipeline.shared.image(reference, pixels: 1080)
+            guard !Task.isCancelled else { return }
+            artwork = image
+            nowPlaying.update(controller.current, artwork: image, lyric: lyric)
+            let next = if let cover = image?.cgImage { await Backdrop.make(from: cover) } else { Backdrop.neutral }
+            guard !Task.isCancelled else { return }
+            backdrop = next
+            onArtworkChanged?()
+        }
+    }
+}

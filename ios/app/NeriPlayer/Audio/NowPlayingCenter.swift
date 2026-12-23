@@ -1,0 +1,104 @@
+import MediaPlayer
+import NeriCore
+import UIKit
+
+/// 锁屏、控制中心、灵动岛和耳机按键
+final class NowPlayingCenter {
+    private let controller: PlayerController
+    private var shownKey: String?
+    private var shownArtwork: UIImage?
+    private var shownPlaying: Bool?
+    private var shownDuration: Int64 = -1
+    private var shownRate: Float = 0
+    private var shownSeeks: Int32 = -1
+    private var shownLyric: String?
+
+    init(controller: PlayerController) {
+        self.controller = controller
+        registerCommands()
+    }
+
+    func update(_ state: PlayerState, artwork: UIImage?, lyric: String?) {
+        guard let song = state.queue.current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
+            shownKey = nil
+            return
+        }
+        let playing = state.status == .playing
+        guard shownKey != song.key || shownArtwork !== artwork || shownPlaying != playing
+            || shownDuration != state.durationMs || shownRate != state.rate || shownSeeks != state.seeks || shownLyric != lyric
+        else { return }
+        shownKey = song.key
+        shownArtwork = artwork
+        shownPlaying = playing
+        shownDuration = state.durationMs
+        shownRate = state.rate
+        shownSeeks = state.seeks
+        shownLyric = lyric
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: lyric ?? song.title,
+            MPMediaItemPropertyArtist: lyric == nil ? song.artist : [song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "),
+            MPMediaItemPropertyAlbumTitle: song.album,
+            MPMediaItemPropertyPlaybackDuration: Double(state.durationMs) / 1000,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(controller.positionMs()) / 1000,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? Double(state.rate) : 0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(state.rate),
+            MPNowPlayingInfoPropertyPlaybackQueueIndex: Int(state.queue.index),
+            MPNowPlayingInfoPropertyPlaybackQueueCount: state.queue.songs.count
+        ]
+        if let artwork { info[MPMediaItemPropertyArtwork] = Self.artwork(artwork) }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        // 真机按音频会话判断是否在放，模拟器和 Mac 上要自己说
+        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
+    }
+
+    /// 在锁屏上拖动后立刻写回去，否则进度会先弹回原处
+    private func refreshPosition(_ ms: Int64, playing: Bool, rate: Float) {
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(ms) / 1000
+        center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = playing ? Double(rate) : 0
+    }
+
+    /// 系统会在自己的线程上要图，闭包不能带主线程隔离
+    private nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    private func registerCommands() {
+        let commands = MPRemoteCommandCenter.shared()
+        on(commands.playCommand) { $0.resume() }
+        on(commands.pauseCommand) { $0.pause() }
+        on(commands.togglePlayPauseCommand) { $0.togglePlay() }
+        on(commands.nextTrackCommand) { $0.next() }
+        on(commands.previousTrackCommand) { $0.previous() }
+        commands.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let target = Int64(event.positionTime * 1000)
+            return onMain {
+                guard let self, self.controller.current.song != nil else { return .noActionableNowPlayingItem }
+                self.controller.seekTo(positionMs: target)
+                self.refreshPosition(target, playing: self.controller.current.status == .playing, rate: self.controller.current.rate)
+                return .success
+            }
+        }
+        commands.skipForwardCommand.isEnabled = false
+        commands.skipBackwardCommand.isEnabled = false
+    }
+
+    private func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlayerController) -> Void) {
+        command.addTarget { @Sendable [weak self] _ in
+            onMain {
+                guard let self, self.controller.current.song != nil else { return .noActionableNowPlayingItem }
+                action(self.controller)
+                return .success
+            }
+        }
+    }
+}
+
+/// 锁屏、耳机和车机的按键不保证从主线程过来，系统又要当场拿到结果
+private nonisolated func onMain(_ work: @MainActor () -> MPRemoteCommandHandlerStatus) -> MPRemoteCommandHandlerStatus {
+    Thread.isMainThread ? MainActor.assumeIsolated(work) : DispatchQueue.main.sync { MainActor.assumeIsolated(work) }
+}

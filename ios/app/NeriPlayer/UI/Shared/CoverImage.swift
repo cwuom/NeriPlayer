@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// 方形封面。先显示占位，图到了淡入；内存里有的直接显示，不闪
+struct CoverImage: View {
+    let reference: String?
+    let size: CGFloat
+    var cornerRadius: CGFloat = 8
+    var symbol = "music.note"
+    /// 大卡片用不着满分辨率，少占内存
+    var maxPixels = 1080
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var picture = Fetched<UIImage>()
+
+    private var image: UIImage? {
+        let pixels = min(maxPixels, Int(size * displayScale))
+        return picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: pixels) }) {
+            await ImagePipeline.shared.image($0, pixels: pixels)
+        }
+    }
+
+    var body: some View {
+        let image = image
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return ZStack {
+            Rectangle().fill(.fill.tertiary)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .transition(.opacity)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: size * (size < 40 ? 0.46 : 0.3), weight: .medium))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+        // 断网时没取到的，再次出现时重试
+        .onAppear { _ = self.image }
+    }
+}
+
+/// 一个标识对应一份要异步取的东西。从 `body` 里发起，不靠 `task`：
+/// 页面被别的页面盖住时插进来的视图，系统不会补发出现事件，图会一直空着
+@Observable
+final class Fetched<Value> {
+    private var fetched: (key: String, value: Value)?
+    /// 本来就在内存里的也要自己留着：进后台时缓存会被系统清掉，回来得还在。留住它不会让界面多刷新一次
+    @ObservationIgnored private var held: (key: String, value: Value)?
+    @ObservationIgnored private var requested: String?
+
+    func value(for key: String?, ready: (String) -> Value? = { _ in nil }, fetch: @escaping (String) async -> Value?) -> Value? {
+        guard let key else { return nil }
+        if let fetched, fetched.key == key { return fetched.value }
+        if let held, held.key == key { return held.value }
+        if let value = ready(key) {
+            held = (key, value)
+            return value
+        }
+        guard requested != key else { return nil }
+        requested = key
+        Task { [weak self] in
+            let value = await fetch(key)
+            guard let self, requested == key else { return }
+            requested = nil
+            guard let value else { return }
+            withAnimation(.easeOut(duration: 0.22)) { self.fetched = (key, value) }
+        }
+        return nil
+    }
+}

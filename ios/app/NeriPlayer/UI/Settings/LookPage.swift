@@ -1,0 +1,231 @@
+import PhotosUI
+import SwiftUI
+
+/// 主题与背景：深浅色、主题色、背景图、播放页背景和应用图标
+struct LookPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var picked: PhotosPickerItem?
+    @State private var isReading = false
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        Form {
+            Section {
+                Picker("深浅色", selection: $settings.appearance) { ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) } }
+                AccentPicker()
+            }
+            Section {
+                let hasPicture = app.wallpaper.image != nil, isReading = isReading
+                PhotosPicker(selection: $picked, matching: .images) {
+                    HStack {
+                        Label(hasPicture ? "换背景图" : "选背景图", systemImage: "photo")
+                        Spacer()
+                        if isReading { ProgressView() }
+                    }
+                }
+                if app.wallpaper.image != nil {
+                    slider("模糊", value: $settings.look.wallpaperBlur, in: LookSettings.blurRange) { Text($0, format: .number.precision(.fractionLength(0))) }
+                    slider("浓淡", value: $settings.look.wallpaperOpacity, in: LookSettings.opacityRange) { Text($0, format: .percent.precision(.fractionLength(0))) }
+                    Button("清除背景", role: .destructive) { app.wallpaper.remove() }
+                }
+            } header: { Text("背景图片") } footer: { Text("铺在各个页面后面，播放页用的是封面的颜色，不受影响。") }
+            Section {
+                Picker("播放页背景", selection: $settings.look.playerBackground) {
+                    ForEach(PlayerBackgroundStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                switch settings.look.playerBackground {
+                case .flowing: Toggle("跟着音乐起伏", isOn: $settings.look.followsMusic)
+                case .blurred:
+                    slider("模糊", value: $settings.look.coverBlur, in: LookSettings.coverBlurRange) { Text($0, format: .number.precision(.fractionLength(0))) }
+                    slider("调暗", value: $settings.look.coverShade, in: LookSettings.coverShadeRange) { Text($0, format: .percent.precision(.fractionLength(0))) }
+                case .plain: EmptyView()
+                }
+            } header: { Text("播放页背景") } footer: { Text("低电量模式和“减弱动态效果”打开时，流体会停下来。") }
+            Section("应用图标") { AppIconPicker() }
+        }
+        .animation(Motion.gentle, value: app.wallpaper.image == nil)
+        .animation(Motion.gentle, value: settings.look.playerBackground)
+        .navigationTitle("主题与背景")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: settings.look.wallpaperBlur) { _, value in app.wallpaper.render(blur: value) }
+        .onChange(of: settings.look.followsMusic) { app.sound.reload() }
+        .onChange(of: settings.look.playerBackground) { app.sound.reload() }
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            isReading = true
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let isSet = if let data { await app.wallpaper.set(data, blur: settings.look.wallpaperBlur) } else { false }
+                isReading = false
+                picked = nil
+                if !isSet { app.show("这张图片打不开，换一张试试", symbol: "photo.badge.exclamationmark") }
+            }
+        }
+    }
+
+    private func slider(_ title: LocalizedStringKey, value: Binding<Double>, in range: ClosedRange<Double>, @ViewBuilder label: (Double) -> Text) -> some View {
+        VStack(spacing: 6) {
+            LabeledContent(title) { label(value.wrappedValue).monospacedDigit() }
+            Slider(value: value, in: range) { Text(title) }
+        }
+    }
+}
+
+extension PlayerBackgroundStyle {
+    var title: LocalizedStringKey {
+        switch self {
+        case .flowing: "流体"
+        case .blurred: "模糊的封面"
+        case .plain: "封面主色"
+        }
+    }
+}
+
+/// 一排色点，选中的那个带勾，最后一个是自己挑
+struct AccentPicker: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let selection = app.settings.accent
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("主题色")
+                Spacer()
+                Text(selection.title).foregroundStyle(.secondary)
+            }
+            HStack {
+                ForEach(AccentChoice.presets) { choice in
+                    Button { withAnimation(Motion.snappy) { app.settings.accent = choice } } label: {
+                        Circle()
+                            .fill(choice.color)
+                            .frame(width: 30, height: 30)
+                            .overlay {
+                                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(choice.onColor).opacity(choice == selection ? 1 : 0)
+                            }
+                            .contentShape(.circle.inset(by: -5))
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(choice.title)
+                    .accessibilityAddTraits(choice == selection ? .isSelected : [])
+                    Spacer(minLength: 0)
+                }
+                ColorPicker("自定义颜色", selection: custom, supportsOpacity: false)
+                    .labelsHidden()
+                    .overlay {
+                        // 点击要落到下面的取色器上
+                        if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false) }
+                    }
+            }
+        }
+        .padding(.vertical, 4)
+        .haptic(.selection, trigger: selection)
+    }
+
+    private var custom: Binding<Color> {
+        .init(get: { Color(hex: app.settings.look.customAccent) }, set: { color in
+            app.settings.look.customAccent = AccentShade.hex(UIColor(color))
+            app.settings.accent = .custom
+        })
+    }
+}
+
+/// 和安卓端同一套图标
+enum AppIconChoice: String, CaseIterable, Identifiable {
+    case classic = "Classic", sakura = "Sakura", minimal = "Minimal", wave = "Wave", ribbon = "Ribbon", gold = "Gold", vinyl = "Vinyl", cassette = "Cassette", ink = "Ink"
+
+    var id: Self { self }
+    /// 默认图标在系统里没有名字
+    var systemName: String? { self == .classic ? nil : "AppIcon\(rawValue)" }
+    static var current: AppIconChoice { allCases.first { $0.systemName == UIApplication.shared.alternateIconName } ?? .classic }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .classic: "经典"
+        case .sakura: "樱"
+        case .minimal: "极简"
+        case .wave: "律动"
+        case .ribbon: "丝结"
+        case .gold: "黑金"
+        case .vinyl: "黑胶"
+        case .cassette: "磁带"
+        case .ink: "远山"
+        }
+    }
+}
+
+struct AppIconPicker: View {
+    @Environment(AppModel.self) private var app
+    @State private var current = AppIconChoice.current
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 12)], spacing: 16) {
+            ForEach(AppIconChoice.allCases) { choice in
+                let isOn = choice == current
+                Button { change(choice) } label: {
+                    VStack(spacing: 7) {
+                        Image("Icon\(choice.rawValue)")
+                            .resizable()
+                            .frame(width: 60, height: 60)
+                            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                            .padding(4)
+                            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.tint, lineWidth: 2.5).opacity(isOn ? 1 : 0) }
+                        Text(choice.title).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.pressable(0.94))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
+        .animation(Motion.snappy, value: current)
+        .haptic(.selection, trigger: current)
+    }
+
+    private func change(_ choice: AppIconChoice) {
+        guard choice != current else { return }
+        Task {
+            do {
+                try await UIApplication.shared.setAlternateIconName(choice.systemName)
+                current = choice
+            } catch { app.show("系统没有换成这个图标，请稍后再试", symbol: "exclamationmark.triangle") }
+        }
+    }
+}
+
+/// 首页放哪些内容、谁在前面
+struct HomeLayoutPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let layout = app.settings.home
+        List {
+            Section {
+                ForEach(layout.blocks) { block in
+                    Toggle(isOn: .init(get: { !layout.hidden.contains(block.id) }, set: { isOn in
+                        if isOn { app.settings.home.hidden.remove(block.id) } else { app.settings.home.hidden.insert(block.id) }
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(block.title)
+                            if case .shelf(let id) = block, !id.isAvailable(app.accounts) {
+                                Text(id == .serverRecent || id == .serverRandom ? "添加音乐服务器后显示" : "登录网易云音乐后显示").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .onMove { from, to in
+                    var blocks = layout.blocks
+                    blocks.move(fromOffsets: from, toOffset: to)
+                    app.settings.home.order = blocks.map(\.id)
+                }
+            } footer: { Text("拖动右边的横线调整先后，最上面的大卡片固定显示。没有内容的栏目会自动收起来。") }
+            Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.home = HomeLayout() } }.disabled(layout == HomeLayout())
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("首页内容")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

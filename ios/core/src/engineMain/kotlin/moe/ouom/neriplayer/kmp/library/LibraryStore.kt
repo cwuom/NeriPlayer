@@ -1,0 +1,447 @@
+package moe.ouom.neriplayer.kmp.library
+
+import androidx.sqlite.SQLiteStatement
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.sync.SyncLocalPlaylistPlaybackStat
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
+import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.sync.identity.stableKey
+import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
+import moe.ouom.neriplayer.kmp.library.Database.Companion.LOCAL_FILES_ID
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.LenientJson
+
+data class LocalPlaylist(
+    val id: Long,
+    val name: String,
+    val songCount: Int,
+    /** 前几首歌里不重复的封面，最多四张 */
+    val covers: List<String>,
+    /** 从这张歌单里播放并计入统计的次数 */
+    val playCount: Long = 0
+) {
+    val coverUrl: String? get() = covers.firstOrNull()
+    val isFavorites: Boolean get() = id == FAVORITES_ID
+    /** 扫描到的本地文件，内容跟着文件走，不能手动增删 */
+    val isLocalFiles: Boolean get() = id == LOCAL_FILES_ID
+    val isSystem: Boolean get() = isFavorites || isLocalFiles
+}
+
+data class DownloadRecord(
+    val song: Song,
+    val fileName: String,
+    val sizeBytes: Long,
+    val mimeType: String?,
+    val quality: String?
+)
+
+/** 扫描到的一个本地文件 */
+data class LocalFile(val song: Song, val relativePath: String, val sizeBytes: Long, val modifiedAt: Long)
+
+data class PlayedSong(val song: Song, val playCount: Int, val lastPlayedAt: Long)
+
+internal class LibraryStore(private val context: LibraryContext) {
+    private val database get() = context.database
+    private fun now() = context.now()
+
+    // region 歌单
+
+    /** 我喜欢的音乐在最前，本地文件在最后，中间是自己建的 */
+    suspend fun playlists(): List<LocalPlaylist> = database.use {
+        val covers = query(
+            """SELECT ranked.playlist_id, s.payload FROM (
+                SELECT playlist_id, song_key, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY position) AS place
+                FROM playlist_items
+            ) ranked JOIN songs s ON s.song_key = ranked.song_key WHERE ranked.place <= $COVER_CANDIDATES
+            ORDER BY ranked.playlist_id, ranked.place"""
+        ) { row -> row.getLong(0) to decodeSong(row.getText(1))?.coverUrl }.groupBy({ it.first }, { it.second })
+        val plays = syncRows(SyncRowKind.PLAYLIST_PLAY, SyncLocalPlaylistPlaybackStat.serializer()).associate { it.playlistId to it.totalPlayCount }
+        val saved = query(
+            """SELECT p.id, p.name, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id)
+            FROM playlists p ORDER BY p.is_favorites DESC, p.position, p.id"""
+        ) { row ->
+            LocalPlaylist(
+                id = row.getLong(0),
+                name = row.getText(1),
+                songCount = row.getLong(2).toInt(),
+                covers = covers[row.getLong(0)].orEmpty().filterNotNull().distinct().take(4),
+                playCount = plays[row.getLong(0)] ?: 0L
+            )
+        }
+        val fileCovers = query("$LOCAL_SONGS LIMIT $COVER_CANDIDATES", map = ::readSong).mapNotNull { it?.coverUrl }.distinct().take(4)
+        val fileCount = queryOne("SELECT COUNT(*) FROM local_songs") { it.getLong(0).toInt() } ?: 0
+        saved + LocalPlaylist(LOCAL_FILES_ID, "本地文件", fileCount, fileCovers, plays[LOCAL_FILES_ID] ?: 0L)
+    }
+
+    suspend fun createPlaylist(name: String): Long = context.edit { created(checkedPlaylistName(name, exceptId = 0)) }
+
+    /** 把一批歌存成新歌单，返回最后用的名字：太长会截短，重名会加上序号 */
+    suspend fun savePlaylist(name: String, songs: List<Song>): String = context.edit {
+        freePlaylistName(name).also { title -> created(title, songs) }
+    }
+
+    /** 导入外部歌单：同名的接着往里加，已有的歌跳过，返回歌单编号和真正加进去的数量 */
+    suspend fun importInto(name: String, songs: List<Song>): Pair<Long, Int> = context.edit {
+        val title = name.trim()
+        val existing = query("SELECT id, name FROM playlists WHERE is_favorites = 0") { it.getLong(0) to it.getText(1) }
+            .firstOrNull { it.second.trim().equals(title, ignoreCase = true) }?.first
+        if (existing != null) return@edit existing to recording(listOf(existing), now(), PlaylistAction.IMPORT) { insertOnTop(existing, songs, now()) }
+        created(checkedPlaylistName(title, exceptId = 0), songs, PlaylistAction.IMPORT) to songs.distinctBy { it.key }.size
+    }
+
+    private fun Database.Session.created(title: String, songs: List<Song> = emptyList(), action: PlaylistAction = PlaylistAction.CREATE): Long {
+        val id = insertPlaylist(title, now())
+        if (songs.isNotEmpty()) insertOnTop(id, songs, now())
+        recordChange(emptyList(), playlistStates(listOf(id)), now(), action)
+        return id
+    }
+
+    suspend fun renamePlaylist(id: Long, name: String) = context.edit {
+        val title = checkedPlaylistName(name, exceptId = id)
+        recording(listOf(id), now()) {
+            execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ? AND is_favorites = 0", title, now(), id)
+        }
+    }
+
+    suspend fun deletePlaylists(ids: List<Long>) = context.edit {
+        val own = ids.filterNot { it.isSystemPlaylist }
+        recording(own, now()) { deletePlaylistRows(own, now()) }
+    }
+
+    suspend fun reorderPlaylists(ids: List<Long>) = context.edit {
+        val current = query("SELECT id FROM playlists WHERE is_favorites = 0 ORDER BY position, id") { it.getLong(0) }
+        val ordered = (ids.filter(current::contains) + current).distinct()
+        if (ordered == current) return@edit
+        val time = context.now()
+        // 歌单之间的顺序属于全局状态，全部刷新修改时间，同步才看得出顺序变了
+        executeEach("UPDATE playlists SET position = ?, updated_at = ? WHERE id = ?", ordered.withIndex().toList()) { (index, id) ->
+            arrayOf(index + 1L, time, id)
+        }
+    }
+
+    /** 歌单自己保存的顺序，不看显示时用的排序方式 */
+    suspend fun playlistSongs(id: Long): List<Song> = if (id == LOCAL_FILES_ID) localSongs() else database.use {
+        query(
+            "SELECT s.payload FROM playlist_items i JOIN songs s ON s.song_key = i.song_key " +
+                "WHERE i.playlist_id = ? ORDER BY i.position",
+            id, map = ::readSong
+        ).filterNotNull()
+    }
+
+    /** 每首歌的加入时间和播放统计 */
+    suspend fun songFacts(id: Long): Map<String, SongFacts> = database.use {
+        val source = if (id == LOCAL_FILES_ID) "SELECT song_key, added_at AS joined_at FROM local_songs" else
+            "SELECT song_key, joined_at FROM playlist_items WHERE playlist_id = $id"
+        query(
+            "SELECT i.song_key, i.joined_at, COALESCE(SUM(t.play_count), 0), COALESCE(SUM(t.heard_ms), 0), COALESCE(MAX(t.last_played_at), 0) " +
+                "FROM ($source) i LEFT JOIN track_stats t ON t.song_key = i.song_key GROUP BY i.song_key"
+        ) { it.getText(0) to SongFacts(it.getLong(1), it.getLong(2), it.getLong(3), it.getLong(4)) }.toMap()
+    }
+
+    fun notifyChanged() = context.notifyChanged()
+
+    suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = context.edit { recording(listOf(id), now()) { insertOnTop(id, songs, now()) } }
+
+    suspend fun removeFromPlaylist(id: Long, keys: List<String>) = context.edit { recording(listOf(id), now()) { removeItems(id, keys, now()) } }
+
+    suspend fun reorderPlaylist(id: Long, keys: List<String>, action: PlaylistAction? = null) = context.edit {
+        recording(listOf(id), now(), action) { writeOrder(id, keys, now()) }
+    }
+
+    // endregion
+
+    // region 喜欢
+
+    /** 第一次打开，曲库刚建好 */
+    suspend fun isNew(): Boolean = database.use { queryOne("SELECT 1 FROM playlists WHERE id = ?", FAVORITES_ID) { true } != true }
+
+    suspend fun ensureFavorites() = database.transaction { insertFavorites() }
+
+    private fun Database.Session.insertFavorites() {
+        // 修改时间写 0：刚装好的空歌单不该盖过其他设备上的
+        execute(
+            "INSERT OR IGNORE INTO playlists(id, name, position, created_at, updated_at, is_favorites) VALUES (?, ?, 0, ?, 0, 1)",
+            FAVORITES_ID, "我喜欢的音乐", now()
+        )
+    }
+
+    suspend fun favoriteKeys(): Set<String> = database.use {
+        query("SELECT song_key FROM playlist_items WHERE playlist_id = ?", FAVORITES_ID) { it.getText(0) }.toSet()
+    }
+
+    suspend fun setFavorite(song: Song, favorite: Boolean) = context.edit {
+        insertFavorites()
+        recording(listOf(FAVORITES_ID), now()) {
+            if (favorite) insertOnTop(FAVORITES_ID, listOf(song), now()) else removeItems(FAVORITES_ID, listOf(song.key), now())
+        }
+    }
+
+    // endregion
+
+    // region 播放历史
+
+    suspend fun recordPlay(song: Song): Unit = context.change {
+        saveSongs(listOf(song))
+        execute(
+            "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
+                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = 0",
+            song.key, now()
+        )
+        keepEdits(listOf(song))
+        removeSyncRows(SyncRowKind.PLAY_DELETION, listOfNotNull(SongMapping.toSync(song)?.stableKey()))
+    }
+
+    /** 长音频听到哪了，只记已经在历史里的；不通知界面，列表没有变化 */
+    suspend fun rememberPosition(song: Song, positionMs: Long) {
+        database.transaction {
+            execute(
+                "UPDATE history SET resume_ms = ?, last_played_at = MAX(last_played_at, ?) WHERE song_key = ? AND resume_ms != ?",
+                positionMs, now(), song.key, positionMs
+            )
+        }
+        context.noteChange()
+    }
+
+    suspend fun rememberedPosition(song: Song): Long = database.use {
+        queryOne("SELECT resume_ms FROM history WHERE song_key = ?", song.key) { it.getLong(0) } ?: 0L
+    }
+
+    suspend fun recentlyPlayed(limit: Int): List<PlayedSong> = history("h.last_played_at DESC", limit)
+
+    suspend fun mostPlayed(limit: Int): List<PlayedSong> = history("COALESCE(t.play_count, 0) DESC, h.last_played_at DESC", limit)
+
+    private suspend fun history(order: String, limit: Int): List<PlayedSong> = database.use {
+        query(
+            "SELECT s.payload, COALESCE(t.play_count, 0), h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key " +
+                "LEFT JOIN (SELECT song_key, SUM(play_count) AS play_count FROM track_stats GROUP BY song_key) t ON t.song_key = h.song_key " +
+                "ORDER BY $order LIMIT ?",
+            limit
+        ) { row -> readSong(row)?.let { PlayedSong(it, row.getLong(1).toInt(), row.getLong(2)) } }.filterNotNull()
+    }
+
+    suspend fun clearHistory() = context.edit { removeHistory(query("SELECT song_key FROM history") { it.getText(0) }) }
+
+    suspend fun removeFromHistory(keys: List<String>) = context.edit { removeHistory(keys) }
+
+    private fun Database.Session.removeHistory(keys: List<String>) {
+        val time = now()
+        val device = syncDeviceId()
+        val deletions = keys.mapNotNull { key ->
+            queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { row ->
+                PlayIdentity(row.syncIdentity(1))
+            }?.identity?.let { SyncRecentPlayDeletion(it.id, it.album, it.mediaUri, time, device) }
+        }
+        putSyncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer(), deletions, SyncRecentPlayDeletion::stableKey)
+        executeEach("DELETE FROM history WHERE song_key = ?", keys) { arrayOf(it) }
+    }
+
+    private class PlayIdentity(val identity: SongIdentity?)
+
+    // endregion
+
+    /** 喜欢、歌单、本地和下载里的歌，每首只出现一次，连同加进来的时间，新的在前 */
+    suspend fun librarySongs(): List<Pair<Song, Long>> = database.use {
+        query(
+            "SELECT s.payload, MAX(a.added_at) FROM (SELECT song_key, added_at FROM playlist_items " +
+                "UNION ALL SELECT song_key, added_at FROM local_songs UNION ALL SELECT song_key, completed_at FROM downloads) a " +
+                "JOIN songs s ON s.song_key = a.song_key GROUP BY a.song_key ORDER BY 2 DESC"
+        ) { row -> readSong(row)?.let { it to row.getLong(1) } }.filterNotNull()
+    }
+
+    // region 本地歌曲
+
+    suspend fun localSongs(): List<Song> = database.use {
+        query(LOCAL_SONGS, map = ::readSong).filterNotNull()
+    }
+
+    suspend fun localPath(key: String): String? = database.use {
+        queryOne("SELECT relative_path FROM local_songs WHERE song_key = ?", key) { it.getText(0) }
+    }
+
+    /** 相对路径对应的修改时间和大小，扫描时跳过没变的文件 */
+    suspend fun localFileStamps(): Map<String, String> = database.use { stamps(null) + hiddenFiles() }
+
+    private fun Database.Session.stamps(keys: List<String>?): Map<String, String> {
+        val filter = keys?.let { "WHERE song_key IN (${it.joinToString(",") { "?" }})" }.orEmpty()
+        return query("SELECT relative_path, size_bytes, modified_at FROM local_songs $filter", *keys.orEmpty().toTypedArray()) {
+            it.getText(0) to "${it.getLong(1)}:${it.getLong(2)}"
+        }.toMap()
+    }
+
+    /** 从列表里移走、但文件还留着的。扫描时当作没变过的文件，不会又冒出来 */
+    private fun Database.Session.hiddenFiles(): Map<String, String> =
+        value(KEY_HIDDEN)?.let { runCatching { LenientJson.decodeFromString(HIDDEN_FILES, it) }.getOrNull() }.orEmpty()
+
+    suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }
+
+    /** 只从“本地文件”里移走，文件和其他歌单不受影响 */
+    suspend fun hideLocalSongs(keys: List<String>) = context.change {
+        keys.chunked(MAX_ARGUMENTS).forEach { part ->
+            setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hiddenFiles() + stamps(part)))
+            executeEach("DELETE FROM local_songs WHERE song_key = ?", part) { arrayOf(it) }
+        }
+    }
+
+    /** 之后要重新扫描一次，移走的文件才会回来 */
+    suspend fun restoreHiddenFiles() = context.change { setValue(KEY_HIDDEN, null) }
+
+    /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外 */
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) {
+        context.change {
+            val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
+                LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
+            }
+            val files = if (changed.isEmpty() || rows.isEmpty()) changed else keepIdentity(rows, changed, existingPaths)
+            val kept = files.mapTo(HashSet()) { it.song.key }
+            val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
+            // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
+            executeEach("DELETE FROM local_songs WHERE song_key = ?", stale + kept) { arrayOf(it) }
+            executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it) }
+            executeEach("DELETE FROM history WHERE song_key = ?", stale) { arrayOf(it) }
+            saveSongs(files.map { it.song })
+            val addedAt = rows.associate { it.key to it.addedAt }
+            val time = now()
+            executeEach("INSERT INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at) VALUES (?, ?, ?, ?, ?)", files) {
+                arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time)
+            }
+        }
+    }
+
+    private class LocalRow(val key: String, val path: String, val size: Long, val addedAt: Long)
+
+    /**
+     * 标识是按第一次见到的路径算的。文件挪了位置或者改了名还是同一首歌，
+     * 继续用原来的标识，歌单、喜欢和历史才不会丢。大小和时长都一样就当作同一个文件
+     */
+    private fun Database.Session.keepIdentity(rows: List<LocalRow>, changed: List<LocalFile>, existingPaths: Set<String>): List<LocalFile> {
+        val arrived = changed.associateBy { it.relativePath }
+        val displaced = rows.filter { row -> row.path !in existingPaths || arrived[row.path]?.let { it.sizeBytes != row.size } == true }
+            .groupBy { row -> row.size to queryOne("SELECT payload FROM songs WHERE song_key = ?", row.key) { it.getText(0) }?.let(::decodeSong)?.durationMs }
+            .mapValues { ArrayDeque(it.value) }
+        val byPath = rows.associateBy { it.path }
+        val matched = changed.associateWith { file ->
+            displaced[file.sizeBytes to file.song.durationMs]?.removeFirstOrNull()?.key
+        }
+        val used = matched.values.filterNotNullTo(HashSet())
+        // 内容换了但位置没变，多半是改过标签
+        val settled = changed.associateWith { file ->
+            matched[file] ?: byPath[file.relativePath]?.key?.takeIf { used.add(it) }
+        }
+        used += rows.map { it.key }
+        return changed.map { file ->
+            val key = settled[file]
+            val id = when {
+                key != null -> key.removePrefix(LOCAL_PREFIX)
+                used.add(file.song.key) -> return@map file
+                // 这个位置以前那首已经挪走，标识还在用
+                else -> generateSequence(2) { it + 1 }.map { "${file.song.id}-$it" }.first { used.add(LOCAL_PREFIX + it) }
+            }
+            file.copy(song = file.song.copy(id = id))
+        }
+    }
+
+    // endregion
+
+    // region 下载
+
+    suspend fun downloads(): List<DownloadRecord> = database.use {
+        query(
+            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d " +
+                "JOIN songs s ON s.song_key = d.song_key ORDER BY d.completed_at DESC",
+            map = ::readDownload
+        ).filterNotNull()
+    }
+
+    suspend fun download(key: String): DownloadRecord? = database.use {
+        query(
+            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d " +
+                "JOIN songs s ON s.song_key = d.song_key WHERE d.song_key = ?",
+            key, map = ::readDownload
+        ).firstOrNull()
+    }
+
+    suspend fun saveDownload(record: DownloadRecord) {
+        context.change {
+            saveSongs(listOf(record.song))
+            execute(
+                "INSERT OR REPLACE INTO downloads(song_key, file_name, size_bytes, mime_type, quality, completed_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                record.song.key, record.fileName, record.sizeBytes, record.mimeType, record.quality, now()
+            )
+        }
+    }
+
+    suspend fun setDownloadSize(key: String, bytes: Long) {
+        context.change { execute("UPDATE downloads SET size_bytes = ? WHERE song_key = ?", bytes, key) }
+    }
+
+    suspend fun removeDownload(key: String) {
+        context.change { execute("DELETE FROM downloads WHERE song_key = ?", key) }
+    }
+
+    private fun readDownload(row: SQLiteStatement): DownloadRecord? = readSong(row)?.let {
+        DownloadRecord(
+            song = it,
+            fileName = row.getText(1),
+            sizeBytes = row.getLong(2),
+            mimeType = if (row.isNull(3)) null else row.getText(3),
+            quality = if (row.isNull(4)) null else row.getText(4)
+        )
+    }
+
+    // endregion
+
+    // region 搜索记录与键值
+
+    suspend fun searchHistory(): List<String> = database.use {
+        query("SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?", MAX_SEARCHES) { it.getText(0) }
+    }
+
+    suspend fun rememberSearch(query: String) {
+        val text = query.trim().ifEmpty { return }
+        database.transaction {
+            execute("INSERT OR REPLACE INTO search_history(query, searched_at) VALUES (?, ?)", text, now())
+            execute(
+                "DELETE FROM search_history WHERE query IN (SELECT query FROM search_history ORDER BY searched_at DESC LIMIT -1 OFFSET ?)",
+                MAX_SEARCHES
+            )
+        }
+    }
+
+    suspend fun forgetSearch(query: String) = database.use { execute("DELETE FROM search_history WHERE query = ?", query) }
+
+    suspend fun clearSearchHistory() = database.use { execute("DELETE FROM search_history") }
+
+    suspend fun value(name: String): String? = database.use { value(name) }
+
+    suspend fun setValue(name: String, value: String?) = database.use { setValue(name, value) }
+
+    // endregion
+
+    /** 没有任何地方引用的歌曲信息只会越攒越多，启动后清一次 */
+    suspend fun removeOrphans() {
+        database.transaction {
+            execute(
+                "DELETE FROM songs WHERE song_key NOT IN (SELECT song_key FROM playlist_items) " +
+                    "AND song_key NOT IN (SELECT song_key FROM history) " +
+                    "AND song_key NOT IN (SELECT song_key FROM local_songs) " +
+                    "AND song_key NOT IN (SELECT song_key FROM downloads) " +
+                    "AND song_key NOT IN (SELECT song_key FROM track_stats) " +
+                    "AND song_key NOT IN (SELECT song_key FROM day_stats)"
+            )
+        }
+    }
+
+    private companion object {
+        const val COVER_CANDIDATES = 12
+        const val MAX_SEARCHES = 20
+        const val MAX_ARGUMENTS = 500
+        const val KEY_HIDDEN = "hidden_files"
+        const val LOCAL_PREFIX = "local:"
+        val HIDDEN_FILES = MapSerializer(String.serializer(), String.serializer())
+        const val LOCAL_SONGS =
+            "SELECT s.payload FROM local_songs l JOIN songs s ON s.song_key = l.song_key ORDER BY l.added_at DESC, s.title"
+    }
+}

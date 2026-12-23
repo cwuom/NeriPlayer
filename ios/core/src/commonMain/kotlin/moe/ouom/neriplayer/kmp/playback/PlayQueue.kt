@@ -1,0 +1,204 @@
+package moe.ouom.neriplayer.kmp.playback
+
+import kotlin.random.Random
+import kotlinx.serialization.Serializable
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Song
+
+@Serializable
+enum class RepeatMode { OFF, ALL, ONE }
+
+/**
+ * 播放队列，不可变，每次操作返回新的一份。
+ *
+ * 同一首歌只出现一次。随机播放是把队列真正打乱，所以“下一首”始终就是列表里的下一行，
+ * [naturalOrder] 记着打乱前的顺序，关掉随机时照它还原
+ */
+@Serializable
+data class PlayQueue(
+    val songs: List<Song> = emptyList(),
+    val index: Int = -1,
+    val repeat: RepeatMode = RepeatMode.OFF,
+    val shuffled: Boolean = false,
+    val naturalOrder: List<String> = emptyList(),
+    /** 从哪张本地歌单开始放的，0 表示不是；只用来统计歌单的播放次数 */
+    val playlistId: Long = 0,
+    /** 从平台的哪张歌单、专辑或歌手页开始放的，队列里点一下能回去 */
+    val source: CollectionRef? = null,
+    /** 心动模式开着：当前歌后面会不断补上推荐 */
+    val heartbeat: Boolean = false,
+    /** 心动模式补进来的歌，关掉时撤走；用户自己又加了一遍的就算用户的 */
+    val recommended: Set<String> = emptySet()
+) {
+    val current: Song? get() = songs.getOrNull(index)
+
+    fun replace(items: List<Song>, startIndex: Int, playlistId: Long = 0, source: CollectionRef? = null, random: Random = Random): PlayQueue {
+        val selected = items.getOrNull(startIndex)
+        val unique = items.distinctBy { it.key }
+        if (unique.isEmpty()) return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), source = null, heartbeat = false, recommended = emptySet())
+        val start = unique.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
+        // 在同一张列表里点另一首，心动模式接着开；换了别的内容就关掉
+        val isSameList = heartbeat && songs.filter { it.key !in recommended }.map { it.key } == unique.map { it.key }
+        val plain = copy(
+            songs = unique, index = start, naturalOrder = emptyList(), shuffled = false, playlistId = playlistId, source = source,
+            heartbeat = isSameList && !shuffled, recommended = emptySet()
+        )
+        return if (shuffled) plain.shuffle(random) else plain
+    }
+
+    fun shuffle(random: Random = Random): PlayQueue {
+        if (heartbeat) return stopHeartbeat().shuffle(random)
+        if (songs.isEmpty()) return copy(shuffled = true)
+        val playing = current ?: songs.first()
+        val rest = songs.filter { it.key != playing.key }.shuffled(random)
+        return copy(
+            songs = listOf(playing) + rest,
+            index = 0,
+            shuffled = true,
+            naturalOrder = if (shuffled) naturalOrder else songs.map { it.key }
+        )
+    }
+
+    fun unshuffle(): PlayQueue {
+        val playing = current
+        val rank = naturalOrder.withIndex().associate { (position, key) -> key to position }
+        // 打乱之后才加进来的歌没有原始位置，按现有先后接在末尾
+        val restored = songs.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+        return copy(
+            songs = restored,
+            index = restored.indexOfFirst { it.key == playing?.key },
+            shuffled = false,
+            naturalOrder = emptyList()
+        )
+    }
+
+    /** 自动续播的下一步，null 表示放完就停。单曲循环返回自己 */
+    fun advance(random: Random = Random): PlayQueue? = when {
+        songs.isEmpty() -> null
+        repeat == RepeatMode.ONE -> this
+        index < songs.lastIndex -> copy(index = index + 1)
+        repeat == RepeatMode.ALL -> wrap(random)
+        else -> null
+    }
+
+    /** 手动下一首：到头总能回到开头 */
+    fun skipForward(random: Random = Random): PlayQueue? = when {
+        songs.isEmpty() -> null
+        index < songs.lastIndex -> copy(index = index + 1)
+        else -> wrap(random)
+    }
+
+    fun skipBackward(): PlayQueue? = when {
+        songs.isEmpty() -> null
+        index > 0 -> copy(index = index - 1)
+        else -> copy(index = songs.lastIndex)
+    }
+
+    /** 新一轮随机重新洗牌，并避开刚放完的那首 */
+    private fun wrap(random: Random): PlayQueue {
+        if (!shuffled || songs.size < 3) return copy(index = 0)
+        val finished = current
+        val order = songs.shuffled(random).toMutableList()
+        if (order.first().key == finished?.key) order.add(order.removeAt(0))
+        return copy(songs = order, index = 0)
+    }
+
+    /** 可以提前准备的下一首；下一步会重新洗牌或重复自己时没有意义 */
+    val upcoming: Song?
+        get() = when {
+            repeat == RepeatMode.ONE -> null
+            index < songs.lastIndex -> songs.getOrNull(index + 1)
+            repeat == RepeatMode.ALL && !shuffled && songs.size > 1 -> songs.first()
+            else -> null
+        }
+
+    fun jumpTo(target: Int): PlayQueue? = if (target in songs.indices) copy(index = target) else null
+
+    fun insertNext(items: List<Song>): PlayQueue {
+        val playing = current
+        val added = items.distinctBy { it.key }.filter { it.key != playing?.key }
+        val keys = added.mapTo(HashSet()) { it.key }
+        val remaining = songs.filter { it.key !in keys }
+        val position = remaining.indexOfFirst { it.key == playing?.key } + 1
+        val merged = remaining.take(position) + added + remaining.drop(position)
+        return copy(
+            songs = merged, index = if (playing == null) merged.indices.firstOrNull() ?: -1 else position - 1,
+            recommended = recommended - items.mapTo(HashSet()) { it.key }
+        )
+    }
+
+    fun append(items: List<Song>): PlayQueue {
+        val existing = songs.mapTo(HashSet()) { it.key }
+        val merged = songs + items.filter { existing.add(it.key) }
+        return copy(
+            songs = merged, index = if (index < 0 && merged.isNotEmpty()) 0 else index,
+            recommended = recommended - items.mapTo(HashSet()) { it.key }
+        )
+    }
+
+    // region 心动模式
+
+    /** 心动模式和随机播放只能开一个 */
+    fun startHeartbeat(): PlayQueue = (if (shuffled) unshuffle() else this).copy(heartbeat = true)
+
+    /** 撤走还没轮到的推荐，正在放的那首留着 */
+    fun stopHeartbeat(): PlayQueue {
+        if (!heartbeat && recommended.isEmpty()) return this
+        val playing = current
+        val left = songs.filter { it.key !in recommended || it.key == playing?.key }
+        return copy(songs = left, index = left.indexOfFirst { it.key == playing?.key }, heartbeat = false, recommended = emptySet())
+    }
+
+    /** 当前歌后面紧跟着的推荐还剩几首 */
+    val recommendedAhead: Int get() = songs.drop(index + 1).takeWhile { it.key in recommended }.size
+
+    /** 新的一批接在还没放的推荐后面，原来的队列往后让 */
+    fun addRecommendations(items: List<Song>): PlayQueue {
+        val existing = songs.mapTo(HashSet()) { it.key }
+        val added = items.filter { existing.add(it.key) }
+        val position = index + 1 + recommendedAhead
+        return copy(songs = songs.take(position) + added + songs.drop(position), recommended = recommended + added.map { it.key })
+    }
+
+    // endregion
+
+    /** 删掉正在播放的歌时，[index] 落在接替它的那一首上 */
+    fun remove(key: String): PlayQueue {
+        val position = songs.indexOfFirst { it.key == key }
+        if (position < 0) return this
+        val left = songs.filterIndexed { i, _ -> i != position }
+        val next = when {
+            left.isEmpty() -> -1
+            position < index -> index - 1
+            else -> index.coerceAtMost(left.lastIndex)
+        }
+        return copy(songs = left, index = next, naturalOrder = naturalOrder - key, recommended = recommended - key)
+    }
+
+    /** 一次删掉几首；正在放的也在里面时，接替它的是后面第一首留下来的 */
+    fun removeAll(keys: Set<String>): PlayQueue {
+        val left = songs.filter { it.key !in keys }
+        if (left.size == songs.size) return this
+        val next = current?.let { playing ->
+            if (playing.key !in keys) left.indexOfFirst { it.key == playing.key }
+            else songs.take(index).count { it.key !in keys }.coerceAtMost(left.lastIndex)
+        } ?: -1
+        return copy(songs = left, index = if (left.isEmpty()) -1 else next, naturalOrder = naturalOrder - keys, recommended = recommended - keys)
+    }
+
+    fun move(from: Int, to: Int): PlayQueue {
+        if (from !in songs.indices || to !in songs.indices || from == to) return this
+        val playing = current
+        val list = songs.toMutableList()
+        list.add(to, list.removeAt(from))
+        return copy(songs = list, index = list.indexOfFirst { it.key == playing?.key })
+    }
+
+    fun keepOnlyCurrent(): PlayQueue {
+        val playing = current ?: return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), recommended = emptySet())
+        return copy(
+            songs = listOf(playing), index = 0, naturalOrder = if (shuffled) listOf(playing.key) else emptyList(),
+            recommended = recommended.intersect(setOf(playing.key))
+        )
+    }
+}

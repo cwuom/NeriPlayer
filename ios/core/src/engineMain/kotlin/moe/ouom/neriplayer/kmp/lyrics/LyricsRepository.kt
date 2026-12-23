@@ -1,0 +1,250 @@
+package moe.ouom.neriplayer.kmp.lyrics
+
+import kotlin.time.Clock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.music.SongDetails as FoundSong
+import moe.ouom.neriplayer.data.model.music.SongSearchInfo
+import moe.ouom.neriplayer.engine.lyrics.LyricFinder
+import moe.ouom.neriplayer.engine.lyrics.SubtitleReader
+import moe.ouom.neriplayer.engine.lyrics.SubtitleTrack
+import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.library.Database
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.SearchKind
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.LenientJson
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.netease.runCatchingApi
+import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
+import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+import moe.ouom.neriplayer.platform.search.api.SearchApi
+
+/** 在“歌词来源”里能选的偏好 */
+data class LyricPreferences(
+    /** 优先用哪家；null 表示跟着歌曲所在的平台走 */
+    val source: LyricSource? = null,
+    val prefersWordTimed: Boolean = true,
+    /** 平台没有逐字歌词时，到 AMLL 找人工做的 */
+    val usesAmll: Boolean = false,
+    val usesSubtitles: Boolean = true,
+    /** 哔哩哔哩字幕想要哪种语言，空着是自动 */
+    val subtitleLanguage: String = "",
+    /** 没有人工字幕时用自动生成的 */
+    val usesAiSubtitles: Boolean = true
+)
+
+internal class LyricsRepository(
+    private val database: Database,
+    private val netease: NeteaseApi,
+    private val bili: BiliApi,
+    private val subsonic: SubsonicApi,
+    private val edits: SongEditStore,
+    private val finder: LyricFinder = LyricFinder(NeteaseLyricSearch(netease))
+) {
+    var preferences = LyricPreferences()
+
+    /** 刚找过但哪里都没有的歌，短时间内不再逐家去问 */
+    private val missing = HashMap<String, Long>()
+
+    suspend fun load(song: Song, embedded: String?): Lyrics = withContext(Dispatchers.Default) {
+        val edit = edits.edit(song.key)
+        val lyrics = edited(song, edit) ?: original(song, embedded).let { found ->
+            // 只补了译文或音译的，原文仍用平台的
+            if (edit == null || (edit.translation == null && edit.romanization == null) || found.lines.isEmpty()) found
+            else LyricsAssembler.fromText(textOf(found) { it.text }, song.durationMs, edit.translation, edit.romanization).copy(source = found.source)
+        }
+        lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
+    }
+
+    /** 不管用户改没改过，平台上原本的歌词 */
+    suspend fun original(song: Song, embedded: String?): Lyrics {
+        if (!embedded.isNullOrBlank()) {
+            val own = LyricsAssembler.fromText(embedded, song.durationMs)
+            if (own.lines.isNotEmpty()) return own.copy(source = LyricSource.FILE)
+        }
+        val wanted = preferences
+        val key = "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
+            if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
+        cached(key)?.let { return it }
+        if (now() - (missing[key] ?: 0L) < MISSING_TTL_MS) return Lyrics.EMPTY
+        val fresh = fetch(song, wanted)
+        // 空结果不写进缓存，歌词以后可能会补上
+        if (fresh.lines.isNotEmpty()) save(key, fresh) else missing[key] = now()
+        return fresh
+    }
+
+    suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<EditableLyricMatchCandidate> = withContext(Dispatchers.Default) {
+        finder.search(request(song).copy(keyword = keyword, sources = sources.mapNotNull { it.matchSource }.toSet())).map { it.candidate }
+    }
+
+    /** 编辑器里的原文；已经改过的给改过的 */
+    suspend fun texts(song: Song, embedded: String?): LyricTexts = withContext(Dispatchers.Default) {
+        val edit = edits.edit(song.key)
+        val lyrics = load(song, embedded)
+        LyricTexts(
+            lyric = edit?.lyric ?: textOf(lyrics) { it.text },
+            translation = edit?.translation ?: if (lyrics.hasTranslation) textOf(lyrics) { it.translation } else "",
+            romanization = edit?.romanization ?: if (lyrics.hasRomanized) textOf(lyrics) { it.romanized } else ""
+        )
+    }
+
+    private fun edited(song: Song, edit: SongEdit?): Lyrics? {
+        val text = edit?.lyric ?: return null
+        // 用户清空了歌词，就是不想看到它
+        if (text.isBlank()) return Lyrics(source = LyricSource.NETEASE, isEdited = true)
+        val lyrics = LyricsAssembler.fromText(text, song.durationMs, edit.translation, edit.romanization)
+        val source = if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
+        return lyrics.takeIf { it.lines.isNotEmpty() }?.copy(source = source, isEdited = true)
+    }
+
+    private suspend fun fetch(song: Song, wanted: LyricPreferences): Lyrics {
+        wanted.source?.let { source ->
+            val picked = if (source == LyricSource.NETEASE && song.platform == Platform.NETEASE) fromNetease(song.id)
+            else source.matchSource?.let { matched(song, wanted, listOf(it)) }
+            if (picked != null && picked.lines.isNotEmpty()) return picked
+        }
+        val lyrics = when (song.platform) {
+            Platform.NETEASE -> fromNetease(song.id)
+            Platform.SUBSONIC -> runCatchingApi { subsonic.lyrics(song) }?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.SERVER) }
+            Platform.BILIBILI -> if (wanted.usesSubtitles) subtitles(song, wanted) else null
+            else -> null
+        }?.takeIf { it.lines.isNotEmpty() }
+        if (lyrics != null && (lyrics.hasWordTiming || !wanted.prefersWordTimed || !wanted.usesAmll || lyrics.source == LyricSource.SUBTITLE)) return lyrics
+        if (wanted.usesAmll) {
+            runCatchingApi { finder.wordTimed(song.title, song.artist, song.durationMs) }
+                ?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.AMLL) }
+                ?.takeIf { it.lines.isNotEmpty() }?.let { return it }
+        }
+        // 网易云自己的歌没有歌词多半是纯音乐，不去别家找，免得配错
+        if (lyrics != null || song.platform == Platform.NETEASE) return lyrics ?: Lyrics.EMPTY
+        return matched(song, wanted, LyricFinder.AUTOMATIC_ORDER) ?: Lyrics.EMPTY
+    }
+
+    private suspend fun fromNetease(id: String): Lyrics = LyricsAssembler.fromNetease(netease.lyrics(id)).copy(source = LyricSource.NETEASE)
+
+    private val subtitleReader = SubtitleReader { url -> runCatchingApi { bili.subtitleText(url) } }
+
+    /** 这个视频带的字幕；没登录或者没有时为空 */
+    suspend fun subtitleTracks(song: Song): List<SubtitleTrack> = withContext(Dispatchers.Default) {
+        if (song.platform == Platform.BILIBILI) bili.subtitles(song)?.let(subtitleReader::tracks).orEmpty() else emptyList()
+    }
+
+    private suspend fun subtitles(song: Song, wanted: LyricPreferences): Lyrics? = runCatchingApi {
+        val list = bili.subtitles(song) ?: return@runCatchingApi null
+        subtitleReader.read(list, wanted.subtitleLanguage, wanted.usesAiSubtitles)
+            ?.let { LyricsAssembler.assemble(it.lines, it.translation).copy(source = LyricSource.SUBTITLE) }
+    }
+
+    private suspend fun matched(song: Song, wanted: LyricPreferences, sources: List<EditableLyricMatchSource>): Lyrics? {
+        val found = finder.best(request(song).copy(preferWordTimed = wanted.prefersWordTimed), sources)?.candidate ?: return null
+        return LyricsAssembler.fromText(found.lyrics, song.durationMs, found.translatedLyrics).copy(source = found.source.lyricSource)
+    }
+
+    private fun request(song: Song) = EditableLyricMatchRequest(
+        keyword = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "),
+        trackName = song.title, artistName = song.artist, albumName = song.album, durationMs = song.durationMs,
+        preferWordTimed = preferences.prefersWordTimed
+    )
+
+    /** 存下来的歌词一共占多少字节 */
+    suspend fun cachedBytes(): Long = database.use { queryOne("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))), 0) FROM lyrics_cache") { it.getLong(0) } } ?: 0
+
+    suspend fun clearCache() {
+        missing.clear()
+        database.transaction { execute("DELETE FROM lyrics_cache") }
+    }
+
+    private suspend fun cached(key: String): Lyrics? {
+        val payload = database.use {
+            queryOne("SELECT payload FROM lyrics_cache WHERE song_key = ?", key) { it.getText(0) }
+        } ?: return null
+        return runCatching { LenientJson.decodeFromString(Lyrics.serializer(), payload) }.getOrNull()
+    }
+
+    private suspend fun save(key: String, lyrics: Lyrics) {
+        val payload = LenientJson.encodeToString(Lyrics.serializer(), lyrics)
+        database.transaction {
+            execute("INSERT OR REPLACE INTO lyrics_cache(song_key, payload, saved_at) VALUES (?, ?, ?)", key, payload, now())
+            execute(
+                "DELETE FROM lyrics_cache WHERE song_key IN " +
+                    "(SELECT song_key FROM lyrics_cache ORDER BY saved_at DESC LIMIT -1 OFFSET ?)",
+                MAX_CACHED
+            )
+        }
+    }
+
+    private fun now(): Long = Clock.System.now().toEpochMilliseconds()
+
+    private companion object {
+        const val MAX_CACHED = 2_000
+        const val MISSING_TTL_MS = 10 * 60_000L
+    }
+}
+
+/** 编辑器里的三段文字 */
+data class LyricTexts(val lyric: String, val translation: String, val romanization: String)
+
+/** 还原成带时间的文本；只有原文带逐字时间 */
+private fun textOf(lyrics: Lyrics, part: (LyricLine) -> String?): String {
+    if (!lyrics.isSynced) return lyrics.lines.mapNotNull(part).joinToString("\n")
+    return lyrics.lines.mapNotNull { line ->
+        val text = part(line) ?: return@mapNotNull null
+        val words = line.words.takeIf { text == line.text }?.map { WordTiming(it.startMs, it.endMs, it.text.length) }
+        LyricEntry(text = text, startTimeMs = line.startMs, endTimeMs = line.endMs, words = words?.ifEmpty { null })
+    }.toEditableLyricsText()
+}
+
+internal val LyricSource.matchSource: EditableLyricMatchSource?
+    get() = when (this) {
+        LyricSource.NETEASE -> EditableLyricMatchSource.CLOUD_MUSIC
+        LyricSource.KUGOU -> EditableLyricMatchSource.KUGOU
+        LyricSource.QQ -> EditableLyricMatchSource.QQ_MUSIC
+        LyricSource.LRCLIB -> EditableLyricMatchSource.LRCLIB
+        LyricSource.AMLL -> EditableLyricMatchSource.AMLL_TTML
+        LyricSource.SUBTITLE, LyricSource.SERVER, LyricSource.FILE -> null
+    }
+
+internal val EditableLyricMatchSource.lyricSource: LyricSource
+    get() = when (this) {
+        EditableLyricMatchSource.KUGOU -> LyricSource.KUGOU
+        EditableLyricMatchSource.QQ_MUSIC -> LyricSource.QQ
+        EditableLyricMatchSource.LRCLIB -> LyricSource.LRCLIB
+        EditableLyricMatchSource.AMLL_TTML -> LyricSource.AMLL
+        EditableLyricMatchSource.CLOUD_MUSIC, EditableLyricMatchSource.YOUTUBE_MUSIC -> LyricSource.NETEASE
+    }
+
+/** 让安卓的匹配代码用这边的网易云接口 */
+internal class NeteaseLyricSearch(private val netease: NeteaseApi) : SearchApi {
+    private val seen = LinkedHashMap<String, Song>()
+
+    override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> =
+        netease.search(keyword, SearchKind.SONGS, (page - 1).coerceAtLeast(0)).songs.map { song ->
+            seen[song.id] = song
+            SongSearchInfo(
+                id = song.id, songName = song.title, singer = song.artist.replace(" / ", "/"),
+                duration = (song.durationMs / 1000).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
+                source = MusicPlatform.CLOUD_MUSIC, albumName = song.album, coverUrl = song.coverUrl
+            )
+        }.also { while (seen.size > MAX_SEEN) seen.remove(seen.keys.first()) }
+
+    override suspend fun getSongInfo(id: String): FoundSong {
+        val raw = netease.lyrics(id)
+        val song = seen[id]
+        return FoundSong(
+            id = id, songName = song?.title.orEmpty(), singer = song?.artist.orEmpty().replace(" / ", "/"), album = song?.album.orEmpty(), coverUrl = song?.coverUrl,
+            lyric = raw.wordByWord?.takeIf(String::isNotBlank) ?: raw.lrc,
+            translatedLyric = raw.wordTranslation?.takeIf(String::isNotBlank) ?: raw.translation
+        )
+    }
+
+    private companion object { const val MAX_SEEN = 200 }
+}

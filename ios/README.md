@@ -1,0 +1,132 @@
+# NeriPlayer for iOS
+
+原生 SwiftUI 界面，加上用 Kotlin Multiplatform 写的核心。需要 iOS 18 或更新版本，iPhone 和 iPad 都能用。
+
+## 现在能做什么
+
+**音乐来源**
+
+- 网易云音乐：搜索、每日推荐和往日推荐、私人漫游、心动模式、雷达歌单、排行榜、分类歌单、歌单、专辑、歌手、云盘、歌曲百科、评论（看、点赞、回复和发表）、喜欢的歌双向同步、听歌记录上报
+- 哔哩哔哩：搜索、热门、多 P、收藏夹、合集、稍后再看、UP 主、字幕当歌词，只放声音。可以跳过网友标注的片头片尾，也能自己给每个视频划要跳的段落
+- YouTube Music：搜索和播放不用登录；登录后有首页推荐和自己的媒体库
+- 自建服务器：Navidrome 等兼容 Subsonic 的服务
+- 本地音乐：用“文件”应用拷进来或在应用里导入，读取标签、封面和歌词
+
+登录可以用网页、扫码或粘贴 Cookie。YouTube Music 只有网页和粘贴。
+
+**播放**
+
+- 后台播放、锁屏和控制中心、来电后恢复、拔耳机暂停、无缝衔接、随机、循环、拖动排序、倍速、睡眠定时
+- 音效：均衡器、低音与高音、人声、3D 环绕、混响、响度均衡（能按音源补偿）、动态压缩、倍速与音调、外放优化，和安卓用同一套预设；能导入 AutoEq 耳机校正，每个输出设备各存一份
+- 卡拉 OK：在本机把人声和伴奏分开，两边的音量随时调，边放边算，不用等整首
+- 播放页的背景会随音乐流动，和安卓是同一套效果；底栏放哪些按钮、怎么排都能改，最多 7 个
+- 听歌时按平台分别选音质，档位和安卓一样，Wi-Fi 和移动网络分开；没有版权的歌可以换成哔哩哔哩的同一首
+- 一起听：和安卓、桌面版进同一个房间
+
+**歌词**
+
+- 逐字歌词、翻译、音译，来源有网易云音乐、QQ 音乐、酷狗、LRCLIB、AMLL、视频字幕、自建服务器和本地文件
+- 没有逐字时间的歌词，在本机听一遍就能补上，支持中文、粤语、英文和日文；整首快了慢了可以一键校准
+- 自己挑版本、调快慢、导出、做成分享图片；锁屏、灵动岛和桌面小组件也能显示
+
+**媒体库**
+
+- 本地歌单、歌手、专辑、文件夹，收藏的平台歌单和歌手；多选、多种排序、拖动、移动、撤销改动
+- 从分享链接或歌名文本导入歌单；改歌名、歌手、封面和歌词，可以自动补全，也可以一起写进文件
+- 清理缓存时能分类选，还能留下最近听的
+- 下载：多首同时下、后台下载、把歌名歌词封面写进文件，在“文件”应用里看得到
+- 听歌统计：日、周、月、年、累计和自选日期，口径与安卓相同，能导出报告
+- 情绪与高潮：先用网易云音乐的标注，没有的歌在本机分析，算法与安卓是同一份代码
+
+**同步和备份**
+
+- WebDAV 和 GitHub，与安卓、桌面版共用 V5 格式。云端还是旧格式时只提示，不会替用户升级。打开应用、改动停下半分钟、切到后台、连续听歌每十分钟都会自动同步
+- 曲库备份文件与安卓互通；设置和登录信息可以单独导出，登录信息必须设密码加密
+
+**系统功能**
+
+- 桌面和锁屏小组件、控制中心按钮、灵动岛歌词、快捷指令、图标长按菜单、应用图标、背景图片、主题色
+- 平板有侧栏，本地歌单直接列在里面；折叠屏摊开时播放页沿折痕分两栏，半折立在桌上时上半屏看封面歌词、下半屏放按键。展开、合上、分屏时播放和页面都不中断
+
+## 和安卓不一样的地方
+
+系统不允许：USB 独占输出、扫描整台设备的音乐、悬浮歌词、状态栏歌词、用自己的图片当图标、应用内更新。投放用系统的隔空播放，没有 DLNA。
+
+还没有：CarPlay（要向苹果申请权限）、代理设置、整个歌单一次补全歌词和封面、中英文以外的界面语言。
+
+## 两个模型
+
+人声分离和歌词对齐的模型不在安装包里，第一次用到时从项目的发布页下载，核对大小和校验值以后在本机组装。权重和安卓用的是同一份文件，许可是 CC BY-NC-SA 4.0，只能用于非商业用途。
+
+| 模型 | 下载大小 | 在哪里算 |
+| --- | --- | --- |
+| 人声分离 | 210 MB | Core ML，优先用神经网络引擎 |
+| 歌词对齐 | 8.7 MB | Core ML，只用处理器 |
+
+安装包里只有网络结构和组装步骤：`app/NeriPlayer/Resources/VocalNetwork.plist` 和 `LyricNetwork.plist`，由 `tools/vocal-network.py` 和 `tools/lyric-network.py` 生成。模型发了新版本，这两份和代码里的地址、校验值要一起换。
+
+## 目录
+
+| 位置 | 内容 |
+| --- | --- |
+| `core/` | Kotlin 核心：平台接口、曲库、歌词、播放队列和状态机 |
+| `core/shared-sources.txt` | 直接使用的安卓源码清单，两端编译同一份实现 |
+| `sync/` | 直接编译安卓的同步和情绪分析源码，两端是同一份实现 |
+| `sync/shared-sources.txt`、`sync/shared-tests.txt` | 共享的源码和测试清单 |
+| `sync/src/appleJdk` | 苹果平台没有的 `java.*`、OkHttp、`org.json` 等接口的替身，只实现用到的部分 |
+| `tools/webdav-test-server.py` | 同步测试用的本机 WebDAV 服务器 |
+| `tools/subsonic-test-server.py` | 调试自建服务器页面用的假服务器 |
+| `tools/room-test-server.mjs` | 在本机跑真正的一起听服务端 |
+| `tools/make-app-icons.py` | 安卓改了备选图标后，重新生成 iOS 的 |
+| `app/NeriPlayer/Audio` | AVFoundation 播放引擎、流式缓存、锁屏控制 |
+| `app/NeriPlayer/Audio/Vocal`、`Audio/Lyrics`、`Audio/Models` | 人声分离、歌词对齐、模型的下载和组装 |
+| `app/NeriPlayer/Audio/Native` | 音效、分离、对齐用到的 C++，大部分直接编译安卓的源文件 |
+| `app/NeriPlayer/Library` | 本地扫描、下载 |
+| `app/NeriPlayer/UI` | SwiftUI 界面 |
+| `app/NeriPlayerWidgets`、`app/Shared` | 小组件、灵动岛和它们与应用共用的数据 |
+| `app/NeriPlayerTests` | Swift 单元测试 |
+| `app/harness` | 在 Mac 上静音跑真正的播放引擎，不需要模拟器 |
+
+这里是独立的 Gradle 工程，不影响安卓的构建。
+
+## 构建
+
+需要 Xcode 27.1 或更新版本（折叠屏的接口从这一版才有）、JDK 21。用 Xcode 打开 `app/NeriPlayer.xcodeproj` 直接运行，构建时会先编译 Kotlin 核心。真机运行要在 Signing & Capabilities 里选自己的开发者账号。
+
+核心可以单独测试，不需要模拟器：
+
+```bash
+./gradlew :core:jvmTest :core:macosArm64Test
+```
+
+安卓自己的同步和情绪测试也能在苹果平台上跑一遍：
+
+```bash
+./gradlew :sync:macosArm64Test
+```
+
+同步的往返测试需要一个 WebDAV 服务器，没有设置地址时跳过：
+
+```bash
+python3 tools/webdav-test-server.py 18766 &
+NERI_WEBDAV_URL=http://127.0.0.1:18766 ./gradlew :core:jvmTest --tests '*SyncTest*'
+```
+
+一起听的往返测试需要子模块 `np-submodule/NeriPlayer-LTW` 和 `bun`，没有设置地址时跳过：
+
+```bash
+bun tools/room-test-server.mjs ../np-submodule/NeriPlayer-LTW 18768 &
+NERI_ROOM_URL=http://127.0.0.1:18768 ./gradlew :core:jvmTest --tests '*ListenTogetherTest*'
+```
+
+连真实平台的检查默认跳过，设置 `NERI_LIVE=1` 才会运行：
+
+```bash
+NERI_LIVE=1 ./gradlew :core:jvmTest --tests '*LiveServicesTest*'
+```
+
+## 几个约定
+
+- 播放状态只由 `PlayerController` 决定，Swift 一侧负责出声和显示
+- 登录信息只存在钥匙串里，不写数据库和日志
+- 界面文案以中文为键，英文在 `Localizable.xcstrings`；新增文案要同时补上英文

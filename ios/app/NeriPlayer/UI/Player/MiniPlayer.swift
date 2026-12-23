@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// 标签栏上方的迷你播放器，点开展开成整页，左右轻扫切歌
+struct MiniPlayer: View {
+    /// 标签栏收起后只剩很窄一条，让位给歌名
+    var isCompact = false
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @GestureState(resetTransaction: Transaction(animation: Motion.cover)) private var offset: CGFloat = 0
+
+    var body: some View {
+        let player = app.player
+        HStack(spacing: 10) {
+            Button { router.showsPlayer = true } label: {
+                HStack(spacing: 10) {
+                    CoverImage(reference: player.song?.coverUrl, size: 34, cornerRadius: 7)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(player.song?.title ?? String(localized: "还没有播放的歌"))
+                            .font(.subheadline.weight(.semibold))
+                        if let artist = player.song?.artist, !artist.isEmpty {
+                            HStack(spacing: 4) {
+                                if app.together.isActive { Image(systemName: "person.2.fill").accessibilityLabel("一起听") }
+                                Text(artist)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                    .id(player.song?.key)
+                    .transition(.blurReplace)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+                .offset(x: offset)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("打开播放页")
+            .highPriorityGesture(swipe)
+
+            Button { player.togglePlay() } label: {
+                PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 19)
+                    .frame(width: 36, height: 40)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
+            if !isCompact {
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 16))
+                        .symbolEffect(.bounce.down, value: player.songChanges)
+                        .frame(width: 36, height: 40)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel("下一首")
+            }
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .animation(Motion.gentle, value: player.song?.key)
+        .disabled(!player.hasSong)
+    }
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 18)
+            .updating($offset) { value, offset, _ in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                offset = value.translation.width * 0.35
+            }
+            .onEnded { value in
+                let distance = value.predictedEndTranslation.width
+                if distance < -90 { app.player.next() } else if distance > 90 { app.player.previous() }
+            }
+    }
+}
+
+/// 放在标签栏附件里的迷你播放器，跟着标签栏收放换样子
+@available(iOS 26, *)
+struct AccessoryMiniPlayer: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+    var body: some View { MiniPlayer(isCompact: placement == .inline) }
+}
+
+/// 播放与暂停图标，缓冲时在原位换成转圈
+struct PlayGlyph: View {
+    let isPlaying: Bool
+    let isBuffering: Bool
+    let size: CGFloat
+    /// 短暂的缓冲不值得闪一下转圈
+    @State private var showsSpinner = false
+
+    var body: some View {
+        ZStack {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace.downUp))
+                .opacity(showsSpinner ? 0 : 1)
+            if showsSpinner { ProgressView().tint(.primary) }
+        }
+        .animation(Motion.snappy, value: isPlaying)
+        .task(id: isBuffering && isPlaying) {
+            guard isBuffering, isPlaying else {
+                withAnimation(Motion.snappy) { showsSpinner = false }
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { withAnimation(Motion.snappy) { showsSpinner = true } }
+        }
+    }
+}

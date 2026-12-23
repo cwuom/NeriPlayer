@@ -1,0 +1,204 @@
+package moe.ouom.neriplayer.kmp.library
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.Serializable
+import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.nextLyricSyncRevision
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.LenientJson
+
+/** 用户对一首歌做的改动，null 表示没改过 */
+@Serializable
+data class SongEdit(
+    val title: String? = null,
+    val artist: String? = null,
+    val coverUrl: String? = null,
+    /** 原文；LRC、逐字格式和没有时间的纯文本都可以 */
+    val lyric: String? = null,
+    val translation: String? = null,
+    val romanization: String? = null,
+    /** 歌词整体提前多少毫秒，负数是推后；叠加在来源的默认偏移上 */
+    val lyricOffsetMs: Long = 0,
+    /** 手动换过歌词时记下出处，名字和安卓一致 */
+    val lyricSource: String? = null,
+    val lyricSongId: String? = null
+) {
+    val hasLyrics: Boolean get() = lyric != null || translation != null || romanization != null
+    val hasInfo: Boolean get() = title != null || artist != null || coverUrl != null
+
+    internal fun sameLyrics(other: SongEdit): Boolean = lyric == other.lyric && translation == other.translation &&
+        romanization == other.romanization && lyricSource == other.lyricSource && lyricSongId == other.lyricSongId
+}
+
+/** 连同改动前的样子一起存，恢复原样和同步都要用 */
+@Serializable
+internal data class StoredEdit(
+    val edit: SongEdit,
+    val title: String,
+    val artist: String,
+    val coverUrl: String? = null,
+    /** 歌词每改一次就变大，几台设备都改过时以大的为准 */
+    val lyricRevision: Long = 0
+) {
+    fun applyTo(song: Song): Song = song.copy(
+        title = edit.title ?: title, artist = edit.artist ?: artist, coverUrl = edit.coverUrl ?: coverUrl
+    )
+
+    /** 平台给的歌曲信息可能更新过，没改的部分跟着平台走 */
+    fun applyToFresh(song: Song): Song = song.copy(
+        title = edit.title ?: song.title, artist = edit.artist ?: song.artist, coverUrl = edit.coverUrl ?: song.coverUrl
+    )
+
+    fun applyTo(sync: SyncSong): SyncSong {
+        val described = sync.copy(
+            name = title, artist = artist, coverUrl = coverUrl?.takeIf { it.startsWith("http") } ?: sync.coverUrl,
+            customName = edit.title, customArtist = edit.artist,
+            // 自己选的图片只在本机，别的设备打不开
+            customCoverUrl = edit.coverUrl?.takeIf { it.startsWith("http") },
+            originalName = sync.originalName ?: title.takeIf { edit.hasInfo },
+            originalArtist = sync.originalArtist ?: artist.takeIf { edit.hasInfo },
+            originalCoverUrl = sync.originalCoverUrl ?: coverUrl?.takeIf { edit.hasInfo && it.startsWith("http") },
+            userLyricOffsetMs = edit.lyricOffsetMs
+        )
+        if (lyricRevision <= 0L) return described
+        return described.copy(
+            matchedLyric = edit.lyric, matchedTranslatedLyric = edit.translation, matchedRomanizedLyric = edit.romanization,
+            matchedLyricSource = edit.lyricSource, matchedSongId = edit.lyricSongId,
+            lyricSyncEdited = edit.hasLyrics, lyricSyncRevision = lyricRevision
+        )
+    }
+
+    companion object {
+        fun isIn(sync: SyncSong): Boolean = !sync.customName.isNullOrBlank() || !sync.customArtist.isNullOrBlank() ||
+            !sync.customCoverUrl.isNullOrBlank() || sync.userLyricOffsetMs != 0L || sync.lyricSyncRevision > 0L
+
+        /** 其他设备上改过的歌；没改过返回 null */
+        fun from(sync: SyncSong, song: Song): StoredEdit? {
+            if (!isIn(sync)) return null
+            val isLyricEdited = sync.lyricSyncEdited == true
+            val edit = SongEdit(
+                title = sync.customName?.takeIf { it.isNotBlank() },
+                artist = sync.customArtist?.takeIf { it.isNotBlank() },
+                coverUrl = song.coverUrl?.takeIf { !sync.customCoverUrl.isNullOrBlank() },
+                lyric = sync.matchedLyric?.takeIf { isLyricEdited },
+                translation = sync.matchedTranslatedLyric?.takeIf { isLyricEdited },
+                romanization = sync.matchedRomanizedLyric?.takeIf { isLyricEdited },
+                lyricOffsetMs = sync.userLyricOffsetMs,
+                lyricSource = sync.matchedLyricSource?.takeIf { isLyricEdited },
+                lyricSongId = sync.matchedSongId?.takeIf { isLyricEdited }
+            )
+            val original = SongMapping.toSong(sync.copy(customName = null, customArtist = null, customCoverUrl = null))
+            return StoredEdit(edit, original.title, original.artist, original.coverUrl, sync.lyricSyncRevision)
+        }
+    }
+}
+
+internal class SongEditStore(private val context: LibraryContext) {
+    /** 改过歌名、歌手或封面的歌。平台列表里点播放时要换成改过的样子，所以常驻内存，歌词不在里面 */
+    val renamed = MutableStateFlow<Map<String, SongEdit>>(emptyMap())
+
+    suspend fun loadRenamed() {
+        renamed.value = context.database.use {
+            query("SELECT song_key, payload FROM song_edits") { row -> row.getText(0) to decodeEdit(row.getText(1)) }
+        }.mapNotNull { (key, stored) ->
+            stored?.edit?.takeIf { it.hasInfo }?.let { key to SongEdit(it.title, it.artist, it.coverUrl) }
+        }.toMap()
+    }
+
+    fun decorate(song: Song): Song = renamed.value[song.key]?.let { edit ->
+        song.copy(title = edit.title ?: song.title, artist = edit.artist ?: song.artist, coverUrl = edit.coverUrl ?: song.coverUrl)
+    } ?: song
+
+    suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.edit
+
+    /** 改之前的歌名、歌手和封面；没改过就是它自己 */
+    suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
+        ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: song
+
+    /** 返回改过之后的歌 */
+    suspend fun save(song: Song, edit: SongEdit): Song {
+        val updated = context.edit {
+            val before = storedEdit(song.key)
+            val changesLyrics = !(before?.edit ?: SongEdit()).sameLyrics(edit)
+            val stored = StoredEdit(
+                edit = edit,
+                title = before?.title ?: song.title, artist = before?.artist ?: song.artist,
+                coverUrl = if (before == null) song.coverUrl else before.coverUrl,
+                lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L
+            )
+            val result = stored.applyTo(song)
+            putEdit(song.key, stored)
+            saveSongs(listOf(result))
+            writeEditToRows(song.key, stored)
+            val time = context.now()
+            execute("UPDATE playlists SET updated_at = ? WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", time, song.key)
+            result
+        }
+        loadRenamed()
+        return updated
+    }
+}
+
+private fun decodeEdit(text: String): StoredEdit? =
+    runCatching { LenientJson.decodeFromString(StoredEdit.serializer(), text) }.getOrNull()
+
+internal fun Database.Session.storedEdit(key: String): StoredEdit? =
+    queryOne("SELECT payload FROM song_edits WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeEdit)
+
+/** 改过的歌通常只有几十首，先拿名单，绝大多数歌就不用逐首去查 */
+internal fun Database.Session.editedKeys(): Set<String> = query("SELECT song_key FROM song_edits") { it.getText(0) }.toHashSet()
+
+internal fun Database.Session.putEdit(key: String, stored: StoredEdit) {
+    // 恢复原样但改过歌词的，版本号要留着，否则别的设备上的旧歌词又会合并回来
+    if (stored.edit == SongEdit() && stored.lyricRevision <= 0L) return execute("DELETE FROM song_edits WHERE song_key = ?", key)
+    execute("INSERT OR REPLACE INTO song_edits(song_key, payload) VALUES (?, ?)", key, LenientJson.encodeToString(StoredEdit.serializer(), stored))
+}
+
+/** 同步直接读歌单和历史里的记录，改动要写进去。本地文件不参与同步，没有记录可写 */
+internal fun Database.Session.writeEditToRows(key: String, stored: StoredEdit) {
+    val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return
+    val fresh = SongMapping.toSync(song)
+    fun edited(payload: ByteArray?): ByteArray? =
+        (payload?.let { SyncSong.serializer().unpack(it) } ?: fresh)?.let { SyncSong.serializer().pack(stored.applyTo(it)) }
+    val items = query("SELECT playlist_id, sync FROM playlist_items WHERE song_key = ?", key) { it.getLong(0) to it.blobOrNull(1) }
+    for ((playlist, payload) in items) {
+        execute("UPDATE playlist_items SET sync = ? WHERE playlist_id = ? AND song_key = ?", edited(payload), playlist, key)
+    }
+    val history = query("SELECT sync FROM history WHERE song_key = ?", key) { listOf(it.blobOrNull(0)) }.firstOrNull() ?: return
+    execute("UPDATE history SET sync = ? WHERE song_key = ?", edited(history.single()), key)
+}
+
+/**
+ * 把其他设备上的改动收下来。
+ *
+ * 歌单里的记录是合并好的结果，直接以它为准；历史和歌词表里的可能是旧的，[onlyMissing] 时只补本机没有的
+ */
+internal fun Database.Session.adoptEdits(songs: List<Pair<SyncSong, Song>>, onlyMissing: Boolean) {
+    val known = editedKeys()
+    for ((sync, song) in songs) {
+        val incoming = StoredEdit.from(sync, song)
+        val key = song.key
+        if (incoming == null && key !in known) continue
+        val current = if (key in known) storedEdit(key) else null
+        if (current != null && onlyMissing) continue
+        // 本机自选的封面同步不出去，合并结果里没有，留着
+        val kept = current?.edit?.coverUrl?.takeIf { incoming?.edit?.coverUrl == null && !it.startsWith("http") }
+        if (incoming == null) {
+            // 本机改动还没轮到同步时，写回会因为版本号对不上而放弃，走到这里说明别的设备已经恢复了原样
+            val restored = current?.copy(edit = SongEdit(coverUrl = kept), lyricRevision = 0) ?: continue
+            if (restored == current) continue
+            putEdit(key, restored)
+            rewriteSong(key, restored)
+            continue
+        }
+        val merged = if (kept == null) incoming else incoming.copy(edit = incoming.edit.copy(coverUrl = kept))
+        if (merged == current) continue
+        putEdit(key, merged)
+        rewriteSong(key, merged)
+    }
+}
+
+private fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {
+    val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return
+    writeSongRow(stored.applyTo(song))
+}

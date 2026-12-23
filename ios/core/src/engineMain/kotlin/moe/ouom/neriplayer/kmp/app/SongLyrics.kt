@@ -1,0 +1,111 @@
+package moe.ouom.neriplayer.kmp.app
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.lyrics.Lyrics
+import moe.ouom.neriplayer.kmp.lyrics.LyricsAssembler
+import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.lyrics.lyricSource
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.net.guarded
+
+/** 从别家找到的一份歌词 */
+data class LyricMatch(
+    val source: LyricSource,
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val coverUrl: String?,
+    val lyric: String,
+    val translation: String?,
+    /** 解析好的内容，用来预览和显示有没有逐字、译文 */
+    val preview: Lyrics
+)
+
+/** 视频带的一条字幕。[language] 可以直接当偏好用 */
+data class SubtitleChoice(val language: String, val name: String, val isAiGenerated: Boolean)
+
+/** 歌词的读取、来源偏好、手动匹配和编辑 */
+class SongLyrics internal constructor(private val repository: LyricsRepository, private val edits: SongEditStore) {
+    fun setPreferences(preferences: LyricPreferences) { repository.preferences = preferences }
+
+    /** [embedded] 是本机文件里自带的歌词 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { repository.load(song, embedded) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<LyricMatch> = guarded {
+        withContext(Dispatchers.Default) { repository.search(song, keyword, sources).map { it.toMatch() }.filter { it.preview.lines.isNotEmpty() } }
+    }
+
+    /** 哔哩哔哩的视频带了哪些字幕；没登录、没有字幕、不是视频时都是空的 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subtitles(song: Song): List<SubtitleChoice> = guarded {
+        repository.subtitleTracks(song).map { SubtitleChoice(it.language, it.name, it.isAiGenerated) }
+    }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun texts(song: Song, embedded: String?): LyricTexts = guarded { repository.texts(song, embedded) }
+
+    /** 用找到的这份替换掉现在的歌词 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun use(song: Song, match: LyricMatch) = change(song) {
+        it.copy(lyric = match.lyric, translation = match.translation.orEmpty(), romanization = null, lyricSource = match.source.syncName, lyricSongId = match.id.takeIf { match.source.syncName != null })
+    }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun save(song: Song, texts: LyricTexts) = change(song) {
+        it.copy(lyric = texts.lyric, translation = texts.translation, romanization = texts.romanization)
+    }
+
+    /** 恢复成平台原本的歌词 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun reset(song: Song) = change(song) {
+        it.copy(lyric = null, translation = null, romanization = null, lyricSource = null, lyricSongId = null)
+    }
+
+    /** 只对这一首歌提前或推后 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setOffset(song: Song, offsetMs: Long) = change(song) { it.copy(lyricOffsetMs = offsetMs.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun cachedBytes(): Long = guarded { repository.cachedBytes() }
+
+    /** 只清从网上取来的，自己改过或选过的不动 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun clearCache() = guarded { repository.clearCache() }
+
+    private suspend fun change(song: Song, transform: (SongEdit) -> SongEdit) = guarded {
+        val before = edits.edit(song.key) ?: SongEdit()
+        val after = transform(before)
+        if (after != before) edits.save(song, after)
+        Unit
+    }
+
+    private fun EditableLyricMatchCandidate.toMatch() = LyricMatch(
+        source = source.lyricSource, id = id, title = title, artist = artist, album = album.orEmpty(), durationMs = durationMs,
+        coverUrl = coverUrl, lyric = lyrics, translation = translatedLyrics?.takeIf { it.isNotBlank() },
+        preview = LyricsAssembler.fromText(lyrics, durationMs, translatedLyrics)
+    )
+
+    /** 同步里只认得这两家，和安卓一样 */
+    private val LyricSource.syncName: String?
+        get() = when (this) {
+            LyricSource.NETEASE -> MusicPlatform.CLOUD_MUSIC.name
+            LyricSource.QQ -> MusicPlatform.QQ_MUSIC.name
+            else -> null
+        }
+
+    private companion object { const val MAX_OFFSET_MS = 5_000L }
+}

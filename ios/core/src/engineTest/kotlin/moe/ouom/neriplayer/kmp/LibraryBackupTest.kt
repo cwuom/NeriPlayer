@@ -1,0 +1,108 @@
+package moe.ouom.neriplayer.kmp
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.library.LibraryBackup
+import moe.ouom.neriplayer.kmp.library.RestoreReport
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.playback.ListeningSession
+
+class LibraryBackupTest {
+    private var time = 1_790_000_000_000L
+    private val clock = { time++ }
+    private val path = temporaryDatabasePath() + ".json"
+
+    private fun Device.backup() = LibraryBackup(context, sync)
+
+    @Test
+    fun restoringOnAnotherDeviceBringsEverythingBack() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.backup().write(path)
+        assertEquals(RestoreReport(createdPlaylists = 1, mergedPlaylists = 1, addedSongs = 4), tablet.backup().restore(path))
+        tablet.assertFilled()
+        // 再恢复一次什么都不会变多
+        assertEquals(RestoreReport(0, 0, 0), tablet.backup().restore(path))
+        tablet.assertFilled()
+        // 恢复来的歌在下次同步时和自己加的一样
+        tablet.sync.snapshot().use { dataset ->
+            val songs = dataset.data.playlists.flatMap { it.songs }
+            assertEquals(4, songs.flatMap { it.syncMembershipTokens }.distinct().size)
+        }
+    }
+
+    private suspend fun Device.fill() {
+        library.ensureFavorites()
+        val running = library.createPlaylist("跑步")
+        library.addToPlaylist(running, songs(3))
+        library.setFavorite(song("BV1GJ411x7h7", platform = Platform.BILIBILI), true)
+        library.recordPlay(song("1"))
+        library.recordPlay(song("2"))
+        listening.record(song("1"), 60_000, ListeningSession(running))
+        collections.setSaved(CollectionRef(Platform.NETEASE, CollectionKind.ALBUM, "18905", "叶惠美", trackCount = 11), true)
+    }
+
+    private suspend fun Device.assertFilled() {
+        assertEquals(setOf("我喜欢的音乐", "跑步"), names().toSet())
+        assertEquals(listOf("1", "2", "3"), songsOf("跑步"))
+        assertEquals(listOf("BV1GJ411x7h7"), songsOf("我喜欢的音乐"))
+        assertEquals(listOf("2", "1"), library.recentlyPlayed(5).map { it.song.id })
+        assertEquals(60_000L, heard())
+        assertEquals(listOf("叶惠美"), collections.saved().map { it.title })
+    }
+
+    private suspend fun Device.heard() = listening.report(null, 10).totalMs
+
+    @Test
+    fun existingPlaylistsOnlyGainWhatIsMissing() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val list = phone.library.createPlaylist("通勤")
+        phone.library.addToPlaylist(list, songs(3))
+        phone.backup().write(path)
+        phone.library.removeFromPlaylist(list, listOf(song("2").key))
+        phone.library.addToPlaylist(list, listOf(song("9")))
+        assertEquals(RestoreReport(0, 1, 1), phone.backup().restore(path))
+        assertEquals(listOf("2", "9", "1", "3"), phone.songsOf("通勤"))
+    }
+
+    @Test
+    fun statisticsClearedLaterStillComeBack() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        phone.backup().write(path)
+        phone.listening.clear()
+        assertEquals(0L, phone.heard())
+        phone.backup().restore(path)
+        assertEquals(60_000L, phone.heard())
+    }
+
+    /** 安卓导出的样子：没有收藏的歌单，空值写成 null，多出不认识的字段 */
+    @Test
+    fun readsWhatAndroidWrites() = runTest {
+        File(path).writeBytes(
+            """{"version":"2.3","timestamp":1790000000000,"playlists":[
+            {"id":-1001,"name":"我喜欢的音乐","songs":[{"id":186016,"name":"晴天","artist":"周杰伦","album":"Netease叶惠美","albumId":18905,"durationMs":269000,"coverUrl":"https://p1.music.126.net/a.jpg","mediaUri":null,"addedAt":1780000000000,"channelId":"netease","audioId":"186016","syncMembershipTokens":[{"deviceId":"a","counter":3}],"syncMetadataVersion":1,"legacyAddedAt":null}],"createdAt":0,"modifiedAt":1780000000000,"isDeleted":false,"songOrderVersion":2},
+            {"id":1780000000001,"name":"夜里","songs":null,"futureField":{"a":[1,2]},"createdAt":1,"modifiedAt":2}],
+            "recentPlays":[],"legacyLyricCandidates":null,"lyricOverrides":[],"dislikeEntries":[],"dislikeDeletions":[],"playbackStats":[],"playbackStatBuckets":[],"somethingNew":1,"playbackStatsClearedAt":0,"exportDate":"2026-12-23_10-00-00"}"""
+                .encodeToByteArray()
+        )
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        assertEquals(RestoreReport(1, 1, 1), phone.backup().restore(path))
+        assertEquals(listOf("晴天" to "叶惠美"), phone.library.playlistSongs(-1001).map { it.title to it.album })
+        assertTrue("夜里" in phone.names())
+    }
+
+    @Test
+    fun otherFilesAreLeftAlone() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        for (text in listOf("", "not json", "[]", "{}", """{"version":"9.0","playlists":[]}""")) {
+            File(path).writeBytes(text.encodeToByteArray())
+            assertNull(phone.backup().restore(path))
+        }
+    }
+}

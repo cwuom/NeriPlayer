@@ -1,0 +1,681 @@
+import AVFoundation
+import UIKit
+
+/// 要播放的一段音频
+nonisolated struct EngineTrack: Sendable {
+    enum Location: Sendable {
+        case file(URL)
+        case stream(StreamSource)
+    }
+
+    var token: Int64
+    /// 同一首歌不管什么音质都一样，用来记响度
+    var songKey: String
+    var origin = SoundOrigin.other
+    var location: Location
+}
+
+@MainActor
+protocol QueueEngineDelegate: AnyObject {
+    func engine(_ engine: QueueEngine, token: Int64, playing: Bool, buffering: Bool)
+    func engine(_ engine: QueueEngine, token: Int64, position: Int64, duration: Int64)
+    func engine(_ engine: QueueEngine, didEnd token: Int64)
+    func engine(_ engine: QueueEngine, didAdvanceTo token: Int64)
+    func engine(_ engine: QueueEngine, didFail token: Int64, message: String, isNetwork: Bool)
+    func engine(_ engine: QueueEngine, token: Int64, didRead details: AudioDetails)
+}
+
+/// AVQueuePlayer 的一层薄封装：当前歌加一首提前接好的下一首，由系统无缝衔接
+@MainActor
+final class QueueEngine {
+    weak var delegate: QueueEngineDelegate?
+
+    private struct Slot {
+        var token: Int64
+        var item: AVPlayerItem
+        /// 资源加载代理是弱引用，要和条目活得一样久
+        var loader: StreamLoader?
+        /// 放的是缓存里的完整文件：握着就不会被清理掉，坏了要连缓存一起扔，不然每次都放不了
+        var cached: StreamCache.Hold?
+        var songKey: String
+        var origin: SoundOrigin
+        var statusObservation: NSKeyValueObservation?
+        /// 接进来的音效带不带变调
+        var shiftsPitch = false
+        /// 人声分离读的是同一份声音，算好的人声经 `feed` 交给音频线程
+        var source: SongSource
+        var feed: VocalFeed
+        /// 音量和鼓点，播放页的背景跟着它动
+        let pulse = SoundPulse()
+        var format: (rate: Int, seconds: Double)?
+    }
+
+    private let cache: StreamCache
+    private let network: StreamNetwork
+    private var player = AVQueuePlayer()
+    private var current: Slot?
+    private var next: Slot?
+    private var observations: [NSKeyValueObservation] = []
+    private var notificationTokens: [any NSObjectProtocol] = []
+    private var timeObserver: Any?
+    private var wantsToPlay = false
+    /// 声音还没拿到使用权，先加载、先不出声
+    private var isHeld = false
+    private var pendingSeek: CMTime?
+    private var seekTarget: CMTime?
+    private var seekGeneration = 0
+    private var rate: Float = 1
+    private var reported: (token: Int64, status: AVPlayer.TimeControlStatus)?
+    /// 不是我们要停、播放器自己停下的时刻，多半是来电
+    private var stoppedBySystemAt: ContinuousClock.Instant?
+    let sound = SoundTarget()
+    private let loudness = LoudnessMemory()
+    private var usesSound = false
+    private var followsMusic = false
+    /// 上一次取鼓点时放到了第几秒
+    private var pulseSeen = 0.0
+    let vocalTarget = VocalTarget()
+    private var vocals: VocalWorker?
+    private var usesVocals = false
+    /// 开始放和跳转时要不要等人声。分离做不了的时候不等
+    private var waitsForVocals = false
+    private var vocalWait: Task<Void, Never>?
+    private var shiftsPitch = false
+    private var pitchFollowsRate = true
+
+    private var fades = FadeSettings()
+    private let ramp = VolumeRamp()
+    /// 等真正出声时再开始淡入，免得在缓冲的静音里就走完了
+    private var fadeIn = 0.0
+    /// 接下来换上的歌用多长淡入。空的就按开始播放算
+    private var nextFadeIn: Double?
+    /// 上一首正在淡出，淡完才执行这一步换到新歌。期间 `current` 已经是新歌
+    private var handover: (() -> Void)?
+
+    init(cache: StreamCache) {
+        self.cache = cache
+        network = StreamNetwork(queue: cache.queue)
+        configurePlayer()
+    }
+
+    // MARK: 控制
+
+    func load(_ track: EngineTrack, startMs: Int64, autoplay: Bool) {
+        let isSkipping = handover != nil
+        if isSkipping { forgetSlots() } else { discardSlots() }
+        wantsToPlay = autoplay
+        fadeIn = nextFadeIn ?? (fades.onPlay ? fades.playIn : 0)
+        nextFadeIn = nil
+        let slot = makeSlot(track)
+        current = slot
+        pendingSeek = startMs > 0 ? CMTime(value: startMs, timescale: 1000) : nil
+        if startMs > 0 { slot.feed.pin(startMs) }
+        let begin = { [weak self] in
+            guard let self, self.current?.token == slot.token else { return }
+            self.player.removeAllItems()
+            self.player.actionAtItemEnd = .pause
+            self.player.insert(slot.item, after: nil)
+            self.observeStatus()
+            // 有断点时等条目就绪、跳到位之后再出声，否则开头会漏出一小段
+            if self.wantsToPlay, self.pendingSeek == nil { self.startPlayer() }
+        }
+        if isSkipping { handover = begin } else { begin() }
+    }
+
+    /// 换歌前让旧的声音退场：正在响就淡出，其他情况立刻停
+    func giveWay() {
+        let isLoud = isAudible
+        if isLoud || handover != nil { nextFadeIn = fades.onSkip ? fades.skipIn : 0 }
+        guard isLoud, fades.onSkip, fades.skipOut > 0 else { return stop() }
+        wantsToPlay = false
+        forgetSlots()
+        player.items().dropFirst().forEach(player.remove)
+        player.actionAtItemEnd = .pause
+        fadeOut { [weak self] in self?.player.removeAllItems() }
+    }
+
+    private func fadeOut(then change: @escaping () -> Void) {
+        handover = change
+        ramp.run(player, to: 0, over: fades.skipOut) { [weak self] in self?.finishHandover() }
+    }
+
+    private func finishHandover() {
+        guard let change = handover else { return }
+        handover = nil
+        ramp.cancel()
+        player.pause()
+        change()
+        reportPlayback()
+    }
+
+    /// 耳机拔掉、来电这类情况，一刻也不能多响
+    func halt() {
+        wantsToPlay = false
+        fadeIn = 0
+        stopWaitingForVocals()
+        ramp.cancel()
+        player.pause()
+        player.volume = 1
+        finishHandover()
+    }
+
+    func enqueueNext(_ track: EngineTrack?) {
+        if let handover {
+            // 新歌还没换上去，等它上去了再接下一首，不打断淡出
+            self.handover = { [weak self] in
+                handover()
+                self?.enqueueNext(track)
+            }
+            return
+        }
+        if let next {
+            self.next = nil
+            next.statusObservation?.invalidate()
+            player.remove(next.item)
+            publishVocalSongs()
+        }
+        player.actionAtItemEnd = .pause
+        guard let track, let current else { return }
+        let slot = makeSlot(track)
+        guard player.canInsert(slot.item, after: current.item) else { return }
+        next = slot
+        player.insert(slot.item, after: current.item)
+        player.actionAtItemEnd = .advance
+        observeNextStatus()
+    }
+
+    func skipToEnqueued() {
+        finishHandover()
+        guard next != nil else { return }
+        let isLoud = isAudible
+        promoteNext()
+        guard isLoud, fades.onSkip, fades.skipOut > 0 else { return player.advanceToNextItem() }
+        fadeIn = fades.skipIn
+        fadeOut { [weak self] in
+            guard let self else { return }
+            self.player.advanceToNextItem()
+            if let target = self.pendingSeek, self.current?.item.status == .readyToPlay {
+                self.pendingSeek = nil
+                self.perform(seek: target)
+            } else if self.wantsToPlay, self.pendingSeek == nil {
+                self.startPlayer()
+            }
+        }
+    }
+
+    private var isAudible: Bool { current != nil && player.timeControlStatus == .playing && player.rate > 0 }
+
+    /// 来电时系统有时先把播放器停住，过一会儿才通知
+    var wasJustStoppedBySystem: Bool { stoppedBySystemAt.map { $0.duration(to: .now) < .seconds(3) } ?? false }
+
+    func play() {
+        stoppedBySystemAt = nil
+        wantsToPlay = true
+        guard handover == nil else { return }
+        // 单曲循环是先跳回开头再播放，要接得上，不淡入
+        if !isAudible || ramp.isRunning { fadeIn = fades.onPlay && seekTarget == nil ? fades.playIn : 0 }
+        if pendingSeek == nil { startPlayer() }
+    }
+
+    func hold() { isHeld = true }
+
+    func release() {
+        guard isHeld else { return }
+        isHeld = false
+        if wantsToPlay, current != nil, handover == nil, pendingSeek == nil, seekTarget == nil { startPlayer() }
+    }
+
+    func pause() {
+        wantsToPlay = false
+        fadeIn = 0
+        if handover != nil { return finishHandover() }
+        stopWaitingForVocals()
+        guard isAudible, fades.onPlay, fades.playOut > 0 else { return halt() }
+        ramp.run(player, to: 0, over: fades.playOut * Double(player.volume)) { [weak self] in self?.halt() }
+    }
+
+    func stop() {
+        handover = nil
+        halt()
+        discardSlots()
+    }
+
+    func seek(_ positionMs: Int64) {
+        let time = CMTime(value: positionMs, timescale: 1000)
+        guard let current, handover == nil, current.item.status == .readyToPlay else {
+            pendingSeek = time
+            return
+        }
+        perform(seek: time)
+    }
+
+    func setRate(_ value: Float) {
+        rate = value
+        player.defaultRate = value
+        updatePitchAlgorithm()
+        if player.rate != 0 { player.rate = value }
+    }
+
+    /// 变速时音调要不要跟着变，像唱片转快转慢
+    func setPitchFollowsRate(_ value: Bool) {
+        guard pitchFollowsRate != value else { return }
+        pitchFollowsRate = value
+        updatePitchAlgorithm()
+    }
+
+    private func updatePitchAlgorithm() { player.items().forEach { $0.audioTimePitchAlgorithm = pitchAlgorithm } }
+
+    func apply(fades: FadeSettings) { self.fades = fades }
+
+    var positionMs: Int64 {
+        let time = pendingSeek ?? seekTarget ?? (handover == nil ? player.currentTime() : .zero)
+        return time.isNumeric ? max(0, Int64(time.seconds * 1000)) : 0
+    }
+
+    /// 音效只在需要时才接进来；已经接上后改数值不用动播放器
+    func apply(_ values: SoundTarget.Values) {
+        sound.set(values)
+        usesSound = !values.isNeutral
+        shiftsPitch = values.semitones != 0
+        // 播到一半拆掉会断一下，已经接上的留着当直通，下一首自然就没有了
+        attachSound()
+    }
+
+    /// 播放页的背景要不要跟着声音动
+    func follow(music: Bool) {
+        guard followsMusic != music else { return }
+        followsMusic = music
+        attachSound()
+    }
+
+    /// 正听到的这一刻有多响，和上次来问以后有没有鼓点
+    func pulse() -> SoundPulse.Moment {
+        guard let current, player.timeControlStatus == .playing else { return .init() }
+        let now = player.currentTime().seconds
+        guard now.isFinite else { return .init() }
+        let from = pulseSeen < now && now - pulseSeen < 0.5 ? pulseSeen : now - 0.03
+        pulseSeen = now
+        return current.pulse.moment(from: from, to: now)
+    }
+
+    private func attachSound() {
+        for slot in [current, next].compactMap(\.self) where (usesSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil {
+            attachSound(to: slot)
+        }
+    }
+
+    // MARK: 人声分离
+
+    func attach(vocals: VocalWorker) { self.vocals = vocals }
+
+    /// `waits` 为假时照常开始放，不等人声
+    func apply(vocals gains: NeriVocalGains, waits: Bool) {
+        vocalTarget.set(gains)
+        waitsForVocals = waits
+        if !waits { finishWaitingForVocals() }
+        guard usesVocals != gains.enabled else { return }
+        usesVocals = gains.enabled
+        attachSound()
+        publishVocalSongs()
+    }
+
+    private func publishVocalSongs() {
+        guard let vocals else { return }
+        var songs: [VocalWorker.Song] = []
+        for slot in [current, next].compactMap(\.self) {
+            guard usesVocals, let format = slot.format else { break }
+            songs.append(.init(token: slot.token, source: slot.source, rate: format.rate, seconds: format.seconds, feed: slot.feed))
+        }
+        vocals.set(songs: songs)
+    }
+
+    /// 正在放的这一首的声音，给歌词对齐另外读一份。还没打开时为空
+    func sound(of songKey: String) -> PlayingSound? {
+        guard let current, current.songKey == songKey, current.item.status == .readyToPlay else { return nil }
+        let seconds = current.item.duration.seconds
+        return seconds.isFinite && seconds > 0 ? PlayingSound(source: current.source, seconds: seconds) : nil
+    }
+
+    private var lacksVocals: Bool {
+        guard usesVocals, waitsForVocals, let current else { return false }
+        return !current.feed.covers(positionMs, seconds: 1)
+    }
+
+    /// 人声还没好就先不出声，免得开头漏一句原唱。最多等两秒半，再久就先放原声
+    private func holdsForVocals() -> Bool {
+        if vocalWait != nil { return true }
+        guard lacksVocals else { return false }
+        vocalWait = Task { [weak self] in
+            for _ in 0..<52 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self else { return }
+                if !self.lacksVocals { break }
+            }
+            self?.finishWaitingForVocals()
+        }
+        if let current, reported.map({ $0 != (current.token, .waitingToPlayAtSpecifiedRate) }) ?? true {
+            reported = (current.token, .waitingToPlayAtSpecifiedRate)
+            delegate?.engine(self, token: current.token, playing: false, buffering: true)
+        }
+        return true
+    }
+
+    private func finishWaitingForVocals() {
+        guard vocalWait != nil else { return }
+        stopWaitingForVocals()
+        if wantsToPlay, pendingSeek == nil, seekTarget == nil { startPlayer(isReady: true) }
+    }
+
+    private func stopWaitingForVocals() {
+        vocalWait?.cancel()
+        vocalWait = nil
+    }
+
+    private func attachSound(to slot: Slot) {
+        let target = sound, key = slot.songKey, origin = slot.origin, token = slot.token, feed = slot.feed, pulse = slot.pulse
+        Task { [weak self, weak item = slot.item] in
+            guard let track = try? await item?.asset.loadTracks(withMediaType: .audio).first else { return }
+            // 等轨道信息期间可能已经关掉音效、换了歌，或者另一次调用已经接好
+            guard let self, let item, self.usesSound || self.usesVocals || self.followsMusic else { return }
+            if self.usesVocals { await self.readFormat(of: track, token: token) }
+            let withPitch = self.shiftsPitch
+            guard let known = [self.current, self.next].compactMap(\.self).first(where: { $0.token == token }) else { return }
+            guard item.audioMix == nil || withPitch && !known.shiftsPitch else { return }
+            item.audioMix = SoundTap.makeMix(for: track, target: target, origin: origin, vocals: feed, pulse: pulse, shiftsPitch: withPitch, prior: self.loudness[key]) { [weak self] measured in
+                DispatchQueue.main.async { self?.loudness.record(key, measured) }
+            }
+            if self.current?.token == token { self.current?.shiftsPitch = withPitch }
+            if self.next?.token == token { self.next?.shiftsPitch = withPitch }
+        }
+    }
+
+    private func readFormat(of track: AVAssetTrack, token: Int64) async {
+        guard let format = try? await track.load(.formatDescriptions).first, let layout = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
+              let duration = try? await track.asset?.load(.duration), duration.isNumeric else { return }
+        let known = (rate: Int(layout.mSampleRate), seconds: duration.seconds)
+        if current?.token == token { current?.format = known } else if next?.token == token { next?.format = known }
+        publishVocalSongs()
+    }
+
+    /// 系统媒体服务重启后旧播放器全部失效，只能重建
+    func rebuildAfterMediaServicesReset() {
+        let token = current?.token
+        ramp.cancel()
+        handover = nil
+        discardSlots()
+        teardownPlayer()
+        player = AVQueuePlayer()
+        configurePlayer()
+        if let token { delegate?.engine(self, didFail: token, message: "media services were reset", isNetwork: false) }
+    }
+
+    /// 自动化检查时不出声
+    func setMutedForTesting() { player.isMuted = true }
+
+    var volumeForTesting: Float { player.volume }
+
+    // MARK: 条目
+
+    private func makeSlot(_ track: EngineTrack) -> Slot {
+        var loader: StreamLoader?
+        var cached: StreamCache.Hold?
+        let asset: AVURLAsset
+        let audio: SongSource
+        switch track.location {
+        case .file(let url):
+            audio = .file(url)
+            asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        case .stream(let source):
+            if let file = cache.hold(key: source.key) {
+                cached = file
+                audio = .file(file.url, key: source.key)
+                asset = AVURLAsset(url: file.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            } else {
+                let created = StreamLoader(source: source, cache: cache, network: network)
+                loader = created
+                audio = .stream(created)
+                asset = created.makeAsset()
+            }
+        }
+        let item = AVPlayerItem(asset: asset)
+        item.audioTimePitchAlgorithm = pitchAlgorithm
+        // 调用的地方随后就把它存进 current 或 next，等轨道信息读出来时已经找得到
+        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget))
+        // 锁着屏听时看不到背景，声音原样交给系统，更省电
+        if usesSound || usesVocals || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
+        return slot
+    }
+
+    /// 原速时不做变调处理；变速时用音乐友好的算法
+    private var pitchAlgorithm: AVAudioTimePitchAlgorithm {
+        rate == 1 ? .timeDomain : pitchFollowsRate ? .varispeed : .spectral
+    }
+
+    private func discardSlots() {
+        forgetSlots()
+        player.removeAllItems()
+    }
+
+    private func forgetSlots() {
+        current?.statusObservation?.invalidate()
+        next?.statusObservation?.invalidate()
+        current = nil
+        next = nil
+        pendingSeek = nil
+        seekTarget = nil
+        seekGeneration += 1
+        stopWaitingForVocals()
+        publishVocalSongs()
+    }
+
+    private func promoteNext() {
+        current?.statusObservation?.invalidate()
+        current = next
+        next = nil
+        pendingSeek = nil
+        seekTarget = nil
+        seekGeneration += 1
+        stopWaitingForVocals()
+        publishVocalSongs()
+        player.actionAtItemEnd = .pause
+        observeStatus()
+    }
+
+    private func observeStatus() {
+        guard let item = current?.item, let token = current?.token else { return }
+        current?.statusObservation?.invalidate()
+        current?.statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            let status = item.status
+            let error = item.error
+            DispatchQueue.main.async { self?.currentStatusChanged(token: token, status: status, error: error) }
+        }
+    }
+
+    private func observeNextStatus() {
+        guard let item = next?.item, let token = next?.token else { return }
+        next?.statusObservation = item.observe(\.status) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let error = item.error
+            DispatchQueue.main.async {
+                guard let self, let next = self.next, next.token == token else { return }
+                self.report(next, failedWith: error)
+            }
+        }
+    }
+
+    private func currentStatusChanged(token: Int64, status: AVPlayerItem.Status, error: (any Error)?) {
+        guard let current, current.token == token else { return }
+        switch status {
+        case .readyToPlay:
+            if let target = pendingSeek {
+                pendingSeek = nil
+                perform(seek: target)
+            }
+            Task { [weak self, asset = current.item.asset] in
+                guard let details = await AudioDetails.read(asset), let self, self.current?.token == token else { return }
+                self.delegate?.engine(self, token: token, didRead: details)
+            }
+        case .failed:
+            report(current, failedWith: error)
+        default:
+            break
+        }
+    }
+
+    private func report(_ slot: Slot, failedWith error: (any Error)?) {
+        if let key = slot.cached?.key { cache.discard(key: key) }
+        let isNetwork = slot.loader?.failedOnNetwork == true || error.map(isNetworkTrouble) == true
+        delegate?.engine(self, didFail: slot.token, message: error.map(errorTrail) ?? "unknown", isNetwork: isNetwork)
+    }
+
+    private func perform(seek time: CMTime) {
+        seekGeneration += 1
+        let generation = seekGeneration
+        seekTarget = time
+        stopWaitingForVocals()
+        if let current, usesVocals {
+            current.feed.pin(Int64(time.seconds * 1000))
+            vocals?.moved()
+            // 那边的人声还没有，先停住，到位后等它
+            if player.rate != 0, lacksVocals { player.pause() }
+        }
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.seekGeneration == generation else { return }
+                self.seekTarget = nil
+                self.current?.feed.land()
+                if self.wantsToPlay, self.player.timeControlStatus == .paused { self.startPlayer() }
+                self.reportProgress()
+            }
+        }
+    }
+
+    private func startPlayer(isReady: Bool = false) {
+        guard !isHeld, handover == nil, isReady || !holdsForVocals() else { return }
+        player.defaultRate = rate
+        ramp.cancel()
+        if fadeIn == 0 { player.volume = 1 } else if !isAudible { player.volume = 0 }
+        player.play()
+        fadeInIfPlaying()
+    }
+
+    private func fadeInIfPlaying() {
+        guard fadeIn > 0, wantsToPlay, handover == nil, player.timeControlStatus == .playing else { return }
+        ramp.run(player, to: 1, over: fadeIn * Double(1 - player.volume))
+        fadeIn = 0
+    }
+
+    // MARK: 播放器事件
+
+    private func configurePlayer() {
+        #if targetEnvironment(simulator)
+        // 模拟器的声音会从开发者的电脑里放出来，默认静音；要听时把 simulatorSound 设为 true
+        player.isMuted = !UserDefaults.standard.bool(forKey: "simulatorSound")
+        #endif
+        player.allowsExternalPlayback = false
+        player.automaticallyWaitsToMinimizeStalling = true
+        player.actionAtItemEnd = .pause
+        observations = [
+            player.observe(\.timeControlStatus) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.reportPlayback() }
+            },
+            player.observe(\.currentItem) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.currentItemChanged() }
+            }
+        ]
+        // 每秒一次足够驱动进度和歌词校准，更密只会白白唤醒
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reportProgress() }
+        }
+        let center = NotificationCenter.default
+        notificationTokens = [
+            center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+                let item = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                MainActor.assumeIsolated { self?.itemEnded(item) }
+            },
+            center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+                let item = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+                MainActor.assumeIsolated { self?.itemFailed(item, error) }
+            }
+        ]
+    }
+
+    private func teardownPlayer() {
+        observations.forEach { $0.invalidate() }
+        observations = []
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        notificationTokens.forEach(NotificationCenter.default.removeObserver)
+        notificationTokens = []
+    }
+
+    private func currentItemChanged() {
+        guard let next, player.currentItem === next.item else { return }
+        promoteNext()
+        // 网络慢、下一首又只缓存了一部分时，系统偶尔会把上一首放过的时长算进来，从中间开始放
+        if player.currentTime().seconds > 1 { perform(seek: .zero) }
+        delegate?.engine(self, didAdvanceTo: next.token)
+        reportPlayback()
+    }
+
+    private func itemEnded(_ item: ObjectIdentifier?) {
+        // 接着有下一首时由 currentItemChanged 处理
+        guard let current, item == ObjectIdentifier(current.item), next == nil else { return }
+        // 自己放完的，接上的歌不淡入
+        nextFadeIn = 0
+        delegate?.engine(self, didEnd: current.token)
+    }
+
+    private func itemFailed(_ item: ObjectIdentifier?, _ error: (any Error)?) {
+        guard let current, item == ObjectIdentifier(current.item) else { return }
+        report(current, failedWith: error)
+    }
+
+    private func reportPlayback() {
+        guard let current, handover == nil else { return }
+        let status = player.timeControlStatus
+        fadeInIfPlaying()
+        if let reported, reported == (current.token, status) { return }
+        // 换歌和放到结尾时会短暂停一下，不是用户按的暂停，不通知出去
+        if status == .paused, wantsToPlay, isHeld || vocalWait != nil || isTransient { return }
+        vocals?.set(isPlaying: status != .paused)
+        reported = (current.token, status)
+        switch status {
+        case .playing:
+            delegate?.engine(self, token: current.token, playing: true, buffering: false)
+        case .waitingToPlayAtSpecifiedRate:
+            delegate?.engine(self, token: current.token, playing: false, buffering: true)
+        default:
+            if wantsToPlay { stoppedBySystemAt = .now }
+            wantsToPlay = false
+            delegate?.engine(self, token: current.token, playing: false, buffering: false)
+        }
+    }
+
+    private var isTransient: Bool {
+        guard let item = current?.item, item.status == .readyToPlay, pendingSeek == nil, seekTarget == nil else { return true }
+        let duration = item.duration
+        return duration.isNumeric && (duration - player.currentTime()).seconds < 0.5
+    }
+
+    private func reportProgress() {
+        guard let current, handover == nil, seekTarget == nil, pendingSeek == nil else { return }
+        let duration = current.item.duration
+        delegate?.engine(
+            self, token: current.token, position: positionMs,
+            duration: duration.isNumeric ? Int64(duration.seconds * 1000) : 0
+        )
+    }
+}
+
+/// 只留错误域和编号，一层层往里展开；地址里可能带凭据，不能进日志
+nonisolated func errorTrail(_ error: any Error) -> String {
+    var parts: [String] = []
+    var next: NSError? = error as NSError
+    while let current = next, parts.count < 5 {
+        parts.append("\(current.domain) \(current.code)")
+        next = current.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return parts.joined(separator: " < ")
+}

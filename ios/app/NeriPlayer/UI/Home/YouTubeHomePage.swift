@@ -1,0 +1,73 @@
+import NeriCore
+import SwiftUI
+
+/// YouTube Music 首页的全部推荐，往下滑接着取后面几排
+struct YouTubeHomePage: View {
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @State private var feed = Loadable<FeedPage>.loading
+    @State private var sections: [DetailSection] = []
+    @State private var next: String?
+    @State private var isLoadingMore = false
+    @State private var attempt = 0
+    @State private var showsLogin = false
+
+    var body: some View {
+        ScrollView {
+            switch feed {
+            case .loading: ForEach(0..<3, id: \.self) { _ in ShelfPlaceholder(showsCards: true).padding(.bottom, 24) }
+            case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
+            case .ready(let first) where sections.isEmpty:
+                ContentUnavailableView {
+                    Label("这里还没有内容", systemImage: "music.note.house")
+                } description: {
+                    // 平台自己说的原因，例如所在地区不开放
+                    if let notice = first.notice { Text(verbatim: notice) }
+                } actions: {
+                    if app.accounts.youtube == nil { Button("登录") { showsLogin = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule) }
+                }
+                .padding(.top, 80)
+            case .ready:
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
+                        DetailShelf(section: section, fillsPage: false, zoom: zoom).onAppear { if index >= sections.count - 2 { loadMore() } }
+                    }
+                    if next != nil { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20) }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+        .navigationTitle("YouTube Music")
+        .refreshable { await load() }
+        .task(id: "\(attempt)-\(app.accounts.youtube?.userId ?? "")") { await load() }
+        .sheet(isPresented: $showsLogin) { SignInSheet(site: .youtube) }
+    }
+
+    private func load() async {
+        do {
+            let first = try await app.core.catalog.youtubeHome(cursor: nil)
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.gentle) {
+                sections = first.sections
+                next = first.next
+                feed = .ready(first)
+            }
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation, sections.isEmpty else { return }
+            withAnimation(Motion.gentle) { feed = .failed(error.kind) }
+        }
+    }
+
+    private func loadMore() {
+        guard let cursor = next, !isLoadingMore else { return }
+        isLoadingMore = true
+        Task {
+            defer { isLoadingMore = false }
+            let page = try? await app.core.catalog.youtubeHome(cursor: cursor)
+            // 期间下拉刷新过，这一页就不要了
+            guard next == cursor else { return }
+            sections += page?.sections ?? []
+            next = page?.next == cursor ? nil : page?.next
+        }
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to connect to the music server on your home network" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用来连接你家里的音乐服务器" } }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to save covers and pictures to your photo library" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用来把封面和图片存进相册" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

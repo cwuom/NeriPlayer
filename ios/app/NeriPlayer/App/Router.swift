@@ -1,0 +1,95 @@
+import NeriCore
+import Observation
+import SwiftUI
+
+enum AppTab: Hashable {
+    case home, explore, library, settings
+    /// 大屏侧栏里直接列出来的歌单
+    case playlist(Int64)
+}
+
+enum Route: Hashable {
+    case collection(CollectionRef)
+    case playlist(id: Int64, name: String)
+    case localSongs
+    case downloads
+    case history
+    case server(id: String, name: String)
+    case shelf(ShelfId)
+    case youtubeHome
+    case songs
+    case group(kind: CollectionKind, name: String, artist: String, includesHeard: Bool = false)
+    case folder(path: String, name: String)
+    case hot(monthly: Bool)
+    case listening
+    case mood(String, range: ListeningRange?)
+    case categories
+    case category(MusicCategory)
+    case similar(Song)
+    case sync
+    case dislikes
+    case setting(SettingsPage)
+}
+
+struct AddRequest: Identifiable {
+    let id = UUID()
+    let songs: [Song]
+}
+
+/// 页面跳转的唯一出处。播放页里点歌手，也是先收起播放页再在当前标签里打开
+@Observable
+final class Router {
+    /// 桌面图标的快捷操作从场景代理里来，拿不到界面的环境
+    static let shared = Router()
+
+    var tab = AppTab.home
+    var homePath: [Route] = []
+    var explorePath: [Route] = []
+    var libraryPath: [Route] = []
+    var settingsPath: [Route] = []
+    var playlistPath: [Route] = []
+    var showsPlayer = false { didSet { if !showsPlayer { opensLyrics = false } } }
+    /// 打开播放页时直接翻到歌词
+    var opensLyrics = false
+    var addingToPlaylist: AddRequest?
+    var showsTogether = false
+    /// 评论、百科、歌曲信息这些围绕一首歌的面板
+    var songSheet: SongSheetRequest?
+
+    func open(_ route: Route) {
+        showsPlayer = false
+        switch tab {
+        case .home: homePath.append(route)
+        case .explore: explorePath.append(route)
+        case .library: libraryPath.append(route)
+        case .settings: settingsPath.append(route)
+        case .playlist: playlistPath.append(route)
+        }
+    }
+
+    /// 从外面打开页面时，先收起正盖在上面的面板
+    func closeSheets() {
+        addingToPlaylist = nil
+        songSheet = nil
+        showsTogether = false
+    }
+
+    func popToRoot() {
+        switch tab {
+        case .home: homePath = []
+        case .explore: explorePath = []
+        case .library: libraryPath = []
+        case .settings: settingsPath = []
+        case .playlist: playlistPath = []
+        }
+    }
+
+    /// 屏幕合上后没有侧栏了，停在侧栏歌单里的人要换到媒体库的同一张歌单
+    func leaveSidebar(_ playlists: [LocalPlaylist]) {
+        guard case .playlist(let id) = tab else { return }
+        let playlist = playlists.first { $0.id == id }
+        libraryPath = playlist.map { [$0.isLocalFiles ? .localSongs : .playlist(id: id, name: $0.displayName)] + playlistPath } ?? []
+        playlistPath = []
+        tab = .library
+    }
+}

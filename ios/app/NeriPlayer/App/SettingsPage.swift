@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// 设置里的每一页。能从搜索、链接直接打开
+enum SettingsPage: String, CaseIterable, Hashable {
+    case look, home, tabs, playback, sound, lyrics, recommend, together, reporting, storage, traffic, backup, general, about
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .look: "主题与背景"
+        case .home: "首页内容"
+        case .tabs: "媒体库标签顺序"
+        case .playback: "播放设置"
+        case .sound: "均衡器与音效"
+        case .lyrics: "歌词"
+        case .recommend: "推荐与情绪"
+        case .together: "一起听"
+        case .reporting: "播放记录同步"
+        case .storage: "下载与缓存"
+        case .traffic: "流量统计"
+        case .backup: "备份与恢复"
+        case .general: "通用"
+        case .about: "关于"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .look: "paintpalette"
+        case .home: "music.note.house"
+        case .tabs: "square.stack"
+        case .playback: "play.circle"
+        case .sound: "slider.vertical.3"
+        case .lyrics: "quote.bubble"
+        case .recommend: "waveform.path.ecg"
+        case .together: "person.2"
+        case .reporting: "clock.arrow.circlepath"
+        case .storage: "arrow.down.circle"
+        case .traffic: "antenna.radiowaves.left.and.right"
+        case .backup: "externaldrive"
+        case .general: "gearshape"
+        case .about: "info.circle"
+        }
+    }
+}
+
+struct SettingsPageView: View {
+    let page: SettingsPage
+
+    var body: some View {
+        switch page {
+        case .look: LookPage()
+        case .home: HomeLayoutPage()
+        case .tabs: LibraryTabsPage()
+        case .playback: PlaybackSettingsPage()
+        case .sound: SoundPage()
+        case .lyrics: LyricSettingsPage()
+        case .recommend: RecommendPage()
+        case .together: TogetherSettingsPage(opensPanel: true)
+        case .reporting: ReportingPage()
+        case .storage: StorageSettingsPage()
+        case .traffic: TrafficPage()
+        case .backup: BackupPage()
+        case .general: GeneralPage()
+        case .about: AboutPage()
+        }
+    }
+}
+
+/// 设置里能搜到的一项
+struct SettingEntry: Identifiable {
+    let title: LocalizedStringResource
+    let route: Route
+    let place: LocalizedStringResource
+    var id: String { title.key + place.key }
+
+    private init(_ title: LocalizedStringResource, _ page: SettingsPage) {
+        self.title = title
+        route = .setting(page)
+        place = page.title
+    }
+
+    private init(_ title: LocalizedStringResource, _ route: Route, in place: LocalizedStringResource) {
+        self.title = title
+        self.route = route
+        self.place = place
+    }
+
+    /// 名称里出现所有的词就算找到
+    static func matching(_ query: String) -> [SettingEntry] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return [] }
+        return all.filter { entry in
+            let text = String(localized: entry.title) + " " + String(localized: entry.place)
+            return words.allSatisfy { text.localizedStandardContains($0) }
+        }
+    }
+
+    private static let all: [SettingEntry] = SettingsPage.allCases.map { SettingEntry($0.title, $0) } + [
+        .init("深浅色", .look), .init("主题色", .look), .init("自定义颜色", .look), .init("背景图片", .look), .init("应用图标", .look), .init("播放页背景", .look),
+        .init("Wi‑Fi 下的音质", .playback), .init("移动网络下的音质", .playback), .init("用本地的歌顶上", .playback), .init("网易云自动换源", .playback),
+        .init("自动跳过标注的片段", .playback), .init("记忆长视频播放进度", .playback), .init("底部的按钮", .playback), .init("定时到点后播完这首再停", .playback),
+        .init("均衡器", .sound), .init("耳机校正", .sound), .init("音量平衡", .sound),
+        .init("歌词翻译", .lyrics), .init("歌词大小", .lyrics), .init("锁屏和控制中心显示歌词", .lyrics), .init("锁屏和灵动岛歌词", .lyrics), .init("看歌词时屏幕常亮", .lyrics), .init("歌词来源", .lyrics), .init("默认提前显示", .lyrics),
+        .init("情绪优先用本机分析", .recommend), .init("不喜欢名单", .dislikes, in: SettingsPage.recommend.title),
+        .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together),
+        .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
+        .init("把歌名、歌词和封面写进文件", .storage), .init("缓存上限", .storage), .init("清除缓存", .storage),
+        .init("导出歌单和听歌记录", .backup), .init("从备份恢复", .backup), .init("导出设置", .backup),
+        .init("语言", .general), .init("触感反馈", .general), .init("记录搜索历史", .general), .init("运行日志", .general),
+        .init("项目主页", .about), .init("开源许可", .about),
+        .init("多设备同步", .sync, in: "账号与数据")
+    ]
+}

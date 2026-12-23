@@ -1,0 +1,222 @@
+package moe.ouom.neriplayer.kmp.library
+
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncPlaybackCounterShard
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageStat
+import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
+import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
+import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
+
+/** 最近打开过的一张歌单。[ref] 指向平台页面，本地歌单只有 [playlistId] */
+data class RecentCollection(
+    val ref: CollectionRef?,
+    val playlistId: Long,
+    val title: String,
+    val coverUrl: String?,
+    val trackCount: Int,
+    val openedAt: Long
+)
+
+/** 收藏的平台歌单、专辑和歌手，以及最近打开过什么 */
+internal class CollectionStore(private val context: LibraryContext) {
+    private val database get() = context.database
+
+    /** 收藏里也可能有 iOS 不认得的类型，这些不列出来但仍参与同步 */
+    suspend fun saved(): List<CollectionRef> = database.use {
+        query("SELECT payload FROM saved_collections WHERE is_deleted = 0 ORDER BY sort_order DESC, id") {
+            SyncFavoritePlaylist.serializer().unpack(it.getBlob(0))?.toRef()
+        }.filterNotNull()
+    }
+
+    suspend fun setSaved(ref: CollectionRef, saved: Boolean) {
+        val place = ref.place() ?: return
+        context.edit {
+            val old = row(place)
+            if (!saved && (old == null || old.isDeleted)) return@edit
+            val time = context.now()
+            put(
+                if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
+                    name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
+                    trackCount = ref.trackCount.takeIf { it > 0 } ?: old?.trackCount ?: 0, browseId = place.browseId ?: old?.browseId,
+                    playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = time, modifiedAt = time, isDeleted = false
+                )
+                // 删掉的也要留一条记录，同步时别的设备才知道是删了
+                else old!!.copy(songs = emptyList(), trackCount = 0, modifiedAt = time, isDeleted = true)
+            )
+        }
+    }
+
+    /** [keys] 是 [CollectionRef.key]，按新顺序从上到下 */
+    suspend fun reorder(keys: List<String>) = context.edit {
+        val rows = query("SELECT payload FROM saved_collections WHERE is_deleted = 0") { SyncFavoritePlaylist.serializer().unpack(it.getBlob(0)) }
+            .filterNotNull().associateBy { it.toRef()?.key }
+        val time = context.now()
+        keys.mapNotNull(rows::get).let { ordered ->
+            ordered.forEachIndexed { index, item -> put(item.copy(sortOrder = time + ordered.size - index, modifiedAt = time)) }
+        }
+    }
+
+    private fun Database.Session.row(place: Place): SyncFavoritePlaylist? =
+        queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ?", place.source, place.id) { it.getBlob(0) }
+            ?.let { SyncFavoritePlaylist.serializer().unpack(it) }
+
+    private fun Database.Session.put(item: SyncFavoritePlaylist) = putSavedCollections(listOf(item))
+
+    // region 最近打开
+
+    /** 首页的“继续播放” */
+    suspend fun recent(limit: Int): List<RecentCollection> = database.use {
+        val playlists = query("SELECT id, name FROM playlists") { it.getLong(0) to it.getText(1) }.toMap()
+        syncRows(SyncRowKind.USAGE, SyncPlaylistUsageStat.serializer())
+            .sortedWith(compareByDescending<SyncPlaylistUsageStat> { it.lastOpenedAt }.thenByDescending { it.openCount }.thenBy { it.id })
+            .mapNotNull { usage ->
+                val local = usage.source == LOCAL
+                // 歌单已经删掉就不该再出现
+                if (local && usage.id != Database.LOCAL_FILES_ID && usage.id !in playlists) return@mapNotNull null
+                val ref = if (local) null else usage.toRef() ?: return@mapNotNull null
+                RecentCollection(ref, if (local) usage.id else 0L, playlists[usage.id].takeIf { local } ?: usage.name, usage.coverUrl, usage.trackCount, usage.lastOpenedAt)
+            }.take(limit)
+    }
+
+    suspend fun recordOpen(ref: CollectionRef) {
+        val place = ref.place() ?: return
+        record(place, ref.title, ref.coverUrl, ref.trackCount, ref.subtitle)
+    }
+
+    suspend fun recordOpen(playlist: LocalPlaylist) =
+        record(Place(LOCAL, playlist.id), playlist.name, playlist.coverUrl, playlist.songCount, "")
+
+    private suspend fun record(place: Place, name: String, cover: String?, trackCount: Int, subtitle: String) {
+        // 空歌单没有可以接着放的内容
+        if (trackCount <= 0) return
+        context.change {
+            val key = place.usageKey
+            val time = context.now()
+            val device = syncDeviceId()
+            val barrier = syncRow(SyncRowKind.USAGE_DELETION, key, SyncPlaylistUsageDeletion.serializer())?.deletionTokens.orEmpty()
+            val old = syncRow(SyncRowKind.USAGE, key, SyncPlaylistUsageStat.serializer())
+                ?: SyncPlaylistUsageStat(playlistKey = key, source = place.source, id = place.id, subtype = place.subtype, firstOpenedAt = time)
+            val mine = old.counterShards.firstOrNull { it.deviceId == device && it.epochStartedAt == 0L } ?: SyncPlaybackCounterShard(device, firstPlayedAt = time)
+            val usage = old.copy(
+                name = name, coverUrl = cover?.takeIf { it.startsWith("http") } ?: old.coverUrl, trackCount = trackCount,
+                subtitle = subtitle.ifBlank { old.subtitle }, browseId = place.browseId ?: old.browseId,
+                playlistId = place.playlist ?: old.playlistId, mid = place.mid.takeIf { it > 0 } ?: old.mid,
+                lastOpenedAt = maxOf(old.lastOpenedAt, time), openCount = add(old.openCount, 1),
+                counterShards = old.counterShards.filterNot { it === mine } + mine.copy(playCount = add(mine.playCount, 1), lastPlayedAt = time),
+                // 从首页移除过又重新打开，要表明已经知道那次移除，否则合并时会再被删掉
+                observedDeletionTokens = (old.observedDeletionTokens + barrier).normalizedSyncCausalTokens()
+            )
+            putSyncRows(SyncRowKind.USAGE, SyncPlaylistUsageStat.serializer(), listOf(usage), SyncPlaylistUsageStat::playlistKey)
+        }
+    }
+
+    suspend fun forgetRecent(item: RecentCollection) {
+        val key = (item.ref?.place() ?: Place(LOCAL, item.playlistId)).usageKey
+        context.edit {
+            val token: List<SyncCausalToken> = nextMembershipTokens(1)
+            val old = syncRow(SyncRowKind.USAGE_DELETION, key, SyncPlaylistUsageDeletion.serializer()) ?: SyncPlaylistUsageDeletion(key)
+            val deletion = old.copy(deletionTokens = (old.deletionTokens + token).normalizedSyncCausalTokens(), deletedAt = context.now())
+            putSyncRows(SyncRowKind.USAGE_DELETION, SyncPlaylistUsageDeletion.serializer(), listOf(deletion), SyncPlaylistUsageDeletion::playlistKey)
+            removeSyncRows(SyncRowKind.USAGE, listOf(key))
+        }
+    }
+
+    // endregion
+
+    /** 安卓怎么称呼这类歌单，以及它在那边的编号 */
+    private class Place(
+        val source: String, val id: Long, val subtype: String? = null, val mid: Long = 0, private val page: String? = null, val playlist: String? = null
+    ) {
+        val browseId: String? get() = page ?: subtype?.let { "$BILI_REFERENCE$it/0/$mid" }
+        val usageKey: String get() = listOfNotNull(source, id.toString(), subtype).joinToString(":")
+    }
+
+    private fun CollectionRef.place(): Place? {
+        // YouTube 的编号是文字，安卓用它的摘要当数字编号
+        if (platform == Platform.YOUTUBE) return when (kind) {
+            CollectionKind.ARTIST -> Place(YOUTUBE_ARTIST, stableYouTubeMusicId(id), page = id)
+            CollectionKind.PLAYLIST, CollectionKind.ALBUM ->
+                Place(YOUTUBE, stableYouTubeMusicId(ownerId.ifBlank { id }), page = id, playlist = ownerId.ifBlank { null })
+            else -> null
+        }
+        val number = id.toLongOrNull() ?: return null
+        return when (platform) {
+            Platform.NETEASE -> when (kind) {
+                CollectionKind.PLAYLIST, CollectionKind.CHART -> Place(NETEASE, number)
+                CollectionKind.ALBUM -> Place(NETEASE_ALBUM, number)
+                CollectionKind.ARTIST -> Place(NETEASE_ARTIST, number)
+                else -> null
+            }
+            Platform.BILIBILI -> if (kind == CollectionKind.ARTIST) Place(BILI_ARTIST, number) else biliSubtype()?.let { Place(BILIBILI, number, it, ownerId.toLongOrNull() ?: 0L) }
+            else -> null
+        }
+    }
+
+    private fun CollectionRef.biliSubtype(): String? = when (kind) {
+        // 自己建的收藏夹不用记主人
+        CollectionKind.FAVORITE_FOLDER -> if (ownerId.isEmpty()) "CREATED_FAVORITE" else "COLLECTED_FAVORITE"
+        CollectionKind.SEASON -> "COLLECTION"
+        CollectionKind.SERIES -> "SERIES"
+        CollectionKind.WATCH_LATER -> "WATCH_LATER"
+        else -> null
+    }
+
+    private fun SyncFavoritePlaylist.toRef(): CollectionRef? {
+        val parts = browseId?.removePrefix(BILI_REFERENCE)?.split('/').orEmpty()
+        return (youtubePage(source, browseId, playlistId) ?: reference(source, id, parts.firstOrNull(), parts.getOrNull(2).orEmpty()))
+            ?.copy(title = name, subtitle = subtitle.orEmpty(), coverUrl = coverUrl, trackCount = trackCount)
+    }
+
+    private fun SyncPlaylistUsageStat.toRef(): CollectionRef? =
+        (youtubePage(source, browseId, playlistId) ?: reference(source, id, subtype, mid.toString()))
+            ?.copy(title = name, subtitle = subtitle.orEmpty(), coverUrl = coverUrl, trackCount = trackCount)
+
+    private fun youtubePage(source: String, browseId: String?, playlistId: String?): CollectionRef? {
+        val list = playlistId.orEmpty()
+        val page = browseId?.ifBlank { null } ?: list.ifBlank { null }?.let { YouTubeCatalog.PLAYLIST_PREFIX + it } ?: return null
+        return when (source) {
+            YOUTUBE_ARTIST -> CollectionRef(Platform.YOUTUBE, CollectionKind.ARTIST, page, "")
+            YOUTUBE -> CollectionRef(Platform.YOUTUBE, if (page.startsWith(YOUTUBE_ALBUM)) CollectionKind.ALBUM else CollectionKind.PLAYLIST, page, "", ownerId = list)
+            else -> null
+        }
+    }
+
+    private fun reference(source: String, id: Long, subtype: String?, owner: String): CollectionRef? = when (source) {
+        NETEASE -> CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, id.toString(), "")
+        NETEASE_ALBUM -> CollectionRef(Platform.NETEASE, CollectionKind.ALBUM, id.toString(), "")
+        NETEASE_ARTIST -> CollectionRef(Platform.NETEASE, CollectionKind.ARTIST, id.toString(), "")
+        BILI_ARTIST -> CollectionRef(Platform.BILIBILI, CollectionKind.ARTIST, id.toString(), "")
+        BILIBILI -> when (subtype) {
+            null, "CREATED_FAVORITE" -> CollectionRef(Platform.BILIBILI, CollectionKind.FAVORITE_FOLDER, id.toString(), "")
+            "COLLECTED_FAVORITE" -> CollectionRef(Platform.BILIBILI, CollectionKind.FAVORITE_FOLDER, id.toString(), "", ownerId = owner)
+            "COLLECTION" -> CollectionRef(Platform.BILIBILI, CollectionKind.SEASON, id.toString(), "", ownerId = owner)
+            "SERIES" -> CollectionRef(Platform.BILIBILI, CollectionKind.SERIES, id.toString(), "", ownerId = owner)
+            "WATCH_LATER" -> CollectionRef(Platform.BILIBILI, CollectionKind.WATCH_LATER, id.toString(), "", ownerId = owner)
+            else -> null
+        }
+        else -> null
+    }
+
+    private companion object {
+        const val LOCAL = "local"
+        const val NETEASE = "netease"
+        const val NETEASE_ALBUM = "neteaseAlbum"
+        const val NETEASE_ARTIST = "neteaseArtist"
+        const val BILIBILI = "bili"
+        const val BILI_ARTIST = "biliArtist"
+        const val YOUTUBE = "youtubeMusic"
+        const val YOUTUBE_ARTIST = "youtubeMusicArtist"
+        const val YOUTUBE_ALBUM = "MPRE"
+        const val BILI_REFERENCE = "bili-playlist/v1/"
+    }
+}
+
+internal fun Database.Session.putSavedCollections(items: List<SyncFavoritePlaylist>) = executeEach(
+    "INSERT OR REPLACE INTO saved_collections(source, id, sort_order, is_deleted, payload) VALUES (?, ?, ?, ?, ?)", items
+) { arrayOf(it.source, it.id, it.sortOrder, it.isDeleted, SyncFavoritePlaylist.serializer().pack(it)) }

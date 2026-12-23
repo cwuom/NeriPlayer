@@ -1,0 +1,345 @@
+import NeriCore
+import SwiftUI
+
+/// 本地歌单，以及“我喜欢的音乐”
+struct PlaylistPage: View {
+    let id: Int64
+    let name: String
+    @Environment(AppModel.self) private var app
+    @State private var songs = Loadable<[Song]>.loading
+    @State private var order: LocalPlaylistSortOrder?
+    @State private var panel: Panel?
+    @State private var attempt = 0
+
+    private enum Panel: Identifiable {
+        case sort, history, netease
+        var id: Self { self }
+    }
+
+    var body: some View {
+        let playlist = app.playlists.first { $0.id == id }
+        TrackListPage(
+            header: .init(
+                title: playlist?.displayName ?? name, covers: songs.value.map { Array(distinctCovers($0).prefix(1)) } ?? playlist?.covers ?? [],
+                symbol: playlist?.symbol ?? "music.note.list", playCount: playlist?.playCount
+            ),
+            content: songs, playlist: id, emptyText: "在歌曲菜单里选“添加到歌单”",
+            retry: { attempt += 1 },
+            editing: .init(
+                move: { keys in
+                    let byKey = Dictionary((songs.value ?? []).map { ($0.key, $0) }) { first, _ in first }
+                    songs = .ready(keys.compactMap { byKey[$0] })
+                    app.perform { try await app.core.reorderPlaylist(id: id, keys: keys) }
+                },
+                insert: { keys, position in
+                    app.perform {
+                        try await app.core.organizer.move(playlistId: id, keys: keys, position: Int32(position))
+                        app.show("已移动到第 \(position) 位", symbol: "arrow.up.and.down.text.horizontal")
+                    }
+                },
+                remove: { removed in
+                    let keys = Set(removed.map(\.key))
+                    withAnimation(Motion.gentle) { songs = songs.map { $0.filter { !keys.contains($0.key) } } }
+                    app.perform { try await app.core.removeFromPlaylist(id: id, keys: Array(keys)) }
+                }
+            ),
+            sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
+        ) {
+            Button("操作记录", systemImage: "clock.arrow.circlepath") { panel = .history }
+            if app.accounts.netease != nil { Button("同步到网易云歌单…", systemImage: "icloud.and.arrow.up") { panel = .netease } }
+        }
+        .sheet(item: $panel) { panel in
+            switch panel {
+            case .sort: SortSheet(playlistId: id, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false))
+            case .history: PlaylistHistorySheet(playlistId: id)
+            case .netease: NeteaseCopySheet(songs: songs.value ?? [])
+            }
+        }
+        .task(id: "\(app.libraryRevision)-\(attempt)") {
+            do {
+                order = try await app.core.organizer.order(playlistId: id)
+                let list = try await app.core.playlistSongs(id: id)
+                guard list != songs.value else { return }
+                withAnimation(Motion.gentle) { songs = .ready(list) }
+            } catch { if !error.isCancellation { songs = .failed(error.kind) } }
+        }
+        .task(id: playlist?.id) {
+            // 记下打开过，首页“继续播放”按这个排
+            if let playlist, playlist.songCount > 0 { try? await app.core.recordOpen(playlist: playlist) }
+        }
+    }
+}
+
+struct LocalSongsPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var songs = Loadable<[Song]>.loading
+    @State private var order: LocalPlaylistSortOrder?
+    @State private var hidden = 0
+    @State private var isSorting = false
+    @State private var isImporting = false
+    @State private var deleting: [Song] = []
+
+    var body: some View {
+        let playlist = app.playlists.first(where: \.isLocalFiles)
+        TrackListPage(
+            header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
+            content: songs, playlist: playlist?.id ?? 0, emptyText: "点右上角导入，或用“文件”应用拷到 NeriPlayer 文件夹",
+            retry: { rescan() },
+            editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
+            sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
+        ) {
+            if hidden > 0 {
+                Button("恢复移除的 \(hidden) 首", systemImage: "arrow.uturn.backward") {
+                    app.perform {
+                        try await app.core.restoreHiddenFiles()
+                        try await app.local.scan()
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $isSorting) { SortSheet(playlistId: LocalPlaylist.filesId, canOrganize: false, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false)) }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("导入", systemImage: "plus") { isImporting = true }
+                Button("重新扫描", systemImage: "arrow.clockwise") { rescan() }.disabled(app.local.isScanning)
+            }
+        }
+        .refreshable { _ = try? await app.local.scan() }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: LocalLibrary.importTypes, allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                app.perform {
+                    let count = try await app.local.importFiles(urls).added
+                    app.show("导入了 \(count) 首")
+                }
+            case .failure(let error): app.report(error)
+            }
+        }
+        .confirmationDialog(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible, presenting: deleting) { list in
+            Button("只从列表里移除") { app.perform { try await app.core.hideLocalSongs(keys: list.map(\.key)) } }
+            Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
+        } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
+        .task(id: app.libraryRevision) {
+            do {
+                order = try await app.core.organizer.order(playlistId: LocalPlaylist.filesId)
+                hidden = try await app.core.hiddenFileCount().intValue
+                let list = try await app.core.playlistSongs(id: LocalPlaylist.filesId)
+                withAnimation(Motion.gentle) { songs = .ready(list) }
+            } catch { if !error.isCancellation { songs = .failed(error.kind) } }
+        }
+    }
+
+    private var status: String {
+        if let progress = app.local.importing { return String(localized: "正在导入 \(progress.done)/\(progress.total)") }
+        return app.local.isScanning ? String(localized: "正在扫描…") : ""
+    }
+
+    private func rescan() {
+        app.perform {
+            let count = try await app.local.scan()
+            app.show(count > 0 ? "更新了 \(count) 首" : "没有新的歌")
+        }
+    }
+}
+
+/// 一次取来就不再变的列表：文件夹、热点、相似歌曲
+struct FixedSongsPage: View {
+    let title: String
+    var subtitle = ""
+    var symbol = "music.note.list"
+    var emptyText: LocalizedStringKey = "这里还没有歌"
+    let load: @Sendable (MusicCore) async throws -> [Song]
+    @Environment(AppModel.self) private var app
+    @State private var songs = Loadable<[Song]>.loading
+    @State private var attempt = 0
+
+    var body: some View {
+        TrackListPage(
+            header: .init(title: title, subtitle: subtitle, covers: distinctCovers(songs.value ?? []), symbol: symbol),
+            content: songs, emptyText: emptyText, retry: { attempt += 1 }
+        )
+        .task(id: "\(app.libraryRevision)-\(attempt)") {
+            do {
+                let list = try await load(app.core)
+                guard list != songs.value else { return }
+                withAnimation(Motion.gentle) { songs = .ready(list) }
+            } catch { if !error.isCancellation { songs = .failed(error.kind) } }
+        }
+    }
+}
+
+/// 喜欢、歌单、本地和下载合在一起的全部歌曲
+struct SongsPage: View {
+    var body: some View {
+        FixedSongsPage(title: String(localized: "全部歌曲"), symbol: "music.note", emptyText: "喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里") {
+            try await $0.libraryIndex().songs
+        }
+    }
+}
+
+/// 某位歌手或某张专辑在媒体库里的歌
+struct LibraryGroupPage: View {
+    let kind: CollectionKind
+    let name: String
+    let artist: String
+    let includesHeard: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var detail = Loadable<CollectionDetail>.loading
+
+    var body: some View {
+        let isArtist = kind == .artist
+        TrackListPage(
+            header: .init(
+                title: name, subtitle: isArtist ? (includesHeard ? String(localized: "收藏和听过的歌") : String(localized: "媒体库里的歌")) : artist,
+                covers: Array(distinctCovers(detail.value?.songs ?? []).prefix(1)), symbol: isArtist ? "music.microphone" : "square.stack", isRound: isArtist
+            ),
+            content: detail.map(\.songs), showsCovers: isArtist, retry: { Task { await load() } }
+        )
+        .toolbar {
+            if let page = detail.value?.ref, page.platform != .local {
+                Button(isArtist ? "歌手主页" : "完整专辑", systemImage: isArtist ? "music.microphone" : "square.stack") { router.open(.collection(page)) }
+            }
+        }
+        .task(id: app.libraryRevision) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let value = try await app.core.libraryGroup(kind: kind, name: name, artist: artist, includesHeard: includesHeard)
+            withAnimation(Motion.gentle) { detail = .ready(value) }
+        } catch { if !error.isCancellation { detail = .failed(error.kind) } }
+    }
+}
+
+/// 空格隔开的每个词都要出现，不分大小写和音调
+func matches(_ text: String, _ filter: String) -> Bool {
+    let words = filter.split(separator: " ")
+    return words.allSatisfy { text.localizedStandardContains($0) }
+}
+
+struct HistoryPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var songs = Loadable<[Song]>.loading
+    @State private var counts: [String: String] = [:]
+    @State private var byCount = false
+    @State private var confirmsClear = false
+
+    var body: some View {
+        TrackListPage(
+            header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
+            content: songs, emptyText: "听满十秒的歌会记在这里", details: byCount ? counts : [:], retry: { Task { await load() } },
+            editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
+        ) {
+            Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
+        } extra: {
+            Picker("排序", selection: $byCount) {
+                Text("最近播放").tag(false)
+                Text("播放最多").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+            .moveDisabled(true)
+            .deleteDisabled(true)
+        }
+        .confirmationDialog("清空播放记录？", isPresented: $confirmsClear, titleVisibility: .visible) {
+            Button("清空", role: .destructive) { app.perform { try await app.core.clearHistory() } }
+        }
+        .task(id: "\(app.libraryRevision)-\(byCount)") { await load() }
+    }
+
+    private func load() async {
+        do {
+            let list = try await byCount ? app.core.mostPlayed(limit: 500) : app.core.recentlyPlayed(limit: 500)
+            guard !Task.isCancelled else { return }
+            counts = Dictionary(list.map { ($0.song.key, String(localized: "\($0.playCount) 次 · \($0.song.artist)")) }) { first, _ in first }
+            withAnimation(Motion.gentle) { songs = .ready(list.map(\.song)) }
+        } catch { if !error.isCancellation { songs = .failed(error.kind) } }
+    }
+}
+
+/// 选一个歌单把歌放进去，也能当场新建
+struct AddToPlaylistSheet: View {
+    let songs: [Song]
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var isNaming = false
+    @State private var name = ""
+    @State private var remote = Loadable<[CollectionRef]>.loading
+    @State private var attempt = 0
+    @State private var showsNetease = false
+
+    private var canCopy: Bool { app.accounts.netease != nil && songs.contains { $0.platform == .netease } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if canCopy {
+                    Picker("歌单在哪里", selection: $showsNetease.animation(Motion.gentle)) {
+                        Text("本地歌单").tag(false)
+                        Text("网易云歌单").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowSeparator(.hidden)
+                }
+                if showsNetease {
+                    NeteaseTargets(playlists: remote, retry: { attempt += 1 }) { target in
+                        app.copyToNetease(songs, target: target)
+                        dismiss()
+                    }
+                } else { local }
+            }
+            .listStyle(.plain)
+            .task(id: "\(showsNetease)-\(attempt)") {
+                guard showsNetease, remote.value == nil else { return }
+                remote = .loading
+                do { remote = .ready(try await app.core.likes.ownPlaylists()) } catch { if !error.isCancellation { remote = .failed(error.kind) } }
+            }
+            .navigationTitle(songs.count == 1 ? "添加到歌单" : "添加 \(songs.count) 首到歌单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .alert("新建歌单", isPresented: $isNaming) {
+                TextField("最多 10 个字", text: $name)
+                Button("取消", role: .cancel) {}
+                Button("创建并添加") {
+                    let title = name
+                    app.perform {
+                        let id = try await app.core.createPlaylist(name: title)
+                        _ = try await app.core.addToPlaylist(id: id.int64Value, songs: songs)
+                        app.show("已添加到「\(title)」")
+                    }
+                    dismiss()
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var local: some View {
+        Button {
+            name = ""
+            isNaming = true
+        } label: { Label("新建歌单", systemImage: "plus.circle.fill") }
+        ForEach(app.playlists.filter { !$0.isLocalFiles }, id: \.id) { playlist in
+            Button {
+                app.add(songs, to: playlist)
+                dismiss()
+            } label: {
+                HStack(spacing: 14) {
+                    MosaicCover(covers: playlist.covers, size: 50, cornerRadius: 8, symbol: playlist.symbol)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(playlist.displayName)
+                        Text("\(playlist.songCount) 首").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}

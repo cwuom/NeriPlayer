@@ -1,0 +1,46 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "用${applicationName}继续播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume ${applicationName}"
+          }
+        }
+      }
+    },
+    "打开${applicationName}放歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play music in ${applicationName}"
+          }
+        }
+      }
+    },
+    "用${applicationName}播放喜欢的音乐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play my liked songs in ${applicationName}"
+          }
+        }
+      }
+    },
+    "在${applicationName}里喜欢这首歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Like this song in ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,0 +1,242 @@
+import NeriCore
+import SwiftUI
+
+/// 歌曲列表里的一行。点一下从这首开始放，长按出完整菜单
+struct SongRow: View {
+    let song: Song
+    var number: Int?
+    /// 专辑里每首封面都一样，只显示序号
+    var showsCover = true
+    var detail: String?
+    var showsDuration = false
+    /// 第三行小字，例如每日推荐的理由
+    var note: String?
+    /// 多选时整行只负责勾选，不播放也不出菜单
+    var isSelecting = false
+    let play: () -> Void
+
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if isSelecting { summary(app.player.isCurrent(song)) } else { interactive }
+    }
+
+    private func summary(_ isCurrent: Bool) -> some View {
+        HStack(spacing: 12) {
+            leading(isCurrent)
+            titles(isCurrent)
+            Spacer(minLength: 0)
+            DownloadIndicator(song: song)
+            if showsDuration, song.durationMs > 0 {
+                Text(clock(song.durationMs)).font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private var interactive: some View {
+        let isCurrent = app.player.isCurrent(song)
+        // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
+        return HStack(spacing: 4) {
+            Button(action: play) { summary(isCurrent) }
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            Menu { SongMenu(song: song) } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 36, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("更多操作")
+        }
+        .buttonStyle(.plain)
+        .contextMenu { SongMenu(song: song) }
+        .swipeActions(edge: .leading) {
+            Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
+                .tint(.indigo)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            let liked = app.isFavorite(song)
+            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
+                .tint(.pink)
+        }
+    }
+
+    private func titles(_ isCurrent: Bool) -> some View {
+        let line = detail ?? song.artistLine
+        let isDownloaded = app.downloads.isDownloaded(song)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(song.title)
+                .font(.body)
+                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+            // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
+            if isDownloaded || song.requiresMembership || !line.isEmpty {
+                HStack(spacing: 5) {
+                    if isDownloaded {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("已下载")
+                    }
+                    if song.requiresMembership { Badge("VIP") }
+                    Text(line)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
+        }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    @ViewBuilder
+    private func leading(_ isCurrent: Bool) -> some View {
+        if let number {
+            ZStack {
+                if isCurrent, !showsCover {
+                    PlayingBars(isActive: app.player.isAdvancing, color: app.settings.accentColor)
+                } else {
+                    Text(number, format: .number.grouping(.never))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .frame(width: showsCover ? 24 : 30)
+            .padding(.trailing, showsCover ? -4 : 0)
+        }
+        if showsCover {
+            CoverImage(reference: song.coverUrl, size: 48, cornerRadius: 7)
+                .overlay {
+                    if isCurrent {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.black.opacity(0.45))
+                        PlayingBars(isActive: app.player.isAdvancing)
+                    }
+                }
+        }
+    }
+}
+
+/// 下载进度的小圆环，没有任务时不占位置
+private struct DownloadIndicator: View {
+    let song: Song
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        switch app.downloads.state(of: song) {
+        case .waiting:
+            ProgressView().controlSize(.mini)
+        case .running(let fraction):
+            Circle()
+                .trim(from: 0, to: max(0.04, fraction))
+                .stroke(.tint, style: .init(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .background { Circle().stroke(.fill.secondary, lineWidth: 2) }
+                .frame(width: 16, height: 16)
+                .animation(.linear(duration: 0.3), value: fraction)
+        case .failed:
+            Image(systemName: "exclamationmark.circle").font(.footnote).foregroundStyle(.orange)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+struct Badge: View {
+    private let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1.5)
+            .overlay { RoundedRectangle(cornerRadius: 3.5).strokeBorder(.secondary.opacity(0.5), lineWidth: 0.8) }
+    }
+}
+
+/// 告诉心动模式别再推荐这首歌或这位歌手
+private struct DislikeMenu: View {
+    let song: Song
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Menu("不喜欢", systemImage: "hand.thumbsdown") {
+            let isMarked = app.dislikes.contains { !$0.isArtist && $0.key == song.key }
+            Button(isMarked ? "已标记不喜欢" : "不喜欢这首歌", systemImage: isMarked ? "checkmark" : "music.note") { app.toggleDislike(song) }
+            ForEach(song.artists, id: \.name) { artist in
+                let isMarked = app.dislikes.contains { $0.isArtist } && app.core.dislikes.isMarked(artist: artist)
+                Button("不喜欢歌手：\(artist.name)", systemImage: isMarked ? "checkmark" : "music.microphone") {
+                    app.toggleDislike(artist, coverUrl: song.artists.count == 1 ? song.coverUrl : nil)
+                }
+            }
+        }
+    }
+}
+
+/// 歌曲菜单，长按和“更多”按钮共用
+struct SongMenu: View {
+    let song: Song
+    var showsQueueActions = true
+
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        if showsQueueActions {
+            Section {
+                Button("立刻播放，保留列表", systemImage: "play") { app.player.playNow(song) }
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
+                Button("加到播放列表末尾", systemImage: "text.append") { app.enqueue([song]) }
+            }
+        }
+        Section {
+            let liked = app.isFavorite(song)
+            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
+            Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
+            if song.isRemote {
+                if app.downloads.isDownloaded(song) {
+                    Button("删除下载", systemImage: "trash", role: .destructive) { app.perform { try await app.downloads.delete(song) } }
+                } else {
+                    Button("下载歌曲", systemImage: "arrow.down.circle") { app.download([song]) }
+                }
+            }
+        }
+        Section {
+            if let album = song.albumRef { Button("查看专辑", systemImage: "square.stack") { router.open(.collection(album)) } }
+            ForEach(song.artistRefs, id: \.key) { artist in
+                Button(song.platform == .bilibili ? "查看 UP 主：\(artist.title)" : "查看歌手：\(artist.title)", systemImage: "music.microphone") { router.open(.collection(artist)) }
+            }
+            if song.platform == .netease {
+                Button("相似歌曲", systemImage: "wand.and.stars") { router.open(.similar(song)) }
+            }
+            if song.platform == .netease { DislikeMenu(song: song) }
+            if song.platform == .bilibili {
+                Button("查看全部分 P", systemImage: "list.number") {
+                    router.open(.collection(.make(platform: .bilibili, kind: .video, id: song.id, title: song.album.isEmpty ? song.title : song.album, coverUrl: song.coverUrl)))
+                }
+            }
+        }
+        Section {
+            if app.core.comments.isAvailable(song: song) { sheet("评论", "text.bubble", .comments) }
+            Menu("歌曲资料", systemImage: "info.circle") {
+                sheet("歌曲信息", "info.circle", .info)
+                sheet("情绪与高潮", "waveform.path.ecg", .insight)
+                if song.platform == .netease { sheet("歌曲百科", "book.closed", .encyclopedia) }
+                sheet("编辑歌曲信息", "pencil", .edit)
+                Button("复制歌名和歌手", systemImage: "doc.on.doc") {
+                    copyText([song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "), app: app)
+                }
+            }
+            if let url = song.shareURL { ShareLink("分享", item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) }
+        }
+    }
+
+    private func sheet(_ title: LocalizedStringKey, _ symbol: String, _ kind: SongSheetRequest.Kind) -> some View {
+        Button(title, systemImage: symbol) { router.songSheet = SongSheetRequest(kind: kind, song: song) }
+    }
+}

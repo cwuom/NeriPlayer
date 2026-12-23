@@ -1,0 +1,203 @@
+package moe.ouom.neriplayer.kmp.app
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
+import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.net.guarded
+import moe.ouom.neriplayer.kmp.netease.NeteaseAnswer
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistAddOutcome
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistBatchAddResult
+import moe.ouom.neriplayer.platform.netease.playlist.addNeteasePlaylistSongIdsInBatches
+
+/** 一次红心同步的结果。[skipped] 是网易云不收的，[pending] 是被限流、留到下次的 */
+data class LikesReport(val added: Int, val removed: Int, val skipped: Int, val pending: Int, val reason: String)
+
+/** 把一批歌加进网易云歌单的结果 */
+data class CopyReport(val total: Int, val added: Int, val existing: Int, val unsupported: Int, val failed: Int, val reason: String)
+
+internal class LikesPlan(val addLocal: Set<Long>, val removeLocal: Set<Long>, val addRemote: Set<Long>, val removeRemote: Set<Long>)
+
+/** [shared] 是上次两边都有的。只有两边都有过的歌，少了一边才算是被取消的，否则是另一边还没加 */
+internal fun planLikes(local: Set<Long>, remote: Set<Long>, shared: Set<Long>): LikesPlan = LikesPlan(
+    addLocal = remote - local - shared,
+    removeLocal = (local - remote) intersect shared,
+    addRemote = local - remote - shared,
+    removeRemote = (remote - local) intersect shared
+)
+
+/** 本机“我喜欢的音乐”和网易云红心歌单互相保持一致，以及把歌加进网易云歌单 */
+class NeteaseLikes internal constructor(
+    private val library: LibraryStore,
+    private val netease: NeteaseApi,
+    private val cloud: NeteaseLibrary,
+    private val userId: () -> Long?,
+    private val likedPlaylist: suspend () -> String,
+    private val onLocalChange: suspend () -> Unit
+) {
+    private val mutex = Mutex()
+
+    /** 网易云明确不收的，只有手动同步时才再试 */
+    private var refused = emptySet<Long>()
+
+    private fun requireUser(): Long = userId() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun sync(retrySkipped: Boolean): LikesReport = guarded { mutex.withLock { withContext(Dispatchers.Default) { reconcile(requireUser(), retrySkipped) } } }
+
+    /** 只改网易云那边。没改成时留下记号，下次同步会补上 */
+    internal suspend fun setLiked(songId: Long, liked: Boolean) = mutex.withLock {
+        val user = requireUser()
+        if (!liked) saveShared(user, shared(user) + songId)
+        netease.setLiked(songId.toString(), liked)
+        saveShared(user, if (liked) shared(user) + songId else shared(user) - songId)
+        refused -= songId
+    }
+
+    private suspend fun reconcile(user: Long, retrySkipped: Boolean): LikesReport {
+        val local = localIds()
+        val shared = shared(user).toMutableSet()
+        var remote = cloud.likedIds(user)
+        // 接口偶尔回空表，当真的话会把本机收藏全清掉。只有几首时可能真是一首首取消的，隔一会儿再问一次
+        if (remote.isEmpty() && shared.isNotEmpty()) {
+            if (shared.size <= EMPTY_LIMIT) {
+                delay(EMPTY_RETRY_MS)
+                remote = cloud.likedIds(user)
+            }
+            if (remote.isEmpty() && shared.size > EMPTY_LIMIT) throw NeriException(ErrorKind.BAD_RESPONSE, "liked list came back empty")
+        }
+        val plan = planLikes(local, remote.toSet(), shared)
+        val ignored = if (retrySkipped) emptySet() else refused
+        val skipped = HashSet<Long>()
+        val pending = HashSet<Long>()
+        var reason = ""
+        val confirmed = remote.toHashSet()
+        try {
+            // 下架的歌查不到信息，跳过它们，不影响其他的
+            val wanted = remote.filter { it in plan.addLocal && it !in ignored }
+            val songs = wanted.chunked(DETAIL_BATCH).flatMap { netease.songDetails(it) }
+            skipped += wanted - songs.mapNotNullTo(HashSet()) { it.id.toLongOrNull() }
+            if (songs.isNotEmpty()) library.addToPlaylist(FAVORITES_ID, songs)
+            if (plan.removeLocal.isNotEmpty()) library.removeFromPlaylist(FAVORITES_ID, plan.removeLocal.map { "netease:$it" })
+
+            val uploads = (plan.addRemote - ignored).toList()
+            var isThrottled = false
+            if (uploads.isNotEmpty()) {
+                val result = add(likedPlaylist(), uploads, isLiked = true)
+                // 以重新读到的为准：没生效的歌一旦记成两边都有，下次会把本机收藏当成已取消而删掉
+                val now = cloud.likedIds(user).toHashSet()
+                confirmed += uploads.filter(now::contains)
+                val missing = uploads.filter { it !in now }
+                val rejected = missing.filter { id -> result.rejections[id]?.interruptedBy == null && id in result.rejections }
+                val unanswered = missing.filter { it in result.failedIds && it !in rejected }
+                skipped += missing - unanswered.toSet()
+                pending += unanswered
+                reason = rejected.firstNotNullOfOrNull { result.rejections[it]?.reason }.orEmpty()
+                isThrottled = unanswered.isNotEmpty()
+            }
+            if (isThrottled) pending += plan.removeRemote else {
+                val withdrawn = plan.removeRemote.toList()
+                for ((index, id) in withdrawn.withIndex()) {
+                    try {
+                        netease.setLiked(id.toString(), false)
+                    } catch (error: NeriException) {
+                        if (error.kind == ErrorKind.LOGIN_REQUIRED) throw error
+                        if (error.kind == ErrorKind.BAD_RESPONSE || error.kind == ErrorKind.UNAVAILABLE) {
+                            skipped += id
+                            continue
+                        }
+                        pending += withdrawn.drop(index)
+                        break
+                    }
+                    confirmed -= id
+                    shared -= id
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                val now = localIds()
+                saveShared(user, (shared intersect (now + confirmed)) + (now intersect confirmed))
+                refused = ignored + skipped
+                onLocalChange()
+            }
+        }
+        return LikesReport(
+            added = plan.addLocal.size + plan.addRemote.size - (skipped + pending).count { it in plan.addLocal || it in plan.addRemote } - ignored.count { it in plan.addLocal || it in plan.addRemote },
+            removed = plan.removeLocal.size + plan.removeRemote.size - (skipped + pending).count { it in plan.removeRemote },
+            skipped = skipped.size, pending = pending.size, reason = reason
+        )
+    }
+
+    /** 自己建的歌单，别人的收藏来也不能往里加 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun ownPlaylists(): List<CollectionRef> = guarded { withContext(Dispatchers.Default) { cloud.ownPlaylists(requireUser()) } }
+
+    /** [playlistId] 为空时加进“我喜欢的音乐” */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun addSongs(songs: List<Song>, playlistId: String): CopyReport = guarded {
+        withContext(Dispatchers.Default) {
+            requireUser()
+            val ids = songs.filter { it.platform == Platform.NETEASE }.mapNotNull { it.id.toLongOrNull() }.distinct()
+            val target = playlistId.ifEmpty { likedPlaylist() }
+            val existing = if (ids.isEmpty()) emptySet() else cloud.trackIds(target).toHashSet()
+            val missing = ids.filter { it !in existing }
+            val result = if (missing.isEmpty()) null else add(target, missing, isLiked = playlistId.isEmpty())
+            CopyReport(
+                total = songs.size, added = result?.addedIds?.size ?: 0, existing = ids.size - missing.size, unsupported = songs.size - ids.size,
+                failed = result?.failedIds?.size ?: 0, reason = result?.rejections?.values?.firstOrNull()?.reason.orEmpty()
+            )
+        }
+    }
+
+    private suspend fun add(playlistId: String, ids: List<Long>, isLiked: Boolean): NeteasePlaylistBatchAddResult =
+        addNeteasePlaylistSongIdsInBatches(ids, BATCH, pause = {}, stopWhenSongThrottled = true) { batch ->
+            var outcome = cloud.addTracks(playlistId, batch).toOutcome()
+            // 单首被拒时换红心接口再试一次，它不要网页校验
+            val refusal = outcome as? NeteasePlaylistAddOutcome.Rejected
+            if (isLiked && batch.size == 1 && refusal?.code == NEEDS_VERIFICATION) {
+                val liked = cloud.like(batch.single()).toOutcome()
+                outcome = if (liked is NeteasePlaylistAddOutcome.Transient) refusal.copy(interruptedBy = liked) else liked
+            }
+            // 共用的批量规则里等待是阻塞的，这边在返回前自己等
+            if (outcome is NeteasePlaylistAddOutcome.Transient) delay(RETRY_MS)
+            outcome
+        }
+
+    private fun NeteaseAnswer.toOutcome(): NeteasePlaylistAddOutcome = when {
+        code == 200 -> NeteasePlaylistAddOutcome.Ok
+        code in TRANSIENT -> NeteasePlaylistAddOutcome.Transient(code, message)
+        else -> NeteasePlaylistAddOutcome.Rejected(code, message)
+    }
+
+    private suspend fun localIds(): Set<Long> = library.favoriteKeys().mapNotNullTo(HashSet()) { key ->
+        key.takeIf { it.startsWith("netease:") }?.substringAfter(':')?.toLongOrNull()
+    }
+
+    private suspend fun shared(user: Long): Set<Long> = library.value("$KEY_SHARED$user")?.split(',')?.mapNotNullTo(HashSet()) { it.toLongOrNull() }.orEmpty()
+
+    private suspend fun saveShared(user: Long, ids: Set<Long>) = library.setValue("$KEY_SHARED$user", ids.joinToString(","))
+
+    private companion object {
+        const val KEY_SHARED = "netease_shared_likes_"
+        const val BATCH = 50
+        const val DETAIL_BATCH = 500
+        const val EMPTY_LIMIT = 20
+        const val EMPTY_RETRY_MS = 3_000L
+        const val RETRY_MS = 2_000L
+        const val NEEDS_VERIFICATION = 524
+        /** 限流或服务暂时不可用，等一下再试；-1 是没有拿到能用的响应 */
+        val TRANSIENT = setOf(-1, -444, -445, -446, -447, -448, -449, -460, -461, -462, 405, 406, 408, 415, 416, 429, 503)
+    }
+}

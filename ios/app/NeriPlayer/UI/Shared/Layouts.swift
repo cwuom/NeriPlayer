@@ -1,0 +1,85 @@
+import SwiftUI
+
+// 这里的排版 SwiftUI 可能放到后台线程算，不能归主线程
+
+/// 自动换行地排一组小块
+nonisolated struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.last.map { $0.y + $0.height } ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for row in arrange(subviews, width: bounds.width) {
+            for (index, x) in zip(row.items, row.xs) {
+                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y), proposal: .unspecified)
+            }
+        }
+    }
+
+    private struct Row {
+        var items: [Int] = []
+        var xs: [CGFloat] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var y: CGFloat = 0
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
+                let last = rows[rows.count - 1]
+                rows.append(Row(y: last.y + last.height + spacing))
+            }
+            let x = rows[rows.count - 1].items.isEmpty ? 0 : rows[rows.count - 1].width + spacing
+            rows[rows.count - 1].items.append(index)
+            rows[rows.count - 1].xs.append(x)
+            rows[rows.count - 1].width = x + size.width
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+        }
+        return rows
+    }
+}
+
+/// 大小一样的卡片排成网格。能整除就整除，除不尽时最后一行拉宽补满，不留缺口
+nonisolated struct EvenGrid: Layout {
+    var minimum: CGFloat
+    var spacing: CGFloat = 10
+
+    static func columns(for count: Int, fitting most: Int) -> Int {
+        let most = max(1, min(count, most))
+        // 放得下四列以上时，宁可少几列也要排得整齐
+        return stride(from: most, through: 4, by: -1).first { count % $0 == 0 } ?? most
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? minimum * CGFloat(subviews.count)
+        guard !subviews.isEmpty else { return CGSize(width: width, height: 0) }
+        let plan = plan(width, subviews)
+        let rows = (subviews.count + plan.columns - 1) / plan.columns
+        return CGSize(width: width, height: CGFloat(rows) * (plan.height + spacing) - spacing)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard !subviews.isEmpty else { return }
+        let plan = plan(bounds.width, subviews)
+        for index in subviews.indices {
+            let row = index / plan.columns, inRow = min(plan.columns, subviews.count - row * plan.columns)
+            let width = cell(bounds.width, inRow)
+            let origin = CGPoint(x: bounds.minX + CGFloat(index % plan.columns) * (width + spacing), y: bounds.minY + CGFloat(row) * (plan.height + spacing))
+            subviews[index].place(at: origin, proposal: ProposedViewSize(width: width, height: plan.height))
+        }
+    }
+
+    private func cell(_ width: CGFloat, _ columns: Int) -> CGFloat { max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)) }
+
+    private func plan(_ width: CGFloat, _ subviews: Subviews) -> (columns: Int, height: CGFloat) {
+        let columns = Self.columns(for: subviews.count, fitting: Int((width + spacing) / (minimum + spacing)))
+        let side = cell(width, columns)
+        return (columns, subviews.map { $0.sizeThatFits(ProposedViewSize(width: side, height: nil)).height }.max() ?? 0)
+    }
+}

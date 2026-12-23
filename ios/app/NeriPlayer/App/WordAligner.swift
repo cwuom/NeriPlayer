@@ -1,0 +1,282 @@
+import Foundation
+import NeriCore
+import Observation
+import SwiftUI
+
+/// 给没有逐字时间的歌词补上：在本机把歌听一遍，按歌声给每个字定时间。
+///
+/// 规则、模型和结果的存法都跟安卓一样。算过的存着，再放同一首时马上就有
+@Observable
+final class WordAligner {
+    enum Phase: Equatable {
+        case idle
+        /// 等这首歌开始放
+        case waiting
+        /// 在移动网络上，等播放器自己把整首下完
+        case loading
+        case listening(Double)
+        case done(lines: Int, total: Int, isCalibrated: Bool)
+        case skipped(Reason)
+    }
+
+    enum Reason { case noLyrics, hasWords, language, mismatch, audio }
+
+    /// 自动校准整首歌词的提前量
+    enum Sync: Equatable { case idle, listening(Double), synced, uneven, mismatch, audio }
+
+    let installer = ModelInstaller.lyrics()
+    private(set) var phase = Phase.idle
+    private(set) var sync = Sync.idle
+
+    @ObservationIgnored private let core: MusicCore
+    @ObservationIgnored private let player: PlayerModel
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let lyrics: LyricsModel
+    @ObservationIgnored private let cache: StreamCache
+    @ObservationIgnored private let sound: (Song) -> PlayingSound?
+    @ObservationIgnored private let listener = SongListener()
+    /// 移动网络上不为对齐多花流量
+    @ObservationIgnored private var isOnCellular = false
+
+    @ObservationIgnored private var job: Job?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var calibration: Task<Void, Never>?
+    @ObservationIgnored private var warmup: Task<Void, Never>?
+    /// 听不了的那份声音，不反复试
+    @ObservationIgnored private var unreadable: String?
+
+    private struct Job {
+        var song: Song
+        var lyrics: Lyrics
+        var request: TimingRequest
+    }
+
+    private struct Skip: Error { var reason: Reason }
+
+    init(core: MusicCore, player: PlayerModel, settings: AppSettings, lyrics: LyricsModel, cache: StreamCache, sound: @escaping (Song) -> PlayingSound?) {
+        self.core = core
+        self.player = player
+        self.settings = settings
+        self.lyrics = lyrics
+        self.cache = cache
+        self.sound = sound
+        lyrics.onOriginal = { [weak self] song, found in self?.take(song, found) }
+        lyrics.onOffsetMoved = { [weak self] in self?.offsetMoved() }
+        installer.onChange = { [weak self] in self?.installChanged() }
+        player.trackObservers.append { [weak self] in self?.trackChanged() }
+    }
+
+    var isOn: Bool { settings.lyrics.alignsWords }
+
+    /// 现在这份歌词能不能自动校准整体的提前量
+    var canCalibrate: Bool { job?.request.hasOffset == true }
+
+    /// 正在显示的是按歌声校准过的，原来那份自带逐字时间
+    var isCalibrated: Bool { if case .done(_, _, true) = phase { true } else { false } }
+
+    func set(isOnCellular: Bool) { self.isOnCellular = isOnCellular }
+
+    /// 开关变了
+    func settingChanged() {
+        if isOn { return restart() }
+        stop()
+        phase = .idle
+        lyrics.showOriginal()
+    }
+
+    /// 歌词自带逐字时间但不准：按歌声重新定一遍
+    func recalibrate() { choose(retimed: true) }
+
+    /// 换回歌词自带的时间
+    func restore() { choose(retimed: false) }
+
+    private func choose(retimed: Bool) {
+        guard let job else { return }
+        stop()
+        task = Task {
+            if let song = sound(job.song)?.source.identity(), let revision = installer.model?.revision {
+                try? await core.wordTimings.forgetOffset(request: job.request, song: song, model: revision)
+            }
+            try? await core.wordTimings.setRetimed(request: job.request, isOn: retimed)
+            guard !Task.isCancelled else { return }
+            lyrics.showOriginal()
+            restart()
+        }
+    }
+
+    // MARK: 什么时候做
+
+    /// 没人看歌词时也先准备好，等打开歌词页就已经是逐字的
+    private func trackChanged() {
+        if job != nil, job?.song.key != player.song?.key {
+            stop()
+            job = nil
+            phase = .idle
+            sync = .idle
+        }
+        guard isOn, installer.isInstalled, player.isAdvancing, job?.song.key != player.song?.key else { return }
+        warmup?.cancel()
+        warmup = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { lyrics.need() }
+        }
+    }
+
+    private func take(_ song: Song, _ found: Lyrics) {
+        job = Job(song: song, lyrics: found, request: core.wordTimings.request(lyrics: found))
+        sync = .idle
+        restart()
+    }
+
+    private func installChanged() {
+        guard installer.isInstalled else {
+            stop()
+            phase = .idle
+            sync = .idle
+            listener.forget()
+            lyrics.showOriginal()
+            Task { try? await core.wordTimings.clear() }
+            return
+        }
+        restart()
+    }
+
+    private func stop() {
+        task?.cancel()
+        calibration?.cancel()
+        task = nil
+        calibration = nil
+        if case .listening = sync { sync = .idle }
+    }
+
+    private func restart() {
+        stop()
+        guard isOn, let job, let files = installer.model else { return phase = .idle }
+        task = Task { await run(job, files) }
+    }
+
+    // MARK: 对齐
+
+    private func run(_ job: Job, _ files: LyricModelFiles) async {
+        do {
+            guard !job.lyrics.lines.isEmpty else { throw Skip(reason: .noLyrics) }
+            let hasWords = job.request.hasWords
+            if hasWords {
+                guard try await core.wordTimings.isRetimed(request: job.request).boolValue else { throw Skip(reason: .hasWords) }
+            }
+            show(.waiting)
+            let (times, song) = try await times(job, files) { [weak self] in self?.show($0) }
+            let offset = settings.lyrics.offset(job.lyrics.source) + lyrics.songOffsetMs
+            let retimed = try await core.wordTimings.apply(request: job.request, times: times, song: song, model: files.revision, offsetMs: offset)
+            guard !Task.isCancelled else { return }
+            lyrics.show(retimed)
+            show(.done(lines: Int(times.alignedLines), total: Int(times.totalLines), isCalibrated: hasWords))
+        } catch let skip as Skip {
+            if !Task.isCancelled { show(.skipped(skip.reason)) }
+        } catch {
+            if !error.isCancellation { AppLog.app.error("word timing failed: \(errorTrail(error), privacy: .public)") }
+            if !Task.isCancelled { show(.idle) }
+        }
+    }
+
+    private func show(_ next: Phase) {
+        guard next != phase else { return }
+        withAnimation(Motion.gentle) { phase = next }
+    }
+
+    /// 存过就直接用，没有就听一遍
+    private func times(_ job: Job, _ files: LyricModelFiles, report: @escaping @MainActor @Sendable (Phase) -> Void) async throws -> (WordTimes, String) {
+        var playing = try await playingSound(of: job.song), song = playing.name
+        if let known = try await core.wordTimings.stored(request: job.request, song: song, model: files.revision) { return (try usable(known), song) }
+        if unreadable == song { throw Skip(reason: .audio) }
+        // 读音先查好，读不了的歌词不用白听一遍
+        guard let plan = try await core.wordTimings.plan(request: job.request, reader: listener.readings(files)) else { throw Skip(reason: .language) }
+        // 连着切歌时不白听
+        while !player.isAdvancing || player.positionMs < 1_000 { try await Task.sleep(for: .milliseconds(400)) }
+        if case .stream(let loader) = playing.source, isOnCellular {
+            report(.loading)
+            while isOnCellular, cache.completeFile(key: loader.key) == nil { try await Task.sleep(for: .seconds(2)) }
+            if let file = cache.completeFile(key: loader.key) { playing.source = .file(file, key: loader.key) }
+        }
+        report(.listening(0))
+        let heard: HeardAudio
+        do {
+            // 进度从别的线程来，隔几个百分点报一次就够
+            let steps = ProgressSteps { value in Task { @MainActor in report(.listening(value)) } }
+            heard = try await listener.hear(playing.source, song: song, seconds: playing.seconds, files: files) { steps.update($0) }
+        } catch SongListener.Trouble.audio {
+            unreadable = song
+            throw Skip(reason: .audio)
+        }
+        try Task.checkCancellation()
+        // 边下边放时，下完才知道准确的长度
+        song = playing.source.identity() ?? song
+        guard let found = try await core.wordTimings.align(request: job.request, plan: plan, heard: heard, song: song, model: files.revision) else { throw Skip(reason: .mismatch) }
+        return (try usable(found), song)
+    }
+
+    private func usable(_ times: WordTimes) throws -> WordTimes {
+        guard times.usable else { throw Skip(reason: .mismatch) }
+        return times
+    }
+
+    /// 等播放器把这首歌打开。试听片段对不上整首的歌词，不做
+    private func playingSound(of song: Song) async throws -> (source: SongSource, seconds: Double, name: String) {
+        while true {
+            try Task.checkCancellation()
+            if player.isPreview { throw Skip(reason: .audio) }
+            if let found = sound(song), let name = found.source.identity() { return (found.source, found.seconds, name) }
+            try await Task.sleep(for: .milliseconds(player.isAdvancing ? 200 : 1_000))
+        }
+    }
+
+    // MARK: 整首的提前量
+
+    func calibrate() {
+        guard let job, let files = installer.model, job.request.hasOffset else { return }
+        calibration?.cancel()
+        sync = .listening(0)
+        calibration = Task {
+            do {
+                let (times, _) = try await times(job, files) { if case .listening(let part) = $0 { self.sync = .listening(part) } }
+                guard !Task.isCancelled else { return }
+                guard let total = core.wordTimings.measure(request: job.request, times: times, isReplaced: lyrics.isRetimed)?.int64Value else { return sync = .uneven }
+                lyrics.setSongOffset(total - settings.lyrics.offset(job.lyrics.source), byHand: false)
+                sync = .synced
+            } catch let skip as Skip {
+                if !Task.isCancelled { sync = skip.reason == .audio ? .audio : .mismatch }
+            } catch {
+                if !Task.isCancelled { sync = .idle }
+            }
+        }
+    }
+
+    /// 用户自己拨了刻度尺
+    private func offsetMoved() {
+        calibration?.cancel()
+        sync = .idle
+        guard !lyrics.isRetimed, let job, let revision = installer.model?.revision, let song = sound(job.song)?.source.identity() else { return }
+        Task { try? await core.wordTimings.forgetOffset(request: job.request, song: song, model: revision) }
+    }
+}
+
+/// 播放器正在放的那份声音
+struct PlayingSound {
+    var source: SongSource
+    var seconds: Double
+}
+
+/// 每往前走 2% 才报一次
+private nonisolated final class ProgressSteps: @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    // 只在听歌的那个队列上用
+    private var shown = 0.0
+
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func update(_ value: Double) {
+        guard value - shown >= 0.02 || value >= 1 else { return }
+        shown = value
+        report(value)
+    }
+}

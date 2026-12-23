@@ -1,0 +1,315 @@
+import NeriCore
+import SwiftUI
+
+struct SearchView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var text = ""
+    /// 真正提交过的关键词，打字时不发请求
+    @State private var query = ""
+    @State private var kind = SearchKind.songs
+    @State private var serverId: String?
+    @State private var results = Loadable<PagedResults>.ready(PagedResults())
+    @State private var history: [String] = []
+    @State private var suggestions: [String] = []
+    @State private var attempt = 0
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Namespace private var zoom
+
+    private struct SearchKey: Equatable {
+        var query: String
+        var platform: Platform
+        var kind: SearchKind
+        var server: String?
+        var attempt: Int
+    }
+
+    private var platforms: [Platform] {
+        [.netease, .bilibili, .youtube] + (app.accounts.servers.isEmpty ? [] : [.subsonic]) + [.local]
+    }
+
+    private var platform: Platform { platforms.contains(app.settings.searchPlatform) ? app.settings.searchPlatform : .netease }
+    private var kinds: [SearchKind] {
+        switch platform {
+        case .netease: [.songs, .playlists, .albums, .artists]
+        case .youtube: [.songs, .videos, .albums, .playlists, .artists]
+        case .bilibili: [.songs, .artists]
+        case .subsonic: [.songs, .albums, .artists]
+        default: []
+        }
+    }
+
+    var body: some View {
+        List(selection: $selection) {
+            Group {
+                filters.selectionDisabled().listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
+                if text != query, !typed.isEmpty {
+                    suggestionSection
+                } else if query.isEmpty {
+                    SearchLanding(history: history, submit: submit) { word in
+                        app.perform {
+                            if let word { try await app.core.forgetSearch(query: word) } else { try await app.core.clearSearchHistory() }
+                            withAnimation(Motion.gentle) { history = history.filter { word != nil && $0 != word } }
+                        }
+                    }
+                } else {
+                    resultSection
+                }
+            }
+            .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+        .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+        .contentMargins(.bottom, isSelecting ? 84 : 0, for: .scrollContent)
+        .scrollDismissesKeyboard(.immediately)
+        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : String(localized: "探索"))
+        .toolbar { selectionToolbar }
+        .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
+        .overlay(alignment: .bottom) {
+            if isSelecting { BatchBar(songs: foundSongs.filter { selection.contains($0.key) }, onDone: stopSelecting) { EmptyView() } }
+        }
+        .onChange(of: foundSongs.isEmpty) { _, isEmpty in if isEmpty { stopSelecting() } }
+        .toolbarTitleDisplayMode(.inlineLarge)
+        // 位置交给系统决定时，iOS 27 的标签栏布局里会没有输入框
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌曲、歌手、专辑，或粘贴链接")
+        .onSubmit(of: .search) { submit(text) }
+        .onChange(of: text) { _, value in if value.isEmpty { withAnimation(Motion.gentle) { query = "" } } }
+        .onChange(of: platform) { _, _ in if !kinds.contains(kind) { kind = .songs } }
+        .task { history = (try? await app.core.searchHistory()) ?? [] }
+        .task(id: typed) { await suggest() }
+        .task(id: SearchKey(query: query, platform: platform, kind: kind, server: serverId, attempt: attempt)) { await search() }
+        .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
+    }
+
+    // MARK: 多选
+
+    private var foundSongs: [Song] {
+        // 正在打字时列表是联想词，不是结果
+        guard case .ready(let found) = results, !query.isEmpty, text == query || typed.isEmpty else { return [] }
+        return found.songs
+    }
+
+    private func stopSelecting() {
+        guard isSelecting else { return }
+        withAnimation(Motion.snappy) { isSelecting = false }
+        selection = []
+    }
+
+    @ToolbarContentBuilder
+    private var selectionToolbar: some ToolbarContent {
+        let songs = foundSongs
+        if isSelecting {
+            ToolbarItem(placement: .topBarLeading) {
+                let isAll = selection.count == songs.count
+                Button(isAll ? "取消全选" : "全选") { selection = isAll ? [] : Set(songs.map(\.key)) }
+            }
+            ToolbarItem(placement: .topBarTrailing) { Button("完成", action: stopSelecting) }
+        } else if !songs.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("多选", systemImage: "checklist") { withAnimation(Motion.snappy) { isSelecting = true } }
+            }
+        }
+    }
+
+    // MARK: 筛选
+
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(platforms, id: \.name) { item in
+                        Chip(title: Text(item.displayName), isSelected: item == platform) { app.settings.searchPlatform = item }
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            if !kinds.isEmpty {
+                Picker("类型", selection: $kind) {
+                    ForEach(kinds, id: \.name) { Text(label($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            if platform == .subsonic, app.accounts.servers.count > 1 {
+                Picker("服务器", selection: $serverId) {
+                    ForEach(app.accounts.servers, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .padding(.horizontal, 12)
+            }
+        }
+        .animation(Motion.gentle, value: platform)
+    }
+
+    private func label(_ kind: SearchKind) -> LocalizedStringKey {
+        switch kind {
+        case .videos: "视频"
+        case .playlists: "歌单"
+        case .albums: "专辑"
+        case .artists: platform == .bilibili ? "UP 主" : "歌手"
+        default: platform == .bilibili ? "视频" : "歌曲"
+        }
+    }
+
+    // MARK: 联想
+
+    private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var suggestionSection: some View {
+        ForEach([typed] + suggestions.filter { $0 != typed }, id: \.self) { word in
+            Button { submit(word) } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(.secondary)
+                    Text(word).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(.tertiary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(.init(top: 11, leading: 20, bottom: 11, trailing: 20))
+        }
+    }
+
+    /// 停下来四分之一秒再问；本地歌曲不用联网，边打边出结果
+    private func suggest() async {
+        let word = typed
+        guard !word.isEmpty, word != query else { return suggestions = [] }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        if platform == .local {
+            text = word
+            query = word
+        } else if platform != .subsonic {
+            let words = (try? await app.core.searchSuggestions(keyword: word)) ?? []
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.snappy) { suggestions = words }
+        }
+    }
+
+    // MARK: 结果
+
+    @ViewBuilder
+    private var resultSection: some View {
+        switch results {
+        case .loading:
+            SkeletonRows()
+        case .failed(let failure):
+            FailureView(kind: failure) { attempt += 1 }.listRowSeparator(.hidden)
+        case .ready(let found) where found.isEmpty:
+            ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
+        case .ready(let found):
+            ForEach(Array(found.songs.enumerated()), id: \.element.key) { index, song in
+                SongRow(song: song, isSelecting: isSelecting) { app.player.play(found.songs, at: index) }
+                    .listRowBackground(Rectangle().fill(isSelecting && selection.contains(song.key) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
+                    .listRowInsets(.init(top: 7, leading: 20, bottom: 7, trailing: 12))
+                    .onAppear { if index >= found.songs.count - 6 { loadMore() } }
+            }
+            ForEach(Array(found.collections.enumerated()), id: \.element.key) { index, item in
+                NavigationLink(value: Route.collection(item)) {
+                    HStack(spacing: 14) {
+                        CoverImage(reference: item.coverUrl, size: 58, cornerRadius: item.kind == .artist ? 29 : 8, symbol: item.symbol)
+                            .matchedTransitionSource(id: item.key, in: zoom)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.title).lineLimit(1)
+                            if !item.subtitle.isEmpty { Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                    }
+                }
+                .selectionDisabled()
+                .listRowInsets(.init(top: 8, leading: 20, bottom: 8, trailing: 20))
+                .onAppear { if index >= found.collections.count - 6 { loadMore() } }
+            }
+            if found.isLoadingMore {
+                ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    private func submit(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        text = trimmed
+        query = trimmed
+        guard app.settings.remembersSearches, !isLink(trimmed) else { return }
+        Task {
+            try? await app.core.rememberSearch(query: trimmed)
+            history = (try? await app.core.searchHistory()) ?? history
+        }
+    }
+
+    private func isLink(_ value: String) -> Bool {
+        ["http://", "https://", ".com/", "youtu.be/", "b23.tv/", "163cn.tv/"].contains { value.localizedCaseInsensitiveContains($0) }
+    }
+
+    private func search() async {
+        guard !query.isEmpty else { return }
+        results = .loading
+        do {
+            if isLink(query), let content = try await app.core.catalog.openLink(text: query) {
+                guard !Task.isCancelled else { return }
+                return open(content)
+            }
+            let page = try await fetch(page: 0, cursor: nil)
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.gentle) { results = .ready(PagedResults(page)) }
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return }
+            withAnimation(Motion.gentle) { results = .failed(error.kind) }
+        }
+    }
+
+    /// 链接是歌单、专辑、歌手就直接打开，是一首歌就列在结果里
+    private func open(_ content: LinkContent) {
+        if let page = content.collection {
+            text = ""
+            query = ""
+            router.open(.collection(page))
+        } else if let song = content.song {
+            withAnimation(Motion.gentle) { results = .ready(PagedResults(SearchPage(songs: [song], collections: [], hasMore: false, cursor: nil))) }
+        }
+    }
+
+    private func loadMore() {
+        guard case .ready(var value) = results, let next = value.startNext() else { return }
+        results = .ready(value)
+        let asked = (query, platform, kind)
+        Task {
+            let page = try? await fetch(page: next.page, cursor: next.cursor)
+            // 等结果期间可能已经换了关键词或平台
+            guard asked == (query, platform, kind), case .ready(var value) = results else { return }
+            if let page { value.append(page) } else { value.fail() }
+            results = .ready(value)
+        }
+    }
+
+    private func fetch(page: Int32, cursor: String?) async throws -> SearchPage {
+        try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: serverId)
+    }
+}
+
+struct Chip: View {
+    let title: Text
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.onAccent) private var onAccent
+
+    var body: some View {
+        Button(action: action) {
+            title
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+                .foregroundStyle(isSelected ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
+                .background { Capsule().fill(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary)) }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.pressable(0.94))
+        .animation(Motion.snappy, value: isSelected)
+        .haptic(.selection, trigger: isSelected) { _, new in new }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

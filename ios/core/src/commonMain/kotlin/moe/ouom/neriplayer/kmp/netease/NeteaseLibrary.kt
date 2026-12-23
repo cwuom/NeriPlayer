@@ -1,0 +1,187 @@
+package moe.ouom.neriplayer.kmp.netease
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.kmp.model.CollectionDetail
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.net.asText
+import moe.ouom.neriplayer.kmp.net.bool
+import moe.ouom.neriplayer.kmp.net.get
+import moe.ouom.neriplayer.kmp.net.httpsUrl
+import moe.ouom.neriplayer.kmp.net.int
+import moe.ouom.neriplayer.kmp.net.list
+import moe.ouom.neriplayer.kmp.net.long
+import moe.ouom.neriplayer.kmp.net.path
+import moe.ouom.neriplayer.kmp.net.string
+import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
+
+/** 写入接口的原始答复，要按状态码决定重试还是放弃 */
+internal class NeteaseAnswer(val code: Int, val message: String?)
+
+/** 登录后才有的内容：收藏的专辑、关注的歌手、云盘，以及私人漫游和雷达歌单 */
+internal class NeteaseLibrary(private val transport: NeteaseTransport) {
+    suspend fun savedAlbums(userId: Long): List<CollectionRef> =
+        transport.eapi("/mine/rn/resource/list", host = "interface3") {
+            put("userId", userId.toString())
+            put("offset", "0")
+            put("limit", "1000")
+            put("pageType", "3")
+            put("needRcmd", "0")
+            put("isVistor", "false")
+            put("includeStarPodcast", "true")
+        }.requireNeteaseOk("saved albums").path("data", "mainCollectInfo", "mineAllTabDto").list("dataList").mapNotNull { item ->
+            val info = item["dataInfo"]
+            info["data"].toNeteaseAlbum()?.let { album -> album.copy(coverUrl = httpsUrl(info.string("picUrl")) ?: album.coverUrl) }
+        }
+
+    suspend fun followedArtists(): List<CollectionRef> =
+        transport.weapi("/artist/sublist") {
+            put("limit", 100)
+            put("offset", 0)
+            put("total", true)
+        }.requireNeteaseOk("followed artists").list("data").mapNotNull { it.toNeteaseArtist() }
+
+    suspend fun cloudDrive(ref: CollectionRef): CollectionDetail {
+        val songs = ArrayList<Song>()
+        // 认不出的文件会跳过，翻页要按服务器给的条数算
+        var offset = 0
+        while (offset < MAX_CLOUD_SONGS) {
+            val start = offset
+            val root = transport.weapi("/v1/cloud/get") {
+                put("offset", start)
+                put("limit", CLOUD_PAGE)
+            }.requireNeteaseOk("cloud drive")
+            val page = root.list("data")
+            page.mapNotNullTo(songs) { it.toCloudSong() }
+            offset += page.size
+            if (page.isEmpty() || !root.bool("hasMore")) break
+        }
+        return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
+    }
+
+    /** 没匹配到曲库的上传文件，歌曲信息是空的，只能用上传时读到的标签 */
+    private fun JsonElement.toCloudSong(): Song? {
+        val matched = this["simpleSong"].toNeteaseSong()
+        val id = long("songId")?.takeIf { it > 0 }?.toString() ?: matched?.id ?: return null
+        val title = matched?.title ?: string("songName") ?: string("fileName")?.substringBeforeLast('.') ?: return null
+        return (matched ?: Song(Platform.NETEASE, id, title, "")).let { song ->
+            song.copy(
+                id = id,
+                artist = song.artist.ifBlank { string("artist").orEmpty() },
+                album = song.album.ifBlank { string("album").orEmpty() }
+            )
+        }
+    }
+
+    /** 一次最多回三首，要连着请求几次才够一批 */
+    suspend fun roaming(mode: NeteaseRoamingMode): List<Song> =
+        transport.eapi("/v1/radio/get") {
+            put("mode", mode.mode)
+            mode.subMode?.let { put("subMode", it) }
+            put("limit", "3")
+        }.requireNeteaseOk("roaming").list("data").mapNotNull { it.toNeteaseSong() }
+
+    /** 心动模式的一页推荐；[likedPlaylist] 必须是这个账号真正的红心歌单 */
+    suspend fun heartbeat(seed: String, likedPlaylist: String): List<Song> {
+        val root = transport.eapi("/playmode/intelligence/list") {
+            put("songId", seed)
+            put("type", "fromPlayOne")
+            put("playlistId", likedPlaylist)
+            put("startMusicId", seed)
+            put("count", "10")
+        }.requireNeteaseOk("heartbeat")
+        val rows = root.list("data").ifEmpty { root["data"].list("songs") }
+        // 歌通常包在 songInfo 里，也见过直接给歌的
+        return rows.mapNotNull { row -> (row["songInfo"] ?: row).toNeteaseSong() }
+    }
+
+    /** 账号的“我喜欢的音乐”歌单编号 */
+    suspend fun likedPlaylistId(userId: Long): String? =
+        transport.weapi("/user/playlist") {
+            put("uid", userId.toString())
+            put("offset", "0")
+            put("limit", "1000")
+        }.requireNeteaseOk("liked playlist").list("playlist")
+            .firstOrNull { it.int("specialType") == 5 && it["creator"].long("userId") == userId }.string("id")
+
+    /** 红心歌曲的编号，新的在前 */
+    suspend fun likedIds(userId: Long): List<Long> {
+        val root = transport.weapi("/song/like/get") { put("uid", userId.toString()) }.requireNeteaseOk("liked ids")
+        if (root["ids"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids missing")
+        return root.list("ids").mapNotNull { it.asText()?.toLongOrNull() }
+    }
+
+    suspend fun ownPlaylists(userId: Long): List<CollectionRef> =
+        transport.weapi("/user/playlist") {
+            put("uid", userId.toString())
+            put("offset", "0")
+            put("limit", "1000")
+        }.requireNeteaseOk("own playlists").list("playlist")
+            .filter { it["creator"].long("userId") == userId && it.int("specialType") != 5 }.mapNotNull { it.toNeteasePlaylist() }
+
+    suspend fun trackIds(playlistId: String): List<Long> =
+        transport.api("/v6/playlist/detail", mapOf("id" to playlistId, "n" to "0", "s" to "0"))
+            .requireNeteaseOk("playlist tracks")["playlist"].list("trackIds").mapNotNull { it.long("id") }
+
+    suspend fun addTracks(playlistId: String, ids: List<Long>): NeteaseAnswer = answer {
+        transport.weapi("/playlist/manipulate/tracks") {
+            put("op", "add")
+            put("pid", playlistId)
+            put("id", playlistId)
+            put("tracks", ids.joinToString(","))
+            put("trackIds", ids.joinToString(",", "[", "]"))
+            put("imme", "true")
+        }
+    }
+
+    suspend fun like(id: Long): NeteaseAnswer = answer {
+        transport.weapi("/radio/like") {
+            put("alg", "itembased")
+            put("trackId", id.toString())
+            put("like", true)
+            put("time", "3")
+        }
+    }
+
+    /** 网络不通时按没有答复处理，由批量规则决定要不要再试 */
+    private suspend fun answer(request: suspend () -> JsonObject): NeteaseAnswer = try {
+        request().let { NeteaseAnswer(it.int("code") ?: -1, it.string("message") ?: it.string("msg")) }
+    } catch (error: NeriException) {
+        NeteaseAnswer(-1, error.message)
+    }
+
+    /** 雷达歌单的编号是固定的，名字和封面随账号每天变 */
+    suspend fun radarPlaylists(): List<CollectionRef> = coroutineScope {
+        RADARS.map { id ->
+            async {
+                runCatchingApi {
+                    transport.api("/v6/playlist/detail", mapOf("id" to id, "n" to "0", "s" to "0"))["playlist"].toNeteasePlaylist()
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    suspend fun selectedPlaylists(): List<CollectionRef> =
+        transport.api("/playlist/highquality/list", mapOf("cat" to "全部", "limit" to "20", "lasttime" to "0", "total" to "true"))
+            .requireNeteaseOk("selected playlists").list("playlists").mapNotNull { it.toNeteasePlaylist() }
+
+    companion object {
+        val SOARING = CollectionRef(Platform.NETEASE, CollectionKind.CHART, "19723756", "飙升榜")
+        val HOT = CollectionRef(Platform.NETEASE, CollectionKind.CHART, "3778678", "热歌榜")
+        val NEW = CollectionRef(Platform.NETEASE, CollectionKind.CHART, "3779629", "新歌榜")
+        val PRIVATE_RADAR = CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, "3136952023", "私人雷达")
+        private val RADARS = listOf("5320167908", "5362359247", "5300458264", "5327906368", "5341776086")
+        private const val CLOUD_PAGE = 200
+        private const val MAX_CLOUD_SONGS = 20_000
+    }
+}
