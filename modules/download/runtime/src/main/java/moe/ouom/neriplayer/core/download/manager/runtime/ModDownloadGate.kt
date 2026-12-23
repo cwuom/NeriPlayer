@@ -74,3 +74,7 @@ private suspend fun ask(songs: List<SongItem>, gate: ModGate): List<SongItem> {
     if (allowed.size < songs.size) NPLogger.i("NERI-Downloader", "模组拦下了 ${songs.size - allowed.size} 首歌的下载")
     return allowed
 }
+
+/** 写进文件的歌名和歌手。没有模组要改时就是 [song] 自己，只看一次内存里的标记 */
+internal suspend fun taggedByMods(song: SongItem, gate: ModGate? = DownloadHosts.sources.modGate): SongItem =
+    if (gate == null || !gate.changesTags) song else gate.tagged(song)

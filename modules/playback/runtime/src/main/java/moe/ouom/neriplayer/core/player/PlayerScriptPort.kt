@@ -9,7 +9,9 @@ import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -28,14 +30,49 @@ object PlayerScriptPort {
 
     val queueIndex: Int get() = PlayerManager.currentIndex
 
+    /** 现在是哪一首 */
+    val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()
+
     /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
     val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()
+
+    /** 现在能不能往后或往前切一首。遥控别的设备时队列在那边，当作能切 */
+    fun canStep(forward: Boolean): Boolean {
+        val size = PlayerManager.currentQueueFlow.value.size
+        val repeat = PlayerManager.repeatModeFlow.value
+        return queueIsRemote || size > 1 && if (forward) {
+            PlayerQueueNavigationOwner.nextStep(size, queueIndex, repeat, force = false) != null
+        } else {
+            PlayerQueueNavigationOwner.previousIndex(size, queueIndex, repeat) != null
+        }
+    }
+
+    /** 和 [song] 隔着 [distance] 首的那一首，正数往后。没有，或者现在还不知道是哪一首时是 null */
+    fun songBeside(song: SongItem, distance: Int): SongItem? {
+        val queue = PlayerManager.currentQueueFlow.value
+        val index = queueIndex.takeIf { queue.getOrNull(it)?.sameIdentityAs(song) == true }
+            ?: queue.indexOfFirst { it.sameIdentityAs(song) }.takeIf { it >= 0 } ?: return null
+        val beside = PlayerQueueNavigationOwner.indexBeside(
+            queue.size, index, distance, PlayerManager.repeatModeFlow.value, PlayerManager.shuffleModeFlow.value
+        )
+        return beside?.let(queue::getOrNull)
+    }
 
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
     val lyricLine: StateFlow<PlayingLyricLine?> get() = PlayerManager.externalLyricOutput.modLyricLines.line
 
-    /** 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度 */
-    fun provideLyricLines(wanted: Boolean) = PlayerManager.externalLyricOutput.provideLinesToMods(wanted)
+    private var lineReaders = 0
+
+    /**
+     * 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度。几处一起用时，最后一处关掉才停
+     *
+     * 一处关、一处开可能同时发生。数完马上告诉歌词那边，中间不能插进别的，不然最后留下的可能是“不要了”
+     */
+    @Synchronized
+    fun provideLyricLines(wanted: Boolean) {
+        lineReaders += if (wanted) 1 else -1
+        PlayerManager.externalLyricOutput.provideLinesToMods(lineReaders > 0)
+    }
 
     /**
      * 整个队列换成 [wanted]，正在播放的歌不断

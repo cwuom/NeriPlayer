@@ -23,11 +23,13 @@ import moe.ouom.neriplayer.mod.broker.data.ModConsent
 import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
 import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
 import moe.ouom.neriplayer.mod.broker.data.agree
+import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,7 +55,7 @@ class ModBrokerTest {
     private val broker = ModBroker(
         { id -> mod?.takeIf { it.id == id } }, ModHttp(OkHttpClient(), LocalConnections { false }), data,
         listOf(
-            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention).all,
+            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention, ModDialogReader { emptyList() }).all,
             PlatformOperations(services.all, book, attention, now::get) { _, message -> services.calls += "log:$message" }.all
         )
     )
@@ -201,7 +203,7 @@ class ModBrokerTest {
 
     @Test
     fun aModMayOnlyInterruptRightAfterItWasUsed() {
-        val late = "this only works right after the user tapped a menu item or a button of this mod"
+        val late = "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         val question = json("""{"title":"确定吗"}""")
         assertEquals(late, refusal("ui.dialog", question))
         assertEquals(late, refusal("ui.copy", json("""{"text":"a"}""")))
@@ -256,6 +258,17 @@ class ModBrokerTest {
         attention.end(manifest.id)
         assertThrows(IOException::class.java) { send("ui.dialog", question) }
         Unit
+    }
+
+    /** 点过以后的那一分钟是留给用户的，AI 工具的试运行不能借来打开页面 */
+    @Test
+    fun aTrialDoesNotBorrowAnEarlierTap() = runBlocking {
+        attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        assertTrue("the user may still be waiting for it", attention.isTapped(manifest.id))
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertFalse(attention.isTapped(manifest.id))
+            attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        }
     }
 
     /** 关掉弹窗只是不想再被问，不等于有人替这次试运行点了头 */

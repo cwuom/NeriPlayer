@@ -6,16 +6,21 @@ import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.mod.data.appModUserData
+import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
+import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
+import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -33,6 +38,9 @@ import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
@@ -69,7 +77,7 @@ class AppMods internal constructor(
             language = { appLanguageTag(context) },
             services = ModHostServices(
                 PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts),
-                appModUserData(context, screen, accounts), AppModDevice(context), AppModLive(visibility.visible), AudioChain::status
+                appModUserData(context, screen, accounts), AppModDevice(context, scope), AppModLive(visibility.visible), AudioChain::status
             ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
@@ -103,6 +111,18 @@ class AppMods internal constructor(
         scope.launch { manager.keepListening() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
         scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
+        scope.launch { followSignals(manager, context) }
+        scope.launch { askWhilePlaying(manager, playback) }
+    }
+
+    /** 最近播放要不要记下这首。没有模组过问时当场就记，有的话边等边放，不挡着下一首 */
+    internal fun remember(song: SongItem, history: PlayHistoryRepository) {
+        if (!manager.hooks.isActive(ModHook.RecordHistory)) return history.record(song)
+        // 长音频边放边记位置，没有回答之前也不能先替它记下
+        val play = history.withhold(song)
+        // 回答有快有慢，按开始放的时间记，先放的才不会排到后放的前面
+        val startedAt = System.currentTimeMillis()
+        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song, startedAt, play) } }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
@@ -132,6 +152,12 @@ class AppMods internal constructor(
         manager.runMenuItem(modId, itemId, song)
     }
 
+    /** 接手的那个模组没做成时告诉用户，只是想知道的不用 */
+    internal fun onGesture(spot: GestureSpot, owner: String?, listeners: List<String>, direction: String?) {
+        if (owner != null) act(owner, "gesture ${spot.handler}") { manager.runGesture(owner, spot, direction) }
+        listeners.forEach { scope.launch { manager.reportGesture(it, spot) } }
+    }
+
     fun pressSetting(modId: String, key: String) = act(modId, "button $key") { manager.pressSetting(modId, key) }
 
     /** 换掉模组端口的密钥，成功以后调用 [onDone] */
@@ -140,6 +166,11 @@ class AppMods internal constructor(
         onDone()
     }
 
+    /** 顶栏上没有写页面的按钮，点了以后做什么由脚本决定 */
+    fun pressBar(modId: String, id: String) = act(modId, "bar button $id") { manager.pressBar(modId, id) }
+
+    fun openPage(modId: String, target: ModPageTarget) = screen.openPage(modId, target)
+
     internal fun editPlaylists(modId: String, edit: suspend ModPlaylistKeeper.() -> String?) = act(modId, "playlist edit") {
         playlists.edit()?.let {
             AppFeedback.showToast(message = it)
@@ -147,7 +178,8 @@ class AppMods internal constructor(
         }
     }
 
-    private fun act(modId: String, what: String, action: suspend () -> Unit) {
+    /** 模组没能做成时说出是哪个模组 */
+    internal fun act(modId: String, what: String, action: suspend () -> Unit): Job =
         scope.launch {
             try {
                 action()
@@ -158,7 +190,6 @@ class AppMods internal constructor(
                 modActionFailure(error, name, LanguageManager.applyLanguage(context).resources)?.let { AppFeedback.showToast(message = it) }
             }
         }
-    }
 }
 
 /** 模组看到的语言与界面一致；跟随系统时给出系统语言 */

@@ -8,12 +8,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
@@ -21,15 +23,31 @@ import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
+import moe.ouom.neriplayer.mod.haptic.HapticReader
 import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.hook.SungLine
+import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.mod.manifest.GestureKind
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.page.ButtonsBlock
+import moe.ouom.neriplayer.mod.page.EmptyBlock
+import moe.ouom.neriplayer.mod.page.ListBlock
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.SongsBlock
+import moe.ouom.neriplayer.mod.page.StatsBlock
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.ui.GestureTable
 import moe.ouom.neriplayer.mod.ui.ShaderUniforms
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,7 +111,7 @@ class ModExamplesTest {
             val script = example(file.name).substringAfter("*/")
             if (mod.manifest.kind == ModKind.Lx) continue
             mod.manifest.requestedPermissions.forEach { permission ->
-                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission) in script)
+                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission).split('|').any(script::contains))
             }
             mod.manifest.settings.forEach { setting ->
                 val use = if (setting.type == ModSettingType.Button) "onClick" else "get"
@@ -210,6 +228,59 @@ class ModExamplesTest {
     }
 
     @Test
+    fun endlessQueueStaysWithTheArtistAndSavesData() = runBlocking {
+        val mod = install("endless-queue.js")
+        val playback = ModPlayback(manager)
+        harness.services.platforms.songs.getValue("5").apply {
+            clear()
+            addAll(listOf(song, song.copy(id = 2, name = "周杰伦 二"), song.copy(id = 3, name = "周杰伦 三", artist = "别人")))
+        }
+        assertEquals(listOf("周杰伦 二"), playback.more(song, 3).map(SongItem::name))
+        assertTrue(playback.more(song.copy(artist = ""), 3).isEmpty())
+
+        val long = song.copy(durationMs = 40 * 60_000L)
+        assertEquals("standard", playback.quality(long, "exhigh", TrafficNetworkType.MOBILE))
+        assertNull(playback.quality(long, "exhigh", TrafficNetworkType.WIFI))
+        assertNull(playback.quality(song, "exhigh", TrafficNetworkType.MOBILE))
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun carLyricsShowTheLineOnlyOverBluetooth() = runBlocking {
+        val mod = install("car-lyrics.js")
+        val playback = ModPlayback(manager)
+        val line = SungLine(0, "Hello", "你好", 0L, 1_000L, emptyList())
+        assertNull(playback.shownText(song, line, ModOutput.Speaker))
+        assertNull(playback.shownText(song, null, ModOutput.Bluetooth))
+        val shown = checkNotNull(playback.shownText(song, line, ModOutput.Bluetooth))
+        assertEquals("Hello" to "晴天 - 周杰伦", shown.title to shown.subtitle)
+        manager.setSetting(mod.id, "translation", JsonPrimitive(true))
+        harness.waitFor("the setting") { runBlocking { playback.shownText(song, line, ModOutput.Bluetooth) }?.title == "你好" }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun coverGesturesSkipShowTheCoverAndPause() = runBlocking {
+        val mod = install("cover-gestures.js")
+        val owners = checkNotNull(GestureTable.of(listOf(mod))).owners
+        val drag = GestureSpot(GestureArea.Cover, GestureKind.Drag)
+        val hold = GestureSpot(GestureArea.Cover, GestureKind.LongPress)
+        val twice = GestureSpot(GestureArea.Lyrics, GestureKind.DoubleTap)
+        assertEquals(setOf(drag, hold, twice), owners.keys)
+        manager.runGesture(mod.id, drag, "next")
+        manager.runGesture(mod.id, drag, "previous")
+        manager.runGesture(mod.id, hold, null)
+        manager.runGesture(mod.id, twice, null)
+        assertEquals(listOf("next", "previous", "show:cover", "toggle"), harness.services.calls)
+
+        val motion = checkNotNull(manager.appearance.value.coverMotion)
+        assertEquals("slide" to true, motion.style to motion.always)
+        manager.setSetting(mod.id, "style", JsonPrimitive("toss"))
+        harness.waitFor("the setting") { manager.appearance.value.coverMotion?.poses?.map(ModCoverPose::at)?.sorted() == listOf(0.6f, 1f) }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun cleanNamesOnlyTouchesWhatIsShown() = runBlocking {
         val mod = install("clean-names.js")
         val video = song.copy(name = "晴天 (Official Video) [4K]", artist = "周杰伦 - Topic")
@@ -291,8 +362,14 @@ class ModExamplesTest {
         manager.pressSetting(mod.id, "save")
         assertEquals("create:今天听的:晴天,我的录音", host.calls.takeLast(2).first())
         host.playlists.getValue(1L) += song.copy(id = 6)
+        host.answer = Json.parseToJsonElement("""{"button":"移出歌单","values":{"songs":["0/0"]}}""")
         manager.pressSetting(mod.id, "tidy")
-        assertEquals("remove:1:晴天", host.calls.takeLast(2).first())
+        assertEquals(listOf("remove:1:晴天", "toast:歌单助手:移出了 1 首"), host.calls.takeLast(2))
+        val tidy = host.dialogs.last()
+        assertEquals(ModDialogStyle.Sheet to true, tidy.style to tidy.buttons.single().danger)
+        assertEquals(listOf("歌单 1" to true, "晴天" to false), tidy.choices.single().options.map { it.title to it.heading })
+        assertEquals("everything is picked at first", setOf(1), tidy.choices.single().picked)
+        assertNull("the progress is gone", host.progress.value)
         host.answer = null
         val before = host.calls.size
         click(mod.id, "add")
@@ -499,14 +576,14 @@ class ModExamplesTest {
         val host = harness.services
         host.consent = { harness.clock.addAndGet(1_000L); ModConsentAnswer.Allow }
         manager.pressSetting(mod.id, "feel")
-        assertEquals(listOf("vibrate:Confirm"), host.calls.toList())
+        assertEquals(listOf("vibrate:click+click"), host.calls.toList())
         assertEquals("the option stays on", JsonPrimitive(true), manager.settings(mod.id)["vibrate"])
         manager.setGranted(mod.id, ModPermission.PlayerControl, false)
         val clock = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
         manager.pressSetting(mod.id, "start")
         clock.cancel()
         assertEquals(listOf("setting:vibrate", "player.control"), host.consents.map { it.wish.key })
-        assertEquals(listOf("pause", "vibrate:Tick"), host.calls.drop(1))
+        assertEquals(listOf("pause", "vibrate:tick"), host.calls.drop(1))
         assertEquals("the volume is back", 9, host.volume)
         manager.setGranted(mod.id, ModPermission.Volume, false)
         host.consent = { ModConsentAnswer.Deny }
@@ -530,6 +607,65 @@ class ModExamplesTest {
         assertEquals(
             listOf("create:还没听过:下载 0,下载 1", "add:9:下载 2,下载 3", "add:9:下载 4", "toast:听歌报告:存好了"), harness.services.calls.takeLast(4)
         )
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun hapticLabPlaysWhatIsTapped() = runBlocking {
+        val lab = manager.pages.open(install("haptic-lab.js").id, ModPageTarget("lab"))
+        val calls = harness.services.calls
+        suspend fun button(title: String) = lab.press(
+            checkNotNull(lab.state.value.blocks.filterIsInstance<ButtonsBlock>().flatMap { it.items }.first { it.title == title }.action?.run)
+        )
+        lab.load()
+        val rows = lab.state.value.blocks.filterIsInstance<ListBlock>().flatMap { it.items }
+        assertEquals("every name can be tried", HapticReader.names.sorted(), rows.map { it.key }.sorted())
+        assertEquals(listOf("click", "thud"), rows.filter { "厂家调过" in it.detail }.map { it.key })
+        rows.forEach { row -> harness.clock.addAndGet(10_000L); lab.press(checkNotNull(row.action?.run)) }
+        assertEquals(rows.size, calls.size)
+        for (curve in listOf("呼吸", "拉弓", "引擎")) { harness.clock.addAndGet(10_000L); button(curve) }
+        assertEquals(List(3) { "vibrate:curve" }, calls.takeLast(3))
+        harness.clock.addAndGet(10_000L)
+        repeat(8) { button("落下") }
+        button("震给我看")
+        assertEquals("the longest one still fits", "vibrate:" + List(8) { "thud" }.joinToString("+"), calls.last())
+        lab.close()
+    }
+
+    @Test
+    fun beatHapticsFollowsTheDrums() = runBlocking {
+        val mod = install("beat-haptics.js")
+        val listening = launch(Dispatchers.Default) { manager.keepListening() }
+        harness.waitFor("two beats") { harness.services.calls.size >= 2 }
+        listening.cancel()
+        assertEquals("a beat of 0.8 is not a heavy one yet", setOf("vibrate:click"), harness.services.calls.toSet())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun listeningPageShowsWhatWasPlayed() = runBlocking {
+        val mod = install("listening-page.js")
+        val button = ModBars.buttons(manager.mods.value, ModBars.LIBRARY).single().button
+        val report = manager.pages.open(mod.id, checkNotNull(button.page))
+        report.load()
+        assertEquals("还没有记录", report.state.value.blocks.filterIsInstance<EmptyBlock>().single().title)
+        val other = song.copy(id = 9, name = "夜曲", artist = "别人")
+        for ((played, millis) in listOf(song to 120_000L, song to 60_000L, other to 60_000L, other to 5_000L)) {
+            manager.hooks.emit(ModHook.TrackFinished) {
+                buildJsonObject { put("song", ModSongs.describe(played)); put("playedMs", millis); put("completed", true) }
+            }
+        }
+        val stored = File(folder.root, "${mod.id}/data.json")
+        harness.waitFor("three plays, the skipped one does not count") { stored.exists() && stored.readText().split("\"ms\"").size == 4 }
+        report.load()
+        val blocks = report.state.value.blocks
+        assertEquals(listOf("4", "2", "2"), blocks.filterIsInstance<StatsBlock>().single().items.map { it.value })
+        assertEquals(listOf("晴天", "夜曲"), blocks.filterIsInstance<SongsBlock>().single().items.map(SongItem::name))
+        val artist = manager.pages.open(mod.id, checkNotNull(blocks.filterIsInstance<ListBlock>().single().items.first().action?.open))
+        artist.load()
+        assertEquals("周杰伦", artist.state.value.title)
+        assertEquals(listOf("晴天"), artist.state.value.blocks.filterIsInstance<SongsBlock>().single().items.map(SongItem::name))
+        listOf(report, artist).forEach { it.close() }
         assertNoErrors(mod.id)
     }
 
@@ -569,19 +705,21 @@ class ModExamplesTest {
             ModPermission.Account to "login:", ModPermission.PlayerRead to "player.", ModPermission.AudioRead to "neri.audio.listen",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
             ModPermission.AudioEffects to "neri.audio.chain",
-            ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
+            ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "neri.hook('",
+            ModPermission.PlatformRead to "neri.platform.", ModPermission.Gesture to "neri.gesture(",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
-            ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",
+            ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect|neri.ui.coverMotion",
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
             ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
-            ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
+            ModPermission.PlatformRead to "neri.platform.", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
-            ModPermission.DownloadsWrite to "neri.downloads.delete"
+            ModPermission.DownloadsWrite to "neri.downloads.delete",
+            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button("
         )
     }
 }

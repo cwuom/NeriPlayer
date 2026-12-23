@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +32,18 @@ class ModDownloadGateTest {
         }
 
         override fun downloaded(song: SongItem) = Unit
+        override var changesTags = false
+        override suspend fun tagged(song: SongItem) = song.copy(name = "tagged")
+    }
+
+    @Test
+    fun `the title in the file is only asked about when a mod wants to change it`() = runTest {
+        val song = songs.first()
+        val answers = Answers(asksBeforeDownload = false) { true }
+        assertSame(song, taggedByMods(song, gate = null))
+        assertSame(song, taggedByMods(song, answers))
+        answers.changesTags = true
+        assertEquals("tagged", taggedByMods(song, answers).name)
     }
 
     @Test

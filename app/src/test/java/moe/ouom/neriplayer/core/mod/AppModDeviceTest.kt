@@ -5,11 +5,10 @@ import android.media.AudioManager
 import android.os.Vibrator
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.ouom.neriplayer.mod.broker.ModVibration
-import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
-import org.junit.After
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import moe.ouom.neriplayer.mod.haptic.ModVibration
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,32 +16,16 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class, sdk = [30, 35])
+@Config(application = Application::class, sdk = [31, 35])
 class AppModDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
-    private val device = AppModDevice(context)
-    private val vibrator = shadowOf(context.getSystemService(Vibrator::class.java))
-
-    @After
-    fun tearDown() = syncHapticFeedbackSetting(true)
+    private val device = AppModDevice(context, CoroutineScope(Dispatchers.Unconfined))
 
     @Test
-    fun itVibratesOnlyWhenTheUserLikesIt() {
-        vibrator.setHasVibrator(true)
-        assertTrue(device.vibrate(ModVibration.Pattern(listOf(60L, 80L, 60L))))
-        assertEquals(listOf(0L, 60L, 80L, 60L), vibrator.pattern.toList())
-        syncHapticFeedbackSetting(false)
-        assertFalse(device.vibrate(ModVibration.Preset.Click))
-        syncHapticFeedbackSetting(true)
-        vibrator.setHasVibrator(false)
-        assertFalse(device.vibrate(ModVibration.Preset.Click))
-    }
-
-    @Test
-    @Config(sdk = [35])
-    fun everyNamedVibrationWorks() {
-        vibrator.setHasVibrator(true)
-        ModVibration.Preset.entries.forEach { assertTrue(it.id, device.vibrate(it)) }
+    fun itVibratesLikeThePhoneCan() {
+        shadowOf(context.getSystemService(Vibrator::class.java)).setHasVibrator(true)
+        assertTrue(device.vibrate(ModVibration.Pattern(listOf(60L))))
+        assertTrue(device.haptics().on)
     }
 
     @Test

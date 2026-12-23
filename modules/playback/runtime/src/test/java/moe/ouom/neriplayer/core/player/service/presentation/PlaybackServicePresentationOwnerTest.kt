@@ -27,6 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.core.player.mods.NowPlayingText
+import moe.ouom.neriplayer.core.player.mods.PlayerModSignals
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
@@ -155,6 +157,32 @@ class PlaybackServicePresentationOwnerTest {
 
         assertEquals(3, callCount(port, "publishNotification"))
         assertEquals(3, source.shareUrlRequests)
+    }
+
+    @Test
+    fun `the notification shows what a mod wrote for this song`() = runTest {
+        val current = song()
+        val port = mock(PlaybackServicePresentationPort::class.java)
+        val artwork = mock(PlaybackArtworkOwner::class.java)
+        `when`(artwork.snapshotFor(current)).thenReturn(artwork(null))
+        val owner = owner(FakeSource(playback(current)), backgroundScope, port, artwork)
+        fun shown(text: NowPlayingText?): Pair<String, String> {
+            PlayerModSignals.nowPlayingText.value = text
+            owner.updateNotification(true, true, StatusBarLyricNotificationState(false, null), false)
+            // 连着来的通知隔半秒才发下一条
+            advanceTimeBy(500L)
+            runCurrent()
+            val inputs = mockingDetails(port).invocations.last { it.method.name == "publishNotification" }.arguments[0]
+            return (inputs as PlaybackServiceNotificationRenderInputs).let { it.title to it.text }
+        }
+        try {
+            assertEquals("Song" to "Artist", shown(null))
+            assertEquals("a line" to "more", shown(NowPlayingText(current.stableKey(), "a line", "more")))
+            assertEquals("a line left out stays", "a line" to "Artist", shown(NowPlayingText(current.stableKey(), "a line", null)))
+            assertEquals("Song" to "Artist", shown(NowPlayingText("another song", "a line", "more")))
+        } finally {
+            PlayerModSignals.nowPlayingText.value = null
+        }
     }
 
     @Test

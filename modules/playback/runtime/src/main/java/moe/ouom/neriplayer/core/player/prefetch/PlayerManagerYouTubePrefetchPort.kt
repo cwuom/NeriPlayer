@@ -13,7 +13,8 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
 
     override fun isApplicationInitialized(): Boolean = PlayerManager.isApplicationInitialized()
 
-    override fun preferredQuality(): String = PlayerManager.trafficAwarePlaybackQuality.effectiveYouTubeQuality()
+    override fun preferredQuality(): String =
+        PlayerManager.trafficAwarePlaybackQuality.run { readForNextSong(::effectiveYouTubeQuality) }
 
     override fun isYouTubeTrack(song: SongItem): Boolean = PlayerManager.isYouTubeMusicTrack(song)
 

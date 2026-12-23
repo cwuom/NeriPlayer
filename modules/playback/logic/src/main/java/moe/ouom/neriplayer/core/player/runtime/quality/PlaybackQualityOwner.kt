@@ -12,6 +12,9 @@ import moe.ouom.neriplayer.data.model.playback.forSource
 
 interface PlaybackQualityPort {
     fun currentAudioSource(): PlaybackAudioSource?
+
+    /** 模组给这首歌选的音质不再算数。返回刚才用的是不是它 */
+    fun forgetModChoice(): Boolean
     suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String)
     suspend fun refreshCurrentSong(source: PlaybackAudioSource, reason: String)
 }
@@ -49,7 +52,12 @@ class PlaybackQualityOwner(
         if (key.isBlank()) return
         val source = port.currentAudioSource() ?: return
         if (source.hasFixedQuality) return
-        if (key == mutablePreferredKeys.value.forSource(source)) return
+        val chosenByMod = port.forgetModChoice()
+        if (key == mutablePreferredKeys.value.forSource(source)) {
+            // 设置没有变，但是这首歌正按模组选的音质在放，要换回用户选的
+            if (chosenByMod) scheduleRefresh(source, "quality_chosen_by_user")
+            return
+        }
         NPLogger.d("NERI-PlayerManager", "quality changed by user: source=$source, quality=$key")
         scope.launch { port.persistPreferredQuality(source, key) }
     }

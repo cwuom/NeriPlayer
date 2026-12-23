@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +58,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 一个模组做过的每一件事，按时间排，只有用户看得到 */
 @Composable
@@ -69,7 +69,7 @@ internal fun ModTraceHost(mod: InstalledMod, editor: ModEditorViewModel, onClose
     val manual = rememberApiManual(editor)
     val resources = LocalResources.current
     val text = remember(resources, mod, manual, platforms) { ModTraceText(resources, mod, manual, platforms) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         MusicServerDialogSystemBars()
         ModTraceScreen(entries, text, remember { ModTraceState() }, onClear = { scope.launch { manager.traces.clear(mod.id) } }, onClose)

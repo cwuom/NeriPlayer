@@ -59,8 +59,8 @@ internal fun serviceNotificationText(
     timerState: SleepTimerState,
     remaining: String,
     localized: (Int, String?) -> String,
+    artist: String = song?.displayArtist().orEmpty(),
 ): String {
-    val artist = song?.displayArtist().orEmpty()
     if (!timerState.isActive) return artist
     val timer = serviceTimerText(timerState.mode, remaining, localized)
     return artist.takeIf(String::isNotBlank)?.let { "$it | $timer" } ?: timer
@@ -89,9 +89,10 @@ internal fun serviceNotificationSnapshot(
     artwork: PlaybackArtworkSnapshot,
     lyricState: StatusBarLyricNotificationState,
     floatingLyricsEnabled: Boolean,
+    title: String = serviceNotificationTitle(song),
 ): PlaybackNotificationSnapshot = PlaybackNotificationSnapshot(
     songKey = serviceNotificationSongKey(song),
-    title = serviceNotificationTitle(song),
+    title = title,
     text = text,
     isTransportActive = transportActive,
     isPlaybackControlPlaying = playbackControlPlaying,

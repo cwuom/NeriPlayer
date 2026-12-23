@@ -14,7 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
+import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedCover
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,13 +32,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -129,7 +129,12 @@ internal class NowPlayingCoverOwner(
     private var previewOpen by mutableStateOf(false)
     private var composedRequestInput: NowPlayingCoverRequestInput? = null
     private var composedRequest: NowPlayingCoverRequest? = null
+    private var turnedFrame: NowPlayingCoverFrame? = null
     var displayedFrame by mutableStateOf<NowPlayingCoverFrame?>(null)
+        private set
+
+    /** 封面跟着手指换过几次，每次都从新的那张重新画起 */
+    var turns by mutableIntStateOf(0)
         private set
 
     val cachedSongKeys: Set<String> get() = decodedFramesBySongKey.keys.toSet()
@@ -304,6 +309,25 @@ internal class NowPlayingCoverOwner(
             decodedFramesBySongKey.remove(oldestKey)
         }
     }
+
+    /** 换到提前备好的那首歌。封面已经跟着手指过来了，不用再从旧的渐变过去；没备好时先放占位图 */
+    fun turnTo(songKey: String, cover: PreparedCover?) {
+        turns++
+        turnedFrame = cover?.frame
+        decodedFramesBySongKey.clear()
+        displayedFrame = cover?.frame ?: return
+        clearedInput = null
+        decodedFramesBySongKey[songKey] = cover.frame
+        cover.handoff?.let {
+            RetainedPlaybackCoverBitmapCache.put(songKey, cover.frame.coverUrl, cover.frame.cacheKey, it.bitmap, it.decodedTargetPx)
+        }
+    }
+
+    /** 主封面换走以后，旧的那张留给旁边 */
+    fun preparedCover(songKey: String): PreparedCover? =
+        decodedFramesBySongKey[songKey]?.takeIf { it.decodedBitmap != null }?.let { PreparedCover(it, null) }
+
+    fun turnedFrameOf(songKey: String?): NowPlayingCoverFrame? = turnedFrame?.takeIf { it.ownerSongKey == songKey }
 
     fun rejectDecodedFrame(frame: NowPlayingCoverFrame, failedRequest: NowPlayingCoverRequest?) {
         if (!shouldHandleNowPlayingCoverError(failedRequest, latestRequest)) return
@@ -488,27 +512,6 @@ internal fun rememberNowPlayingCoverOwner(): NowPlayingCoverOwner {
     return owner
 }
 
-internal data class NowPlayingCoverSource(
-    val coverUrl: String?,
-    val songKey: String?,
-    val songKeyAliases: List<String>,
-    val cacheKey: String,
-    val contentDescription: String,
-    val clearCover: Boolean = false
-)
-
-internal data class NowPlayingCoverViewport(
-    val windowWidth: Dp,
-    val landscape: Boolean,
-    val wideLandscape: Boolean
-)
-
-@Composable
-internal fun currentNowPlayingCoverViewport(): NowPlayingCoverViewport {
-    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    return resolveNowPlayingCoverViewport(width, LocalConfiguration.current.orientation)
-}
-
 @Composable
 @OptIn(ExperimentalSharedTransitionApi::class)
 internal fun NowPlayingCoverPanel(
@@ -576,29 +579,32 @@ private fun NowPlayingCoverSizedPanel(
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
             label = "now_playing_cover_rest_scale"
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(coverSize)
-                // the source badge rides with the artwork, so it hides while the artwork flies
-                .graphicsLayer {
-                    alpha = nowPlayingCoverArtworkAlpha(sharedCoverFlight)
-                    scaleX = restScale
-                    scaleY = restScale
-                }
-        ) {
-            NowPlayingCoverPanelImage(
-                owner = owner,
-                content = NowPlayingCoverPanelImageContent(source, offlineMode, requestSizePx),
-                preview = NowPlayingCoverPanelPreview(song, previewSessionKey, onPreviewUnavailable),
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-                coverFlight = coverFlight
-            )
-            NowPlayingCoverSourceBadge(
-                showSourceBadge, animateSourceBadge, playbackSourceType,
-                Modifier.align(Alignment.BottomEnd).padding(10.dp), coverFlight
-            )
+        // the source badge rides with the artwork, so it hides while the artwork flies
+        val resting: GraphicsLayerScope.() -> Unit = {
+            alpha = nowPlayingCoverArtworkAlpha(sharedCoverFlight)
+            scaleX = restScale
+            scaleY = restScale
+        }
+        NowPlayingCoverStage(
+            owner, source.songKey, song, NowPlayingCoverLoading(offlineMode, requestSizePx),
+            sideRoom = ((maxWidth - coverSize) / 2).takeIf { viewport.wideLandscape },
+            resting = resting,
+            modifier = Modifier.align(Alignment.Center).size(coverSize)
+        ) { placement ->
+            Box(modifier = Modifier.fillMaxSize().then(placement.card)) {
+                NowPlayingCoverPanelImage(
+                    owner = owner,
+                    content = NowPlayingCoverPanelImageContent(source, offlineMode, requestSizePx, placement.effect),
+                    preview = NowPlayingCoverPanelPreview(song, previewSessionKey, onPreviewUnavailable),
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    coverFlight = coverFlight
+                )
+                NowPlayingCoverSourceBadge(
+                    showSourceBadge, animateSourceBadge, playbackSourceType,
+                    Modifier.align(Alignment.BottomEnd).padding(10.dp).then(placement.badge), coverFlight
+                )
+            }
         }
     }
 }
@@ -606,7 +612,8 @@ private fun NowPlayingCoverSizedPanel(
 private data class NowPlayingCoverPanelImageContent(
     val source: NowPlayingCoverSource,
     val offlineMode: Boolean,
-    val requestSizePx: Int
+    val requestSizePx: Int,
+    val effect: Modifier
 )
 
 private data class NowPlayingCoverPanelPreview(
@@ -663,7 +670,7 @@ private fun NowPlayingCoverInteractiveImage(
             offlineMode = content.offlineMode,
             coverCacheKey = source.cacheKey,
             contentDescription = source.contentDescription,
-            modifier = Modifier.fillMaxSize().then(modCoverEffect()),
+            modifier = Modifier.fillMaxSize().then(content.effect),
             clearCover = source.clearCover
         )
     }
@@ -679,6 +686,7 @@ internal fun NowPlayingCoverPreviewHost(
     onDownload: () -> Unit
 ) {
     NowPlayingCoverPreviewSessionEffect(owner, previewSessionKey)
+    OpenWantedCover(coverUrl) { owner.openPreview(previewSessionKey, coverUrl) }
     NowPlayingCoverActivePreviewHost(
         owner, owner.visiblePreviewUrl(previewSessionKey, coverUrl), songName, offlineMode, onDownload
     )
@@ -744,7 +752,7 @@ private fun rememberNowPlayingCoverPresentation(
 ): NowPlayingCoverPresentation {
     val request = owner.requestFor(NowPlayingCoverRequestInput(coverUrl, songKey, coverCacheKey, clearCover))
     // 封面页重建时只从当前歌曲恢复，留在页面内切歌时才保留交接帧
-    var surfaceFrame by remember(owner) { mutableStateOf<NowPlayingCoverFrame?>(null) }
+    var surfaceFrame by remember(owner, owner.turns) { mutableStateOf(owner.turnedFrameOf(songKey)) }
     val presentation = owner.presentation(request, songKey, songKeyAliases, fallbackFrame = surfaceFrame)
     SideEffect {
         surfaceFrame = presentation.visibleFrame
@@ -788,13 +796,6 @@ internal fun PassiveNowPlayingCoverImage(
     }
 }
 
-internal data class NowPlayingCoverRequestInput(
-    val coverUrl: String?,
-    val songKey: String?,
-    val cacheKey: String?,
-    val clearCover: Boolean = false
-)
-
 @Composable
 private fun NowPlayingCoverSurface(
     owner: NowPlayingCoverOwner,
@@ -806,17 +807,19 @@ private fun NowPlayingCoverSurface(
     modifier: Modifier
 ) {
     Box(modifier = modifier) {
-        Crossfade(
-            targetState = presentation.visibleFrame,
-            animationSpec = if (presentation.animateVisibleFrame) {
-                tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
-            } else snap(),
-            label = "NowPlayingCoverImage"
-        ) { frame ->
-            NowPlayingCoverFrameContent(
-                owner, presentation.requestedCover, frame, context, sizePx,
-                offlineMode, contentDescription
-            )
+        key(owner.turns) {
+            Crossfade(
+                targetState = presentation.visibleFrame,
+                animationSpec = if (presentation.animateVisibleFrame) {
+                    tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
+                } else snap(),
+                label = "NowPlayingCoverImage"
+            ) { frame ->
+                NowPlayingCoverFrameContent(
+                    owner, presentation.requestedCover, frame, context, sizePx,
+                    offlineMode, contentDescription
+                )
+            }
         }
         NowPlayingCoverPreload(owner, presentation, context, sizePx, offlineMode)
     }
@@ -874,6 +877,7 @@ private fun NowPlayingCoverAsyncFrame(
     val model = rememberNowPlayingCoverImageRequest(
         NowPlayingCoverImageInput(context, frame, sizePx, offlineMode)
     )
+    if (owner.turns > 0) NowPlayingCoverPlaceholder()
     NowPlayingCoverKeyedAsyncFrame(owner, request, frame, model, sizePx, contentDescription)
 }
 

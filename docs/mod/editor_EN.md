@@ -20,8 +20,8 @@ Open **Settings → Mods → New mod** and pick the starting point that is close
 | Group | Starting points |
 |---|---|
 | Music | Music source, source with sign-in, LX script |
-| Behavior | Menu action, playlist tools, lyrics, search results, streams, player events |
-| Looks | Theme color, animated background, effect, icons, holiday look |
+| Behavior | Menu action, page of your own, playlist tools, lyrics, search results, streams, player events, web remote, sound effects |
+| Looks | Theme color, animated background, effect, spectrum that follows the sound, icons, holiday look |
 | From scratch | Empty |
 
 Then fill in one page at a time. **Start writing** skips the rest at any point:
@@ -164,7 +164,8 @@ When the AI submits a new mod, the phone shows the same install page as always, 
 - **It cannot approve anything for you.** A new mod, a new permission or a new host needs your tap on the phone. An update that changes only code and asks for nothing new runs at once.
 - **It cannot widen its own rights.** A permission you turned off stays off when the code changes, and a mod you turned off stays off after an update.
 - **It cannot see your screen.** A preview is a separate sketch with nothing but the background, effects and icons of that mod. Its cover and buttons are stand-ins.
-- **It cannot sign in for you**, and it cannot read your sign-ins to NetEase, Bilibili, YouTube or your music server. If you allowed a mod to see or change your platform accounts, a trial run really reads and changes the playlists there.
+- **It cannot sign in for you**, and it cannot read your sign-ins to NetEase, Bilibili, YouTube or your music server. If you allowed a mod to see your platform accounts, a trial run really reads the playlists there.
+- **It cannot change platform accounts.** In a run started by an AI tool, creating playlists and adding, liking or removing songs with `neri.platform` is refused, in scheduled tasks and hooks as well. It takes your own tap on the phone. A trial run you start in the editor works as usual and really makes the changes.
 - **It can read what belongs to the mod itself.** Being able to change the code and read the log means being able to read the data the mod saved and its own sign-in. Share a mod that signs in somewhere only with an AI tool you trust.
 
 **Settings → Network → Local network MCP** shows what it did recently. Turning off **Let AI tools develop mods** or stopping the service takes effect immediately and cancels unanswered requests. If you think the token leaked, tap **Reset token** and the old one stops working.

@@ -299,6 +299,7 @@ internal class SongPlaybackStart(
         val resolvedResumePositionMs = request.resolvedResumePositionMs
         val commandSource = request.commandSource
         val localPlayback = commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
+        modGate.chooseQuality?.invoke(song, localPlayback && !listenTogetherGate.isActive())
         val localResult = modGate.unlessRefused(song, asks = { localPlayback && !isShared() }) {
             songUrlResolver.resolveSongUrl(
                 song = song,

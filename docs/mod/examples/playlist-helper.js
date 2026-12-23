@@ -16,7 +16,7 @@
  * @permission library.read
  * @permission library.write
  * @setting {"key":"save","type":"button","title":"把播放队列存成歌单"}
- * @setting {"key":"tidy","type":"button","title":"找出重复的歌","description":"歌名和歌手都相同的算重复，移出之前会先问你"}
+ * @setting {"key":"tidy","type":"button","title":"找出重复的歌","description":"歌名和歌手都相同的算重复，移出哪些由你挑"}
  */
 
 // 弹窗、复制和打开网页只能在用户点了菜单或按钮以后使用。
@@ -52,9 +52,16 @@ neri.menu({
   icon: 'M11 5H13V11H19V13H13V19H11V13H5V11H11Z',
   onClick: async (song) => {
     const playlists = await neri.library.playlists()
+    // 列表很长时从底部升起的面板更好用，超过一屏会自动带上搜索框
     const id = await neri.ui.dialog({
+      style: 'sheet',
       title: '放进哪个歌单',
-      items: playlists.map((playlist) => ({ title: playlist.title, detail: `${playlist.songCount} 首`, value: playlist.id })),
+      items: playlists.map((playlist) => ({
+        title: playlist.title,
+        detail: `${playlist.songCount} 首`,
+        icon: playlist.favorites ? 'Favorite' : 'QueueMusic',
+        value: playlist.id,
+      })),
     })
     if (id === null) return
     const added = await neri.library.add(id, song)
@@ -77,23 +84,57 @@ neri.settings.onClick('save', async () => {
   await neri.ui.toast('存好了')
 })
 
-neri.settings.onClick('tidy', async () => {
-  for (const playlist of await neri.library.playlists()) {
+/** 每个歌单里重复的歌，用户取消时返回 null */
+async function findRepeated() {
+  const playlists = await neri.library.playlists()
+  const progress = neri.ui.progress({ title: '正在找重复的歌', icon: 'QueueMusic', value: 0 })
+  const found = []
+  for (const [index, playlist] of playlists.entries()) {
+    // 用户点了取消，update 就返回 false
+    if (!progress.update(index / playlists.length, playlist.title)) return null
     const seen = new Set()
-    const repeated = (await neri.library.songs(playlist.id)).filter((song) => {
+    const songs = (await neri.library.songs(playlist.id)).filter((song) => {
       const known = seen.has(nameOf(song))
       seen.add(nameOf(song))
       return known
     })
-    if (repeated.length === 0) continue
-    const sure = await neri.ui.dialog({
-      title: playlist.title,
-      message: `有 ${repeated.length} 首重复：\n${repeated.map(nameOf).join('\n')}`,
-      confirm: '移出歌单',
-    })
-    // 关掉弹窗以后不能再弹下一个，所以直接结束
-    if (!sure) return
-    await neri.library.remove(playlist.id, repeated)
+    if (songs.length > 0) found.push({ playlist, songs })
   }
-  await neri.ui.toast('没有重复的歌了')
+  progress.close()
+  return found
+}
+
+const MOST_ROWS = 500
+
+neri.settings.onClick('tidy', async () => {
+  const found = await findRepeated()
+  if (found === null) return
+  if (found.length === 0) return neri.ui.toast('没有重复的歌')
+  // 一个弹窗最多放 500 行，标题也算。放不下的等这些整理完再点一次
+  const options = []
+  for (const [list, { playlist, songs }] of found.entries()) {
+    const some = songs.slice(0, Math.max(0, MOST_ROWS - options.length - 1))
+    if (some.length === 0) break
+    // value 要能对应回哪个歌单的哪一首，同一首歌在两个歌单里都重复时才分得开
+    options.push(
+      { type: 'heading', title: playlist.title },
+      ...some.map((song, index) => ({ title: song.title, detail: song.artist, value: `${list}/${index}` })),
+    )
+  }
+  const answer = await neri.ui.dialog({
+    style: 'sheet',
+    title: '移出重复的歌',
+    fields: [{
+      key: 'songs', type: 'choice', title: '选中的会移出歌单', multiple: true, min: 1, options,
+      default: options.filter((option) => option.value).map((option) => option.value),
+    }],
+    buttons: [{ title: '移出歌单', tone: 'danger' }],
+  })
+  if (!answer) return
+  const picked = new Set(answer.values.songs)
+  for (const [list, { playlist, songs }] of found.entries()) {
+    const removed = songs.filter((_, index) => picked.has(`${list}/${index}`))
+    if (removed.length > 0) await neri.library.remove(playlist.id, removed)
+  }
+  await neri.ui.toast(`移出了 ${picked.size} 首`)
 })
