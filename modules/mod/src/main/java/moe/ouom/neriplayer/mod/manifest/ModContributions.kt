@@ -18,6 +18,8 @@ data class ModContributions(
     val menu: List<ModMenuItem> = emptyList(),
     val tasks: List<ModTask> = emptyList(),
     val server: ModServerSpec? = null,
+    val audio: List<ModSoundNode> = emptyList(),
+    val live: ModLiveSpec? = null,
     val ui: ModUiContributions = ModUiContributions()
 )
 
@@ -39,6 +41,21 @@ data class ModServerSpec(
     val origins: List<String> = emptyList(),
     val routes: List<String> = emptyList()
 )
+
+/** 效果链里的一环。[values] 是脚本写了的参数，`mix` 和 `enabled` 也在里面，没写的用默认值 */
+@Serializable
+data class ModSoundNode(val id: String, val type: String, val values: Map<String, Float> = emptyMap())
+
+/**
+ * 想怎么听正在播放的声音。[waveform] 是波形要几个点，0 表示不要；[background] 为真时退到后台也听；
+ * [listener] 是脚本这次运行里第几次开始听，停了又用同样的选项听也是新的一次
+ */
+@Serializable
+data class ModLiveSpec(
+    val bands: Int = 32, val fps: Int = 20, val waveform: Int = 0, val background: Boolean = false, val listener: Int = 0
+) {
+    fun checked() = copy(bands = bands.coerceIn(1, 128), fps = fps.coerceIn(1, 30), waveform = waveform.coerceIn(0, 256))
+}
 
 @Serializable
 data class ModSourceSpec(

@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -79,7 +80,7 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
 
     private suspend fun call(
         modId: String, method: String, arguments: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit
-    ): JsonElement = manager.call(modId, method, buildJsonObject(arguments), ModPermission.Source)
+    ): JsonElement = manager.call(modId, method, buildJsonObject(arguments), ModPermission.Source, caller = ModCaller(tapped = false))
 
     private fun songs(modId: String, answer: JsonElement): ModSongPage {
         val mod = require(modId)

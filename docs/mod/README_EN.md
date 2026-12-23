@@ -12,6 +12,8 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
+| [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
+| [Moving with the sound](./audio-live_EN.md) | Spectrum, waveform, loudness and beats, drawn in a shader or used in the script |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
@@ -70,13 +72,17 @@ The mods that come with the app are written with the same API, and [their source
 | [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
 | [snow-effect.js](./examples/snow-effect.js) | Falling snow on the player page | Add visual effects |
 | [cover-ripple.js](./examples/cover-ripple.js) | A cover that changes shape with the beat | Add visual effects |
+| [spectrum-bars.js](./examples/spectrum-bars.js) | A spectrum that moves with the sound without running the script | Add visual effects |
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
 | [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
+| [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
+| [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 | [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
+| [night-listening.js](./examples/night-listening.js) | Sound effects: clear at low volume, with bass, compression, reverb and crossfeed, and a comparison with the original | Shape the sound, Add menu items, Show messages |
 
 ## What a mod can do
 
@@ -94,11 +100,17 @@ The mods that come with the app are written with the same API, and [their source
 | Decide what may be downloaded and know what was | `neri.hook('download.before')`, `neri.on('download.finished')` | `downloads` |
 | Follow the lyrics line by line or word by word | `neri.on('lyrics.line')`, `neri.on('lyrics.word')` | `player.read` |
 | Know the tempo, mood and climaxes of a song | `neri.on('audio.analysis')` | `player.read` |
+| Move with the sound that is playing: spectrum, loudness and beats | `neri.audio.listen`, or `spectrum` in a shader if you only want to draw it | `audio.read`, not needed for drawing |
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |
+| Read and change the media volume | `neri.player.volume()`, `neri.player.setVolume()` | `player.volume` |
 | Open a port for browsers, shortcuts and other devices | [`neri.server.listen`](./server_EN.md) | `server`, plus `server.lan` for the local network |
-| Read and tidy local playlists and favorites | `neri.library` | `library.read`, `library.write` |
+| Change the sound: bass, reverb, compression, stereo width, echoes | [`neri.audio`](./audio-effects_EN.md) | `audio.effects` |
+| Read and tidy local playlists and favorites, including saved playlists, albums and artists | `neri.library` | `library.read`, `library.write` |
+| Build listening statistics and reports | `neri.history` | `history.read` |
+| See downloaded songs, download and delete | `neri.downloads` | `downloads.read`, `downloads.write` |
+| Read saved playlists, albums, artists and daily picks of a platform account | `neri.platform.collections`, `neri.platform.tracks` | `platform.read` |
 | Read the user's playlists on the built-in platforms, search there, find the same song | `neri.platform` | `platform.read` |
 | Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |
 | Do something every few hours | `neri.every` | None |
@@ -106,6 +118,8 @@ The mods that come with the app are written with the same API, and [their source
 | Add actions to the menu of a song | `neri.menu` | `ui.menu` |
 | Ask a question, or show a list or a form after a tap | `neri.ui.dialog` | `ui.dialog` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
+| Make the phone vibrate | `neri.ui.vibrate` | `ui.vibrate` |
+| Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
 | Change the navigation bar icons and add a small ornament next to the home title | `neri.ui.icon` | `ui.icon` |
@@ -115,7 +129,7 @@ The mods that come with the app are written with the same API, and [their source
 
 When several mods change the same thing, the one turned on last wins.
 
-A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, delete a playlist, remove songs from a platform account without the user's consent, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
+A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, change or delete the listening history, download songs or delete downloads or playlists without the user confirming it, remove songs from a platform account without the user's consent, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
 
 ## Publishing
 

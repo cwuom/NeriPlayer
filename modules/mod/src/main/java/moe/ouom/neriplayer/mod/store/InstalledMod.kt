@@ -60,6 +60,10 @@ data class InstalledMod(
     val activatedAt: Long = 0L,
     /** 用户把它交给了连进来的 AI 工具，它们可以读写这个模组 */
     val assisted: Boolean = false,
+    /** 每一项权限或选项被拒绝过几次，第三次起才给“不再提示” */
+    val asked: Map<String, Int> = emptyMap(),
+    /** 用户选了“不再提示”的，自己打开它或在详情页恢复以前都不再问 */
+    val muted: Set<String> = emptySet(),
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null,
     /** 设置改过几次。改过以后，这个模组之前的回答就不一定对了 */
@@ -75,6 +79,10 @@ data class InstalledMod(
 
     fun isGranted(permission: ModPermission): Boolean =
         permission.id in grants && permission.id in manifest.permissions && group?.grants?.contains(permission.id) != false
+
+    /** 当作从来没有问过这一项 */
+    fun forgetting(key: String): InstalledMod =
+        if (key !in asked && key !in muted) this else copy(asked = asked - key, muted = muted - key)
 
     /** 用户在登录表单里亲手填写的服务器也算白名单，但仍然要有联网权限 */
     fun allowedHosts(): List<NetworkRule> =

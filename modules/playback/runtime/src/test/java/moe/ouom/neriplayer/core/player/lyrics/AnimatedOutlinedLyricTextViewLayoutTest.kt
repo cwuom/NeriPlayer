@@ -7,6 +7,7 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -53,6 +54,34 @@ class AnimatedOutlinedLyricTextViewLayoutTest {
         measure(view, 180)
         assertTrue(view.measuredHeight < wrappedHeight)
         assertNull(cachedLayout(view))
+    }
+
+    @Test
+    fun `changing line spacing remeasures the wrapped block without altering a single line height`() {
+        val view = newView()
+        view.setWrapLongLines(true)
+        measure(view, 180)
+        val defaultHeight = view.measuredHeight
+
+        view.setLineSpacingScale(2f)
+        assertNull(cachedLayout(view))
+        measure(view, 180)
+        assertTrue(view.measuredHeight > defaultHeight)
+
+        view.setLineSpacingScale(0.5f)
+        measure(view, 180)
+        assertTrue(view.measuredHeight < defaultHeight)
+
+        view.setLineSpacingScale(1f)
+        measure(view, 180)
+        assertEquals(defaultHeight, view.measuredHeight)
+
+        view.setWrapLongLines(false)
+        measure(view, 180)
+        val singleLineHeight = view.measuredHeight
+        view.setLineSpacingScale(2f)
+        measure(view, 180)
+        assertEquals(singleLineHeight, view.measuredHeight)
     }
 
     private fun newView() = AnimatedOutlinedLyricTextView(context).apply {
