@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.mods.ModQualityChoice
+import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 
 internal class TrafficAwarePlaybackQuality(
     private val engine: PlayerEngineHandles,
@@ -50,6 +51,9 @@ internal class TrafficAwarePlaybackQuality(
     private fun chosenByMod(source: PlaybackAudioSource): String? =
         if (preparing.get() == true || casting()) null else chosenByMods.keyFor(source, qualityOwner.preferredKeys.value)
 
+    /** 正在放的这首歌用的是模组选的音质，不是用户的设置 */
+    fun isChosenByMod(source: PlaybackAudioSource): Boolean = chosenByMod(source) != null
+
     /** 开始放 [song] 之前调用。[asks] 为 false 时只清掉上一首留下的选择 */
     suspend fun chooseFor(song: SongItem, asks: Boolean) {
         if (!engine.isApplicationInitialized()) return
@@ -79,6 +83,43 @@ internal class TrafficAwarePlaybackQuality(
             defaultQuality = qualityOwner.biliPreferredQuality
         )
     }
+
+    /**
+     * 除了正在用的 [selected]，缓存里还能直接拿来放的音质。
+     * 流量和默认音质分开设置时，同一首歌可能只缓存了另一档：放它不花流量，不低于 [selected] 就用；
+     * 断网时低一些也比放不出来好，这时传 [lowerToo]
+     */
+    fun otherPlayableQualities(source: PlaybackAudioSource, selected: String, lowerToo: Boolean): List<String> {
+        val chosen = when (source) {
+            // 模组的歌按网易云的音质设置取
+            PlaybackAudioSource.NETEASE, PlaybackAudioSource.MOD -> chosenQualities(
+                qualityOwner.neteasePreferredQuality,
+                normalizeMobileDataNeteaseAudioQuality(playerPreferences.quality.mobileDataNeteaseAudioQuality)
+            )
+            PlaybackAudioSource.YOUTUBE_MUSIC -> chosenQualities(
+                qualityOwner.youtubePreferredQuality,
+                normalizeMobileDataYouTubeAudioQuality(playerPreferences.quality.mobileDataYouTubeAudioQuality)
+            )
+            PlaybackAudioSource.BILIBILI -> chosenQualities(
+                qualityOwner.biliPreferredQuality,
+                normalizeMobileDataBiliAudioQuality(playerPreferences.quality.mobileDataBiliAudioQuality)
+            )
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> return emptyList()
+        }
+        val scale = if (source == PlaybackAudioSource.MOD) PlaybackAudioSource.NETEASE else source
+        val selectedRank = listenTogetherQualityRank(scale, selected) ?: return emptyList()
+        return chosen.filter { quality ->
+            val rank = listenTogetherQualityRank(scale, quality) ?: return@filter false
+            rank != selectedRank && (lowerToo || rank > selectedRank)
+        }
+    }
+
+    private fun chosenQualities(defaultQuality: String, mobileQuality: String): List<String> =
+        if (playerPreferences.quality.mobileDataFollowDefaultAudioQuality) {
+            listOf(defaultQuality)
+        } else {
+            listOf(defaultQuality, mobileQuality).distinct()
+        }
 
     private fun resolveTrafficAwareQuality(
         source: PlaybackAudioSource,

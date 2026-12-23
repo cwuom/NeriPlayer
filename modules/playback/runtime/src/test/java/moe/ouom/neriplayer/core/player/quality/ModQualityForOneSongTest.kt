@@ -7,8 +7,10 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,8 @@ class ModQualityForOneSongTest {
             val usual = quality.effectiveYouTubeQuality()
             quality.chooseFor(SongItem(1L, "song", "artist", "Netease", 1L, 200_000L, null), asks = true)
             assertNotEquals("very_high", usual)
+            assertTrue(quality.isChosenByMod(PlaybackAudioSource.YOUTUBE_MUSIC))
+            assertFalse(quality.readForNextSong { quality.isChosenByMod(PlaybackAudioSource.YOUTUBE_MUSIC) })
             assertEquals("very_high", quality.effectiveYouTubeQuality())
             assertEquals(usual, quality.readForNextSong(quality::effectiveYouTubeQuality))
             assertEquals("only while preparing", "very_high", quality.effectiveYouTubeQuality())
@@ -48,6 +52,7 @@ class ModQualityForOneSongTest {
             assertEquals(usual, quality.effectiveYouTubeQuality())
             casting = false
             assertTrue(quality.forgetModChoice())
+            assertFalse(quality.isChosenByMod(PlaybackAudioSource.YOUTUBE_MUSIC))
             assertEquals(usual, quality.effectiveYouTubeQuality())
         } finally {
             manager.engine.installForTest(player = manager.engine.playerForTest, application = before)

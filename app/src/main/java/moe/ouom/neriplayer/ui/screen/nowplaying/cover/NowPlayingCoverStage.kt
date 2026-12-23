@@ -30,7 +30,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -202,7 +201,7 @@ private fun PrepareCover(shelf: NowPlayingCoverShelf, song: SongOnStage, loading
 
 private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: String, loading: NowPlayingCoverLoading): PreparedCover? {
     val source = buildNowPlayingCoverSource(
-        coverUrl, song.key, listOf(song.key), GlobalDownloadManager.downloadPresenceVersion.value,
+        coverUrl, song.key, listOf(song.key),
         LocalAssetInvalidationBus.rootGenerationFlow.value, LocalAssetInvalidationBus.currentSongRevision(song.song.stableKey()), song.song
     )
     val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey)?.frame ?: return null

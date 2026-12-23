@@ -19,7 +19,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
@@ -108,6 +107,7 @@ internal class NowPlayingSongEditOwner(
     private var lyricsLoadJob: Job? = null
     private var coverImportJob: Job? = null
     private var saveJob: Job? = null
+    private val coverPicks = EditSongCoverPicks()
 
     val onCoverUrlChange: (String) -> Unit = ::updateCoverUrl
 
@@ -606,20 +606,23 @@ internal class NowPlayingSongEditOwner(
         song: SongItem,
         plan: EditSongLyricsSavePlan,
         writeLocalMetadata: Boolean
-    ): Boolean = viewModel.updateSongInfo(
-        originalSong = song,
-        newCoverUrl = editSongCoverForSave(coverUrl),
-        newName = songName,
-        newArtist = artistName,
-        restoreBaseCover = shouldRestoreCoverBase,
-        restoreBaseName = shouldRestoreTitleBase,
-        restoreBaseArtist = shouldRestoreArtistBase,
-        clearMatchedMetadata = shouldClearMatchedMetadata,
-        writeLocalMetadata = writeLocalMetadata,
-        writeLyrics = shouldWriteEditSongLyrics(song, plan, writeLocalMetadata),
-        persistManualRemoteCover = shouldPersistManualCover(),
-        restoreBaseLyrics = shouldRestoreLyrics
-    )
+    ): Boolean {
+        coverPicks.keepSubmitted(coverUrl)
+        return viewModel.updateSongInfo(
+            originalSong = song,
+            newCoverUrl = editSongCoverForSave(coverUrl),
+            newName = songName,
+            newArtist = artistName,
+            restoreBaseCover = shouldRestoreCoverBase,
+            restoreBaseName = shouldRestoreTitleBase,
+            restoreBaseArtist = shouldRestoreArtistBase,
+            clearMatchedMetadata = shouldClearMatchedMetadata,
+            writeLocalMetadata = writeLocalMetadata,
+            writeLyrics = shouldWriteEditSongLyrics(song, plan, writeLocalMetadata),
+            persistManualRemoteCover = shouldPersistManualCover(),
+            restoreBaseLyrics = shouldRestoreLyrics
+        )
+    }
 
     private fun shouldPersistManualCover(): Boolean =
         shouldPersistEditSongManualCover(coverWasManuallyChanged, shouldRestoreCoverBase)
@@ -747,7 +750,7 @@ internal class NowPlayingSongEditOwner(
         launchCoverImport {
             try {
                 val outcome = captureEditSongOperation {
-                    CustomSongCoverStorage.importFromUri(context, song, sourceUri)
+                    coverPicks.importFrom(context, song, sourceUri)
                 }
                 publishImportedCover(outcome, snackbarHostState, resources)
             } finally {
@@ -1128,6 +1131,7 @@ internal class NowPlayingSongEditOwner(
         lyricsLoadJob?.cancel()
         coverImportJob?.cancel()
         saveJob?.cancel()
+        coverPicks.deleteUnsaved()
         onSavingChanged(false)
     }
 }
