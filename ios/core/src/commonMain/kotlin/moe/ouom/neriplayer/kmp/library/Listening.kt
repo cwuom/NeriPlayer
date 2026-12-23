@@ -71,6 +71,11 @@ data class SongRecord(val firstPlayedAt: Long, val lastPlayedAt: Long, val playC
 
 data class ListenedSong(val song: Song, val heardMs: Long, val playCount: Int, val lastPlayedAt: Long = 0, val firstPlayedAt: Long = 0)
 
+/** 某一天听过的一首歌，数字只算这一天的 */
+internal class ListenedDaySong(val day: Long, val listened: ListenedSong)
+
+internal class ListenedDay(val day: Long, val songCount: Int, val playCount: Int, val heardMs: Long)
+
 /** 歌手或专辑的排名 */
 data class ListenedGroup(
     val name: String,
@@ -133,11 +138,10 @@ internal fun listeningReport(source: ListeningSource, limit: Int, order: Listeni
         day--
     }
     val activeDays = inRange.count { it.value > 0 }
-    val artists = songs.ranked(order) { song -> song.artistNames().map { groupKey(it) to (it to "") }.filter { it.first !in PLACEHOLDER_ARTISTS } }
-    val albums = songs.ranked(order) { song ->
-        val owner = song.artistNames().firstOrNull().orEmpty()
-        if (song.hasAlbum && groupKey(song.album) !in PLACEHOLDER_ALBUMS) listOf("${groupKey(song.album)}\n${groupKey(owner)}" to (song.album to owner)) else emptyList()
-    }
+    // 歌手和专辑只有时长和次数两种排法
+    val ranking = if (order == ListeningOrder.PLAYS) order else ListeningOrder.TIME
+    val artists = songs.artists(ranking)
+    val albums = songs.albums(ranking)
     ListeningReport(
         totalMs = total.heardMs,
         playCount = total.playCount,
@@ -167,19 +171,32 @@ private val PLACEHOLDER_ALBUMS = setOf(
 )
 
 /** 传进来时已经按时长排好，次序相同的保持不动 */
-private fun List<ListenedSong>.sortedBy(order: ListeningOrder): List<ListenedSong> = when (order) {
+internal fun List<ListenedSong>.sortedBy(order: ListeningOrder): List<ListenedSong> = when (order) {
     ListeningOrder.TIME -> this
     ListeningOrder.PLAYS -> sortedByDescending { it.playCount }
     ListeningOrder.RECENT -> sortedByDescending { it.lastPlayedAt }
     ListeningOrder.FIRST -> sortedBy { if (it.firstPlayedAt > 0) it.firstPlayedAt else Long.MAX_VALUE }
 }
 
-/** [membersOf] 给出一首歌归到哪些组，每组是分组键和要显示的名字、歌手 */
+internal fun List<ListenedSong>.artists(order: ListeningOrder): List<ListenedGroup> =
+    ranked(order) { song -> song.artistNames().map { groupKey(it) to (it to "") }.filter { it.first !in PLACEHOLDER_ARTISTS } }
+
+internal fun List<ListenedSong>.albums(order: ListeningOrder): List<ListenedGroup> = ranked(order) { song ->
+    val owner = song.artistNames().firstOrNull().orEmpty()
+    if (song.hasAlbum && groupKey(song.album) !in PLACEHOLDER_ALBUMS) listOf("${groupKey(song.album)}\n${groupKey(owner)}" to (song.album to owner)) else emptyList()
+}
+
+/** [membersOf] 给出一首歌归到哪些组，每组是分组键和要显示的名字、歌手。按最早听过的排时，歌里要带着第一次听的时间 */
 private fun List<ListenedSong>.ranked(order: ListeningOrder, membersOf: (Song) -> List<Pair<String, Pair<String, String>>>): List<ListenedGroup> =
     flatMap { item -> membersOf(item.song).map { (key, label) -> key to (label to item) } }
         .groupBy({ it.first }, { it.second })
         .map { (_, entries) ->
-            ListenedGroup(
+            val at = when (order) {
+                ListeningOrder.TIME, ListeningOrder.PLAYS -> 0L
+                ListeningOrder.RECENT -> entries.maxOf { it.second.lastPlayedAt }
+                ListeningOrder.FIRST -> -(entries.map { it.second.firstPlayedAt }.filter { it > 0 }.minOrNull() ?: Long.MAX_VALUE)
+            }
+            at to ListenedGroup(
                 name = entries.first().first.first,
                 artist = entries.first().first.second,
                 coverUrl = entries.firstNotNullOfOrNull { it.second.song.coverUrl },
@@ -189,9 +206,10 @@ private fun List<ListenedSong>.ranked(order: ListeningOrder, membersOf: (Song) -
             )
         }
         .sortedWith(
-            compareByDescending<ListenedGroup> { if (order == ListeningOrder.PLAYS) it.playCount.toLong() else it.heardMs }
-                .thenByDescending { it.heardMs }.thenByDescending { it.playCount }.thenBy { it.name.lowercase() }
+            compareByDescending<Pair<Long, ListenedGroup>> { it.first }.thenByDescending { if (order == ListeningOrder.PLAYS) it.second.playCount.toLong() else it.second.heardMs }
+                .thenByDescending { it.second.heardMs }.thenByDescending { it.second.playCount }.thenBy { it.second.name.lowercase() }
         )
+        .map { it.second }
 
 /** B 站的 album 是视频标题，不算专辑 */
 internal val Song.hasAlbum: Boolean get() = album.isNotBlank() && platform != Platform.BILIBILI

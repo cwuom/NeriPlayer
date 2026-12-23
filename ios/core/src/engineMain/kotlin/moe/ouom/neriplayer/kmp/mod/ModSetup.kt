@@ -11,7 +11,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.insight.SongInsights
+import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.isTunnelled
@@ -31,6 +33,7 @@ import okhttp3.OkHttpClient
 /** 把应用里现成的能力接到模组系统上。这里不读盘也不启动任何模组，等 [Mods.start] */
 internal fun createMods(
     config: ModsConfig, vault: CredentialVault, scope: CoroutineScope, main: CoroutineDispatcher, player: PlayerController, library: LibraryStore,
+    listening: ListeningStore, collections: CollectionStore,
     insights: SongInsights, netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
 ): Mods {
     val work = scope + Dispatchers.Default
@@ -41,6 +44,7 @@ internal fun createMods(
     val host = HostPlayer(player, songs, main, lyricTexts)
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
+    val platforms = accounts(songs)
     val readAsset = { name: String -> File(config.assetsPath, name).readBytes().decodeToString() }
     val manager = createModManager(
         work,
@@ -49,7 +53,7 @@ internal fun createMods(
             language = { config.language },
             services = ModHostServices(
                 host, HostLibrary(library, songs, edits), screen,
-                HostPlatforms(accounts(songs)), hostUserData(screen), HostDevice(screen)
+                HostPlatforms(platforms), hostUserData(screen, songs, library, listening, collections, platforms, now), HostDevice(screen)
             ),
             vault = KeychainModSessions(vault),
             httpClient = client,
@@ -61,9 +65,9 @@ internal fun createMods(
         )
     )
     val media = ModMedia(::isTunnelled)
-    val platforms = HostLxPlatforms(songs, netease)
-    val audio = ModAudio(manager, platforms, media)
-    val catalog = ModCatalog(manager, platforms)
+    val lxPlatforms = HostLxPlatforms(songs, netease)
+    val audio = ModAudio(manager, lxPlatforms, media)
+    val catalog = ModCatalog(manager, lxPlatforms)
     val files = ModFiles(manager, media, Dispatchers.IO)
     val ui = CoroutineScope(SupervisorJob() + main)
     val playback = ModPlayback(manager, screen::refused)

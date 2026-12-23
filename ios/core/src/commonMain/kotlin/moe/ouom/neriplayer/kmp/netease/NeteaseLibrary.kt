@@ -28,28 +28,54 @@ import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 /** 写入接口的原始答复，要按状态码决定重试还是放弃 */
 internal class NeteaseAnswer(val code: Int, val message: String?)
 
+/** 一页名单。[rows] 是平台给了几条，认不出来的也算，下一页从它后面接着读 */
+internal class NeteasePage<T>(val items: List<T>, val rows: Int, val hasMore: Boolean)
+
 /** 登录后才有的内容：收藏的专辑、关注的歌手、云盘，以及私人漫游和雷达歌单 */
 internal class NeteaseLibrary(private val transport: NeteaseTransport) {
-    suspend fun savedAlbums(userId: Long): List<CollectionRef> =
-        transport.eapi("/mine/rn/resource/list", host = "interface3") {
+    suspend fun savedAlbums(userId: Long): List<CollectionRef> = savedAlbums(userId, 0, 1000).items
+
+    /** 接口不说还有没有下一页，读到空的一页为止 */
+    suspend fun savedAlbums(userId: Long, offset: Int, limit: Int): NeteasePage<CollectionRef> {
+        val rows = transport.eapi("/mine/rn/resource/list", host = "interface3") {
             put("userId", userId.toString())
-            put("offset", "0")
-            put("limit", "1000")
+            put("offset", offset.toString())
+            put("limit", limit.toString())
             put("pageType", "3")
             put("needRcmd", "0")
             put("isVistor", "false")
             put("includeStarPodcast", "true")
-        }.requireNeteaseOk("saved albums").path("data", "mainCollectInfo", "mineAllTabDto").list("dataList").mapNotNull { item ->
+        }.requireNeteaseOk("saved albums").path("data", "mainCollectInfo", "mineAllTabDto").list("dataList")
+        val albums = rows.mapNotNull { item ->
             val info = item["dataInfo"]
             info["data"].toNeteaseAlbum()?.let { album -> album.copy(coverUrl = httpsUrl(info.string("picUrl")) ?: album.coverUrl) }
         }
+        return NeteasePage(albums, rows.size, hasMore = rows.isNotEmpty())
+    }
 
-    suspend fun followedArtists(): List<CollectionRef> =
-        transport.weapi("/artist/sublist") {
-            put("limit", 100)
-            put("offset", 0)
+    suspend fun followedArtists(): List<CollectionRef> = followedArtists(0, 100).items
+
+    suspend fun followedArtists(offset: Int, limit: Int): NeteasePage<CollectionRef> {
+        val root = transport.weapi("/artist/sublist") {
+            put("limit", limit)
+            put("offset", offset)
             put("total", true)
-        }.requireNeteaseOk("followed artists").list("data").mapNotNull { it.toNeteaseArtist() }
+        }.requireNeteaseOk("followed artists")
+        val rows = root.list("data")
+        return NeteasePage(rows.mapNotNull { it.toNeteaseArtist() }, rows.size, root.bool("hasMore"))
+    }
+
+    /** 收藏的别人的歌单。接口把自己建的也放在一起，要挑出来 */
+    suspend fun savedPlaylists(userId: Long, offset: Int, limit: Int): NeteasePage<CollectionRef> {
+        val root = transport.weapi("/user/playlist") {
+            put("uid", userId.toString())
+            put("offset", offset.toString())
+            put("limit", limit.toString())
+        }.requireNeteaseOk("saved playlists")
+        if (root["playlist"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "no list of playlists")
+        val rows = root.list("playlist")
+        return NeteasePage(rows.filter { it["creator"].long("userId") != userId }.mapNotNull { it.toNeteasePlaylist() }, rows.size, root.bool("more"))
+    }
 
     /** 在账号里收藏或取消收藏一张歌单 */
     suspend fun setSubscribed(playlistId: String, subscribed: Boolean) {
@@ -61,17 +87,21 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         // 认不出的文件会跳过，翻页要按服务器给的条数算
         var offset = 0
         while (offset < MAX_CLOUD_SONGS) {
-            val start = offset
-            val root = transport.weapi("/v1/cloud/get") {
-                put("offset", start)
-                put("limit", CLOUD_PAGE)
-            }.requireNeteaseOk("cloud drive")
-            val page = root.list("data")
-            page.mapNotNullTo(songs) { it.toCloudSong() }
-            offset += page.size
-            if (page.isEmpty() || !root.bool("hasMore")) break
+            val page = cloudSongs(offset)
+            songs += page.items
+            offset += page.rows
+            if (page.rows == 0 || !page.hasMore) break
         }
         return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
+    }
+
+    suspend fun cloudSongs(offset: Int): NeteasePage<Song> {
+        val root = transport.weapi("/v1/cloud/get") {
+            put("offset", offset)
+            put("limit", CLOUD_PAGE)
+        }.requireNeteaseOk("cloud drive")
+        val rows = root.list("data")
+        return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows.size, root.bool("hasMore"))
     }
 
     /** 没匹配到曲库的上传文件，歌曲信息是空的，只能用上传时读到的标签 */

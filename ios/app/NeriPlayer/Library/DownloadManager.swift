@@ -137,20 +137,25 @@ final class DownloadManager {
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         var seen = known
         let fresh = core.originals(songs: songs.filter { $0.isRemote && seen.insert($0.key).inserted })
-        if core.mods.downloads.asks, !fresh.isEmpty { ask(about: fresh, wifiOnly: wifiOnly) } else { enqueue(fresh, wifiOnly: wifiOnly) }
-        if !wifiOnly {
-            let asked = Set(songs.map(\.key))
-            for index in pending.indices where asked.contains(pending[index].id) {
-                pending[index].wifiOnly = false
-                // 再点一次下载等于重试
-                guard pending[index].state.isFailed else { continue }
-                pending[index].state = .waiting
-                renewed.remove(pending[index].id)
-                round.total += 1
-            }
-        }
+        if core.mods.downloads.asks, !fresh.isEmpty { Task { await ask(about: fresh, wifiOnly: wifiOnly) } } else { enqueue(fresh, wifiOnly: wifiOnly) }
+        if !wifiOnly { wake(Set(songs.map(\.key))) }
         save()
         startNext()
+    }
+
+    /// 再点一次下载等于重试，返回重新排队的有几首
+    @discardableResult
+    private func wake(_ keys: Set<String>) -> Int {
+        var count = 0
+        for index in pending.indices where keys.contains(pending[index].id) {
+            pending[index].wifiOnly = false
+            guard pending[index].state.isFailed else { continue }
+            pending[index].state = .waiting
+            renewed.remove(pending[index].id)
+            count += 1
+        }
+        round.total += count
+        return count
     }
 
     private func enqueue(_ songs: [Song], wifiOnly: Bool) {
@@ -158,18 +163,35 @@ final class DownloadManager {
         round.total += songs.count
     }
 
-    /// 有模组管下载时先问它，让下的才排进来。重试和接着下的不再问
-    private func ask(about songs: [Song], wifiOnly: Bool) {
+    /// 有模组管下载时先问它，让下的才排进来，返回排进来几首。重试和接着下的不再问
+    @discardableResult
+    private func ask(about songs: [Song], wifiOnly: Bool) async -> Int {
         let turn = clearances
-        Task {
-            let allowed = (try? await core.mods.downloads.allowed(wanted: songs)) ?? songs
-            // 等回答的工夫，用户可能已经全部取消，或者又点了一次
-            guard turn == clearances else { return }
-            let known = Set(pending.map(\.id)).union(downloadedKeys)
-            enqueue(allowed.filter { !known.contains($0.key) }, wifiOnly: wifiOnly)
-            save()
-            startNext()
+        let allowed = (try? await core.mods.downloads.allowed(wanted: songs)) ?? songs
+        // 等回答的工夫，用户可能已经全部取消，或者又点了一次
+        guard turn == clearances else { return 0 }
+        let known = Set(pending.map(\.id)).union(downloadedKeys)
+        let fresh = allowed.filter { !known.contains($0.key) }
+        enqueue(fresh, wifiOnly: wifiOnly)
+        save()
+        startNext()
+        return fresh.count
+    }
+
+    /// 模组请求、用户同意的下载，和用户自己点的一样，返回真的开始下几首
+    func start(_ songs: [Song]) async -> Int {
+        let wanted = core.originals(songs: songs.filter(\.isRemote))
+        let failed = wake(Set(wanted.map(\.key)))
+        return await failed + ask(about: wanted, wifiOnly: false)
+    }
+
+    /// 返回删掉几首。中间有一首删不掉时接着删后面的
+    func delete(_ songs: [Song]) async -> Int {
+        var count = 0
+        for song in songs where isDownloaded(song) {
+            if (try? await delete(song)) != nil { count += 1 }
         }
+        return count
     }
 
     func cancel(_ keys: Set<String>) {

@@ -181,7 +181,7 @@ class Catalog internal constructor(
         LinkKind.YOUTUBE_PLAYLIST -> LinkContent(
             null, CollectionRef(Platform.YOUTUBE, CollectionKind.PLAYLIST, YouTubeCatalog.PLAYLIST_PREFIX + id, "", ownerId = id)
         )
-        LinkKind.YOUTUBE_VIDEO -> LinkContent(youtubeSong(id), null)
+        LinkKind.YOUTUBE_VIDEO -> LinkContent(youtubeVideo(id) ?: Song(Platform.YOUTUBE, id, title = id, artist = "", coverUrl = youtubeCover(id)), null)
         LinkKind.SHORT -> null
     }
 
@@ -193,14 +193,15 @@ class Catalog internal constructor(
         return detail.songs.singleOrNull()?.let { LinkContent(it, null) } ?: LinkContent(null, detail.ref)
     }
 
-    private suspend fun youtubeSong(id: String): Song {
+    /** 只凭编号查一个视频的名字，查不到时是 null。这个接口不给时长 */
+    internal suspend fun youtubeVideo(id: String): Song? {
         val page = percentEncode("https://www.youtube.com/watch?v=$id")
         val info = runCatchingApi { parseJsonObject(http.execute(HttpRequest("https://www.youtube.com/oembed?format=json&url=$page")).text()) }
-        return Song(
-            Platform.YOUTUBE, id, title = info.string("title") ?: id, artist = info.string("author_name")?.removeSuffix(" - Topic").orEmpty(),
-            coverUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-        )
+        val title = info.string("title") ?: return null
+        return Song(Platform.YOUTUBE, id, title, artist = info.string("author_name")?.removeSuffix(" - Topic").orEmpty(), coverUrl = youtubeCover(id))
     }
+
+    private fun youtubeCover(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 
     private companion object {
         const val SERVER_PAGE = 40

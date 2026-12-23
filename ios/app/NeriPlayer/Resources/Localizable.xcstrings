@@ -44575,12 +44575,12 @@
         }
       }
     },
-    "可以新建歌单，往歌单和收藏里添加或移出歌曲。不能删除歌单": {
+    "可以新建歌单、改名和排序，往歌单和收藏里添加或移出歌曲，收藏或取消收藏歌单、专辑和歌手。删除歌单每次都会先问你": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can create playlists, and add or remove songs in playlists and favorites. It cannot delete a playlist"
+            "value": "Can create, rename and reorder playlists, add or remove songs in playlists and favorites, and save or remove playlists, albums and artists. You are asked every time before a playlist is deleted"
           }
         }
       }
@@ -44761,12 +44761,12 @@
         }
       }
     },
-    "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里建的歌单和歌曲，并在这些平台上搜索。拿不到登录凭据": {
+    "可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里的歌单、收藏的专辑和歌手、每日推荐和稍后再看，并在这些平台上搜索。能联网的模组可以把这些发出去。拿不到登录凭据": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can see the playlists and songs in the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. It never gets your sign-in details"
+            "value": "Can see the playlists, saved albums and artists, daily picks and watch-later list of the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. A mod that can go online could send this away. It never gets your sign-in details"
           }
         }
       }
@@ -172086,12 +172086,12 @@
         }
       }
     },
-    "读取你的歌单、收藏和里面的歌曲": {
+    "读取你的歌单和里面的歌曲，还有收藏的歌曲、歌单、专辑和歌手": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reads your playlists, favorites and the songs in them"
+            "value": "Reads your playlists and the songs in them, and your favorite songs, playlists, albums and artists"
           }
         }
       }

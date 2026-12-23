@@ -312,7 +312,7 @@ class MusicCore internal constructor(
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
-        config.mods, vault, scope, mainDispatcher, player, library, insights, netease,
+        config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
         lyricTexts = { lyricsRepository.texts(it, null) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
@@ -332,7 +332,8 @@ class MusicCore internal constructor(
     ) { songs ->
         hostAccounts(
             songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
-            bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount
+            bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount,
+            catalog::youtubeVideo
         )
     }.also {
         lyricsRepository.modLyrics = it.sounds::lyrics

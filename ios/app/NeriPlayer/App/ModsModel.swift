@@ -14,6 +14,7 @@ extension ModCandidate: @retroactive @unchecked Sendable {}
 extension ModField: @retroactive @unchecked Sendable {}
 extension ModQuestion: @retroactive @unchecked Sendable {}
 extension ModNotice: @retroactive @unchecked Sendable {}
+extension ModDownloadJob: @retroactive @unchecked Sendable {}
 extension ModCodeState: @retroactive @unchecked Sendable {}
 extension ModMenuEntry: @retroactive @unchecked Sendable {}
 extension ModInstallResult: @retroactive @unchecked Sendable {}
@@ -296,6 +297,18 @@ extension ModsModel: ModSurface {
     }
 
     nonisolated func share(text: String) { MainActor.assumeIsolated { questions.share(text) } }
+
+    nonisolated func startDownloads(job: ModDownloadJob) { MainActor.assumeIsolated { hand(job) { await $0.start($1) } } }
+
+    nonisolated func deleteDownloads(job: ModDownloadJob) { MainActor.assumeIsolated { hand(job) { await $0.delete($1) } } }
+
+    private func hand(_ job: ModDownloadJob, _ work: @escaping (DownloadManager, [Song]) async -> Int) {
+        Task {
+            var count = 0
+            if let app { count = await work(app.downloads, job.songs) }
+            job.finish(count: Int32(count))
+        }
+    }
 }
 
 /// 模组的弹窗放在单独一层，播放页、歌词页或别的面板开着时也看得到、答得了

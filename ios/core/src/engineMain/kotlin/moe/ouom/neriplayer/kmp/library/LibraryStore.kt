@@ -38,6 +38,9 @@ data class DownloadRecord(
     val quality: String?
 )
 
+/** 一首下载好的歌和下完的时刻 */
+internal data class FinishedDownload(val record: DownloadRecord, val finishedAt: Long)
+
 /** 刚从“本地文件”里移走的歌 */
 class HiddenSongs internal constructor(internal val rows: List<Row>) {
     val count: Int get() = rows.size
@@ -122,11 +125,13 @@ internal class LibraryStore(private val context: LibraryContext) {
         return id
     }
 
-    suspend fun renamePlaylist(id: Long, name: String) = context.edit {
-        val title = checkedPlaylistName(name, exceptId = id)
-        recording(listOf(id), now()) {
-            execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ? AND is_favorites = 0", title, now(), id)
-        }
+    suspend fun renamePlaylist(id: Long, name: String) = context.edit { rename(id, checkedPlaylistName(name, exceptId = id)) }
+
+    /** 太长会截短，重名会加上序号，返回最后用的名字 */
+    suspend fun renamePlaylistFreely(id: Long, name: String): String = context.edit { freePlaylistName(name, exceptId = id).also { rename(id, it) } }
+
+    private fun Database.Session.rename(id: Long, title: String) = recording(listOf(id), now()) {
+        execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ? AND is_favorites = 0", title, now(), id)
     }
 
     suspend fun deletePlaylists(ids: List<Long>) = context.edit {
@@ -402,12 +407,14 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     // region 下载
 
-    suspend fun downloads(): List<DownloadRecord> = database.use {
+    suspend fun downloads(): List<DownloadRecord> = finishedDownloads().map { it.record }
+
+    /** 最近下好的在前 */
+    suspend fun finishedDownloads(): List<FinishedDownload> = database.use {
         query(
-            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d " +
-                "JOIN songs s ON s.song_key = d.song_key ORDER BY d.completed_at DESC",
-            map = ::readDownload
-        ).filterNotNull()
+            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality, d.completed_at FROM downloads d " +
+                "JOIN songs s ON s.song_key = d.song_key ORDER BY d.completed_at DESC"
+        ) { row -> readDownload(row)?.let { FinishedDownload(it, row.getLong(5)) } }.filterNotNull()
     }
 
     suspend fun download(key: String): DownloadRecord? = database.use {

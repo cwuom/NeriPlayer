@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.mod
 
+import java.io.IOException
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -11,6 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
@@ -111,6 +113,17 @@ class ModQuestion internal constructor(
     }
 }
 
+/** 交给下载管理做的一件事，用户已经同意了。做完调用一次 [finish]，说成了几首 */
+class ModDownloadJob internal constructor(val songs: List<Song>) {
+    private val result = CompletableDeferred<Int>()
+
+    fun finish(count: Int) {
+        result.complete(count)
+    }
+
+    internal suspend fun await(): Int = result.await()
+}
+
 /** 模组和它的操作要显示出来的东西，由界面实现，除了震动都在主线程调用 */
 interface ModSurface {
     fun say(notice: ModNotice)
@@ -120,6 +133,12 @@ interface ModSurface {
     fun copy(text: String)
     fun open(url: String)
     fun share(text: String)
+
+    /** 排进平时的下载队列，其他管下载的模组照样会过问。数的是真的排进去的 */
+    fun startDownloads(job: ModDownloadJob)
+
+    /** 连同文件一起删 */
+    fun deleteDownloads(job: ModDownloadJob)
 
     /** 应用自己的几种震动：tick、click、confirm、heavy。返回这台设备有没有震。可能在任何线程上调用，下面那个也是 */
     fun vibrate(preset: String): Boolean
@@ -191,6 +210,13 @@ internal class HostScreen(
         }
         val names = request.songs.map { listOf(it.name, it.artist).filter(String::isNotBlank).joinToString(" - ") }
         return ask(ModQuestion(kind, modName, ModDialog(request.title), lines = names, count = request.songCount)) != null
+    }
+
+    /** 把 [songs] 交给下载管理，返回做成了几首。应用还没开好时做不了 */
+    suspend fun hand(songs: List<Song>, task: ModSurface.(ModDownloadJob) -> Unit): Int {
+        val job = ModDownloadJob(songs)
+        withContext(main) { (surface ?: throw IOException("the app is not ready yet, try again later")).task(job) }
+        return job.await()
     }
 
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModQuestion(ModQuestionKind.DIALOG, modName, dialog))
