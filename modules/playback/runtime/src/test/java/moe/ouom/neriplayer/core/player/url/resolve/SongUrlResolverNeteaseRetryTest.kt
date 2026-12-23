@@ -353,45 +353,27 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
-    fun `a preferred mod goes before a copy of another quality which plays when the mod has nothing`() = runTest {
-        val otherQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true, yieldsToMods = true))
-        assertSame(CACHED, resolver(completeCache = otherQuality).resolveSongUrl(SONG))
-        assertTrue("without such a mod nothing is asked", modAudio.asked.isEmpty())
+    fun `other cached qualities step back for songs of mods and for preferred mods`() = runTest {
+        val steppedBack = mutableListOf<Boolean>()
+        val completeCache = mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
+            if (invocation.method.name.startsWith("find")) {
+                steppedBack += invocation.getArgument<Boolean>(MODS_GO_FIRST_ARGUMENT)
+                CachedSongPlayback(CACHED, playNow = true)
+            } else {
+                RETURNS_DEFAULTS.answer(invocation)
+            }
+        })
+        val resolver = resolver(completeCache = completeCache)
 
+        modAudio.afterFailure = STREAM
+        resolver.resolveSongUrl(SONG)
         modAudio.beforePlatform = STREAM
-        assertEquals(STREAM.url, (resolver(completeCache = otherQuality).resolveSongUrl(SONG) as SongUrlResult.Success).url)
-
-        val chosenQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true))
-        assertSame(CACHED, resolver(completeCache = chosenQuality).resolveSongUrl(SONG))
-        assertTrue(requestedLevels.isEmpty())
-    }
-
-    @Test
-    fun `playback takes what the prefetch got from a preferred mod instead of asking again`() = runTest {
-        modAudio.beforePlatform = STREAM
-        val ready = requireNotNull(mods.replacement(SONG, unavailable = false))
-        val otherQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true, yieldsToMods = true))
-        suspend fun playAfterPrefetching(prefetched: SongUrlResult): SongUrlResult {
-            val prefetch = prefetchOwner(FakeGenericUrlPrefetchPort(this).apply {
-                playlist = listOf(SONG.copy(id = 2L), SONG)
-                cacheKeyOf = { CACHE_KEY }
-                resolve = { prefetched }
-            })
-            prefetch.prefetchNextTrack()
-            runCurrent()
-            modAudio.asked.clear()
-            return resolver(prefetch, otherQuality).resolveSongUrl(SONG)
-        }
-
-        assertEquals(ready, playAfterPrefetching(ready))
-        assertTrue(modAudio.asked.isEmpty())
-
-        val official = SongUrlResult.Success("https://cdn.example/official.mp3", audioInfo = CACHED.audioInfo)
-        assertEquals("the mod was turned on after the prefetch", ready, playAfterPrefetching(official))
-        assertEquals(listOf(false), modAudio.asked)
-
+        resolver.resolveSongUrl(SONG)
         modAudio.beforePlatform = null
-        assertSame("the mod was turned off after the prefetch", CACHED, playAfterPrefetching(ready))
+        resolver.resolveSongUrl(MOD_SONG)
+
+        assertEquals(listOf(false, true, true), steppedBack)
+        assertTrue("a complete copy is played without asking anyone", modAudio.asked.isEmpty() && requestedLevels.isEmpty())
     }
 
     @Test
@@ -465,11 +447,6 @@ class SongUrlResolverNeteaseRetryTest {
         if (invocation.method.name.startsWith("computeCacheKey")) CACHE_KEY else RETURNS_DEFAULTS.answer(invocation)
     })
 
-    private fun completeCopy(found: CachedSongPlayback): CompletePlaybackCache =
-        mock(CompletePlaybackCache::class.java, Answer<Any?> { invocation ->
-            if (invocation.method.name.startsWith("find")) found else RETURNS_DEFAULTS.answer(invocation)
-        })
-
     private fun resolver(
         prefetch: GenericUrlPrefetchOwner = mock(GenericUrlPrefetchOwner::class.java),
         completeCache: CompletePlaybackCache = CompletePlaybackCache(engine, mediaItems, urlCache, recheck)
@@ -498,6 +475,9 @@ class SongUrlResolverNeteaseRetryTest {
         }
         val BILI_SONG = SongItem(7L, "video", "up", "Bilibili", 0L, 1_000L, null, channelId = "bilibili")
         const val CACHE_KEY = "netease-1-exhigh"
+
+        /** find 的第几个参数说明这首歌要先听模组的 */
+        const val MODS_GO_FIRST_ARGUMENT = 4
         val CACHED = SongUrlResult.Success(
             url = "http://offline.cache/$CACHE_KEY",
             audioInfo = PlaybackAudioInfo(source = PlaybackAudioSource.NETEASE, qualityKey = "standard"),

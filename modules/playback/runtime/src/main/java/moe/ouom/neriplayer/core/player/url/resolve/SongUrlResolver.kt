@@ -237,17 +237,14 @@ internal class SongUrlResolver(
             primaryKey = cacheKey,
             requireM4a = isYouTubeTrack && effectiveYouTubePreferM4a,
             recovery = youtubeRecoveryStrategy,
+            modsGoFirst = song.isModSong() || (!shouldDeferNeteaseAlternateSources && mods.goesFirst(song)),
             shouldApplyCacheMutation = shouldApplyCacheMutation
         )
         if (cached?.playNow == true) {
-            val asksModsFirst = cached.yieldsToMods && !shouldDeferNeteaseAlternateSources
-            val replaced = if (asksModsFirst) preferredReplacement(song, cacheKey, allowGenericPrefetchCache) else null
-            if (replaced == null) {
-                NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: ${cached.result.cacheKeyOverride}")
-                bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
-            }
+            NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: ${cached.result.cacheKeyOverride}")
+            bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
             return mergeListenTogetherFallbackResult(
-                localResult = replaced ?: cached.result,
+                localResult = cached.result,
                 listenTogetherFallback = initialListenTogetherFallback,
                 preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
             )
@@ -297,13 +294,6 @@ internal class SongUrlResolver(
         // 模组总要换掉这首歌的音源时，用户要听的就是它给的，不能因为手里有旧缓存又换回去
         if (cached == null || mods.isPreferredReplacement(song, resolved)) return resolved
         return completeCache.chooseAfterResolve(cacheKey, cached, resolved)
-    }
-
-    /** 预取下一首时多半问过模组了，直接用那份：再问一遍要重新等脚本，还可能换成另一个来源 */
-    private suspend fun preferredReplacement(song: SongItem, cacheKey: String, mayUsePrefetched: Boolean): SongUrlResult.Success? {
-        val prefetched = if (mayUsePrefetched) genericUrlPrefetch.consume(cacheKey, song) else null
-        return (prefetched as? SongUrlResult.Success)?.takeIf { mods.isPreferredReplacement(song, it) }
-            ?: mods.replacement(song, unavailable = false)
     }
 
     private suspend fun resolveRemotePlayback(

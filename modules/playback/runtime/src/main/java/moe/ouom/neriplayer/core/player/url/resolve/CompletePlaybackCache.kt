@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.core.player.url.cache.CachedQualityRecheck
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.cache.platformSourceOf
-import moe.ouom.neriplayer.core.player.url.playbackQualityRank
+import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -21,9 +21,7 @@ import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 internal class CachedSongPlayback(
     val result: SongUrlResult.Success,
     val playNow: Boolean,
-    val awaitsBetterQuality: Boolean = false,
-    /** 在另一个键名下找到的：联网时，总要换源的模组仍然先来 */
-    val yieldsToMods: Boolean = false
+    val awaitsBetterQuality: Boolean = false
 )
 
 /** 联网取流之前，先看这首歌有没有整首缓存好的音频 */
@@ -36,13 +34,15 @@ internal class CompletePlaybackCache(
     /**
      * [primaryKey] 是按当前音质算出的缓存键。
      * [requireM4a] 时普通 YouTube 缓存只有本身就是 M4A 才能直接放；
-     * [recovery] 是出错后指定了取法的重试，不能换成别的缓存
+     * [recovery] 是出错后指定了取法的重试，不能换成别的缓存；
+     * [modsGoFirst] 时联网要听模组的，别的音质的缓存只在断网时用
      */
     suspend fun find(
         song: SongItem,
         primaryKey: String,
         requireM4a: Boolean,
         recovery: YouTubePlaybackRecoveryStrategy?,
+        modsGoFirst: Boolean,
         shouldApplyCacheMutation: () -> Boolean
     ): CachedSongPlayback? {
         read(song, primaryKey, shouldApplyCacheMutation)?.let { cached ->
@@ -50,20 +50,19 @@ internal class CompletePlaybackCache(
         }
         if (requireM4a) return findNormalYouTubeCopy(song, primaryKey, recovery, shouldApplyCacheMutation)
         if (recovery != null) return null
-        return findSiblingCopy(song, primaryKey, shouldApplyCacheMutation)
+        return findSiblingCopy(song, primaryKey, modsGoFirst, shouldApplyCacheMutation)
     }
 
     private fun playUnlessBetterIsReady(
         song: SongItem,
         cacheKey: String,
-        cached: SongUrlResult.Success,
-        yieldsToMods: Boolean = false
+        cached: SongUrlResult.Success
     ): CachedSongPlayback {
         if (qualityRecheck.hasBetterQualityOnline(cacheKey)) {
             return CachedSongPlayback(cached, playNow = false, awaitsBetterQuality = true)
         }
         qualityRecheck.checkInBackground(song, cacheKey, cached.audioInfo)
-        return CachedSongPlayback(cached, playNow = true, yieldsToMods = yieldsToMods)
+        return CachedSongPlayback(cached, playNow = true)
     }
 
     /** 为换更好的音质联网之后决定放哪份：平台又只给试听、别的音源或不更好的音质时，仍放缓存 */
@@ -78,8 +77,8 @@ internal class CompletePlaybackCache(
     private fun SongUrlResult.Success.isBetterThan(cached: SongUrlResult.Success): Boolean {
         val source = cached.audioInfo?.source ?: return true
         if (isPreviewClip || audioInfo?.source != source) return false
-        val rank = playbackQualityRank(source, audioInfo?.qualityKey) ?: return false
-        return rank > (playbackQualityRank(source, cached.audioInfo?.qualityKey) ?: -1)
+        val rank = listenTogetherQualityRank(source, audioInfo?.qualityKey) ?: return false
+        return rank > (listenTogetherQualityRank(source, cached.audioInfo?.qualityKey) ?: -1)
     }
 
     private suspend fun findNormalYouTubeCopy(
@@ -102,21 +101,22 @@ internal class CompletePlaybackCache(
     private suspend fun findSiblingCopy(
         song: SongItem,
         primaryKey: String,
+        modsGoFirst: Boolean,
         shouldApplyCacheMutation: () -> Boolean
     ): CachedSongPlayback? {
         val offline = !isPlaybackNetworkUsable(engine.application)
+        if (modsGoFirst && !offline) return null
         val playable = playbackMediaItems.reusableCacheKeys(song, primaryKey, lowerToo = offline)
-        val found = firstOwnRecording(song, playable, shouldApplyCacheMutation)
-        if (found != null && (offline || playbackMediaItems.reachesSelectedQuality(found.second.audioInfo))) {
-            val (key, cached) = found
+        firstOwnRecording(song, playable, shouldApplyCacheMutation)?.let { (key, cached) ->
             NPLogger.d("NERI-PlayerManager", "当前音质没有缓存，改用同一首歌的完整缓存: wanted=$primaryKey, used=$key")
-            return playUnlessBetterIsReady(song, key, cached, yieldsToMods = !offline)
+            return playUnlessBetterIsReady(song, key, cached)
         }
         if (offline) return null
-        // 只有不够好的一档：先联网取，取不到或给的并不更好时再放它
+        // 只缓存过流量用的低一档：先联网取，取不到或平台给的并不更好时再放它
         val lower = playbackMediaItems.reusableCacheKeys(song, primaryKey, lowerToo = true) - playable.toSet()
-        val fallback = found ?: firstOwnRecording(song, lower, shouldApplyCacheMutation) ?: return null
-        return CachedSongPlayback(fallback.second, playNow = false, awaitsBetterQuality = true)
+        return firstOwnRecording(song, lower, shouldApplyCacheMutation)?.let { (_, cached) ->
+            CachedSongPlayback(cached, playNow = false, awaitsBetterQuality = true)
+        }
     }
 
     /** 早期版本可能把换源得到的音频也记在这些键下，那不是同一份录音 */

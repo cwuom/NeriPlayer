@@ -34,13 +34,11 @@ class CompletePlaybackCacheTest {
     private val readKeys = mutableListOf<String>()
     private var siblings = listOf("sibling-a", "sibling-b")
     private var lowerSiblings = emptyList<String>()
-    private var reachesSelectedQuality = true
     private val items = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
         when {
             invocation.method.name.startsWith("reusableCacheKeys") ->
                 if (invocation.getArgument(2)) siblings + lowerSiblings else siblings
             invocation.method.name.startsWith("computeCacheKey") -> "normal-youtube"
-            invocation.method.name.startsWith("reachesSelectedQuality") -> reachesSelectedQuality
             else -> RETURNS_DEFAULTS.answer(invocation)
         }
     })
@@ -119,44 +117,31 @@ class CompletePlaybackCacheTest {
     }
 
     @Test
-    fun `only a copy of another quality lets a preferred mod go first and never offline`() = runTest {
+    fun `when mods go first a copy of another quality is only for offline`() = runTest {
         cached("sibling-a")
-        assertTrue(requireNotNull(find()).yieldsToMods)
+        assertNull(find(modsGoFirst = true))
+        assertTrue("without such a mod it plays at once", requireNotNull(find()).playNow)
 
         online = false
-        assertFalse(requireNotNull(find()).yieldsToMods)
+        assertTrue(requireNotNull(find(modsGoFirst = true)).playNow)
 
         online = true
         cached(PRIMARY)
-        assertFalse(requireNotNull(find()).yieldsToMods)
+        assertTrue("the chosen quality is already here", requireNotNull(find(modsGoFirst = true)).playNow)
     }
 
     @Test
-    fun `a lower copy of a mod song gives way only to a better one`() = runTest {
+    fun `a song of a mod plays its other quality offline`() = runTest {
+        val ref = ModSongRef("com.example.demo", "1")
+        val song = SONG.copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
         lowerSiblings = listOf("lower")
         cached("lower", source = PlaybackAudioSource.MOD)
-
-        val found = requireNotNull(find(song = MOD_SONG))
-
-        assertFalse(found.playNow)
-        assertTrue("one attempt is enough with audio at hand", found.awaitsBetterQuality)
-        for (notBetter in listOf("standard", "exhigh")) {
-            assertSame(found.result, cache.chooseAfterResolve(PRIMARY, found, resolved(notBetter, PlaybackAudioSource.MOD)))
-        }
-        assertEquals("lossless", resolvedQuality(found, resolved("lossless", PlaybackAudioSource.MOD)))
-    }
-
-    @Test
-    fun `a mod copy that is worse than its key says is only the fallback while online`() = runTest {
-        cached("sibling-a", source = PlaybackAudioSource.MOD)
-        reachesSelectedQuality = false
-
-        val found = requireNotNull(find(song = MOD_SONG))
-        assertFalse(found.playNow)
-        assertEquals("sibling-a", found.result.cacheKeyOverride)
-
         online = false
-        assertTrue(requireNotNull(find(song = MOD_SONG)).playNow)
+
+        val found = requireNotNull(find(song = song, modsGoFirst = true))
+
+        assertTrue(found.playNow)
+        assertEquals("lower", found.result.cacheKeyOverride)
     }
 
     @Test
@@ -233,8 +218,9 @@ class CompletePlaybackCacheTest {
     private suspend fun find(
         requireM4a: Boolean = false,
         recovery: YouTubePlaybackRecoveryStrategy? = null,
-        song: SongItem = SONG
-    ) = cache.find(song, PRIMARY, requireM4a, recovery) { true }
+        song: SongItem = SONG,
+        modsGoFirst: Boolean = false
+    ) = cache.find(song, PRIMARY, requireM4a, recovery, modsGoFirst) { true }
 
     private fun cached(
         key: String,
@@ -252,8 +238,5 @@ class CompletePlaybackCacheTest {
     private companion object {
         const val PRIMARY = "netease-1-exhigh"
         val SONG = SongItem(1L, "Song", "Artist", "Album", 1L, 1_000L, null)
-        val MOD_SONG = ModSongRef("com.example.demo", "1").let { ref ->
-            SONG.copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
-        }
     }
 }

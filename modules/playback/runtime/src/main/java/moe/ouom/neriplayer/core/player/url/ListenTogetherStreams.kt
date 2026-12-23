@@ -196,10 +196,6 @@ internal fun listenTogetherQualityRank(
     }.indexOf(normalized).takeIf { it >= 0 }
 }
 
-/** 模组报的音质名和网易云是同一套；一起听不比较模组的音源，所以不放进 [listenTogetherQualityRank] */
-internal fun playbackQualityRank(source: PlaybackAudioSource, qualityKey: String?): Int? =
-    listenTogetherQualityRank(if (source == PlaybackAudioSource.MOD) PlaybackAudioSource.NETEASE else source, qualityKey)
-
 internal fun listenTogetherQualityMatchesPreference(
     source: PlaybackAudioSource,
     actualQualityKey: String?,
