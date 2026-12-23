@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="one">%d titre sélectionné ne vient pas de NetEase : non synchronisé</item>
+        <item quantity="other">%d titres sélectionnés ne viennent pas de NetEase : non synchronisés</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="one">%d titre sélectionné ne vient pas de NetEase et ne peut être synchronisé.</item>
+        <item quantity="other">%d titres sélectionnés ne viennent pas de NetEase et ne peuvent être synchronisés.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="one">Synchroniser le %d titre restant vers « %s » ?</item>
+        <item quantity="other">Synchroniser les %d titres restants vers « %s » ?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="one">%d sélectionné</item>
+        <item quantity="other">%d sélectionnés</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="one">%d titre sélectionné</item>
+        <item quantity="other">%d titres sélectionnés</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="one">Supprimer %d titre ? Action irréversible.</item>
+        <item quantity="other">Supprimer %d titres ? Action irréversible.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">介面風格</string>
+    <string name="settings_ui_style_desc">在 Material You 與全新的簡潔風格之間切換</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">經典 Material 3 設計，跟隨桌布或封面取色</string>
+    <string name="ui_style_clean">簡潔</string>
+    <string name="ui_style_clean_desc">中性配色、連續曲率圓角與玻璃質感，長時間使用更不易疲勞</string>
+    <string name="ui_style_preview_badge">預覽</string>
+    <string name="settings_predictive_back_preview">預測性返回預覽</string>
+    <string name="settings_predictive_back_preview_desc">返回手勢時跟隨手指預覽上一級頁面</string>
+    <string name="settings_liquid_glass">液態玻璃</string>
+    <string name="settings_liquid_glass_desc">底部列和迷你播放器的折射與高光。效能較低的裝置和省電模式下會減弱。</string>
+    <string name="settings_liquid_glass_requires_clean">需切換到簡潔風格</string>
+    <string name="settings_enhanced_visual_effects">增強視覺效果</string>
+    <string name="settings_enhanced_visual_effects_desc">簡潔風格下的類 iOS 互動：選單彈性展開並可滑動選取，彈出視窗背景模糊，底部列玻璃更立體；省電或低記憶體時自動降級</string>
+    <string name="settings_nowplaying_immersive_mode">沉浸模式</string>
+    <string name="settings_nowplaying_immersive_mode_desc">大封面版面配置：封面撐滿寬度、標題左對齊，隱藏封面頁歌詞；在播放頁長按播放鍵也可切換</string>
+    <string name="nowplaying_immersive_mode_on">已進入沉浸模式</string>
+    <string name="nowplaying_immersive_mode_off">已退出沉浸模式</string>
+    <string name="settings_page_language">語言與內容</string>
+    <string name="settings_page_language_desc">語言、地區和內容</string>
+    <string name="settings_page_home_start">首頁與媒體庫</string>
+    <string name="settings_page_home_start_desc">啟動畫面、首頁分區和媒體庫標籤順序</string>
+    <string name="settings_home_card_bilibili">Bilibili 音樂</string>
+    <string name="settings_page_now_playing">播放頁</string>
+    <string name="settings_page_now_playing_desc">封面、進度條、按鈕版面配置和背景</string>
+    <string name="settings_page_lyrics">歌詞</string>
+    <string name="settings_page_lyrics_desc">字級、翻譯和歌詞來源</string>
+    <string name="settings_page_external_lyrics">懸浮與外部歌詞</string>
+    <string name="settings_page_external_lyrics_desc">懸浮歌詞、狀態列、靈動島和藍牙歌詞</string>
+    <string name="home_reorder_section">調整%1$s的位置</string>
+    <string name="home_move_up">上移</string>
+    <string name="home_move_down">下移</string>
+</resources>

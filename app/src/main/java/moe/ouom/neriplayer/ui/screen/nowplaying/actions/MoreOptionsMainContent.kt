@@ -62,12 +62,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -108,6 +106,7 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -118,14 +117,13 @@ import moe.ouom.neriplayer.ui.viewmodel.album.isNeteaseAlbumNavigationSource
 import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.util.format.formatDateTime
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
 @Composable
@@ -236,6 +234,7 @@ internal fun MoreOptionsMainContent(
                 DislikeArtistAction(originalSong)
             }
         }
+        ModMenuActions(originalSong, onDismissSheet)
     }
 }
 
@@ -588,7 +587,7 @@ internal fun rememberShareSongAction(
 ): () -> Unit {
     val context = LocalContext.current
     val composeResources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
     return share@{
         if (song == null) return@share
         if (song.isLocalSong()) {
@@ -645,10 +644,9 @@ private fun PlaybackStatsAction(song: SongItem) {
     )
     if (!showDialog) return
 
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    val dateFormat = remember(locale) { SimpleDateFormat("yyyy/MM/dd HH:mm", locale) }
-    val firstPlayedText = remember(resolvedTrackStat.firstPlayedAt, dateFormat) {
-        dateFormat.format(Date(resolvedTrackStat.firstPlayedAt))
+    val context = LocalContext.current
+    val firstPlayedText = remember(resolvedTrackStat.firstPlayedAt, context) {
+        formatDateTime(context, resolvedTrackStat.firstPlayedAt)
     }
     val totalSeconds = resolvedTrackStat.totalListenMs / 1000
     val hours = totalSeconds / 3600
@@ -699,7 +697,7 @@ private fun DislikeSongAction(song: SongItem) {
     val dislikedKeys by AppContainer.dislikedSongRepo.dislikedKeysFlow
         .collectAsStateWithLifecycle(initialValue = emptySet())
     val isDisliked = songKey in dislikedKeys
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     MoreOptionsItem(
         title = stringResource(
             if (isDisliked) {
@@ -766,7 +764,7 @@ private fun DislikeArtistAction(song: SongItem) {
     if (choices.isEmpty()) return
     val artistKeys by rememberDislikedArtistKeys()
     val disliked = choices.filter { it.isMarked(artistKeys) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showPicker by remember { mutableStateOf(false) }
     val toggle: (DislikeArtistChoice) -> Unit = { choice -> scope.launch { toggleArtistDislike(choice, artistKeys) } }
     MoreOptionsItem(

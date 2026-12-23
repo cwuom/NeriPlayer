@@ -49,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +71,7 @@ import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.theme.neriOutlinedButtonBorder
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val MAX_BILI_VIDEO_SKIP_TIMESTAMP_MS = 24L * 60L * 60L * 1_000L
 internal const val BILI_VIDEO_SKIP_SMALL_SEEK_STEP_MS = 1_000L
@@ -181,7 +181,7 @@ internal fun BiliVideoSkipIntervalsContent(
     onTogglePlayback: (() -> Unit)? = null,
     onSeekToPlaybackPosition: ((Long) -> Unit)? = null
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val videoSkipRepository = AppContainer.biliVideoSkipRepository
     val rules by videoSkipRepository.rules.collectAsStateWithLifecycle()
     val inputDrafts by videoSkipRepository.drafts.collectAsStateWithLifecycle()

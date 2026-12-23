@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">ยืนยันการลบ</string>
+    <string name="dialog_confirm_clear">ยืนยันการล้าง</string>
+    <string name="dialog_hint">คำแนะนำ</string>
+</resources>

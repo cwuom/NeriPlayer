@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -181,6 +182,18 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_heartbeat_dislike_desc,
         icon = Icons.Outlined.ThumbDown
     ),
+    Mods(
+        titleRes = CoreCommonR.string.mod_page_title,
+        descriptionRes = CoreCommonR.string.mod_page_desc,
+        icon = Icons.Outlined.Extension
+    ),
+
+    /** 单个模组的权限与设置，从模组列表进入 */
+    ModDetail(
+        titleRes = CoreCommonR.string.mod_detail_title,
+        descriptionRes = CoreCommonR.string.mod_detail_desc,
+        icon = Icons.Outlined.Extension
+    ),
 
     // 已并入其他页面，见 destination。旧版本用 rememberSaveable 存过这些枚举值，删掉会在恢复时崩溃
     Content(CoreCommonR.string.settings_page_language, CoreCommonR.string.settings_page_language_desc, Icons.Outlined.Translate),
@@ -235,7 +248,7 @@ internal val SettingsHomeGroups: List<SettingsHomeGroup> = listOf(
     ),
     SettingsHomeGroup(
         CoreCommonR.string.settings_group_app,
-        listOf(SettingsPage.General, SettingsPage.Language, SettingsPage.About)
+        listOf(SettingsPage.General, SettingsPage.Language, SettingsPage.Mods, SettingsPage.About)
     )
 )
 
@@ -261,5 +274,6 @@ internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.AppUpdate -> SettingsPage.About
     // 只从播放设置页的心动说明行进入，返回时回到播放设置而不是设置首页
     SettingsPage.HeartbeatDislike -> SettingsPage.Playback
+    SettingsPage.ModDetail -> SettingsPage.Mods
     else -> null
 }

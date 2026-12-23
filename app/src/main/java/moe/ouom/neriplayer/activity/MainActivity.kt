@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +160,9 @@ import moe.ouom.neriplayer.ui.dialog.startupDebugBuildWarningPrompt
 import moe.ouom.neriplayer.ui.dialog.startupPreviewThemePrompt
 import moe.ouom.neriplayer.ui.dialog.StartupAppUpdatePrompt
 import moe.ouom.neriplayer.ui.NeriApp
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModContentHost
+import moe.ouom.neriplayer.ui.screen.mod.ModAskHost
+import moe.ouom.neriplayer.ui.screen.mod.ModProposalHost
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlaySurfaceScale
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlayNavigationBarHidden
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollFactory
@@ -195,6 +199,7 @@ import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val STARTUP_SETTINGS_READ_TIMEOUT_MS = 3_000L
 private const val STATE_NOW_PLAYING_OPEN = "nowPlayingOpen"
@@ -464,7 +469,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         startupContentReady: AtomicBoolean
     ) {
         val startupThemeSnapshot = startup.theme
-        var selectedAppLanguage by remember {
+        // 语言也可能是在系统设置里改的，Activity 不会重建
+        val languageChanges by LanguageManager.changes.collectAsStateWithLifecycle()
+        var selectedAppLanguage by remember(languageChanges) {
             mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
         }
         val uiDensityScale by settingsRepository.uiDensityScaleFlow
@@ -590,7 +597,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         nowPlayingVisibleState: MutableState<Boolean>,
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
-        val startupScope = rememberCoroutineScope()
+        val startupScope = rememberStorageSafeScope()
         val clipboardManager = remember {
             getSystemService(ClipboardManager::class.java)
         }
@@ -850,7 +857,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 withContext(Dispatchers.Main) {
                     AppFeedback.show(
                         context = this@MainActivity,
-                        message = getString(AppR.string.log_export_failed, error.message),
+                        message = getString(AppR.string.log_export_failed, resources.describeFailure(error)),
                         duration = SnackbarDuration.Long
                     )
                 }
@@ -947,12 +954,13 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         // 弹窗状态管理和事件监听
         var showDialog by remember { mutableStateOf(false) }
         var dialogMessage by remember { mutableStateOf("") }
+        var usbExclusiveBlockedMessage by remember { mutableStateOf<String?>(null) }
         val storagePermissionPromptState = remember { StoragePermissionPromptState() }
         var showErrorDialog by remember { mutableStateOf(false) }
         var errorTitle by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf("") }
         val lifecycleOwner = LocalLifecycleOwner.current
-        val scope = rememberCoroutineScope()
+        val scope = rememberStorageSafeScope()
         val loudPlaybackConfirmation by PlayerManager
             .usbExclusiveLoudPlaybackConfirmationFlow
             .collectAsStateWithLifecycle()
@@ -1008,6 +1016,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                             showDialog = true
                         }
 
+                        is PlayerEventPresentation.UsbExclusiveBlocked ->
+                            usbExclusiveBlockedMessage = presentation.message
+
                         is PlayerEventPresentation.Notice ->
                             AppFeedback.show(this@MainActivity, presentation.message)
 
@@ -1053,6 +1064,18 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             )
         }
 
+        usbExclusiveBlockedMessage?.let { message ->
+            UsbExclusiveBlockedDialog(
+                message = message,
+                playing = PlayerManager.isPlayingFlow.collectAsState().value,
+                onContinueOnSystemOutput = {
+                    usbExclusiveBlockedMessage = null
+                    continueWithoutUsbExclusive(scope)
+                },
+                onDismiss = { usbExclusiveBlockedMessage = null }
+            )
+        }
+
         // 异常错误弹窗
         pendingInvite?.let { invite ->
             ListenTogetherInviteDialog(
@@ -1086,7 +1109,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         }
 
         val externalStartupDialogsAvailable = startupDialogsSettled() &&
-            !showDialog && !showErrorDialog &&
+            !showDialog && !showErrorDialog && usbExclusiveBlockedMessage == null &&
             pendingInvite == null && loudPlaybackConfirmation == null
         val pressure = rememberSystemPowerPressure()
         LaunchedEffect(pressure.reduceOptionalEffects) {
@@ -1120,7 +1143,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
         var appUpdatePromptAllowed by remember { mutableStateOf(false) }
-        NeriApp(
+        ModContentHost { NeriApp(
             initialThemeSnapshot = startup.theme,
             initialStartDestinationSnapshot =
                 startup.startDestination,
@@ -1152,8 +1175,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
             themedOverlay = {
                 StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
+                ModProposalHost()
+                ModAskHost()
             }
-        )
+        ) }
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
             !appGlobalDialogVisible
         val debugBuildWarningPending = startupDebugBuildWarningPrompt(
@@ -1253,6 +1278,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             preferences.workerBaseUrlInputFlow.first()
         val savedBaseUrl =
             preferences.workerBaseUrlFlow.first()
+        preferences.requireConfirmedServer(invite.baseUrl, savedBaseUrlInput, savedBaseUrl)
         val baseUrl =
             resolveListenTogetherInviteJoinBaseUrl(
                 invite = invite,

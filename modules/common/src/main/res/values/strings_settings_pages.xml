@@ -1,68 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings / Home groups -->
-    <string name="settings_group_account">账号与同步</string>
-    <string name="settings_group_playback">播放</string>
-    <string name="settings_group_lyrics">歌词与 AI</string>
-    <string name="settings_group_look">外观</string>
-    <string name="settings_group_storage">下载与存储</string>
-    <string name="settings_group_app">应用</string>
+    <string name="settings_group_account">Account and sync</string>
+    <string name="settings_group_playback">Playback</string>
+    <string name="settings_group_lyrics">Lyrics and AI</string>
+    <string name="settings_group_look">Appearance</string>
+    <string name="settings_group_storage">Downloads and storage</string>
+    <string name="settings_group_app">App</string>
 
     <!-- Settings / Pages -->
-    <string name="settings_page_accounts">账号</string>
-    <string name="settings_page_theme_palette">调色风格</string>
-    <string name="settings_page_theme_palette_desc">由主题色推算整套配色的方式</string>
-    <string name="settings_page_lyric_offsets">歌词时间校准</string>
-    <string name="settings_page_lyric_offsets_desc">某个来源的歌词总是偏早或偏晚时，在这里统一调整</string>
-    <string name="settings_page_ai">AI 功能</string>
-    <string name="settings_page_ai_desc">逐字歌词、人声分离和歌曲分析，都在本机运行</string>
+    <string name="settings_page_accounts">Accounts</string>
+    <string name="settings_page_theme_palette">Color style</string>
+    <string name="settings_page_theme_palette_desc">How the full palette is built from the theme color</string>
+    <string name="settings_page_lyric_offsets">Lyric timing</string>
+    <string name="settings_page_lyric_offsets_desc">For sources that are always early or late</string>
+    <string name="settings_page_ai">AI features</string>
+    <string name="settings_page_ai_desc">Word-timed lyrics, vocal separation and song analysis</string>
 
     <!-- Settings / Playback cards -->
-    <string name="settings_card_playback_session">进度与定时</string>
-    <string name="settings_card_playback_session_desc">退出后再打开，从上次的位置接着放</string>
-    <string name="settings_card_playback_transitions">切歌过渡</string>
-    <string name="settings_card_playback_transitions_desc">开始、暂停和换歌时音量如何变化</string>
-    <string name="settings_card_playback_output_desc">响度、声道平衡和高解析度输出</string>
-    <string name="settings_card_playback_other_apps">后台与其他应用</string>
-    <string name="settings_card_playback_other_apps_desc">别的应用出声、蓝牙断开或长时间暂停时怎么办</string>
-    <string name="settings_card_playback_segments">跳过片段</string>
-    <string name="settings_card_playback_segments_desc">自动跳过哔哩哔哩视频里的片头、广告等片段</string>
+    <string name="settings_card_playback_session">Progress and timer</string>
+    <string name="settings_card_playback_session_desc">Pick up where you left off next time</string>
+    <string name="settings_card_playback_transitions">Between songs</string>
+    <string name="settings_card_playback_transitions_desc">Fades when songs start, stop or change</string>
+    <string name="settings_card_playback_output_desc">Loudness, balance and high-resolution output</string>
+    <string name="settings_card_playback_other_apps">Background and other apps</string>
+    <string name="settings_card_playback_other_apps_desc">When another app plays or Bluetooth disconnects</string>
+    <string name="settings_card_playback_segments">Skipping segments</string>
+    <string name="settings_card_playback_segments_desc">Skip intros and ads in Bilibili videos</string>
 
     <!-- Settings / Audio quality cards -->
-    <string name="settings_card_quality_default">在线播放</string>
-    <string name="settings_card_quality_default_desc">各平台优先使用的音质；歌曲没有这一档时自动降低</string>
-    <string name="settings_card_quality_mobile">使用移动数据时</string>
-    <string name="settings_card_quality_mobile_desc">可以单独选低一些的音质来省流量</string>
-    <string name="settings_card_quality_source">音源</string>
-    <string name="settings_card_quality_source_desc">歌曲放不了时，从哪里找替代</string>
+    <string name="settings_card_quality_default">Streaming</string>
+    <string name="settings_card_quality_default_desc">Uses lower quality when a song doesn\'t have it</string>
+    <string name="settings_card_quality_mobile">On mobile data</string>
+    <string name="settings_card_quality_mobile_desc">Pick a lower quality here to use less data</string>
+    <string name="settings_card_quality_source">Sources</string>
+    <string name="settings_card_quality_source_desc">Where to look when a song can\'t be played</string>
 
     <!-- Settings / External lyrics cards -->
-    <string name="settings_card_external_system">状态栏与锁屏</string>
-    <string name="settings_card_external_system_desc">由系统或厂商界面显示歌词，能用哪些取决于机型</string>
-    <string name="settings_card_external_devices">蓝牙与外部设备</string>
-    <string name="settings_card_external_devices_desc">把歌词发给车机、耳机或其他歌词应用</string>
+    <string name="settings_card_external_system">Status bar and lock screen</string>
+    <string name="settings_card_external_system_desc">Depends on your device</string>
+    <string name="settings_card_external_devices">Bluetooth and external devices</string>
+    <string name="settings_card_external_devices_desc">Cars, headphones and lyrics apps</string>
 
     <!-- Settings / AI cards -->
-    <string name="settings_card_ai_word_alignment">逐字歌词</string>
-    <string name="settings_card_ai_word_alignment_desc">歌词只有整行时间时，听着歌给每个字标上时间</string>
-    <string name="settings_card_ai_vocal_separation">人声分离</string>
-    <string name="settings_card_ai_vocal_separation_desc">卡拉 OK 用的模型，下载后在播放页的工具栏里打开。分离在本机完成，不上传音频</string>
-    <string name="settings_card_ai_song_analysis">歌曲分析</string>
-    <string name="settings_card_ai_song_analysis_desc">找出副歌位置，并判断歌曲的情绪</string>
+    <string name="settings_card_ai_word_alignment">Word-timed lyrics</string>
+    <string name="settings_card_ai_word_alignment_desc">Listens to the song and times every word</string>
+    <string name="settings_card_ai_vocal_separation">Vocal separation</string>
+    <string name="settings_card_ai_vocal_separation_desc">Used by karaoke on Now Playing. Runs on this device.</string>
+    <string name="settings_card_ai_song_analysis">Song analysis</string>
+    <string name="settings_card_ai_song_analysis_desc">Finds the chorus and tells the mood of a song</string>
 
     <!-- Settings / Appearance cards -->
-    <string name="settings_card_theme_display">显示</string>
-    <string name="settings_card_theme_display_desc">界面大小、刷新率和系统栏</string>
-    <string name="settings_card_now_playing_cover">封面与标题</string>
-    <string name="settings_card_now_playing_cover_desc">封面上的标识、长标题和沉浸模式</string>
-    <string name="settings_card_now_playing_progress">进度条信息</string>
-    <string name="settings_card_now_playing_progress_desc">在进度条旁边显示哪些音频信息</string>
-    <string name="settings_card_now_playing_background">背景</string>
-    <string name="settings_card_now_playing_background_desc">封面模糊和流动背景只能选一个</string>
+    <string name="settings_card_theme_display">Display</string>
+    <string name="settings_card_theme_display_desc">Interface size, refresh rate and system bars</string>
+    <string name="settings_card_now_playing_cover">Cover and title</string>
+    <string name="settings_card_now_playing_cover_desc">Cover badge, long titles and immersive mode</string>
+    <string name="settings_card_now_playing_progress">Progress bar details</string>
+    <string name="settings_card_now_playing_progress_desc">Audio details shown next to the progress bar</string>
+    <string name="settings_card_now_playing_background">Background</string>
+    <string name="settings_card_now_playing_background_desc">Blurred cover or flowing background, one at a time</string>
 
     <!-- Settings / Network cards -->
-    <string name="settings_card_network_connection">连接</string>
-    <string name="settings_card_network_connection_desc">代理和域名解析</string>
-    <string name="settings_card_network_traffic">流量统计</string>
-    <string name="settings_card_network_traffic_desc">播放和下载用了多少流量</string>
+    <string name="settings_card_network_connection">Connection</string>
+    <string name="settings_card_network_connection_desc">Proxy and name lookup</string>
+    <string name="settings_card_network_traffic">Data usage</string>
+    <string name="settings_card_network_traffic_desc">How much data playback and downloads have used</string>
 </resources>

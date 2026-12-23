@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">請輸入 11 位數手機號碼</string>
+    <string name="auth_phone_invalid">手機號碼無效</string>
+    <string name="auth_captcha_required">請輸入驗證碼</string>
+    <string name="auth_captcha_sent">驗證碼已傳送</string>
+    <string name="auth_captcha_send_failed">傳送失敗：%1$s</string>
+    <string name="auth_login_failed">登入失敗：%1$s</string>
+    <string name="auth_login_retry">請嘗試其他登入方式</string>
+    <string name="auth_network_error">網路連線失敗，請檢查網路後重試</string>
+    <string name="auth_password_required">請輸入密碼</string>
+    <string name="auth_netease_verify_unavailable">網易雲要求額外的安全驗證，請改用掃碼登入</string>
+    <string name="auth_netease_risk_control">網易雲攔截了目前網路（%1$d），常見於代理、VPN、中國大陸以外的網路或機房網路。請關閉代理或換用中國大陸的網路後重試，也可以改用掃碼登入</string>
+</resources>

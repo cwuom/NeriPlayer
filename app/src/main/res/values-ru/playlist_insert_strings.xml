@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Переместить в…</string>
+    <string name="playlist_insert_title">Перемещение на позицию</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="one">Переместить %1$d выбранный трек на новую позицию</item>
+        <item quantity="few">Переместить %1$d выбранных трека вместе, сохранив порядок</item>
+        <item quantity="many">Переместить %1$d выбранных треков вместе, сохранив порядок</item>
+        <item quantity="other">Переместить %1$d выбранного трека вместе, сохранив порядок</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Новая начальная позиция</string>
+    <string name="playlist_insert_position_summary">Начальная позиция: %1$d</string>
+    <string name="playlist_insert_edit_position">Изменить позицию</string>
+    <string name="playlist_insert_position_hint">Введите от 1 до %1$d</string>
+    <string name="playlist_insert_position_help">Позиция в списке, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Введите целое число от 1 до %1$d</string>
+    <string name="playlist_insert_preview_action">Предпросмотр</string>
+    <string name="playlist_insert_confirm_action">Переместить</string>
+    <string name="playlist_insert_preview_title">Итоговый порядок</string>
+    <string name="playlist_insert_preview_range">Выбранные треки займут позиции %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="one">Перемещается · %1$d трек</item>
+        <item quantity="few">Перемещаются · %1$d трека</item>
+        <item quantity="many">Перемещаются · %1$d треков</item>
+        <item quantity="other">Перемещаются · %1$d трека</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Перед вставкой</string>
+    <string name="playlist_insert_section_after">После вставки</string>
+    <string name="playlist_insert_at_start">Начало списка</string>
+    <string name="playlist_insert_at_end">Конец списка</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="one">Ещё %1$d трек выше</item>
+        <item quantity="few">Ещё %1$d трека выше</item>
+        <item quantity="many">Ещё %1$d треков выше</item>
+        <item quantity="other">Ещё %1$d трека выше</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="one">Ещё %1$d трек ниже</item>
+        <item quantity="few">Ещё %1$d трека ниже</item>
+        <item quantity="many">Ещё %1$d треков ниже</item>
+        <item quantity="other">Ещё %1$d трека ниже</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">Выбор изменился. Закройте окно и выберите снова.</string>
+    <string name="playlist_insert_stale">Список изменился. Откройте предпросмотр снова</string>
+    <string name="playlist_insert_failed">Не удалось переместить. Повторите.</string>
+    <string name="playlist_insert_success">Перемещено на позицию %1$d</string>
+    <string name="playlist_insert_undone">Перемещение отменено</string>
+    <string name="playlist_insert_undo_stale">Список изменился. Отменить перемещение нельзя</string>
+    <string name="playlist_insert_undo_failed">Не удалось отменить перемещение</string>
+</resources>

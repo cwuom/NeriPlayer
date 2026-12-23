@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">다운로드한 곡 %d개와 로컬 파일을 삭제했습니다</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">%d곡을 삭제하는 중입니다. 파일 정리가 계속 진행됩니다.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">로컬 곡 %d개를 가져왔습니다</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">가져오기 실패: %d곡</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">재생목록에서 %d곡을 삭제할까요? 직후에는 실행취소할 수 있습니다.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">%d곡 삭제됨</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">%d곡 복원됨</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">재생목록 %1$d개 삭제됨</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">재생목록 %1$d개 복원됨</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">스캔 준비 중, %d초 대기</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">다운로드 폴더 색인 읽는 중, %d초 대기</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">시스템 미디어 라이브러리 읽는 중, %d초 대기</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">스캔 완료, %d곡 찾음</item>
+    </plurals>
+</resources>

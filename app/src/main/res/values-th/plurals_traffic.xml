@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="other">คุณใช้ %1$s อยู่ การดาวน์โหลด %2$d เพลงอาจใช้อินเทอร์เน็ตมาก</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="other">ตอนนี้คุณใช้ %1$s มีการดาวน์โหลด %2$d รายการรอ Wi-Fi</item>
+    </plurals>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">ไม่ทราบศิลปิน</string>
+    <string name="music_get_detail_failed">ดึงรายละเอียดไม่ได้</string>
+    <string name="music_edit_info">แก้ไขข้อมูลเพลง</string>
+    <string name="music_edit_cover">แก้ไขปก</string>
+    <string name="music_edit_title">แก้ไขชื่อเพลง</string>
+    <string name="music_edit_artist">แก้ไขศิลปิน</string>
+    <string name="music_cover_url">URL ของปก</string>
+    <string name="music_cover_url_hint">ป้อน URL รูปปก</string>
+    <string name="music_auto_fill">เติมอัตโนมัติ</string>
+    <string name="music_auto_fill_custom_title">ชื่อเพลงกำหนดเอง</string>
+    <string name="music_auto_fill_custom_title_hint">ป้อนชื่อเพลงสำหรับค้นหาเพื่อเติมอัตโนมัติ</string>
+    <string name="music_save_changes">บันทึก</string>
+    <string name="music_select_result">เลือกผลการค้นหา</string>
+    <string name="music_edit_lyrics">แก้ไขเนื้อเพลง</string>
+    <string name="music_auto_fill_select">เลือกรายการที่จะเติม</string>
+    <string name="music_auto_fill_lyrics">เติมเนื้อเพลง</string>
+    <string name="music_auto_fill_cover">เติมปก</string>
+    <string name="music_auto_fill_title">เติมชื่อเพลง</string>
+    <string name="music_auto_fill_artist">เติมศิลปิน</string>
+    <string name="cover_download_unavailable">ไม่มีปกให้ดาวน์โหลด</string>
+    <string name="cover_download_success">บันทึกปกแล้ว: %s</string>
+    <string name="cover_download_failed">บันทึกปกไม่ได้: %s</string>
+    <string name="music_cover_import_failed">นำเข้ารูปที่เลือกไม่ได้</string>
+    <string name="cover_download_permission_required">ให้สิทธิ์พื้นที่จัดเก็บก่อนบันทึกปก</string>
+    <string name="cover_preview_unavailable">ไม่มีปกให้ดู</string>
+    <string name="cover_preview_title">รูปปก</string>
+    <string name="cover_preview_image_content_description">รูปปกเพลงขนาดเต็ม</string>
+    <string name="cover_preview_image_content_description_named">รูปปกขนาดเต็มของ %s</string>
+    <string name="cover_preview_zoom_hint">จีบนิ้วเพื่อซูม · ลากเพื่อดู</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">รีเซ็ตการซูม</string>
+    <string name="music_view_album">ดูอัลบั้ม %s</string>
+</resources>

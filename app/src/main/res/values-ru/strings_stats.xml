@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Статистика</string>
+    <string name="stats_previous_page">Предыдущая страница</string>
+    <string name="stats_next_page">Следующая страница</string>
+    <string name="stats_load_failed">Не удалось прочитать статистику. Повторите.</string>
+    <string name="stats_play_page">Играть страницу</string>
+    <string name="stats_empty">Пока пусто\nВключите музыку, чтобы появилась статистика</string>
+    <string name="stats_period_empty">За этот период статистики нет</string>
+    <string name="stats_period_missing_breakdown">В старых данных синхронизации нет разбивки по дням\nОбновите приложение на другом устройстве и синхронизируйте снова</string>
+    <string name="stats_period_compat_notice">Показано только то, что точно известно из старых данных</string>
+    <string name="stats_total_plays">Прослушивания</string>
+    <string name="stats_total_time">Время</string>
+    <string name="stats_track_count">Треки</string>
+    <string name="stats_top_tracks">Чаще всего</string>
+    <string name="stats_period_day">День</string>
+    <string name="stats_period_week">Неделя</string>
+    <string name="stats_period_month">Месяц</string>
+    <string name="stats_period_year">Год</string>
+    <string name="stats_period_all">Всё</string>
+    <string name="stats_sort_play_count">По числу прослушиваний</string>
+    <string name="stats_sort_listen_time">По времени прослушивания</string>
+    <string name="stats_sort_recent">По недавним</string>
+    <string name="stats_sort_first_played">По первому прослушиванию</string>
+    <string name="stats_clear_title">Очистить статистику</string>
+    <string name="stats_clear_message">Удалить всю статистику прослушивания? Это нельзя отменить.</string>
+    <string name="stats_song_first_played">Впервые</string>
+    <string name="stats_song_total_listen">Всего прослушано</string>
+    <string name="stats_song_play_count_label">Число прослушиваний</string>
+</resources>

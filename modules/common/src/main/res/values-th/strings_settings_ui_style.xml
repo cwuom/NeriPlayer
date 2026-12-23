@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">สไตล์อินเทอร์เฟซ</string>
+    <string name="settings_ui_style_desc">สลับระหว่าง Material You กับสไตล์คลีนแบบใหม่</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3 ย้อมสีจากวอลเปเปอร์หรือปกเพลง</string>
+    <string name="ui_style_clean">คลีน</string>
+    <string name="ui_style_clean_desc">สีกลาง มุมโค้งนุ่มนวล และกระจก</string>
+    <string name="ui_style_preview_badge">พรีวิว</string>
+    <string name="settings_predictive_back_preview">ตัวอย่างการย้อนกลับแบบคาดเดา</string>
+    <string name="settings_predictive_back_preview_desc">ดูหน้าก่อนหน้าขณะปัดย้อนกลับ</string>
+    <string name="settings_liquid_glass">กระจกเหลว</string>
+    <string name="settings_liquid_glass_desc">การหักเหและแสงสะท้อนบนแถบด้านล่างและมินิเพลเยอร์ จะลดลงบนเครื่องช้าและเมื่อประหยัดแบตเตอรี่</string>
+    <string name="settings_liquid_glass_requires_clean">ต้องใช้สไตล์คลีน</string>
+    <string name="settings_enhanced_visual_effects">เอฟเฟกต์ภาพเสริม</string>
+    <string name="settings_enhanced_visual_effects_desc">เมนูแบบสปริง กล่องโต้ตอบเบลอ และกระจกที่ลึกขึ้น จะลดลงบนเครื่องช้าและเมื่อประหยัดแบตเตอรี่</string>
+    <string name="settings_nowplaying_immersive_mode">โหมดดื่มด่ำ</string>
+    <string name="settings_nowplaying_immersive_mode_desc">ปกเต็มความกว้างไม่มีเนื้อเพลง กดปุ่มเล่นค้างเพื่อสลับ</string>
+    <string name="nowplaying_immersive_mode_on">เปิดโหมดดื่มด่ำแล้ว</string>
+    <string name="nowplaying_immersive_mode_off">ปิดโหมดดื่มด่ำแล้ว</string>
+    <string name="settings_page_language">ภาษาและเนื้อหา</string>
+    <string name="settings_page_language_desc">ภาษา ภูมิภาค และเนื้อหา</string>
+    <string name="settings_page_home_start">หน้าแรกและคลังเพลง</string>
+    <string name="settings_page_home_start_desc">หน้าเริ่มต้น ส่วนในหน้าแรก และลำดับแท็บคลังเพลง</string>
+    <string name="settings_home_card_bilibili">เพลง Bilibili</string>
+    <string name="settings_page_now_playing">กำลังเล่น</string>
+    <string name="settings_page_now_playing_desc">ปก แถบความคืบหน้า เลย์เอาต์ปุ่ม และพื้นหลัง</string>
+    <string name="settings_page_lyrics">เนื้อเพลง</string>
+    <string name="settings_page_lyrics_desc">ขนาดตัวอักษร คำแปล และแหล่งเนื้อเพลง</string>
+    <string name="settings_page_external_lyrics">เนื้อเพลงลอยและภายนอก</string>
+    <string name="settings_page_external_lyrics_desc">เนื้อเพลงลอย แถบสถานะ Island และบลูทูธ</string>
+    <string name="home_reorder_section">จัดลำดับ%1$s</string>
+    <string name="home_move_up">เลื่อนขึ้น</string>
+    <string name="home_move_down">เลื่อนลง</string>
+</resources>

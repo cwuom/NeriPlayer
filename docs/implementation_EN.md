@@ -27,7 +27,7 @@ This document continues from [README_EN.md](../README_EN.md) and covers build ve
 
 ## Module layout
 
-The project owns 15 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
+The project owns 16 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
 
 - Top-level domains live under `modules/<domain>`.
 - Playback and downloads are each split into a rules build (`logic`) and a runtime build (`runtime`).
@@ -49,10 +49,11 @@ The project owns 15 Android libraries, organized by business domain and register
 | [`:platform`](../modules/platform/README.md) | Protocols, accounts, caches and business services for Bilibili, NetEase, YouTube and Subsonic music server (preview; not sufficiently tested), plus comments, lyric sources, metadata search, matching, and fallback. |
 | [`:local`](../modules/local/README.md) | Settings, local media/playlists, history/statistics, backups, traffic, storage accounting, scans, cleanup, and Android sync host adapters. |
 | [`:ltwlan`](../modules/ltwlan/README.md) | LAN rooms, BeatSync timing, discovery, permissions, and device media volume. |
+| [`:mod`](../modules/mod/README.md) | Mods: manifests and permissions, the script engine in an isolated process, request and data broker, LX source support, bundled mods. |
 | [`:sync`](../modules/sync/README.md) | GitHub/WebDAV transport, encrypted credential state, sessions, compatible codecs, merges, concurrency protection, and Worker policies. |
 | [`:listentogether`](../modules/listentogether/README.md) | Protocol, HTTP/WebSocket transport, identity rules, sessions, reconnects, controls, and playback synchronization. |
 
-These build units are not counted among the 15 owned libraries:
+These build units are not counted among the 16 owned libraries:
 
 - `:app`: Android entry points, Compose screens and cross-domain assembly.
 - `:ksp-annotations` / `:ksp-processor`: settings metadata generation.
@@ -228,6 +229,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback state is persisted periodically, restoring the queue and state after a process restart.
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
+- With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues, unless the user has pressed pause or play or changed the song in the meantime. Moving the position only changes where it continues.
 
 ### Cache for online playback
 

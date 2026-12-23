@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">再生レポートを作成</string>
+    <string name="report_month">月間再生レポート</string>
+    <string name="report_year">年間再生レポート</string>
+    <string name="report_period">%1$s～%2$s</string>
+    <string name="report_summary">%1$s再生：%2$s、%3$s、%4$s。</string>
+    <string name="report_favorite">いちばん聴いた曲は%1$sです。</string>
+    <string name="report_tracks">再生時間順の曲</string>
+    <string name="report_artists">再生時間順のアーティスト</string>
+    <string name="report_rank_line">%1$s — %2$s、%3$s</string>
+    <string name="report_old_all">合計には日付のない古い記録も含まれます。再生日数には含まれません。</string>
+    <string name="report_summary_without_days">%1$s再生：%2$s、%3$s。</string>
+    <string name="report_at_least">%1$s以上</string>
+    <string name="report_old">日付のない古い記録は、ここには含まれません。</string>
+    <string name="report_export">Markdownで書き出す</string>
+    <string name="report_saved">レポートを保存しました</string>
+    <string name="report_save_failed">保存できませんでした。もう一度お試しください。</string>
+    <plurals name="report_active_days">
+        <item quantity="other">再生日数%d日</item>
+    </plurals>
+    <string name="report_day">日間再生レポート</string>
+    <string name="report_week">週間再生レポート</string>
+    <string name="report_range">再生レポート</string>
+    <string name="report_all">全期間の再生レポート</string>
+    <string name="stats_custom_days">日数を指定</string>
+    <string name="stats_days_count">日数（1～%1$d）</string>
+    <string name="report_active_day_average">再生日の平均：%1$s</string>
+    <string name="report_play_average">1回の平均：%1$s</string>
+    <string name="report_peak_weekdays">よく聴く曜日：%1$s</string>
+    <string name="report_active_day_average_partial">記録のある再生日の平均：%1$s</string>
+    <string name="report_peak_weekdays_partial">日付のある再生でよく聴く曜日：%1$s</string>
+    <string name="report_peak_hours">よく聴く時間帯：%1$s</string>
+    <string name="report_peak_hours_partial">時刻のある再生でよく聴く時間帯：%1$s</string>
+    <string name="report_first_track_listen">一致する曲の最も古い再生記録：%1$s</string>
+</resources>

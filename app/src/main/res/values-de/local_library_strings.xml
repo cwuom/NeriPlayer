@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Alben</string>
+    <string name="local_library_tab_folders">Ordner</string>
+    <string name="local_library_album_search_hint">Alben, Künstler oder Songs suchen</string>
+    <string name="local_library_folder_search_hint">Ordner suchen</string>
+    <string name="local_library_album_empty">Noch keine lokalen Alben</string>
+    <string name="local_library_album_hint">Füge Musik unter „Ordner“ hinzu, um Alben zu sehen</string>
+    <string name="local_library_folder_empty">Noch keine lokalen Ordner</string>
+    <string name="local_library_folder_hint">Füge einen Musikordner hinzu, um seine Songs zu sehen</string>
+    <string name="local_library_search_empty">Keine Treffer</string>
+    <string name="local_library_search_empty_hint">Versuch einen anderen Suchbegriff</string>
+    <string name="local_library_sort">Sortieren</string>
+    <string name="local_library_folder_menu">Ordner hinzufügen und sortieren</string>
+    <string name="local_library_sort_name">Nach Name sortieren</string>
+    <string name="local_library_sort_artist">Nach Künstler sortieren</string>
+    <string name="local_library_sort_year">Nach Erscheinungsjahr sortieren</string>
+    <string name="local_library_sort_count">Nach Songanzahl sortieren</string>
+    <string name="local_library_sort_recent">Nach Hinzufügedatum sortieren</string>
+    <string name="local_library_indexing">Songinfos werden gelesen %1$d / %2$d</string>
+    <string name="local_album_unknown">Unbekanntes Album</string>
+    <string name="local_album_various_artists">Verschiedene Künstler</string>
+    <string name="local_album_disc">CD %1$d</string>
+    <string name="local_album_search_hint">In diesem Album suchen</string>
+    <string name="local_album_empty">Dieses Album enthält keine lokalen Songs mehr</string>
+    <string name="local_folder_search_hint">In diesem Ordner suchen</string>
+    <string name="local_folder_empty">Dieser Ordner enthält keine lokalen Songs mehr</string>
+    <string name="local_folder_internal_storage">Interner Speicher</string>
+    <string name="local_folder_removable_storage">SD-Karte %1$s</string>
+    <string name="local_folder_all_storage">Alle Speicherorte</string>
+    <string name="local_folder_other_locations">Andere Speicherorte</string>
+    <string name="local_folder_other_locations_hint">Songs, deren Ordner nicht ermittelt werden kann</string>
+    <string name="local_folder_section_folders">Ordner</string>
+    <string name="local_folder_section_songs">Songs</string>
+    <string name="local_audio_import_undone">Import rückgängig gemacht</string>
+    <string name="local_audio_import_undo_failed">Import nicht rückgängig gemacht</string>
+    <string name="local_library_remove">Aus Mediathek entfernen</string>
+    <string name="local_library_remove_action">Entfernen</string>
+    <string name="local_library_remove_from_playlists">Diese Songs sind in anderen Playlists. Entferne sie dort.</string>
+    <string name="local_songs_already_downloaded">Schon auf diesem Gerät, kein erneuter Download nötig</string>
+    <string name="moved_local_songs_title">Manuell hinzugefügte Songs jetzt unter „Ordner“</string>
+    <string name="moved_local_songs_confirm">Verstanden</string>
+    <string name="local_song_view_artist">Zum Künstler</string>
+    <string name="local_song_view_album">Zum Album</string>
+    <string name="local_song_view_folder">Zum Ordner</string>
+    <plurals name="local_folder_count">
+        <item quantity="one">%1$d Ordner</item>
+        <item quantity="other">%1$d Ordner</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="one">%1$d Song</item>
+        <item quantity="other">%1$d Songs</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="one">Diesen Song entfernen? Die Audiodatei bleibt.</item>
+        <item quantity="other">%1$d Songs entfernen? Die Audiodateien bleiben.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">%1$d Song in „%2$s“ wird aus deiner Mediathek entfernt. Ordner und Datei bleiben auf dem Gerät.</item>
+        <item quantity="other">%1$d Songs in „%2$s“ werden aus deiner Mediathek entfernt. Ordner und Dateien bleiben auf dem Gerät.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="one">%1$d Song aus der Mediathek entfernt</item>
+        <item quantity="other">%1$d Songs aus der Mediathek entfernt</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="one">%1$d Song entfernt. %2$d noch in anderen Playlists.</item>
+        <item quantity="other">%1$d Songs entfernt. %2$d noch in anderen Playlists.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="one">%1$d importierter Song wird nur aus der Mediathek entfernt. Die Datei bleibt.</item>
+        <item quantity="other">%1$d importierte Songs werden nur aus der Mediathek entfernt. Die Dateien bleiben.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="one">Dein hinzugefügter Song ist jetzt unter Mediathek → Lokal → Ordner. Die Datei wurde nicht geändert.\n\nDiese Liste zeigt jetzt nur Downloads, auch hinzugefügte Songs mit NetEase-Treffer.</item>
+        <item quantity="other">Deine %1$d hinzugefügten Songs sind jetzt unter Mediathek → Lokal → Ordner. Die Dateien wurden nicht geändert.\n\nDiese Liste zeigt jetzt nur Downloads, auch hinzugefügte Songs mit NetEase-Treffer.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Zurück zur Standardreihenfolge</string>
+    <string name="local_library_sort_switched">Zur eigenen Reihenfolge gewechselt</string>
+    <string name="local_library_sort_save_failed">Reihenfolge nicht gespeichert. Versuch es erneut</string>
+</resources>

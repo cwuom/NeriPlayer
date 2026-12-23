@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="other">Chủ phòng ngoại tuyến. Phòng sẽ đóng sau khoảng %1$d phút.</item>
+    </plurals>
+</resources>

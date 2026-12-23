@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListItemKeys
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListPositionKey
@@ -81,7 +82,7 @@ fun MusicServerScreen(
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%d분 전</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="other">%d시간 전</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="other">%d일 전</item>
+    </plurals>
+    <plurals name="time_minutes_only">
+        <item quantity="other">%d분</item>
+    </plurals>
+    <plurals name="time_hours_minutes">
+        <item quantity="other">%1$d시간 %2$s</item>
+    </plurals>
+</resources>

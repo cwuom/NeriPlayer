@@ -116,7 +116,7 @@ class SongEncyclopediaContentTest {
         expandSongDetail()
 
         listOf("Fixture song", "Fixture artist", "Fixture tag", "Fixture engineer", "Recording",
-            "Fixture label", "2024-01-02", "Fixture award", "Fixture category", "Fixture media")
+            "Fixture label", "01/02/2024", "Fixture award", "Fixture category", "Fixture media")
             .forEach { value ->
                 composeRule.onAllNodesWithText(value, useUnmergedTree = true).assertCountEquals(1)
             }

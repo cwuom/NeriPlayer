@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">已還原應用程式設定 %1$d 項</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">已還原一起聽設定 %1$d 項</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">已還原登入狀態 %1$d 項</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">已還原同步設定 %1$d 項</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">每%1$d分鐘同步</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">播放歷史變更後，至少間隔%1$d分鐘再同步到雲端</item>
+    </plurals>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">另有 %d 首不是網易雲歌曲，無法同步</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">有 %d 首不是網易雲歌曲，不能同步。</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">將剩餘 %d 首同步到「%s」嗎？</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">已選 %d 項</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">已選 %d 首</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">確定要刪除所選的 %d 首歌曲嗎？此操作無法復原。</item>
+    </plurals>
+</resources>

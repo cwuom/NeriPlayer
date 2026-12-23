@@ -39,7 +39,8 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             playerPlaybackState = manager.playerPlaybackStateFlow.value,
             currentPositionMs = readPositionIfRequested(includePosition),
             restoredPlaybackCanAutoResume = canResumeRestoredPlayback(includeRestore, song),
-            playerInitialized = manager.isPlayerInitialized()
+            playerInitialized = manager.isPlayerInitialized(),
+            requestToken = manager.playbackAttempt.requestToken
         )
     }
 
@@ -143,6 +144,10 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             allowFadeOut = false,
             debugReason = "usb_focus_loss:$change"
         )
+    }
+
+    override fun resumeAfterUsbFocusReturn() {
+        PlayerManager.playbackTransport.playImpl(commandSource = PlaybackCommandSource.LOCAL_SAFETY)
     }
 
     override fun setWakeMode(wakeMode: Int) {

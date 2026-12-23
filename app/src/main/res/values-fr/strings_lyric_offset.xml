@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Toucher pour saisir</string>
+    <string name="lyric_offset_delay_limit">Retard −5 s</string>
+    <string name="lyric_offset_advance_limit">Avance +5 s</string>
+    <string name="lyric_offset_input_hint">De −5000 à +5000 ms, par pas de 50. Positif : paroles plus tôt ; négatif : plus tard.</string>
+    <string name="lyric_offset_input_invalid">Saisissez un entier de −5000 à +5000</string>
+</resources>

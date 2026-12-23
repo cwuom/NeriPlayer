@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">カスタムプロキシ</string>
+    <string name="settings_custom_proxy_desc">新規の通信、再生、ダウンロードに適用。認証は非対応。</string>
+    <string name="network_proxy_off">オフ</string>
+    <string name="network_proxy_disabled">カスタムプロキシはオフ</string>
+    <string name="network_proxy_priority">カスタムプロキシを使用中です。</string>
+    <string name="network_proxy_host">ホスト名またはIPアドレス</string>
+    <string name="network_proxy_port">ポート（1～65535）</string>
+    <string name="settings_dns_over_https">DNS over HTTPS（DoH）</string>
+    <string name="settings_dns_over_https_desc">新規接続に適用。ローカル名やプロキシ経由では使いません。</string>
+    <string name="network_system_dns">システムのDNS</string>
+    <string name="network_custom_dns">カスタム</string>
+    <string name="network_resolver_url">HTTPSリゾルバーのURL</string>
+    <string name="network_webview_proxy_unavailable">WebViewでこのプロキシを使えません。Android System WebViewを更新するか、カスタムプロキシと「システムプロキシを経由しない」をオフにして、ログイン画面を開き直してください。</string>
+</resources>

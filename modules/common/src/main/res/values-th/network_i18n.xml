@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">พร็อกซีกำหนดเอง</string>
+    <string name="settings_custom_proxy_desc">ใช้กับคำขอใหม่ การเล่น และการดาวน์โหลด ไม่รองรับการยืนยันตัวตน</string>
+    <string name="network_proxy_off">ปิด</string>
+    <string name="network_proxy_disabled">ปิดพร็อกซีกำหนดเอง</string>
+    <string name="network_proxy_priority">กำลังใช้พร็อกซีกำหนดเอง</string>
+    <string name="network_proxy_host">ชื่อโฮสต์หรือที่อยู่ IP</string>
+    <string name="network_proxy_port">พอร์ต (1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">ใช้กับการเชื่อมต่อใหม่ ไม่ใช้กับชื่อในเครือข่ายภายในหรือเมื่อใช้พร็อกซี</string>
+    <string name="network_system_dns">DNS ของระบบ</string>
+    <string name="network_custom_dns">ผู้ให้บริการกำหนดเอง</string>
+    <string name="network_resolver_url">URL ตัวแปลงชื่อแบบ HTTPS</string>
+    <string name="network_webview_proxy_unavailable">WebView ใช้พร็อกซีนี้ไม่ได้ อัปเดต Android System WebView หรือปิดพร็อกซีกำหนดเองและตัวเลือกข้ามพร็อกซีของระบบ แล้วเปิดการเข้าสู่ระบบอีกครั้ง</string>
+</resources>

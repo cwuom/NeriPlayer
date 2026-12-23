@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <plurals name="server_add_playlist_confirm_message">
-        <item quantity="other">将所选的 %1$d 首歌曲添加到“%2$s”吗？</item>
+        <item quantity="one">Add the selected track to “%2$s”?</item>
+        <item quantity="other">Add the selected %1$d tracks to “%2$s”?</item>
     </plurals>
     <plurals name="server_artist_album_count">
-        <item quantity="other">%1$d 张专辑</item>
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
     </plurals>
 </resources>

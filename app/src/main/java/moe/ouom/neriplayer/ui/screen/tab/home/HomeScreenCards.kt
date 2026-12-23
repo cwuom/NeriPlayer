@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Radar
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +72,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +99,7 @@ import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.ceil
@@ -266,7 +267,7 @@ internal fun SongRowMiniMenu(
 ) {
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
@@ -344,6 +345,7 @@ internal fun SongRowMiniMenu(
                 onDismiss()
             }
         )
+        ModMenuItems(song) { onDismiss() }
     }
 }
 
@@ -357,7 +359,7 @@ private fun NeteasePlaylistFavoriteMenu(
     onShowSnackbar: (String) -> Unit
 ) {
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss

@@ -25,6 +25,14 @@ class PlayerEventPresentationTest {
     }
 
     @Test
+    fun `playback blocked by USB exclusive offers a way to continue`() {
+        assertEquals(
+            PlayerEventPresentation.UsbExclusiveBlocked("no device"),
+            playerEventPresentation(PlayerEvent.UsbExclusivePlaybackBlocked("no device"))
+        )
+    }
+
+    @Test
     fun `lost storage grants use the dedicated reauthorization prompt`() {
         val event = PlayerEvent.StoragePermissionLost(
             StoragePermissionScope.LOCAL_MEDIA,

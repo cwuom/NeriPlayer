@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDuration
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 
@@ -91,7 +92,7 @@ internal fun YouTubeMusicSongRow(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showMenu by remember { mutableStateOf(false) }
     val displayName = song.displayName()
     val displayArtist = song.displayArtist()
@@ -322,6 +323,7 @@ private fun YouTubeMusicSongRowMenu(
                     onExpandedChange(false)
                 }
             )
+            ModMenuItems(song) { onExpandedChange(false) }
         }
     }
 }

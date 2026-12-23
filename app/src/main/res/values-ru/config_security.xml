@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Экспорт конфигурации</string>
+    <string name="settings_config_export_options_description">Выберите, что включить и как защитить файл. Данные входа по умолчанию не включаются.</string>
+    <string name="settings_config_include_login_state">Включить данные входа</string>
+    <string name="settings_config_include_login_state_description">Cookie платформ, токены GitHub и пароли WebDAV. Только для ваших устройств.</string>
+    <string name="settings_config_encrypt_file">Зашифровать паролем</string>
+    <string name="settings_config_encrypt_file_description">Нужен для импорта файла. Восстановить забытый пароль нельзя.</string>
+    <string name="settings_config_plaintext_login_warning">Данные входа сохранятся открытым текстом. Любой с этим файлом получит доступ к вашим аккаунтам.</string>
+    <string name="settings_config_password">Пароль</string>
+    <string name="settings_config_confirm_password">Подтвердите пароль</string>
+    <string name="settings_config_password_requirements">8–1024 символа, не только пробелы</string>
+    <string name="settings_config_password_mismatch">Пароли не совпадают</string>
+    <string name="settings_config_import_password_title">Пароль конфигурации</string>
+    <string name="settings_config_import_password_description">Файл зашифрован. Введите пароль, заданный при экспорте.</string>
+    <string name="settings_config_password_invalid">Неверный пароль или файл повреждён</string>
+    <string name="settings_config_export_options_expired">Параметры экспорта устарели. Выберите их снова.</string>
+</resources>

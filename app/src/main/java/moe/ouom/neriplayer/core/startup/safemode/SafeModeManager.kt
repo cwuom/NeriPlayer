@@ -49,11 +49,11 @@ internal object SafeModeManager {
 
     suspend fun exportCrashReport(
         context: Context,
-        reportFile: File,
+        report: CrashReportStore.PendingCrashReport,
         destination: Uri
     ) {
         SafeModeCrashReports(context).exportReport(
-            reportFile = reportFile,
+            report = report,
             destination = destination
         )
     }
@@ -82,6 +82,12 @@ internal object SafeModeManager {
     suspend fun clearAllCookiesAndLoginOptions(context: Context) {
         SafeModeResetActions(context).clearAllCookiesAndLoginOptions()
         NPLogger.w(TAG, "All platform logins cleared from safe mode")
+    }
+
+    suspend fun disableAllMods(context: Context): Int {
+        val disabled = SafeModeResetActions(context).disableAllMods()
+        NPLogger.w(TAG, "Mods disabled from safe mode: $disabled")
+        return disabled
     }
 
     suspend fun resetAppSettings(context: Context) {

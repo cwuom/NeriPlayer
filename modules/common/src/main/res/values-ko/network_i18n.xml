@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">맞춤 프록시</string>
+    <string name="settings_custom_proxy_desc">새 요청, 재생, 다운로드에 적용됩니다. 인증은 지원하지 않습니다.</string>
+    <string name="network_proxy_off">끔</string>
+    <string name="network_proxy_disabled">맞춤 프록시 끔</string>
+    <string name="network_proxy_priority">맞춤 프록시 사용 중</string>
+    <string name="network_proxy_host">호스트 이름 또는 IP 주소</string>
+    <string name="network_proxy_port">포트(1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS(DoH)</string>
+    <string name="settings_dns_over_https_desc">새 연결에 적용됩니다. 로컬 이름이나 프록시 사용 시에는 적용되지 않습니다.</string>
+    <string name="network_system_dns">시스템 DNS</string>
+    <string name="network_custom_dns">맞춤 제공업체</string>
+    <string name="network_resolver_url">HTTPS 리졸버 URL</string>
+    <string name="network_webview_proxy_unavailable">WebView에서 이 프록시를 사용할 수 없습니다. Android 시스템 WebView를 업데이트하거나 맞춤 프록시와 시스템 프록시 우회를 끈 후 로그인을 다시 여세요.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">%1$d setelan aplikasi dipulihkan</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">%1$d setelan Dengar Bersama dipulihkan</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">%1$d status login dipulihkan</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">%1$d konfigurasi sinkronisasi dipulihkan</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">Tiap %1$d menit</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">Sinkronkan riwayat putar paling sering tiap %1$d menit</item>
+    </plurals>
+</resources>

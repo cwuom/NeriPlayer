@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="bili_content_count">
+        <item quantity="other">항목 %d개</item>
+    </plurals>
+</resources>

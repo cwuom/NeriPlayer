@@ -6,7 +6,10 @@ import moe.ouom.neriplayer.core.player.lan.track.isLanTemporaryServerSong
 import moe.ouom.neriplayer.core.player.metadata.BiliSubtitleLyricsOptions
 import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsProvider
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
+import moe.ouom.neriplayer.core.player.metadata.changedByMods
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
+import moe.ouom.neriplayer.data.model.extension.ModLyricKind
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -32,7 +35,8 @@ internal class LyricsLoader(
     private val youtubeMusicClient: () -> YouTubeMusicClient,
     private val lrcLibClient: () -> LrcLibLyricsRepository,
     private val amllTtmlClient: () -> AmllLyricsRepository,
-    private val editableLyricsMatcher: () -> EditableLyricsMatcher
+    private val editableLyricsMatcher: () -> EditableLyricsMatcher,
+    private val modAudio: () -> ModAudioProvider? = { null }
 ) {
     suspend fun getNeteaseLyrics(songId: Long): List<LyricEntry> {
         return PlayerLyricsProvider.getNeteaseLyrics(songId, neteaseClient(), lyricsCaches.netease)
@@ -99,7 +103,7 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        )
+        ).changedByMods(modAudio(), song, ModLyricKind.Translation)
     }
 
     suspend fun getRomanizedLyrics(song: SongItem, useLanPresentation: Boolean = true): List<LyricEntry> {
@@ -116,7 +120,7 @@ internal class LyricsLoader(
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
             defaultLyricSource = playerPreferences.lyricSource.defaultLyricSource,
             amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled
-        )
+        ).changedByMods(modAudio(), song, ModLyricKind.Romanization)
     }
 
     suspend fun getLyrics(
@@ -153,7 +157,7 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        ).also { lines ->
+        ).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
             NPLogger.d(
                 "NERI-PlayerManager",
                 "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +

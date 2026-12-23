@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">全部</string>
+    <string name="heartbeat_dislike_kind_song">歌曲</string>
+    <string name="heartbeat_dislike_kind_artist">藝人</string>
+    <string name="heartbeat_dislike_kind_song_single">歌曲</string>
+    <string name="heartbeat_dislike_kind_artist_single">藝人</string>
+    <string name="heartbeat_dislike_overview_blocking">項封鎖中</string>
+    <string name="heartbeat_dislike_status_permanent">永久</string>
+    <string name="heartbeat_dislike_status_count">計次</string>
+    <string name="heartbeat_dislike_status_date">限時</string>
+    <string name="heartbeat_dislike_status_expired">已失效</string>
+    <string name="heartbeat_dislike_default_label">新標記的預設處理</string>
+    <string name="heartbeat_dislike_default_hint">只影響之後標記的歌曲和藝人</string>
+    <string name="heartbeat_dislike_template_permanent">永久封鎖</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">搜尋歌名或藝人</string>
+    <string name="heartbeat_dislike_sort">排序</string>
+    <string name="heartbeat_dislike_sort_recent">最近標記</string>
+    <string name="heartbeat_dislike_sort_oldest">最早標記</string>
+    <string name="heartbeat_dislike_sort_name_asc">名稱 A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">名稱 Z–A</string>
+    <string name="heartbeat_dislike_select">選擇</string>
+    <string name="heartbeat_dislike_select_all">全選</string>
+    <string name="heartbeat_dislike_deselect_all">全不選</string>
+    <string name="heartbeat_dislike_exit_selection">退出選擇</string>
+    <string name="heartbeat_dislike_batch_edit">修改處理方式</string>
+    <string name="heartbeat_dislike_remove">移出名單</string>
+    <string name="heartbeat_dislike_confirm_remove_message">移出後，心動模式可能會重新推薦它們。</string>
+    <string name="heartbeat_dislike_confirm_remove_action">移出</string>
+    <string name="heartbeat_dislike_cancel">取消</string>
+    <string name="heartbeat_dislike_empty_title">名單還是空的</string>
+    <string name="heartbeat_dislike_empty_hint">播放時在「更多」裡點「不喜歡這首歌」或「不喜歡這位藝人」，心動模式就不會再推薦。</string>
+    <string name="heartbeat_dislike_empty_filtered">沒有符合條件的項目</string>
+    <string name="heartbeat_dislike_empty_query">沒有找到「%1$s」</string>
+    <string name="heartbeat_dislike_footer">名單只在心動模式補歌時生效；失效的項目會在 2 天後自動移出。</string>
+    <string name="heartbeat_dislike_artist_subtitle">藝人 · 封鎖全部作品</string>
+    <string name="heartbeat_dislike_song_subtitle">歌曲</string>
+    <string name="heartbeat_dislike_unknown_song">歌曲 %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">藝人 %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">永久</string>
+    <string name="heartbeat_dislike_badge_expired">已失效</string>
+    <string name="heartbeat_dislike_badge_days">剩 %1$d 天</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d 天</string>
+    <string name="heartbeat_dislike_badge_count">%1$d/%2$d 次</string>
+    <string name="heartbeat_dislike_section_policy">處理方式</string>
+    <string name="heartbeat_dislike_mode_permanent">永久封鎖</string>
+    <string name="heartbeat_dislike_mode_temporary">暫時封鎖</string>
+    <string name="heartbeat_dislike_count_title">依次數恢復</string>
+    <string name="heartbeat_dislike_days_title">依天數恢復</string>
+    <string name="heartbeat_dislike_both_hint">兩項都開啟時，任意一項到期就恢復推薦。</string>
+    <string name="heartbeat_dislike_decrease">減少</string>
+    <string name="heartbeat_dislike_increase">增加</string>
+    <string name="heartbeat_dislike_policy_reset_note">儲存後，已跳過的次數會重新計算。</string>
+    <string name="heartbeat_dislike_save">儲存</string>
+    <string name="heartbeat_dislike_default_sheet_title">新標記的預設處理</string>
+    <string name="heartbeat_dislike_default_sheet_desc">只影響之後標記的歌曲和藝人，既有項目不變。</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">已跳過的次數會重新計算。</string>
+    <string name="heartbeat_dislike_hero_permanent_title">永久封鎖中</string>
+    <string name="heartbeat_dislike_hero_permanent_body">心動模式不會再推薦它。</string>
+    <string name="heartbeat_dislike_hero_count_title">已跳過 %1$d / %2$d 次</string>
+    <string name="heartbeat_dislike_hero_count_done">次數已用完，下次被推薦時會照常播放並提示你。</string>
+    <string name="heartbeat_dislike_hero_date_body">%1$s 後恢復推薦</string>
+    <string name="heartbeat_dislike_hero_expired_title">已失效</string>
+    <string name="heartbeat_dislike_hero_both_note">任意一項到期就恢復推薦。</string>
+    <string name="heartbeat_dislike_marked_at">標記於 %1$s</string>
+    <string name="heartbeat_dislike_marked_early">在舊版本中標記</string>
+    <string name="heartbeat_dislike_artist_picker_title">不喜歡哪位藝人？</string>
+    <string name="heartbeat_dislike_artist_picker_desc">所選藝人的所有作品都不會被心動模式推薦。</string>
+    <string name="heartbeat_dislike_artist_picker_done">完成</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">跳過 %d 次</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">封鎖 %d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">被推薦到時跳過，滿 %d 次後放行</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">封鎖 %d 天，到期後恢復推薦</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">已選 %d 項</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">移出 %d 項？</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">修改 %d 項的處理方式</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">套用到 %d 項</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">還剩 %d 天</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">再跳過 %d 次後恢復推薦</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">心動模式會照常推薦，%d 天後自動移出名單</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d 項</item>
+    </plurals>
+</resources>

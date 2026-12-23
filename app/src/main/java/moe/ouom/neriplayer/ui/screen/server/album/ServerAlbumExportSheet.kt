@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.server.album
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -15,6 +14,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun ServerAlbumExportSheet(
@@ -26,7 +26,7 @@ internal fun ServerAlbumExportSheet(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     PlaylistExportSheet(
         title = stringResource(CoreCommonR.string.playlist_add_to),
         playlists = playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },

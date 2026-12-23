@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Eigener Hintergrund</string>
+    <string name="background_clear">Entfernen</string>
+    <string name="background_blur">Hintergrundunschärfe</string>
+    <string name="background_opacity">Hintergrunddeckkraft</string>
+</resources>

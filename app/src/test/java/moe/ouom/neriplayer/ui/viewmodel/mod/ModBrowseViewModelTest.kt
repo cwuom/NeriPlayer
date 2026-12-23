@@ -1,0 +1,134 @@
+package moe.ouom.neriplayer.ui.viewmodel.mod
+
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.audio.ModSongPage
+import moe.ouom.neriplayer.mod.hook.ModLists
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.Mockito.RETURNS_DEFAULTS
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.mockito.stubbing.Answer
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ModBrowseViewModelTest {
+    /** 来源的每一页，翻过头以后一直重复最后一页 */
+    private var pages = listOf(listOf(1L, 2L), listOf(3L, 4L), listOf(5L, 6L))
+    private var hidden = setOf<Long>()
+    private var offline = false
+    private var questions = 0
+    private val searched = mutableListOf<String>()
+    private val catalog = mock(ModCatalog::class.java, Answer { call ->
+        if (call.method.name != "search") return@Answer RETURNS_DEFAULTS.answer(call)
+        if (offline) throw IOException("offline")
+        searched += "${call.arguments[1]} ${call.arguments[2]}"
+        ModSongPage(pages[((call.arguments[2] as Int) - 1).coerceAtMost(pages.lastIndex)].map(::song), hasMore = true)
+    })
+
+    @Suppress("UNCHECKED_CAST")
+    private val lists = mock(ModLists::class.java, Answer { call ->
+        when (call.method.name) {
+            "query" -> "${call.arguments[1]}${++questions}"
+            "search" -> (call.arguments[2] as List<SongItem>).filterNot { it.id in hidden }
+            else -> RETURNS_DEFAULTS.answer(call)
+        }
+    })
+    private val vm by lazy { ModBrowseViewModel(catalog, lists, MutableSharedFlow()) }
+    private val state get() = vm.state.value
+
+    private fun song(id: Long) = SongItem(id, "song $id", "artist", "album", 1L, 1_000L, null, audioId = id.toString())
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun aPageThatWasFilteredAwayDoesNotEndTheList() {
+        hidden = setOf(1L, 2L, 3L, 4L)
+        vm.show(ModBrowseRequest.Search("a.b", "word"))
+        assertTrue("the first page is empty, the next ones may not be", state.songs.isEmpty() && state.hasMore)
+        vm.loadMore()
+        assertTrue(state.songs.isEmpty() && state.hasMore)
+        vm.loadMore()
+        assertEquals(listOf(5L, 6L), state.songs.map { it.id })
+        assertTrue(state.hasMore)
+        vm.loadMore()
+        assertFalse("the source only repeats its last page", state.hasMore)
+        assertEquals(listOf(5L, 6L), state.songs.map { it.id })
+
+        vm.refresh()
+        assertTrue("a refresh starts counting anew", state.hasMore)
+    }
+
+    @Test
+    fun allPagesOfOneSearchUseTheSameWords() {
+        vm.show(ModBrowseRequest.Search("a.b", "word"))
+        vm.loadMore()
+        offline = true
+        vm.loadMore()
+        assertTrue(state.error != null)
+        offline = false
+        vm.retry()
+        assertEquals(listOf("word1 1", "word1 2", "word1 3"), searched)
+        vm.refresh()
+        assertEquals("word2 1", searched.last())
+    }
+
+    @Test
+    fun everySourceKeepsItsOwnWords() = runTest {
+        val words = ModSearchWords { source, query -> "$source $query ${++questions}" }
+        assertEquals("a x 1", words.of("a", "x", page = 1))
+        assertEquals("b x 2", words.of("b", "x", page = 1))
+        assertEquals("a x 1", words.of("a", "x", page = 2))
+        assertEquals("another search", "a y 3", words.of("a", "y", page = 2))
+        assertEquals("a y 4", words.of("a", "y", page = 1))
+    }
+
+    @Test
+    fun theLibraryFollowsWhatWasJustEdited() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        var songs = 3
+        `when`(catalog.playlists("a.b")).thenAnswer { listOf(ModPlaylist("a.b", "1", "我的", songCount = songs)) }
+        val edited = MutableSharedFlow<String>()
+        val vm = ModBrowseViewModel(catalog, lists, edited)
+        fun shown() = vm.state.value.playlists.single().songCount
+        vm.show(ModBrowseRequest.Playlists("a.b"))
+        songs = 2
+        edited.emit("other.mod")
+        assertEquals("another mod changed nothing here", 3, shown())
+        edited.emit("a.b")
+        assertEquals(2, shown())
+    }
+
+    @Test
+    fun anOpenPlaylistShowsWhatWasJustPutIntoIt() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        val mine = ModPlaylist("a.b", "1", "我的")
+        var ids = listOf(1L)
+        `when`(catalog.playlistSongs(mine, 1)).thenAnswer { ModSongPage(ids.map(::song), hasMore = false) }
+        val edited = MutableSharedFlow<String>()
+        val vm = ModBrowseViewModel(catalog, lists, edited)
+        vm.show(ModBrowseRequest.Songs(mine))
+        ids = listOf(1L, 2L)
+        edited.emit("other.mod")
+        assertEquals(listOf(1L), vm.state.value.songs.map { it.id })
+        edited.emit("a.b")
+        assertEquals(listOf(1L, 2L), vm.state.value.songs.map { it.id })
+    }
+}

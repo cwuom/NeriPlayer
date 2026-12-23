@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Start</string>
+    <string name="nav_explore">Entdecken</string>
+    <string name="nav_library">Mediathek</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="nav_debug">Debug</string>
+    <string name="launcher_shortcut_continue_short">Fortsetzen</string>
+    <string name="launcher_shortcut_continue_long">Wiedergabe fortsetzen</string>
+    <string name="launcher_shortcut_explore_short">Entdecken</string>
+    <string name="launcher_shortcut_explore_long">„Entdecken“ öffnen</string>
+    <string name="launcher_shortcut_library_short">Mediathek</string>
+    <string name="launcher_shortcut_library_long">Mediathek öffnen</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Zufällig</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Favoriten mischen</string>
+    <string name="launcher_shortcut_no_resumable_queue">Nichts zum Fortsetzen</string>
+    <string name="launcher_shortcut_favorites_empty">Noch keine abspielbaren Favoriten</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Nach oben</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Arayüz stili</string>
+    <string name="settings_ui_style_desc">Material You ile yeni sade stil arasında geçin</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, duvar kâğıdı veya kapak renkleriyle</string>
+    <string name="ui_style_clean">Sade</string>
+    <string name="ui_style_clean_desc">Nötr renkler, yumuşak köşeler ve cam</string>
+    <string name="ui_style_preview_badge">Önizleme</string>
+    <string name="settings_predictive_back_preview">Tahmine dayalı geri önizlemesi</string>
+    <string name="settings_predictive_back_preview_desc">Geri kaydırırken önceki sayfayı gösterir</string>
+    <string name="settings_liquid_glass">Sıvı cam</string>
+    <string name="settings_liquid_glass_desc">Alt çubuk ve mini oynatıcıda kırılma ve parıltı. Yavaş cihazlarda ve pil tasarrufunda azaltılır.</string>
+    <string name="settings_liquid_glass_requires_clean">Sade stil gerekir</string>
+    <string name="settings_enhanced_visual_effects">Gelişmiş görsel efektler</string>
+    <string name="settings_enhanced_visual_effects_desc">Yaylı menüler, bulanık iletişim kutuları ve daha derin cam. Yavaş cihazlarda ve pil tasarrufunda azaltılır.</string>
+    <string name="settings_nowplaying_immersive_mode">Tam kapak modu</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Sözsüz, tam genişlikte kapak. Geçiş için çal düğmesine uzun basın.</string>
+    <string name="nowplaying_immersive_mode_on">Tam kapak modu açık</string>
+    <string name="nowplaying_immersive_mode_off">Tam kapak modu kapalı</string>
+    <string name="settings_page_language">Dil ve içerik</string>
+    <string name="settings_page_language_desc">Dil, bölge ve içerik</string>
+    <string name="settings_page_home_start">Ana sayfa ve kitaplık</string>
+    <string name="settings_page_home_start_desc">Açılış sayfası, Ana sayfa bölümleri ve Kitaplık sekme sırası</string>
+    <string name="settings_home_card_bilibili">Bilibili müzik</string>
+    <string name="settings_page_now_playing">Şimdi Çalıyor</string>
+    <string name="settings_page_now_playing_desc">Kapak, ilerleme çubuğu, düğme düzeni ve arka plan</string>
+    <string name="settings_page_lyrics">Şarkı sözleri</string>
+    <string name="settings_page_lyrics_desc">Yazı boyutu, çeviri ve söz kaynakları</string>
+    <string name="settings_page_external_lyrics">Yüzen ve harici sözler</string>
+    <string name="settings_page_external_lyrics_desc">Yüzen, durum çubuğu, ada ve Bluetooth sözleri</string>
+    <string name="home_reorder_section">%1$s bölümünü taşı</string>
+    <string name="home_move_up">Yukarı taşı</string>
+    <string name="home_move_down">Aşağı taşı</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">Gib eine 11-stellige Telefonnummer ein</string>
+    <string name="auth_phone_invalid">Ungültige Telefonnummer</string>
+    <string name="auth_captcha_required">Gib den Bestätigungscode ein</string>
+    <string name="auth_captcha_sent">Bestätigungscode gesendet</string>
+    <string name="auth_captcha_send_failed">Code nicht gesendet: %1$s</string>
+    <string name="auth_login_failed">Anmeldung fehlgeschlagen: %1$s</string>
+    <string name="auth_login_retry">Versuch eine andere Anmeldemethode</string>
+    <string name="auth_network_error">Keine Verbindung. Prüf sie und versuch es erneut.</string>
+    <string name="auth_password_required">Gib dein Passwort ein</string>
+    <string name="auth_netease_verify_unavailable">NetEase verlangt eine Zusatzprüfung. Nutz die QR-Anmeldung.</string>
+    <string name="auth_netease_risk_control">NetEase hat dieses Netzwerk blockiert (%1$d). Schalte Proxy oder VPN aus, nutze ein Netz in Festlandchina oder melde dich per QR-Code an.</string>
+</resources>

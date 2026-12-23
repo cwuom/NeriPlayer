@@ -1,0 +1,204 @@
+[English](./mod-system_EN.md) | [中文](./mod-system.md)
+
+# Design of the mod system
+
+This page is for maintainers. It covers the parts of the mod system, why they are split this way, which rules a change must not break, and what the system costs in measurements. To write a mod, see [docs/mod](../mod/README_EN.md). For the directory layout, see the [README of `:mod`](../../modules/mod/README.md).
+
+## 1. Goals and trade-offs
+
+A mod can add audio sources, rewrite lyrics, and change backgrounds and icons, and the app cannot review every one of them. Three principles follow from that, and the rest of the design follows from the principles:
+
+1. **Every script is treated as hostile.** Security does not depend on the author's good will, nor on the process that runs the script staying uncompromised.
+2. **People who do not use a mod pay nothing.** With no mods installed, with a mod installed but unused, and with a mod that has gone idle, there must be no extra process, thread or timer.
+3. **The app can change freely and mods must keep working.** A mod sees a fixed interface and never an internal class.
+
+The main choices:
+
+| Question | Choice | Alternatives and why not |
+|---|---|---|
+| Language | JavaScript | LX Music sources are JavaScript, most people in the community can write it, and nothing has to be compiled. Lua and WASM either have no existing sources or are harder to start with |
+| Engine | QuickJS-ng with our own JNI layer | A WebView costs tens of megabytes per instance and brings full network and storage access that would have to be switched off piece by piece. V8 adds more than ten megabytes. QuickJS takes 0.5 MB in the APK, creates an engine and runs the built-in scripts in about 2 ms, and has no input or output of its own |
+| Where it runs | A separate `isolatedProcess` | The main process would be simplest, but one memory error in the engine would hand over all of the app's permissions. The isolated process has an identity without network or file access. Even if the engine is compromised, all it can do is send messages to the main process |
+| How the interface changes | The mod supplies data and shaders, and the app draws them | If scripts drove the interface directly, every frame would cross processes. It could not be smooth, and any redesign of the app would break it |
+| How behaviour changes | A few fixed hooks | Replacing arbitrary methods, as Xposed does, gives the most freedom. It also breaks on every app update, and nobody could state what a given mod is able to do |
+
+## 2. Parts
+
+```
+Main process                                       Isolated process (no system permissions)
+┌───────────────────────────────────────┐          ┌──────────────────────────────┐
+│ Playback, lyrics, search, interface   │          │ ModSandboxService            │
+│    │ reads a bit mask and returns     │          │   one ModIsolate per mod:    │
+│    ▼ when nobody subscribed           │  Binder  │   own thread, engine, heap   │
+│ ModHooks / ModAudio / ModAppearance   │ ───────▶ │      core.js  promises,timers│
+│    ▼                                  │          │      neri.js  the neri object│
+│ ModRuntime  sessions, timeouts, idle  │          │      lx.js    the lx object  │
+│    ▲                                  │ ◀─────── │      the user's script       │
+│ ModBroker   checks every request      │ requests │                              │
+│    │                                  │          │ TurnWatchdog  kills a stuck  │
+│    ▼                                  │          │               process        │
+│ ModHttp / private data / player       │          └──────────────────────────────┘
+└───────────────────────────────────────┘
+```
+
+| Part | Does | Does not |
+|---|---|---|
+| `ModManager` | The only entry point for the rest of the app: installing, switching, granting, reading settings | Interpret scripts |
+| `ModRuntime` | Starts sessions on demand, waits for answers, cleans up after timeouts, idling and process death | Decide permissions |
+| `ModBroker` | Receives requests from scripts, checks the permission and performs them | Cache grants |
+| `ModHooks` | The app side of hooks. Without subscribers it reads one bit mask | Switch threads or build arguments early |
+| `ModAppearance` | Merges backgrounds, effects, icons and texts from all mods into one immutable value | Run scripts |
+| `ModIsolate` | Runs one script in the isolated process | Know that permissions exist |
+
+## 3. Key decisions
+
+### Permissions are decided in one place
+
+When a script calls `neri.http.fetch()`, the isolated process only tells the main process "mod A wants `http.fetch` with these arguments". `ModBroker` finds the installation record of the sender, reads the grants **as they are now**, and then acts or refuses. The isolated process makes no permission decision, because one made there would be worthless: whoever can rewrite the engine's memory can rewrite the decision too.
+
+Not caching grants has two benefits. A permission that the user turns off is refused on the very next request. And there is a single table of "operation → required permission", so a new operation cannot be added without naming its permission.
+
+The main process keeps track of who is asking. Each session is bound to one mod ID when it is created, so a script cannot claim to be another mod.
+
+### The main process makes the requests
+
+`ModHttp` uses its own OkHttp client without cookies or any platform sign-in. There are three checks:
+
+1. **Host.** Every request and every redirect is compared with the rules in the manifest.
+2. **Address.** If a domain resolves to this device or the local network and the mod lacks `network.lan`, the request is refused. This stops `evil.example.com` from pointing at `192.168.1.1`.
+3. **Certificate.** While a VPN is on, a proxy app may resolve public domains to virtual addresses in any private range, and an address check alone would block all normal requests. In that case a completed https handshake counts as having reached the public site, and plain http is still judged by its address. Without a VPN the certificate makes no difference, because devices at home can have valid certificates too.
+
+Songs and covers are fetched by the app's own player and image loader, not by `ModHttp`. `ModMedia` recognises the addresses that came from a mod, applies the same three checks to every connection and redirect, and removes any sign-in details the app itself would add.
+
+### Limits on the engine
+
+| Limit | Value | How |
+|---|---|---|
+| Memory | 48 MB per mod | A counting allocator makes allocations fail past the limit |
+| Stack | 512 KB | The thread has 1 MB and the engine may use half, so overflow throws an exception instead of crashing |
+| Start | 8 seconds | The engine's interrupt callback checks the time |
+| Handling one message | 4 seconds | Same |
+| Stuck inside one built-in function | 12 seconds | The interrupt callback only fires between bytecodes, and a few built-ins can run for a long time without returning. `TurnWatchdog` then ends the whole isolated process |
+
+The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off, and its page shows why.
+
+`eval`, `new Function` and dynamic `import()` are removed when the engine is created, so the script a user sees at installation is all the code that will ever run.
+
+### Trial runs for shaders
+
+Shaders for backgrounds and effects can only be drawn in the main process, outside the reach of the sandbox. A broken shader can crash the graphics driver and the app with it. Before an effect is shown for the first time, `EffectLedger` writes "on trial" to disk and crosses it out once the effect has run steadily for a while. If the app disappears in between, the note is still there at the next launch and that effect stays off. Everything else in the mod keeps working.
+
+Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most 540 pixels on the long side for backgrounds and 900 for effects. The canvas size decides the work for the graphics chip, so a sharper screen does not make it slower. When frames keep dropping, the app lowers the detail, then the frame rate, and finally stops the effect.
+
+### Icons and texts
+
+`neri.ui.icon` takes SVG paths, not images. Nothing has to be decoded, no image memory is used, scaling does not blur, and there is no image decoder to exploit. Places have fixed names such as `nav.home` that do not depend on how the interface is built.
+
+`neri.ui.text` replaces string resources. The texts of the mod management and permission pages (names starting with `mod_`) are excluded. Otherwise a mod could turn "can reach any website" into "safe".
+
+### Appearance by date
+
+If a festival mod decided the date itself, its script would have to run on every launch of the app. `neri.ui.schedule` lets a mod hand over all dates and their looks at once. The app stores them in its index and afterwards only compares dates. With the festival mod switched on, an ordinary launch does not start the isolated process.
+
+### Handing songs out and taking them back
+
+A mod can read the queue and the playlists, and hand songs back to be played or put into a playlist. `ModSongBook` remembers every song it hands out, and gives only a digest for local files and the user's own servers. When a song comes back, the original is looked up by that ID. A mod therefore never sees a file path, and changing the fields of a returned song cannot make the app open another file. Songs known only by a platform ID are put together again by the app, and their cover is accepted only from the image servers of that platform or from hosts the mod may already reach. Otherwise the address of a cover would be enough to leak what is played.
+
+### Dialogs wait for the user
+
+`ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
+
+### Sign-ins of mods and their renewal
+
+`ModAccounts` keeps the `session` of every mod, encrypted with the system keystore. The screens and the snapshots only hold the account name and its state. When a script meets credentials that are no longer valid, it throws `neri.account.expired()`. The renewal itself is arranged by `neri.js` in the isolated process: only one runs at a time, and afterwards the interrupted function runs again. When the main process stores the new `session`, it checks which sign-in it was renewed from. If the user has signed out or switched accounts in the meantime, it is dropped, so an old account cannot come back.
+
+Signing in on a web page uses `ModWebLoginActivity`, which runs in its own process, `:mod_web_login`. The cookies of a `WebView` are shared by the whole process. Next to the platform sign-ins of the app they would see each other, and only a separate process can be cleared without side effects. The cookies returned to the mod are picked by the hosts written out in the manifest.
+
+### Accounts of the built-in platforms
+
+`AccountLibrary` in `:platform` gives the playlists, the search and the changes of the three platforms one common shape. In front of it, `PlatformOperations` checks permissions, amounts and which platform a song belongs to. The rules live on the app's side, so a script cannot get around them:
+
+- Changes are made one at a time and never sent again. Without an answer nobody knows whether the platform made the change, and sending it again could add a song twice. The script should read again and then decide.
+- Removing songs and taking back likes cannot be undone. So `ModAttention` is asked first whether the user has just tapped the mod, and then the app opens its own dialog.
+- Every change is written to the log of the mod.
+
+Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
+
+### Scheduled tasks
+
+`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other.
+
+### How the editor stays smooth
+
+Tokens, completion, checks and the outline are worked out on a background thread and carry a revision number. The screen only accepts results that match the current text. Colors are applied only to the few dozen lines on screen, so each keystroke costs the same in a file of six thousand lines as in one of sixty. Icons, starting points and the API reference ship with the app and are read when they are first needed.
+
+### Working with an AI on a computer
+
+The `mod_*` tools are part of the MCP service the app already has and are off by default. They use the same entry points as the screens: installing needs the user's consent on the phone, a code update cannot widen the permissions, and they reach only mods written by the AI or handed to it by the user.
+
+## 4. One call from start to end
+
+Example: a NetEase song cannot be played and an LX script supplies the address.
+
+1. The player ends up without an address and calls `ModAudio.replace`. If there is no usable script and no mod has registered `playback.resolve`, it stops here. This step only reads memory.
+2. `LxAudio` lists every way to ask (script × platform × quality), with the song's own platform and the wanted quality first. When the first one is silent for 1.5 seconds, the next one is asked as well. Once there is an answer, the rest are cancelled. A second request for a song that is already being looked up waits for the same result.
+3. `ModRuntime` looks for a running session of the script. If there is none, it reads the script, verifies its SHA-256, binds the isolated process and sends the start message.
+4. The isolated process creates an engine and runs `core.js`, `web.js`, `lx.js` and the user's script in that order. Ordinary mods run `core.js` and `neri.js` instead.
+5. The main process sends `lx.request` with the song. When the script needs the network, the request goes back to the main process, passes `ModBroker` and is sent by `ModHttp`.
+6. The script returns an address. The main process checks that its host is within the granted range and passes it to the player.
+7. When the script has not been used for a while, its session closes: normally after 2 minutes, and after 10 minutes when LX sources are preferred, so that it does not restart between songs. When no session is left, the isolated process ends as well.
+
+A failure at any step means "this mod has no answer". The player asks the next source, so a broken mod does not add a new way for playback to fail.
+
+## 5. What protects mods from updates
+
+- Public names are listed in [`api-level-1.txt`](../../modules/mod/src/test/resources/api-level-1.txt). `ModApiSurfaceTest` compares the list with what the engine actually offers and fails if any name is missing.
+- [`docs/mod/examples`](../mod/examples) and all bundled mods run on the real engine in the tests of `:mod`. The tests compile the same C code for the computer. They do not simulate it.
+- A change in behaviour needs API level 2. `@neri` in the manifest decides which level a mod gets.
+
+## 6. Measured cost
+
+Measured on 22 December 2026. The app figures come from the benchmark build with code shrinking (arm64) on an Android 15 emulator with a 1344×2992 screen at 60 Hz. The engine figures come from the same C code compiled for the computer and run on the development Mac. Neither is a phone. Use these numbers to compare "with mods" and "without mods", not as absolute values for a device.
+
+**Package size and memory**
+
+| Item | Result |
+|---|---|
+| Native library `libneri_mod.so` | 1.2 MB unpacked, 0.54 MB inside the APK |
+| Processes with default settings | The main process only. The isolated process is not started until a mod is needed |
+| Isolated process while Festivals, Snowfall and Aurora all run | 16 MB (PSS) |
+| Isolated process when idle | Exits by itself about 2 minutes 20 seconds after the last use (the limit is 2 minutes, or 10 minutes for mods that subscribe to events and preferred LX scripts) |
+
+**Startup**
+
+14 pairs of cold starts on the same emulator, alternating between eight mods on and all of them off. The median main-thread CPU time was 2.96 s with mods and 3.06 s without. The median paired difference was −0.23 s, with quartiles at −0.39 s and +0.12 s, so no slowdown could be measured. This comparison used the debug build, the only one where the mod index can be swapped before every start, while the computer was compiling other projects. The absolute values are therefore high, and differences below 0.1 s cannot be resolved. On an idle computer, the benchmark build with three mods on started in 0.48–0.59 s (5 runs).
+
+**Animation on the player page**
+
+Each case stayed on the player page for 8 seconds, three times:
+
+| Background and effects | Frames in 8 s | Janky frames | CPU use of the whole app |
+|---|---|---|---|
+| The app's own fluid background | 392–457 | 1.8%–10.2% | 27%–45% |
+| Aurora | 464–479 | 1.3%–1.9% | 33%–45% |
+| Aurora and Snowfall | 435–483 | 0%–4.4% | 18%–44% |
+
+One core counts as 100%. The differences between the rows are smaller than the spread within each row, so these two mods are no heavier than the built-in background. They have not been measured on low-end or mid-range phones. There the app relies on the reduced canvas size, the lower frame rate and the automatic stop described in section 3.
+
+**Scripts**
+
+| Item | Result |
+|---|---|
+| Checking a hook that no mod subscribed to | 2.4 nanoseconds |
+| One call that rewrites lyrics (60 lines, mod already running) | Median 0.09 ms, 90% within 0.20 ms |
+| The same call when the engine has to be created and all built-in scripts run first | Median 2.2 ms, 90% within 4.0 ms |
+
+The last two were measured within one process. They do not include starting the isolated process or sending messages between processes.
+
+## 7. Checklist for changes
+
+- New permission: `ModPermission`, `ModPermissionText`, the permission table in the [security notes](../mod/security_EN.md), `neri-mod.d.ts`.
+- New script function: `neri.js`, `FEATURES`, `api-level-1.txt`, `neri-mod.d.ts`, the [developer guide](../mod/guide_EN.md), and an example that uses it.
+- New hook: register it in `ModHook` first. The call site must ask `isActive` before it builds any arguments.
+- Parse everything that comes from the isolated process as untrusted data, with upper limits on length, count and type.
+- Do not add permission checks to the isolated process, and do not pass the user's sign-in details to it.

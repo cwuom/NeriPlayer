@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 与 LanguageManager.Language 保持一致 -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
-    <locale android:name="zh" />
     <locale android:name="en" />
+    <locale android:name="zh" />
+    <locale android:name="zh-Hant" />
+    <locale android:name="ja" />
+    <locale android:name="ko" />
+    <locale android:name="es" />
+    <locale android:name="pt" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+    <locale android:name="it" />
+    <locale android:name="ru" />
+    <locale android:name="tr" />
+    <locale android:name="id" />
+    <locale android:name="vi" />
+    <locale android:name="th" />
 </locale-config>

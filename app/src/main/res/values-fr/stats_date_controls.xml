@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Depuis toujours</string>
+    <plurals name="stats_recent_days">
+        <item quantity="one">%1$d dernier jour</item>
+        <item quantity="other">%1$d derniers jours</item>
+    </plurals>
+    <string name="stats_custom_dates">Choisir les dates</string>
+    <string name="stats_previous_period">Période précédente</string>
+    <string name="stats_next_period">Période suivante</string>
+    <string name="stats_overview_tab">Aperçu</string>
+    <string name="stats_tracks_tab">Classement des titres</string>
+    <string name="stats_top_duration">Plus longues écoutes</string>
+    <string name="stats_recent_counts">Lectures des titres écoutés récemment</string>
+    <string name="stats_first_counts">Lectures des premiers titres écoutés</string>
+    <string name="stats_jump_to_date">Aller à une date</string>
+    <string name="stats_date_start">Date de début</string>
+    <string name="stats_date_end">Date de fin</string>
+    <string name="stats_date_single">Date</string>
+    <string name="stats_date_choose">Choisir une date</string>
+    <string name="stats_date_keyboard">Saisir les dates</string>
+    <string name="stats_date_calendar">Ouvrir le calendrier</string>
+    <string name="stats_date_previous_month">Mois précédent</string>
+    <string name="stats_date_next_month">Mois suivant</string>
+    <string name="stats_date_format_example">Exemple : %1$s</string>
+    <string name="stats_date_invalid">Date non valide</string>
+    <string name="stats_date_too_early">Choisissez le %1$s ou après</string>
+    <string name="stats_date_future">La date ne peut pas être future</string>
+    <string name="stats_date_reversed">La date de fin doit suivre la date de début</string>
+    <string name="stats_date_missing_start">Saisissez d’abord la date de début</string>
+</resources>

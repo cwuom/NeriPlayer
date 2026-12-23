@@ -43,8 +43,12 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.colorOver
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.mod.manifest.ModTheme
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 
@@ -69,7 +73,8 @@ internal data class NowPlayingOverlayTheme(
     val colorSpec: ColorSpec.SpecVersion,
     val uiStyle: UiStyle = UiStyle.Material,
     val liquidGlass: Boolean = false,
-    val enhancedEffects: Boolean = false
+    val enhancedEffects: Boolean = false,
+    val mod: ModTheme? = null
 )
 
 internal data class NowPlayingThemeSelection(
@@ -78,6 +83,13 @@ internal data class NowPlayingThemeSelection(
 )
 
 internal fun selectNowPlayingOverlayTheme(
+    theme: NowPlayingOverlayTheme,
+    coverUrl: String?
+): NowPlayingThemeSelection = theme.mod?.colorOver(theme.activeCoverSeedHex)
+    ?.let { NowPlayingThemeSelection(it, useSystemDynamic = false) }
+    ?: selectOwnOverlayTheme(theme, coverUrl)
+
+private fun selectOwnOverlayTheme(
     theme: NowPlayingOverlayTheme,
     coverUrl: String?
 ): NowPlayingThemeSelection = NowPlayingThemeSelection(
@@ -196,10 +208,12 @@ internal fun AppNowPlayingOverlay(
                 NowPlayingBackdrop(
                     NowPlayingBackdropRequest(cover, queueFlow, background)
                 )
+                ModPlayerLayers(ModEffect.SLOT_BACKDROP)
 
                 CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
                     content()
                 }
+                ModPlayerLayers(ModEffect.SLOT_OVERLAY)
             }
         }
     }

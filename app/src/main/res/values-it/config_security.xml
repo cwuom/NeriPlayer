@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Esporta configurazione</string>
+    <string name="settings_config_export_options_description">Scegli cosa includere e come proteggere il file. Di default gli accessi sono esclusi.</string>
+    <string name="settings_config_include_login_state">Includi accessi</string>
+    <string name="settings_config_include_login_state_description">Cookie delle piattaforme, token GitHub e password WebDAV. Solo per i tuoi dispositivi.</string>
+    <string name="settings_config_encrypt_file">Cripta con password</string>
+    <string name="settings_config_encrypt_file_description">Serve per importare il file. Se la perdi, non si può recuperare.</string>
+    <string name="settings_config_plaintext_login_warning">Gli accessi saranno salvati in chiaro. Chiunque abbia il file può entrare nei tuoi account.</string>
+    <string name="settings_config_password">Password</string>
+    <string name="settings_config_confirm_password">Conferma password</string>
+    <string name="settings_config_password_requirements">8–1024 caratteri, non solo spazi</string>
+    <string name="settings_config_password_mismatch">Le password non coincidono</string>
+    <string name="settings_config_import_password_title">Password della configurazione</string>
+    <string name="settings_config_import_password_description">Il file è criptato. Inserisci la password usata per esportarlo.</string>
+    <string name="settings_config_password_invalid">Password errata o file danneggiato</string>
+    <string name="settings_config_export_options_expired">Opzioni di esportazione scadute. Sceglile di nuovo.</string>
+</resources>

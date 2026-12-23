@@ -56,6 +56,8 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [Coil](https://github.com/coil-kt/coil)：封面等图片的加载与缓存
 - [ComposeReorderable](https://github.com/aclassen/ComposeReorderable) 与 [Reorderable](https://github.com/Calvin-LL/Reorderable)：列表拖拽排序
 - [commonmark-java](https://github.com/commonmark/commonmark-java)：解析应用内更新日志的 Markdown
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs)：运行模组脚本的 JavaScript 引擎
+- [洛雪音乐助手](https://github.com/lyswhut/lx-music-mobile)：模组兼容其自定义源的接口约定
 
 ## 系统与工具
 

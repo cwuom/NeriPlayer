@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Testi dai sottotitoli CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Usa i sottotitoli del video come testo. Richiede l\'accesso a Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Traccia sottotitoli CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Puoi cambiarlo anche da Altre opzioni</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Sottotitoli IA di riserva</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Usa i sottotitoli automatici quando non ce ne sono altri</string>
+</resources>

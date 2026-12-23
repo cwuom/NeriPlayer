@@ -175,6 +175,18 @@ class PlayerRuntimeSessionTest {
     }
 
     @Test
+    fun `sleep timer expiry withdraws a pending resume before pausing`() {
+        var resumeStillPending: Boolean? = null
+        port.onSleepTimerPause = { resumeStillPending = session.usbRouteTransitionOwner.takeResumeAfterDisable() }
+        session.usbRouteTransitionOwner.beginUiToggle(targetEnabled = false, resumePlayback = true)
+
+        session.sleepTimerManager.startCountdown(0)
+        main.scheduler.advanceUntilIdle()
+
+        assertEquals(false, resumeStillPending)
+    }
+
+    @Test
     fun `recreating the sleep timer replaces the instance`() {
         val previous = session.sleepTimerManager
         previous.startFinishPlaylist()
@@ -216,6 +228,7 @@ class PlayerRuntimeSessionTest {
         val toggleTimeouts = mutableListOf<String>()
         var sleepTimerPauses = 0
         var sleepTimerStateChanges = 0
+        var onSleepTimerPause: () -> Unit = {}
 
         override fun onUsbToggleTimeout(reason: String) {
             toggleTimeouts += reason
@@ -223,6 +236,7 @@ class PlayerRuntimeSessionTest {
 
         override fun pauseForSleepTimer() {
             sleepTimerPauses += 1
+            onSleepTimerPause()
         }
 
         override fun onSleepTimerStateChanged() {

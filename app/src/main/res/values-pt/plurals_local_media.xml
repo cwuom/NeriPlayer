@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">%d música baixada e seus arquivos locais excluídos</item>
+        <item quantity="other">%d músicas baixadas e seus arquivos locais excluídos</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">Excluindo %d música. A limpeza de arquivos continua.</item>
+        <item quantity="other">Excluindo %d músicas. A limpeza de arquivos continua.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">%d música local importada</item>
+        <item quantity="other">%d músicas locais importadas</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Falha na importação, %d música falhou</item>
+        <item quantity="other">Falha na importação, %d músicas falharam</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">Remover %d música da playlist? Você pode desfazer logo depois.</item>
+        <item quantity="other">Remover %d músicas da playlist? Você pode desfazer logo depois.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d música excluída</item>
+        <item quantity="other">%d músicas excluídas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d música restaurada</item>
+        <item quantity="other">%d músicas restauradas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Playlist “%2$s” excluída</item>
+        <item quantity="other">%1$d playlists excluídas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Playlist “%2$s” restaurada</item>
+        <item quantity="other">%1$d playlists restauradas</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Preparando a verificação, aguardando %d segundo</item>
+        <item quantity="other">Preparando a verificação, aguardando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Lendo o índice da pasta de downloads, aguardando %d segundo</item>
+        <item quantity="other">Lendo o índice da pasta de downloads, aguardando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Lendo a biblioteca de mídia do sistema, aguardando %d segundo</item>
+        <item quantity="other">Lendo a biblioteca de mídia do sistema, aguardando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Verificação concluída, %d música encontrada</item>
+        <item quantity="other">Verificação concluída, %d músicas encontradas</item>
+    </plurals>
+</resources>

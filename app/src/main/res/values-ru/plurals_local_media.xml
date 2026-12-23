@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">Удалён %d скачанный трек и его файлы</item>
+        <item quantity="few">Удалено %d скачанных трека и их файлы</item>
+        <item quantity="many">Удалено %d скачанных треков и их файлы</item>
+        <item quantity="other">Удалено %d скачанного трека и их файлы</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">Удаляется %d трек. Очистка файлов ещё идёт.</item>
+        <item quantity="few">Удаляются %d трека. Очистка файлов ещё идёт.</item>
+        <item quantity="many">Удаляются %d треков. Очистка файлов ещё идёт.</item>
+        <item quantity="other">Удаляются %d трека. Очистка файлов ещё идёт.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">Импортирован %d локальный трек</item>
+        <item quantity="few">Импортировано %d локальных трека</item>
+        <item quantity="many">Импортировано %d локальных треков</item>
+        <item quantity="other">Импортировано %d локального трека</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Ошибка импорта: %d трек</item>
+        <item quantity="few">Ошибка импорта: %d трека</item>
+        <item quantity="many">Ошибка импорта: %d треков</item>
+        <item quantity="other">Ошибка импорта: %d трека</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">Удалить %d трек из плейлиста? Это можно сразу отменить.</item>
+        <item quantity="few">Удалить %d трека из плейлиста? Это можно сразу отменить.</item>
+        <item quantity="many">Удалить %d треков из плейлиста? Это можно сразу отменить.</item>
+        <item quantity="other">Удалить %d трека из плейлиста? Это можно сразу отменить.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">Удалён %d трек</item>
+        <item quantity="few">Удалено %d трека</item>
+        <item quantity="many">Удалено %d треков</item>
+        <item quantity="other">Удалено %d трека</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">Восстановлен %d трек</item>
+        <item quantity="few">Восстановлено %d трека</item>
+        <item quantity="many">Восстановлено %d треков</item>
+        <item quantity="other">Восстановлено %d трека</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Удалён %1$d плейлист</item>
+        <item quantity="few">Удалено %1$d плейлиста</item>
+        <item quantity="many">Удалено %1$d плейлистов</item>
+        <item quantity="other">Удалено %1$d плейлиста</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Восстановлен %1$d плейлист</item>
+        <item quantity="few">Восстановлено %1$d плейлиста</item>
+        <item quantity="many">Восстановлено %1$d плейлистов</item>
+        <item quantity="other">Восстановлено %1$d плейлиста</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Подготовка сканирования, прошла %d секунда</item>
+        <item quantity="few">Подготовка сканирования, прошло %d секунды</item>
+        <item quantity="many">Подготовка сканирования, прошло %d секунд</item>
+        <item quantity="other">Подготовка сканирования, прошло %d секунды</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Чтение индекса папки загрузок, прошла %d секунда</item>
+        <item quantity="few">Чтение индекса папки загрузок, прошло %d секунды</item>
+        <item quantity="many">Чтение индекса папки загрузок, прошло %d секунд</item>
+        <item quantity="other">Чтение индекса папки загрузок, прошло %d секунды</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Чтение системной медиатеки, прошла %d секунда</item>
+        <item quantity="few">Чтение системной медиатеки, прошло %d секунды</item>
+        <item quantity="many">Чтение системной медиатеки, прошло %d секунд</item>
+        <item quantity="other">Чтение системной медиатеки, прошло %d секунды</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Сканирование завершено, найден %d трек</item>
+        <item quantity="few">Сканирование завершено, найдено %d трека</item>
+        <item quantity="many">Сканирование завершено, найдено %d треков</item>
+        <item quantity="other">Сканирование завершено, найдено %d трека</item>
+    </plurals>
+</resources>

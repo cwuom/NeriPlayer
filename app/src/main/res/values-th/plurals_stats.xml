@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="stats_play_count_value">
+        <item quantity="other">%d ครั้ง</item>
+    </plurals>
+</resources>

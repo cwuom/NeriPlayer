@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">再生履歴を利用できません。後でお試しください。</string>
+    <string name="feedback_stats_not_ready">統計を利用できません。後でお試しください。</string>
+    <string name="feedback_backup_input_unavailable">バックアップファイルを開けません</string>
+    <string name="feedback_backup_exceeds_memory">メモリ不足で復元できません。アプリを再起動してお試しください。</string>
+    <string name="feedback_backup_no_playlists">バックアップにプレイリストのデータがありません</string>
+    <string name="feedback_value">%1$s：%2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">サーバーが見つかりません。ネットワークかプロキシを確認してください。</string>
+    <string name="failure_connect">サーバーに接続できません。後でお試しください。</string>
+    <string name="failure_timeout">接続がタイムアウトしました。後でお試しください。</string>
+    <string name="failure_secure_connection">安全な接続に失敗しました。端末の時刻とプロキシを確認してください。</string>
+    <string name="failure_connection_lost">接続が中断されました。もう一度お試しください。</string>
+    <string name="failure_file_missing">ファイルがないか、アクセスできません。</string>
+    <string name="failure_permission">アクセス権限がありません。</string>
+    <string name="failure_unknown">不明なエラー</string>
+    <string name="server_failure_authentication">サーバーのログイン期限が切れました。もう一度ログインしてください。</string>
+    <string name="server_failure_forbidden">このアカウントには権限がありません。</string>
+    <string name="server_failure_not_found">音楽サーバーに項目が見つかりません。</string>
+    <string name="server_failure_rate_limited">リクエストが多すぎます。後でお試しください。</string>
+    <string name="server_failure_unavailable">音楽サーバーは一時的に利用できません。</string>
+    <string name="server_failure_unsupported">音楽サーバーはこの操作に未対応です。</string>
+    <string name="server_failure_invalid_response">音楽サーバーの応答が不完全です。</string>
+    <string name="server_failure_account">このサーバーアカウントは利用できません。設定を確認してください。</string>
+    <string name="server_failure_changed">音楽サーバーの設定が変わりました。もう一度お試しください。</string>
+</resources>

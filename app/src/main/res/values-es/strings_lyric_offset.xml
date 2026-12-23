@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Toca el valor para editar</string>
+    <string name="lyric_offset_delay_limit">Retrasar −5 s</string>
+    <string name="lyric_offset_advance_limit">Adelantar +5 s</string>
+    <string name="lyric_offset_input_hint">De −5000 a +5000 ms, en pasos de 50. Positivo adelanta la letra; negativo la retrasa.</string>
+    <string name="lyric_offset_input_invalid">Escribe un entero de −5000 a +5000</string>
+</resources>

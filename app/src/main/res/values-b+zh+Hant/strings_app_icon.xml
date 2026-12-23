@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">應用程式圖示</string>
+    <string name="app_icon_search_desc">更換主畫面、通知和小工具上的圖示，也可以使用自己的圖片</string>
+    <string name="app_icon_change">更換應用程式圖示</string>
+    <string name="app_icon_classic">經典</string>
+    <string name="app_icon_classic_desc">安裝時的預設圖示</string>
+    <string name="app_icon_sakura">櫻</string>
+    <string name="app_icon_sakura_desc">音理的標記，櫻粉底色</string>
+    <string name="app_icon_minimal">極簡</string>
+    <string name="app_icon_minimal_desc">字母 N，左腳是一顆音符</string>
+    <string name="app_icon_wave">律動</string>
+    <string name="app_icon_wave_desc">等化器的五根條拼成 N</string>
+    <string name="app_icon_ribbon">絲結</string>
+    <string name="app_icon_ribbon_desc">音理的蝴蝶結，兩翼是一對播放鍵</string>
+    <string name="app_icon_gold">黑金</string>
+    <string name="app_icon_gold_desc">進度環、播放鍵和小貓</string>
+    <string name="app_icon_vinyl">黑膠</string>
+    <string name="app_icon_vinyl_desc">盤心印著音理的唱片</string>
+    <string name="app_icon_cassette">卡帶</string>
+    <string name="app_icon_cassette_desc">老式卡帶，小貓坐在上面</string>
+    <string name="app_icon_ink">遠山</string>
+    <string name="app_icon_ink_desc">小貓看著唱片落到山後</string>
+    <string name="app_icon_custom">自選圖片</string>
+    <string name="app_icon_custom_desc">從相簿裡選的圖片</string>
+    <string name="app_icon_note_preset">主畫面、啟動畫面、通知和小工具會一併更換。先前拖到主畫面的圖示可能會被移除，從應用程式清單重新拖出即可。</string>
+    <string name="app_icon_note_custom">自選圖片會用在應用程式內、小工具、最近使用的應用程式和分享卡片。Android 不允許把主畫面圖示換成安裝檔以外的圖片，需要時可另外新增捷徑到主畫面。</string>
+    <string name="app_icon_replace_image">更換圖片</string>
+    <string name="app_icon_add_to_home">新增到主畫面</string>
+    <string name="app_icon_apply">使用這個圖示</string>
+    <string name="app_icon_in_use">正在使用</string>
+    <string name="app_icon_applied">應用程式圖示已更換</string>
+    <string name="app_icon_launcher_failed">系統沒有允許更換桌面圖示，其他位置已經更換</string>
+    <string name="app_icon_save_failed">沒有儲存成功，請再試一次</string>
+    <string name="app_icon_image_failed">這張圖片無法使用，請換一張</string>
+    <string name="app_icon_crop_title">調整圖示範圍</string>
+    <string name="app_icon_crop_hint">拖曳移動，雙指縮放</string>
+    <string name="app_icon_crop_confirm">使用</string>
+</resources>

@@ -19,6 +19,31 @@ import org.junit.Test
 class DownloadTaskStoreOwnershipTest {
 
     @Test
+    fun `a download that ends while it is being listed keeps its result`() = withStore { store ->
+        val ended = song(1L)
+        val again = song(2L)
+        store.ensureDownloadTasks(listOf(again), durableAttemptIds = mapOf(again.stableKey() to 20L))
+        store.updateTaskStatus(again.stableKey(), DownloadStatus.COMPLETED)
+        val previous = store.currentTasks().associateBy { it.song.stableKey() }
+        store.ensureDownloadTasks(listOf(ended), durableAttemptIds = mapOf(ended.stableKey() to 10L))
+        store.updateTaskStatus(ended.stableKey(), DownloadStatus.COMPLETED)
+
+        store.listQueuedDownloads(
+            songs = listOf(ended, again, song(3L)),
+            status = DownloadStatus.WAITING_NETWORK,
+            durableAttemptIds = mapOf(ended.stableKey() to 10L, again.stableKey() to 21L),
+            previous = previous
+        )
+
+        // 上一次下载留下的完成卡片要换成这次的，这次刚完成的要留住
+        assertEquals(
+            mapOf(1L to DownloadStatus.COMPLETED, 2L to DownloadStatus.WAITING_NETWORK, 3L to DownloadStatus.WAITING_NETWORK),
+            store.currentTasks().associate { it.song.id to it.status }
+        )
+        assertEquals(21L, store.findTask(again.stableKey())?.attemptId)
+    }
+
+    @Test
     fun `clear without explicit owners hides every task and later owners join the active clear`() = withStore { store ->
         store.prepareDownloadTask(song(1L))
         store.prepareDownloadTask(song(2L))

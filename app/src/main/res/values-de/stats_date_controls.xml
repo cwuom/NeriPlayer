@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Gesamte Zeit</string>
+    <plurals name="stats_recent_days">
+        <item quantity="one">Letzter %1$d Tag</item>
+        <item quantity="other">Letzte %1$d Tage</item>
+    </plurals>
+    <string name="stats_custom_dates">Zeitraum wählen</string>
+    <string name="stats_previous_period">Voriger Zeitraum</string>
+    <string name="stats_next_period">Nächster Zeitraum</string>
+    <string name="stats_overview_tab">Übersicht</string>
+    <string name="stats_tracks_tab">Song-Ranking</string>
+    <string name="stats_top_duration">Meiste Hörzeit</string>
+    <string name="stats_recent_counts">Wiedergaben zuletzt gehörter Songs</string>
+    <string name="stats_first_counts">Wiedergaben der frühesten Songs</string>
+    <string name="stats_jump_to_date">Zu Datum springen</string>
+    <string name="stats_date_start">Startdatum</string>
+    <string name="stats_date_end">Enddatum</string>
+    <string name="stats_date_single">Datum</string>
+    <string name="stats_date_choose">Datum wählen</string>
+    <string name="stats_date_keyboard">Daten eingeben</string>
+    <string name="stats_date_calendar">Kalender öffnen</string>
+    <string name="stats_date_previous_month">Voriger Monat</string>
+    <string name="stats_date_next_month">Nächster Monat</string>
+    <string name="stats_date_format_example">Beispiel: %1$s</string>
+    <string name="stats_date_invalid">Ungültiges Datum</string>
+    <string name="stats_date_too_early">Wähle ein Datum ab dem %1$s</string>
+    <string name="stats_date_future">Datum darf nicht in der Zukunft liegen</string>
+    <string name="stats_date_reversed">Enddatum darf nicht vor dem Startdatum liegen</string>
+    <string name="stats_date_missing_start">Gib zuerst ein Startdatum ein</string>
+</resources>

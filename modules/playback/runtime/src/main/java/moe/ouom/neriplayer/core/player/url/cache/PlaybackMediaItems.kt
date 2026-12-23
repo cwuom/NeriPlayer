@@ -11,7 +11,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
-import moe.ouom.neriplayer.data.model.server.isServerSong
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 
 internal class PlaybackMediaItems(
     private val engine: PlayerEngineHandles,
@@ -36,7 +36,7 @@ internal class PlaybackMediaItems(
 
     /** [primaryKey] 没有完整缓存时，这首歌还能直接放的缓存键，先试的在前 */
     internal fun reusableCacheKeys(song: SongItem, primaryKey: String, lowerToo: Boolean): List<String> {
-        if (song.isServerSong() || LocalSongSupport.isLocalSong(song, engine.application)) return emptyList()
+        if (song.isExternalCatalogSong() || LocalSongSupport.isLocalSong(song, engine.application)) return emptyList()
         val source = platformSourceOf(song)
         val selected = when (source) {
             PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
@@ -95,7 +95,7 @@ internal class PlaybackMediaItems(
     )
 }
 
-/** 在线歌曲自己的平台；不区分服务器和本地歌曲，调用方先排除 */
+/** 在线歌曲自己的平台；不区分服务器、模组和本地的歌曲，调用方先排除 */
 internal fun platformSourceOf(song: SongItem): PlaybackAudioSource = when {
     PlaybackMediaItemFactory.isYouTubeSource(song) -> PlaybackAudioSource.YOUTUBE_MUSIC
     PlaybackMediaItemFactory.isBiliSource(song) -> PlaybackAudioSource.BILIBILI

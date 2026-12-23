@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">İçerik ayarlarınız buradaki tüm şarkıları gizliyor</string>
+    <string name="youtube_tracks_empty">Bu koleksiyonda şarkı yok</string>
+</resources>

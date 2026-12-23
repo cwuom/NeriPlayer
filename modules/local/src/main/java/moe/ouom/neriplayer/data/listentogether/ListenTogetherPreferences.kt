@@ -14,21 +14,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.listentogether.profile.buildDefaultListenTogetherNickname
 import moe.ouom.neriplayer.listentogether.profile.buildListenTogetherUserUuid
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.api.ltw.http.configuredListenTogetherBaseUrlOrNull
 import moe.ouom.neriplayer.api.ltw.http.isDefaultListenTogetherBaseUrl
 import moe.ouom.neriplayer.listentogether.profile.sanitizeListenTogetherNicknameOrNull
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 
-// 文件损坏时回到默认昵称和服务器，否则一起听会一直打不开；
-// 读不出房主以前关没关这两项权限，先当作关着，由房主自己再打开
+// 文件损坏时回到默认昵称，否则一起听会一直打不开；
+// 读不出房主以前关没关这两项权限，先当作关着，由房主自己再打开；
+// 原来用的可能是自建服务器，用户确认前不能把身份和歌单发给默认服务器
 internal val listenTogetherCorruptionHandler = ReplaceFileCorruptionHandler {
     preferencesOf(
         ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL to false,
-        ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS to false
+        ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS to false,
+        ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED to true
     )
 }
 
-private val Context.listenTogetherDataStore by preferencesDataStore(
+internal val Context.listenTogetherDataStore by preferencesDataStore(
     name = "listen_together_prefs",
     corruptionHandler = listenTogetherCorruptionHandler
 )
@@ -42,6 +45,7 @@ object ListenTogetherPreferenceKeys {
     val ALLOW_MEMBER_CONTROL = booleanPreferencesKey("listen_together_allow_member_control")
     val AUTO_PAUSE_ON_MEMBER_CHANGE = booleanPreferencesKey("listen_together_auto_pause_on_member_change")
     val SHARE_AUDIO_LINKS = booleanPreferencesKey("listen_together_share_audio_links")
+    val SERVER_UNCONFIRMED = booleanPreferencesKey("listen_together_server_unconfirmed")
 }
 
 class ListenTogetherPreferences(private val context: Context) {
@@ -69,20 +73,24 @@ class ListenTogetherPreferences(private val context: Context) {
                 .orEmpty()
         }
 
-    val allowMemberControlFlow: Flow<Boolean> =
-        context.listenTogetherDataStore.data.map {
-            it.enabledByDefault(ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL)
-        }
+    /** 所有设置一次读出，不会一部分是初始值、一部分是保存过的值 */
+    val snapshotFlow: Flow<ListenTogetherConfigSnapshot> =
+        context.listenTogetherDataStore.data.map { it.toConfigSnapshot() }
 
-    val autoPauseOnMemberChangeFlow: Flow<Boolean> =
-        context.listenTogetherDataStore.data.map {
-            it.enabledByDefault(ListenTogetherPreferenceKeys.AUTO_PAUSE_ON_MEMBER_CHANGE)
-        }
+    /** 创建或加入房间前调用；[addresses] 里没有明确的服务器地址时，要连的就是默认服务器 */
+    suspend fun requireConfirmedServer(vararg addresses: String?) {
+        if (addresses.any { configuredListenTogetherBaseUrlOrNull(it) != null }) return
+        check(!context.listenTogetherDataStore.data.first().serverUnconfirmed()) { LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON }
+    }
 
-    val shareAudioLinksFlow: Flow<Boolean> =
-        context.listenTogetherDataStore.data.map {
-            it.enabledByDefault(ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS)
+    /** 用户在服务器设置里点了保存，地址和确认标记一次写完，不会只存下一半 */
+    suspend fun saveConfirmedServer(value: String) {
+        context.listenTogetherDataStore.edit { prefs ->
+            prefs.putOrRemove(ListenTogetherPreferenceKeys.WORKER_BASE_URL, customWorkerBaseUrl(value))
+            prefs.putServerInput(value)
+            prefs.remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED)
         }
+    }
 
     suspend fun setWorkerBaseUrl(value: String) {
         context.listenTogetherDataStore.edit { prefs ->
@@ -92,13 +100,7 @@ class ListenTogetherPreferences(private val context: Context) {
     }
 
     suspend fun setWorkerBaseUrlInput(value: String) {
-        context.listenTogetherDataStore.edit { prefs ->
-            val trimmed = value.trim()
-            prefs.putOrRemove(
-                ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT,
-                trimmed.takeUnless(::namesDefaultServer).orEmpty()
-            )
-        }
+        context.listenTogetherDataStore.edit { prefs -> prefs.putServerInput(value) }
     }
 
     suspend fun setNickname(value: String) {
@@ -190,6 +192,8 @@ private fun restorableWorkerBaseUrlInput(input: String, workerBaseUrl: String): 
 
 private fun Preferences.trimmed(key: Preferences.Key<String>): String = this[key]?.trim().orEmpty()
 
+internal fun Preferences.serverUnconfirmed(): Boolean = this[ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED] == true
+
 private fun Preferences.enabledByDefault(key: Preferences.Key<Boolean>): Boolean = this[key] ?: true
 
 private fun Preferences.storedNickname(): String =
@@ -201,6 +205,11 @@ private fun Preferences.storedNickname(): String =
 private fun MutablePreferences.putOrRemove(key: Preferences.Key<String>, value: String) {
     if (value.isBlank()) remove(key) else this[key] = value
 }
+
+private fun MutablePreferences.putServerInput(value: String) = putOrRemove(
+    ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT,
+    value.trim().takeUnless(::namesDefaultServer).orEmpty()
+)
 
 private fun MutablePreferences.keepCustomServerAsInput() {
     if (trimmed(ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT).isNotBlank()) return
@@ -219,7 +228,8 @@ private fun Preferences.toConfigSnapshot(): ListenTogetherConfigSnapshot {
         nickname = sanitizeListenTogetherNicknameOrNull(this[ListenTogetherPreferenceKeys.LAST_NICKNAME]).orEmpty(),
         allowMemberControl = enabledByDefault(ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL),
         autoPauseOnMemberChange = enabledByDefault(ListenTogetherPreferenceKeys.AUTO_PAUSE_ON_MEMBER_CHANGE),
-        shareAudioLinks = enabledByDefault(ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS)
+        shareAudioLinks = enabledByDefault(ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS),
+        serverUnconfirmed = serverUnconfirmed()
     )
 }
 
@@ -238,4 +248,10 @@ private fun MutablePreferences.restoreFrom(snapshot: ListenTogetherConfigSnapsho
     this[ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL] = snapshot.allowMemberControl
     this[ListenTogetherPreferenceKeys.AUTO_PAUSE_ON_MEMBER_CHANGE] = snapshot.autoPauseOnMemberChange
     this[ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS] = snapshot.shareAudioLinks
+    // 备份里写明了服务器，留空就是默认服务器；备份时就没确认过的除外
+    if (snapshot.serverUnconfirmed && workerBaseUrl.isBlank()) {
+        this[ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED] = true
+    } else {
+        remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED)
+    }
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Düzenlemek için dokunun</string>
+    <string name="lyric_offset_delay_limit">Geciktir −5 sn</string>
+    <string name="lyric_offset_advance_limit">Öne al +5 sn</string>
+    <string name="lyric_offset_input_hint">−5000 ile +5000 ms arası, 50\'lik adımlarla. Artı değer sözleri erken, eksi geç gösterir.</string>
+    <string name="lyric_offset_input_invalid">−5000 ile +5000 arasında bir tam sayı girin</string>
+</resources>

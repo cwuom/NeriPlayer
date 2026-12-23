@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_import_warning_item">- %1$s</string>
+    <string name="settings_download_file_name_sample_title">晴天</string>
+    <string name="settings_download_file_name_sample_artist">周傑倫</string>
+    <string name="settings_download_file_name_sample_album">葉惠美</string>
+    <string name="settings_download_file_name_sample_source">網易雲</string>
+</resources>

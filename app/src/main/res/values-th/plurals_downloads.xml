@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">ดำเนินการแล้ว %1$d / %2$d รายการ</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">ย้ายไฟล์ดาวน์โหลด %1$d ไฟล์และเปลี่ยนโฟลเดอร์แล้ว</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">ย้ายแล้ว %1$d ไฟล์ แต่ล้างไม่หมด เหลือ %2$d ไฟล์</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">ย้ายแล้ว %1$d ไฟล์ อีก %2$d ไฟล์ถูกเปลี่ยนระหว่างนั้นจึงยังอยู่โฟลเดอร์เดิม</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">ย้าย %1$d ไฟล์ไม่ได้ จึงคงโฟลเดอร์เดิมไว้</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">%d งาน</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">ดาวน์โหลดไม่สำเร็จ %d รายการ</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">มีการดาวน์โหลด %d รายการรอคุณดำเนินการ</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">สแกนไม่สำเร็จ: %d รายการ</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">กำลังยืนยันการลบ %d เพลง…</item>
+    </plurals>
+</resources>

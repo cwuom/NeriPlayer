@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Konten dan penemuan</string>
+    <string name="youtube_featured_playlists">Playlist pilihan</string>
+    <string name="youtube_community_playlists">Playlist komunitas</string>
+    <string name="youtube_home_no_items">Tidak ada yang cocok dengan setelan konten Anda</string>
+    <string name="youtube_explore_no_playlists">Tidak ada playlist. Coba cari.</string>
+    <string name="international_home_all">Semua</string>
+    <string name="international_home_offline">Mode offline</string>
+    <string name="international_home_disabled">YouTube Music dinonaktifkan</string>
+    <string name="international_home_open_general">Buka setelan umum</string>
+    <string name="international_home_no_category">Belum ada yang cocok di rekomendasi yang sudah dimuat.</string>
+    <string name="international_home_no_history">Belum ada yang baru diputar</string>
+    <string name="youtube_sign_in">Login ke YouTube</string>
+    <string name="home_feed_failed_title">Tidak bisa memuat rekomendasi</string>
+    <string name="home_feed_empty_title">Belum ada rekomendasi</string>
+    <string name="home_feed_offline_hint">Matikan mode offline untuk melihat rekomendasi online.</string>
+    <string name="home_feed_disabled_hint">Aktifkan YouTube di Setelan untuk melihat rekomendasi</string>
+    <string name="home_feed_retry">Coba lagi</string>
+</resources>

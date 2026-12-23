@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="app_update_notes_more">
+        <item quantity="other">변경 사항 %d개 더 보기</item>
+    </plurals>
+</resources>

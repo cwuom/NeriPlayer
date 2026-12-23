@@ -33,6 +33,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1244,19 +1246,19 @@ private fun CleanBackupTransferGroup(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CleanBackupActionTile(
                 icon = Icons.Rounded.FileUpload,
                 label = exportLabel,
                 hint = stringResource(CoreCommonR.string.settings_backup_action_export_hint),
-                modifier = exportModifier.weight(1f),
+                modifier = exportModifier.weight(1f).fillMaxHeight(),
                 onClick = onExport
             )
             CleanBackupActionTile(
                 icon = Icons.Rounded.FileDownload,
                 label = importLabel,
                 hint = stringResource(CoreCommonR.string.settings_backup_action_import_hint),
-                modifier = importModifier.weight(1f),
+                modifier = importModifier.weight(1f).fillMaxHeight(),
                 onClick = onImport
             )
         }
@@ -1286,14 +1288,14 @@ private fun CleanBackupActionTile(
             label,
             style = MaterialTheme.typography.labelLarge,
             color = colors.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             hint,
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

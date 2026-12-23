@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_import_warning_item">- %1$s</string>
+    <string name="settings_download_file_name_sample_title">Midnight Drive</string>
+    <string name="settings_download_file_name_sample_artist">Nova Lane</string>
+    <string name="settings_download_file_name_sample_album">City Lights</string>
+    <string name="settings_download_file_name_sample_source">YouTube Music</string>
+</resources>

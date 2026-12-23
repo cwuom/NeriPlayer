@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">ลบเพลงที่ดาวน์โหลด %d เพลงและไฟล์ในเครื่องแล้ว</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">กำลังลบ %d เพลง ยังล้างไฟล์อยู่</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">นำเข้าเพลงในเครื่อง %d เพลงแล้ว</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">นำเข้าไม่สำเร็จ %d เพลง</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">นำ %d เพลงออกจากเพลย์ลิสต์ใช่ไหม เลิกทำได้ทันทีหลังนำออก</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">ลบแล้ว %d เพลง</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">คืนค่าแล้ว %d เพลง</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">ลบ %1$d เพลย์ลิสต์แล้ว</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">คืนค่า %1$d เพลย์ลิสต์แล้ว</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">กำลังเตรียมสแกน รอ %d วินาที</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">กำลังอ่านดัชนีโฟลเดอร์ดาวน์โหลด รอ %d วินาที</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">กำลังอ่านคลังสื่อของระบบ รอ %d วินาที</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">สแกนเสร็จแล้ว พบ %d เพลง</item>
+    </plurals>
+</resources>

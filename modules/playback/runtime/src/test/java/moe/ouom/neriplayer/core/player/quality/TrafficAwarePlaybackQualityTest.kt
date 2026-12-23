@@ -53,6 +53,7 @@ class TrafficAwarePlaybackQualityTest {
         assertEquals(listOf("hires"), quality.otherPlayableQualities(PlaybackAudioSource.BILIBILI, "low", false))
         assertEquals(listOf("very_high"), quality.otherPlayableQualities(PlaybackAudioSource.YOUTUBE_MUSIC, "medium", false))
         assertTrue(quality.otherPlayableQualities(PlaybackAudioSource.LOCAL, "low", true).isEmpty())
+        assertTrue(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "low", true).isEmpty())
     }
 
     private fun choose(default: String, mobile: String, follow: Boolean = false) {

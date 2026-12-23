@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="one">Импортирован %d плейлист</item>
+        <item quantity="few">Импортировано %d плейлиста</item>
+        <item quantity="many">Импортировано %d плейлистов</item>
+        <item quantity="other">Импортировано %d плейлиста</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="one">%d запись списка «Не нравится»</item>
+        <item quantity="few">%d записи списка «Не нравится»</item>
+        <item quantity="many">%d записей списка «Не нравится»</item>
+        <item quantity="other">%d записи списка «Не нравится»</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="one">Объединён %d плейлист</item>
+        <item quantity="few">Объединено %d плейлиста</item>
+        <item quantity="many">Объединено %d плейлистов</item>
+        <item quantity="other">Объединено %d плейлиста</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="one">Пропущен дубликат: %d плейлист</item>
+        <item quantity="few">Пропущены дубликаты: %d плейлиста</item>
+        <item quantity="many">Пропущены дубликаты: %d плейлистов</item>
+        <item quantity="other">Пропущены дубликаты: %d плейлиста</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="one">%d плейлист</item>
+        <item quantity="few">%d плейлиста</item>
+        <item quantity="many">%d плейлистов</item>
+        <item quantity="other">%d плейлиста</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="one">Плейлист «%1$s» объединён, добавлен %2$d трек</item>
+        <item quantity="few">Плейлист «%1$s» объединён, добавлено %2$d трека</item>
+        <item quantity="many">Плейлист «%1$s» объединён, добавлено %2$d треков</item>
+        <item quantity="other">Плейлист «%1$s» объединён, добавлено %2$d трека</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="one">Создан плейлист «%1$s»: %2$d трек</item>
+        <item quantity="few">Создан плейлист «%1$s»: %2$d трека</item>
+        <item quantity="many">Создан плейлист «%1$s»: %2$d треков</item>
+        <item quantity="other">Создан плейлист «%1$s»: %2$d трека</item>
+    </plurals>
+</resources>

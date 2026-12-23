@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">目前內容偏好隱藏了這裡的所有曲目。</string>
+    <string name="youtube_tracks_empty">尚無曲目</string>
+</resources>

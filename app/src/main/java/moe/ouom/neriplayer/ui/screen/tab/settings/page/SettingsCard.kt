@@ -161,6 +161,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "manual:international_home_feed_album", "manual:international_home_feed_artist"
     ),
     HomeLibrary(Personalization, "library_tab_order"),
+    HomeExplore(Personalization, "explore_source_order"),
 
     MotionGeneral(
         Motion,
@@ -183,7 +184,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     NetworkConnection(Network, "bypass_proxy", "network_proxy_endpoint", "network_doh_endpoint"),
     NetworkTraffic(Network, "mobile_data_high_risk_prompt_enabled"),
-    NetworkMcp(Network, "listening_mcp_port"),
+    NetworkMcp(Network, "listening_mcp_port", "listening_mcp_mods", "listening_mcp_usb_only"),
 
     GeneralBasics(
         General,
@@ -192,7 +193,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     LanguageBasics(
         Language,
-        "manual:language", "manual:internationalization", "youtube_enabled",
+        "manual:language", "manual:content_region", "youtube_enabled",
         "manual:youtube_content_language", "manual:youtube_content_country"
     ),
     LanguageDiscovery(Language, "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos"),

@@ -24,8 +24,9 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 | --- | --- |
 | [README](README_EN.md) | The home page for everyday users: installing, first steps, main features, and common questions. Write it for people without a technical background and keep details in the user guide. |
 | [User guide](docs/user-guide_EN.md) | Every feature in detail: platform support, music servers, sync, known issues, privacy, and other ways to install. |
-| [Implementation notes](docs/implementation_EN.md) | Build versions, the 15 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
+| [Implementation notes](docs/implementation_EN.md) | Build versions, the 16 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
 | [Architecture quick reference](docs/architecture/README_EN.md) | One page for maintainers and AI agents: where a change goes, checks from fastest to slowest, merge-conflict conventions. Generated [module graph](docs/architecture/module-graph.md). |
+| [Writing mods](docs/mod/README_EN.md) | Mod scripts: API, examples, security template and compatibility rules. The [design notes](docs/architecture/mod-system_EN.md) are for changing the mod system itself. |
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
 | [Kotlin helpers](docs/kotlin-helpers_EN.md) | Usage and boundaries of helpers for request generations, units, player reads, and coroutine results. |
 | [Music server API](docs/music-server-api.md) | **Preview feature, not sufficiently tested.** HTTP endpoints, authentication, source identity, and cache contracts (Chinese). |
@@ -200,7 +201,7 @@ In-app updates read GitHub Releases only: Release uses `releases/latest`, Nightl
 
 The [implementation notes](docs/implementation_EN.md#module-layout) hold the complete module map.
 
-- `gradle/owned-modules.txt` registers all 15 owned libraries. Builds, lint, and structure checks read the same registry.
+- `gradle/owned-modules.txt` registers all 16 owned libraries. Builds, lint, and structure checks read the same registry.
 - Coverage is collected only for libraries with Kotlin / Java production sources.
 - `:native` uses independent host tests and four-ABI compilation.
 - Top-level directories express business domains, and remote sources are consolidated in `:platform`.
@@ -240,7 +241,7 @@ Library responsibilities:
   - Host interfaces provide playback, resources, and Android services.
 - **LAN Listen Together**: `:ltwlan` owns room discovery, audio sharing, and BeatSync scheduling.
 - **App and tooling**: `:app` owns Android entry points, Compose screens, and dependency assembly.
-  - KSP tools, the upstream lyrics submodule, `build-logic`, and the Listen Together server are outside the 15-library count.
+  - KSP tools, the upstream lyrics submodule, `build-logic`, and the Listen Together server are outside the 16-library count.
   - The vendored Miuix source and docs tree is outside the app build.
   - `:baselineprofile`, the test module for Baseline Profile generation and startup benchmarks, is outside the count as well.
 
@@ -554,7 +555,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 #### Home, search, and platforms
 
 - `Explore` combines NetEase curated playlists, YouTube Music playlists, and platform-specific NetEase / Bilibili / YouTube Music search. It does not do mixed search.
-- In the default Chinese mode, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. International mode prioritizes YouTube Music home shelves.
+- With the region set to mainland China, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. With the International region it prioritizes YouTube Music home shelves.
 - The QQ Music entry in `Library` is still a placeholder.
 - Local artist categories are aggregated from the display artists of imported or saved local songs. They are not an online artist directory.
 - NetEase artist detail depends on NetEase artist metadata and endpoints.
@@ -748,7 +749,7 @@ Use this for cover, lyrics, and track info completion.
    - `SettingsPlaybackControlLayout.kt`: dialog state and preference change decisions for playback control position and size.
    - `SettingsPersonalizationContent.kt`: personalization and lyric appearance cards, each subscribing to the settings flow independently.
 7. When adding or renaming a setting, also update:
-   - localized strings
+   - strings in all 15 languages. `values/` is English, Simplified Chinese is in `values-zh/`, and lint fails when any language is missing one. Text shown only in debug builds goes into resource files with `debug` in the name, in English and Chinese only
    - `SettingsSearchIndex.kt` keywords
    - Settings page visibility / filter tests
    - `AutoSettingsGeneratedTest`

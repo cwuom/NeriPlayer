@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">Copertina %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">Impossibile conservare l\'accesso alla cartella. I brani potrebbero non essere disponibili dopo un riavvio.</string>
+    <string name="media_favorite_netease_album">Album NetEase</string>
+    <string name="media_follow_load_failed">Impossibile caricare i preferiti locali</string>
+    <string name="media_follow_save_failed">Impossibile salvare il follow locale</string>
+    <string name="storage_permission_lost_title">Accesso alla memoria scaduto</string>
+    <string name="storage_permission_lost_download_streaming">Accesso alla cartella download perso: i brani sono in streaming. Consenti di nuovo l\'accesso per ascoltarli offline.</string>
+    <string name="storage_permission_lost_download_check">Impossibile aprire la cartella download. I brani vanno in streaming e i nuovi download possono fallire. Consenti di nuovo l\'accesso.</string>
+    <string name="storage_permission_lost_local_streaming">Accesso alla cartella del brano perso: va in streaming. Consenti di nuovo l\'accesso per riprodurre il file.</string>
+    <string name="storage_permission_lost_local_skipped">Accesso alla cartella del brano perso: brani saltati. Consenti di nuovo l\'accesso per riprodurli.</string>
+    <string name="storage_permission_lost_directory">Cartella: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Impossibile aprire il brano. Importalo di nuovo da Musica locale.</string>
+    <string name="storage_permission_lost_skipped_notice">Accesso alla cartella perso. Alcuni brani saltati.</string>
+    <string name="storage_permission_reauthorize">Autorizza di nuovo</string>
+    <string name="storage_permission_later">Più tardi</string>
+    <string name="storage_permission_restored">Accesso ripristinato</string>
+    <string name="storage_permission_mismatch">È una cartella diversa. Seleziona quella originale.</string>
+    <string name="storage_permission_restore_failed">Accesso non ripristinato. Seleziona la cartella originale e riprova.</string>
+</resources>

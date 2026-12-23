@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -103,7 +104,7 @@ fun LogViewerScreen(
                     } catch (e: Exception) {
                         NPLogger.w("LogViewer", "Export log failed: ${File(decodedFilePath).name}", e)
                         withContext(Dispatchers.Main) {
-                            snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.log_export_failed, e.message))
+                            snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.log_export_failed, composeResources.describeFailure(e)))
                         }
                     }
                 }

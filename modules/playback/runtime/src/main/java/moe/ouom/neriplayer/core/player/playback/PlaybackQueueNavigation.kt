@@ -5,6 +5,7 @@ package moe.ouom.neriplayer.core.player.playback
 import android.os.SystemClock
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.durationMsOrZero
@@ -84,6 +85,7 @@ internal class PlaybackQueueNavigation(
             "开始处理曲目结束事件: source=$source, key=$currentKey, index=$currentIndex, queueSize=${currentPlaylist.size}"
         )
         playbackStatsOwner.onTrackEnded(writesEnabled = initialized)
+        PlayerScriptPort.onSongCompleted(currentSongFlow.value)
         handleTrackEnded()
     }
 

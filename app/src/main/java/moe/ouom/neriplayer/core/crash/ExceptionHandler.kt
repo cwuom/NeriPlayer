@@ -99,7 +99,9 @@ object ExceptionHandler {
         // 设置全局未捕获异常处理器
         previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            if (containStorageFailure(thread.name, throwable)) return@setDefaultUncaughtExceptionHandler
+            if (isIsolatedCoroutineFailure(throwable) && containStorageFailure(thread.name, throwable)) {
+                return@setDefaultUncaughtExceptionHandler
+            }
             releaseUsbExclusiveRuntimeBeforeCrash(thread.name)
             runCatching {
                 handleException(thread.name, throwable, isUncaught = true)
@@ -117,8 +119,8 @@ object ExceptionHandler {
     }
 
     /** 返回 true 表示这次失败已经就地处理，进程可以继续运行 */
-    private fun containStorageFailure(source: String, throwable: Throwable): Boolean {
-        if (!throwable.isStorageFailure() || isCurrentThreadDying()) return false
+    internal fun containStorageFailure(source: String, throwable: Throwable): Boolean {
+        if (!throwable.isStorageFailure()) return false
         NPLogger.e("ExceptionHandler", "Background work on $source stopped by a storage failure", throwable)
         if (throwable.isStorageFull()) {
             runCatching { showStorageFullNotice() }

@@ -50,8 +50,8 @@ class SettingsNavigationPolicyTest {
     }
 
     @Test
-    fun `account cards and the about hero own their introduction while other detail pages keep their header`() {
-        val ownHeader = setOf(SettingsPage.Accounts, SettingsPage.About)
+    fun `account cards, the about hero and a single mod own their introduction while other detail pages keep their header`() {
+        val ownHeader = setOf(SettingsPage.Accounts, SettingsPage.About, SettingsPage.ModDetail)
         ownHeader.forEach { page -> assertFalse(shouldShowSettingsDetailHeader(page)) }
         SettingsPage.entries.filterNot { it in ownHeader }.forEach { page ->
             assertTrue(page.name, shouldShowSettingsDetailHeader(page))
@@ -206,6 +206,14 @@ class SettingsNavigationPolicyTest {
                 SettingsPage.Storage
             )
         )
+    }
+
+    @Test
+    fun `a page opened by a row moves forward and back whatever their order`() {
+        val openedFrom = { page: SettingsPage -> SettingsPage.Ai.takeIf { page == SettingsPage.Lyrics } }
+
+        assertTrue(isForwardSettingsPageTransition(SettingsPage.Ai, SettingsPage.Lyrics, openedFrom))
+        assertFalse(isForwardSettingsPageTransition(SettingsPage.Lyrics, SettingsPage.Ai, openedFrom))
     }
 
     @Test

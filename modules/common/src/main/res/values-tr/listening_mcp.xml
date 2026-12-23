@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">Yerel ağ MCP</string>
+    <string name="mcp_desc">Hizmeti başlatın, sonra dinlemeleriniz hakkında soru sormak veya sizin için mod yazdırmak üzere istemi aynı ağdaki bir yapay zeka uygulamasına yapıştırın.</string>
+    <string name="mcp_port">Bağlantı noktası</string>
+    <string name="mcp_starting">Başlatılıyor…</string>
+    <string name="mcp_running">Yerel ağ MCP çalışıyor</string>
+    <string name="mcp_start">Hizmeti başlat</string>
+    <string name="mcp_stop">Hizmeti durdur</string>
+    <string name="mcp_copy_prompt">İstemi kopyala</string>
+    <string name="mcp_prompt">Streamable HTTP kullanarak NeriPlayer MCP hizmetine bağlan.\nSunucu URL\'si: %1$s\nİstek başlığı: Authorization: Bearer %2$s\nSorduğum dönem için get_listening_stats çağır (kayan bir pencere için pozitif bir tam sayı days ver, örn. bugün dahil son 14 gün için days=14) ve dinleme istatistiklerimi özetle. Yanıtında erişim jetonuna yer verme.</string>
+    <string name="mcp_reset">Jetonu sıfırla</string>
+    <string name="mcp_reset_done">Erişim jetonu sıfırlandı</string>
+    <string name="mcp_unavailable">Yerel ağ yok. Wi-Fi veya hotspot\'u kontrol edin.</string>
+    <string name="mcp_failed">Hizmet başlatılamadı. Başka bir bağlantı noktası deneyin.</string>
+    <string name="mcp_token_failed">Erişim jetonu okunamadı veya kaydedilemedi. Tekrar deneyin.</string>
+    <string name="mcp_share">MCP ile paylaş</string>
+    <string name="mcp_mods">Yapay zeka araçları mod geliştirebilsin</string>
+    <string name="mcp_mods_desc">Bağlı yapay zeka araçları mod yazabilir, çalıştırabilir ve günlüklerini okuyabilir. Yalnızca kendi yazdıkları ve sizin onlarla paylaştığınız modlara erişirler. Her yeni modu ve izni bu cihazda yine siz onaylarsınız</string>
+    <string name="mcp_usb">Yalnızca USB bağlantıları</string>
+    <string name="mcp_usb_desc">Yerel ağdan erişilemez. Bilgisayarı kabloyla bağlayın ve portu adb ile yönlendirin</string>
+    <string name="mcp_copy_config">İstemci yapılandırmasını kopyala</string>
+    <string name="mcp_recent">Son etkinlik</string>
+    <string name="mcp_prompt_mods">mod_ ile başlayan araçlarla NeriPlayer için mod da yazabilirsin. Başlamadan önce mod_guide çağır.</string>
+    <string name="mcp_requests">Yapay zeka araçlarından mod istekleri</string>
+    <string name="mcp_request_title">Bir yapay zeka aracı “%1$s” yüklemek istiyor</string>
+    <string name="mcp_request_text">Gereken izinleri görmek için dokunun</string>
+    <string name="mcp_action_guide">Kılavuzu okudu</string>
+    <string name="mcp_action_list">Modları listeledi</string>
+    <string name="mcp_action_read">Kaynak kodunu okudu</string>
+    <string name="mcp_action_check">Kodu kontrol etti</string>
+    <string name="mcp_action_write">Mod gönderdi</string>
+    <string name="mcp_action_edit">Kaynak kodunu düzenledi</string>
+    <string name="mcp_action_run">Bir parçayı çalıştırdı</string>
+    <string name="mcp_action_logs">Günlüğü okudu</string>
+    <string name="mcp_action_api">API\'ye baktı</string>
+    <string name="mcp_action_icon">Simge aradı</string>
+    <string name="mcp_action_texts">Uygulama metinlerine baktı</string>
+    <string name="mcp_action_undo">Bir sürüm geri döndü</string>
+    <string name="mcp_action_preview">Önizlemeye baktı</string>
+    <string name="mcp_action_settings">Ayarları okudu veya değiştirdi</string>
+    <string name="mcp_action_storage">Kayıtlı verileri okudu veya değiştirdi</string>
+    <string name="mcp_action_other">Başka bir şey</string>
+</resources>

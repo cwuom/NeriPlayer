@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Неизвестный исполнитель</string>
+    <string name="music_get_detail_failed">Не удалось получить сведения</string>
+    <string name="music_edit_info">Изменить сведения о треке</string>
+    <string name="music_edit_cover">Изменить обложку</string>
+    <string name="music_edit_title">Изменить название</string>
+    <string name="music_edit_artist">Изменить исполнителя</string>
+    <string name="music_cover_url">URL обложки</string>
+    <string name="music_cover_url_hint">Введите URL картинки обложки</string>
+    <string name="music_auto_fill">Автозаполнение</string>
+    <string name="music_auto_fill_custom_title">Своё название трека</string>
+    <string name="music_auto_fill_custom_title_hint">Название трека для поиска при автозаполнении</string>
+    <string name="music_save_changes">Сохранить</string>
+    <string name="music_select_result">Выберите результат поиска</string>
+    <string name="music_edit_lyrics">Изменить текст</string>
+    <string name="music_auto_fill_select">Что заполнить</string>
+    <string name="music_auto_fill_lyrics">Заполнить текст</string>
+    <string name="music_auto_fill_cover">Заполнить обложку</string>
+    <string name="music_auto_fill_title">Заполнить название</string>
+    <string name="music_auto_fill_artist">Заполнить исполнителя</string>
+    <string name="cover_download_unavailable">Нет обложки для скачивания</string>
+    <string name="cover_download_success">Обложка сохранена: %s</string>
+    <string name="cover_download_failed">Не удалось сохранить обложку: %s</string>
+    <string name="music_cover_import_failed">Не удалось импортировать картинку</string>
+    <string name="cover_download_permission_required">Дайте доступ к хранилищу, чтобы сохранять обложки</string>
+    <string name="cover_preview_unavailable">Нет обложки для просмотра</string>
+    <string name="cover_preview_title">Обложка</string>
+    <string name="cover_preview_image_content_description">Обложка трека в полном размере</string>
+    <string name="cover_preview_image_content_description_named">Обложка в полном размере: %s</string>
+    <string name="cover_preview_zoom_hint">Щипок — масштаб · тяните — осмотр</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Сбросить масштаб</string>
+    <string name="music_view_album">Открыть альбом %s</string>
+</resources>

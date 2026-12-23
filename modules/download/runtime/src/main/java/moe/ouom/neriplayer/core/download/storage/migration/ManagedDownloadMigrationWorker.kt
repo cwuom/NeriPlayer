@@ -249,6 +249,9 @@ class ManagedDownloadMigrationWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
+    /** Android 11 及更早的系统用前台服务执行加急任务，开工前就要这条通知，拿不到会直接判任务失败 */
+    override suspend fun getForegroundInfo(): ForegroundInfo = createForegroundInfo()
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val checkpointStore = ManagedDownloadMigrationCheckpointStore(applicationContext)
         val migrationWorkId = id.toString()
