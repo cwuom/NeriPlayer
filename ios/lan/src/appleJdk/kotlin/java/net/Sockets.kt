@@ -5,12 +5,14 @@ package java.net
 
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
@@ -25,6 +27,7 @@ import platform.darwin.dispatch_source_cancel
 import platform.darwin.dispatch_source_create
 import platform.darwin.dispatch_source_set_cancel_handler
 import platform.darwin.dispatch_source_set_event_handler
+import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.EADDRINUSE
 import platform.posix.EAGAIN
@@ -53,12 +56,16 @@ import platform.posix.accept
 import platform.posix.bind
 import platform.posix.errno
 import platform.posix.fcntl
+import platform.posix.getpeername
 import platform.posix.getsockname
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.setsockopt
 import platform.posix.signal
+import platform.posix.sockaddr
+import platform.posix.sockaddr_in
 import platform.posix.sockaddr_in6
+import platform.posix.sockaddr_storage
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import platform.posix.strerror
@@ -70,10 +77,19 @@ private const val PORT_RETRY_US = 20_000u
 
 internal fun socketFailure(action: String): SocketException = SocketException("$action: ${strerror(errno)?.toKString() ?: errno}")
 
-/** 一条已经接通的连接，读写都会阻塞。别的线程随时可以 [close]，正在读写的那边会立刻报错返回 */
-class Socket internal constructor(private val fd: Int) : java.io.Closeable {
+/** 端口已经有人用着 */
+class BindException(message: String) : SocketException(message)
+
+/** 一条已经接通的连接，读写都会阻塞。别的线程随时可以 [close]，正在读写的那边会立刻报错返回。[fd] 从此归它管 */
+class Socket(private val fd: Int) : java.io.Closeable {
     private var users = 0
     private var closed = false
+
+    /** 对方的地址，接通那一刻就记下。对方已经走了的话为空 */
+    val inetAddress: InetAddress? = addressOf { address, size -> getpeername(fd, address, size) }
+
+    /** 对方是从本机的哪个地址连进来的 */
+    val localAddress: InetAddress = addressOf { address, size -> getsockname(fd, address, size) } ?: InetAddress.getByAddress(ByteArray(4))
 
     init { setOption(fd, SOL_SOCKET, SO_NOSIGPIPE); setOption(fd, IPPROTO_TCP, TCP_NODELAY) }
 
@@ -151,6 +167,17 @@ class Socket internal constructor(private val fd: Int) : java.io.Closeable {
     }
 }
 
+private fun addressOf(ask: (CPointer<sockaddr>, CPointer<socklen_tVar>) -> Int): InetAddress? = memScoped {
+    val storage = alloc<sockaddr_storage>()
+    val size = alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_storage>().convert() }
+    if (ask(storage.ptr.reinterpret(), size.ptr) != 0) return null
+    when (storage.ss_family.toInt()) {
+        AF_INET -> InetAddress.getByAddress(storage.reinterpret<sockaddr_in>().sin_addr.ptr.readBytes(4))
+        AF_INET6 -> InetAddress.getByAddress(storage.reinterpret<sockaddr_in6>().sin6_addr.ptr.readBytes(16))
+        else -> null
+    }
+}
+
 internal fun setOption(fd: Int, level: Int, name: Int, value: Int = 1) = memScoped {
     val setting = alloc<IntVar>().also { it.value = value }
     setsockopt(fd, level, name, setting.ptr, sizeOf<IntVar>().convert())
@@ -175,9 +202,17 @@ internal class Listener(
         dispatch_resume(source)
     }
 
+    /** 应用被挂起以后，系统会收走端口，却可能一直说“有人来了”。一秒里白跑太多次就当作已经失效，不能一直空转 */
+    private val calls = EmptyCalls()
+
     private fun acceptAll() {
         while (true) {
             val peer = accept(fd, null, null)
+            if (peer < 0 && errno != EINTR) {
+                val reason = errno
+                if (calls.areTooMany()) { close(); return failed(SocketException("accept: the port is gone")) }
+                platform.posix.set_posix_errno(reason)
+            }
             if (peer >= 0) {
                 // 接进来的连接会继承“不等待”，不改回来的话对方慢一点就被当成断了
                 setBlocking(peer, true)
@@ -230,7 +265,8 @@ internal class Listener(
                     usleep(PORT_RETRY_US)
                 }
             }
-            throw socketFailure("listen").also { platform.posix.close(fd) }
+            platform.posix.close(fd)
+            throw BindException("port $port is in use")
         }
 
         fun portOf(fd: Int): Int = memScoped {
@@ -238,5 +274,20 @@ internal class Listener(
             getsockname(fd, address.ptr.reinterpret(), alloc<socklen_tVar>().apply { value = sizeOf<sockaddr_in6>().convert() }.ptr)
             (address.sin6_port.toInt() and 0xff shl 8) or (address.sin6_port.toInt() shr 8)
         }
+    }
+}
+
+/** 数一秒之内有多少次叫醒了却没有人。偶尔几次是对方在接手之前走掉了，很正常 */
+internal class EmptyCalls(private val limit: Int = 200, private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
+    private var since = 0L
+    private var count = 0
+
+    fun areTooMany(): Boolean {
+        val now = nowMs()
+        if (now - since !in 0 until 1_000) {
+            since = now
+            count = 0
+        }
+        return ++count > limit
     }
 }

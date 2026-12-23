@@ -57,6 +57,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":sync"))
+            // 模组开的端口与局域网里的其他服务用同一套服务器
+            implementation(project(":lan"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
         }

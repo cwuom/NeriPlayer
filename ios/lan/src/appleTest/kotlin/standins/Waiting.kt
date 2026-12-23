@@ -27,17 +27,6 @@ private class Gate {
     }
 }
 
-class LinkedBlockingQueue<T> {
-    private val gate = Gate()
-    private val values = ArrayDeque<T>()
-    fun put(value: T) = gate.locked { values += value; gate.changed() }
-    fun isEmpty(): Boolean = gate.locked { values.isEmpty() }
-
-    /** 与 Java 一样当作非空用，真的等不到时才为空 */
-    @Suppress("UNCHECKED_CAST")
-    fun poll(amount: Long, unit: TimeUnit): T = gate.locked { gate.waitUntil(amount, unit) { values.isNotEmpty() }; values.removeFirstOrNull() } as T
-}
-
 class ConcurrentLinkedQueue<T> : AbstractCollection<T>() {
     private val gate = Gate()
     private val values = ArrayList<T>()

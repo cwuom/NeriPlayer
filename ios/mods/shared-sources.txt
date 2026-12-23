@@ -5,11 +5,4 @@ modules/mod/src/main/java/**/*.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ModSandboxService.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/AndroidSandboxConnector.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ParcelText.kt
-# 开端口靠 NanoHTTPD, 这边还没有; 顶替它的是 src/engineMain 里的 ModServers, 只会如实说开不了
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/ModServers.kt
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/ModHttpServer.kt
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/EventStreams.kt
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/RequestGuard.kt
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/ServerAnswer.kt
-!modules/mod/src/main/java/moe/ouom/neriplayer/mod/server/ServerKeys.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/io/AtomicFileWrite.kt

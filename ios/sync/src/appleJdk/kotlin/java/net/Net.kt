@@ -50,6 +50,16 @@ class URI(text: String) {
         }
     )
 
+    /** 路径是原文，不能直接放进网址的字符在这里转义 */
+    constructor(scheme: String?, host: String?, path: String, fragment: String?) : this(
+        buildString {
+            scheme?.let { append(it).append(':') }
+            host?.let { append("//").append(it) }
+            append(escaped(path))
+            fragment?.let { append('#').append(escaped(it)) }
+        }
+    )
+
     /** 不合规的主机名和 Java 一样当作没有 */
     val host: String? get() = rawAuthority?.substringAfterLast('@')
         ?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }
@@ -87,6 +97,14 @@ class URI(text: String) {
         /** 有好几段时最后一段要以字母开头，只有一段的不要求，与 Java 相同 */
         val hostName = Regex("(?:(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\\.?")
         val ipv4 = Regex("(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|$)){4}")
+        fun escaped(text: String): String = buildString {
+            for (byte in text.encodeToByteArray()) {
+                val code = byte.toInt() and 0xff
+                val char = code.toChar()
+                if (code < 128 && (char.isLetterOrDigit() || char in "_-!.~'()*/;:@&=+$,")) append(char)
+                else append('%').append(code.toString(16).uppercase().padStart(2, '0'))
+            }
+        }
         val brokenEscape = Regex("%(?![0-9A-Fa-f]{2})")
         val pattern = Regex("(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?")
     }
