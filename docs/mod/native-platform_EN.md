@@ -6,7 +6,7 @@ A source that can search and play is already useful. To make people forget it is
 
 This tutorial goes through these things one by one: where each method shows up in the app, why it is written this way, what the app does for you when something goes wrong, and what is left to you. It ends with a checklist to go through before you publish.
 
-All the code is in [native-platform.js](./examples/native-platform.js), so you can read it side by side. On the phone you can also open **Settings → Mods → New mod** and pick **A complete music platform** as a starting point. The server in the example is made up, so it plays nothing until you put in your own. [Section 6 of the developer guide](./guide_EN.md#6-music-sources) explains every field in full.
+All the code is in [native-platform.js](./examples/native-platform.js), so you can read it side by side. On the phone you can also open **Settings → Mods → New mod** and pick **Full music platform** as a starting point. The server in the example is made up, so it plays nothing until you put in your own. [Section 6 of the developer guide](./guide_EN.md#6-music-sources) explains every field in full.
 
 - [Three things to remember](#three-things-to-remember)
 - [Which method shows up where](#which-method-shows-up-where)
@@ -375,6 +375,8 @@ neri.ui.snackbar({
 ```
 
 Do not `await` it here. It only finishes when the message is gone, and the button for sending the comment would keep spinning until then.
+
+When the button has a `url`, the mod also needs the permission `ui.share`. Without it a tap does nothing and only leaves a line in the log. The buttons of `refused` and `notice` do not need it, because the app opens those pages itself.
 
 To decide whether to say something, ask yourself: would people do the wrong thing without it?
 

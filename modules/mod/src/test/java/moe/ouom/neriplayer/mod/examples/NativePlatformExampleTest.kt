@@ -282,9 +282,7 @@ class NativePlatformExampleTest {
         assertNull("no empty parameter for the first level", requests.last().url.queryParameter("parent"))
         ask("comment") { target(); put("text", "我也觉得"); put("replyTo", "5") }
         harness.waitFor("the snackbar") { harness.services.snackbars.isNotEmpty() }
-        val snackbar = harness.services.snackbars.single()
-        assertTrue(snackbar.text, "审核" in snackbar.text)
-        assertEquals("看看规则", snackbar.action)
+        assertTrue("审核" in harness.services.snackbars.single().text)
         assertEquals("", harness.log(ID))
     }
 

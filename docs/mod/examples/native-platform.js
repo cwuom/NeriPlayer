@@ -313,7 +313,7 @@ neri.source({
   async comment(what, text, replyTo) {
     const { held } = await api(`${target(what)}/comments`, { body: { text, replyTo } })
     // 发出去了却看不到，用户会以为没发成，再发一遍
-    if (held) tell({ text: '评论已经提交，审核以后别人才能看到', icon: 'Info', action: { title: '看看规则', url: `${SITE}/rules` }, duration: 'long' })
+    if (held) tell({ text: '评论已经提交，审核以后别人才能看到', icon: 'Info', duration: 'long' })
   },
   likeComment: (what, id, liked) => api(`${target(what)}/comments/${encode(id)}/like`, { body: { liked } }),
 
