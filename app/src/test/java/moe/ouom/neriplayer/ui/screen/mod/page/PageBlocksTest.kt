@@ -287,7 +287,7 @@ class PageBlocksTest {
     @Test
     fun aSwipeThatIsOffDoesNothing() {
         val off = ModPageButton("移除", enabled = false, action = tap(5))
-        show(ListBlock("l", listOf(PageRow("1", "晴天", swipe = PageSwipe(ModPageButton("收藏", action = tap(4)), off)))))
+        show(ListBlock("l", listOf(PageRow("1", "晴天", action = tap(1), swipe = PageSwipe(ModPageButton("收藏", action = tap(4)), off)))))
         rule.onNodeWithText("晴天").performTouchInput { swipeLeft() }
         settle(2_000)
         untouched(5)
