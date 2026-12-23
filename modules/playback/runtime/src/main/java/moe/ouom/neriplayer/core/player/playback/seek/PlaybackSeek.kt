@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
+import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
@@ -226,7 +227,8 @@ internal class PlaybackSeek(
         if (playerPreferences.lyricOutput.lyriconEnabled) {
             LyriconManager.setPosition(positionMs)
         }
-        externalLyricOutput.updateLine(positionMs)
+        externalLyricOutput.updateLine(positionMs, fromSeek = true)
+        FloatingLyricsOverlayManager.seekLyricClock(positionMs)
         runtimeSession.playbackStatsOwner.onManualSeek(positionMs)
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
     }

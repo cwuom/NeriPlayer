@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">Terjemahan mengikuti lembut di bawah</string>
     <string name="settings_floating_lyrics_enable">Aktifkan lirik mengambang</string>
     <string name="settings_floating_lyrics_enable_desc">Pakai gaya lirik mengambang saat memutar</string>
+    <string name="settings_floating_lyrics_mode">Mode tampilan</string>
+    <string name="settings_floating_lyrics_mode_text">Teks horizontal</string>
+    <string name="settings_floating_lyrics_mode_side_island">Island samping</string>
+    <string name="settings_floating_lyrics_side_island_guide">Lirik tampil vertikal di sisi layar. Seret untuk menaikkan, menurunkan, atau memindahkannya ke sisi lain. Dorong ke tepi layar untuk melipatnya menjadi garis tipis, lalu ketuk garis itu untuk membukanya lagi.</string>
     <string name="settings_floating_lyrics_permission_required">Perlu izin tampil di atas aplikasi lain</string>
     <string name="settings_floating_lyrics_hide_in_app">Sembunyikan di aplikasi</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Hanya tampilkan di luar NeriPlayer</string>
