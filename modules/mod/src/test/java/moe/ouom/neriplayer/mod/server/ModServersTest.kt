@@ -161,6 +161,8 @@ class ModServersTest {
         val key = key()
         harness.manager.setGranted(ID, ModPermission.Server, false)
         closed()
+        // 写盘在后台进行，下次打开之前要先等它写完
+        harness.waitFor("the port on disk") { "$port" in folder.root.resolve("index.json").readText() }
         ModTestHarness(folder.root).use { next ->
             next.vault.sessions += harness.vault.sessions
             next.keepServers()

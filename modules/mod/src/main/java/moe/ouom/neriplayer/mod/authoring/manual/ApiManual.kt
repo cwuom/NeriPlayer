@@ -80,14 +80,16 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         val words = WORD.findAll(goal.lowercase()).flatMap { match ->
             if (match.value[0].code < FIRST_WIDE) listOf(match.value) else match.value.windowed(2)
         }.toSet()
-        val scores = HashMap<ApiTopic, Double>()
+        val scores = LinkedHashMap<ApiTopic, Double>()
         for (word in words) {
             val found = candidates.filter { word in texts.getValue(it) }
             // 哪里都有的词说明不了什么
             if (found.size > candidates.size / COMMON) continue
             found.forEach { scores.merge(it, ln(candidates.size / found.size.toDouble()) * if (word in it.about.lowercase()) 2 else 1, Double::plus) }
         }
-        return scores.entries.filter { it.value >= MIN_SCORE }.sortedByDescending { it.value }.take(limit).map { it.key }
+        // 分数一样时说明越短的越专一。先后要固定，同一句话每次得到的才一样
+        return scores.entries.filter { it.value >= MIN_SCORE }
+            .sortedWith(compareByDescending<Map.Entry<ApiTopic, Double>> { it.value }.thenBy { it.key.about.length }).take(limit).map { it.key }
     }
 
     /** 点开一条以后看到的内容。字段自己也可以再点开，所以只给一层，对象互相包含时也不会没完没了 */
