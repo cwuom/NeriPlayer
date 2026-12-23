@@ -2,11 +2,9 @@ package moe.ouom.neriplayer.ui.screen.mod.source
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -14,17 +12,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.mod.audio.LxPlatform
-import moe.ouom.neriplayer.mod.manifest.ModContributions
-import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModListKind
-import moe.ouom.neriplayer.mod.store.InstalledMod
-import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
 
 /** 模组标签存进顺序里的名字，后面跟着 [ModTab.id] */
@@ -36,9 +28,6 @@ internal const val MOD_TAB_ANCHOR = "mods"
 /** 洛雪脚本支持的平台不管来自几个脚本都是同一批，放在一个标签里 */
 private const val LX_TAB = "neri.lx"
 
-/** 够一个模组重新启动，又不至于让人以为页面卡住了 */
-private const val MOD_START_WAIT_MILLIS = 5_000L
-
 /** 探索页或媒体库里由模组占着的一个标签：一个音源、一个页面，或者洛雪脚本支持的全部平台 */
 internal data class ModTab(val id: String, val name: String, val sources: List<ModSourceEntry>) {
     val key: String get() = MOD_TAB_PREFIX + id
@@ -47,45 +36,17 @@ internal data class ModTab(val id: String, val name: String, val sources: List<M
 /** 标签的先后跟着 [sources] 走 */
 internal fun modTabs(sources: List<ModSourceEntry>): List<ModTab> =
     sources.groupBy { if (LxPlatform.ofSource(it.id) == null) it.id else LX_TAB }.map { (id, entries) ->
-        ModTab(tabIdOf(id), entries.first().family, entries)
+        // 顺序是用逗号连起来存的
+        ModTab(id.replace(",", "%2C"), entries.first().family, entries)
     }
 
-/** 顺序是用逗号连起来存的，名字里不能有逗号 */
-private fun tabIdOf(id: String) = id.replace(",", "%2C")
-
-/** 顺序还没读出来时返回 null。没有模组时什么也不读 */
+/** 模组或者它们的顺序还没读出来时返回 null。没有模组时不读顺序 */
 @Composable
 internal fun rememberModTabs(vararg methods: String): List<ModTab>? {
-    if (rememberModSources(*methods).isEmpty()) return emptyList()
+    if (rememberModSources(*methods)?.isEmpty() == true) return emptyList()
     val sources = rememberOrderedModSources(*methods) ?: return null
     return remember(sources) { modTabs(sources) }
 }
-
-/**
- * 现在不在、但过一会儿会回来的标签：模组还没读出来，或者刚更新完、正在重新启动。
- * 用户停在那里时要等它，不能当成已经没有了，换到别的标签上。启动不起来的只等 [MOD_START_WAIT_MILLIS]
- */
-@Composable
-internal fun rememberReturningModTabs(): (String) -> Boolean {
-    val manager = (LocalSongMenuMods.current ?: AppContainer.mods).manager
-    val mods by manager.mods.collectAsStateWithLifecycle()
-    val ready by produceState(manager.isLoaded, manager) {
-        manager.awaitLoaded()
-        value = true
-    }
-    val starting = remember(mods) { startingModTabs(mods) }
-    var patient by remember(starting) { mutableStateOf(starting.isNotEmpty()) }
-    LaunchedEffect(starting) {
-        delay(MOD_START_WAIT_MILLIS)
-        patient = false
-    }
-    return remember(starting, ready, patient) { { id -> !ready || patient && id.substringBefore('/') in starting } }
-}
-
-/** 开着、但启动以后还没有说自己有什么的模组，值是它们标签名字的开头 */
-internal fun startingModTabs(mods: List<InstalledMod>): Set<String> =
-    mods.filter { it.running && it.contributions == ModContributions() }
-        .mapTo(HashSet()) { if (it.manifest.kind == ModKind.Lx) LX_TAB else tabIdOf(it.id) }
 
 /** 一个标签里的来源，一定不是空的。标签已经不在了时返回 null */
 @Composable

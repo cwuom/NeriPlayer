@@ -8,13 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,10 +32,8 @@ class LibraryModTabReturnTest {
     private var tabs by mutableStateOf(order(builtIn + music, loaded = true))
     private var inPlaylist by mutableStateOf(false)
     private lateinit var pager: PagerState
-    private lateinit var scope: CoroutineScope
 
-    private fun order(tabs: List<LibraryTab>, loaded: Boolean, returning: Boolean = false) =
-        LibraryTabOrder(tabs, loaded, customized = false, returning = { returning }, save = { true }, reset = { true })
+    private fun order(tabs: List<LibraryTab>, loaded: Boolean) = LibraryTabOrder(tabs, loaded, customized = false, save = { true }, reset = { true })
 
     /** 和媒体库外层一样：打开歌单时这一页拆掉，返回时用保存下来的状态重新搭 */
     @Composable
@@ -46,7 +41,6 @@ class LibraryModTabReturnTest {
         val holder = rememberSaveableStateHolder()
         if (!inPlaylist) holder.SaveableStateProvider("library") {
             val shown = tabs.tabs
-            scope = rememberCoroutineScope()
             pager = rememberPagerState(libraryTabPageOf(shown, selected)) { shown.size }
             keepPagerOnTabAcrossReorder(pager, shown, holdTab = selected != null)
             LibraryPagerTabSync(pager, tabs, selected) { selected = it }
@@ -87,40 +81,46 @@ class LibraryModTabReturnTest {
         assertEquals(LibraryTab.LOCAL, tabs.tabs[pager.currentPage])
     }
 
+    /** 排在第一位时分页不用挪，页码一直是 0 */
     @Test
-    fun `a mod that is starting again gets its place back`() {
+    fun `a first tab that goes away does not pull the user back later`() {
+        tabs = order(listOf<LibraryTab>(music) + builtIn, loaded = true)
         rule.setContent { Library() }
-        rule.runOnIdle { tabs = order(builtIn, loaded = true, returning = true) }
-        rule.waitForIdle()
-        assertEquals("it is only gone for a moment", music, selected)
-
-        rule.runOnIdle { tabs = order(builtIn + music, loaded = true) }
-        rule.waitForIdle()
-        assertEquals(music, selected)
-        assertEquals(music, tabs.tabs[pager.currentPage])
-    }
-
-    @Test
-    fun `turning the page while waiting is a choice`() {
-        rule.setContent { Library() }
-        rule.runOnIdle { tabs = order(builtIn, loaded = true, returning = true) }
-        rule.runOnIdle { scope.launch { pager.animateScrollToPage(1) } }
-        rule.waitForIdle()
-        assertEquals(LibraryTab.FAVORITE, selected)
-
-        rule.runOnIdle { tabs = order(builtIn + music, loaded = true) }
-        rule.waitForIdle()
-        assertEquals("the mod coming back does not pull the user away", LibraryTab.FAVORITE, selected)
-        assertEquals(LibraryTab.FAVORITE, tabs.tabs[pager.currentPage])
-    }
-
-    @Test
-    fun `a mod that does not start in time leaves the first tab open`() {
-        rule.setContent { Library() }
-        rule.runOnIdle { tabs = order(builtIn, loaded = true, returning = true) }
-        rule.waitForIdle()
         rule.runOnIdle { tabs = order(builtIn, loaded = true) }
         rule.waitForIdle()
         assertEquals(LibraryTab.LOCAL, selected)
+
+        rule.runOnIdle { tabs = order(listOf<LibraryTab>(music) + builtIn, loaded = true) }
+        rule.waitForIdle()
+        assertEquals("the user stays where the page went", LibraryTab.LOCAL, selected)
+        assertEquals(LibraryTab.LOCAL, tabs.tabs[pager.currentPage])
+    }
+
+    @Test
+    fun `a tab in the middle that goes away opens the first one`() {
+        tabs = order(listOf(LibraryTab.LOCAL, music, LibraryTab.FAVORITE), loaded = true)
+        rule.setContent { Library() }
+        rule.runOnIdle { tabs = order(listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE), loaded = true) }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.LOCAL, selected)
+        assertEquals(LibraryTab.LOCAL, tabs.tabs[pager.currentPage])
+    }
+
+    /** 国内和海外的标签不一样，用户选的地区读出来之前不能算数 */
+    @Test
+    fun `a built in tab that is not known yet is not given up`() {
+        selected = LibraryTab.NETEASE
+        rule.setContent { Library() }
+        rule.runOnIdle { inPlaylist = true }
+        rule.runOnIdle {
+            tabs = order(listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE), loaded = false)
+            inPlaylist = false
+        }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.NETEASE, selected)
+        rule.runOnIdle { tabs = order(builtIn, loaded = true) }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.NETEASE, selected)
+        assertEquals(LibraryTab.NETEASE, tabs.tabs[pager.currentPage])
     }
 }

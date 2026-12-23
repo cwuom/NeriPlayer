@@ -26,7 +26,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import androidx.compose.runtime.CompositionLocalProvider
-import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.region.rememberInternationalSetting
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,7 +47,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import moe.ouom.neriplayer.ui.component.common.awaitNextPage
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.component.navigation.useCompactHeader
@@ -199,9 +198,8 @@ internal fun rememberHotPlaylists(
 /**
  * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
  * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
- * 分页挪到原标签后页码变化会再触发一次回报。
- * 模组的标签要等它们的顺序读出来才有，刚更新的模组还要等它重新启动。这时找不到不等于没有了，
- * 既不挪也不回报，否则从歌单返回会落到第一个标签。等的时候用户自己翻了页，就听用户的。
+ * 分页挪到原标签后页码变化会再触发一次回报。原来的标签没有了就打开第一个。
+ * 标签由好几处的设置合成，读齐之前找不到不等于没有了，既不挪也不回报，否则从模组的歌单返回会落到第一个标签。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -212,10 +210,8 @@ internal fun LibraryPagerTabSync(
     onTabChange: (LibraryTab) -> Unit
 ) {
     val orderedTabs = tabOrder.tabs
-    val waiting = initialTab != null && initialTab.asVisibleLibraryTab() !in orderedTabs && (!tabOrder.loaded || tabOrder.returning(initialTab))
-    if (waiting) LaunchedEffect(pagerState, orderedTabs) {
-        orderedTabs.getOrNull(pagerState.awaitNextPage())?.let(onTabChange)
-    }
+    val missing = initialTab != null && initialTab.asVisibleLibraryTab() !in orderedTabs
+    val waiting = missing && !tabOrder.loaded
     LaunchedEffect(initialTab, orderedTabs, waiting) {
         if (waiting) return@LaunchedEffect
         val targetPage = libraryTabPageOf(orderedTabs, initialTab)
@@ -224,13 +220,14 @@ internal fun LibraryPagerTabSync(
         }
     }
     var reportedTabs by remember { mutableStateOf(orderedTabs) }
-    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded, waiting) {
+    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded, missing) {
         // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
         if (waiting || initialTab == null && !tabOrder.loaded) return@LaunchedEffect
-        if (reportedTabs != orderedTabs) {
-            reportedTabs = orderedTabs
-            if (initialTab != null) return@LaunchedEffect
-        }
+        val moved = reportedTabs != orderedTabs
+        reportedTabs = orderedTabs
+        // 不能等页码变化：分页可能本来就在第一页，宿主会一直记着已经没有的标签，它再出现时就把用户拉走
+        if (missing) onTabChange(orderedTabs.first())
+        if (missing || moved && initialTab != null) return@LaunchedEffect
         val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (currentTab != initialTab) {
             onTabChange(currentTab)
@@ -304,7 +301,7 @@ fun LibraryScreen(
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
     }
-    val tabOrder = rememberLibraryTabOrder(rememberIsInternational())
+    val tabOrder = rememberLibraryTabOrder(rememberInternationalSetting())
     val orderedTabs = tabOrder.tabs
     val initialPage = remember(orderedTabs, initialTab) {
         libraryTabPageOf(orderedTabs, initialTab)

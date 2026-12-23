@@ -203,6 +203,20 @@ class ModManagerTest {
         assertEquals("the script on disk still matches", "old", who(harness.create()))
     }
 
+    /** 空间满了时自带模组同步不了，已经装好的还要能用，也不能让等着它们的页面一直等 */
+    @Test
+    fun modsStillWorkWhenTheBundledOnesCannotBeSynced() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        harness.waitFor("the index on disk") { folder.root.resolve("index.json").run { exists() && "Who" in readText() } }
+        // 一个文件夹既读不出来也写不进去
+        val stamp = folder.root.resolve("bundle.txt")
+        assertTrue(stamp.delete() && stamp.mkdirs())
+        val restarted = harness.create()
+        assertTrue(restarted.isLoaded)
+        assertEquals("ok", who(restarted))
+        harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
+    }
+
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
         val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
