@@ -33,7 +33,7 @@ internal data class AdvancedLyricsPreparationInput(
 internal class AdvancedLyricsPreparationCache(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** 同一首歌原来那份歌词的准备状态 */
-    private val replacing: AdvancedLyricsPreparationCache? = null,
+    var replacing: AdvancedLyricsPreparationCache? = null,
     private val build: (AdvancedLyricsPreparationInput) -> SyncedLyrics = ::buildPreparedAdvancedLyrics
 ) {
     private val entries = mutableListOf<AdvancedLyricsPreparationEntry>()

@@ -6,73 +6,48 @@ import moe.ouom.neriplayer.lyrics.align.characterKind
 
 class ChineseScriptConverter internal constructor(private val table: ChineseScriptTable) {
 
-    /** 每一项是同一时刻显示的文字，原文和译文各占一行 */
-    fun forLyrics(texts: List<String>): ((String) -> String)? {
-        val moments = texts.distinct().map { it.split('\n') }
-        val lines = moments.flatten().distinct()
-        val chinese = lines.filter(::isChinese)
-        if (isForeignSong(chinese, foreignLines = lines.count(::isForeign))) return null
-        val leanings = chinese.map(table::leaning)
-        if (leanings.none { it > 0 }) return null
-        val mostlySource = leanings.sum() > 0
-        val originalsLead = moments.sumOf { originalsLead(it) }
-        return { text ->
-            val moment = text.split('\n')
-            val original = hanOnlyOriginal(moment, originalsLead)
-            moment.mapIndexed { index, line -> if (index == original) line else convertLine(line, mostlySource) }.joinToString("\n")
-        }
-    }
-
+    /** 每一行转换前后长度不变，逐字时间仍然对得上 */
     fun convert(lyrics: List<LyricEntry>): List<LyricEntry> {
-        val moments = lyrics.sameTimeRuns()
-        val text = forLyrics(moments.map { moment -> moment.joinToString("\n") { it.text } })
-        val translation = forLyrics(lyrics.mapNotNull(LyricEntry::translation))
-        if (text == null && translation == null) return lyrics
-        val texts = moments.flatMap { moment -> moment.map(LyricEntry::text).convertedTogether("\n", text ?: { it }) }
-        return lyrics.zip(texts) { entry, shown ->
-            entry.copy(text = shown, translation = entry.translation?.let { translation?.invoke(it) ?: it })
+        val opens = lyrics.indices.map { it == 0 || lyrics[it].startTimeMs != lyrics[it - 1].startTimeMs }
+        val texts = convertTexts(lyrics.map { it.text }, opens)
+        val translations = convertTexts(lyrics.map { it.translation.orEmpty() }, lyrics.map { true })
+        val shown = lyrics.mapIndexed { index, entry ->
+            entry.copy(text = texts[index], translation = entry.translation?.let { translations[index] })
         }
+        return if (shown == lyrics) lyrics else shown
     }
 
-    private fun convertLine(line: String, mostlySource: Boolean): String {
-        if (!isChinese(line)) return line
-        val leaning = table.leaning(line)
-        return if (leaning > 0 || leaning == 0 && mostlySource) table.convert(line) else line
+    /** [opens] 表示这一项是不是所在时刻的第一项 */
+    private fun convertTexts(texts: List<String>, opens: List<Boolean>): List<String> {
+        val lines = texts.mapIndexed { index, text ->
+            text.split('\n').mapIndexed { row, line -> ShownLine(line, opensMoment = opens[index] && row == 0) }
+        }
+        val (first, rest) = lines.flatten().distinct().partition { it.opensMoment }.toList().map(::LyricPart)
+        val chinese = first.chinese(beside = rest) + rest.chinese(beside = first)
+        val leanings = chinese.associateWith { table.leaning(it.text) }
+        val mostlySource = leanings.values.sum() > 0
+        val converted = leanings.filterValues { it > 0 || it == 0 && mostlySource }.mapValues { table.convert(it.key.text) }
+        return lines.map { shown -> shown.joinToString("\n") { converted[it] ?: it.text } }
     }
 }
 
-/** 连起来才选得对字；转换前后长度不变，可以按原来的位置切回去 */
-fun List<String>.convertedTogether(separator: String, convert: (String) -> String): List<String> {
-    val converted = convert(joinToString(separator))
-    var start = 0
-    return map { part -> converted.substring(start, start + part.length).also { start += part.length + separator.length } }
+private data class ShownLine(val text: String, val opensMoment: Boolean)
+
+/** 同一时刻的第一行是一份，后面的行是另一份。原文和译文的先后整首歌都一样，分开判断才认得出只有汉字的日文原文 */
+private class LyricPart(lines: List<ShownLine>) {
+    private val foreignLines = lines.count { isForeign(it.text) }
+    private val hanOnly = lines.filter { isChinese(it.text) }
+    private val foreign = foreignLines > 0 &&
+        (isSparseBeside(foreignLines) || hanOnly.none { line -> line.text.any { it in CHINESE_ONLY_CHARACTERS } })
+
+    fun chinese(beside: LyricPart): List<ShownLine> =
+        if (foreign || beside.foreign && isSparseBeside(beside.foreignLines)) emptyList() else hanOnly
+
+    private fun isSparseBeside(foreignLines: Int): Boolean = hanOnly.size * 2 <= foreignLines
 }
 
-// “運命”“東京”这样只有汉字的日文，单看分不出是不是中文。歌里夹着译文时，译文的行数和原文差不多，也总会用到日文不写的字
+// 原文和译文混在同一份里时，“運命”“東京”这样的句子分不出是哪种语言，要看有没有日文不写的字
 private const val CHINESE_ONLY_CHARACTERS = "你妳您们們这這吗嗎吧呢啊她它什麼很怎"
-
-private fun isForeignSong(hanOnly: List<String>, foreignLines: Int): Boolean = foreignLines > 0 &&
-    (hanOnly.size * 2 <= foreignLines || hanOnly.none { line -> line.any { it in CHINESE_ONLY_CHARACTERS } })
-
-/** 大于零表示原文排在译文前面，小于零表示排在后面 */
-private fun originalsLead(moment: List<String>): Int =
-    (if (isForeign(moment.first())) 1 else 0) - (if (isForeign(moment.last())) 1 else 0)
-
-/** 原文和译文都只有汉字时，照其他句子的先后顺序认出哪一行是原文 */
-private fun hanOnlyOriginal(moment: List<String>, originalsLead: Int): Int? = when {
-    moment.size < 2 || originalsLead == 0 || moment.any(::isForeign) -> null
-    originalsLead > 0 -> 0
-    else -> moment.lastIndex
-}
-
-private fun List<LyricEntry>.sameTimeRuns(): List<List<LyricEntry>> {
-    val runs = ArrayList<MutableList<LyricEntry>>()
-    forEach { entry ->
-        val run = runs.lastOrNull()?.takeIf { it[0].startTimeMs == entry.startTimeMs }
-        if (run == null) runs += mutableListOf(entry) else run += entry
-    }
-    return runs
-}
 
 private fun isForeign(line: String): Boolean = line.any { characterKind(it) == CharacterKind.KANA || it in '가'..'힣' }
 

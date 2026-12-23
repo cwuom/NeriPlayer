@@ -55,11 +55,12 @@ internal data class LoadedLyricsState(
     private var convertedBefore: ConvertedLyrics? = null
 
     fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
-        converted.by(converter) ?: convertedBy(converter).also { converted = ConvertedLyrics(converter, it) }
+        converted?.takeIf { it.converter === converter }?.state
+            ?: convertedBy(converter).also { converted = ConvertedLyrics(converter, it) }
 
     // rawLyrics 留着原文：高级歌词要先解析它，解析完才换字形
     private fun convertedBy(converter: ChineseScriptConverter): LoadedLyricsState {
-        val replaced = convertedBefore.by(converter) ?: this
+        val replaced = (converted ?: convertedBefore)?.state ?: this
         return copy(
             lyrics = converter.convert(lyrics),
             translatedLyrics = converter.convert(translatedLyrics),
@@ -69,6 +70,8 @@ internal data class LoadedLyricsState(
             it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = replaced.advancedLyricsPreparation) { input ->
                 buildPreparedAdvancedLyrics(input).inScript(converter)
             }
+            // 一直开着转换时原文没有排过版，关掉的瞬间先留着转换过的
+            advancedLyricsPreparation.replacing = it.advancedLyricsPreparation
         }
     }
 
@@ -95,9 +98,6 @@ internal data class LoadedLyricsState(
 }
 
 private class ConvertedLyrics(val converter: ChineseScriptConverter, val state: LoadedLyricsState)
-
-private fun ConvertedLyrics?.by(converter: ChineseScriptConverter): LoadedLyricsState? =
-    if (this?.converter === converter) state else null
 
 internal fun LoadedLyricsState.effectivePhoneticLyrics(): List<LyricEntry> =
     resolveEffectivePhoneticLyrics(rawPhoneticLyrics, phoneticLyrics, embeddedPhoneticLyrics)

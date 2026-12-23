@@ -858,7 +858,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 6. 歌词卡片通过 `FileProvider` 分享缓存文件。修改输出位置时，同步检查 `file_paths.xml` 和缓存清理。
 7. 简繁转换由 `lyric_chinese_conversion_enabled` 设置控制，只在显示时进行：播放页经 `LoadedLyricsState.inScript`，悬浮、蓝牙等外部歌词经 `ReaderLyricScript`。保存、下载、编辑、局域网共享和逐字对齐一律使用原文；歌词卡片和复制的文字与页面上显示的一致。
 8. 转换表 `modules/lyrics/src/main/resources/chinese-script/` 由 `python3 -B tools_pub/lyrics/chinese_script_tables.py` 从固定版本的 OpenCC 词典生成，不要手改。换字前后长度必须一致，否则逐字时间会错位。简转繁只保留逐字转换会转错的词，以及防止跨词误配的常用词（少了“思念”，“思念的”会变成“思唸的”）。
-9. 日文和韩文歌里也有只写汉字的句子，不能当成中文转换。歌里有假名或谚文时，要出现日文不写的字（你、这、们等）才认为夹着中文译文；同一时刻的原文和译文都只有汉字时，照其他句子的先后顺序认出原文。
+9. 日文和韩文歌里也有只写汉字的句子，不能当成中文转换。原文和译文的先后整首歌都一样，所以把同一时刻的第一行归为一份，后面的行归为另一份，各自判断是不是中文。没有假名和谚文的那一份，行数要超过另一份外文行的一半才算译文；原文和译文混在同一份里时，还要出现日文不写的字（你、这、们等）。
 
 #### 10. 修改存储占用与缓存清理
 

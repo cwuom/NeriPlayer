@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.lyrics.parser.isLyricCreditMetadataLine
 import moe.ouom.neriplayer.lyrics.parser.isLyricCreditOrNoticeLine
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -14,8 +13,17 @@ class ChineseScriptConverterTest {
     private val taiwan = ChineseScript.TAIWAN.converter
     private val hongKong = ChineseScript.HONG_KONG.converter
 
-    private fun ChineseScriptConverter.read(vararg lines: String): List<String> =
-        lines.map(checkNotNull(forLyrics(lines.toList())))
+    private fun lyricsOf(vararg texts: String) =
+        texts.mapIndexed { index, text -> LyricEntry(text, index * 1_000L, (index + 1) * 1_000L) }
+
+    private fun ChineseScriptConverter.read(vararg texts: String): List<String> = convert(lyricsOf(*texts)).map { it.text }
+
+    private fun assertLeftAlone(converter: ChineseScriptConverter, vararg texts: String) {
+        val lyrics = lyricsOf(*texts)
+        assertSame(lyrics, converter.convert(lyrics))
+    }
+
+    private fun moment(start: Long, vararg lines: String) = lines.map { LyricEntry(it, start, start + 1_000L) }
 
     @Test
     fun `lyrics from Taiwan and Hong Kong read naturally in simplified`() {
@@ -40,9 +48,9 @@ class ChineseScriptConverterTest {
 
     @Test
     fun `lyrics already written for the reader are left alone`() {
-        assertNull(taiwan.forLyrics(listOf("皇后說的話", "公里外的你", "看著我")))
-        assertNull(hongKong.forLyrics(listOf("皇后說的話", "群裡的人")))
-        assertNull(simplified.forLyrics(listOf("皇后说的话", "著名的你", "乾坤")))
+        assertLeftAlone(taiwan, "皇后說的話", "公里外的你", "看著我")
+        assertLeftAlone(hongKong, "皇后說的話", "群裡的人")
+        assertLeftAlone(simplified, "皇后说的话", "著名的你", "乾坤")
     }
 
     @Test
@@ -56,20 +64,20 @@ class ChineseScriptConverterTest {
 
     @Test
     fun `Japanese and Korean keep their own characters`() {
-        val japanese = listOf("時間が流れて", "運命", "愛してる", "君の声が", "会いたい")
-        assertNull(simplified.forLyrics(japanese))
-        assertNull(taiwan.forLyrics(japanese + "未来"))
+        val japanese = arrayOf("時間が流れて", "運命", "愛してる", "君の声が", "会いたい")
+        assertLeftAlone(simplified, *japanese)
+        assertLeftAlone(taiwan, *japanese, "未来")
         assertEquals(listOf("사랑해 愛", "我爱你", "I love you"), simplified.read("사랑해 愛", "我愛你", "I love you"))
-        assertNull(simplified.forLyrics(listOf("사랑해", "運命", "愛", "보고 싶어")))
+        assertLeftAlone(simplified, "사랑해", "運命", "愛", "보고 싶어")
     }
 
     @Test
     fun `a Japanese song with many kanji-only lines is not taken for Chinese`() {
-        val kana = listOf("君の声が", "会いたい", "愛してる", "夢を見た")
-        assertNull(simplified.forLyrics(listOf("運命", "時間", "東京") + kana))
-        assertNull(simplified.forLyrics(listOf("運命", "時間", "東京", "無我夢中", "前時代的境界線") + kana.take(2)))
-        assertNull(taiwan.forLyrics(listOf("未来", "世界", "恋愛") + kana))
-        assertEquals(listOf("命运", "时间", "这是东京"), simplified.read("命運", "時間", "這是東京", *kana.toTypedArray()).take(3))
+        val kana = arrayOf("君の声が", "会いたい", "愛してる", "夢を見た")
+        assertLeftAlone(simplified, "運命", "時間", "東京", *kana)
+        assertLeftAlone(simplified, "運命", "時間", "東京", "無我夢中", "前時代的境界線", "君の声が", "会いたい")
+        assertLeftAlone(taiwan, "未来", "世界", "恋愛", *kana)
+        assertEquals(listOf("命运", "时间", "这是东京"), simplified.read("命運", "時間", "這是東京", *kana).take(3))
     }
 
     @Test
@@ -92,7 +100,6 @@ class ChineseScriptConverterTest {
 
     @Test
     fun `a Japanese line in kanji only is told apart from the translation shown with it`() {
-        fun moment(start: Long, vararg lines: String) = lines.map { LyricEntry(it, start, start + 1_000L) }
         val translationBelow = moment(0L, "時間が流れて", "時間流逝") + moment(1_000L, "運命", "命運") + moment(2_000L, "君の声が", "妳的聲音")
         assertEquals(
             listOf("時間が流れて", "时间流逝", "運命", "命运", "君の声が", "你的声音"),
@@ -103,8 +110,39 @@ class ChineseScriptConverterTest {
             listOf("时间流逝", "時間が流れて", "命运", "運命", "你的声音", "君の声が"),
             simplified.convert(translationAbove).map { it.text }
         )
+        val untranslated = moment(0L, "君の声が", "妳的聲音") + moment(1_000L, "運命")
+        assertEquals(listOf("君の声が", "你的声音", "運命"), simplified.convert(untranslated).map { it.text })
         val credits = moment(0L, "作詞：林夕", "作曲：陳輝陽") + moment(1_000L, "我愛妳")
         assertEquals(listOf("作词：林夕", "作曲：陈辉阳", "我爱你"), simplified.convert(credits).map { it.text })
+    }
+
+    @Test
+    fun `a translation is recognised by its place even without a character that only Chinese uses`() {
+        assertEquals(
+            listOf("時間が流れて", "时间流逝", "愛してる", "深爱着"),
+            simplified.convert(moment(0L, "時間が流れて", "時間流逝") + moment(1_000L, "愛してる", "深愛著")).map { it.text }
+        )
+        assertEquals(listOf("時間が流れて\n时间流逝", "愛してる\n深爱着"), simplified.read("時間が流れて\n時間流逝", "愛してる\n深愛著"))
+        val backingVocals = moment(0L, "君の声が", "運命") + moment(1_000L, "会いたい") + moment(2_000L, "愛してる") + moment(3_000L, "夢を見た")
+        assertSame(backingVocals, simplified.convert(backingVocals))
+    }
+
+    @Test
+    fun `a Chinese song with a few translated Japanese lines is converted as a whole`() {
+        val lyrics = moment(0L, "我們的愛") + moment(1_000L, "愛してる", "深愛著") + moment(2_000L, "這樣的夜", "以後的夜")
+        assertEquals(
+            listOf("我们的爱", "愛してる", "深爱着", "这样的夜", "以后的夜"),
+            simplified.convert(lyrics).map { it.text }
+        )
+        assertEquals(listOf("我們的愛\n以後"), taiwan.read("我们的爱\n以后"))
+    }
+
+    @Test
+    fun `a Japanese line in kanji only has no say in how its translation is written`() {
+        assertEquals(
+            listOf("ありがとう", "我們", "愛情", "以後"),
+            taiwan.convert(moment(0L, "ありがとう", "我们") + moment(1_000L, "愛情", "以后")).map { it.text }
+        )
     }
 
     @Test

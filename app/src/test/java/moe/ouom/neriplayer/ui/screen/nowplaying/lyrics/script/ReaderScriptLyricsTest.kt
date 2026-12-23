@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
 import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
+import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLrc
 import moe.ouom.neriplayer.lyrics.script.ChineseScript
 import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationInput
@@ -78,11 +79,15 @@ class ReaderScriptLyricsTest {
         embeddedPhoneticLyrics = emptyList()
     )
 
+    private fun LoadedLyricsState.advancedEntry() = advancedLyricsPreparation.entryFor(
+        AdvancedLyricsPreparationInput(rawLyrics, rawTranslatedLyrics, lyrics, emptyList(), false)
+    )
+
+    private fun LoadedLyricsState.onScreen(): SyncedLyrics = advancedLyricsPreparation.shown(advancedEntry())
+
     private fun LoadedLyricsState.advancedLines(): SyncedLyrics {
-        val input = AdvancedLyricsPreparationInput(rawLyrics, rawTranslatedLyrics, lyrics, emptyList(), false)
-        val entry = advancedLyricsPreparation.entryFor(input)
-        runBlocking { entry.prepare() }
-        return checkNotNull(entry.ready)
+        runBlocking { advancedEntry().prepare() }
+        return checkNotNull(advancedEntry().ready)
     }
 
     @Test
@@ -121,8 +126,6 @@ class ReaderScriptLyricsTest {
             ),
             lyricOffsetMs = 0L
         )
-        fun LoadedLyricsState.input() = AdvancedLyricsPreparationInput(rawLyrics, rawTranslatedLyrics, lyrics, emptyList(), false)
-        fun LoadedLyricsState.onScreen() = advancedLyricsPreparation.shown(advancedLyricsPreparation.entryFor(input()))
         val before = source.inScript(converter)
         val laidOut = before.advancedLines()
 
@@ -131,6 +134,37 @@ class ReaderScriptLyricsTest {
 
         assertEquals("以後的頭髮", (timed.advancedLines().lines.single() as KaraokeLine).syllables.joinToString("") { it.content })
         assertNotSame(laidOut, timed.onScreen())
+    }
+
+    @Test
+    fun `turning the conversion off or changing the script does not blank the lyrics`() {
+        val source = loaded(null, listOf(line))
+        val taiwan = source.inScript(converter).advancedLines()
+        assertSame(taiwan, source.onScreen())
+
+        val hongKong = source.inScript(ChineseScript.HONG_KONG.converter)
+        assertSame(taiwan, hongKong.onScreen())
+        val laidOut = hongKong.advancedLines()
+        assertSame(laidOut, source.onScreen())
+
+        assertEquals(listOf(SyncedLine("以后的头发", null, 0, 1_000)), source.advancedLines().lines)
+        assertNotSame(laidOut, source.onScreen())
+    }
+
+    @Test
+    fun `a word-timed Japanese line in kanji only keeps its characters beside a word-timed translation`() {
+        val lrc = """
+            [00:01.00]<00:01.00>君の<00:01.50>声が<00:02.00>
+            [00:01.00]<00:01.00>你的<00:01.50>声音<00:02.00>
+            [00:02.00]<00:02.00>未<00:02.50>来<00:03.00>
+            [00:02.00]<00:02.00>未<00:02.50>来<00:03.00>
+        """.trimIndent()
+        val shown = loaded(lrc, parseNeteaseLrc(lrc)).inScript(converter).advancedLines().lines
+
+        assertEquals(
+            listOf("君の声が", "你的聲音", "未来", "未來"),
+            shown.map { line -> (line as KaraokeLine).syllables.joinToString("") { it.content } }
+        )
     }
 
     @Test
