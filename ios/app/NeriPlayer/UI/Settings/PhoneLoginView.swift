@@ -63,9 +63,13 @@ struct PhoneLoginView: View {
                         Text("登录").fontWeight(.semibold)
                         if isBusy { ProgressView().padding(.leading, 6) }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 34)
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .disabled(isBusy || number.trimmed.isEmpty || secret.trimmed.isEmpty)
+                .listRowBackground(Color.clear)
+                .listRowInsets(.init())
             }
         }
         .animation(Motion.gentle, value: wait)

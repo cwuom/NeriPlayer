@@ -13,17 +13,17 @@ struct NetworkPage: View {
         Form {
             Section {
                 Button { editsProxy = true } label: {
-                    LabeledContent { if let route { Text(verbatim: route.uri) } else { Text("关闭") } } label: { Text("自定义代理").foregroundStyle(Color.primary) }
+                    LabeledContent { Group { if let route { Text(verbatim: route.uri) } else { Text("关闭") } }.foregroundStyle(.tint) } label: { Text("自定义代理").foregroundStyle(Color.primary) }
                 }
-            } footer: { Text("音乐请求和播放使用免认证代理，新连接马上生效。歌曲和模型的下载要重新打开应用后才换过来。") }
+            } footer: { Text("找歌和播放都走这个代理，换了马上生效；下载要重新打开应用后才换过来。不支持要密码的代理。") }
             Section {
                 Toggle("绕过系统代理", isOn: route == nil ? $settings.network.bypassesSystemProxy : .constant(false)).disabled(route != nil)
             } footer: { Text(route == nil ? "不走系统设置里的 HTTP 代理，重新打开应用后生效。" : "正在使用自定义代理") }
             Section {
                 Button { editsResolver = true } label: {
-                    LabeledContent { if let dns = settings.network.dns { Text(verbatim: dns.title) } else { Text("系统 DNS") } } label: { Text("DNS over HTTPS（DoH）").foregroundStyle(Color.primary) }
+                    LabeledContent { Group { if let dns = settings.network.dns { Text(verbatim: dns.title) } else { Text("系统 DNS") } }.foregroundStyle(.tint) } label: { Text("DNS over HTTPS（DoH）").foregroundStyle(Color.primary) }
                 }
-            } footer: { Text("新连接使用所选 DNS，代理连接由代理解析。连接局域网里的设备时，请填 IP 地址或 .local 结尾的名字。") }
+            } footer: { Text("加密查询网址，不容易被劫持。用代理时由代理来查。局域网里的设备请填 IP 地址或 .local 结尾的名字。") }
         }
         .navigationTitle("网络")
         .navigationBarTitleDisplayMode(.inline)
