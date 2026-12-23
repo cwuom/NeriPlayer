@@ -1,0 +1,11 @@
+{
+  "name": "Wave background",
+  "description": "Slow waves behind the player that rise with the sound. Needs Android 13 or later",
+  "height": "Height of the waves",
+  "palette": {
+    "title": "Colors",
+    "sea": "Sea",
+    "dusk": "Dusk",
+    "moss": "Moss"
+  }
+}
