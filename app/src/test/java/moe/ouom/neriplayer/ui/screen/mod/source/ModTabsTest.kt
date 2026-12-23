@@ -14,16 +14,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModSourceTag
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTabOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +36,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -106,51 +110,45 @@ class ModTabsTest {
         assertEquals("searching is not a reason to be in Library", setOf("a.b", "c.d"), tabs!!.map { it.id }.toSet())
     }
 
-    /** 从歌单返回时媒体库重新搭一遍，标签不能先少一个再补上 */
+    /** 从歌单返回时媒体库重新搭一遍，标签不能先少一个再补上，也不能先换个位置 */
     @Test
     fun theTabsOfModsAreThereAtOnceWhenLibraryIsBuiltAgain() {
         val fake = FakeModPages()
-        fake.installed.value = listOf(
-            fake.mod(contributions = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists"))), permissions = setOf("source"))
-        )
+        val source = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
+        fake.installed.value = listOf(fake.mod(contributions = source, permissions = setOf("source")))
+        runBlocking { AppContainer.settingsRepo.setLibraryTabOrder(listOf("mod:a.b", "local", "favorite")) }
         var open by mutableStateOf(true)
-        val seen = mutableListOf<List<LibraryTab>>()
+        val seen = mutableListOf<LibraryTabOrder>()
         rule.setContent {
-            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { if (open) seen += rememberLibraryTabOrder(isInternational = false).tabs }
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { if (open) seen += rememberLibraryTabOrder(international = false) }
         }
-        rule.waitUntil(5_000) { seen.lastOrNull()?.contains(LibraryTab.Mod("a.b")) == true }
+        rule.waitUntil(5_000) { seen.lastOrNull()?.run { loaded && tabs.first() == LibraryTab.Mod("a.b") } == true }
         rule.runOnIdle { open = false }
         rule.runOnIdle {
             seen.clear()
             open = true
         }
         rule.waitForIdle()
-        assertTrue(seen.isNotEmpty())
-        assertEquals("every frame has it", emptyList<List<LibraryTab>>(), seen.filterNot { LibraryTab.Mod("a.b") in it })
+        assertEquals("every frame starts with it", listOf(LibraryTab.Mod("a.b")), seen.map { it.tabs.first() }.distinct())
     }
 
     @Test
-    fun theTabOfAModThatIsStartingIsWaitedForButNotForever() {
+    fun nothingCountsAsReadBeforeTheModsAndTheRegionAreKnown() {
         val fake = FakeModPages()
-        val up = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
-        fake.installed.value = listOf(fake.mod(contributions = up, permissions = setOf("source")))
-        var returning: (String) -> Boolean = { false }
-        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { returning = rememberReturningModTabs() } }
+        val known = MutableStateFlow<List<InstalledMod>?>(null)
+        `when`(fake.manager.steadyMods).thenReturn(known)
+        var region by mutableStateOf<Boolean?>(false)
+        lateinit var order: LibraryTabOrder
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { order = rememberLibraryTabOrder(region) } }
         rule.waitForIdle()
-        assertFalse("it is running and has said what it has", returning("a.b"))
+        assertFalse(order.loaded)
 
-        rule.runOnIdle { fake.installed.value = listOf(fake.mod("2", ModContributions(), setOf("source"))) }
+        known.value = emptyList()
+        rule.waitUntil(5_000) { order.loaded }
+        region = null
         rule.waitForIdle()
-        assertTrue(returning("a.b"))
-        assertTrue("its pages come back together with it", returning("a.b/library/x"))
-        assertFalse("a mod that is not installed", returning("c.d"))
-
-        rule.mainClock.advanceTimeBy(6_000)
-        rule.waitForIdle()
-        assertFalse("it does not start", returning("a.b"))
-        rule.runOnIdle { fake.installed.value = listOf(fake.mod("3", ModContributions(), setOf("source")).copy(enabled = false)) }
-        rule.waitForIdle()
-        assertFalse("switched off", returning("a.b"))
+        assertFalse(order.loaded)
+        assertTrue("built-in tabs are shown anyway", LibraryTab.LOCAL in order.tabs)
     }
 
     /** 旧版本里所有模组共用一个标签，更新以后它原地变成每个模组一个 */
@@ -168,7 +166,7 @@ class ModTabsTest {
         rule.setContent {
             CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
                 MaterialTheme {
-                    val order = rememberLibraryTabOrder(isInternational = false)
+                    val order = rememberLibraryTabOrder(international = false)
                     shown = order.tabs
                     LibraryMainTabs(order.tabs, 0, {})
                 }

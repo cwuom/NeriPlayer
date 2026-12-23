@@ -94,25 +94,28 @@ private fun lxSourceNames() = LxSourceNames(
     )
 )
 
+/** 模组还没读出来时返回 null */
 @Composable
-internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
-    val mods by (LocalSongMenuMods.current ?: AppContainer.mods).manager.mods.collectAsStateWithLifecycle()
+internal fun rememberModSources(vararg methods: String): List<ModSourceEntry>? {
+    val installed by (LocalSongMenuMods.current ?: AppContainer.mods).manager.steadyMods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
-    return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    return remember(installed, names.family) {
+        installed?.let { mods -> (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    }
 }
 
 /** 上次读到的顺序，再次进入页面时先用它，模组的标签从第一帧就在 */
 @Volatile
 private var lastModSourceOrder: List<String>? = null
 
-/** 按用户排的顺序。顺序还没读出来时返回 null，免得先打开一个排在后面的来源 */
+/** 按用户排的顺序。还没读出来时返回 null，免得先打开一个排在后面的来源 */
 @Composable
 internal fun rememberOrderedModSources(vararg methods: String): List<ModSourceEntry>? {
     val sources = rememberModSources(*methods)
     val saved = AppContainer.settingsRepo.sourceOrders
     val order by remember(saved) { saved.modSourceOrderFlow.onEach { lastModSourceOrder = it } }
         .collectAsStateWithLifecycle(initialValue = remember { lastModSourceOrder })
-    return remember(sources, order) { order?.let { modSourcesInOrder(sources, it) } }
+    return remember(sources, order) { order?.let { saved -> sources?.let { modSourcesInOrder(it, saved) } } }
 }
 
 /** 用户排过的在前面，后来安装的接在末尾 */

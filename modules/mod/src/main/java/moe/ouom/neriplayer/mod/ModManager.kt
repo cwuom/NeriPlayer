@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -218,6 +220,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val effects = EffectLedger(File(environment.directory, "effects.json"))
     private val settingWrites = Mutex()
     private val loaded = CompletableDeferred<Unit>()
+
+    /** 标签栏用的模组列表，还没读出来时是 null。更新模组时它的标签不会消失一下，见 [withoutGaps] */
+    val steadyMods: StateFlow<List<InstalledMod>?> = flow {
+        awaitLoaded()
+        emitAll(registry.mods.withoutGaps())
+    }.stateIn(scope, SharingStarted.Eagerly, null)
     private val today = MutableStateFlow("")
 
     @Volatile
@@ -244,8 +252,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
         registry.load()
         refreshToday()
-        syncedStamp = store.bundleStamp
-        val changed = syncScripts()
+        val changed = try {
+            syncedStamp = store.bundleStamp
+            syncScripts()
+        } catch (error: IOException) {
+            // 多半是空间满了。自带模组下次再同步，已经装好的照样能用
+            NPLogger.e("ModManager", "the bundled mods could not be synced", error)
+            emptyList()
+        }
         loaded.complete(Unit)
         changed.forEach { id -> scope.launch { activate(id) } }
     }

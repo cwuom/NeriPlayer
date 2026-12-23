@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.component.common.StoredTab
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
+import moe.ouom.neriplayer.ui.region.expectedInternational
 import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryMethods
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_ANCHOR
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_PREFIX
@@ -21,7 +22,6 @@ import moe.ouom.neriplayer.ui.screen.mod.source.installedMods
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabIcon
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
-import moe.ouom.neriplayer.ui.screen.mod.source.rememberReturningModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
 
@@ -98,12 +98,11 @@ private fun defaultLibraryTabs(isInternational: Boolean): List<LibraryTab> {
 /** 最后的 [MOD_TAB_ANCHOR] 是没排过的模组标签的位置 */
 private fun defaultTabKeys(isInternational: Boolean): List<String> = defaultLibraryTabs(isInternational).map { it.storageKey } + MOD_TAB_ANCHOR
 
-/** [returning] 判断现在找不到的标签是不是过一会儿还会回来。[save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
+/** [save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
 internal class LibraryTabOrder(
     val tabs: List<LibraryTab>,
     val loaded: Boolean,
     val customized: Boolean,
-    val returning: (LibraryTab) -> Boolean,
     val save: suspend (List<LibraryTab>) -> Boolean,
     val reset: suspend () -> Boolean
 )
@@ -112,24 +111,27 @@ internal class LibraryTabOrder(
 @Volatile
 private var lastTabOrder: List<String>? = null
 
-/** 媒体库和个性化设置里的排序共用。顺序没读出来时 [LibraryTabOrder.loaded] 为 false，不能保存 */
+/**
+ * 媒体库和个性化设置里的排序共用。[LibraryTabOrder.loaded] 为 false 时还有没读出来的，[LibraryTabOrder.tabs] 可能少了几个
+ *
+ * [international] 为 null 表示用户选的地区还没读出来，先按估计的来排
+ */
 @Composable
-internal fun rememberLibraryTabOrder(isInternational: Boolean): LibraryTabOrder {
+internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     val settings = AppContainer.settingsRepo
+    val isInternational = international ?: expectedInternational()
     val youtubeEnabled by settings.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val customOrder by remember(settings) { settings.libraryTabOrderFlow.onEach { lastTabOrder = it } }
         .collectAsStateWithLifecycle(initialValue = remember { lastTabOrder })
     val modTabs = rememberModTabs(*ModLibraryMethods)
     val signedOutTabs by rememberSignedOutLibraryTabs()
-    val returning = rememberReturningModTabs()
-    return remember(isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs, returning) {
+    return remember(international, isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
                 isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty()
             ),
-            loaded = customOrder != null && signedOutTabs != null && modTabs != null,
+            loaded = international != null && customOrder != null && signedOutTabs != null && modTabs != null,
             customized = !customOrder.isNullOrEmpty(),
-            returning = { it is LibraryTab.Mod && returning(it.tab) },
             save = { reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered, installedMods())
                 order != null && saveTabOrder("LibraryTabOrder") { settings.setLibraryTabOrder(order) }

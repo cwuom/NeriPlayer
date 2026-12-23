@@ -45,7 +45,6 @@ import moe.ouom.neriplayer.ui.screen.mod.source.installedMods
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabIcon
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
-import moe.ouom.neriplayer.ui.screen.mod.source.rememberReturningModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -89,12 +88,11 @@ internal fun exploreSourceOrderAfterReorder(
     tabOrderAfterReorder(it, defaultSourceKeys(isInternational), reorderedVisible.map { source -> source.storageKey }, installedMods)
 }
 
-/** [loaded] 为 false 时顺序还没读出来；[returning] 判断现在找不到的来源是不是过一会儿还会回来；[save] 返回是否保存成功 */
+/** [loaded] 为 false 时顺序还没读出来；[save] 返回是否保存成功 */
 internal class ExploreSourceOrder(
     val sources: List<SearchSource>,
     val loaded: Boolean,
     val customized: Boolean,
-    val returning: (SearchSource) -> Boolean,
     val save: suspend (List<SearchSource>) -> Boolean,
     val reset: suspend () -> Boolean
 )
@@ -107,15 +105,13 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
     val musicServerEnabled = rememberMusicServerSearchEnabled()
     val modTabs = rememberModTabs(*ModExploreMethods)
     val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
-    val returning = rememberReturningModTabs()
-    return remember(isInternational, youtubeEnabled, musicServerEnabled, modTabs, customOrder, returning) {
+    return remember(isInternational, youtubeEnabled, musicServerEnabled, modTabs, customOrder) {
         ExploreSourceOrder(
             sources = exploreSearchSourceDisplayOrder(
                 isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty()
             ),
             loaded = customOrder != null && modTabs != null,
             customized = !customOrder.isNullOrEmpty(),
-            returning = { it is SearchSource.Mod && returning(it.tab) },
             save = { reordered ->
                 val order = exploreSourceOrderAfterReorder(isInternational, customOrder, reordered, installedMods())
                 order != null && saveTabOrder("ExploreSourceOrder") { settings.sourceOrders.setExploreSourceOrder(order) }
