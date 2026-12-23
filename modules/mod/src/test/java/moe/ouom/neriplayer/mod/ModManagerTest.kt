@@ -446,7 +446,7 @@ class ModManagerTest {
         harness.install(neri(hook, "permission lyrics.modify").replace(ID, "com.example.second"))
         transform(buildJsonObject { put("lyric", "") }, 5_000)
         // 编辑器正在检查的脚本也在里面运行，它不是装着的模组
-        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "?check"))) {
+        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "check"))) {
             harness.connector.died(running)
             // 重新连上说明上一次已经处理完了
             assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
