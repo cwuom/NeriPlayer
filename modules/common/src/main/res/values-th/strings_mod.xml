@@ -409,4 +409,19 @@
     <string name="mod_server_renew">เปลี่ยนคีย์</string>
     <string name="mod_server_renew_desc">ที่อยู่เดิมจะใช้ไม่ได้ทันที และการเชื่อมต่อที่เปิดอยู่จะถูกปิด</string>
     <string name="mod_server_renewed">เปลี่ยนคีย์แล้ว</string>
+    <string name="mod_permission_audio">ปรับแต่งเสียง</string>
+    <string name="mod_permission_audio_desc">เปลี่ยนลักษณะเสียงเพลง เช่น เบส รีเวิร์บ และไดนามิก ม็อดจะไม่ได้รับตัวเสียงเลย และการเล่นจะใช้พลังงานเพิ่มขึ้นเล็กน้อย</string>
+    <string name="mod_sound_title">เอฟเฟกต์เสียง</string>
+    <string name="mod_sound_active">กำลังทำงาน ใช้ %1$s%% ของคอร์ประมวลผลหนึ่งคอร์</string>
+    <string name="mod_sound_permission">ไม่ได้รับอนุญาตให้ปรับแต่งเสียง เสียงจึงคงเดิม</string>
+    <string name="mod_sound_full">ม็อดทั้งหมดรวมกันขอมากเกินไป จึงไม่ได้รวมม็อดนี้</string>
+    <string name="mod_sound_idle">ทำงานขณะเล่นเพลง</string>
+    <string name="mod_sound_offload">กำลังเปลี่ยนเป็นการเล่นแบบที่ปรับแต่งเสียงได้</string>
+    <string name="mod_sound_usb">เอาต์พุต USB เอกสิทธิ์หรือ bit-perfect จะคงเสียงต้นฉบับไว้</string>
+    <string name="mod_sound_cast">กำลังเล่นบนอุปกรณ์อื่น ซึ่งปรับแต่งเสียงไม่ได้</string>
+    <string name="mod_sound_format">ปรับแต่งรูปแบบเสียงของเพลงนี้ไม่ได้</string>
+    <string name="mod_sound_overload">หยุดแล้วเพราะใช้เวลาประมวลผลมากเกินไป จะลองอีกครั้งเมื่อชุดเอฟเฟกต์เปลี่ยน</string>
+    <string name="mod_sound_unavailable">ใช้ไม่ได้บนอุปกรณ์นี้</string>
+    <string name="mod_permission_audio_read">ติดตามเสียงที่กำลังเล่น</string>
+    <string name="mod_permission_audio_read_desc">รู้ระดับเสียงสูงต่ำ ความดัง และจังหวะของเสียงในแต่ละขณะ ไม่ได้รับเสียงที่บันทึกและเข้าถึงไมโครโฟนไม่ได้ แต่ม็อดที่เข้าถึงเครือข่ายได้อาจส่งข้อมูลนี้ออกไป ซึ่งอาจเผยให้รู้ว่ากำลังเล่นอะไร</string>
 </resources>

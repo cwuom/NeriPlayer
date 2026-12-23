@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Đổi khóa</string>
     <string name="mod_server_renew_desc">Địa chỉ cũ ngừng hoạt động ngay và các kết nối đang mở sẽ bị đóng</string>
     <string name="mod_server_renewed">Đã đổi khóa</string>
+    <string name="mod_permission_audio">Xử lý âm thanh</string>
+    <string name="mod_permission_audio_desc">Thay đổi chất âm của nhạc, như bass, tiếng vang và dải động. Mod không bao giờ nhận được chính dữ liệu âm thanh, và phát nhạc tốn thêm một chút pin</string>
+    <string name="mod_sound_title">Hiệu ứng âm thanh</string>
+    <string name="mod_sound_active">Đang hoạt động, dùng %1$s%% của một lõi xử lý</string>
+    <string name="mod_sound_permission">Chưa có quyền \"Xử lý âm thanh\" nên âm thanh được giữ nguyên</string>
+    <string name="mod_sound_full">Tất cả mod cộng lại đòi hỏi quá nhiều nên mod này không được áp dụng</string>
+    <string name="mod_sound_idle">Hoạt động khi đang phát nhạc</string>
+    <string name="mod_sound_offload">Đang chuyển sang kiểu phát có thể xử lý</string>
+    <string name="mod_sound_usb">Xuất USB độc quyền hoặc bit-perfect giữ nguyên âm thanh gốc</string>
+    <string name="mod_sound_cast">Đang phát trên thiết bị khác, không xử lý được âm thanh ở đó</string>
+    <string name="mod_sound_format">Không xử lý được định dạng âm thanh của bài này</string>
+    <string name="mod_sound_overload">Đã dừng vì chiếm quá nhiều thời gian xử lý. Sẽ thử lại khi chuỗi hiệu ứng thay đổi</string>
+    <string name="mod_sound_unavailable">Không dùng được trên thiết bị này</string>
+    <string name="mod_permission_audio_read">Theo dõi âm thanh đang phát</string>
+    <string name="mod_permission_audio_read_desc">Biết cao độ, độ to và nhịp của âm thanh ở từng thời điểm. Mod không nhận được bản ghi âm và không dùng được micrô, nhưng mod có quyền truy cập mạng có thể gửi những dữ liệu này đi, và chúng có thể làm lộ bài đang phát</string>
 </resources>

@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Renovar la clave</string>
     <string name="mod_server_renew_desc">Las direcciones antiguas dejan de funcionar al instante y se cierran las conexiones abiertas</string>
     <string name="mod_server_renewed">Se renovó la clave</string>
+    <string name="mod_permission_audio">Modificar el sonido</string>
+    <string name="mod_permission_audio_desc">Cambia cómo suena la música, por ejemplo los graves, la reverberación y la dinámica. Nunca recibe el audio en sí, y la reproducción gasta un poco más de batería</string>
+    <string name="mod_sound_title">Efectos de sonido</string>
+    <string name="mod_sound_active">Activo, usa el %1$s%% de un núcleo del procesador</string>
+    <string name="mod_sound_permission">No tiene permiso para modificar el sonido, así que queda como está</string>
+    <string name="mod_sound_full">Entre todos los mods piden demasiado, así que este quedó fuera</string>
+    <string name="mod_sound_idle">Funciona mientras suena música</string>
+    <string name="mod_sound_offload">Cambiando a un tipo de reproducción que se puede procesar</string>
+    <string name="mod_sound_usb">La salida USB exclusiva o bit-perfect mantiene el sonido original</string>
+    <string name="mod_sound_cast">Se reproduce en otro dispositivo, donde no se puede procesar el sonido</string>
+    <string name="mod_sound_format">El formato de audio de esta canción no se puede procesar</string>
+    <string name="mod_sound_overload">Se detuvo porque usaba demasiado procesador. Lo reintenta cuando cambia la cadena de efectos</string>
+    <string name="mod_sound_unavailable">No disponible en este dispositivo</string>
+    <string name="mod_permission_audio_read">Seguir el sonido que se reproduce</string>
+    <string name="mod_permission_audio_read_desc">Conoce el tono, la intensidad y el ritmo del sonido en cada momento. No recibe ninguna grabación ni usa el micrófono, pero un mod con acceso a la red puede enviar estos datos fuera del teléfono, lo que puede revelar qué se está reproduciendo</string>
 </resources>

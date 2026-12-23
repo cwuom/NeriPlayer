@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Rinnova la chiave</string>
     <string name="mod_server_renew_desc">I vecchi indirizzi smettono subito di funzionare e le connessioni aperte vengono chiuse</string>
     <string name="mod_server_renewed">La chiave è stata rinnovata</string>
+    <string name="mod_permission_audio">Modellare il suono</string>
+    <string name="mod_permission_audio_desc">Cambia il suono della musica, per esempio bassi, riverbero e dinamica. Non riceve mai l\'audio vero e proprio, e la riproduzione consuma un po\' più di batteria</string>
+    <string name="mod_sound_title">Effetti sonori</string>
+    <string name="mod_sound_active">In funzione, usa il %1$s%% di un core del processore</string>
+    <string name="mod_sound_permission">Non ha il permesso di modellare il suono, che quindi resta invariato</string>
+    <string name="mod_sound_full">Tutte le mod insieme chiedono troppo, quindi questa è stata esclusa</string>
+    <string name="mod_sound_idle">Funziona durante la riproduzione della musica</string>
+    <string name="mod_sound_offload">Passaggio a un tipo di riproduzione che si può elaborare</string>
+    <string name="mod_sound_usb">L\'uscita USB esclusiva o bit-perfect mantiene il suono originale</string>
+    <string name="mod_sound_cast">In riproduzione su un altro dispositivo, dove il suono non si può elaborare</string>
+    <string name="mod_sound_format">Il formato audio di questo brano non si può elaborare</string>
+    <string name="mod_sound_overload">Fermata perché usava troppo tempo del processore. Un nuovo tentativo parte quando la catena di effetti cambia</string>
+    <string name="mod_sound_unavailable">Non disponibile su questo dispositivo</string>
+    <string name="mod_permission_audio_read">Seguire il suono in riproduzione</string>
+    <string name="mod_permission_audio_read_desc">Conosce in ogni momento la tonalità, il volume e i battiti del suono. Non riceve registrazioni né accede al microfono, ma una mod con accesso alla rete può inviare altrove questi dati, che possono rivelare cosa stai ascoltando</string>
 </resources>

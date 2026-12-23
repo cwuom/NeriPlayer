@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Schlüssel erneuern</string>
     <string name="mod_server_renew_desc">Alte Adressen funktionieren sofort nicht mehr, und offene Verbindungen werden getrennt</string>
     <string name="mod_server_renewed">Der Schlüssel wurde erneuert</string>
+    <string name="mod_permission_audio">Klang formen</string>
+    <string name="mod_permission_audio_desc">Ändert, wie Musik klingt, etwa Bass, Hall und Dynamik. Das Audio selbst bekommt sie nie, und die Wiedergabe braucht etwas mehr Strom</string>
+    <string name="mod_sound_title">Klangeffekte</string>
+    <string name="mod_sound_active">Aktiv, nutzt %1$s %% eines Prozessorkerns</string>
+    <string name="mod_sound_permission">Darf den Klang nicht formen, er bleibt daher unverändert</string>
+    <string name="mod_sound_full">Alle Mods zusammen verlangen zu viel, daher wurde diese ausgelassen</string>
+    <string name="mod_sound_idle">Wirkt, während Musik läuft</string>
+    <string name="mod_sound_offload">Wechselt zu einer Wiedergabeart, die sich bearbeiten lässt</string>
+    <string name="mod_sound_usb">Bei USB-Exklusiv- oder Bit-perfect-Ausgabe bleibt der Originalklang</string>
+    <string name="mod_sound_cast">Läuft auf einem anderen Gerät, dort lässt sich der Klang nicht bearbeiten</string>
+    <string name="mod_sound_format">Das Audioformat dieses Songs lässt sich nicht bearbeiten</string>
+    <string name="mod_sound_overload">Gestoppt, weil zu viel Prozessorzeit nötig war. Neuer Versuch, sobald sich die Effektkette ändert</string>
+    <string name="mod_sound_unavailable">Auf diesem Gerät nicht verfügbar</string>
+    <string name="mod_permission_audio_read">Dem laufenden Klang folgen</string>
+    <string name="mod_permission_audio_read_desc">Kennt in jedem Moment Tonhöhe, Lautstärke und Beats des Klangs. Sie bekommt keine Aufnahme und kein Mikrofon, aber eine Mod mit Internetzugriff kann das weitersenden, was verraten kann, was gerade läuft</string>
 </resources>

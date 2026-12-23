@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Anahtarı yenile</string>
     <string name="mod_server_renew_desc">Eski adresler hemen çalışmaz olur ve açık bağlantılar kapatılır</string>
     <string name="mod_server_renewed">Anahtar yenilendi</string>
+    <string name="mod_permission_audio">Sesi şekillendirme</string>
+    <string name="mod_permission_audio_desc">Müziğin nasıl duyulduğunu değiştirir, örneğin bas, yankı ve dinamikler. Sesin kendisini hiçbir zaman almaz, çalarken biraz daha fazla pil harcanır</string>
+    <string name="mod_sound_title">Ses efektleri</string>
+    <string name="mod_sound_active">Çalışıyor, bir işlemci çekirdeğinin %%%1$s kadarını kullanıyor</string>
+    <string name="mod_sound_permission">Sesi şekillendirme izni yok, bu yüzden ses olduğu gibi kalıyor</string>
+    <string name="mod_sound_full">Tüm modlar birlikte çok fazla şey istiyor, bu yüzden bu mod dışarıda bırakıldı</string>
+    <string name="mod_sound_idle">Müzik çalarken çalışır</string>
+    <string name="mod_sound_offload">Sesin işlenebildiği bir çalma türüne geçiliyor</string>
+    <string name="mod_sound_usb">USB özel veya Bit-perfect çıkışta özgün ses korunur</string>
+    <string name="mod_sound_cast">Başka bir cihazda çalıyor, orada ses işlenemez</string>
+    <string name="mod_sound_format">Bu şarkının ses biçimi işlenemiyor</string>
+    <string name="mod_sound_overload">Çok fazla işlemci zamanı harcadığı için durduruldu. Efekt zinciri değişince yeniden dener</string>
+    <string name="mod_sound_unavailable">Bu cihazda kullanılamıyor</string>
+    <string name="mod_permission_audio_read">Çalan sesi izleme</string>
+    <string name="mod_permission_audio_read_desc">Sesin her andaki perdesini, ses yüksekliğini ve vuruşlarını bilir. Kayıt da mikrofon da almaz ama internet erişimi olan bir mod bunları dışarı gönderebilir, bu da ne çaldığını ele verebilir</string>
 </resources>

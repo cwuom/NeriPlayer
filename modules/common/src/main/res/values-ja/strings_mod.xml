@@ -409,4 +409,19 @@
     <string name="mod_server_renew">キーを更新</string>
     <string name="mod_server_renew_desc">古いアドレスはすぐに使えなくなり、接続中の通信も切断されます</string>
     <string name="mod_server_renewed">キーを更新しました</string>
+    <string name="mod_permission_audio">音の加工</string>
+    <string name="mod_permission_audio_desc">低音、残響、ダイナミクスなど、音楽の聞こえ方を変えます。音声そのものが渡されることはありません。再生中の電池消費が少し増えます</string>
+    <string name="mod_sound_title">音響効果</string>
+    <string name="mod_sound_active">動作中。プロセッサ1コアの%1$s%%を使用</string>
+    <string name="mod_sound_permission">音の加工が許可されていないため、元の音のままです</string>
+    <string name="mod_sound_full">すべてのModの処理を合わせると多すぎるため、このModの分は除外しました</string>
+    <string name="mod_sound_idle">音楽の再生中に動作します</string>
+    <string name="mod_sound_offload">音を加工できる再生方式に切り替えています</string>
+    <string name="mod_sound_usb">USB排他出力とビットパーフェクト出力では元の音のままです</string>
+    <string name="mod_sound_cast">別の機器で再生中のため、音を加工できません</string>
+    <string name="mod_sound_format">この曲の音声形式は加工できません</string>
+    <string name="mod_sound_overload">プロセッサの負荷が高すぎるため停止しました。処理の構成が変わると再試行します</string>
+    <string name="mod_sound_unavailable">この端末では使えません</string>
+    <string name="mod_permission_audio_read">再生中の音の読み取り</string>
+    <string name="mod_permission_audio_read_desc">再生中の音の高さ、大きさ、ビートを常に把握します。録音やマイクの音は渡されませんが、インターネットに接続できるModはこれらを外部に送信でき、何を再生しているか知られる可能性があります</string>
 </resources>

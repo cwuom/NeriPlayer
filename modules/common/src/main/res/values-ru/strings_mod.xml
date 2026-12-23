@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Сменить ключ</string>
     <string name="mod_server_renew_desc">Старые адреса сразу перестанут работать, а открытые соединения закроются</string>
     <string name="mod_server_renewed">Ключ сменён</string>
+    <string name="mod_permission_audio">Обработка звука</string>
+    <string name="mod_permission_audio_desc">Меняет звучание музыки, например бас, реверберацию и динамику. Сам звук мод никогда не получает, а воспроизведение расходует чуть больше заряда</string>
+    <string name="mod_sound_title">Звуковые эффекты</string>
+    <string name="mod_sound_active">Работает, занимает %1$s%% одного ядра процессора</string>
+    <string name="mod_sound_permission">Нет разрешения «Обработка звука», поэтому звук не меняется</string>
+    <string name="mod_sound_full">Все моды вместе требуют слишком много, поэтому этот не применяется</string>
+    <string name="mod_sound_idle">Работает, пока играет музыка</string>
+    <string name="mod_sound_offload">Переключение на воспроизведение, которое можно обрабатывать</string>
+    <string name="mod_sound_usb">При эксклюзивном или bit-perfect выводе USB звук остаётся исходным</string>
+    <string name="mod_sound_cast">Играет на другом устройстве, там звук обработать нельзя</string>
+    <string name="mod_sound_format">Аудиоформат этого трека нельзя обработать</string>
+    <string name="mod_sound_overload">Остановлено: занимало слишком много времени процессора. Новая попытка будет, когда цепочка эффектов изменится</string>
+    <string name="mod_sound_unavailable">Недоступно на этом устройстве</string>
+    <string name="mod_permission_audio_read">Отслеживание играющего звука</string>
+    <string name="mod_permission_audio_read_desc">Знает высоту, громкость и ритм звука в каждый момент. Не получает ни записи, ни доступа к микрофону, но мод с доступом в сеть может отправить эти данные наружу, и по ним можно понять, что играет</string>
 </resources>

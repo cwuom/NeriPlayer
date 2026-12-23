@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Renovar a chave</string>
     <string name="mod_server_renew_desc">Os endereços antigos param de funcionar na hora e as conexões abertas são encerradas</string>
     <string name="mod_server_renewed">A chave foi renovada</string>
+    <string name="mod_permission_audio">Modificar o som</string>
+    <string name="mod_permission_audio_desc">Muda como a música soa, por exemplo os graves, a reverberação e a dinâmica. Nunca recebe o áudio em si, e a reprodução gasta um pouco mais de bateria</string>
+    <string name="mod_sound_title">Efeitos de som</string>
+    <string name="mod_sound_active">Ativo, usa %1$s%% de um núcleo do processador</string>
+    <string name="mod_sound_permission">Sem permissão para modificar o som, que fica como está</string>
+    <string name="mod_sound_full">Todos os mods juntos pedem demais, então este ficou de fora</string>
+    <string name="mod_sound_idle">Funciona enquanto há música tocando</string>
+    <string name="mod_sound_offload">Mudando para um tipo de reprodução que pode ser processado</string>
+    <string name="mod_sound_usb">A saída USB exclusiva ou bit-perfect mantém o som original</string>
+    <string name="mod_sound_cast">Tocando em outro dispositivo, onde o som não pode ser processado</string>
+    <string name="mod_sound_format">O formato de áudio desta música não pode ser processado</string>
+    <string name="mod_sound_overload">Parou porque usava o processador demais. Ele tenta de novo quando a cadeia de efeitos muda</string>
+    <string name="mod_sound_unavailable">Indisponível neste dispositivo</string>
+    <string name="mod_permission_audio_read">Acompanhar o som que está tocando</string>
+    <string name="mod_permission_audio_read_desc">Conhece o tom, a intensidade e as batidas do som a cada momento. Não recebe nenhuma gravação nem usa o microfone, mas um mod com acesso à rede pode enviar esses dados para fora do celular, o que pode revelar o que está tocando</string>
 </resources>

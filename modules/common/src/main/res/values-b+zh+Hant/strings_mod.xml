@@ -409,4 +409,19 @@
     <string name="mod_server_renew">更換金鑰</string>
     <string name="mod_server_renew_desc">舊網址會立即失效，現有連線也會中斷</string>
     <string name="mod_server_renewed">金鑰已更換</string>
+    <string name="mod_permission_audio">處理聲音</string>
+    <string name="mod_permission_audio_desc">改變音樂聽起來的效果，例如低音、殘響和動態。它拿不到音訊本身，播放時會稍微多耗一點電</string>
+    <string name="mod_sound_title">音效</string>
+    <string name="mod_sound_active">運作中，佔用一個處理器核心的 %1$s%%</string>
+    <string name="mod_sound_permission">未獲准處理聲音，因此聲音保持原樣</string>
+    <string name="mod_sound_full">所有模組加起來的需求太多，因此沒有套用這個模組的音效</string>
+    <string name="mod_sound_idle">播放音樂時生效</string>
+    <string name="mod_sound_offload">正在切換到可以處理聲音的播放方式</string>
+    <string name="mod_sound_usb">USB 獨佔或位元完美輸出會保持原始聲音</string>
+    <string name="mod_sound_cast">正在其他裝置上播放，那邊的聲音無法處理</string>
+    <string name="mod_sound_format">無法處理這首歌的音訊格式</string>
+    <string name="mod_sound_overload">佔用太多處理器時間，已停止。處理鏈變更後會再試一次</string>
+    <string name="mod_sound_unavailable">這台裝置無法使用</string>
+    <string name="mod_permission_audio_read">讀取播放中的聲音</string>
+    <string name="mod_permission_audio_read_desc">知道聲音每一刻的音高、響度和節拍。它拿不到錄音，也無法使用麥克風，但有網路存取權限的模組可以把這些資訊傳出去，可能因此洩露你正在聽什麼</string>
 </resources>

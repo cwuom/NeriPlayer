@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Renouveler la clé</string>
     <string name="mod_server_renew_desc">Les anciennes adresses cessent aussitôt de fonctionner et les connexions ouvertes sont fermées</string>
     <string name="mod_server_renewed">La clé a été renouvelée</string>
+    <string name="mod_permission_audio">Façonner le son</string>
+    <string name="mod_permission_audio_desc">Modifie le rendu de la musique, comme les graves, la réverbération et la dynamique. Il ne reçoit jamais l’audio lui-même, et la lecture consomme un peu plus de batterie</string>
+    <string name="mod_sound_title">Effets sonores</string>
+    <string name="mod_sound_active">Actif, utilise %1$s%% d’un cœur du processeur</string>
+    <string name="mod_sound_permission">Pas autorisé à façonner le son, qui reste donc intact</string>
+    <string name="mod_sound_full">Tous les mods réunis en demandent trop, celui-ci a donc été laissé de côté</string>
+    <string name="mod_sound_idle">Agit pendant la lecture de musique</string>
+    <string name="mod_sound_offload">Passage à un mode de lecture qui peut être traité</string>
+    <string name="mod_sound_usb">La sortie USB exclusive ou bit-perfect garde le son d’origine</string>
+    <string name="mod_sound_cast">Lecture sur un autre appareil, où le son ne peut pas être traité</string>
+    <string name="mod_sound_format">Le format audio de ce titre ne peut pas être traité</string>
+    <string name="mod_sound_overload">Arrêté, car il utilisait trop de temps processeur. Nouvel essai quand la chaîne d’effets change</string>
+    <string name="mod_sound_unavailable">Indisponible sur cet appareil</string>
+    <string name="mod_permission_audio_read">Suivre le son en cours de lecture</string>
+    <string name="mod_permission_audio_read_desc">Connaît à chaque instant la hauteur, le volume et les battements du son. Il n’obtient aucun enregistrement ni accès au micro, mais un mod qui a accès au réseau peut envoyer ces données ailleurs, ce qui peut révéler ce que vous écoutez</string>
 </resources>

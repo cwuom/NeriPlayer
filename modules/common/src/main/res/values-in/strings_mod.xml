@@ -409,4 +409,19 @@
     <string name="mod_server_renew">Ganti kunci</string>
     <string name="mod_server_renew_desc">Alamat lama langsung tidak berlaku dan koneksi yang terbuka diputus</string>
     <string name="mod_server_renewed">Kunci sudah diganti</string>
+    <string name="mod_permission_audio">Olah suara</string>
+    <string name="mod_permission_audio_desc">Mengubah bunyi musik, seperti bass, reverb, dan dinamika. Mod tidak pernah menerima audionya sendiri, dan pemutaran memakai daya sedikit lebih banyak</string>
+    <string name="mod_sound_title">Efek suara</string>
+    <string name="mod_sound_active">Aktif, memakai %1$s%% dari satu inti prosesor</string>
+    <string name="mod_sound_permission">Tidak diizinkan mengolah suara, jadi suara dibiarkan apa adanya</string>
+    <string name="mod_sound_full">Permintaan semua mod bersama-sama terlalu banyak, jadi yang ini tidak disertakan</string>
+    <string name="mod_sound_idle">Bekerja saat musik diputar</string>
+    <string name="mod_sound_offload">Beralih ke cara pemutaran yang bisa diolah</string>
+    <string name="mod_sound_usb">Output USB eksklusif atau bit-perfect mempertahankan suara asli</string>
+    <string name="mod_sound_cast">Diputar di perangkat lain, jadi suaranya tidak bisa diolah</string>
+    <string name="mod_sound_format">Format audio lagu ini tidak bisa diolah</string>
+    <string name="mod_sound_overload">Dihentikan karena terlalu membebani prosesor. Dicoba lagi saat rangkaian efeknya berubah</string>
+    <string name="mod_sound_unavailable">Tidak tersedia di perangkat ini</string>
+    <string name="mod_permission_audio_read">Pantau suara yang diputar</string>
+    <string name="mod_permission_audio_read_desc">Mengetahui nada, kenyaringan, dan ketukan suara setiap saat. Mod tidak mendapat rekaman maupun akses mikrofon, tetapi mod dengan akses jaringan bisa mengirim data ini ke luar, yang bisa mengungkap apa yang diputar</string>
 </resources>
