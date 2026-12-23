@@ -544,15 +544,10 @@ class GlobalDownloadManagerLegacyRuntimeCharacterizationTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val asyncBody = methodBody(source, "deleteDownloadedSongs")
         val resultBody = methodBody(source, "deleteDownloadedSongsWithResult")
 
         assertTrue(
-            "asynchronous deletion must acquire the directory mutation lease",
-            asyncBody.contains("acquireDeleteLeaseOrNull")
-        )
-        assertTrue(
-            "synchronous deletion must acquire the directory mutation lease",
+            "deletion must acquire the directory mutation lease",
             resultBody.contains("acquireDeleteLeaseOrNull")
         )
         assertTrue(

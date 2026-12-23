@@ -171,22 +171,22 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `fresh transfer bypasses the audio manager fast cache`() {
-        val facadeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+        val callerSource = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/DownloadConfirmedTransfer.kt"
         ).readText()
         val executionSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
         ).readText()
         val executionBody = methodBody(executionSource, "executeDownloadSong")
 
-        assertTrue(facadeSource.contains("forceFreshTransfer: Boolean = false"))
+        assertTrue(callerSource.contains("forceFreshTransfer = forceFreshTransfer"))
         assertTrue(
             executionBody.contains(
                 "if (!forceFreshTransfer) {\n" +
                     "                val cachedAudio = playbackCoordinator.value.findFastCachedManagedDownloadForStart(context, song)"
             )
         )
-        assertTrue(facadeSource.contains("forceFreshTransfer = forceFreshTransfer"))
+        assertTrue(methodBody(executionSource, "downloadSongOnIo").contains("forceFreshTransfer = forceFreshTransfer"))
     }
 
     @Test
