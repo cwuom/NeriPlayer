@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
@@ -28,33 +29,28 @@ internal fun ProvideLaidOutWindowInfo(content: @Composable () -> Unit) {
         return
     }
     val base = LocalWindowInfo.current
-    val density = LocalDensity.current
-    val laidOut = rememberLaidOutWindowSize()
-    val windowInfo = remember(base, density, laidOut) {
-        if (laidOut == IntSize.Zero) base
-        else LaidOutWindowInfo(base, laidOut, with(density) { laidOut.toSize().toDpSize() })
+    val view = LocalView.current
+    val windowInfo = remember(base, view) { LaidOutWindowInfo(base) }
+    windowInfo.density = LocalDensity.current
+    DisposableEffect(windowInfo) {
+        val root = view.rootView
+        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            windowInfo.laidOut = IntSize(right - left, bottom - top)
+        }
+        windowInfo.laidOut = IntSize(root.width, root.height)
+        root.addOnLayoutChangeListener(listener)
+        onDispose { root.removeOnLayoutChangeListener(listener) }
     }
     CompositionLocalProvider(LocalWindowInfo provides windowInfo, content = content)
 }
 
-@Composable
-private fun rememberLaidOutWindowSize(): IntSize {
-    val view = LocalView.current
-    var size by remember(view) { mutableStateOf(IntSize.Zero) }
-    DisposableEffect(view) {
-        val root = view.rootView
-        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            size = IntSize(right - left, bottom - top)
-        }
-        size = IntSize(root.width, root.height)
-        root.addOnLayoutChangeListener(listener)
-        onDispose { root.removeOnLayoutChangeListener(listener) }
-    }
-    return size
-}
+/** 尺寸放在状态里：换掉整个实例的话，拖动分屏边界时每一步都会让全部界面重组 */
+private class LaidOutWindowInfo(private val base: WindowInfo) : WindowInfo by base {
+    var laidOut by mutableStateOf(IntSize.Zero)
+    var density by mutableStateOf(Density(1f))
 
-private class LaidOutWindowInfo(
-    base: WindowInfo,
-    override val containerSize: IntSize,
+    override val containerSize: IntSize
+        get() = laidOut.takeIf { it != IntSize.Zero } ?: base.containerSize
     override val containerDpSize: DpSize
-) : WindowInfo by base
+        get() = if (laidOut == IntSize.Zero) base.containerDpSize else with(density) { laidOut.toSize().toDpSize() }
+}
