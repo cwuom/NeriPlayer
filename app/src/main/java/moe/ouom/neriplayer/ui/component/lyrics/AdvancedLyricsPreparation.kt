@@ -52,8 +52,9 @@ internal class AdvancedLyricsPreparationCache(
     fun entryFor(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
         val entry = entries.firstOrNull { it.input == input } ?: newEntry(input)
         recent.remove(entry)
+        // 先丢没排好的：逐词时间可能换得比排版还快，排好的那份要留着顶替
+        if (recent.size == AdvancedLyricsPreparationCacheSize) recent.remove(recent.firstOrNull { it.ready == null } ?: recent.first())
         recent.add(entry)
-        if (recent.size > AdvancedLyricsPreparationCacheSize) recent.removeAt(0)
         return entry
     }
 

@@ -34,7 +34,7 @@ internal fun LyricChineseConversionToggle(repository: SettingsRepository = AppCo
     if (setting.key in rememberUnavailableSettingKeys()) return
     val scope = rememberStorageSafeScope()
     val enabled by remember(repository) { repository.settingFlow(setting) }
-        .collectAsStateWithLifecycle(initialValue = ReaderLyricScript.converter.value != null)
+        .collectAsStateWithLifecycle(initialValue = remember { ReaderLyricScript.converter.value != null })
     LyricSettingRow(
         title = stringResource(CoreCommonR.string.settings_lyric_chinese_conversion),
         checked = enabled,

@@ -169,6 +169,13 @@ class ReaderScriptLyricsTest {
     }
 
     @Test
+    fun `lyrics on screen outlast word times that change faster than they can be laid out`() {
+        val source = loaded(null, listOf(line))
+        val laidOut = source.inScript(converter).advancedLines()
+        repeat(6) { assertSame(laidOut, source.wordTimed().inScript(converter).onScreen()) }
+    }
+
+    @Test
     fun `a word-timed Japanese line in kanji only keeps its characters beside a word-timed translation`() {
         val lrc = """
             [00:01.00]<00:01.00>君の<00:01.50>声が<00:02.00>
