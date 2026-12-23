@@ -9,4 +9,7 @@
     <string name="mod_check_import">« %1$s » ne peut pas être importé. Lisez-le avec neri.assets</string>
     <string name="mod_check_export">Ce fichier n’exporte pas « %1$s »</string>
     <string name="mod_check_text">Aucun fichier de langue ne contient le texte « %1$s »</string>
+    <string name="mod_mcp_files">Liste des fichiers</string>
+    <string name="mod_mcp_rename_file">Renommage d’un fichier</string>
+    <string name="mod_mcp_delete_file">Suppression d’un fichier</string>
 </resources>

@@ -9,4 +9,7 @@
     <string name="mod_check_import">「%1$s」不能用 import，要用 neri.assets 讀取</string>
     <string name="mod_check_export">那個檔案沒有匯出「%1$s」</string>
     <string name="mod_check_text">語言檔案裡沒有「%1$s」這句文字</string>
+    <string name="mod_mcp_files">看有哪些檔案</string>
+    <string name="mod_mcp_rename_file">為檔案改名</string>
+    <string name="mod_mcp_delete_file">刪除一個檔案</string>
 </resources>

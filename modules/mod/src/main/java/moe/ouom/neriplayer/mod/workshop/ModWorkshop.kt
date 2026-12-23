@@ -24,15 +24,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.authoring.FileMove
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.syntaxProblem
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModCode
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -96,65 +101,102 @@ class ModWorkshop(
     /** 还有多少个装着但没有交给 AI 的模组。只说数量，不说是哪些 */
     fun hidden(): Int = manager.mods.value.count { !it.assisted && !it.bundled }
 
-    suspend fun source(id: String): String = manager.source(open(id).id)
+    suspend fun code(id: String): ModPackage = manager.code(open(id).id)
 
-    suspend fun check(script: String): List<ScriptProblem> {
-        val problems = withContext(Dispatchers.Default) {
-            val desk = authoring.desk()
-            desk.review(desk.glance(script)).problems
-        }
+    suspend fun check(code: ModPackage): List<ScriptProblem> {
+        val problems = withContext(Dispatchers.Default) { authoring.desk().review(ScriptProject.of(code)) }
         // 中文标点和写错的清单先改，语法检查只会把同一处再说一遍
         if (problems.any { it.kind == ScriptProblemKind.WidePunctuation }) return problems
-        val failure = manager.checkSyntax(script) ?: return problems
+        val failure = manager.checkSyntax(code) ?: return problems
         return listOf(syntaxProblem(failure)) + problems
     }
 
+    suspend fun check(handed: HandedIn): List<ScriptProblem> = check(assemble(handed).code)
+
     /** 一处或几处一起改，全部对得上才会写进去 */
-    suspend fun edit(id: String, changes: List<TextChange>): WorkshopWrite {
-        val source = source(id)
-        val changed = changes.foldIndexed(source) { index, script, change ->
-            change.apply(script, if (changes.size == 1) "old_text" else "old_text of edit ${index + 1}")
+    suspend fun edit(id: String, changes: List<TextChange>): WorkshopWrite = change(id) { code ->
+        changes.foldIndexed(code) { index, current, change ->
+            change.apply(current, if (changes.size == 1) "old_text" else "old_text of edit ${index + 1}")
         }
-        return write(changed, id, ModManifestParser.sha256Hex(source))
+    }
+
+    /** 引用它的地方一起改 */
+    suspend fun rename(id: String, from: String, to: String): WorkshopWrite = change(id) { code ->
+        requireMovable(code, from)
+        if (to in code.sizes) throw WorkshopRefusal("There is already a file $to. Delete it first or choose another name.")
+        FileMove.apply(code, from, to)
+    }
+
+    suspend fun delete(id: String, path: String): WorkshopWrite = change(id) { code ->
+        requireMovable(code, path)
+        code.without(path)
+    }
+
+    private fun requireMovable(code: ModPackage, path: String) {
+        if (path == PackPaths.ENTRY) throw WorkshopRefusal("Every mod starts from ${PackPaths.ENTRY}, it cannot be renamed or deleted.")
+        if (path !in code.sizes) throw missing(path, code.sizes.keys)
+    }
+
+    private suspend fun change(id: String, change: (ModPackage) -> ModPackage): WorkshopWrite {
+        val current = code(id)
+        return write(readable { change(current) }, id, current.sha256)
     }
 
     /** 换回上一次的源码。上一次之后加的权限不会留下，撤掉的权限要重新问用户 */
     suspend fun undo(id: String): WorkshopWrite {
         val current = open(id).sha256
-        return write(manager.previousSource(id) ?: throw WorkshopRefusal("There is no earlier version of this mod."), id, current)
+        return write(manager.previousCode(id) ?: throw WorkshopRefusal("There is no earlier version of this mod."), id, current)
     }
 
-    suspend fun write(script: String): WorkshopWrite = write(script, null, null)
+    suspend fun write(handed: HandedIn): WorkshopWrite = assemble(handed).let { write(it.code, it.id, it.sha256) }
 
-    /** [id] 和 [source] 是改的哪一个模组的哪一份源码，整个重写的没有。标识变了，或者那份源码已经不是装着的那份，都不能写进去 */
-    private suspend fun write(script: String, id: String?, source: String?): WorkshopWrite {
-        val problems = check(script)
+    /** [id] 和 [sha256] 是在哪一个模组的哪一份源码上改的，全新的没有 */
+    private class Assembled(val code: ModPackage, val id: String? = null, val sha256: String? = null)
+
+    /** 交上来的文件放到装着的那一份上，没有提到的文件留着不动。没有装着时交上来的就是全部 */
+    private suspend fun assemble(handed: HandedIn): Assembled {
+        val target = handed.id ?: handed.idInHeader?.takeIf { manager.find(it)?.assisted == true }
+        if (target == null) return Assembled(readable { handed.alone() ?: throw WorkshopRefusal("A new mod needs ${PackPaths.ENTRY} with the header. To change a shared mod pass its id.") })
+        val current = code(target)
+        return Assembled(readable { handed.on(current) }, target, current.sha256)
+    }
+
+    /** 路径、种类和大小由包自己核对，这里只把原因说给对方听 */
+    private fun readable(build: () -> ModPackage): ModPackage = try {
+        build()
+    } catch (error: ManifestException) {
+        throw WorkshopRefusal("The files were not accepted: ${error.message}")
+    }
+
+    /** [sha256] 对应的源码已经不是装着的那份，或者标识变了，都不能写进去 */
+    private suspend fun write(code: ModPackage, id: String?, sha256: String?): WorkshopWrite {
+        val problems = check(code)
         // 明知跑不起来的不去打扰用户，直接让对方改好再交
         if (problems.any { it.kind.severity == ScriptProblemKind.Severity.Error }) return WorkshopWrite(WorkshopWrite.Status.Rejected, null, problems)
         val proposal = writing.withLock {
-            val preview = preview(script)
-            if (id != null && preview.manifest.id != id) throw WorkshopRefusal("An edit cannot change the @id. Use mod_write to make another mod.")
+            val preview = preview(code)
+            if (id != null && preview.manifest.id != id) throw WorkshopRefusal("An edit cannot change the @id. Call mod_write without id to make another mod.")
             if (preview.isUnchanged) return WorkshopWrite(WorkshopWrite.Status.Unchanged, preview.installed, problems)
-            val base = ModBase(preview.installed).let { if (source == null) it else it.copy(sha256 = source) }
+            val base = ModBase(preview.installed).let { if (sha256 == null) it else it.copy(sha256 = sha256) }
             if (!preview.needsConsent) return install(preview, problems, base)
             propose(preview, base)
         }
         // 用户通常就在旁边，等一小会儿就不用 AI 反复来问
         val decided = withTimeoutOrNull(consentWaitMillis) { Decision(proposal.decision.await()) }
-            ?: return WorkshopWrite(WorkshopWrite.Status.Waiting, preview(script).installed, problems)
+            ?: return WorkshopWrite(WorkshopWrite.Status.Waiting, preview(code).installed, problems)
         val mod = decided.mod ?: return WorkshopWrite(WorkshopWrite.Status.Declined, null, problems)
         return WorkshopWrite(WorkshopWrite.Status.Installed, mod, problems, manager.logs.of(mod.id))
     }
 
     private class Decision(val mod: InstalledMod?)
 
-    private fun preview(script: String): ModInstallPreview = try {
-        val manifest = ModManifestParser.parse(script)
+    private fun preview(code: ModPackage): ModInstallPreview = try {
+        val manifest = ModManifestParser.parse(code.script)
         if (manifest.kind != ModKind.Neri) throw WorkshopRefusal("The file must start with a comment that contains \"@neri 1\". Call mod_guide first.")
         val installed = manager.find(manifest.id)
         when {
-            installed == null -> manager.inspect(script)
-            installed.assisted -> manager.inspectEdit(manifest.id, script)
+            installed == null -> manager.inspect(code)
+            installed.assisted -> manager.inspectEdit(manifest.id, code)
             else -> throw WorkshopRefusal(
                 "A mod with the id ${manifest.id} is installed and the user has not shared it with AI tools. " +
                     "Use another @id, or ask the user to share it on its page in NeriPlayer."
@@ -270,12 +312,46 @@ class ModWorkshop(
     }
 }
 
-/** 把源码里的一段换成另一段。[everywhere] 为 false 时必须只出现一次，免得改错地方 */
-class TextChange(private val old: String, private val new: String, private val everywhere: Boolean) {
-    internal fun apply(script: String, name: String): String {
+/** 交上来的文件。[id] 是要改的模组，不写时看清单里的标识。[single] 是只交了一个脚本，没有说它属于一个包 */
+class HandedIn(val id: String?, private val files: Map<String, ByteArray>, private val single: Boolean = false) {
+    internal val idInHeader: String? by lazy { files[PackPaths.ENTRY]?.toString(Charsets.UTF_8)?.let(::idIn) }
+
+    /** 没有入口时为空 */
+    internal fun alone(): ModPackage? {
+        val entry = files[PackPaths.ENTRY] ?: return null
+        return if (single) ModPackage.ofScript(entry.toString(Charsets.UTF_8)) else ModPackage.of(files)
+    }
+
+    internal fun on(code: ModPackage): ModPackage = files.entries.fold(code) { current, (path, bytes) -> current.with(path, bytes) }
+
+    internal companion object {
+        private val HEADER_ID = Regex("""@id\s+(\S+)""")
+
+        fun idIn(script: String): String? = HEADER_ID.find(script)?.groupValues?.get(1)
+    }
+}
+
+internal fun missing(path: String, present: Collection<String>) =
+    WorkshopRefusal("There is no file $path in this mod. Its files: ${present.take(MAX_NAMED).joinToString()}${if (present.size > MAX_NAMED) ", …" else ""}")
+
+private const val MAX_NAMED = 40
+
+/** 把 [path] 里的一段换成另一段。[everywhere] 为 false 时必须只出现一次，免得改错地方 */
+class TextChange(private val path: String, private val before: String, private val after: String, private val everywhere: Boolean) {
+    internal fun apply(code: ModPackage, name: String): ModPackage {
+        if (path !in code.sizes) throw missing(path, code.sizes.keys)
+        if (ModCode.isBinary(path)) throw WorkshopRefusal("$path is not text and cannot be edited.")
+        return code.with(path, apply(code.text(path).orEmpty(), name))
+    }
+
+    private fun apply(script: String, name: String): String {
+        // Windows 上写的文件换行多一个字符，读出来交给对方时已经看不出来了
+        val windows = "\r\n" in script && '\r' !in before
+        val old = if (windows) before.replace("\n", "\r\n") else before
+        val new = if (windows && '\r' !in after) after.replace("\n", "\r\n") else after
         if (old.isEmpty()) throw WorkshopRefusal("$name must not be empty.")
         val count = generateSequence(script.indexOf(old)) { script.indexOf(old, it + old.length) }.takeWhile { it >= 0 }.count()
-        if (count == 0) throw WorkshopRefusal("$name was not found in the current source. Read the mod again and copy the text exactly.")
+        if (count == 0) throw WorkshopRefusal("$name was not found in $path. Read the file again and copy the text exactly.")
         if (count > 1 && !everywhere) throw WorkshopRefusal(
             "$name occurs $count times. Include more surrounding lines to make it unique, or set replace_all."
         )

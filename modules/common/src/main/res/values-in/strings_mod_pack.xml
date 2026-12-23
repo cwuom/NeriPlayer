@@ -9,4 +9,7 @@
     <string name="mod_check_import">“%1$s” tidak bisa diimpor. Baca dengan neri.assets</string>
     <string name="mod_check_export">Berkas itu tidak mengekspor “%1$s”</string>
     <string name="mod_check_text">Tidak ada berkas bahasa yang memuat teks “%1$s”</string>
+    <string name="mod_mcp_files">Melihat daftar file</string>
+    <string name="mod_mcp_rename_file">Mengganti nama file</string>
+    <string name="mod_mcp_delete_file">Menghapus file</string>
 </resources>

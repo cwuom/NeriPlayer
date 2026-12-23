@@ -277,5 +277,8 @@ internal val ACTION_TEXTS = mapOf(
     "mod_undo" to R.string.mcp_action_undo,
     "mod_preview" to R.string.mcp_action_preview,
     "mod_settings" to R.string.mcp_action_settings,
-    "mod_storage" to R.string.mcp_action_storage
+    "mod_storage" to R.string.mcp_action_storage,
+    "mod_files" to R.string.mod_mcp_files,
+    "mod_rename_file" to R.string.mod_mcp_rename_file,
+    "mod_delete_file" to R.string.mod_mcp_delete_file
 )

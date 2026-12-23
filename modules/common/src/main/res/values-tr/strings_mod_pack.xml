@@ -9,4 +9,7 @@
     <string name="mod_check_import">“%1$s” içe aktarılamaz. neri.assets ile okuyun</string>
     <string name="mod_check_export">O dosya “%1$s” dışa aktarmıyor</string>
     <string name="mod_check_text">Hiçbir dil dosyasında “%1$s” metni yok</string>
+    <string name="mod_mcp_files">Dosyaları listeledi</string>
+    <string name="mod_mcp_rename_file">Bir dosyayı yeniden adlandırdı</string>
+    <string name="mod_mcp_delete_file">Bir dosyayı sildi</string>
 </resources>
