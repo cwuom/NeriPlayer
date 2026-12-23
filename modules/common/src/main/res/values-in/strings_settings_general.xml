@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Kontrol Sedang Diputar</string>
     <string name="settings_personalization_playback_controls_section_desc">Atur layar tetap aktif, gaya Dock, dan tata letak tab.</string>
     <string name="settings_lyrics_appearance_section">Lirik dan font</string>
-    <string name="settings_lyrics_appearance_section_desc">Atur terjemahan lirik dan ukuran font.</string>
+    <string name="settings_lyrics_appearance_section_desc">Atur terjemahan lirik, ukuran font, dan jarak baris.</string>
     <string name="settings_personalization_background_section">Gambar latar</string>
     <string name="settings_personalization_background_section_desc">Pilih latar kustom dan kekuatan tampilannya.</string>
     <string name="settings_display">Setelan tampilan</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Font terjemahan sampul</string>
     <string name="settings_lyrics_page_lyric_font_size">Font halaman lirik</string>
     <string name="settings_lyrics_page_translation_font_size">Font terjemahan halaman lirik</string>
+    <string name="settings_lyrics_line_spacing">Jarak baris lirik</string>
+    <string name="settings_lyrics_line_spacing_desc">Untuk halaman sampul, lirik layar penuh, dan lirik mengambang</string>
     <string name="settings_lyrics_font_scale_value">Saat ini: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Lirik %1$d%% · Terjemahan %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Atur ukuran tiap halaman secara terpisah</string>

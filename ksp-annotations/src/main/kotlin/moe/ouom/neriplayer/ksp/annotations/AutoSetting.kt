@@ -216,6 +216,7 @@ enum class AutoSettingIcon {
     Colorize,
     Download,
     Error,
+    FormatLineSpacing,
     FormatSize,
     Home,
     Info,

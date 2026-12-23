@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Điều khiển Đang phát</string>
     <string name="settings_personalization_playback_controls_section_desc">Chỉnh giữ sáng màn hình, kiểu Dock và bố cục tab.</string>
     <string name="settings_lyrics_appearance_section">Lời và phông chữ</string>
-    <string name="settings_lyrics_appearance_section_desc">Chỉnh bản dịch lời và cỡ chữ.</string>
+    <string name="settings_lyrics_appearance_section_desc">Chỉnh bản dịch lời, cỡ chữ và khoảng cách dòng.</string>
     <string name="settings_personalization_background_section">Hình nền</string>
     <string name="settings_personalization_background_section_desc">Chọn hình nền riêng và độ hiển thị.</string>
     <string name="settings_display">Cài đặt hiển thị</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Phông bản dịch ở trang bìa</string>
     <string name="settings_lyrics_page_lyric_font_size">Phông lời ở trang lời</string>
     <string name="settings_lyrics_page_translation_font_size">Phông bản dịch ở trang lời</string>
+    <string name="settings_lyrics_line_spacing">Khoảng cách dòng lời</string>
+    <string name="settings_lyrics_line_spacing_desc">Áp dụng cho trang bìa, lời toàn màn hình và lời nổi</string>
     <string name="settings_lyrics_font_scale_value">Hiện tại: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Lời %1$d%% · Bản dịch %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Đặt cỡ riêng cho từng trang</string>

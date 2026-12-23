@@ -80,15 +80,9 @@ class FloatingLyricsWrappedLayoutTest {
         val height = layout.heightPx
         val bitmap = Bitmap.createBitmap(200, height + 20, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.save()
-        layout.clipReveal(canvas, 0f, 0f)
-        layout.draw(canvas, paint)
-        canvas.restore()
+        layout.drawRevealed(canvas, 0f, 0f) { layout.draw(canvas, paint) }
         assertTrue((0 until bitmap.height).all { y -> (0 until bitmap.width).all { x -> bitmap.getPixel(x, y) == 0 } })
-        canvas.save()
-        layout.clipReveal(canvas, 1f, 4f)
-        layout.draw(canvas, paint)
-        canvas.restore()
+        layout.drawRevealed(canvas, 1f, 4f) { layout.draw(canvas, paint) }
         assertTrue((0 until bitmap.height).any { y -> (0 until bitmap.width).any { x -> bitmap.getPixel(x, y) != 0 } })
         val outlined = Paint(paint).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
         repeat(10) { layout.draw(canvas, outlined) }
@@ -96,7 +90,98 @@ class FloatingLyricsWrappedLayoutTest {
         bitmap.recycle()
     }
 
+    @Test
+    fun `tightened rows appear one after another without cutting into each other`() {
+        // 自动折行会留下行尾空格；数字单独占一行时，段落方向要看后面的阿拉伯文，
+        // 它下一行的字顶会高出自己那一行，所以少比较几个像素
+        val texts = listOf(
+            Triple("gypsy jogging\n你中国 hilly\n好 bluff", WIDTH, 0),
+            Triple("gypsy jogging quay bluff", 300, 0),
+            Triple("٢٠٢٦ مرحبا بالعالم أغنية", 230, 12)
+        )
+        for ((text, width, tallerNextRow) in texts) {
+            for (alignment in listOf(0f, 0.5f, 1f)) for (effect in listOf(outline, shadow, null)) {
+                val layout = tightened(text, alignment, width)
+                assertEquals(text, 3, layout.lineCount)
+                val whole = render { layout.drawWith(it, 1f, effect) }
+                for (row in 0..2) {
+                    // 唱过的行和不带动画时一样，没唱到的行一点也不露出来
+                    val sung = render { layout.drawWith(it, (row + 1) / 3f, effect) }
+                    val bottom = platformLayout(layout).getLineBottom(row)
+                    assertSamePixels("$text $alignment row $row", whole, sung, 0, bottom - tallerNextRow)
+                    // 上一行的下半截会伸进来一点，再往下就该是空的
+                    assertBlank("$text $alignment after row $row", sung, bottom + 20, HEIGHT)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `half a sung row leaves the rest of the row empty and keeps the row above`() {
+        val layout = tightened("gypsy jogging\n你中国 hilly\n好 bluff", 0.5f)
+        val firstRow = render { tightened("gypsy jogging", 0.5f).draw(it, bigText) }
+        val whole = render { layout.draw(it, bigText) }
+        val half = render { layout.drawWith(it, 0.5f, null) }
+        val bottom = platformLayout(layout).getLineBaseline(1)
+        assertSamePixels("sung half", whole, half, 0, bottom, 0 until WIDTH / 2)
+        assertSamePixels("other half", firstRow, half, 0, HEIGHT, WIDTH / 2 + 6 until WIDTH)
+    }
+
+    @Test
+    fun `a finished tightened block looks the same as one without the reveal`() {
+        val layout = tightened("gypsy jogging quay bluff", 0.5f, 300)
+        val whole = render { layout.draw(it, bigText); layout.draw(it, outline) }
+        assertSamePixels("finished", whole, render { layout.drawWith(it, 1f, outline) }, 0, HEIGHT)
+    }
+
+    @Test
+    fun `wider rows are revealed by clipping alone`() {
+        val layout = FloatingLyricsWrappedLayout("gypsy jogging hilly bluff", WIDTH, bigText, 0.5f, 11.3f)
+        val whole = render { layout.draw(it, bigText) }
+        assertSamePixels("finished", whole, render { layout.drawWith(it, 1f, null) }, 0, HEIGHT)
+        assertBlank("not started", render { layout.drawWith(it, 0f, null) }, 0, HEIGHT)
+    }
+
+    private val bigText = Paint(paint).apply { textSize = 66f }
+    private val outline = Paint(bigText).apply { style = Paint.Style.STROKE; strokeWidth = 4f; color = android.graphics.Color.RED }
+    private val shadow = Paint(bigText).apply { setShadowLayer(4f, 0f, 2f, 0x80FF0000.toInt()) }
+
+    private fun tightened(text: String, alignment: Float, width: Int = WIDTH) =
+        FloatingLyricsWrappedLayout(text, width, bigText, alignment, -5.67f)
+
+    private fun FloatingLyricsWrappedLayout.drawWith(canvas: Canvas, progress: Float, effect: Paint?) =
+        // 字母 j 会伸出排版宽度约 3 像素，边距要比它大
+        drawRevealed(canvas, progress, if (effect == null) 4f else 8f) {
+            draw(canvas, bigText)
+            effect?.let { draw(canvas, it) }
+        }
+
+    private fun render(draw: (Canvas) -> Unit): IntArray {
+        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        draw(Canvas(bitmap))
+        return IntArray(WIDTH * HEIGHT).also {
+            bitmap.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+            bitmap.recycle()
+        }
+    }
+
+    private fun assertSamePixels(
+        message: String, expected: IntArray, actual: IntArray, top: Int, bottom: Int, columns: IntRange = 0 until WIDTH
+    ) {
+        val rows = (top * WIDTH until bottom * WIDTH)
+            .filter { it % WIDTH in columns && expected[it] != actual[it] }.groupingBy { it / WIDTH }.eachCount()
+        assertTrue("$message: $rows", rows.isEmpty())
+    }
+
+    private fun assertBlank(message: String, actual: IntArray, top: Int, bottom: Int) =
+        assertSamePixels(message, IntArray(actual.size), actual, top, bottom)
+
     private fun platformLayout(wrapped: FloatingLyricsWrappedLayout): Layout =
         FloatingLyricsWrappedLayout::class.java.getDeclaredField("layout")
             .apply { isAccessible = true }.get(wrapped) as Layout
+
+    private companion object {
+        const val WIDTH = 420
+        const val HEIGHT = 300
+    }
 }
