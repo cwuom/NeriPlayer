@@ -1,0 +1,108 @@
+package moe.ouom.neriplayer.core.mod
+
+import android.app.Application
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.broker.ModRemoval
+import moe.ouom.neriplayer.mod.hook.ModRefusal
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, sdk = [35], qualifiers = "zh-rCN")
+class AppModScreenTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val screen = AppModScreen(context)
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun shown() = screen.ask.value
+    private fun song(name: String) = SongItem(1, name, "周杰伦", "", 0, 0, null)
+
+    @Test
+    fun oneDialogAtATime() = runTest(dispatcher) {
+        val first = async { screen.ask("a", ModDialog("first")) }
+        val second = async { screen.ask("b", ModDialog("second")) }
+        assertEquals("a" to "first", shown()?.let { it.modName to it.dialog.title })
+        shown()?.reply(JsonPrimitive(1))
+        assertEquals(JsonPrimitive(1), first.await())
+        assertEquals("b" to "second", shown()?.let { it.modName to it.dialog.title })
+        shown()?.reply(null)
+        assertNull(second.await())
+        assertNull(shown())
+    }
+
+    @Test
+    fun aDialogLeavesWithItsMod() = runTest(dispatcher) {
+        val asking = async { screen.ask("a", ModDialog("first")) }
+        asking.cancel()
+        assertNull(shown())
+    }
+
+    @Test
+    fun refusalsAreMentionedOnceInAWhileHoweverManyThereAre() {
+        screen.refused(ModRefusal("mod", ModHook.BeforePlay, "nobody was looking"), now = 9_000L)
+        val mentioned = (10_000L..20_000L step 1_000L).filter { screen.mayMention(ModHook.BeforePlay, it) }
+        assertEquals(listOf(10_000L, 14_000L, 18_000L), mentioned)
+        assertTrue("downloads are counted on their own", screen.mayMention(ModHook.BeforeDownload, 18_500L))
+    }
+
+    @Test
+    fun aRemovalShowsWhatGoesAndWhere() = runTest(dispatcher) {
+        val asking = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", "跑步", listOf(song("晴天"), song("稻香")))) }
+        val dialog = shown()!!.dialog
+        assertEquals("从「跑步」移出 2 首歌？", dialog.title)
+        assertTrue(dialog.message, "网易云音乐" in dialog.message)
+        assertEquals(listOf("晴天 - 周杰伦", "稻香 - 周杰伦"), shown()?.lines)
+        shown()?.reply(JsonPrimitive(true))
+        assertTrue(asking.await())
+        val refused = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", null, listOf(song("晴天")))) }
+        assertEquals("取消喜欢这首歌？", shown()?.dialog?.title)
+        shown()?.reply(null)
+        assertFalse(refused.await())
+        val several = async { screen.confirmRemoval("a", ModRemoval("网易云音乐", null, List(3) { song("$it") })) }
+        assertEquals("取消喜欢这 3 首歌？", shown()?.dialog?.title)
+        several.cancel()
+    }
+
+    @Test
+    fun aPageOpensOnlyAfterTheAddressWasSeen() = runTest(dispatcher) {
+        val address = "https://example.org/a?b=1"
+        val refused = async { screen.open("a", address) }
+        assertEquals("the whole address is shown", address, shown()?.dialog?.message)
+        shown()?.reply(null)
+        assertFalse(refused.await())
+        assertNull(shadowOf(context).nextStartedActivity)
+        val agreed = async { screen.open("a", address) }
+        shown()?.reply(JsonPrimitive(true))
+        assertTrue(agreed.await())
+        val intent = shadowOf(context).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW to address, intent.action to intent.dataString)
+    }
+}

@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.data.sync.github.SyncPlaybackStatMapper
 import moe.ouom.neriplayer.data.sync.github.SyncPlaybackStatProjection
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.stats.TrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
@@ -193,7 +194,7 @@ class PlaybackStatsRepository internal constructor(
             requireInitializedLocked()
             val deviceId = readDeviceId()
             check(deviceId.isNotBlank()) { "Playback counter device identity unavailable" }
-            val accepted = roomStore.enqueueDelta(eventId, gson.toJson(song.toStatisticsMetadata()), listenedMs.coerceAtLeast(0), count,
+            val accepted = roomStore.enqueueDelta(eventId, gson.toJson(SongLabels.original(song).toStatisticsMetadata()), listenedMs.coerceAtLeast(0), count,
                 playedAt, deviceId, observedClearedAt, observeCurrentClear = true, playedZone = playedZone)
             // 入队已经是持久确认，应用失败由后续 drain 重试，不能让调用方重复增加计数
             pendingWrites = true

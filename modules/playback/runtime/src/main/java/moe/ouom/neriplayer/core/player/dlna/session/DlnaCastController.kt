@@ -87,8 +87,8 @@ internal class DlnaCastController(
 
     fun bindPlayerHost(host: PlayerSyncHost?) = session.bindPlayerHost(host)
 
-    fun castSong(song: SongItem, startPositionMs: Long, autoPlay: Boolean) =
-        tracks.castSong(song, startPositionMs, autoPlay)
+    fun castSong(song: SongItem, startPositionMs: Long, autoPlay: Boolean, admit: suspend () -> Boolean = { true }) =
+        tracks.castSong(song, startPositionMs, autoPlay, admit)
 
     fun invalidateQueuedNext() = tracks.invalidateQueuedNext()
 
@@ -496,13 +496,7 @@ internal class DlnaCastController(
                 connectionGen == session.connectionGeneration &&
                 requestToCast.trackGen == session.trackGeneration
             ) {
-                tracks.startCast(
-                    song = requestToCast.song,
-                    startPositionMs = requestToCast.startPositionMs,
-                    autoPlay = autoPlayOnConnect,
-                    preassignedGen = requestToCast.trackGen,
-                    expectedConnectionGen = connectionGen
-                )
+                tracks.startPendingCast(requestToCast, autoPlayOnConnect, connectionGen)
             }
         } catch (e: CancellationException) {
             throw e

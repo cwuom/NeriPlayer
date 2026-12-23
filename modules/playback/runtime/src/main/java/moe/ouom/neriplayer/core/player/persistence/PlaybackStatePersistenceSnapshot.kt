@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.core.player.persistence.toPersistedSongItem
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 
 internal enum class PlaybackStateWrite {
     NONE,
@@ -82,11 +83,11 @@ internal class PlaybackStatePersistenceSnapshot(
         return PersistedState(
             playlist = queue.playlist.mapIndexed { index, song ->
                 // 仅保存当前歌曲的内嵌歌词，避免反复序列化整队长文本
-                song.toPersistedSongItem(includeLyrics = index == queue.currentIndex)
+                SongLabels.original(song).toPersistedSongItem(includeLyrics = index == queue.currentIndex)
             },
             index = queue.currentIndex,
             shuffleRestorePlaylist = shuffleRestorePlaylist?.map { song ->
-                song.toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
+                SongLabels.original(song).toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
             },
             shuffleRestoreIndex = shuffleRestoreIndex
         ).withPlaybackState(playback)

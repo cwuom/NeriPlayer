@@ -133,6 +133,7 @@ private fun NowPlayingCoverBadgeImage(
 ) {
     PlaybackSourceBadge(
         source = source,
+        modName = nowPlayingModName(source),
         modifier = modifier.graphicsLayer {
             val value = scale.value
             transformOrigin = TransformOrigin.Center

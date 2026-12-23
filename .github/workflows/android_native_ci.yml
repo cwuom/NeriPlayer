@@ -9,6 +9,8 @@ on:
       - '.github/scripts/maven-central-mirror.init.gradle'
       - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
+      - 'modules/mod/src/main/cpp/**'
+      - 'modules/mod/build.gradle*'
       - 'app/src/main/jniLibs/**'
       - 'app/build.gradle*'
       - 'build.gradle*'
@@ -26,6 +28,8 @@ on:
       - '.github/scripts/maven-central-mirror.init.gradle'
       - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
+      - 'modules/mod/src/main/cpp/**'
+      - 'modules/mod/build.gradle*'
       - 'app/src/main/jniLibs/**'
       - 'app/build.gradle*'
       - 'build.gradle*'
@@ -171,7 +175,7 @@ jobs:
 
       - name: Build Android Native Debug libraries
         run: |
-          ./gradlew :native:externalNativeBuildDebug \
+          ./gradlew :native:externalNativeBuildDebug :mod:externalNativeBuildDebug \
             --init-script .github/scripts/maven-central-mirror.init.gradle \
             --no-daemon \
             --warning-mode all \
@@ -180,22 +184,26 @@ jobs:
       - name: Verify Android Native ABI outputs
         run: |
           set -euo pipefail
-          readonly output_root="modules/native/build/intermediates/cxx/Debug"
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            output="$(
-              find "${output_root}" \
-                -path "*/obj/${abi}/lib_neri.so" \
-                -type f \
-                -size +0c \
-                -print \
-                -quit
-            )"
-            if [[ -z "${output}" ]]; then
-              echo "Missing non-empty lib_neri.so for ${abi}" >&2
-              exit 1
-            fi
-            echo "${abi}: ${output}"
-          done
+          verify_library() {
+            local module="$1" library="$2" abi output
+            for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+              output="$(
+                find "modules/${module}/build/intermediates/cxx/Debug" \
+                  -path "*/obj/${abi}/${library}" \
+                  -type f \
+                  -size +0c \
+                  -print \
+                  -quit
+              )"
+              if [[ -z "${output}" ]]; then
+                echo "Missing non-empty ${library} for ${abi}" >&2
+                exit 1
+              fi
+              echo "${abi}: ${output}"
+            done
+          }
+          verify_library native lib_neri.so
+          verify_library mod libneri_mod.so
 
       - name: Upload Android Native build logs
         if: failure()
@@ -204,6 +212,7 @@ jobs:
           name: android-native-build-logs
           path: |
             modules/native/build/intermediates/cxx/**/logs/**
+            modules/mod/build/intermediates/cxx/**/logs/**
             modules/native/.cxx/**/CMakeFiles/CMakeError.log
             modules/native/.cxx/**/CMakeFiles/CMakeOutput.log
             modules/native/.cxx/**/metadata_generation_command.txt

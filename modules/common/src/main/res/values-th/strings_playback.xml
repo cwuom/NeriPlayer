@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">ควรระวัง</string>
     <string name="player_loud_volume_risk_high">เสี่ยงสูง</string>
     <string name="player_loud_volume_risk_critical">เสี่ยงสูงมาก</string>
+    <string name="player_usb_exclusive_blocked_hint">ตรวจสอบอุปกรณ์แล้วลองอีกครั้ง หรือปิด USB เอกสิทธิ์เพื่อเล่นผ่านเอาต์พุตของระบบ</string>
+    <string name="player_usb_exclusive_turn_off_and_play">ปิดแล้วเล่นต่อ</string>
     <string name="player_shuffle_play">เล่นแบบสุ่ม</string>
     <string name="player_play_all">เล่นทั้งหมด</string>
     <string name="player_play_selected">เล่นที่เลือก</string>
@@ -182,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">อุปกรณ์นี้เล่นรูปแบบที่แคชไว้ (%1$s) ไม่ได้ และคุณออฟไลน์อยู่</string>
     <string name="dlna_device_options">เปิดตัวเลือกอุปกรณ์</string>
     <string name="dlna_remove_manual_device">ลบอุปกรณ์ที่เพิ่มเอง</string>
+    <string name="player_queue_refused_by_mod">ม็อดปฏิเสธทุกเพลงในคิว</string>
 </resources>

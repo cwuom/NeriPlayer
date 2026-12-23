@@ -25,6 +25,10 @@ internal fun SettingsPage.searchAliases(): List<String> {
 }
 
 private val PageSearchAliases = mapOf(
+    SettingsPage.Mods to listOf(
+        "mod", "mods", "plugin", "extension", "addon", "script", "lx", "lxmusic", "source",
+        "mozu", "chajian", "luoxue", "yinyuan", "模组", "插件", "扩展", "脚本", "洛雪", "音源"
+    ),
     SettingsPage.General to listOf("general", "basic", "tongyong", "jichu"),
     SettingsPage.AudioEffects to listOf(
         "audio effects", "sound effects", "dsp", "eq", "equalizer", "preset", "speed", "pitch",
@@ -170,6 +174,17 @@ private val SettingSearchAliases = mapOf(
         "标签顺序",
         "排序"
     ),
+    "explore_source_order" to listOf(
+        "explore order",
+        "source order",
+        "search source",
+        "reorder",
+        "探索顺序",
+        "来源排序",
+        "音源顺序",
+        "优先级",
+        "排序"
+    ),
     "home_major_order" to listOf(
         "home order",
         "section order",
@@ -294,6 +309,8 @@ private val SettingSearchAliases = mapOf(
     "lrclib_lyric_default_offset_ms" to listOf("lrclib lyrics offset"),
     "amll_ttml_lyric_default_offset_ms" to listOf("amll ttml lyrics offset"),
     "bypass_proxy" to listOf("proxy", "vpn", "direct", "daili"),
+    "listening_mcp_mods" to listOf("mcp", "ai", "llm", "mod", "claude", "cursor", "mozu"),
+    "listening_mcp_usb_only" to listOf("mcp", "usb", "adb", "localhost"),
     "download_directory_uri" to listOf("folder", "path", "saf", "xiazai mulu"),
     "download_file_name_template" to listOf("filename", "template", "mingming"),
     "auto_download_favorites_enabled" to listOf("auto download", "liked songs", "offline", "zidong xiazai", "shoucang"),

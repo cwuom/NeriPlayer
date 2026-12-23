@@ -146,6 +146,7 @@ internal class ExternalLyricOutputOwner(
     val floatingLyricsContent: StateFlow<FloatingLyricsContent> = floatingLyricsContentSource.content
     private val mutablePayload = MutableStateFlow(ExternalBluetoothLyricPayload())
     val payload: StateFlow<ExternalBluetoothLyricPayload> = mutablePayload
+    val modLyricLines = ModLyricLineFeed()
     val colorOsLyricTimelineOwner = ColorOsLyricTimelineOwner()
     val colorOsLyricTimeline: StateFlow<ColorOsLyricTimeline?> = colorOsLyricTimelineOwner.timeline
     private var lyricRequest: ColorOsLyricRequest? = null
@@ -378,6 +379,7 @@ internal class ExternalLyricOutputOwner(
         } else {
             floatingLyricsContentSource.clear()
         }
+        modLyricLines.update(songKey, lyrics, translationMatchesByIndex, positionMs, lyricOffsetMs, port.playbackSpeed())
 
         val line = findExternalBluetoothLyricLine(
             lyrics = lyrics,
@@ -417,6 +419,7 @@ internal class ExternalLyricOutputOwner(
     fun clearLine(): Unit = synchronized(monitor) {
         colorOsLyricTimelineOwner.clear()
         floatingLyricsContentSource.clear()
+        modLyricLines.clear()
         if (mutableLyricLine.value != null) {
             mutableLyricLine.value = null
         }
@@ -437,8 +440,15 @@ internal class ExternalLyricOutputOwner(
     private fun shouldProvideLyricLine(): Boolean =
         hasBluetoothLyricPayload() || hasOnDeviceLineOutput() || port.colorOsLockscreenLyricsEnabled
 
+    /** 模组开始或不再需要逐行歌词。开始时可能还没有加载过，要重新来一遍 */
+    fun provideLinesToMods(wanted: Boolean) {
+        if (modLyricLines.wanted == wanted) return
+        modLyricLines.wanted = wanted
+        syncLyrics(port.currentSong())
+    }
+
     private fun shouldProvideTranslatedLyricLine(): Boolean {
-        return shouldProvideExternalTranslatedLyricLine(
+        return modLyricLines.wanted || shouldProvideExternalTranslatedLyricLine(
             externalBluetoothTranslationEnabled = port.externalBluetoothTranslationEnabled,
             floatingLyricsEnabled = port.floatingLyricsEnabled,
             floatingLyricsShowTranslation = port.floatingLyricsShowTranslation,
@@ -472,7 +482,7 @@ internal class ExternalLyricOutputOwner(
 
     private fun hasOnDeviceLineOutput(): Boolean =
         port.floatingLyricsEnabled || port.statusBarLyricsEnabled || port.dynamicIslandLyricsEnabled ||
-            port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
+            port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled || modLyricLines.wanted
 
     // 释放期间取消任务与清空歌词必须共用歌词同步的监视器
     fun withReleaseMonitor(action: () -> Unit) = synchronized(monitor, action)

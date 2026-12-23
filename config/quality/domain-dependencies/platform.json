@@ -366,7 +366,9 @@
       "okhttp3.MultipartBody$Builder",
       "okhttp3.MediaType",
       "okhttp3.MediaType$Companion",
-      "okhttp3.RequestBody$Companion"
+      "okhttp3.RequestBody$Companion",
+      "kotlin.Lazy",
+      "kotlin.LazyKt"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -390,7 +392,9 @@
       "okhttp3.MultipartBody$Builder": "同上，构造只含一个 file 字段的 multipart 表单",
       "okhttp3.MediaType": "同上，文件部分的 Content-Type 与桌面客户端一致为 multipart/form-data",
       "okhttp3.MediaType$Companion": "同上，String.toMediaType 扩展函数",
-      "okhttp3.RequestBody$Companion": "同上，ByteArray.toRequestBody 扩展函数"
+      "okhttp3.RequestBody$Companion": "同上，ByteArray.toRequestBody 扩展函数",
+      "kotlin.Lazy": "断线不重发的那个客户端，只在真的要往账号里写时才创建",
+      "kotlin.LazyKt": "断线不重发的那个客户端，只在真的要往账号里写时才创建"
     }
   },
   {
@@ -681,13 +685,15 @@
       "org.schabi.newpipe.extractor.downloader.Downloader",
       "org.schabi.newpipe.extractor.downloader.Request",
       "org.schabi.newpipe.extractor.downloader.Response",
-      "org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager"
+      "org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager",
+      "moe.ouom.neriplayer.network.http.NonReplayableRequestBodyKt"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
       "android.os.Handler": "The PO token WebView is never attached to a window, so View.post would never run its destroy block; a main-looper Handler has to run it instead.",
-      "okhttp3.OkHttpClient$Builder": "Page redirects are followed hop by hop so their cookies reach the next request, which needs a client with automatic redirects off."
+      "okhttp3.OkHttpClient$Builder": "Page redirects are followed hop by hop so their cookies reach the next request, which needs a client with automatic redirects off.",
+      "moe.ouom.neriplayer.network.http.NonReplayableRequestBodyKt": "改动账号内容的请求断线后不能自动重发，否则会加两次"
     }
   },
   {
@@ -829,10 +835,14 @@
       "okhttp3.Response",
       "okhttp3.ResponseBody",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "org.json.JSONException"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "org.json.JSONException": "酷狗搜索的响应不是 JSON 时要报成网络错误，而不是当成没有结果"
+    }
   },
   {
     "name": "platform-search-client",
@@ -933,6 +943,7 @@
       "moe.ouom.neriplayer.data.model.lyrics.kugou.KugouSongSearchResult",
       "moe.ouom.neriplayer.data.model.lyrics.lrclib.LrcLibRecord",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
+      "moe.ouom.neriplayer.data.model.music.QQMusicSongKeys",
       "moe.ouom.neriplayer.data.model.music.SongDetails",
       "moe.ouom.neriplayer.data.model.music.SongSearchInfo",
       "moe.ouom.neriplayer.data.model.netease.search.CloudMusicAlbum",
@@ -997,7 +1008,8 @@
       "kotlin.jvm.internal.Ref": "QQ 音乐搜索后端回退循环里跨挂起点修改的局部变量",
       "kotlin.jvm.internal.Ref$BooleanRef": "同上",
       "kotlin.jvm.internal.Ref$ObjectRef": "同上",
-      "org.json.JSONException": "QQ 音乐响应可能被运营商或认证 Wi-Fi 替换成非 JSON，需要报错而不是当成无结果"
+      "org.json.JSONException": "QQ 音乐响应可能被运营商或认证 Wi-Fi 替换成非 JSON，需要报错而不是当成无结果",
+      "moe.ouom.neriplayer.data.model.music.QQMusicSongKeys": "QQ 音乐搜索结果带上洛雪脚本要用的 songId、mediaMid 和 albumMid"
     }
   },
   {
@@ -1584,7 +1596,8 @@
       "java.util.concurrent.CancellationException",
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1594,7 +1607,8 @@
       "moe.ouom.neriplayer.platform.netease.insight."
     ],
     "reasons": {
-      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单"
+      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下"
     }
   },
   {

@@ -15,15 +15,17 @@ const val NETEASE_COMPARE_FAILED_MESSAGE =
 private const val NETEASE_LIKE_MAX_TRANSIENT_RETRIES = 3
 private const val NETEASE_LIKE_BACKOFF_MS = 1_000L
 
+/** [once] 为 true 时没有得到答复的请求不重发。网易云明确拒绝的不算，那时什么都还没写进去 */
 internal class NeteasePlaylistAddSession(
     private val client: NeteaseClient,
     private val playlistId: Long,
     private val pause: (Long) -> Unit,
     private var likedPlaylistIdentity: ParsedNeteasePlaylistId? = null,
+    private val once: Boolean = false,
     private val addSongs: (List<Long>) -> String = { client.addSongsToPlaylist(playlistId, it) }
 ) {
-    private val likeSong = client.createSongLiker()
-    private val verifiedAdd = client.createVerifiedPlaylistAdder(playlistId)
+    private val likeSong = client.createSongLiker(once)
+    private val verifiedAdd = client.createVerifiedPlaylistAdder(playlistId, once)
     private var useVerifiedRequests = false
     private var likeTransientRetries = 0
 
@@ -69,7 +71,7 @@ internal class NeteasePlaylistAddSession(
         rejected: NeteasePlaylistAddOutcome.Rejected
     ): NeteasePlaylistAddOutcome {
         var outcome = addNeteaseLikedSong(client, songId, likeSong)
-        while (outcome is NeteasePlaylistAddOutcome.Transient &&
+        while (outcome is NeteasePlaylistAddOutcome.Transient && !once &&
             likeTransientRetries < NETEASE_LIKE_MAX_TRANSIENT_RETRIES
         ) {
             pause(NETEASE_LIKE_BACKOFF_MS shl likeTransientRetries)

@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">Sunucunuzdan sanatçı, albüm ve şarkı listeleri; ses içermez</string>
     <string name="server_tab_artists">Sanatçılar</string>
     <string name="server_search_artists_hint">Sanatçı ara</string>
+    <string name="server_tab_playlists">Çalma listeleri</string>
+    <string name="server_tab_favorites">Favoriler</string>
+    <string name="server_search_playlists_hint">Çalma listesi ara</string>
     <string name="server_search_artist_albums_hint">Bu sanatçının albümlerinde ara</string>
     <string name="server_explore_all">Tüm sunucular</string>
     <string name="server_explore_filter">Sunucuları filtrele</string>

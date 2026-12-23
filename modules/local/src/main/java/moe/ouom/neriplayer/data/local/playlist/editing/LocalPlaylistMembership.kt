@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.local.playlist.PlaylistSongDeletionRemoval
 import moe.ouom.neriplayer.data.local.playlist.persistence.isLocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 
 internal class LocalPlaylistMembership(
@@ -39,7 +40,8 @@ internal class LocalPlaylistMembership(
         check(membershipTokens.size == songsForInsert.size) {
             "Expected ${songsForInsert.size} sync membership tokens, got ${membershipTokens.size}"
         }
-        return songsForInsert.mapIndexed { index, song ->
+        return songsForInsert.mapIndexed { index, shown ->
+            val song = SongLabels.original(shown)
             val membershipAddedAt = (addedAt - index).coerceAtLeast(1L)
             song.copy(
                 // membership 时间记录 NeriPlayer 导入歌曲的时刻

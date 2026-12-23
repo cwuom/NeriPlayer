@@ -7,7 +7,11 @@ enum class PlaybackAudioSource {
     NETEASE,
     BILIBILI,
     YOUTUBE_MUSIC,
-    SUBSONIC
+    SUBSONIC,
+    MOD;
+
+    /** 音质由文件或来源自己决定，应用里的音质偏好对它不起作用 */
+    val hasFixedQuality: Boolean get() = this == LOCAL || this == SUBSONIC || this == MOD
 }
 
 data class PlaybackQualityOption(
@@ -26,7 +30,9 @@ data class PlaybackAudioInfo(
     val bitrateKbps: Int? = null,
     val sampleRateHz: Int? = null,
     val bitDepth: Int? = null,
-    val channelCount: Int? = null
+    val channelCount: Int? = null,
+    /** 模组音源的名字；内置平台不需要 */
+    val sourceName: String? = null
 ) {
     val specParts: List<String>
         get() = buildPlaybackSpecParts(
@@ -117,6 +123,6 @@ fun PreferredQualityKeys.forSource(source: PlaybackAudioSource): String? {
         PlaybackAudioSource.NETEASE -> netease
         PlaybackAudioSource.YOUTUBE_MUSIC -> youtube
         PlaybackAudioSource.BILIBILI -> bili
-        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
+        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> null
     }
 }

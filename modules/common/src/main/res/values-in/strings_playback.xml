@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">Waspada</string>
     <string name="player_loud_volume_risk_high">Risiko tinggi</string>
     <string name="player_loud_volume_risk_critical">Risiko sangat tinggi</string>
+    <string name="player_usb_exclusive_blocked_hint">Periksa perangkat lalu coba lagi, atau matikan eksklusif USB untuk memutar lewat output sistem.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Matikan dan lanjut putar</string>
     <string name="player_shuffle_play">Putar acak</string>
     <string name="player_play_all">Putar semua</string>
     <string name="player_play_selected">Putar yang dipilih</string>
@@ -182,4 +184,5 @@
     <string name="dlna_err_cached_format_unsupported">Perangkat ini tidak bisa memutar format tersimpan (%1$s), dan Anda offline</string>
     <string name="dlna_device_options">Buka opsi perangkat</string>
     <string name="dlna_remove_manual_device">Hapus perangkat manual</string>
+    <string name="player_queue_refused_by_mod">Mod menolak semua lagu di antrean</string>
 </resources>

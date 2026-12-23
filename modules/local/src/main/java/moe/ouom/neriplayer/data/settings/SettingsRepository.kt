@@ -703,9 +703,9 @@ class SettingsRepository(private val context: Context) {
 
     /** 媒体库标签的自定义顺序，空列表表示跟随默认顺序。 */
     val libraryTabOrderFlow: Flow<List<String>> =
-        autoSettingsRepository.libraryTabOrderFlow.map { raw ->
-            raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        }.distinctUntilChanged()
+        autoSettingsRepository.libraryTabOrderFlow.map(::parseTabOrder).distinctUntilChanged()
+
+    val sourceOrders = SourceOrderSettings(autoSettingsRepository)
 
     val playbackFadeInFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_FADE_IN] ?: true }

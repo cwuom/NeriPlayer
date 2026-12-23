@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">Atenção</string>
     <string name="player_loud_volume_risk_high">Alto risco</string>
     <string name="player_loud_volume_risk_critical">Risco muito alto</string>
+    <string name="player_usb_exclusive_blocked_hint">Verifique o dispositivo e tente de novo, ou desative o USB exclusivo para usar a saída do sistema.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Desativar e continuar</string>
     <string name="player_shuffle_play">Aleatório</string>
     <string name="player_play_all">Tocar tudo</string>
     <string name="player_play_selected">Tocar seleção</string>
@@ -183,4 +185,5 @@
     <string name="dlna_err_cached_format_unsupported">O dispositivo não toca o formato em cache (%1$s), e você está offline</string>
     <string name="dlna_device_options">Abrir opções do dispositivo</string>
     <string name="dlna_remove_manual_device">Remover dispositivo manual</string>
+    <string name="player_queue_refused_by_mod">Um mod recusou todas as músicas da fila</string>
 </resources>

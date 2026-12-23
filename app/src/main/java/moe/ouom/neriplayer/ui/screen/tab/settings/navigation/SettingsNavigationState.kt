@@ -61,7 +61,7 @@ internal fun shouldUseSettingsSplitLayout(
  * About draws its own brand hero, so it never takes the generic one.
  */
 internal fun shouldShowSettingsDetailHeader(page: SettingsPage, clean: Boolean = false): Boolean =
-    page != SettingsPage.Accounts && page != SettingsPage.About && !clean
+    page != SettingsPage.Accounts && page != SettingsPage.About && page != SettingsPage.ModDetail && !clean
 
 /** Search anchors count the header as item 0; shift them when the header is not rendered. */
 internal fun settingsDetailListIndex(anchorIndex: Int, page: SettingsPage, clean: Boolean): Int =

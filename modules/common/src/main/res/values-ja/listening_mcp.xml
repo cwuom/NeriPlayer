@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">ローカルネットワークMCP</string>
-    <string name="mcp_desc">サービスを開始し、同じネットワークのAIアプリにプロンプトを貼り付けると再生状況を質問できます。</string>
+    <string name="mcp_desc">サービスを開始し、同じネットワークのAIアプリにプロンプトを貼り付けると、再生状況を質問したり、Modを書いてもらったりできます。</string>
     <string name="mcp_port">ポート</string>
     <string name="mcp_starting">起動中…</string>
     <string name="mcp_running">ローカルネットワークMCPが動作中</string>
@@ -15,4 +15,30 @@
     <string name="mcp_failed">サービスを開始できません。別のポートをお試しください。</string>
     <string name="mcp_token_failed">アクセストークンを読み書きできません。もう一度お試しください。</string>
     <string name="mcp_share">MCPで共有</string>
+    <string name="mcp_mods">AIツールによるMod開発を許可</string>
+    <string name="mcp_mods_desc">接続中のAIツールは、Modを作成、実行し、ログを読み取れます。扱えるのは、AIツールが作ったModと、あなたが共有したModだけです。新しいModと権限はすべて、引き続きこの端末であなたの承認が必要です</string>
+    <string name="mcp_usb">USB接続のみ</string>
+    <string name="mcp_usb_desc">ローカルネットワークからは接続できません。パソコンをケーブルでつなぎ、adbでポートを転送してください</string>
+    <string name="mcp_copy_config">クライアント設定をコピー</string>
+    <string name="mcp_recent">最近の操作</string>
+    <string name="mcp_prompt_mods">mod_で始まるツールを使って、NeriPlayerのModを書くこともできます。始める前にmod_guideを呼び出してください。</string>
+    <string name="mcp_requests">AIツールからのModの申請</string>
+    <string name="mcp_request_title">AIツールが「%1$s」をインストールしようとしています</string>
+    <string name="mcp_request_text">タップして必要な権限を確認</string>
+    <string name="mcp_action_guide">ガイドを閲覧</string>
+    <string name="mcp_action_list">Modの一覧を取得</string>
+    <string name="mcp_action_read">ソースコードを閲覧</string>
+    <string name="mcp_action_check">コードを検査</string>
+    <string name="mcp_action_write">Modを送信</string>
+    <string name="mcp_action_edit">ソースコードを編集</string>
+    <string name="mcp_action_run">一部を実行</string>
+    <string name="mcp_action_logs">ログを閲覧</string>
+    <string name="mcp_action_api">APIを検索</string>
+    <string name="mcp_action_icon">アイコンを検索</string>
+    <string name="mcp_action_texts">アプリの文言を検索</string>
+    <string name="mcp_action_undo">前のバージョンに戻す</string>
+    <string name="mcp_action_preview">プレビューを確認</string>
+    <string name="mcp_action_settings">設定を閲覧・変更</string>
+    <string name="mcp_action_storage">保存データを閲覧・変更</string>
+    <string name="mcp_action_other">その他の操作</string>
 </resources>

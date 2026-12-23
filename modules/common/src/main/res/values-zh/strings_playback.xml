@@ -43,6 +43,8 @@
     <string name="player_loud_volume_risk_elevated">需注意</string>
     <string name="player_loud_volume_risk_high">高风险</string>
     <string name="player_loud_volume_risk_critical">极高风险</string>
+    <string name="player_usb_exclusive_blocked_hint">可以检查设备后重试，或关闭 USB 独占，改用系统输出继续播放。</string>
+    <string name="player_usb_exclusive_turn_off_and_play">关闭独占并继续播放</string>
     <string name="player_shuffle_play">随机播放</string>
     <string name="player_play_all">全部播放</string>
     <string name="player_play_selected">播放所选</string>
@@ -191,4 +193,5 @@
     <string name="dlna_err_cached_format_unsupported">本机缓存音频格式（%1$s）不受当前 DLNA 设备支持，且离线状态下无法获取兼容音源</string>
     <string name="dlna_device_options">打开设备选项</string>
     <string name="dlna_remove_manual_device">删除手动设备</string>
+    <string name="player_queue_refused_by_mod">模组没有允许播放队列里的任何一首歌</string>
 </resources>
