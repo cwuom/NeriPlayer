@@ -53,6 +53,20 @@ object NeteasePodcastMapping {
         return NeteasePodcastPage(items = items, hasMore = hasMore && items.isNotEmpty())
     }
 
+    /** 列表接口必须返回成功业务码和 djRadios 数组，避免把错误响应当成空列表。 */
+    fun parseValidatedRadioPage(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastRadio> {
+        val root = JSONObject(raw)
+        val code = root.optInt("code", -1)
+        if (code != 200) {
+            throw org.json.JSONException("podcast radios failed: code=$code")
+        }
+        val container = root.optJSONObject("result") ?: root
+        if (container.optJSONArray("djRadios") == null) {
+            throw org.json.JSONException("podcast radios response is missing djRadios")
+        }
+        return parseRadioPage(raw, offset)
+    }
+
     fun parseRadioDetail(raw: String): NeteasePodcastRadio? {
         val root = safeRoot(raw) ?: return null
         return root.optJSONObject("djRadio")?.let(::parseRadio)

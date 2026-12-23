@@ -73,12 +73,19 @@ class NeteasePodcastDiscoverViewModel(
     private var searchJob: Job? = null
     private var categoryJob: Job? = null
     private var started = false
+    private var activeSession: String? = null
+    private var nextHotOffset = 0
+
+    private fun currentSession(): String? =
+        AppContainer.neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]?.takeIf { it.isNotBlank() }
 
     init {
         viewModelScope.launch {
             repo.subscriptionChanges.collect {
                 if (_uiState.value.offlineMode) return@collect
+                val session = currentSession()
                 val subscribed = runCatching { repo.subscribedAll() }.getOrNull() ?: return@collect
+                if (session != activeSession || session != currentSession()) return@collect
                 _uiState.update { it.copy(subscribed = subscribed) }
             }
         }
@@ -88,10 +95,14 @@ class NeteasePodcastDiscoverViewModel(
                 .map { cookies -> cookies["MUSIC_U"]?.takeIf { it.isNotBlank() } }
                 .distinctUntilChanged()
                 .collect { session ->
-                    if (observedSession != null && observedSession != session && started && !_uiState.value.offlineMode) {
-                        refresh()
-                    }
+                    val changed = observedSession != null && observedSession != session
                     observedSession = session
+                    if (!changed) return@collect
+                    activeSession = session
+                    if (started) {
+                        _uiState.update { it.copy(subscribed = emptyList()) }
+                        if (!_uiState.value.offlineMode) refresh()
+                    }
                 }
         }
     }
@@ -99,6 +110,7 @@ class NeteasePodcastDiscoverViewModel(
     fun start(offlineMode: Boolean) {
         if (started && _uiState.value.offlineMode == offlineMode) return
         started = true
+        activeSession = currentSession()
         _uiState.update { it.copy(offlineMode = offlineMode) }
         if (offlineMode) {
             _uiState.update { it.copy(loading = false, error = null) }
@@ -112,6 +124,8 @@ class NeteasePodcastDiscoverViewModel(
         loadJob?.cancel()
         categoryJob?.cancel()
         moreJob?.cancel()
+        nextHotOffset = 0
+        val session = currentSession()
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(loading = true, loadingMore = false, error = null) }
             try {
@@ -120,6 +134,8 @@ class NeteasePodcastDiscoverViewModel(
                 val subscribed = runCatching { repo.subscribedAll() }.getOrNull()
                 val selected = _uiState.value.selectedCategory
                 val hot = repo.hot(category = selected, offset = 0, limit = PAGE_SIZE)
+                if (session != currentSession()) return@launch
+                if (_uiState.value.selectedCategory == selected) nextHotOffset = hot.items.size
                 _uiState.update { state ->
                     state.copy(
                         loading = false,
@@ -134,6 +150,7 @@ class NeteasePodcastDiscoverViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                if (session != currentSession()) return@launch
                 NPLogger.w("NERI-PodcastDiscover", "load failed", error)
                 _uiState.update { it.copy(loading = false, error = error.message) }
             }
@@ -144,8 +161,10 @@ class NeteasePodcastDiscoverViewModel(
         if (_uiState.value.selectedCategory == category || _uiState.value.offlineMode) return
         categoryJob?.cancel()
         moreJob?.cancel()
+        loadJob?.cancel()
         _uiState.update {
             it.copy(
+                loading = false,
                 selectedCategory = category,
                 hotRadios = emptyList(),
                 hasMore = false,
@@ -153,17 +172,19 @@ class NeteasePodcastDiscoverViewModel(
                 error = null
             )
         }
+        val session = currentSession()
         categoryJob = viewModelScope.launch {
             try {
                 val hot = repo.hot(category = category, offset = 0, limit = PAGE_SIZE)
-                if (_uiState.value.selectedCategory != category) return@launch
+                if (session != currentSession() || _uiState.value.selectedCategory != category) return@launch
+                nextHotOffset = hot.items.size
                 _uiState.update {
                     it.copy(loadingMore = false, hotRadios = hot.items, hasMore = hot.hasMore)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (_uiState.value.selectedCategory == category) {
+                if (session == currentSession() && _uiState.value.selectedCategory == category) {
                     _uiState.update { it.copy(loadingMore = false, error = error.message) }
                 }
             }
@@ -173,28 +194,31 @@ class NeteasePodcastDiscoverViewModel(
     fun loadMore() {
         val state = _uiState.value
         if (state.loading || state.loadingMore || !state.hasMore || state.offlineMode) return
+        val category = state.selectedCategory
+        val session = currentSession()
+        val requestedOffset = nextHotOffset
         moreJob?.cancel()
         moreJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingMore = true, error = null) }
             try {
-                val category = state.selectedCategory
-                val page = repo.hot(
-                    category = category,
-                    offset = state.hotRadios.size,
-                    limit = PAGE_SIZE
-                )
-                if (_uiState.value.selectedCategory != category) return@launch
+                val page = repo.hot(category = category, offset = requestedOffset, limit = PAGE_SIZE)
+                if (session != currentSession() || _uiState.value.selectedCategory != category ||
+                    nextHotOffset != requestedOffset
+                ) return@launch
+                val knownIds = _uiState.value.hotRadios.mapTo(HashSet()) { it.id }
+                val newItems = page.items.filter { knownIds.add(it.id) }
+                nextHotOffset += page.items.size
                 _uiState.update {
                     it.copy(
                         loadingMore = false,
-                        hotRadios = it.hotRadios + page.items,
-                        hasMore = page.hasMore
+                        hotRadios = it.hotRadios + newItems,
+                        hasMore = page.hasMore && page.items.isNotEmpty()
                     )
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (_uiState.value.selectedCategory == state.selectedCategory) {
+                if (session == currentSession() && _uiState.value.selectedCategory == category) {
                     _uiState.update { it.copy(loadingMore = false, error = error.message) }
                 }
             }

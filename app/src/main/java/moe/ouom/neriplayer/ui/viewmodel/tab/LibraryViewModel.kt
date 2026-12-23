@@ -123,10 +123,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         },
         loadPodcasts = {
+            val session = neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]?.takeIf { it.isNotBlank() }
             val radios = AppContainer.neteasePodcastRepo.subscribedAll()
-            val unread = podcastReadStateRepo.refresh(radios)
-            _uiState.update { it.copy(podcastUnreadCounts = unread) }
-            radios
+            val currentSession = neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]?.takeIf { it.isNotBlank() }
+            if (session != currentSession) {
+                emptyList()
+            } else {
+                val unread = podcastReadStateRepo.refresh(radios)
+                _uiState.update { it.copy(podcastUnreadCounts = unread) }
+                radios
+            }
         }
     )
     private val biliRefreshOwner = LibraryBilibiliRefreshOwner(
@@ -164,7 +170,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 if (_uiState.value.neteaseLoggedIn != loggedIn) {
                     _uiState.update { it.copy(neteaseLoggedIn = loggedIn) }
                 }
-                if (nextSession != observedSession || nextSession == null) {
+                if (nextSession != observedSession) {
+                    neteaseRefreshOwner.cancel()
+                    // 账号变化后立即移除旧账号的订阅与角标；同账号刷新失败仍保留旧数据。
+                    _uiState.update {
+                        it.copy(
+                            neteasePodcastRadios = emptyList(),
+                            podcastUnreadCounts = emptyMap()
+                        )
+                    }
+                } else if (nextSession == null) {
                     neteaseRefreshOwner.cancel()
                 }
                 observedSession = nextSession

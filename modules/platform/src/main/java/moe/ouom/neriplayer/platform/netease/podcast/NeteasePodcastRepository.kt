@@ -61,7 +61,7 @@ class NeteasePodcastRepository(
         limit: Int = 30
     ): NeteasePodcastPage<NeteasePodcastRadio> = withContext(Dispatchers.IO) {
         val raw = client.getHotPodcasts(category = category, limit = limit, offset = offset)
-        NeteasePodcastMapping.parseRadioPage(raw, offset)
+        NeteasePodcastMapping.parseValidatedRadioPage(raw, offset)
     }
 
     suspend fun radioDetail(radioId: Long): NeteasePodcastRadio? = withContext(Dispatchers.IO) {
@@ -99,16 +99,7 @@ class NeteasePodcastRepository(
         if (!client.hasLogin()) return NeteasePodcastPage()
         return withContext(Dispatchers.IO) {
             val raw = client.getSubscribedPodcastsCancellable(offset, limit)
-            val root = JSONObject(raw)
-            val code = root.optInt("code", -1)
-            if (code != 200) {
-                throw IOException("subscribed podcasts failed: code=$code")
-            }
-            val container = root.optJSONObject("result") ?: root
-            if (container.optJSONArray("djRadios") == null) {
-                throw IOException("subscribed podcasts response is missing djRadios")
-            }
-            NeteasePodcastMapping.parseRadioPage(raw, offset)
+            NeteasePodcastMapping.parseValidatedRadioPage(raw, offset)
         }
     }
 

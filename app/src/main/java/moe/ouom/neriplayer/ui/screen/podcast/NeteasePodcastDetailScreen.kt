@@ -73,6 +73,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -94,8 +95,12 @@ fun NeteasePodcastDetailScreen(
     offlineMode: Boolean = false
 ) {
     val context = LocalContext.current
+    val cookies by AppContainer.neteaseCookieRepo.cookieFlow.collectAsState(
+        initial = AppContainer.neteaseCookieRepo.getCookiesOnce()
+    )
+    val session = cookies["MUSIC_U"]?.takeIf { it.isNotBlank() }
     val vm: NeteasePodcastDetailViewModel = viewModel(
-        key = "netease_podcast_detail_${radio.id}",
+        key = "netease_podcast_detail_${radio.id}_${session.orEmpty()}",
         factory = viewModelFactory {
             initializer {
                 NeteasePodcastDetailViewModel(context.applicationContext as Application)
