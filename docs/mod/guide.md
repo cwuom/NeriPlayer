@@ -750,7 +750,8 @@ neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(son
 - 用户点的那首歌马上就会开始放，`queue.transform` 排好的队列随后换上，正在放的不断。漏掉了正在放的歌，应用会把它放回最前面。
 - 只有用户点歌单时才问 `queue.transform`。模组用 `neri.player.playSongs` 放的队列不会再来问，不用担心没完没了。
 - 整个队列都不让放时，播放会停下来并告诉用户。
-- 和别人一起听时队列是大家的，后两个钩子不会被调用；单曲循环时不问 `player.beforeNext`；投屏时不问 `player.beforePlay`。
+- 和别人一起听时队列是大家的，后两个钩子不会被调用；单曲循环时不问 `player.beforeNext`。
+- 投屏时也问 `player.beforePlay`。有模组要问时，应用不会提前把下一首交给音箱，所以两首歌之间会多停一下。
 
 `player.beforeNext` 和 `queue.transform` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
 

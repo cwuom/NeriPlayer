@@ -245,16 +245,24 @@ internal class SongPlaybackStart(
             commandSource = commandSource
         )
         playbackProgressOwner.clearPendingSeekPosition()
-        if (dlnaPlayback.tryInterceptPlayAtIndex(
-                song, resolvedResumePositionMs, startPaused, requestToken
-            )
-        ) return
-        enterPendingMediaLoad(resolvedResumePositionMs)
         val request = PlaybackStartRequest(
             song, requestToken, resolvedResumePositionMs, useTrackTransitionFade,
             useUsbTransitionProtection, commandSource, forceStartupProtectionFade, startPlanOverride, startPaused
         )
+        if (dlnaPlayback.tryInterceptPlayAtIndex(
+                song, resolvedResumePositionMs, startPaused, requestToken
+            ) { mayCast(request) }
+        ) return
+        enterPendingMediaLoad(resolvedResumePositionMs)
         playbackAttempt.attachPlayJob(launchPlaybackResolution(request))
+    }
+
+    /** 投送时先问完再去取地址，不让放就跳到下一首 */
+    private suspend fun mayCast(request: PlaybackStartRequest): Boolean {
+        val asks = request.commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
+        val allowed = modGate.unlessRefused(request.song, asks = { asks && !isShared() }) { true } ?: false
+        if (!allowed) skipRefusedSong(request)
+        return allowed
     }
 
     private fun launchPlaybackResolution(request: PlaybackStartRequest): Job {

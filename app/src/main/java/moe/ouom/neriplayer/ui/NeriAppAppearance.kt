@@ -149,10 +149,12 @@ internal fun rememberAppThemeSeed(
 
 /** 模组的颜色代替用户选的那个；模组说可以跟随封面时，封面取到颜色就用封面的 */
 internal fun AppThemeSeed.withMod(theme: ModTheme?): AppThemeSeed {
-    val color = theme?.seedHex ?: return this
-    if (theme.followCover && activeCoverSeedHex != null) return this
+    val color = theme?.colorOver(activeCoverSeedHex) ?: return this
     return copy(seedHex = color, useSystemDynamic = false)
 }
+
+/** 现在该用的颜色，跟随封面而且已经取到时为空 */
+internal fun ModTheme.colorOver(coverSeedHex: String?): String? = seedHex.takeUnless { followCover && coverSeedHex != null }
 
 private fun peekCachedCoverSeedHex(coverUrl: String): String? =
     CoverArtColorCache.peek(coverUrl)?.seedHex

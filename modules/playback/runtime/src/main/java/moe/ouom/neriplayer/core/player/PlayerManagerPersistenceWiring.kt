@@ -382,6 +382,7 @@ internal object PlayerManagerPersistenceWiring {
         playbackProgressOwner = playbackProgressOwner,
         externalLyricOutput = externalLyricOutput,
         persistence = persistence,
+        asksBeforePlay = { PlayerDependencies.repositories.modGate?.asksBeforePlay == true },
         port = PlayerManagerDlnaPlaybackBridgePort
     )
 }
