@@ -40,7 +40,9 @@ import moe.ouom.neriplayer.mod.audio.ModHome
 import moe.ouom.neriplayer.mod.audio.ModHomeContent
 import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.audio.ModListType
+import moe.ouom.neriplayer.mod.manifest.ModCard
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
@@ -154,6 +156,19 @@ class HomeModSectionsTest {
         offline = false
         rule.waitUntil(5_000) { rule.waitForIdle(); held == true }
         fake.installed.value = listOf(mod.copy(enabled = false))
+        rule.waitUntil(5_000) { rule.waitForIdle(); held == false }
+    }
+
+    /** 只放了一张卡片也算首页有东西，标签没有了就再也看不到它 */
+    @Test
+    fun aCardAloneKeepsHome() {
+        `when`(fake.manager.home).thenReturn(mock(ModHome::class.java).also { `when`(it.sections).thenReturn(MutableStateFlow(emptyMap())) })
+        val page = ModContributions(pages = listOf(ModPageSpec("report", "Report")), cards = listOf(ModCard("c", "home", ModPageTarget("report"))))
+        fake.installed.value = listOf(fake.mod(contributions = page, permissions = setOf("ui.page", "ui.bar")))
+        var held: Boolean? = null
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { held = rememberHomeHeldByMods(offline = true) } }
+        rule.waitUntil(5_000) { rule.waitForIdle(); held == true }
+        fake.installed.value = listOf(fake.mod(contributions = page, permissions = setOf("ui.page")))
         rule.waitUntil(5_000) { rule.waitForIdle(); held == false }
     }
 
