@@ -43,6 +43,9 @@ internal fun ModInstallSheet(
     preview: ModInstallPreview, onDismiss: () -> Unit, fromAssistant: Boolean = false, onInstall: (Set<ModPermission>) -> Unit
 ) {
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
+    var looking by remember(preview) { mutableStateOf(false) }
+    val sizes = preview.code.sizes
+    val summary = packageSummary(sizes.size, sizes.values.sum())
     DensityScaledModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().bottomSheetScrollGuard()) {
             Column(
@@ -52,6 +55,7 @@ internal fun ModInstallSheet(
                 ModSheetHeader(preview.manifest)
                 if (fromAssistant) ModSheetNote(stringResource(CoreCommonR.string.mod_proposal_note), warning = true)
                 ModSheetNotes(preview)
+                if (sizes.size > 1) ModPackageRow(summary) { looking = true }
                 ModSheetPermissions(preview, grants) { permission, granted ->
                     grants = if (granted) grants + permission else grants - permission
                 }
@@ -59,6 +63,8 @@ internal fun ModInstallSheet(
             ModSheetActions(preview.isUpdate, onDismiss) { onInstall(grants) }
         }
     }
+    // 盖在确认面板上面，看完回来刚才的选择都还在
+    if (looking) ModPackageBrowser(preview.code, summary) { looking = false }
 }
 
 @Composable

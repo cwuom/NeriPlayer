@@ -54,6 +54,8 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
             ModDialog.Logs -> if (mod != null) ModLogsDialog(mod, close)
             ModDialog.Trace -> if (mod != null) ModTraceHost(mod, state.editor, close)
             ModDialog.Login -> if (mod != null) ModLoginDialog(mod, onDismiss = close)
+            ModDialog.Files -> if (mod != null) ModPackageFiles(mod, close)
+            ModDialog.Export -> if (mod != null) ModPackageExport(mod, close)
             null -> Unit
         }
         if (state.readingReference) ModReferenceHost(state.editor, state.editor::create) { state.readingReference = false }

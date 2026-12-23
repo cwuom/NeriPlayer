@@ -177,6 +177,7 @@ private fun ModSourceRows(mod: InstalledMod, state: ModsPageState) {
         ),
         leading = { ModIconTile(Icons.Outlined.Code) }, onClick = { state.editor.open(mod) }
     ) { ModChevron() }
+    if (mod.files.isNotEmpty()) ModPackageRows(mod) { state.dialog = it }
     if (mod.manifest.kind == ModKind.Neri && mod.id != BundledMods.LX_HOST) ModAssistedRow(mod.assisted) { state.viewModel.setAssisted(mod.id, it) }
     if (mod.bundled && mod.edited) ModRow(
         stringResource(CoreCommonR.string.mod_restore), description = stringResource(CoreCommonR.string.mod_restore_desc),
