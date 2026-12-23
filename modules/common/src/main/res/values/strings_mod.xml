@@ -344,7 +344,7 @@
     <string name="mod_permission_lists_desc">Sees what is in the playlists and recommendations you open, and may hide, reorder or relabel items. Saved playlists stay as they are</string>
     <string name="mod_permission_metadata">Correct song details</string>
     <string name="mod_permission_metadata_desc">May replace the title, artist and cover of the playing song. What you edited yourself comes first</string>
-    <string name="mod_permission_downloads">Watch downloads</string>
+    <string name="mod_permission_downloads">Control downloads</string>
     <string name="mod_permission_downloads_desc">May stop a song from being downloaded and is told when a download is done</string>
     <string name="mod_refused_play">Mod \"%1$s\" skipped \"%2$s\"</string>
     <string name="mod_refused_download">Mod \"%1$s\" did not let \"%2$s\" be downloaded</string>
