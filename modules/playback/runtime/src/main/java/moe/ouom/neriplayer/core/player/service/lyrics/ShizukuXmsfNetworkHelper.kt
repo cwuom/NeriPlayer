@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.lyrics
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import kotlinx.coroutines.Dispatchers
@@ -39,9 +40,10 @@ internal object ShizukuXmsfNetworkHelper {
     suspend fun setXmsfNetworkingEnabled(context: Context, enabled: Boolean): Boolean {
         val appContext = context.applicationContext
         val uid = runCatching { appContext.packageManager.getPackageUid(XMSF_PACKAGE, 0) }
-            .getOrElse {
-                NPLogger.i(TAG, "XMSF is not installed")
-                markBlocked(appContext, false)
+            .getOrElse { error ->
+                NPLogger.i(TAG, "XMSF uid is unavailable: ${error.javaClass.simpleName}")
+                // Any other failure says nothing about the rule, which may still be in place.
+                if (error is PackageManager.NameNotFoundException) markBlocked(appContext, false)
                 return false
             }
         // Playback must never open a permission dialog. The settings sheet is the explicit

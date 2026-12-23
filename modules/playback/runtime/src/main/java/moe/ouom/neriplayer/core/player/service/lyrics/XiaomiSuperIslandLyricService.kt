@@ -150,6 +150,8 @@ internal class XiaomiSuperIslandLyricService : Service() {
                 NPLogger.d(TAG, "Super Island lyric foreground service started with warm payload")
             }
         }
+        // 前一次停止可能没停掉服务，状态不改回来，之后的停止请求会被当成服务没在运行
+        serviceRunning = true
         // Keep an explicit notify() after startForeground(). Some HyperOS builds accept the
         // foreground notification but do not pass its Focus extras to SystemUI until the same
         // notification is updated through NotificationManager.

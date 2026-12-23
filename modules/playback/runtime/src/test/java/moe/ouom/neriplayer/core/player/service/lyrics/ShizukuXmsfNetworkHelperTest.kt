@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.DeadSystemException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
@@ -12,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -70,10 +73,30 @@ class ShizukuXmsfNetworkHelperTest {
         assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
     }
 
+    @Test
+    fun `only a missing push service clears the marker`() = runTest {
+        assertTrue(change(context, enabled = false))
+
+        assertFalse(ShizukuXmsfNetworkHelper.setXmsfNetworkingEnabled(PushLookupContext(context, DeadSystemException()), true))
+        assertTrue(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
+
+        val missing = PackageManager.NameNotFoundException()
+        assertFalse(ShizukuXmsfNetworkHelper.setXmsfNetworkingEnabled(PushLookupContext(context, missing), true))
+        assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
+    }
+
     private suspend fun change(context: Context, enabled: Boolean): Boolean =
         ShizukuXmsfNetworkHelper.changeNetworking(context, uid = 1_000, enabled, isDenied = { denied }) { _, allowed ->
             rules += allowed
         }
+
+    private class PushLookupContext(base: Context, failure: Exception) : ContextWrapper(base) {
+        private val packages = mock(PackageManager::class.java) { throw failure }
+
+        override fun getApplicationContext(): Context = this
+
+        override fun getPackageManager(): PackageManager = packages
+    }
 
     private class FullDiskContext(base: Context) : ContextWrapper(base) {
         override fun getApplicationContext(): Context = this
