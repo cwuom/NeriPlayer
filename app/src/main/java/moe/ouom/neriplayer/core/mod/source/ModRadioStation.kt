@@ -37,9 +37,12 @@ internal class ModRadioStation(
 
     fun stop() = station.stop()
 
-    /** 模组停用以后返回 null，和没有登录的音源分得开。脚本打开的，收回播放控制的权限以后也不再往队列里放歌 */
+    /**
+     * 模组停用以后返回 null，和没有登录的音源分得开。重新登录过就算换了账号，昵称一样也可能是另一个人。
+     * 脚本打开的，收回播放控制的权限以后也不再往队列里放歌
+     */
     private fun accountOf(mode: ModRadioMode): String? = manager.find(mode.modId)
-        ?.takeIf { canStart(mode) && (!mode.byScript || it.isGranted(ModPermission.PlayerControl)) }?.let { "account:${it.accountName.orEmpty()}" }
+        ?.takeIf { canStart(mode) && (!mode.byScript || it.isGranted(ModPermission.PlayerControl)) }?.let { "account:${it.signIn}" }
 
     /** 刚开始时队列里还是别的歌，和这个电台无关 */
     private suspend fun fetch(mode: ModRadioMode): List<SongItem> {

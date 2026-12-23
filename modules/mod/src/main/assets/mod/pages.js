@@ -316,13 +316,22 @@
       if (!places.includes(place)) console.warn(`there is no place '${place}' in this version, use ${places.join(', ')}`)
       return requireText(place, 'place')
     }
-    const withdraw = (group, id) => () => {
-      if (group.delete(id)) publish()
+    /** 返回的函数只收回这一次放上去的，后来换上的留着 */
+    const put = (group, id, entry) => {
+      group.set(id, entry)
+      publish()
+      return () => {
+        if (group.get(id) !== entry) return
+        group.delete(id)
+        publish()
+      }
     }
     const registerButton = ({ id, place, title, icon, badge, page, params, onClick }) => {
       requireText(id, 'button id')
       if (page == null) requireFunction(onClick, 'onClick')
-      buttons.set(id, {
+      // 歌单、专辑、歌手和播放页上的按钮收到是在哪一个上面点的
+      if (page == null) handlers.set(`bar.${id}`, (on) => onClick(on?.[on.target]))
+      return put(buttons, id, {
         id,
         place: placeOf(place, BUTTON_PLACES),
         title: requireText(title, 'button title'),
@@ -330,23 +339,16 @@
         badge: badge === true ? '' : badge == null || badge === false ? null : String(badge),
         page: page == null ? null : linkOf(page, params),
       })
-      // 歌单、专辑、歌手和播放页上的按钮收到是在哪一个上面点的
-      if (page == null) handlers.set(`bar.${id}`, (on) => onClick(on?.[on.target]))
-      publish()
-      return withdraw(buttons, id)
     }
     // source 为真时，它代替应用给音源画的那一页，标签的位置、登录提示和往歌单里加歌都还是音源的
     const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
-      // 没写编号时一个位置一个，同一页放在两个位置，后一个不会顶掉前一个。应用按位置分别认编号，一样也没关系
-      const key = id ?? `${link.page} ${place}`
-      tabs.set(key, {
+      // 应用按位置分别认编号，一个位置上的一个编号算一个标签。同一页放在两个位置，后一个不会顶掉前一个
+      return put(tabs, `${id ?? link.page} ${place}`, {
         id: id ?? link.page, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
         icon: icon == null ? null : iconOf(icon), page: link, source: source === true,
       })
-      publish()
-      return withdraw(tabs, key)
     }
 
     return {
@@ -355,7 +357,7 @@
       }),
       page: registerPage, openPage, button: registerButton, tab: registerTab,
       // 下面这几个给 surfaces.js 用
-      linkOf, placeOf, withdraw, temporary,
+      linkOf, placeOf, put, temporary,
     }
   }
 })()

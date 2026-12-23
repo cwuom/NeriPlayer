@@ -108,15 +108,29 @@ internal fun rememberModContentOwner(modId: String, mods: AppMods): String? {
 }
 
 /**
+ * [key] 那一页是 [modId] 哪一次登录时打开的，系统恢复页面以后也还是那一次。[given] 是地址里写着的。
+ * 没有登录时是 "null"，模组还没读出来时是空的
+ */
+@Composable
+internal fun rememberSignIn(modId: String, key: String, given: String?, mods: AppMods = AppContainer.mods): String? {
+    val now = signInOf(modId, mods) ?: return null
+    return rememberSaveable(key) { given ?: now }
+}
+
+@Composable
+private fun signInOf(modId: String, mods: AppMods): String? {
+    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
+    return installed?.firstOrNull { it.id == modId }?.let { "${it.signIn}" }
+}
+
+/**
  * [key] 那一页打开以后换过账号的话，[opened] 里只有编号还算数：编号一样，在另一个账号里可能是另一个歌单，
  * 名字、封面和能不能改都要听新的回答。没有登录时看到的本来谁都能看，留着名字
  */
 @Composable
-internal fun rememberStillOpen(opened: ModPlaylist, key: String, mods: AppMods): ModPlaylist {
-    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
-    val mod = installed?.firstOrNull { it.id == opened.modId } ?: return opened
-    val now = "${mod.signIn}"
-    return when (rememberSaveable(key) { now }) {
+internal fun rememberStillOpen(opened: ModPlaylist, key: String, mods: AppMods, seenBy: String? = null): ModPlaylist {
+    val now = signInOf(opened.modId, mods) ?: return opened
+    return when (rememberSignIn(opened.modId, key, seenBy, mods)) {
         now -> opened
         "null" -> opened.copy(editable = false)
         else -> ModPlaylist(opened.modId, opened.id, title = "", editable = false)

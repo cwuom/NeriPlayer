@@ -131,6 +131,7 @@ class ModPlaceRulesTest {
         assertNotEquals("the title was not there yet", key, cardKey("playlist", card, playlist.copy(title = "")))
         assertNotEquals(key, cardKey("playlist", card, playlist.copy(id = "2")))
         assertNotEquals(key, cardKey("playlist", card.copy(id = "other"), playlist))
+        assertNotEquals("the same id in another account", cardKey("playlist", card, playlist, 1L), cardKey("playlist", card, playlist, 2L))
         assertNotEquals(cardKey("player", card, ModSubject.Song(song)), cardKey("player", card, ModSubject.Song(song.copy(id = 2, audioId = "2"))))
         assertEquals("" to true, identityOf(null) to identityOf(ModSubject.Songs(listOf(song))).isNotEmpty())
     }

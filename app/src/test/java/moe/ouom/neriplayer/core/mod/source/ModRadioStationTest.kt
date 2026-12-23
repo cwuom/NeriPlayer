@@ -128,6 +128,23 @@ class ModRadioStationTest {
         assertEquals(seeded, station.state.value.mode)
     }
 
+    /** 昵称一样也可能是另一个人，不能把上一个人听过的歌说给它 */
+    @Test
+    fun signingInAgainEndsItEvenWithTheSameName() = runTest {
+        mod = mod!!.copy(accountName = "me", signedInAt = 1L)
+        val station = station()
+        station.start(seeded)
+        runCurrent()
+        val rounds = asked.size
+        mod = mod!!.copy(accountAt = 9L)
+        assertEquals("a renewed session goes on", seeded, station.state.value.mode)
+        mod = mod!!.copy(signedInAt = 2L)
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertNull(station.state.value.mode)
+        assertEquals(rounds, asked.size)
+    }
+
     @Test
     fun aFailureNamesTheSource() = runTest {
         offline = true

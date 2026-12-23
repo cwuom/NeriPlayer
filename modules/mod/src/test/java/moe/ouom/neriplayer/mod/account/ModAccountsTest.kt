@@ -235,6 +235,27 @@ class ModAccountsTest {
         assertEquals("b" to false, manager.find(ID)!!.let { it.accountName to it.accountExpired })
     }
 
+    /** 上一个账号发出去的请求很晚才说登录失效，换上来的账号不能替它重做，也不能被当成失效 */
+    @Test
+    fun aRequestOfTheLastAccountIsNotDoneAgainForTheNextOne() = runBlocking {
+        install(
+            "submit: async ({ user }) => ({ name: user, session: { token: user } }), refresh: async () => { console.log('renewed'); return { session: { token: 'renewed' } } }",
+            """
+            console.log('asked as ' + session.token)
+            while ((await neri.account.state()).name !== 'b') await new Promise((next) => setTimeout(next, 5))
+            throw neri.account.expired()
+            """.trimIndent()
+        )
+        signIn()
+        val searching = async(Dispatchers.Default) { runCatching { search() } }
+        harness.waitFor("the first try") { "asked as" in harness.log(ID) }
+        accounts.login(ID, mapOf("user" to "b"), emptyList())
+        assertTrue(searching.await().isFailure)
+        val log = harness.log(ID)
+        assertEquals("asked once, nothing was renewed", 1 to false, log.split("asked as").size - 1 to ("renewed" in log))
+        assertEquals("b" to false, manager.find(ID)!!.let { it.accountName to it.accountExpired })
+    }
+
     @Test
     fun nothingIsLeftBehindWhenTheModGoesDuringASignIn() = runBlocking {
         install(submit)

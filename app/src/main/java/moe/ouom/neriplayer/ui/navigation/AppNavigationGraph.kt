@@ -17,8 +17,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.google.gson.Gson
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
@@ -63,13 +61,6 @@ internal fun biliUploaderSourceRoute(uploader: BiliUploaderSummary): String {
 
 internal fun localPlaylistSourceRoute(id: Long): String {
     return "local_playlist_detail/$id"
-}
-
-/** 从播放队列回到歌单时登录着的可能是另一个账号，能不能改要听新的回答 */
-internal fun modSongSourceRoute(link: ModPageLink): String {
-    val playlist = link.target.playlist ?: return modPageSourceRoute(link)
-    val readOnly = JsonObject(playlist + ("editable" to JsonPrimitive(false)))
-    return modPageSourceRoute(link.copy(target = link.target.copy(playlist = readOnly)))
 }
 
 internal fun modPageSourceRoute(link: ModPageLink): String {

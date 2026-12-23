@@ -230,10 +230,10 @@ private fun PagePhoto(block: ImageBlock, scene: PageScene, size: Modifier, outer
     )
 }
 
-/** 虚化的图在外面裁圆角，在里面裁的话圆角也跟着糊了。Android 12 以前没有虚化 */
+/** 虚化的图在外面裁圆角，在里面裁的话圆角也跟着糊了。Android 12 以前没有虚化，有内边距时图比外面那层小，都要自己裁 */
 @Composable @ReadOnlyComposable
 private fun photoShape(box: ViewStyle): Shape = when {
-    box.blur > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RectangleShape
+    box.blur > 0f && box.padding.isZero && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RectangleShape
     box.corners.isEmpty() -> NeriDesign.tokens.coverLargeShape
     else -> shapeOf(box.corners)
 }
