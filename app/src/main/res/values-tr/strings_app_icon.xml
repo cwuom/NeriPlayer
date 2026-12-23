@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Uygulama simgesi</string>
+    <string name="app_icon_search_desc">Ana ekran, bildirim ve widget simgesi</string>
+    <string name="app_icon_change">Simgeyi değiştir</string>
+    <string name="app_icon_classic">Klasik</string>
+    <string name="app_icon_classic_desc">NeriPlayer\'ın varsayılan simgesi</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">Kiraz pembesi üzerinde Neri işareti</string>
+    <string name="app_icon_minimal">Minimal</string>
+    <string name="app_icon_minimal_desc">Bir notanın üstünde duran N harfi</string>
+    <string name="app_icon_wave">Ritim</string>
+    <string name="app_icon_wave_desc">N harfini oluşturan beş ekolayzer çubuğu</string>
+    <string name="app_icon_ribbon">Kurdele</string>
+    <string name="app_icon_ribbon_desc">Kanatları iki çal düğmesi olan Neri fiyongu</string>
+    <string name="app_icon_gold">Altın</string>
+    <string name="app_icon_gold_desc">İlerleme halkası, çal düğmesi ve kedi</string>
+    <string name="app_icon_vinyl">Plak</string>
+    <string name="app_icon_vinyl_desc">Etiketinde Neri olan bir plak</string>
+    <string name="app_icon_cassette">Kaset</string>
+    <string name="app_icon_cassette_desc">Üstünde kedinin oturduğu eski bir kaset</string>
+    <string name="app_icon_ink">Tepeler</string>
+    <string name="app_icon_ink_desc">Kedi tepelerin ardında batan plağı izliyor</string>
+    <string name="app_icon_custom">Özel</string>
+    <string name="app_icon_custom_desc">Galerinizden bir resim</string>
+    <string name="app_icon_note_preset">Ana ekranı, açılış ekranını, bildirimleri ve widget\'ları değiştirir. Simge ana ekrandan kaybolursa uygulama listesinden yeniden ekleyin.</string>
+    <string name="app_icon_note_custom">Resminiz uygulamada, widget\'larda ve paylaşım kartlarında kullanılır. Android bunu ana ekran simgesi yapamaz, ancak onunla bir kısayol ekleyebilirsiniz.</string>
+    <string name="app_icon_replace_image">Resmi değiştir</string>
+    <string name="app_icon_add_to_home">Ana ekrana ekle</string>
+    <string name="app_icon_apply">Bu simgeyi kullan</string>
+    <string name="app_icon_in_use">Kullanımda</string>
+    <string name="app_icon_applied">Simge değiştirildi</string>
+    <string name="app_icon_launcher_failed">Android ana ekran simgesinin değiştirilmesine izin vermedi. Diğer her yerde değişti.</string>
+    <string name="app_icon_save_failed">Simge kaydedilemedi. Tekrar deneyin.</string>
+    <string name="app_icon_image_failed">Bu resim kullanılamıyor. Başka bir resim deneyin.</string>
+    <string name="app_icon_crop_title">Simge alanını ayarla</string>
+    <string name="app_icon_crop_hint">Sürükleyip taşıyın, sıkıştırıp yakınlaştırın</string>
+    <string name="app_icon_crop_confirm">Kullan</string>
+</resources>

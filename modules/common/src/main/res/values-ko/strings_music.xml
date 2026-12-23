@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">알 수 없는 아티스트</string>
+    <string name="music_get_detail_failed">상세 정보를 가져올 수 없음</string>
+    <string name="music_edit_info">곡 정보 편집</string>
+    <string name="music_edit_cover">커버 편집</string>
+    <string name="music_edit_title">제목 편집</string>
+    <string name="music_edit_artist">아티스트 편집</string>
+    <string name="music_cover_url">커버 URL</string>
+    <string name="music_cover_url_hint">커버 이미지 URL 입력</string>
+    <string name="music_auto_fill">자동 채우기</string>
+    <string name="music_auto_fill_custom_title">맞춤 곡 제목</string>
+    <string name="music_auto_fill_custom_title_hint">자동 채우기 검색에 쓸 곡 제목 입력</string>
+    <string name="music_save_changes">저장</string>
+    <string name="music_select_result">검색 결과 선택</string>
+    <string name="music_edit_lyrics">가사 편집</string>
+    <string name="music_auto_fill_select">채울 항목 선택</string>
+    <string name="music_auto_fill_lyrics">가사 채우기</string>
+    <string name="music_auto_fill_cover">커버 채우기</string>
+    <string name="music_auto_fill_title">제목 채우기</string>
+    <string name="music_auto_fill_artist">아티스트 채우기</string>
+    <string name="cover_download_unavailable">다운로드할 커버가 없습니다</string>
+    <string name="cover_download_success">커버 저장됨: %s</string>
+    <string name="cover_download_failed">커버를 저장할 수 없음: %s</string>
+    <string name="music_cover_import_failed">선택한 이미지를 가져올 수 없습니다</string>
+    <string name="cover_download_permission_required">커버를 저장하려면 먼저 저장소 권한을 허용하세요</string>
+    <string name="cover_preview_unavailable">미리볼 커버가 없습니다</string>
+    <string name="cover_preview_title">커버 아트</string>
+    <string name="cover_preview_image_content_description">곡 커버 전체 보기</string>
+    <string name="cover_preview_image_content_description_named">%s 커버 전체 보기</string>
+    <string name="cover_preview_zoom_hint">두 손가락으로 확대 · 드래그해 둘러보기</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">확대 초기화</string>
+    <string name="music_view_album">앨범 보기 %s</string>
+</resources>

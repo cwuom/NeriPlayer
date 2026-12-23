@@ -74,6 +74,7 @@ import org.junit.runner.RunWith
 import java.util.Locale
 import java.io.File
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityLanguageContinuityTest {
@@ -85,16 +86,11 @@ class MainActivityLanguageContinuityTest {
 
     @Test
     fun onboardingLanguageRoundTripsKeepActivityAndStepAndLocalizeTheNextDialog() =
-        withPreparedActivity(onboarding = true) { scenario, originalActivity ->
+        // 换源开关和未登录提醒只在国内模式出现
+        withPreparedActivity(onboarding = true, startInDomesticMode = true) { scenario, originalActivity ->
             waitForText(label(AppR.string.onboarding_language_title, Language.CHINESE))
             LanguageRoundTrips.forEach { language ->
-                val previous = LanguageManager.getCurrentLanguage(context)
-                val option = when (language) {
-                    Language.CHINESE -> CoreCommonR.string.language_display_chinese
-                    Language.ENGLISH -> CoreCommonR.string.language_display_english
-                    Language.SYSTEM -> error("此回归只切换显式语言")
-                }
-                composeRule.onNodeWithText(label(option, previous)).performScrollTo().performClick()
+                composeRule.onNodeWithText(language.nativeName).performScrollTo().performClick()
                 waitForText(label(AppR.string.onboarding_language_title, language))
                 assertSameActivity(scenario, originalActivity)
                 assertStep(language, 1)
@@ -135,8 +131,11 @@ class MainActivityLanguageContinuityTest {
                 assertDialogText(AppR.string.onboarding_platforms_no_login_title)
                 assertDialogText(AppR.string.onboarding_platforms_no_login_desc)
                 clickText(AppR.string.onboarding_platforms_no_login_connect, Language.CHINESE)
-                waitForText(label(AppR.string.onboarding_platforms_title, Language.CHINESE))
+                awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 assertStep(Language.CHINESE, StartupStep.Platforms.ordinal + 1)
+                // 刚才滚到了下面的换源开关，标题要滚回来才看得到
+                composeRule.onNodeWithText(label(AppR.string.onboarding_platforms_title, Language.CHINESE))
+                    .performScrollTo().assertIsDisplayed()
             } else {
                 assertStep(Language.CHINESE, StartupStep.Permissions.ordinal + 1)
             }
@@ -196,12 +195,7 @@ class MainActivityLanguageContinuityTest {
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
                 waitForText(label(CoreCommonR.string.language_select_title, previous))
-                val option = if (language == Language.CHINESE) {
-                    CoreCommonR.string.language_display_chinese
-                } else {
-                    CoreCommonR.string.language_display_english
-                }
-                composeRule.onNodeWithText(label(option, previous)).performClick()
+                composeRule.onNodeWithText(language.nativeName).performClick()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 waitForTag(detailScene)
@@ -218,10 +212,13 @@ class MainActivityLanguageContinuityTest {
             clickText(CoreCommonR.string.action_close, Language.CHINESE)
             waitForTag(detailScene)
             val preferences = YouTubeContentSettings.preferences.value
-            val toggle = composeRule.onNode(isToggleable() and hasText(label(CoreCommonR.string.settings_internationalization, Language.CHINESE)))
             val country = hasText(label(AppR.string.youtube_content_country, Language.CHINESE))
             fun switchInternational(enabled: Boolean) {
-                toggle.performScrollTo().performClick()
+                val region = if (enabled) CoreCommonR.string.content_region_international
+                else CoreCommonR.string.content_region_mainland_china
+                composeRule.onNodeWithText(label(CoreCommonR.string.settings_content_region, Language.CHINESE))
+                    .performScrollTo().performClick()
+                composeRule.onNode(hasText(label(region, Language.CHINESE)) and hasAnyAncestor(isDialog())).performClick()
                 awaitUi { composeRule.onAllNodes(country and isEnabled()).fetchSemanticsNodes().isNotEmpty() == enabled }
                 assertLocaleControlsOnPage(Language.CHINESE, enabled)
                 assertDiscoveryControls(Language.CHINESE, enabled)
@@ -277,12 +274,7 @@ class MainActivityLanguageContinuityTest {
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
                 waitForText(label(CoreCommonR.string.language_select_title, previous))
-                val option = if (language == Language.CHINESE) {
-                    CoreCommonR.string.language_display_chinese
-                } else {
-                    CoreCommonR.string.language_display_english
-                }
-                composeRule.onNodeWithText(label(option, previous)).performClick()
+                composeRule.onNodeWithText(language.nativeName).performClick()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 assertSameActivity(scenario, originalActivity)
@@ -427,6 +419,7 @@ class MainActivityLanguageContinuityTest {
         val savedPreview = runBlocking { context.dataStore.data.first()[previewKey] }
         // 风格卡片测试会改写界面风格, 结束后按原值还原
         val savedUiStyle = runBlocking { context.dataStore.data.first()[SettingsKeys.UI_STYLE] }
+        val savedDetection = runBlocking { context.dataStore.data.first()[SettingsKeys.CONTENT_REGION_DETECTION_READY] }
         val savedInternational = runBlocking { context.dataStore.data.first()[SettingsKeys.INTERNATIONALIZATION_ENABLED] }
         val savedWarning = runBlocking { context.debugBuildWarningDataStore.data.first()[warningKey] }
         var scenario: ActivityScenario<MainActivity>? = null
@@ -437,7 +430,7 @@ class MainActivityLanguageContinuityTest {
                 PreviewThemePromptRepository(context).answer(enable = false)
                 settings.setDisclaimerAccepted(true)
                 settings.setStartupOnboardingCompleted(!onboarding)
-                if (startInDomesticMode) settings.setInternationalizationEnabled(false)
+                if (startInDomesticMode) settings.setContentRegion(ContentRegion.MAINLAND_CHINA)
                 if (onboarding) settings.setNeteasePlaybackSourceFallback(false)
                 else settings.setDefaultStartDestination(Destinations.Settings.route)
             }
@@ -470,6 +463,8 @@ class MainActivityLanguageContinuityTest {
                         if (savedPreview == null) it.remove(previewKey) else it[previewKey] = savedPreview
                         if (savedUiStyle == null) it.remove(SettingsKeys.UI_STYLE) else it[SettingsKeys.UI_STYLE] = savedUiStyle
                         if (startInDomesticMode) {
+                            if (savedDetection == null) it.remove(SettingsKeys.CONTENT_REGION_DETECTION_READY)
+                            else it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = savedDetection
                             if (savedInternational == null) it.remove(SettingsKeys.INTERNATIONALIZATION_ENABLED)
                             else it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = savedInternational
                         }

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">재생목록 가져오기</string>
+    <string name="playlist_import_entry">클립보드에서 재생목록 가져오기</string>
+    <string name="playlist_import_default_name">가져온 재생목록</string>
+    <string name="playlist_import_status_uncertain">확인 필요</string>
+    <string name="playlist_import_pick">선택</string>
+    <string name="playlist_import_input_placeholder">한 줄에 한 곡: 제목 - 아티스트\n재생목록 링크도 가능</string>
+    <string name="playlist_import_paste">클립보드에서 붙여넣기</string>
+    <string name="playlist_import_clear">지우기</string>
+    <string name="playlist_import_clipboard_empty">클립보드에 텍스트가 없습니다</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d줄</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">인식된 곡이 없습니다. 텍스트 형식을 확인하세요.</string>
+    <string name="playlist_import_parsing">인식 중</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d곡</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">재생목록 링크 %1$d개</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">중복 %1$d개 제거됨</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">한도 초과. 마지막 %1$d곡은 가져오지 않습니다.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">%1$d곡 더 있음</item>
+    </plurals>
+    <string name="playlist_import_link_hint">링크의 곡은 매칭을 시작한 후 불러옵니다</string>
+    <string name="playlist_import_order_title">각 줄의 순서</string>
+    <string name="playlist_import_order_auto">자동</string>
+    <string name="playlist_import_order_title_first">제목 먼저</string>
+    <string name="playlist_import_order_artist_first">아티스트 먼저</string>
+    <string name="playlist_import_start">매칭 시작</string>
+    <string name="playlist_import_resolving">재생목록 링크 불러오는 중</string>
+    <string name="playlist_import_matching">곡 매칭 중</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">취소</string>
+    <string name="playlist_import_name_label">재생목록 이름</string>
+    <string name="playlist_import_name_append">이미 있는 재생목록입니다. 곡이 여기에 추가됩니다.</string>
+    <string name="playlist_import_fetch_lyrics">Bilibili 곡에 가사 추가</string>
+    <string name="playlist_import_fetch_lyrics_hint">Kugou를 먼저 사용하고, 그다음 QQ Music을 사용합니다</string>
+    <string name="playlist_import_select_all">전체 선택</string>
+    <string name="playlist_import_filter_empty">곡 없음</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">일치하는 음원 없음</string>
+    <string name="playlist_import_original_text">원문: %1$s</string>
+    <string name="playlist_import_include">이 곡 가져오기</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">링크 %1$d개를 불러올 수 없습니다. 비공개이거나 만료되었을 수 있습니다.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">플랫폼에서 재생목록의 %1$d곡을 반환하지 않았습니다</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">NetEase를 사용할 수 없어 %1$d곡을 Bilibili에서만 검색했습니다.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">음원 선택</string>
+    <string name="playlist_import_candidates_empty">음원 없음</string>
+    <string name="playlist_import_candidates_skip">이 곡 가져오지 않기</string>
+    <string name="playlist_import_importing">커버와 가사 추가 중</string>
+    <string name="playlist_import_importing_plain">재생목록 저장 중</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">%1$d곡은 이미 재생목록에 있었습니다</item>
+    </plurals>
+    <string name="playlist_import_done_open">재생목록 열기</string>
+    <string name="playlist_import_done_again">더 가져오기</string>
+    <string name="playlist_import_error_nothing_found">가져올 곡을 찾지 못했습니다</string>
+    <string name="playlist_import_error_links_failed">링크를 불러올 수 없습니다. 비공개이거나 만료되었을 수 있습니다.</string>
+    <string name="playlist_import_error_nothing_selected">가져올 곡을 선택하세요</string>
+    <string name="playlist_import_error_name_reserved">예약된 이름입니다. 다른 이름을 사용하세요.</string>
+    <string name="playlist_import_error_save_failed">가져오기에 실패했습니다. 나중에 다시 시도하세요.</string>
+    <string name="playlist_import_leave_title">가져오기를 취소할까요?</string>
+    <string name="playlist_import_leave_message">완료된 매칭은 저장되지 않습니다.</string>
+    <string name="playlist_import_leave_confirm">취소</string>
+    <string name="playlist_import_leave_stay">계속</string>
+    <string name="playlist_import_first_line_as_name">첫 줄을 재생목록 이름으로 사용</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">전체</string>
+    <string name="playlist_import_filter_uncertain">확인 필요</string>
+    <string name="playlist_import_filter_unmatched">일치 없음</string>
+    <string name="playlist_import_action">가져오기</string>
+    <string name="playlist_import_stop">중지</string>
+    <string name="playlist_import_preview">미리듣기</string>
+    <string name="playlist_import_preview_stop">미리듣기 중지</string>
+    <string name="playlist_import_error_preview_failed">미리듣기에 실패했습니다. 나중에 다시 시도하세요.</string>
+    <string name="playlist_import_error_preview_blocked">함께 듣기 중에는 미리듣기를 할 수 없습니다</string>
+    <string name="playlist_import_done_stat_added">가져옴</string>
+    <string name="playlist_import_done_stat_lyrics">가사 추가</string>
+    <string name="playlist_import_done_finish">완료</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">%1$d곡 선택됨</item>
+    </plurals>
+    <string name="playlist_import_review_ready">매칭 완료</string>
+    <string name="playlist_import_section_tracks">곡</string>
+    <string name="playlist_import_select_none">선택 해제</string>
+    <string name="playlist_import_name_new">새 재생목록이 생성됩니다</string>
+    <string name="playlist_import_done_title">가져오기 완료</string>
+    <string name="playlist_import_done_created">“%1$s” 생성됨</string>
+    <string name="playlist_import_done_appended">“%1$s”에 추가됨</string>
+</resources>

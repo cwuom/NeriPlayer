@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">全部時間</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">近 %1$d 天</item>
+    </plurals>
+    <string name="stats_custom_dates">自選日期</string>
+    <string name="stats_previous_period">上一個時段</string>
+    <string name="stats_next_period">下一個時段</string>
+    <string name="stats_overview_tab">概覽</string>
+    <string name="stats_tracks_tab">曲目排行</string>
+    <string name="stats_top_duration">收聽時長排行</string>
+    <string name="stats_recent_counts">最近播放曲目的播放次數</string>
+    <string name="stats_first_counts">最早播放曲目的播放次數</string>
+    <string name="stats_jump_to_date">跳至日期</string>
+    <string name="stats_date_start">開始日期</string>
+    <string name="stats_date_end">結束日期</string>
+    <string name="stats_date_single">日期</string>
+    <string name="stats_date_choose">請選擇</string>
+    <string name="stats_date_keyboard">輸入日期</string>
+    <string name="stats_date_calendar">開啟日曆</string>
+    <string name="stats_date_previous_month">上個月</string>
+    <string name="stats_date_next_month">下個月</string>
+    <string name="stats_date_format_example">格式範例：%1$s</string>
+    <string name="stats_date_invalid">日期無效</string>
+    <string name="stats_date_too_early">日期不能早於 %1$s</string>
+    <string name="stats_date_future">日期不能晚於今天</string>
+    <string name="stats_date_reversed">結束日期不能早於開始日期</string>
+    <string name="stats_date_missing_start">請先輸入開始日期</string>
+</resources>

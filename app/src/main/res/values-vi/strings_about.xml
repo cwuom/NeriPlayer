@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_footer">NeriPlayer • GPLv3 • Powered by You</string>
+    <string name="about_tagline">Âm nhạc, phát theo cách của bạn</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">Bản dựng</string>
+    <string name="about_section_project">Dự án</string>
+    <string name="about_source_code">Mã nguồn</string>
+    <string name="about_releases">Bản phát hành và nhật ký thay đổi</string>
+    <string name="about_releases_desc">Bản chính thức và bản hằng đêm</string>
+    <string name="about_issues">Báo lỗi</string>
+    <string name="about_issues_desc">Gửi lỗi hoặc góp ý trên GitHub</string>
+    <string name="about_license">Giấy phép</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">Giấy phép bên thứ ba</string>
+    <string name="about_third_party_desc">Thành phần nguồn mở và giấy phép</string>
+    <string name="about_copyright">© Các nhà phát triển NeriPlayer</string>
+</resources>

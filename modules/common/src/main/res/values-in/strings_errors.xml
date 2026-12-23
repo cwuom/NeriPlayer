@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Disalin</string>
+    <string name="toast_copy_truncated">Konten terlalu panjang; hanya sebagian yang aman disalin</string>
+    <string name="toast_copy_failed">Tidak bisa menyalin ke papan klip</string>
+    <string name="error_cannot_open_output">Tidak bisa membuka aliran output</string>
+    <string name="error_no_play_url">Gagal mendapat URL putar</string>
+    <string name="toast_cache_clear_error">Gagal menghapus: %s</string>
+    <string name="toast_playback_stopped">Beberapa lagu gagal, pemutaran dihentikan</string>
+    <string name="toast_save_failed">Gagal menyimpan: %s</string>
+    <string name="snackbar_cookie_empty">Cookie tidak ditemukan. Sudah login?</string>
+    <string name="snackbar_read_failed">Gagal membaca: %s</string>
+    <string name="error_bilibili_search">Pencarian Bilibili gagal: %s</string>
+    <string name="error_netease_search">Pencarian NetEase gagal: %s</string>
+    <string name="error_netease_risk_control">NetEase perlu pemeriksaan keamanan (%1$d). Matikan proksi atau VPN, atau pakai jaringan di Tiongkok daratan. Login juga membantu.</string>
+    <string name="error_netease_throttled">Terlalu banyak permintaan (%1$d). Coba lagi nanti</string>
+    <string name="error_netease_api_code">Server mengembalikan kode error %1$d</string>
+    <string name="error_youtube_search">Pencarian YouTube gagal: %s</string>
+    <string name="error_link_recognition">Gagal mengenali link: %s</string>
+    <string name="error_load_playlist">Gagal memuat playlist: %s</string>
+    <string name="error_search_failed">Pencarian gagal: %s</string>
+    <string name="error_get_user_id">ID pengguna tidak ditemukan. Impor cookie lengkap, termasuk DedeUserID, atau login lagi.</string>
+    <string name="error_api_code">API mengembalikan kode error=%d</string>
+    <string name="error_missing_node">Node %s tidak ada</string>
+    <string name="exception_title">Error aplikasi</string>
+    <string name="exception_occurred">Terjadi pengecualian:</string>
+    <string name="exception_source">Sumber: %s</string>
+    <string name="exception_type">Jenis: %s</string>
+    <string name="exception_message">Pesan: %s</string>
+    <string name="exception_no_detail">Tidak ada detail</string>
+    <string name="exception_logged">Error detail dicatat ke file.</string>
+    <string name="exception_contact">Jika terus terjadi, mulai ulang aplikasi atau hubungi pengembang.</string>
+    <string name="error_no_app_for_action">Tidak ada aplikasi untuk tindakan ini</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Dinleme istatistikleri</string>
+    <string name="stats_previous_page">Önceki sayfa</string>
+    <string name="stats_next_page">Sonraki sayfa</string>
+    <string name="stats_load_failed">Dinleme istatistikleri okunamadı. Tekrar deneyin.</string>
+    <string name="stats_play_page">Bu sayfayı çal</string>
+    <string name="stats_empty">Henüz bir şey yok\nİstatistikleriniz için müzik çalın</string>
+    <string name="stats_period_empty">Bu dönemde henüz istatistik yok</string>
+    <string name="stats_period_missing_breakdown">Eski senkronizasyon verisinde günlük döküm yok\nDiğer cihazınızdaki uygulamayı güncelleyip yeniden senkronize edin</string>
+    <string name="stats_period_compat_notice">Yalnızca eski verinin kesin gösterebildikleri gösteriliyor</string>
+    <string name="stats_total_plays">Çalma sayısı</string>
+    <string name="stats_total_time">Dinleme süresi</string>
+    <string name="stats_track_count">Şarkı sayısı</string>
+    <string name="stats_top_tracks">En çok çalınan</string>
+    <string name="stats_period_day">Gün</string>
+    <string name="stats_period_week">Hafta</string>
+    <string name="stats_period_month">Ay</string>
+    <string name="stats_period_year">Yıl</string>
+    <string name="stats_period_all">Tümü</string>
+    <string name="stats_sort_play_count">Çalma sayısına göre</string>
+    <string name="stats_sort_listen_time">Dinleme süresine göre</string>
+    <string name="stats_sort_recent">Son çalınana göre</string>
+    <string name="stats_sort_first_played">İlk çalınana göre</string>
+    <string name="stats_clear_title">İstatistikleri temizle</string>
+    <string name="stats_clear_message">Tüm dinleme istatistikleri silinsin mi? Bu işlem geri alınamaz.</string>
+    <string name="stats_song_first_played">İlk çalma</string>
+    <string name="stats_song_total_listen">Toplam dinleme</string>
+    <string name="stats_song_play_count_label">Çalma sayısı</string>
+</resources>

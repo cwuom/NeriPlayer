@@ -590,6 +590,7 @@ fun ExploreScreen(
 
     ExploreSearchPagerEffect(pagerState, orderedSearchSources, ui.selectedSearchSource, vm::setSearchSource)
     var browseReady by remember(internationalSetting, youtubeEnabled) { mutableStateOf(false) }
+    // 音乐服务器的账号读得慢，读出来后默认来源可能要换成它。
     // 用集合做键：来源增减时重新取默认来源，用户自己拖动排序不会把当前页切走
     LaunchedEffect(internationalSetting, youtubeEnabled, sourceOrder.loaded, orderedSearchSources.toSet()) {
         if (internationalSetting == null || !sourceOrder.loaded) return@LaunchedEffect

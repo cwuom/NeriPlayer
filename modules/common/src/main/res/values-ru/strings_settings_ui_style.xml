@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Стиль интерфейса</string>
+    <string name="settings_ui_style_desc">Material You или новый чистый стиль</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3 с оттенком обоев или обложки</string>
+    <string name="ui_style_clean">Чистый</string>
+    <string name="ui_style_clean_desc">Нейтральные цвета, плавные углы и стекло</string>
+    <string name="ui_style_preview_badge">Бета</string>
+    <string name="settings_predictive_back_preview">Предпросмотр жеста «Назад»</string>
+    <string name="settings_predictive_back_preview_desc">Показывает предыдущую страницу при жесте «Назад»</string>
+    <string name="settings_liquid_glass">Жидкое стекло</string>
+    <string name="settings_liquid_glass_desc">Преломление и блики на нижней панели и мини-плеере. Слабее на медленных устройствах и при энергосбережении.</string>
+    <string name="settings_liquid_glass_requires_clean">Нужен чистый стиль</string>
+    <string name="settings_enhanced_visual_effects">Улучшенные эффекты</string>
+    <string name="settings_enhanced_visual_effects_desc">Пружинные меню, размытые диалоги и глубокое стекло. Слабее на медленных устройствах и при энергосбережении.</string>
+    <string name="settings_nowplaying_immersive_mode">Режим погружения</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Обложка во всю ширину без текста. Переключение: удерживайте кнопку пуска.</string>
+    <string name="nowplaying_immersive_mode_on">Режим погружения включён</string>
+    <string name="nowplaying_immersive_mode_off">Режим погружения выключен</string>
+    <string name="settings_page_language">Язык и контент</string>
+    <string name="settings_page_language_desc">Язык, регион и контент</string>
+    <string name="settings_page_home_start">Главная и медиатека</string>
+    <string name="settings_page_home_start_desc">Стартовая страница, разделы и порядок вкладок</string>
+    <string name="settings_home_card_bilibili">Музыка Bilibili</string>
+    <string name="settings_page_now_playing">Сейчас играет</string>
+    <string name="settings_page_now_playing_desc">Обложка, полоса прогресса, кнопки и фон</string>
+    <string name="settings_page_lyrics">Тексты</string>
+    <string name="settings_page_lyrics_desc">Размер текста, перевод и источники</string>
+    <string name="settings_page_external_lyrics">Плавающий и внешний текст</string>
+    <string name="settings_page_external_lyrics_desc">Плавающий, в строке состояния, на острове и по Bluetooth</string>
+    <string name="home_reorder_section">Переместить: %1$s</string>
+    <string name="home_move_up">Выше</string>
+    <string name="home_move_down">Ниже</string>
+</resources>

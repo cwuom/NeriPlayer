@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.ui.settings.owner.AppUsbExclusiveSettingsActions
@@ -73,21 +74,23 @@ class AppSettingsRouteStateTest {
             withTimeout(10_000) {
                 val initial = appSettingsRouteStateFlow(repository).first()
                 val international = !initial.other.internationalizationEnabled
+                val region = if (international) ContentRegion.INTERNATIONAL else ContentRegion.MAINLAND_CHINA
                 val bitPerfect = !initial.playback.usbExclusivePreferences.bitPerfect
                 val showBilibili = !initial.other.homeCards.showHomeBilibiliCard
                 coroutineScope {
                     AppAppearanceSettingsActions(repository, this) {}
-                        .onInternationalizationEnabledChange(international)
+                        .onContentRegionChange(region)
                     AppUsbExclusiveSettingsActions(repository, this).onBitPerfectChange(bitPerfect)
                     AppHomeSettingsActions(repository, this).setMajorVisible(HomeMajorSectionIds.BILIBILI, showBilibili)
                 }
 
                 val updated = appSettingsRouteStateFlow(repository).first()
                 assertEquals(international, updated.other.internationalizationEnabled)
+                assertEquals(region, updated.other.contentRegion)
                 assertEquals(bitPerfect, updated.playback.usbExclusivePreferences.bitPerfect)
                 assertEquals(showBilibili, updated.other.homeCards.showHomeBilibiliCard)
 
-                repository.setInternationalizationEnabled(true)
+                repository.setContentRegion(ContentRegion.INTERNATIONAL)
                 repository.setInternationalHomeSectionVisible(InternationalHomeSectionIds.FEED, false)
                 repository.setYouTubeEnabled(false)
                 val withoutYouTube = appSettingsRouteStateFlow(repository).first().other

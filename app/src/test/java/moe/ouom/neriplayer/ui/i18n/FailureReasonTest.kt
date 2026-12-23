@@ -38,7 +38,7 @@ class FailureReasonTest {
         val error = UnknownHostException("Unable to resolve host \"music.example\": No address associated with hostname")
 
         assertEquals("找不到服务器，请检查网络或代理设置", resources("zh").describeFailure(error))
-        assertEquals("Can’t find the server. Check your network or proxy settings.", resources("en").describeFailure(error))
+        assertEquals("Can't find the server. Check your network or proxy.", resources("en").describeFailure(error))
     }
 
     @Test
@@ -85,6 +85,20 @@ class FailureReasonTest {
         assertReason(AppR.string.failure_unknown, IllegalStateException(" "))
         assertReason(AppR.string.failure_unknown, IOException())
         assertTrue(resources("en").describeFailure(IOException()).isNotBlank())
+    }
+
+    @Test
+    fun `internal Chinese messages only appear in the Chinese interface`() {
+        val original = Locale.getDefault()
+        val error = IllegalStateException("歌单已被删除")
+        try {
+            Locale.setDefault(Locale.forLanguageTag("zh"))
+            assertEquals(UiText.Literal("歌单已被删除"), failureReason(error))
+            Locale.setDefault(Locale.GERMAN)
+            assertReason(AppR.string.failure_unknown, error)
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     private fun assertReason(expected: Int, error: Throwable, vararg arguments: Any?) =

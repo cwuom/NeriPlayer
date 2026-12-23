@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Bilibili CC 字幕歌詞</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">用影片自帶的 CC 字幕作為歌詞來源；需要登入 Bilibili 帳號</string>
+    <string name="settings_bili_cc_subtitle_language">CC 字幕軌道</string>
+    <string name="settings_bili_cc_subtitle_language_desc">目前選擇；可以進入播放頁的更多選項隨時調整</string>
+    <string name="settings_bili_cc_subtitle_ai_only">AI 字幕後備</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">影片沒有人工字幕時，自動使用自動產生的字幕；關閉後只使用人工字幕</string>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">คัดลอกแล้ว</string>
+    <string name="toast_copy_truncated">เนื้อหายาวเกินไป จึงคัดลอกเฉพาะส่วนที่ปลอดภัย</string>
+    <string name="toast_copy_failed">คัดลอกไปยังคลิปบอร์ดไม่ได้</string>
+    <string name="error_cannot_open_output">เปิดสตรีมเอาต์พุตไม่ได้</string>
+    <string name="error_no_play_url">ดึง URL สำหรับเล่นไม่ได้</string>
+    <string name="toast_cache_clear_error">ล้างไม่สำเร็จ: %s</string>
+    <string name="toast_playback_stopped">หลายเพลงเล่นไม่ได้ จึงหยุดเล่น</string>
+    <string name="toast_save_failed">บันทึกไม่สำเร็จ: %s</string>
+    <string name="snackbar_cookie_empty">ไม่พบคุกกี้ เข้าสู่ระบบแล้วหรือยัง</string>
+    <string name="snackbar_read_failed">อ่านไม่สำเร็จ: %s</string>
+    <string name="error_bilibili_search">ค้นหาใน Bilibili ไม่สำเร็จ: %s</string>
+    <string name="error_netease_search">ค้นหาใน NetEase ไม่สำเร็จ: %s</string>
+    <string name="error_netease_risk_control">NetEase ต้องตรวจสอบความปลอดภัย (%1$d) ปิดพร็อกซีหรือ VPN หรือใช้เครือข่ายในจีนแผ่นดินใหญ่ การเข้าสู่ระบบก็ช่วยได้</string>
+    <string name="error_netease_throttled">คำขอมากเกินไป (%1$d) ลองอีกครั้งภายหลัง</string>
+    <string name="error_netease_api_code">เซิร์ฟเวอร์ส่งรหัสข้อผิดพลาด %1$d</string>
+    <string name="error_youtube_search">ค้นหาใน YouTube ไม่สำเร็จ: %s</string>
+    <string name="error_link_recognition">จดจำลิงก์ไม่สำเร็จ: %s</string>
+    <string name="error_load_playlist">โหลดเพลย์ลิสต์ไม่สำเร็จ: %s</string>
+    <string name="error_search_failed">ค้นหาไม่สำเร็จ: %s</string>
+    <string name="error_get_user_id">ไม่พบรหัสผู้ใช้ของคุณ นำเข้าคุกกี้แบบเต็มรวม DedeUserID หรือเข้าสู่ระบบอีกครั้ง</string>
+    <string name="error_api_code">API ส่งรหัสข้อผิดพลาด code=%d</string>
+    <string name="error_missing_node">ไม่มีโหนด %s</string>
+    <string name="exception_title">แอปเกิดข้อผิดพลาด</string>
+    <string name="exception_occurred">เกิดข้อยกเว้น:</string>
+    <string name="exception_source">แหล่งที่มา: %s</string>
+    <string name="exception_type">ประเภท: %s</string>
+    <string name="exception_message">ข้อความ: %s</string>
+    <string name="exception_no_detail">ไม่มีรายละเอียด</string>
+    <string name="exception_logged">บันทึกรายละเอียดข้อผิดพลาดลงไฟล์แล้ว</string>
+    <string name="exception_contact">หากยังเกิดซ้ำ ให้รีสตาร์ทแอปหรือติดต่อผู้พัฒนา</string>
+    <string name="error_no_app_for_action">ไม่มีแอปที่ทำสิ่งนี้ได้</string>
+</resources>

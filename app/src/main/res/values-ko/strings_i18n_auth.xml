@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">11자리 휴대전화 번호를 입력하세요</string>
+    <string name="auth_phone_invalid">잘못된 전화번호</string>
+    <string name="auth_captcha_required">인증번호를 입력하세요</string>
+    <string name="auth_captcha_sent">인증번호를 보냈습니다</string>
+    <string name="auth_captcha_send_failed">인증번호를 보낼 수 없음: %1$s</string>
+    <string name="auth_login_failed">로그인 실패: %1$s</string>
+    <string name="auth_login_retry">다른 로그인 방법을 사용해 보세요</string>
+    <string name="auth_network_error">연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="auth_password_required">비밀번호를 입력하세요</string>
+    <string name="auth_netease_verify_unavailable">NetEase에서 추가 확인이 필요합니다. QR 로그인을 사용하세요.</string>
+    <string name="auth_netease_risk_control">NetEase에서 이 네트워크를 차단했습니다(%1$d). 프록시나 VPN을 끄거나 중국 본토 네트워크를 사용하거나 QR 코드로 로그인하세요.</string>
+</resources>

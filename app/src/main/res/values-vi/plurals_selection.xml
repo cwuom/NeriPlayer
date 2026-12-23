@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">%d bài đã chọn không phải của NetEase nên không đồng bộ</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">%d bài đã chọn không phải của NetEase nên không thể đồng bộ.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">Đồng bộ %d bài còn lại vào “%s”?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">Đã chọn %d</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">Đã chọn %d bài hát</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">Xóa %d bài hát? Không thể hoàn tác.</item>
+    </plurals>
+</resources>

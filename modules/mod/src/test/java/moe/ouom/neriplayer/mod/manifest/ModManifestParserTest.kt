@@ -75,7 +75,18 @@ class ModManifestParserTest {
         assertEquals("English" to "Switch", read("en-GB"))
         assertEquals("說明" to "开关", read("zh-TW"))
         assertEquals("说明" to "开关", read("zh-CN"))
+        assertEquals("說明" to "开关", read("zh-Hant"))
         assertEquals("说明" to "开关", read(""))
+    }
+
+    /** 应用有 15 种语言，模组多半只写中文和英文，别的语言看英文比看中文强 */
+    @Test
+    fun otherLanguagesReadTheEnglishTextWhenTheirOwnIsMissing() {
+        val both = neri("", "description 说明", "description:en English", "description:fr Français")
+        assertEquals("English", ModManifestParser.parse(both, "ja").description)
+        assertEquals("Français", ModManifestParser.parse(both, "fr-CA").description)
+        assertEquals("说明", ModManifestParser.parse(both, "zh-Hant").description)
+        assertEquals("说明", ModManifestParser.parse(neri("", "description 说明"), "ja").description)
     }
 
     /** 换一种界面语言，要的权限和模组的标识都不能变 */

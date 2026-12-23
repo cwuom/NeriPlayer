@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Özel proxy</string>
+    <string name="settings_custom_proxy_desc">Yeni istekler, çalma ve indirmeler için. Kimlik doğrulama yok.</string>
+    <string name="network_proxy_off">Kapalı</string>
+    <string name="network_proxy_disabled">Özel proxy kapalı</string>
+    <string name="network_proxy_priority">Özel proxy etkin.</string>
+    <string name="network_proxy_host">Ana makine adı veya IP adresi</string>
+    <string name="network_proxy_port">Bağlantı noktası (1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Yeni bağlantılar için. Yerel adlarda veya proxy arkasında kullanılmaz.</string>
+    <string name="network_system_dns">Sistem DNS\'i</string>
+    <string name="network_custom_dns">Özel sağlayıcı</string>
+    <string name="network_resolver_url">HTTPS çözümleyici URL\'si</string>
+    <string name="network_webview_proxy_unavailable">WebView bu proxy\'yi kullanamadı. Android System WebView\'i güncelleyin veya özel proxy ile Sistem proxy\'sini atla seçeneğini kapatıp oturum açmayı yeniden deneyin.</string>
+</resources>

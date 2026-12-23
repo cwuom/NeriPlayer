@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">新增到網易雲</string>
+    <string name="nowplaying_netease_playlist_adding">正在收藏到「%1$s」</string>
+    <string name="nowplaying_netease_playlist_added">已收藏到「%1$s」</string>
+    <string name="nowplaying_netease_playlist_existing">歌曲已在「%1$s」中</string>
+    <string name="nowplaying_netease_playlist_failed">收藏到「%1$s」失敗，請稍後再試</string>
+    <string name="nowplaying_netease_playlist_login_required">請先登入網易雲音樂，再收藏到播放清單</string>
+    <string name="nowplaying_netease_playlist_offline">收藏到網易雲播放清單需要網路，請關閉離線模式並連上網路</string>
+</resources>

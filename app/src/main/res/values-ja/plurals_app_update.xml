@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="app_update_notes_more">
+        <item quantity="other">ほか%d件の変更</item>
+    </plurals>
+</resources>

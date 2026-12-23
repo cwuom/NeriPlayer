@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Artista desconhecido</string>
+    <string name="music_get_detail_failed">Falha ao obter detalhes</string>
+    <string name="music_edit_info">Editar informações</string>
+    <string name="music_edit_cover">Editar capa</string>
+    <string name="music_edit_title">Editar título</string>
+    <string name="music_edit_artist">Editar artista</string>
+    <string name="music_cover_url">URL da capa</string>
+    <string name="music_cover_url_hint">Digite o URL da imagem de capa</string>
+    <string name="music_auto_fill">Preencher</string>
+    <string name="music_auto_fill_custom_title">Nome personalizado</string>
+    <string name="music_auto_fill_custom_title_hint">Digite o nome da música para o preenchimento</string>
+    <string name="music_save_changes">Salvar</string>
+    <string name="music_select_result">Selecione um resultado</string>
+    <string name="music_edit_lyrics">Editar letra</string>
+    <string name="music_auto_fill_select">O que preencher</string>
+    <string name="music_auto_fill_lyrics">Preencher letra</string>
+    <string name="music_auto_fill_cover">Preencher capa</string>
+    <string name="music_auto_fill_title">Preencher título</string>
+    <string name="music_auto_fill_artist">Preencher artista</string>
+    <string name="cover_download_unavailable">Nenhuma capa para baixar</string>
+    <string name="cover_download_success">Capa salva: %s</string>
+    <string name="cover_download_failed">Falha ao salvar a capa: %s</string>
+    <string name="music_cover_import_failed">Falha ao importar a imagem</string>
+    <string name="cover_download_permission_required">Permita o armazenamento para salvar capas</string>
+    <string name="cover_preview_unavailable">Nenhuma capa para ver</string>
+    <string name="cover_preview_title">Capa</string>
+    <string name="cover_preview_image_content_description">Capa em tamanho real</string>
+    <string name="cover_preview_image_content_description_named">Capa de %s em tamanho real</string>
+    <string name="cover_preview_zoom_hint">Pince para zoom · Arraste para explorar</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Redefinir zoom</string>
+    <string name="music_view_album">Ver álbum %s</string>
+</resources>

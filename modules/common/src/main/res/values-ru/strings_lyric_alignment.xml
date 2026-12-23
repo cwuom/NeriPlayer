@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Пословная синхронизация текста</string>
+    <string name="settings_lyric_word_alignment_desc">Слушает трек на устройстве и размечает время каждого слова. Модель скачивается один раз. Для треков из сети нужно чуть больше трафика.</string>
+    <string name="lyric_word_alignment_ready">Треки без пословной разметки обрабатываются при воспроизведении</string>
+    <string name="lyric_word_alignment_waiting">Начнётся после загрузки трека</string>
+    <string name="lyric_word_alignment_listening">Слушаем трек: %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Загрузка трека</string>
+    <string name="lyric_word_alignment_done">Сопоставлено строк: %1$d из %2$d</string>
+    <string name="lyric_word_alignment_native">В этом тексте уже есть пословная разметка</string>
+    <string name="lyric_word_alignment_no_lyrics">У этого трека нет текста</string>
+    <string name="lyric_word_alignment_no_match">Текст не подходит к этой записи</string>
+    <string name="lyric_word_alignment_language">Для текстов на китайском, английском и японском</string>
+    <string name="lyric_word_alignment_failed">Не удалось прочитать аудио. Текст не изменён.</string>
+    <string name="lyric_word_alignment_device">Не поддерживается на этом устройстве</string>
+    <string name="lyric_word_alignment_not_published">Модель пока недоступна. Можно импортировать из файлов.</string>
+    <string name="lyric_word_alignment_installed">Установленная модель всё ещё занимает место</string>
+    <string name="lyric_word_alignment_recalibrate">Подстроить по голосу</string>
+    <string name="lyric_word_alignment_restore">Вернуть исходный</string>
+    <string name="lyric_word_alignment_recalibrated">Подстроено по голосу. Обновлено строк: %1$d из %2$d.</string>
+    <string name="lyric_offset_calibrate">Калибровать</string>
+    <string name="lyric_offset_calibrate_desc">Слушает трек и подгоняет под него текст</string>
+    <string name="lyric_offset_calibrate_model">Сначала нужно скачать модель распознавания</string>
+    <string name="lyric_offset_calibrated">Синхронизировано с голосом</string>
+    <string name="lyric_offset_uneven">Одним сдвигом не исправить. Попробуйте пословный текст выше.</string>
+    <string name="lyric_offset_no_match">Текст не подходит к этой записи. Ничего не изменено.</string>
+    <string name="lyric_offset_failed">Аудио не прочитано, ничего не изменено</string>
+</resources>

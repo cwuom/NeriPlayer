@@ -316,8 +316,7 @@ class SettingsDownloadDirectoryFlowContractTest {
         val source = settingsSource()
         val localizedResources = listOf(
             "modules/common/src/main/res/values/strings_settings_general.xml",
-            "modules/common/src/main/res/values-zh/strings_settings_general.xml",
-            "modules/common/src/main/res/values-en/strings_settings_general.xml"
+            "modules/common/src/main/res/values-zh/strings_settings_general.xml"
         ).map { path -> sourceFamilyFile(path).readText() }
 
         assertTrue(source.contains("targetNonEmpty"))
@@ -366,8 +365,7 @@ class SettingsDownloadDirectoryFlowContractTest {
     fun `generic retry copy does not claim the readable directory is unavailable`() {
         val localizedResources = listOf(
             "modules/common/src/main/res/values/strings_settings_general.xml",
-            "modules/common/src/main/res/values-zh/strings_settings_general.xml",
-            "modules/common/src/main/res/values-en/strings_settings_general.xml"
+            "modules/common/src/main/res/values-zh/strings_settings_general.xml"
         ).map { path -> sourceFamilyFile(path).readText() }
 
         localizedResources.forEach { resources ->
@@ -378,7 +376,7 @@ class SettingsDownloadDirectoryFlowContractTest {
             assertFalse(retryCopy.contains("temporarily unavailable", ignoreCase = true))
             assertTrue(
                 retryCopy.contains("自动重试") ||
-                    retryCopy.contains("retry automatically", ignoreCase = true)
+                    retryCopy.contains("Retrying in the background", ignoreCase = true)
             )
         }
     }

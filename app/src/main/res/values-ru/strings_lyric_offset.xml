@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Изменить: нажмите число</string>
+    <string name="lyric_offset_delay_limit">Позже на 5 с</string>
+    <string name="lyric_offset_advance_limit">Раньше на 5 с</string>
+    <string name="lyric_offset_input_hint">От −5000 до +5000 мс с шагом 50. Плюс — текст раньше, минус — позже.</string>
+    <string name="lyric_offset_input_invalid">Введите целое число от −5000 до +5000</string>
+</resources>

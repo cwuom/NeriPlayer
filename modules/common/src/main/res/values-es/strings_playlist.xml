@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Lista</string>
+    <string name="playlist_create">Nueva lista</string>
+    <string name="playlist_create_name">Nombre de la lista nueva</string>
+    <string name="playlist_detail">Detalles de la lista</string>
+    <string name="playlist_local_detail">Detalles de la lista local</string>
+    <string name="playlist_no_favorite">No hay favoritas</string>
+    <string name="playlist_count">Número de listas</string>
+    <string name="playlist_add_to">Añadir a la lista</string>
+    <string name="playlist_song_already_added">Ya está en esta lista</string>
+    <string name="playlist_export">Exportar lista</string>
+    <string name="playlist_import">Importar lista</string>
+    <string name="playlist_export_desc">Exportar como copia</string>
+    <string name="playlist_import_desc">Restaurar desde copia</string>
+    <string name="playlist_export_success">Exportación completada</string>
+    <string name="playlist_export_failed">Error al exportar</string>
+    <string name="playlist_import_failed">Error al importar</string>
+    <string name="playlist_export_progress">Progreso de exportación</string>
+    <string name="playlist_import_progress">Progreso de importación</string>
+    <string name="playlist_importing">Importando listas…</string>
+    <string name="playlist_import_complete">¡Importación completada!</string>
+    <string name="playlist_export_to_local">Exportar a lista local</string>
+    <string name="playlist_multi_select">Seleccionar</string>
+    <string name="playlist_playback_more_options">Más opciones de reproducción</string>
+    <string name="playlist_mode_order">Modo en orden</string>
+    <string name="playlist_mode_shuffle">Modo aleatorio</string>
+    <string name="playlist_mode_repeat_off">No repetir</string>
+    <string name="playlist_mode_repeat_all">Repetir todo</string>
+    <string name="playlist_mode_repeat_one">Repetir una</string>
+    <string name="playlist_create_and_export">Crear y exportar</string>
+    <string name="playlist_create_and_add">Crear y añadir</string>
+    <string name="playlist_batch_export_confirm_title">Confirmar exportación</string>
+    <string name="playlist_batch_export_confirm_button">Exportar</string>
+    <string name="playlist_batch_export_undo">Deshacer</string>
+    <string name="playlist_batch_export_undone">Exportación a \"%s\" deshecha</string>
+    <string name="playlist_batch_export_undo_failed">No se pudo deshacer</string>
+    <string name="local_playlist_delete_failed">No se pudo eliminar la lista</string>
+    <string name="local_playlist_delete_undo_failed">No se pudo restaurar la lista</string>
+    <string name="local_playlist_delete_songs_failed">No se pudieron eliminar</string>
+    <string name="local_playlist_delete_songs_undo_failed">No se pudieron restaurar</string>
+    <string name="playlist_name_empty">El nombre no puede estar vacío</string>
+    <string name="playlist_enter_name">Escribe el nombre de la lista</string>
+    <string name="playlist_queue">Cola de reproducción</string>
+    <string name="playlist_add_to_end">Añadir al final</string>
+    <string name="playlist_search_hint">Buscar en la lista</string>
+    <string name="playlist_favorite_hint">Toca el corazón de una lista o mantén pulsada una en Inicio</string>
+    <string name="playlist_play_count_format" formatted="false">%1$s reproducciones · %2$d canciones</string>
+    <string name="collection_track_count_format" formatted="false">%d canciones</string>
+    <string name="playlist_meta_play_count">%1$s reproducciones</string>
+    <string name="playlist_loading_content">Cargando la lista…</string>
+    <string name="youtube_music_playlist_partial_loaded">No se cargaron algunas canciones</string>
+    <string name="youtube_music_playlist_wait_full_load">Aún cargando. Inténtalo más tarde o actualiza.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">No se cargaron las canciones. Actualiza y reintenta.</string>
+    <string name="playlist_load_failed_format">Error al cargar: %s</string>
+    <string name="local_playlist_initialization_failed">No se cargaron las listas locales. Reinicia la app.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="one">%d canción</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
+</resources>

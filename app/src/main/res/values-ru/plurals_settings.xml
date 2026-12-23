@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_update_every_minutes">
+        <item quantity="one">Обновлять каждую %1$d минуту</item>
+        <item quantity="few">Обновлять каждые %1$d минуты</item>
+        <item quantity="many">Обновлять каждые %1$d минут</item>
+        <item quantity="other">Обновлять каждые %1$d минуты</item>
+    </plurals>
+</resources>

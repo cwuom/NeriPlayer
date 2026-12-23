@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">ตลอดกาล</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">%1$d วันล่าสุด</item>
+    </plurals>
+    <string name="stats_custom_dates">เลือกวันที่</string>
+    <string name="stats_previous_period">ช่วงก่อนหน้า</string>
+    <string name="stats_next_period">ช่วงถัดไป</string>
+    <string name="stats_overview_tab">ภาพรวม</string>
+    <string name="stats_tracks_tab">อันดับเพลง</string>
+    <string name="stats_top_duration">ฟังนานที่สุด</string>
+    <string name="stats_recent_counts">จำนวนครั้งที่เล่นของเพลงที่เพิ่งฟัง</string>
+    <string name="stats_first_counts">จำนวนครั้งที่เล่นของเพลงที่ฟังแรกสุด</string>
+    <string name="stats_jump_to_date">ไปยังวันที่</string>
+    <string name="stats_date_start">วันที่เริ่มต้น</string>
+    <string name="stats_date_end">วันที่สิ้นสุด</string>
+    <string name="stats_date_single">วันที่</string>
+    <string name="stats_date_choose">เลือกวันที่</string>
+    <string name="stats_date_keyboard">ป้อนวันที่</string>
+    <string name="stats_date_calendar">เปิดปฏิทิน</string>
+    <string name="stats_date_previous_month">เดือนก่อนหน้า</string>
+    <string name="stats_date_next_month">เดือนถัดไป</string>
+    <string name="stats_date_format_example">ตัวอย่าง: %1$s</string>
+    <string name="stats_date_invalid">วันที่ไม่ถูกต้อง</string>
+    <string name="stats_date_too_early">เลือกวันที่ตั้งแต่ %1$s เป็นต้นไป</string>
+    <string name="stats_date_future">วันที่ต้องไม่อยู่ในอนาคต</string>
+    <string name="stats_date_reversed">วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น</string>
+    <string name="stats_date_missing_start">ป้อนวันที่เริ่มต้นก่อน</string>
+</resources>

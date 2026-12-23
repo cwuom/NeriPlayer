@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="one">Ведущий не в сети. Комната закроется примерно через %1$d минуту.</item>
+        <item quantity="few">Ведущий не в сети. Комната закроется примерно через %1$d минуты.</item>
+        <item quantity="many">Ведущий не в сети. Комната закроется примерно через %1$d минут.</item>
+        <item quantity="other">Ведущий не в сети. Комната закроется примерно через %1$d минуты.</item>
+    </plurals>
+</resources>
