@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.mod.account
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -11,6 +13,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.NetworkRule
 import moe.ouom.neriplayer.mod.manifest.ModWebLogin
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
@@ -182,6 +185,49 @@ class ModAccountsTest {
         assertEquals(listOf("old.example.com"), manager.find(ID)?.serverHosts)
         accounts.login(ID, mapOf("user" to "c"), listOf("new.example.com"))
         assertEquals(listOf("new.example.com"), manager.find(ID)?.serverHosts)
+    }
+
+    /** 登录到一半应用被关掉时，留在磁盘上的要是旧账号的服务器 */
+    @Test
+    fun theServerOfAnUnfinishedSignInIsNotKept() = runBlocking {
+        harness.install(
+            neri(
+                """
+                neri.source({ name: 'Demo', login: { submit: async ({ user }) => { await neri.platform.songs('netease', '6'); return { name: user } } } })
+                """.trimIndent(),
+                "permission account", "permission source", "permission platform.read", "permission network a.example.com"
+            )
+        )
+        val hosts = { manager.find(ID)!!.let { mod -> mod.serverHosts to mod.allowedHosts().map(NetworkRule::pattern).drop(1) } }
+        accounts.login(ID, mapOf("user" to "a"), listOf("old.example.com"))
+        val goOn = CompletableDeferred<Unit>()
+        harness.services.platforms.beforeReading = { goOn.await() }
+        val signingIn = async(Dispatchers.Default) { accounts.login(ID, mapOf("user" to "b"), listOf("new.example.com")) }
+        harness.waitFor("the sign-in") { "new.example.com" in hosts().second }
+        assertEquals(listOf("old.example.com") to listOf("old.example.com", "new.example.com"), hosts())
+        goOn.complete(Unit)
+        signingIn.await()
+        assertEquals(listOf("new.example.com") to listOf("new.example.com"), hosts())
+    }
+
+    @Test
+    fun anAccountThatWasSwitchedInDuringARetryIsNotCalledExpired() = runBlocking {
+        install(
+            "submit: async ({ user }) => ({ name: user, session: { token: user } }), refresh: async () => ({ session: { token: 'renewed' } })",
+            """
+            if (session.token === 'renewed') {
+              console.log('trying again')
+              while ((await neri.account.state()).name !== 'b') await new Promise((next) => setTimeout(next, 5))
+            }
+            throw neri.account.expired()
+            """.trimIndent()
+        )
+        signIn()
+        val searching = async(Dispatchers.Default) { runCatching { search() } }
+        harness.waitFor("the retry") { "trying again" in harness.log(ID) }
+        accounts.login(ID, mapOf("user" to "b"), emptyList())
+        assertTrue(searching.await().isFailure)
+        assertEquals("b" to false, manager.find(ID)!!.let { it.accountName to it.accountExpired })
     }
 
     @Test

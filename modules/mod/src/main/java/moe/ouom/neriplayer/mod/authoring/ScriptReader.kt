@@ -151,13 +151,16 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
         val closed = end - start > 1 && text[end - 1] == text[start]
         val content = text.substring(start + 1, if (closed) end - 1 else end)
         if (text[start] == '}') frames.removeLastOrNull() else quoted(content, start)
-        if (content.startsWith("http") && top?.key !in SHOWN) ADDRESS.find(content)?.let { hosts += ScriptMention(it.groupValues[1].lowercase(), start + 1) }
+        if (content.startsWith("http") && field() !in SHOWN) ADDRESS.find(content)?.let { hosts += ScriptMention(it.groupValues[1].lowercase(), start + 1) }
         settle(Previous.Value)
         if (content.endsWith("\${") && text[start] in "`}") {
             frames += ScriptFrame('$')
             previous = Previous.Operator
         }
     }
+
+    /** 正在填的字段。写成一列的，看这一列填的是哪个 */
+    private fun field(): String? = (if (top?.isList == true) frames.getOrNull(frames.size - 2) else top)?.key
 
     private fun quoted(content: String, start: Int) {
         val frame = top ?: return
@@ -333,6 +336,7 @@ internal class Expected(
 
 /** 一层没有闭合的括号 */
 internal class ScriptFrame(private val open: Char) {
+    val isList: Boolean get() = open == '['
     var call: ScriptCall? = null
     var entry: ApiEntry? = null
     var argument = 0

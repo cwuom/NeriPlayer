@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.library
 
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -11,7 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
 import org.json.JSONException
 
-/** [liked] 是平台自己的“我喜欢的音乐” */
+/** [id] 只属于列出它的那个账号，换了账号就用不了。[liked] 是平台自己的“我喜欢的音乐” */
 data class AccountPlaylist(
     val id: String, val title: String, val songCount: Int, val liked: Boolean = false, val coverUrl: String? = null
 )
@@ -82,8 +83,8 @@ internal suspend fun <T> inSteps(items: List<T>, size: Int, pauseMs: Long, chang
         currentCoroutineContext().ensureActive()
         try {
             change(some)
-        } catch (refused: IOException) {
-            if (done == 0) throw refused
+        } catch (refused: Exception) {
+            if (done == 0 || !stopsHere(refused)) throw refused
             NPLogger.w("AccountLibrary", "stopped after $done of ${items.size}", refused)
             return done
         }
@@ -91,6 +92,10 @@ internal suspend fun <T> inSteps(items: List<T>, size: Int, pauseMs: Long, chang
     }
     return done
 }
+
+/** 平台拒绝、回答读不懂，或者中途换了账号。前面做完的仍然算数 */
+private fun stopsHere(error: Exception) =
+    error is IOException || error is JSONException || error is IllegalStateException && error !is CancellationException
 
 internal fun requireSignedIn(signedIn: Boolean, platform: String) {
     if (!signedIn) throw IOException("not signed in to $platform")

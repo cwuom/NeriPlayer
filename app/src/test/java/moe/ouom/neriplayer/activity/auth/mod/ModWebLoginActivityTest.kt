@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.activity.auth.mod
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
@@ -10,6 +11,7 @@ import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.widget.TextView
 import androidx.core.view.children
@@ -24,6 +26,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -108,6 +112,19 @@ class ModWebLoginActivityTest {
         for (page in 1..200) web.webViewClient.doUpdateVisitedHistory(web, "https://example.com/$page", false)
         assertEquals("a page that changes its address all the time", 50, visited().size)
         assertEquals("https://example.com/200", visited().last())
+    }
+
+    /** 登录网页里的图片和脚本也不能替模组去碰路由器 */
+    @Test
+    fun whatThePageLoadsStaysOutOfTheLocalNetwork() {
+        val web = open().get().view<WebView>()
+        fun ask(address: String) = web.webViewClient.shouldInterceptRequest(
+            web, mock(WebResourceRequest::class.java).also { `when`(it.url).thenReturn(Uri.parse(address)) }
+        )
+        assertEquals(403, ask("https://192.168.1.1/logo.png")?.statusCode)
+        assertEquals(403, ask("http://localhost:8790/")?.statusCode)
+        assertNull(ask("https://cdn.example.net/app.js"))
+        assertNull(ask("data:image/png;base64,AA=="))
     }
 
     @Test

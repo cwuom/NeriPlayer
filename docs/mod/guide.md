@@ -499,7 +499,7 @@ const best = await neri.songs.closest(song, candidates)             // { index, 
 
 平台标识是 `netease`、`bilibili` 和 `youtube`。`list()` 只列出现在能用的，除了它以外，每个调用都要求用户已经登录那个平台，先看 `signedIn`。
 
-**读。** 只有用户自己建的歌单，收藏的别人的歌单不在里面。`liked` 为 `true` 的是平台自己的“我喜欢的音乐”。`bilibili` 的歌单是收藏夹，没有“喜欢”，调用 `setLiked` 会报错。
+**读。** 只有用户自己建的歌单，收藏的别人的歌单不在里面。`liked` 为 `true` 的是平台自己的“我喜欢的音乐”。歌单的 `id` 只属于当时登录的账号，用 `playlists` 返回的，不要自己写；用户换了账号，存着的旧 `id` 会报错，请用户重新选一次。`bilibili` 的歌单是收藏夹，没有“喜欢”，调用 `setLiked` 会报错。
 
 **找同一首歌。** `match` 按歌名、歌手、专辑和时长打分，满分 100。`sure` 为 `true` 才适合直接采用；为 `false` 时请让用户选，或者跳过。
 

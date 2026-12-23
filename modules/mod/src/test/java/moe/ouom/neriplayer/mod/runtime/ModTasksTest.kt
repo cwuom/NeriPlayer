@@ -32,8 +32,8 @@ class ModTasksTest {
     private val ran = mutableListOf<String>()
     private val file get() = folder.root.resolve("tasks.json")
 
-    private fun mod(id: String, vararg tasks: ModTask, enabled: Boolean = true) = InstalledMod(
-        manifest = ModManifest(id = id, name = id, version = "1", kind = ModKind.Neri), sha256 = "", enabled = enabled,
+    private fun mod(id: String, vararg tasks: ModTask, enabled: Boolean = true, code: String = "") = InstalledMod(
+        manifest = ModManifest(id = id, name = id, version = "1", kind = ModKind.Neri), sha256 = code, enabled = enabled,
         contributions = ModContributions(tasks = tasks.toList())
     )
 
@@ -146,6 +146,38 @@ class ModTasksTest {
         follow(mods)
         advanceTimeBy(HOUR + 60_000)
         assertEquals(1, ran.size)
+    }
+
+    @Test
+    fun aClockSetBackWhileTheAppIsOpenDoesNotStopTheTasks() = runTest {
+        var back = 0L
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            ModTasks(file) { start + currentTime - back }.follow(MutableStateFlow(listOf(mod("a", ModTask("sync", 1f))))) { _, _ ->
+                ran += "${currentTime / HOUR}"
+            }
+        }
+        advanceTimeBy(HOUR / 2)
+        back = 500 * HOUR
+        advanceTimeBy(3 * HOUR)
+        assertEquals("it counts anew from the time it noticed", listOf("2", "3"), ran)
+    }
+
+    @Test
+    fun whatWaitedWhileTheModWasUpdatedIsNotDoneByTheOldPlan() = runTest {
+        val tasks = arrayOf(ModTask("first", 1f), ModTask("second", 1f))
+        val mods = MutableStateFlow(listOf(mod("a", *tasks, code = "old")))
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            ModTasks(file) { start + currentTime }.follow(mods) { _, task ->
+                ran += "$task@${currentTime / HOUR}"
+                if (currentTime < 2 * HOUR) delay(10 * 60_000L)
+            }
+        }
+        advanceTimeBy(HOUR + 60_000)
+        mods.value = listOf(mod("a", *tasks, code = "new"))
+        advanceTimeBy(HOUR / 2)
+        assertEquals("what runs is finished, what waited is dropped", listOf("first@1"), ran)
+        advanceTimeBy(HOUR / 2 + 60_000)
+        assertEquals("the new code keeps the same times", listOf("first@1", "first@2", "second@2"), ran)
     }
 
 }

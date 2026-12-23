@@ -141,7 +141,7 @@ internal class PlatformOperations(
             val asked = ofPlatform(platform, listOf(song(mod, input)))
             if (liked) like(platform, asked.single()) else {
                 val list = own(mod, platform) { it.liked } ?: throw IOException("$platform has no list of liked songs")
-                unlike(platform, present(mod, platform, list, asked).single())
+                unlike(platform, list, present(mod, platform, list, asked).single())
             }
         }
     )
@@ -150,9 +150,10 @@ internal class PlatformOperations(
         done { platforms.setLiked(platform, song, true) }
     }
 
-    private suspend fun unlike(platform: String, song: SongItem) =
+    /** 从“喜欢”的那个歌单里移出。歌单的编号只属于一个账号，用户看着确认窗口时换了账号，就不会改到另一个账号里 */
+    private suspend fun unlike(platform: String, list: ModPlatformPlaylist, song: SongItem) =
         Change("unlike ${song.name}", 1, ModRemoval(nameOf(platform), null, listOf(song)), { "unliked ${song.name}" }) {
-            done { platforms.setLiked(platform, song, false) }
+            done { platforms.remove(platform, list.id, listOf(song)) }
         }
 
     private suspend fun nameOf(platform: String): String = platforms.all().firstOrNull { it.id == platform }?.name ?: platform

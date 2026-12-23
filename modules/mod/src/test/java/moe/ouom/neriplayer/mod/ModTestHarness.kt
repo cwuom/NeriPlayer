@@ -346,7 +346,7 @@ internal class ModTestHarness(
 internal class FakePlatforms(private val calls: MutableList<String>) : ModPlatforms {
     val songs = linkedMapOf("5" to mutableListOf(song(1, "晴天", "周杰伦"), song(2, "稻香", "周杰伦")), "6" to mutableListOf())
 
-    /** 平台一次只肯收这么多首 */
+    /** 平台一次只肯加这么多首，移出也一样 */
     var accepts = Int.MAX_VALUE
 
     /** 平台这时出的差错，只碰得到叫这个名字的歌。歌名为空时每首都这样 */
@@ -391,6 +391,9 @@ internal class FakePlatforms(private val calls: MutableList<String>) : ModPlatfo
         return songs.take(accepts).also { this.songs[playlistId]?.addAll(it) }.size
     }
     override suspend fun remove(platform: String, playlistId: String, songs: List<SongItem>) =
-        songs.size.also { calls += "remove:$platform:$playlistId:${songs.joinToString(",") { it.name }}" }
+        songs.take(accepts).also { gone ->
+            calls += "remove:$platform:$playlistId:${songs.joinToString(",") { it.name }}"
+            this.songs[playlistId]?.removeAll { song -> gone.any { it.audioId == song.audioId } }
+        }.size
     override suspend fun setLiked(platform: String, song: SongItem, liked: Boolean) { calls += "liked:$platform:${song.name}:$liked" }
 }

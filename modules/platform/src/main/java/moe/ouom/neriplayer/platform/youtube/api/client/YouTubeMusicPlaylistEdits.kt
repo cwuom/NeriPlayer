@@ -47,6 +47,7 @@ internal class YouTubeMusicPlaylistEdits(private val request: suspend (endpoint:
         var payload = JSONObject().put("browseId", "VL$playlistId")
         repeat(MAX_PAGES) {
             val root = request("browse", payload)
+            if (CONTENT.none(root::has)) throw IOException("the playlist $playlistId could not be read, try again later")
             rows += YouTubeMusicParser.parsePlaylistRows(root)
             val next = YouTubeMusicParser.extractPlaylistContinuation(root)?.takeIf(String::isNotBlank) ?: return rows
             payload = JSONObject().put("continuation", next)
@@ -57,5 +58,8 @@ internal class YouTubeMusicPlaylistEdits(private val request: suspend (endpoint:
     companion object {
         const val MAX_ACTIONS = 100
         private const val MAX_PAGES = 60
+
+        /** 有时回答只是个空壳，一样都没有。空歌单也会有其中一样，两者不能混为一谈 */
+        private val CONTENT = listOf("contents", "continuationContents", "onResponseReceivedActions")
     }
 }

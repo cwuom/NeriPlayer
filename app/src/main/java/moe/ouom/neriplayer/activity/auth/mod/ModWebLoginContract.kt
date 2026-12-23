@@ -13,6 +13,7 @@ internal class ModWebLoginContract : ActivityResultContract<ModWebLoginPage, Mod
     override fun createIntent(context: Context, input: ModWebLoginPage): Intent = loginIntent(context, ModWebLoginActivity::class.java)
         .putExtra(TITLE, input.title).putExtra(URL, input.url)
         .putExtra(DONE, input.done.toTypedArray()).putExtra(HOSTS, input.hosts.toTypedArray()).putExtra(ATTEMPT, input.attempt)
+        .putExtra(LAN, input.lan)
 
     override fun parseResult(resultCode: Int, intent: Intent?): ModWebLoginAnswer? {
         val cookies = intent?.takeIf { resultCode == Activity.RESULT_OK }?.getBundleExtra(COOKIES) ?: return null
@@ -30,13 +31,14 @@ internal class ModWebLoginContract : ActivityResultContract<ModWebLoginPage, Mod
         private const val COOKIES = "cookies"
         private const val USER_AGENT = "user_agent"
         private const val ATTEMPT = "attempt"
+        private const val LAN = "lan"
 
         fun page(intent: Intent): ModWebLoginPage? {
             val url = intent.getStringExtra(URL) ?: return null
             return ModWebLoginPage(
                 intent.getStringExtra(TITLE).orEmpty(), url,
                 intent.getStringArrayExtra(DONE).orEmpty().toList(), intent.getStringArrayExtra(HOSTS).orEmpty().toList(),
-                intent.getStringExtra(ATTEMPT).orEmpty()
+                intent.getStringExtra(ATTEMPT).orEmpty(), intent.getBooleanExtra(LAN, false)
             )
         }
 

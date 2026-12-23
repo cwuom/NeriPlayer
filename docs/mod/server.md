@@ -73,7 +73,7 @@ curl -H "Authorization: Bearer 密钥" http://手机地址:8790/now
 
 ## 路由
 
-`routes` 的键是方法加路径。路径里 `:名字` 的部分会放进 `request.params`；写明的路径先于带 `:` 的。`HEAD` 请求交给 `GET` 的函数。没有匹配上的交给 `onRequest`，没写 `onRequest` 就回答 404。
+`routes` 的键是方法加路径。路径里 `:名字` 的部分会放进 `request.params`；写明的路径先于带 `:` 的。没有单独写 `HEAD` 时，`HEAD` 请求交给 `GET` 的函数。没有匹配上的交给 `onRequest`，没写 `onRequest` 就回答 404。
 
 ```js
 neri.server.listen({

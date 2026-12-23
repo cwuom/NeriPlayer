@@ -26,9 +26,9 @@ class ModWebLoginContractTest {
 
     @Test
     fun thePageKnowsWhichAttemptItBelongsTo() {
-        val page = ModWebLoginPage("Demo", "https://example.com/login", listOf("token"), listOf("example.com"), "7")
+        val page = ModWebLoginPage("Demo", "https://example.com/login", listOf("token"), listOf("example.com"), "7", lan = true)
         val opened = ModWebLoginContract.page(contract.createIntent(ApplicationProvider.getApplicationContext(), page))
-        assertEquals(listOf(page.title, page.url, page.done, page.hosts, "7"), opened?.run { listOf(title, url, done, hosts, attempt) })
+        assertEquals(listOf(page.title, page.url, page.done, page.hosts, "7", true), opened?.run { listOf(title, url, done, hosts, attempt, lan) })
     }
 
     @Test

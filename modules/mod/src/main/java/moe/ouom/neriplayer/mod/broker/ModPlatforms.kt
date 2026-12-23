@@ -6,7 +6,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 /** 内置平台。[id] 与歌曲的 `source` 一致，[name] 是界面上显示的名字 */
 class ModPlatform(val id: String, val name: String, val signedIn: Boolean)
 
-/** [liked] 是平台自己的“我喜欢的音乐” */
+/** [id] 只属于列出它的那个账号，换了账号就用不了。[liked] 是平台自己的“我喜欢的音乐” */
 class ModPlatformPlaylist(
     val id: String, val title: String, val songCount: Int, val liked: Boolean = false, val coverUrl: String? = null
 )

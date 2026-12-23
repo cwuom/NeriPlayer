@@ -67,17 +67,17 @@ class NeteaseAccountLibraryTest {
     @Test
     fun `songs keep the order of the playlist`(): Unit = runBlocking {
         playlistHolds(3L, 1L, 2L)
-        `when`(client.getSongDetailByIdsCancellable(listOf(3L, 1L, 2L))).thenReturn(
-            """{"code":200,"songs":[{"id":1,"name":"one","dt":1000},{"id":3,"name":"three","dt":1000}]}"""
+        `when`(client.getSongDetailCancellable(listOf(3L, 1L, 2L))).thenReturn(
+            """{"code":200,"songs":[{"id":1,"name":"one","dt":1000},{"id":3,"name":"three","dt":3000}]}"""
         )
 
-        assertEquals(listOf("three", "one"), library.songs("91").map { it.name })
+        assertEquals(listOf("three" to 3000L, "one" to 1000L), library.songs("91").map { it.name to it.durationMs })
     }
 
     @Test
     fun `songs that could not be looked up do not make a playlist shorter`(): Unit = runBlocking {
         playlistHolds(3L, 1L)
-        `when`(client.getSongDetailByIdsCancellable(listOf(3L, 1L))).thenReturn("""{"code":405,"message":"slow down"}""")
+        `when`(client.getSongDetailCancellable(listOf(3L, 1L))).thenReturn("""{"code":405,"message":"slow down"}""")
         assertRefused("slow down") { library.songs("91") }
         `when`(client.getPlaylistDetailCancellable(91L)).thenReturn("""{"code":200,"playlist":{"trackCount":2,"trackIds":[]}}""")
         assertRefused("could not be read") { library.songs("91") }
@@ -86,7 +86,7 @@ class NeteaseAccountLibraryTest {
     @Test
     fun `songs are named by the account`(): Unit = runBlocking {
         playlistHolds(1L, 2L)
-        `when`(client.getSongDetailByIdsCancellable(listOf(2L))).thenReturn("""{"code":200,"songs":[{"id":2,"name":"真名","dt":1000}]}""")
+        `when`(client.getSongDetailCancellable(listOf(2L))).thenReturn("""{"code":200,"songs":[{"id":2,"name":"真名","dt":1000}]}""")
         assertEquals(listOf("真名"), library.find("91", listOf(song(2L), song(2L), song(9L))).map { it.name })
         for (id in listOf("+91", "091", " 91")) assertRefused("is not a playlist") { library.find(id, listOf(song(2L))) }
     }
@@ -155,6 +155,8 @@ class NeteaseAccountLibraryTest {
         doAnswer { throw NeteaseApiException(405, "slow down") }.`when`(session).setLiked(2L, false)
         assertEquals(1, library.remove("91", listOf(song(1L), song(2L), song(3L))))
         verify(session, never()).setLiked(3L, false)
+        doAnswer { throw IllegalStateException("NetEase account changed") }.`when`(session).setLiked(2L, false)
+        assertEquals("switching the account ends it too", 1, library.remove("91", listOf(song(1L), song(2L), song(3L))))
         doAnswer { throw NeteaseApiException(405, "slow down") }.`when`(session).setLiked(1L, false)
         assertRefused("slow down") { library.remove("91", listOf(song(1L), song(2L))) }
     }
