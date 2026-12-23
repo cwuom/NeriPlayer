@@ -76,7 +76,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
         stubPage(1, 1)
         when (platform) {
             CommentPlatform.NETEASE -> `when`(netease.commentCacheSessionKey()).thenReturn("old", "new")
-            CommentPlatform.BILIBILI -> `when`(bili.commentCacheSessionKey()).thenReturn("old", "new")
+            else -> `when`(bili.commentCacheSessionKey()).thenReturn("old", "new")
         }
         assertEquals("1", repository.loadComments(source, 1, 20, forceRefresh = true).comments.single().id)
         for (session in listOf("old", "new")) {
@@ -95,7 +95,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
         when (platform) {
             CommentPlatform.NETEASE -> `when`(netease.setSongCommentLiked(123L, "1", true))
                 .thenAnswer { throw IOException("offline") }
-            CommentPlatform.BILIBILI -> `when`(bili.setVideoCommentLiked(123L, "1", true))
+            else -> `when`(bili.setVideoCommentLiked(123L, "1", true))
                 .thenAnswer { throw IOException("offline") }
         }
         assertTrue(runCatching { repository.setLiked(source, "1", true) }.exceptionOrNull() is IOException)
@@ -112,7 +112,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
         when (platform) {
             CommentPlatform.NETEASE -> `when`(netease.sendSongComment(123L, "text", null))
                 .thenAnswer { throw IOException("offline") }
-            CommentPlatform.BILIBILI -> `when`(bili.sendVideoComment(123L, "text", null, null))
+            else -> `when`(bili.sendVideoComment(123L, "text", null, null))
                 .thenAnswer { throw IOException("offline") }
         }
         assertTrue(runCatching { repository.sendComment(source, "text") }.exceptionOrNull() is IOException)
@@ -121,7 +121,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
 
     @Test
     fun `wrong platform is rejected before client access`(): Unit = runBlocking {
-        val wrong = source.copy(platform = CommentPlatform.entries.single { it != platform })
+        val wrong = source.copy(platform = CommentPlatform.entries.first { it != platform })
         assertTrue(runCatching { repository.loadComments(wrong, 1, 20) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { repository.cachedComments(wrong, 20, CommentSort.HOT) }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { repository.setLiked(wrong, "1", true) }.exceptionOrNull() is IllegalArgumentException)
@@ -144,7 +144,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
                 `when`(netease.getSongCommentsCancellable(123L, 1, 20, 99, null)).thenReturn(neteasePage(1))
                 assertEquals("1", repository.loadComments(source, 1, 20, sort = CommentSort.RECOMMENDED).comments.single().id)
             }
-            CommentPlatform.BILIBILI -> {
+            else -> {
                 assertTrue(runCatching {
                     repository.loadComments(source, 1, 20, sort = CommentSort.RECOMMENDED)
                 }.exceptionOrNull() is IllegalArgumentException)
@@ -155,13 +155,13 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
 
     private fun newRepository(): CommentRepository = when (platform) {
         CommentPlatform.NETEASE -> NeteaseCommentRepository(CommentMemoryCache()) { netease }
-        CommentPlatform.BILIBILI -> BiliCommentRepository(CommentMemoryCache()) { bili }
+        else -> BiliCommentRepository(CommentMemoryCache()) { bili }
     }
 
     private suspend fun setSession(session: String) {
         when (platform) {
             CommentPlatform.NETEASE -> `when`(netease.commentCacheSessionKey()).thenReturn(session)
-            CommentPlatform.BILIBILI -> `when`(bili.commentCacheSessionKey()).thenReturn(session)
+            else -> `when`(bili.commentCacheSessionKey()).thenReturn(session)
         }
     }
 
@@ -169,7 +169,7 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
         when (platform) {
             CommentPlatform.NETEASE -> `when`(netease.getSongCommentsCancellable(123L, page, 20, 2, null))
                 .thenReturn(neteasePage(id))
-            CommentPlatform.BILIBILI -> `when`(bili.getVideoComments(123L, page, 20, 1))
+            else -> `when`(bili.getVideoComments(123L, page, 20, 1))
                 .thenReturn(JSONObject("""{"code":0,"data":{"page":{"num":$page,"size":20,"count":1},"replies":[{"rpid":$id}]}}"""))
         }
     }
@@ -179,6 +179,6 @@ class CommentRepositoryCacheOwnershipTest(private val platform: CommentPlatform)
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
-        fun platforms() = CommentPlatform.entries.map { arrayOf(it) }
+        fun platforms() = listOf(CommentPlatform.NETEASE, CommentPlatform.BILIBILI).map { arrayOf(it) }
     }
 }

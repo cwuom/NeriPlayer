@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
 import moe.ouom.neriplayer.data.model.playback.forSource
@@ -45,7 +46,8 @@ class PlaybackQualityOwner(
     }
 
     fun changeCurrentPlaybackQuality(optionKey: String) {
-        val key = optionKey.trim().lowercase()
+        // 模组自己起的编号分大小写
+        val key = optionKey.trim().let { if (ModQualityKey.idOf(it) != null) it else it.lowercase() }
         if (key.isBlank()) return
         val source = port.currentAudioSource() ?: return
         if (source.hasFixedQuality) return

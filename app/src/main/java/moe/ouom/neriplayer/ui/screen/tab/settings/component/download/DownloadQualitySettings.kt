@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.autoSettingFlow
 import moe.ouom.neriplayer.data.settings.download.normalizeDownloadBiliAudioQuality
@@ -30,6 +31,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitc
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityPlatform
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.ModQualityRows
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.QualityOptionsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 
@@ -77,7 +79,10 @@ internal fun SettingsDownloadQualityContent() {
         )
 
         LazyAnimatedVisibility(visible = !followPlaybackQuality) {
-            Column(Modifier.testTag(DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG)) { DownloadQualityRows() }
+            Column(Modifier.testTag(DOWNLOAD_QUALITY_PLATFORM_OPTIONS_TEST_TAG)) {
+                DownloadQualityRows()
+                ModQualityRows(ModQualityUse.Download)
+            }
         }
     }
 }

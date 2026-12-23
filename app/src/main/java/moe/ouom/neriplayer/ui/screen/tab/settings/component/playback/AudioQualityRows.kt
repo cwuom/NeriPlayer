@@ -142,7 +142,8 @@ internal fun QualityOptionsDialog(
     selectedValue: String,
     options: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    details: Map<String, String?> = emptyMap()
 ) {
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
@@ -152,6 +153,7 @@ internal fun QualityOptionsDialog(
                 options.forEach { (level, label) ->
                     MiuixSettingsChoiceRow(
                         title = label,
+                        subtitle = details[level],
                         selected = level == selectedValue,
                         onClick = { onSelect(level) }
                     )

@@ -92,6 +92,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.shouldTransferPlaylistSearchFocus
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 
 internal data class PlaylistModernDetailHeader(
     val key: Any,
@@ -101,7 +103,9 @@ internal data class PlaylistModernDetailHeader(
     val subtitle: String,
     val offlineMode: Boolean,
     val hasCustomBackground: Boolean,
-    val metaItems: List<PlaylistHeroMeta>? = null
+    val metaItems: List<PlaylistHeroMeta>? = null,
+    /** 这一页是哪个歌单或专辑，模组的按钮、菜单和卡片要用 */
+    val subject: ModSubject.Collection? = null
 )
 
 internal class PlaylistModernDetailSearch(
@@ -151,8 +155,7 @@ internal fun PlaylistModernDetailFrame(
     val headerSearchFocused = search.headerFocused
     val dockedSearchFocused = search.dockedFocused
     val selectionMode = selectionCount != null
-    val searchPlaceholderText = searchPlaceholder
-        ?: stringResource(CoreCommonR.string.search_playlist)
+    val searchPlaceholderText = searchPlaceholder ?: stringResource(CoreCommonR.string.search_playlist)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     // 按框架实际可用尺寸判断两栏, 分屏或嵌在小容器里时自动回到单列
@@ -312,8 +315,8 @@ internal fun PlaylistModernDetailFrame(
                                         contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                     )
                                 }
-
                                 normalActions(playlistTopBarContentColor)
+                                ModSubjectActions(header.subject)
                             },
                             modifier = Modifier.scrollToTopOnTitleBarTap {
                                 listState.scrollToTopForReselect()
@@ -454,7 +457,7 @@ internal fun PlaylistModernDetailFrame(
                                 val actionsBlock: @Composable () -> Unit = {
                                     PlaylistModernActionSheet(
                                         coverUrl = headerCover,
-                                        offlineMode = offlineMode,
+                                        offlineMode = offlineMode, subject = header.subject,
                                         hasCustomBackground = header.hasCustomBackground
                                     ) {
                                         playbackActions()

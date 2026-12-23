@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Đăng nhập để phát bài này</string>
+    <string name="mod_play_refused">Hiện không phát được bài này</string>
+    <string name="mod_cast_no_file">Không truyền được nguồn của bài này</string>
+    <string name="mod_quality_follow">Giống ứng dụng</string>
+</resources>

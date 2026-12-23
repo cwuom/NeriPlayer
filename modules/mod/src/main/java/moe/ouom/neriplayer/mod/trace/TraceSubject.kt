@@ -29,7 +29,7 @@ internal object TraceSubject {
 
     /** 说的是收藏下来的平台内容，不是本地歌单 */
     private val COLLECTIONS = setOf("library.save", "library.unsave", "library.isSaved", "library.savedSongs")
-    private val SWITCHES = listOf("favorite", "liked", "enabled")
+    private val SWITCHES = listOf("favorite", "liked", "saved", "enabled")
 
     fun read(kind: TraceKind, name: String, value: JsonElement, permission: ModPermission?): TraceEntry {
         val fields = value as? JsonObject

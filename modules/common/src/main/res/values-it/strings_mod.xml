@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Modificare i risultati di ricerca</string>
     <string name="mod_permission_search_desc">Vede cosa cerchi, e può cambiare le parole cercate e filtrare o riordinare i risultati. Una mod con accesso alla rete può inviare questi dati al suo server</string>
     <string name="mod_permission_menu">Aggiungere voci di menu</string>
-    <string name="mod_permission_menu_desc">Aggiunge azioni al menu Altro del player</string>
     <string name="mod_permission_toast">Mostrare messaggi</string>
     <string name="mod_permission_toast_desc">Mostra brevi messaggi con il nome della mod</string>
     <string name="mod_permission_background">Modificare lo sfondo dinamico</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Apri pagina</string>
     <string name="mod_permission_page">Aggiungere pagine</string>
     <string name="mod_permission_page_desc">Può avere pagine proprie. La mod decide cosa contengono e l\'app le disegna. I titoli delle pagine li scrive la mod, quindi non inserirvi mai la password di un\'altra app</string>
-    <string name="mod_permission_bar">Aggiungere voci a Home, Libreria ed Esplora</string>
-    <string name="mod_permission_bar_desc">Può mettere pulsanti nella barra del titolo di queste pagine e schede in Libreria ed Esplora. Quelli in più finiscono in un menu e non scalzano mai i pulsanti dell\'app</string>
     <string name="mod_page_password_note">Ciò che scrivi viene dato a %1$s. Non inserire la password di un\'altra app</string>
 </resources>

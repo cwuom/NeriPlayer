@@ -4,7 +4,7 @@
  * @name 示例平台
  * @version 1.0.0
  * @author NeriPlayer
- * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、播放和歌词
+ * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、收藏、评论、分享、电台、播放和歌词，试听、放不了的歌和自己的音质档位
  * @permission source
  * @permission network api.example.com www.example.com cdn.example.com
  * @permission account
@@ -16,14 +16,24 @@
 //   探索：多一个“示例平台”标签，内容来自 explore() 和 search()
 //   媒体库：“模组”标签里列出 playlists() 返回的歌单，还能新建歌单、移出歌曲。任何一首歌的菜单里多一项“添加到示例平台歌单”
 //   播放：点任何一首歌时调用 url()，歌词来自 lyric()
+//   登录以后还能同步喜欢的歌、收藏专辑和歌手、看评论和发评论、分享链接、一直播放相似的歌
 //
 // 下面的接口是虚构的。换成你自己的服务时，改 BASE、上面的主机名单，以及几个 to 开头的转换函数。
 
 const BASE = 'https://api.example.com'
 const PAGE_SIZE = 30
 
-/** 应用的四个音质档位对应到这个平台自己的写法 */
-const QUALITY = { standard: 'mp3_128', high: 'mp3_320', lossless: 'flac', hires: 'flac_hi' }
+/** 应用的四个音质档位，加上自己的“母带”，对应到这个平台自己的写法 */
+const QUALITY = { standard: 'mp3_128', high: 'mp3_320', lossless: 'flac', hires: 'flac_hi', master: 'flac_master' }
+const levelOf = (name) => Object.keys(QUALITY).find((level) => QUALITY[level] === name)
+
+/** 这个平台说一首歌放不了时，告诉用户为什么、该怎么办。文字和按钮都由模组决定，应用照着显示 */
+const REFUSALS = {
+  login: { reason: 'login', message: '登录以后才能听这首歌', action: { title: '去登录', login: true } },
+  // 要会员的多半是音质，先试低一档的，都不行才提示
+  member: { reason: 'member', message: '开通会员才能听', action: { title: '看看会员', url: 'https://www.example.com/member' }, tryLower: true },
+  region: { reason: 'region', message: '你所在的地区听不了这首歌' },
+}
 
 /** 统一的请求入口：带上登录后的 token 和地区，非 2xx 一律当作失败。登录时传 session: null，表示还没有 token */
 async function api(path, { params = {}, body, session } = {}) {
@@ -55,7 +65,15 @@ const toSong = (track) => ({
 
 /** 登录和续期都得到同样的内容。应用会加密保存 session，密码不要放进去 */
 const toSession = ({ token, refreshToken }) => ({ token, refreshToken })
-const toAccount = (result) => ({ name: result.nickname, session: toSession(result) })
+const toAccount = (result) => ({
+  name: result.nickname,
+  session: toSession(result),
+  // 这几项写在账号卡片上，都可以不写。头像的主机也要写进 @permission network
+  avatarUrl: result.avatar,
+  detail: result.followers == null ? null : `${result.followers} 位粉丝`,
+  badge: result.plan?.name,
+  expiresAt: result.plan?.until,
+})
 
 const toPlaylist = (list) => ({
   id: String(list.id),
@@ -65,13 +83,34 @@ const toPlaylist = (list) => ({
   songCount: list.count,
   // 收藏的别人的歌单改不了，写 false 以后应用不会提供添加和移出
   editable: list.mine !== false,
+  // 同一个文件夹的歌单在媒体库里排在一起，上面写着文件夹的名字
+  group: list.folder ?? '',
+})
+
+const toAlbum = (album) => ({
+  id: String(album.id), title: album.title, artist: album.artists.map((artist) => artist.name), coverUrl: album.cover, songCount: album.count,
+})
+const toArtist = (artist) => ({ id: String(artist.id), name: artist.name, coverUrl: artist.avatar, detail: artist.intro })
+
+const toComment = (comment) => ({
+  id: comment.id,
+  author: { name: comment.user.name, avatarUrl: comment.user.avatar },
+  text: comment.text,
+  time: comment.time * 1000,
+  likes: comment.likes,
+  liked: comment.liked,
+  replyCount: comment.replies,
 })
 
 const toPage = (result) => ({ items: result.items.map(toSong), hasMore: result.hasMore === true })
 
 neri.source({
   name: '示例平台',
-  qualities: ['standard', 'high', 'lossless', 'hires'],
+  // 低的在前。四个通用档位写名字就行，自己的要起名字，用户在音质设置和播放页里看到的就是它
+  qualities: [
+    'standard', 'high', 'lossless', 'hires',
+    { id: 'master', title: '母带', 'title:en': 'Master', detail: '192 kHz / 24 bit', like: 'hires' },
+  ],
 
   // 网页、表单和扫码三种登录方式，写平台支持的就行，至少写一种
   login: {
@@ -139,14 +178,27 @@ neri.source({
   add: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/add`, { body: { tracks: songs.map((song) => song.id) } }),
   remove: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/remove`, { body: { tracks: songs.map((song) => song.id) } }),
 
-  async url(song, quality) {
-    const result = await api(`/tracks/${encodeURIComponent(song.id)}/stream`, { params: { quality: QUALITY[quality] } })
-    if (!result.url) throw new Error(result.reason ?? '这首歌暂时无法播放')
+  async url(song, quality, { rejected }) {
+    // 刚才那个地址放不出来时，请平台换一台服务器
+    const avoid = rejected ? { avoid: new URL(rejected.url).hostname } : {}
+    const result = await api(`/tracks/${encodeURIComponent(song.id)}/stream`, { params: { quality: QUALITY[quality], ...avoid } })
+    if (!result.url) throw neri.source.refused(REFUSALS[result.reason] ?? { message: result.message ?? '这首歌暂时无法播放' })
     return {
       url: result.url,
       mimeType: result.mimeType,
       // 平台可能给不了用户想要的音质，如实写出来，界面会显示实际音质
-      quality: Object.keys(QUALITY).find((name) => QUALITY[name] === result.quality) ?? quality,
+      quality: levelOf(result.quality) ?? quality,
+      // 这首歌有哪几档，播放页的音质面板只列出这些
+      available: result.qualities?.map(levelOf).filter(Boolean),
+      // 只有一段时写清楚是哪一段，不会当成整首歌缓存和下载
+      ...(result.clip && {
+        preview: { startMs: result.clip.start * 1000, endMs: result.clip.end * 1000 },
+        notice: { text: '正在试听，开通会员听完整版', action: REFUSALS.member.action },
+      }),
+      // 地址几分钟就过期。有了文件的编号，换了地址也能接着缓存和下载，大小用来核对下载得全不全
+      expiresInMs: result.expiresIn && result.expiresIn * 1000,
+      fileId: result.file,
+      size: result.size,
     }
   },
 
@@ -154,4 +206,55 @@ neri.source({
     const result = await api(`/tracks/${encodeURIComponent(song.id)}/lyric`)
     return { lyric: result.lrc ?? '', translated: result.translation, romanized: result.romanization }
   },
+
+  // ---------- 下面这些平台支持哪个就写哪个，没写的功能不会出现在应用里 ----------
+
+  // 用户收藏一首歌时也在账号里点喜欢，反过来也一样。用户要先在账号卡片上打开“同步喜欢的歌曲”
+  like: (song, liked) => api('/me/likes', { body: { track: song.id, liked } }),
+  // 一次最多问 100 首，按收到的顺序回答喜欢没有
+  async liked(songs) {
+    const { ids } = await api('/me/likes/check', { body: { tracks: songs.map((song) => song.id) } })
+    const known = new Set(ids.map(String))
+    return songs.map((song) => known.has(song.id))
+  },
+
+  // 在应用里收藏歌单和专辑、关注歌手时告诉平台。target 是 { type, id, title }
+  save: (target, saved) => api('/me/saved', { body: { type: target.type, id: target.id, saved } }),
+  async savedAlbums(page) {
+    const result = await api('/me/albums', { params: { page, size: PAGE_SIZE } })
+    return { items: result.items.map(toAlbum), hasMore: result.hasMore === true }
+  },
+  async savedArtists(page) {
+    const result = await api('/me/artists', { params: { page, size: PAGE_SIZE } })
+    return { items: result.items.map(toArtist), hasMore: result.hasMore === true }
+  },
+  rename: (id, { title, description }) => api(`/playlists/${encodeURIComponent(id)}/edit`, { body: { title, description } }),
+  // 应用已经问过用户了
+  delete: (id) => api(`/playlists/${encodeURIComponent(id)}/delete`, { body: {} }),
+
+  // sort 是 hot 或 new。parent 不为空时要的是那一条下面的回复
+  async comments(target, { page, sort, parent }) {
+    const result = await api(`/tracks/${encodeURIComponent(target.id)}/comments`, { params: { page, sort, parent: parent ?? '' } })
+    return { items: result.items.map(toComment), total: result.total, hasMore: result.hasMore === true }
+  },
+  comment: (target, text, replyTo) => api(`/tracks/${encodeURIComponent(target.id)}/comments/add`, { body: { text, replyTo } }),
+  likeComment: (target, id, liked) => api(`/comments/${encodeURIComponent(id)}/like`, { body: { liked } }),
+
+  // 分享时用的网址。用户把这些网站的链接贴进应用时交给 open，别的链接不会给你
+  link: (target) => `https://www.example.com/${target.type}/${encodeURIComponent(target.id)}`,
+  linkHosts: ['www.example.com'],
+  async open(url) {
+    const [, type, id] = /^https:\/\/www\.example\.com\/(song|playlist|album|artist)\/([^/?#]+)/.exec(url) ?? []
+    if (!type) return null
+    const found = await api(`/find/${type}`, { params: { id: decodeURIComponent(id) } })
+    return { [type]: { song: toSong, playlist: toPlaylist, album: toAlbum, artist: toArtist }[type](found) }
+  },
+
+  // 播放页的“播放相似歌曲”和媒体库的“开始漫游”，快放完时会再来要。从媒体库开始时没有 song
+  radio: async ({ song, recent }) =>
+    (await api('/radio', { body: { seed: song?.id ?? null, played: recent.map((one) => one.id) } })).items.map(toSong),
+
+  // 听完或切走一首歌时调用。用户要先在账号卡片上打开“上报播放记录”
+  played: ({ song, playedMs, completed }) =>
+    api('/me/history', { body: { track: song.id, seconds: Math.round(playedMs / 1000), completed } }),
 })

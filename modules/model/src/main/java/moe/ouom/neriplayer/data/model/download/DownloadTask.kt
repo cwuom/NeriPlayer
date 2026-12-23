@@ -8,5 +8,7 @@ data class DownloadTask(
     val progress: DownloadProgress?,
     val status: DownloadStatus,
     val attemptId: Long = 0L,
-    val failureReason: DownloadFailureReason? = null
+    val failureReason: DownloadFailureReason? = null,
+    /** 来源自己说的原因，有的话比 [failureReason] 的说明更准 */
+    val failureMessage: String? = null
 )

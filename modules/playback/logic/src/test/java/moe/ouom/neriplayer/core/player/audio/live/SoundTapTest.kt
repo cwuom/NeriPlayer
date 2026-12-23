@@ -49,6 +49,7 @@ class SoundTapTest {
         tap.onPosition(500_000, 1f)
         assertEquals(24_000L, tap.audible())
         tap.close()
+        assertEquals("nothing is kept any more", -1L, tap.audible())
         tap.open()
         assertEquals(-1L, tap.audible())
         tap.onPosition(500_000, 1f)
@@ -57,6 +58,30 @@ class SoundTapTest {
         assertEquals("the position belongs to the old sound", -1L, tap.audible())
         tap.onPosition(1_500_000, 1f)
         assertEquals(tap.start + 24_000L, tap.audible())
+    }
+
+    /** 播放线程写到一半时换了一批人听，那一块写进的是旧的缓冲，新来的不能把自己空着的缓冲当成安静 */
+    @Test
+    fun aBlockWrittenWhileTheListenersChangeIsNotTakenForSilence() {
+        tap.open()
+        playing().write(shorts(*IntArray(4_800) { 9_000 }), 0)
+        val block = shorts(*IntArray(4_800) { 9_000 })
+        val changing = object : Thread() {
+            override fun run() = repeat(2_000) {
+                tap.close()
+                tap.open()
+            }
+        }
+        val heard = FloatArray(4_800)
+        var silent = 0
+        changing.start()
+        while (changing.isAlive) {
+            tap.write(block, 0)
+            val end = tap.end
+            if (tap.read(end - 4_800, heard, 4_800) && heard.all { it == 0f }) silent++
+        }
+        changing.join()
+        assertEquals(0, silent)
     }
 
     @Test

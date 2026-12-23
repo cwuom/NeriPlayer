@@ -51,7 +51,7 @@ internal fun CommentComposer(
     focusRequest: Int = 0,
     compact: Boolean = false
 ) {
-    val source = ui.source ?: return
+    val source = ui.source?.takeIf { it.canWrite } ?: return
     val limit = source.platform.commentLengthLimit()
     val sendEnabled = !offlineMode && !ui.isSending && !ui.isRefreshing && !ui.isCheckingCache && !ui.isLoadingMore &&
         ui.pendingSort == null && ui.likingIds.isEmpty() &&

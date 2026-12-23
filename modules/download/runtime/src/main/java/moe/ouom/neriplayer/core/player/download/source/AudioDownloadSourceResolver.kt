@@ -24,7 +24,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 internal class DownloadSourceUnavailableException(
     message: String,
-    val failureReason: DownloadFailureReason = DownloadFailureReason.SOURCE_UNAVAILABLE
+    val failureReason: DownloadFailureReason = DownloadFailureReason.SOURCE_UNAVAILABLE,
+    /** 来源自己说的原因，直接给用户看 */
+    val userMessage: String? = null
 ) : IOException(message)
 
 /** 将临时失败交给持久下载队列，保留工作文件和已有恢复预算 */

@@ -135,8 +135,7 @@ private val shownCapabilities = setOf(
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
     ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects, ModPermission.Gesture,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
-    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar,
-    ModPermission.Home
+    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar, ModPermission.Home
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */

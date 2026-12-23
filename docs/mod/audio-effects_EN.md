@@ -48,9 +48,9 @@ Once installed, the song that is playing changes at once. Drag the slider in the
 | `neri.audio.clear()` | Removes the whole chain, the same as `chain([])` |
 | `neri.audio.state()` | Whether it is working right now, and why not |
 
-**`chain` is a declaration.** Like the dynamic background and the theme color, it is kept with the mod and works after the app restarts without starting the script. When the mod or the permission is turned off, the sound fades back to the original within 40 milliseconds. If only the numbers of a chain change, they glide. If the kinds of nodes or their order change, the old and the new chain are cross-faded. To switch a node off for a while, `enabled: false` or `mix: 0` is therefore smoother than taking it out of the array, and the tail of a reverb is not cut.
+**`chain` is a declaration.** Like the dynamic background and the theme color, it is kept with the mod and works after the app restarts without starting the script. When the mod or the permission is turned off, its processing starts to fade out at once and is gone after about 40 milliseconds. Other mods are not affected. If only the numbers of a chain change, they glide. If the kinds of nodes or their order change, the old and the new chain are cross-faded. To switch a node off for a while, `enabled: false` or `mix: 0` is therefore smoother than taking it out of the array, and the tail of a reverb is not cut.
 
-**`set` is temporary.** It writes nothing to storage, which makes it good for following a song, a menu or the beat. An idle script is shut down, and its next run starts from what `chain` declares. To keep a change, put the number into `neri.storage` or a setting and use it in `chain`. Several calls to `set` in the same turn reach the app as one.
+**`set` is temporary.** It writes nothing to storage, which makes it good for following a song, a menu or the beat. The sound goes back to what `chain` declares when an idle script is shut down and runs again, and when the mod or the permission was turned off. To keep a change, put the number into `neri.storage` or a setting and use it in `chain`. Several calls to `set` in the same turn reach the app as one.
 
 ```js
 // echoes that fall on the beat, needs player.read
@@ -145,8 +145,9 @@ The `reason` of `neri.audio.state()` and the **Sound effects** row on the detail
 |---|---|
 | `none` | No chain is declared |
 | `permission` | The user did not allow `audio.effects` |
-| `full` | All mods together ask for more than 32 nodes, so this one, turned on later, was left out as a whole |
+| `full` | All mods together ask for more than 32 nodes or too much memory, so this one, turned on later, was left out as a whole |
 | `idle` | Nothing is playing |
+| `starting` | The player has just received it and is getting ready, usually for less than a second |
 | `offload` | The chip still decodes by itself. The app is changing to playback it can process, usually within seconds |
 | `usb` | Exclusive or bit-perfect USB output |
 | `cast` | Playing on another device, the sound does not pass through the phone |
@@ -158,7 +159,7 @@ The `reason` of `neri.audio.state()` and the **Sound effects** row on the detail
 
 ## 6. Protection and limits
 
-- A mod may use 16 nodes, 2 of them reverbs, and all mods together 32. The nodes of a mod are either all in or all out, never half.
+- A mod may use 16 nodes, 2 of them reverbs, and all mods together 32 nodes and 16 MB of memory. The nodes of a mod are either all in or all out, never half. When there is no room, the mod turned on later is left out and the earlier ones keep working.
 - Two protections always sit at the end of the chain and cannot be turned off. The result may be at most 12 dB louder than the sound was recently, and peaks never exceed full scale. So nothing clips and nothing suddenly gets painfully loud.
 - Feedback ends at 0.9, echoes at 1 second and the reverb at 10 seconds, so the sound always dies away.
 - 16, 24 and 32-bit integers and floating point, 8 kHz to 768 kHz and 1 to 8 channels are supported. 16-bit output is dithered.

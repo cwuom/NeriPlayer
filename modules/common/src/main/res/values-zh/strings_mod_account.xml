@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">同步喜欢的歌曲</string>
+    <string name="mod_sync_likes_about">在这里收藏的歌，账号里也会点喜欢，反过来也一样</string>
+    <string name="mod_sync_plays">上报播放记录</string>
+    <string name="mod_sync_plays_about">听过的歌会记到你的账号里</string>
+    <string name="mod_like_failed">%1$s：没能同步到账号，这里的收藏不受影响</string>
+    <string name="mod_save_failed">%1$s：这里已经改好，账号里没有改成</string>
+    <string name="mod_playlist_delete">删除「%1$s」？</string>
+    <string name="mod_playlist_deleted">已删除「%1$s」</string>
+    <string name="mod_playlist_about">简介</string>
+    <string name="mod_play_similar">播放相似歌曲</string>
+    <string name="mod_play_similar_about">一直放下去，直到你停止</string>
+    <string name="mod_radio_empty">%1$s 暂时没有可以接着放的歌</string>
+    <string name="mod_account_until">%1$s 到期</string>
+</resources>

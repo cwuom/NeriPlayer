@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.ui.component.control.FilterChip
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +62,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistCard
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LibraryMusic
 
@@ -384,7 +385,7 @@ private fun YtMusicExploreCard(
     Column(
         modifier = Modifier
             .clip(neriRoundedShape(12.dp))
-            .clickable(onClick = onClick)
+            .modClickable({ playlist.modSubject() }, onClick = onClick)
     ) {
         AsyncImage(
             model = fastScrollableImageRequest(

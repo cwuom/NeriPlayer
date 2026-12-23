@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +77,8 @@ import moe.ouom.neriplayer.ui.screen.local.localFolderDisplayName
 import moe.ouom.neriplayer.ui.screen.local.localFolderParentDisplayPath
 import moe.ouom.neriplayer.ui.screen.local.rememberLocalFolderImportActions
 import moe.ouom.neriplayer.ui.screen.local.rememberLocalSongsCoverUrl
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 
@@ -336,7 +337,7 @@ private fun LocalAlbumGridCard(album: LocalAlbumSummary, offlineMode: Boolean) {
     Column(
         modifier = Modifier
             .clip(neriRoundedShape(12.dp))
-            .clickable(role = Role.Button) {
+            .modClickable({ album.modSubject(title) }, Role.Button) {
                 context.performHapticFeedback()
                 browser?.openAlbum?.invoke(album)
             }

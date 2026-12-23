@@ -17,9 +17,10 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.source.ModPlays
 
 /** 只跟随切歌和播放状态，不转发进度：每秒几次的跨进程消息会一直占着后台 */
-internal suspend fun reportPlayerEvents(manager: ModManager): Unit = coroutineScope {
+internal suspend fun reportPlayerEvents(manager: ModManager, plays: ModPlays): Unit = coroutineScope {
     launch {
         PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }.drop(1).collect { song ->
             manager.report(ModHook.TrackChanged) {
@@ -36,21 +37,25 @@ internal suspend fun reportPlayerEvents(manager: ModManager): Unit = coroutineSc
             }
         }
     }
-    launch { reportFinishedSongs(manager) }
+    launch { reportFinishedSongs(manager, plays) }
 }
 
 private class Listening(val song: SongItem?, val playing: Boolean, val positionMs: Long)
 
-/** 听了多久要跟着进度算，没有模组订阅时不跟 */
+/** 听了多久要跟着进度算，没有模组订阅，也没有平台要记播放记录时不跟 */
 @OptIn(ExperimentalCoroutinesApi::class)
-private suspend fun reportFinishedSongs(manager: ModManager) {
-    manager.mods.map { manager.hooks.isActive(ModHook.TrackFinished) }.distinctUntilChanged().flatMapLatest { wanted ->
+private suspend fun reportFinishedSongs(manager: ModManager, plays: ModPlays) = coroutineScope {
+    manager.mods.map { manager.hooks.isActive(ModHook.TrackFinished) || plays.wanted }.distinctUntilChanged().flatMapLatest { wanted ->
         if (!wanted) return@flatMapLatest emptyFlow()
         val finished = FinishedSongs(PlatformPlayReportTracker(songKey = { it.stableKey() }))
         combine(PlayerManager.currentSongFlow, PlayerManager.isPlayingFlow, PlayerManager.playbackPositionFlow, ::Listening)
             .map { finished.follow(it.song, it.playing, it.positionMs) }
     }.collect { finished ->
-        finished.forEach { manager.reportFinished(it.song, it.listenedMs, it.completed) }
+        finished.forEach {
+            manager.reportFinished(it.song, it.listenedMs, it.completed)
+            // 平台可能很久才回答，不能耽误算下一首
+            launch { plays.report(it.song, it.listenedMs, it.completed) }
+        }
     }
 }
 

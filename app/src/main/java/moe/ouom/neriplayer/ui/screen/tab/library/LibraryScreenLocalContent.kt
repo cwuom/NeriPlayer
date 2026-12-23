@@ -125,6 +125,9 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
 import moe.ouom.neriplayer.ui.screen.playlist.rememberDisplayedLocalPlaylists
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 @Composable
 internal fun LocalPlaylistList(
@@ -485,13 +488,7 @@ internal fun LocalPlaylistList(
                     modifier = Modifier
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .clip(cardShape)
-                        .combinedClickable(
-                            onClick = {
-                                if (!selectionMode) {
-                                    onClick(system)
-                                }
-                            }
-                        )
+                        .modClickable({ system.modSubject(displayName).takeUnless { selectionMode } }) { if (!selectionMode) onClick(system) }
                 ) {
                     ListItem(
                         headlineContent = {
@@ -674,6 +671,7 @@ internal fun LocalPlaylistList(
                                                 showDeleteDialog = true
                                             }
                                         )
+                                        ModMenuItems(pl.modSubject(displayName)) { showMenu = false }
                                     }
                                 }
                             }
@@ -751,13 +749,7 @@ internal fun LocalPlaylistList(
                     modifier = Modifier
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .clip(cardShape)
-                        .combinedClickable(
-                            onClick = {
-                                if (!selectionMode) {
-                                    onClick(system)
-                                }
-                            }
-                        )
+                        .modClickable({ system.modSubject(displayName).takeUnless { selectionMode } }) { if (!selectionMode) onClick(system) }
                 ) {
                     ListItem(
                         headlineContent = {

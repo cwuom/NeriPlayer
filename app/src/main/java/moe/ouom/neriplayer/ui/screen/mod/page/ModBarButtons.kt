@@ -28,8 +28,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.PlacedButton
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -50,18 +52,20 @@ internal fun RowScope.ModBarButtons(place: String) {
     val mods = LocalSongMenuMods.current ?: return
     val installed by mods.manager.mods.collectAsStateWithLifecycle()
     val buttons = remember(installed, place) { ModBars.buttons(installed, place) }
-    if (buttons.isEmpty()) return
-    val press: (PlacedButton) -> Unit = { placed ->
-        val page = placed.button.page
-        if (page == null) mods.pressBar(placed.modId, placed.button.id) else mods.openPage(placed.modId, page)
+    if (buttons.isNotEmpty()) ModIconActions(buttons.map { mods.actionOf(it) { null } }, shown = 2)
+}
+
+/** 点了以后打开页面或者交给脚本。[subject] 到点的时候才取，说的是按钮在哪个歌单、专辑、歌手或哪首歌的页面上 */
+internal fun AppMods.actionOf(placed: PlacedButton, subject: () -> ModSubject?): ModIconAction = with(placed.button) {
+    ModIconAction(title, icon, placed.modName, badge) {
+        page?.let { openPage(placed.modId, it, subject()) } ?: pressBar(placed.modId, id, subject())
     }
-    ModIconActions(buttons.map { ModIconAction(it.button.title, it.button.icon, it.modName, it.button.badge) { press(it) } }, shown = 2)
 }
 
 /** 最多露出 [shown] 个，再多就把后面的收进菜单，应用自己的按钮不会被挤走 */
 @Composable
 internal fun RowScope.ModIconActions(actions: List<ModIconAction>, shown: Int) {
-    val visible = if (actions.size <= shown) actions else actions.take(shown - 1)
+    val visible = if (actions.size <= shown) actions else actions.take((shown - 1).coerceAtLeast(0))
     visible.forEach { ModActionButton(it) }
     if (visible.size < actions.size) ModActionMenu(actions.drop(visible.size))
 }

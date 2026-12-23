@@ -73,6 +73,16 @@ class ModHapticPlayerTest {
         }
     }
 
+    /** 调不了强弱的马达只有开和关，全是 0 的曲线不能变成全程用力震 */
+    @Test
+    fun aSilentCurveStaysSilentOnEveryMotor() {
+        val on = VibrationEffect.DEFAULT_AMPLITUDE
+        assertEquals(listOf(0, 0), ModHapticPlayer.levels(listOf(0f, 0f), adjustable = false).toList())
+        assertEquals("on where it is strong", listOf(0, 0, on, on), ModHapticPlayer.levels(listOf(0f, 0.1f, 0.5f, 1f), adjustable = false).toList())
+        assertEquals("a gentle one is still felt", listOf(on, on), ModHapticPlayer.levels(listOf(0.1f, 0.1f), adjustable = false).toList())
+        assertEquals(listOf(0, 128, 255), ModHapticPlayer.levels(listOf(0f, 0.5f, 1f), adjustable = true).toList())
+    }
+
     /** 能拼接的马达一次拿到整段，间隔由它自己掌握 */
     @Test
     @Config(sdk = [35])

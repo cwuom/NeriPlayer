@@ -50,10 +50,25 @@ internal fun ModAskByline(
 ) {
     if (owner != null && shown != ModDialogIcon.Own) ModAvatar(owner, 18.dp)
     Text(
-        stringResource(CoreCommonR.string.mod_dialog_from, modName), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+        stringResource(CoreCommonR.string.mod_dialog_from, modNameLine(modName)), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis
     )
 }
+
+/**
+ * 写在应用自己那句话里的模组名
+ *
+ * 有的语言把“模组”两个字放在名字后面，名字太长就会把它们挤掉；换行和改变文字方向的符号也能让整句话变样
+ */
+internal fun modNameLine(name: String): String {
+    val line = name.map { if (it.isWhitespace()) ' ' else it }.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT && it != JOINER }
+        .joinToString("").trim()
+    return if (line.length <= MAX_NAME_CHARS) line else line.take(MAX_NAME_CHARS - 1).trimEnd(Char::isHighSurrogate).trimEnd() + "…"
+}
+
+/** 有的表情由几个符号连成，靠它连着 */
+private const val JOINER = '\u200D'
+private const val MAX_NAME_CHARS = 40
 
 /** 标题上方的图标。[danger] 时跟着主按钮用警示色 */
 @Composable

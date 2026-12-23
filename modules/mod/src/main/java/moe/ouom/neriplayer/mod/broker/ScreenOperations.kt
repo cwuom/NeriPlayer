@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.broker
 import java.io.IOException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -22,14 +23,20 @@ internal class ScreenOperations(private val screen: ModScreen, private val atten
             attention.require(mod.id, silent = true)
             done { screen.show(page) }
         },
-        "ui.dialog" to asked(ModPermission.Dialog) { mod, input -> screen.ask(mod.manifest.name, dialogs.dialog(mod, input)) },
+        // 用户关掉时得到空，这一次就到此为止
+        "ui.dialog" to Operation(ModPermission.Dialog) { mod, input ->
+            val holds = (input as? JsonObject)?.get("page") is JsonObject
+            attention.ask(mod.id, holds) { screen.ask(mod.manifest.name, dialogs.dialog(mod, input)) } ?: JsonNull
+        },
         "ui.copy" to attended { mod, input ->
             done { screen.copy(mod.manifest.name, input.text("text").take(MAX_TEXT_CHARS)) }
         },
-        "ui.open" to asked(ModPermission.Share, JsonPrimitive(false)) { mod, input ->
-            val url = input.text("url").takeIf { it.length <= MAX_URL_CHARS }?.toHttpUrlOrNull()
-                ?: throw IOException("only http and https addresses can be opened")
-            JsonPrimitive(true).takeIf { screen.open(mod.manifest.name, url.toString()) }
+        "ui.open" to Operation(ModPermission.Share) { mod, input ->
+            attention.ask(mod.id) {
+                val url = input.text("url").takeIf { it.length <= MAX_URL_CHARS }?.toHttpUrlOrNull()
+                    ?: throw IOException("only http and https addresses can be opened")
+                JsonPrimitive(true).takeIf { screen.open(mod.manifest.name, url.toString()) }
+            } ?: JsonPrimitive(false)
         },
         "ui.share" to attended { _, input ->
             done { screen.share(input.text("text").take(MAX_TEXT_CHARS)) }
@@ -40,11 +47,6 @@ internal class ScreenOperations(private val screen: ModScreen, private val atten
         attention.require(mod.id, silent = true)
         run(mod, input)
     }
-
-    /** 要等用户回答的。[run] 得到空表示用户关掉了，这一次就到此为止，脚本收到 [closed] */
-    private fun asked(
-        permission: ModPermission, closed: JsonElement = JsonNull, run: suspend (InstalledMod, JsonElement) -> JsonElement?
-    ) = Operation(permission) { mod, input -> attention.ask(mod.id) { run(mod, input) } ?: closed }
 
     private companion object {
         const val MAX_TOAST_CHARS = 200

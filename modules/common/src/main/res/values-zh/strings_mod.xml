@@ -45,7 +45,6 @@
     <string name="mod_permission_search">调整搜索结果</string>
     <string name="mod_permission_search_desc">能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器</string>
     <string name="mod_permission_menu">添加菜单项</string>
-    <string name="mod_permission_menu_desc">在播放页的更多菜单里添加操作</string>
     <string name="mod_permission_toast">显示提示</string>
     <string name="mod_permission_toast_desc">弹出带有模组名字的短提示</string>
     <string name="mod_permission_background">调整动态背景</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">打开页面</string>
     <string name="mod_permission_page">添加页面</string>
     <string name="mod_permission_page_desc">能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码</string>
-    <string name="mod_permission_bar">在首页、媒体库和探索页添加入口</string>
-    <string name="mod_permission_bar_desc">能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮</string>
     <string name="mod_page_password_note">填写的内容会交给「%1$s」，不要填其他应用的密码</string>
 </resources>

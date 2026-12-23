@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.url.playbackAudioDescription
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefresher
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.core.player.url.refresh.rejectedUrlOf
 import moe.ouom.neriplayer.core.player.url.refresh.shouldAdvanceAfterStuckTrackEnd
 import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheAfterPlaybackFailure
 import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheForPlaybackRecovery
@@ -201,7 +202,8 @@ internal class PlaybackPlayerErrorHandling(
             resumedPlaybackCommandSource = playbackAttempt.commandSource,
             youtubeRecoveryStrategy = youtubeRecoveryStrategy,
             cacheKeyToInvalidateBeforeResolve = cacheKeyToInvalidateBeforeResolve,
-            allowLocalSongRecovery = failure.isLocalFileMissingRecovery
+            allowLocalSongRecovery = failure.isLocalFileMissingRecovery,
+            rejected = rejectedUrlOf(error, failure.currentUrl)
         )
         return true
     }

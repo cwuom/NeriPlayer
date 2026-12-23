@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">ซิงค์เพลงที่ถูกใจ</string>
+    <string name="mod_sync_likes_about">เพลงโปรดในแอปจะถูกใจในบัญชีของคุณด้วย และในทางกลับกัน</string>
+    <string name="mod_sync_plays">ส่งประวัติการฟัง</string>
+    <string name="mod_sync_plays_about">เพลงที่คุณฟังจะเข้าไปอยู่ในประวัติของบัญชี</string>
+    <string name="mod_like_failed">%1$s: กดถูกใจในบัญชีไม่สำเร็จ เพลงโปรดในแอปยังอยู่เหมือนเดิม</string>
+    <string name="mod_save_failed">%1$s: เปลี่ยนในแอปแล้ว แต่ในบัญชียังไม่เปลี่ยน</string>
+    <string name="mod_playlist_delete">ลบ \"%1$s\" ไหม</string>
+    <string name="mod_playlist_deleted">ลบ \"%1$s\" แล้ว</string>
+    <string name="mod_playlist_about">คำอธิบาย</string>
+    <string name="mod_play_similar">เล่นเพลงที่คล้ายกัน</string>
+    <string name="mod_play_similar_about">เล่นต่อไปจนกว่าคุณจะหยุด</string>
+    <string name="mod_radio_empty">ตอนนี้ %1$s ไม่มีเพลงให้เล่นต่อ</string>
+    <string name="mod_account_until">ถึง %1$s</string>
+</resources>

@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSongInfoFields
 import moe.ouom.neriplayer.ui.screen.tab.library.LocalFolderEntry
@@ -29,7 +30,9 @@ internal class LocalSongCollection(
     /** 对应存储上真实的目录，可以整个移出本地库；专辑、“全部位置”和“其他位置”没有 */
     val folderPath: String? = null,
     /** 这一页的歌怎么排序；没有直接列出歌曲的页面为 null */
-    val sort: LocalCollectionSortProfile? = null
+    val sort: LocalCollectionSortProfile? = null,
+    /** 专辑页说的是哪张专辑，给模组用；文件夹没有 */
+    val subject: ModSubject.Collection? = null
 ) {
     /** 这一页直接列出来的歌；[songs] 里还可能有子文件夹的歌，它们不参与排序 */
     val listedSongs: List<SongItem> =
@@ -67,7 +70,7 @@ internal class LocalSongCollection(
             songs = listed + songs.filterNot { it.stableKey() in listedKeys },
             entries = leading + listed.mapIndexed { index, song -> LocalCollectionEntry.Song(song, index + 1) },
             searchPlaceholder = searchPlaceholder, emptyText = emptyText, breadcrumb = breadcrumb,
-            folderPath = folderPath, sort = sort
+            folderPath = folderPath, sort = sort, subject = subject
         )
     }
 

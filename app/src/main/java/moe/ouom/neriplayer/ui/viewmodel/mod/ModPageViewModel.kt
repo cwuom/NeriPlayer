@@ -46,6 +46,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     /** 已经交给脚本、可能还没做完的改动和点击 */
     private val edits = ArrayList<Job>()
     private val presses = ArrayList<Job>()
+    private val viewers = HashSet<Any>()
     val state: StateFlow<ModPageState> = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
@@ -83,8 +84,11 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     private fun offers(mod: InstalledMod): Boolean =
         if (use == PageUse.Dialog) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
 
-    fun setShown(visible: Boolean) {
-        viewModelScope.launch { view.setShown(visible) }
+    /** 同一页可以同时放在几个标签里，[viewer] 是其中一处。只要有一处看得见，就算看得见 */
+    fun setShown(viewer: Any, visible: Boolean) {
+        if (visible) viewers += viewer else viewers -= viewer
+        val seen = viewers.isNotEmpty()
+        viewModelScope.launch { view.setShown(seen) }
     }
 
     fun refresh() {
@@ -123,7 +127,10 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     fun open(target: ModPageTarget) = mods.openPage(link.modId, target)
 
-    fun change(key: String, value: JsonPrimitive) = settle(view.edit(key, value), submit = false)
+    /** 文字里的链接，打开之前先给用户看网址 */
+    fun openLink(url: String) = mods.openLink(link.modId, url)
+
+    fun change(key: String, value: JsonElement) = settle(view.edit(key, value), submit = false)
 
     /** 每敲一个字都马上记下来，停一下才告诉脚本 */
     fun type(key: String, text: String) {
@@ -143,7 +150,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     }
 
     /** 输入框里现在应该是什么，脚本改过就是脚本给的 */
-    fun textOf(key: String): String = (state.value.blocks.firstOrNull { it.key == key } as? InputBlock)?.value.orEmpty()
+    fun textOf(key: String): String = (state.value.find(key) as? InputBlock)?.value.orEmpty()
 
     private fun settle(edit: PageEdit?, submit: Boolean) {
         if (edit != null) edits.keep(mods.act(link.modId, "page control") { view.settle(edit, submit) })

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Entre para tocar esta música</string>
+    <string name="mod_play_refused">Esta música não pode ser tocada agora</string>
+    <string name="mod_cast_no_file">A fonte desta música não pode ser transmitida</string>
+    <string name="mod_quality_follow">Igual ao app</string>
+</resources>

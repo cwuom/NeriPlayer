@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">同步喜歡的歌曲</string>
+    <string name="mod_sync_likes_about">在這裡收藏的歌，帳號裡也會按喜歡，反過來也一樣</string>
+    <string name="mod_sync_plays">回報播放記錄</string>
+    <string name="mod_sync_plays_about">聽過的歌會記到你的帳號裡</string>
+    <string name="mod_like_failed">%1$s：沒能同步到帳號，這裡的收藏不受影響</string>
+    <string name="mod_save_failed">%1$s：這裡已經改好，帳號裡沒有改成</string>
+    <string name="mod_playlist_delete">刪除「%1$s」？</string>
+    <string name="mod_playlist_deleted">已刪除「%1$s」</string>
+    <string name="mod_playlist_about">簡介</string>
+    <string name="mod_play_similar">播放相似歌曲</string>
+    <string name="mod_play_similar_about">一直播下去，直到你停止</string>
+    <string name="mod_radio_empty">%1$s 暫時沒有可以接著播的歌</string>
+    <string name="mod_account_until">%1$s 到期</string>
+</resources>

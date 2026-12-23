@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Accedi per ascoltare questo brano</string>
+    <string name="mod_play_refused">Al momento questo brano non si può riprodurre</string>
+    <string name="mod_cast_no_file">La fonte di questo brano non può essere trasmessa</string>
+    <string name="mod_quality_follow">Come nell\'app</string>
+</resources>

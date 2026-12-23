@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModNetworkException
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
@@ -31,6 +32,40 @@ class AudioDownloadTransferPolicyTest {
         )) {
             assertTrue(url, AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(url, original))
         }
+    }
+
+    @Test
+    fun `a file its source calls the same goes on after the address changed`() {
+        val url = "https://other.example/audio.m4a?key=new"
+        val half = WorkingResumeFingerprint(
+            sourceUrl = "https://cdn.example/audio.m4a?key=old", etag = "\"1\"", expectedContentLength = 4_096L, contentId = "mod:a.b:f1"
+        )
+        val policy = AudioDownloadTransferPolicy
+        val request = Request.Builder().url(url).build()
+        assertEquals("mod:a.b:f1", request.withContentId("mod:a.b:f1").contentId)
+        assertNull(request.withContentId(null).contentId)
+
+        assertFalse(policy.shouldDiscardWorkingFileForResume(url, half, "mod:a.b:f1"))
+        assertTrue(policy.hasResumeValidator(url, half.copy(etag = null), "mod:a.b:f1"))
+        assertTrue(policy.isResumeResponseCompatible(half, emptyMap(), 4_096L, "mod:a.b:f1"))
+        assertFalse("another length is another file after all", policy.isResumeResponseCompatible(half, emptyMap(), 5_000L, "mod:a.b:f1"))
+        val resumed = policy.buildResumeRequest(request.withContentId("mod:a.b:f1"), 1_000L, half)
+        assertEquals("bytes=1000-", resumed.header("Range"))
+        assertNull("the other server has its own tags", resumed.header("If-Range"))
+        assertEquals("\"1\"", policy.buildResumeRequest(request, 1_000L, half).header("If-Range"))
+
+        for (other in listOf(null, "mod:a.b:f2")) {
+            assertTrue(policy.shouldDiscardWorkingFileForResume(url, half, other))
+            assertFalse(policy.hasResumeValidator(url, half.copy(etag = null), other))
+            assertFalse(policy.isResumeResponseCompatible(half, emptyMap(), 4_096L, other))
+        }
+        assertTrue("without a length nothing can be checked", policy.shouldDiscardWorkingFileForResume(url, half.copy(expectedContentLength = null), "mod:a.b:f1"))
+    }
+
+    @Test
+    fun `a mod that lost its server is tried again`() {
+        assertTrue(AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(ModNetworkException("reset")))
+        assertFalse(AudioDownloadTransferPolicy.shouldRetryTransientDownloadFailure(IOException("the script gave no address")))
     }
 
     @Test

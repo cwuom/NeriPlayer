@@ -60,6 +60,9 @@ class ModQualityChoiceTest {
         assertEquals("hires", choice.keyFor(PlaybackAudioSource.BILIBILI, settings))
         choice.choose(asks = false)
         assertNull(choice.keyFor(PlaybackAudioSource.NETEASE, settings))
+        choice.choose()
+        choice.forget()
+        assertNull("the user just picked another one in the player", choice.keyFor(PlaybackAudioSource.NETEASE, settings))
     }
 
     @Test

@@ -20,7 +20,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 
 data class ModSongPage(val songs: List<SongItem>, val hasMore: Boolean)
 
-/** [editable] 为假的是别人的歌单，只能听不能改 */
+/** [editable] 为假的是别人的歌单，只能听不能改。[group] 是模组给的分组，例如自己建的和收藏的 */
 data class ModPlaylist(
     val modId: String,
     val id: String,
@@ -28,7 +28,8 @@ data class ModPlaylist(
     val description: String = "",
     val coverUrl: String? = null,
     val songCount: Int? = null,
-    val editable: Boolean = true
+    val editable: Boolean = true,
+    val group: String = ""
 )
 
 /** 探索页的一个分区，歌单和歌曲二选一 */
@@ -102,7 +103,8 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
             description = fields.text("description").orEmpty().take(MAX_TEXT_CHARS),
             coverUrl = ModSongs.cover(mod, fields),
             songCount = (fields["songCount"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 },
-            editable = (fields["editable"] as? JsonPrimitive)?.booleanOrNull != false
+            editable = (fields["editable"] as? JsonPrimitive)?.booleanOrNull != false,
+            group = fields.text("group").orEmpty().trim().take(MAX_GROUP_CHARS)
         )
     }
 
@@ -120,5 +122,6 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         const val MAX_ITEMS = 1000
         const val MAX_SECTIONS = 20
         const val MAX_TEXT_CHARS = 512
+        const val MAX_GROUP_CHARS = 60
     }
 }

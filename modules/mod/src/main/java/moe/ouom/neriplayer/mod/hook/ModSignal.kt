@@ -8,10 +8,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModQuality
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.broker.ModRepeat
+import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.manifest.ModHook
 
 /** 声音从哪里出来。只说种类，不说设备的名字 */
@@ -33,10 +35,11 @@ sealed class ModSignal(val hook: ModHook) {
 
     internal fun describe(book: ModSongBook): JsonObject = buildJsonObject { write(book) }
 
-    data class Failed(val song: SongItem, val reason: ModFailure) : ModSignal(ModHook.PlayerError) {
+    /** 来源说了为什么不能放时用它的说法，否则是应用自己分的那三种 */
+    data class Failed(val song: SongItem, val reason: ModFailure, val limit: PlaybackLimit? = null) : ModSignal(ModHook.PlayerError) {
         override fun JsonObjectBuilder.write(book: ModSongBook) {
             put("song", book.describe(song))
-            put("reason", reason.id)
+            describe(limit ?: PlaybackLimit(PlaybackLimit.Kind.Refused, reason.id))
         }
     }
 
@@ -55,9 +58,10 @@ sealed class ModSignal(val hook: ModHook) {
         }
     }
 
-    /** 真正在放的音质。[quality] 只有按档位给音频的平台才有，其他几项不知道时是 null */
+    /** 真正在放的音质。[quality] 只有按档位给音频的来源才有，[level] 是模组自己的那一档，其他几项不知道时是 null */
     data class Quality(
-        val song: SongItem, val quality: ModQuality?, val codec: String?, val bitrateKbps: Int?, val sampleRateHz: Int?, val bitDepth: Int?
+        val song: SongItem, val quality: ModQuality?, val codec: String?, val bitrateKbps: Int?, val sampleRateHz: Int?, val bitDepth: Int?,
+        val level: String? = null, val limit: PlaybackLimit? = null
     ) : ModSignal(ModHook.PlayerQuality) {
         override fun JsonObjectBuilder.write(book: ModSongBook) {
             put("song", book.describe(song))
@@ -66,6 +70,8 @@ sealed class ModSignal(val hook: ModHook) {
             put("bitrateKbps", bitrateKbps?.let(::JsonPrimitive) ?: JsonNull)
             put("sampleRateHz", sampleRateHz?.let(::JsonPrimitive) ?: JsonNull)
             put("bitDepth", bitDepth?.let(::JsonPrimitive) ?: JsonNull)
+            put("level", level?.let(::JsonPrimitive) ?: JsonNull)
+            describe(limit)
         }
     }
 

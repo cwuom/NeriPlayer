@@ -282,6 +282,31 @@ class ModPagesTest {
         harness.waitFor("the last cleanup") { harness.log(ID).split("cleaned").size == 3 }
     }
 
+    /** 上一次留下的东西要在新的一次开始之前收拾好 */
+    @Test
+    fun cleaningUpHappensBeforeThePageLoadsAgain() = run(
+        """
+        let loads = 0
+        neri.ui.page({ id: 'a', title: 'A', load: (params, page) => {
+          const mine = ++loads
+          console.log('load ' + mine)
+          page.state.active = mine
+          page.cleanup(() => { throw new Error('broken') })
+          page.cleanup(() => console.log('clean ' + page.state.active))
+          return ['page ' + mine]
+        } })
+        """
+    ) { harness ->
+        val view = harness.open("a")
+        view.load()
+        assertEquals("page 2", view.first<TextBlock>().text)
+        view.close()
+        fun steps() = Regex("(load|clean) \\d").findAll(harness.log(ID)).map { it.value }.toList()
+        harness.waitFor("the last cleanup") { steps().size == 4 }
+        assertEquals(listOf("load 1", "clean 1", "load 2", "clean 2"), steps())
+        assertTrue("one that fails does not stop the others", "broken" in harness.log(ID))
+    }
+
     @Test
     fun songsAreRealAndPicturesStayWithinTheHosts() = run(
         """

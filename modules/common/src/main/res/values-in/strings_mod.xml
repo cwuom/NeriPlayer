@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Sesuaikan hasil pencarian</string>
     <string name="mod_permission_search_desc">Melihat apa yang Anda cari, dan bisa mengubah kata kuncinya serta menyaring atau mengurutkan ulang hasilnya. Mod dengan akses jaringan bisa mengirimkannya ke servernya</string>
     <string name="mod_permission_menu">Tambah item menu</string>
-    <string name="mod_permission_menu_desc">Menambahkan aksi ke menu Lainnya di Sedang Diputar</string>
     <string name="mod_permission_toast">Tampilkan pesan</string>
     <string name="mod_permission_toast_desc">Menampilkan pesan singkat berlabel nama mod</string>
     <string name="mod_permission_background">Ubah latar dinamis</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Buka halaman</string>
     <string name="mod_permission_page">Tambah halaman</string>
     <string name="mod_permission_page_desc">Bisa punya halaman sendiri. Mod menentukan isinya dan aplikasi yang menggambarnya. Judulnya ditulis oleh mod, jadi jangan pernah memasukkan sandi aplikasi lain di sana</string>
-    <string name="mod_permission_bar">Tambah entri ke Beranda, Koleksi, dan Jelajahi</string>
-    <string name="mod_permission_bar_desc">Bisa menaruh tombol di bilah judul halaman-halaman ini dan tab di Koleksi dan Jelajahi. Kelebihannya dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi</string>
     <string name="mod_page_password_note">Yang Anda ketik dikirim ke %1$s. Jangan masukkan sandi aplikasi lain</string>
 </resources>

@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Điều chỉnh kết quả tìm kiếm</string>
     <string name="mod_permission_search_desc">Thấy những gì bạn tìm, có thể đổi từ khóa và lọc hoặc sắp xếp lại kết quả. Mod có quyền truy cập mạng có thể gửi những thông tin này về máy chủ của nó</string>
     <string name="mod_permission_menu">Thêm mục menu</string>
-    <string name="mod_permission_menu_desc">Thêm thao tác vào menu \"Thêm\" của trình phát</string>
     <string name="mod_permission_toast">Hiện thông báo ngắn</string>
     <string name="mod_permission_toast_desc">Hiện thông báo ngắn có ghi tên mod</string>
     <string name="mod_permission_background">Thay đổi nền động</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Mở trang</string>
     <string name="mod_permission_page">Thêm trang</string>
     <string name="mod_permission_page_desc">Có thể có trang riêng. Mod quyết định nội dung trang còn ứng dụng vẽ ra. Tiêu đề do mod viết, vì vậy đừng bao giờ nhập mật khẩu của ứng dụng khác vào đó</string>
-    <string name="mod_permission_bar">Thêm mục vào Trang chủ, Thư viện và Khám phá</string>
-    <string name="mod_permission_bar_desc">Có thể đặt nút trên thanh tiêu đề của các trang này và tab trong Thư viện và Khám phá. Mục thừa được dồn vào menu và không bao giờ đẩy nút của ứng dụng ra</string>
     <string name="mod_page_password_note">Những gì bạn nhập được gửi cho \"%1$s\". Đừng nhập mật khẩu của ứng dụng khác</string>
 </resources>

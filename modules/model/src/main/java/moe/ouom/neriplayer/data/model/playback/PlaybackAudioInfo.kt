@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.model.playback
 
 import java.util.Locale
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 
 enum class PlaybackAudioSource {
     LOCAL,
@@ -11,12 +12,13 @@ enum class PlaybackAudioSource {
     MOD;
 
     /** 音质由文件或来源自己决定，应用里的音质偏好对它不起作用 */
-    val hasFixedQuality: Boolean get() = this == LOCAL || this == SUBSONIC || this == MOD
+    val hasFixedQuality: Boolean get() = this == LOCAL || this == SUBSONIC
 }
 
 data class PlaybackQualityOption(
     val key: String,
-    val label: String
+    val label: String,
+    val detail: String? = null
 )
 
 data class PlaybackAudioInfo(
@@ -32,7 +34,9 @@ data class PlaybackAudioInfo(
     val bitDepth: Int? = null,
     val channelCount: Int? = null,
     /** 模组音源的名字；内置平台不需要 */
-    val sourceName: String? = null
+    val sourceName: String? = null,
+    /** 放的只是一段试听时才有 */
+    val limit: PlaybackLimit? = null
 ) {
     val specParts: List<String>
         get() = buildPlaybackSpecParts(

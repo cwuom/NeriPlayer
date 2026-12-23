@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Đồng bộ bài hát đã thích</string>
+    <string name="mod_sync_likes_about">Bài yêu thích ở đây cũng được thích trong tài khoản của bạn và ngược lại</string>
+    <string name="mod_sync_plays">Gửi lịch sử nghe</string>
+    <string name="mod_sync_plays_about">Bài bạn nghe sẽ được thêm vào lịch sử của tài khoản</string>
+    <string name="mod_like_failed">%1$s: chưa thích được trong tài khoản. Mục yêu thích ở đây vẫn giữ nguyên</string>
+    <string name="mod_save_failed">%1$s: đã đổi ở đây nhưng chưa đổi trong tài khoản</string>
+    <string name="mod_playlist_delete">Xóa \"%1$s\"?</string>
+    <string name="mod_playlist_deleted">Đã xóa \"%1$s\"</string>
+    <string name="mod_playlist_about">Mô tả</string>
+    <string name="mod_play_similar">Phát bài tương tự</string>
+    <string name="mod_play_similar_about">Phát liên tục cho đến khi bạn dừng</string>
+    <string name="mod_radio_empty">%1$s hiện không còn bài nào để phát tiếp</string>
+    <string name="mod_account_until">Đến %1$s</string>
+</resources>

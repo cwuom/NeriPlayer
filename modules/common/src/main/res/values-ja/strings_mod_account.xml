@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">お気に入りの曲を同期</string>
+    <string name="mod_sync_likes_about">ここでお気に入りにした曲はアカウントでも「いいね」され、逆も同じです</string>
+    <string name="mod_sync_plays">再生履歴を送る</string>
+    <string name="mod_sync_plays_about">聴いた曲がアカウントの履歴に残ります</string>
+    <string name="mod_like_failed">%1$s：アカウントに反映できませんでした。ここのお気に入りはそのままです</string>
+    <string name="mod_save_failed">%1$s：ここでは変更しましたが、アカウントには反映できませんでした</string>
+    <string name="mod_playlist_delete">「%1$s」を削除しますか？</string>
+    <string name="mod_playlist_deleted">「%1$s」を削除しました</string>
+    <string name="mod_playlist_about">説明</string>
+    <string name="mod_play_similar">似た曲を再生</string>
+    <string name="mod_play_similar_about">止めるまで流れ続けます</string>
+    <string name="mod_radio_empty">%1$s には今続けて流せる曲がありません</string>
+    <string name="mod_account_until">%1$s まで</string>
+</resources>

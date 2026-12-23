@@ -184,6 +184,9 @@ internal enum class ModFile(val fileName: String) {
     Settings("settings.json"),
     Data("data.json"),
 
+    /** 哪些收藏已经和平台对上了，模组读不到 */
+    Likes("likes.json"),
+
     /** 执行轨迹里要留到下次打开的那一部分，模组读不到 */
     Trace("trace.json"),
 

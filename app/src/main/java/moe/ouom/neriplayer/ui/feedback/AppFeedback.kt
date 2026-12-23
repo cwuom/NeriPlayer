@@ -511,7 +511,7 @@ fun NeriSnackbarHost(
     }
     SnackbarHost(
         hostState = hostState,
-        modifier = hostModifier,
+        modifier = hostModifier.takesSnackbarRoom(),
         snackbar = ::NeriSnackbar
     )
 }

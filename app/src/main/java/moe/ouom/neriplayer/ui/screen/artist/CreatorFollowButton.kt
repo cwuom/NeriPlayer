@@ -132,7 +132,8 @@ internal fun creatorFollowButtonBorder(followed: Boolean, enabled: Boolean): Bor
 @Composable
 internal fun CreatorFollowButton(
     favorite: FavoritePlaylist,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggled: (followed: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val repository = remember(context) {
@@ -150,11 +151,13 @@ internal fun CreatorFollowButton(
                     if (!updating) {
                         updating = true
                         error = null
+                        val following = !followed
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
                                     toggleCreatorFollow(repository, favorite)
                                 }
+                                onToggled(following)
                             } catch (cancellation: CancellationException) {
                                 throw cancellation
                             } catch (failure: Exception) {

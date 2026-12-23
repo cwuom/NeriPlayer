@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -86,6 +87,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.source.SavedSource
+import moe.ouom.neriplayer.core.mod.source.toModTarget
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
@@ -93,6 +96,9 @@ import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.isArtistFavoriteSource
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.mod.source.ModTargetKind
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modSourceLabel
 import moe.ouom.neriplayer.ui.viewmodel.tab.toBiliPlaylist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -117,6 +123,8 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -178,8 +186,10 @@ internal fun FavoritePlaylistList(
         favorites.filterNot { isArtistFavoriteSource(it.source) }
     }
     val artistFavorites = remember(favorites, selectedArtistPlatform) {
-        favorites.filter { it.source == selectedArtistPlatform.source }
+        favorites.filter { selectedArtistPlatform.holds(it.source) }
     }
+    val artistPlatforms = remember(favorites, selectedArtistPlatform) { FavoriteArtistPlatform.shown(favorites, selectedArtistPlatform) }
+    val openModTarget = rememberModTargetOpener()
     val isHotCategory = selectedFavoriteCategory == FAVORITE_CATEGORY_HOT
     val visibleFavorites = remember(playlistFavorites, artistFavorites, selectedFavoriteCategory) {
         when (selectedFavoriteCategory) {
@@ -285,7 +295,8 @@ internal fun FavoritePlaylistList(
                     importState = importState,
                     onImport = { importViewModel.importArtists(selectedArtistPlatform.source) },
                     offlineMode = offlineMode,
-                    editMode = sortMode
+                    editMode = sortMode,
+                    platforms = artistPlatforms
                 )
             }
         }
@@ -576,6 +587,7 @@ internal fun FavoritePlaylistList(
                                         "bili" -> {
                                             onBiliPlaylistClick(favorite.toBiliPlaylist())
                                         }
+                                        else -> favorite.toModTarget()?.let(openModTarget)
                                     }
                                 },
                                 onLongClick = {
@@ -628,13 +640,7 @@ internal fun FavoritePlaylistList(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = when (favorite.source) {
-                                            FAVORITE_SOURCE_NETEASE_ARTIST,
-                                            FAVORITE_SOURCE_BILI_ARTIST,
-                                            FAVORITE_SOURCE_YOUTUBE_ARTIST -> Icons.Filled.AccountCircle
-                                            "neteaseAlbum" -> Icons.Filled.Album
-                                            else -> Icons.AutoMirrored.Filled.QueueMusic
-                                        },
+                                        imageVector = favoriteSourceIcon(favorite.source),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(56.dp)
@@ -661,7 +667,7 @@ internal fun FavoritePlaylistList(
                                             )
                                         }
                                     }
-                                }
+                                } else ModMoreButton { favorite.modSubject() }
                             }
                         )
                     }
@@ -706,6 +712,12 @@ internal fun FavoritePlaylistList(
     }
 }
 
+private fun favoriteSourceIcon(source: String): ImageVector = when {
+    isArtistFavoriteSource(source) -> Icons.Filled.AccountCircle
+    source == "neteaseAlbum" || SavedSource.of(source)?.kind == ModTargetKind.Album -> Icons.Filled.Album
+    else -> Icons.AutoMirrored.Filled.QueueMusic
+}
+
 @Composable
 internal fun favoriteSourceLabel(source: String): String {
     return when (source) {
@@ -716,7 +728,7 @@ internal fun favoriteSourceLabel(source: String): String {
         FAVORITE_SOURCE_NETEASE_ARTIST -> stringResource(CoreCommonR.string.library_favorite_source_artist)
         FAVORITE_SOURCE_BILI_ARTIST -> stringResource(CoreCommonR.string.library_artist_platform_bili)
         FAVORITE_SOURCE_YOUTUBE_ARTIST -> "YouTube"
-        else -> source
+        else -> SavedSource.of(source)?.let { modSourceLabel(it) } ?: source
     }
 }
 

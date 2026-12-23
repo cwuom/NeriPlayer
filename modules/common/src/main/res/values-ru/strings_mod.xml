@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Изменение результатов поиска</string>
     <string name="mod_permission_search_desc">Видит, что вы ищете, может менять запрос, скрывать результаты и менять их порядок. Мод с доступом в сеть может отправлять это на свой сервер</string>
     <string name="mod_permission_menu">Добавление пунктов меню</string>
-    <string name="mod_permission_menu_desc">Добавляет действия в меню «Ещё» плеера</string>
     <string name="mod_permission_toast">Показ сообщений</string>
     <string name="mod_permission_toast_desc">Показывает короткие сообщения с названием мода</string>
     <string name="mod_permission_background">Изменение динамического фона</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Открыть страницу</string>
     <string name="mod_permission_page">Добавление страниц</string>
     <string name="mod_permission_page_desc">Может иметь собственные страницы. Их содержимое определяет мод, а рисует приложение. Заголовки пишет мод, поэтому никогда не вводите там пароль от другого приложения</string>
-    <string name="mod_permission_bar">Добавление элементов на Главную, в медиатеку и «Обзор»</string>
-    <string name="mod_permission_bar_desc">Может добавлять кнопки в верхнюю панель этих страниц и вкладки в медиатеку и «Обзор». Лишние уходят в меню и никогда не вытесняют кнопки приложения</string>
     <string name="mod_page_password_note">Введённое получит «%1$s». Не вводите пароль от другого приложения</string>
 </resources>

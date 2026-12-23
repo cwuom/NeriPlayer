@@ -111,9 +111,9 @@ internal fun FailedDownloadTaskList(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            downloadFailureReasonMessageRes(task)?.let { reasonRes ->
+                            (task.failureMessage ?: downloadFailureReasonMessageRes(task)?.let { stringResource(it) })?.let { reason ->
                                 Text(
-                                    text = stringResource(reasonRes),
+                                    text = reason,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )

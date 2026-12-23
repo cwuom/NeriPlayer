@@ -54,6 +54,7 @@ private val SOUND_TEXTS = mapOf(
     "full" to CoreCommonR.string.mod_sound_full,
     AudioChainReason.NONE.id to CoreCommonR.string.mod_sound_idle,
     AudioChainReason.IDLE.id to CoreCommonR.string.mod_sound_idle,
+    AudioChainReason.STARTING.id to CoreCommonR.string.mod_sound_offload,
     AudioChainReason.OFFLOAD.id to CoreCommonR.string.mod_sound_offload,
     AudioChainReason.USB.id to CoreCommonR.string.mod_sound_usb,
     AudioChainReason.CAST.id to CoreCommonR.string.mod_sound_cast,
