@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
@@ -529,10 +530,12 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
-    fun `a mod learns that a room kept its queue from starting`() {
+    fun `a room that keeps a queue from starting is not told as a start`() {
         val songs = listOf(song(1), song(2))
         withQueue(songs, currentIndex = 0, listenTogether = cloudMember(allowControl = false)) { _, commands ->
-            assertFalse(PlayerScriptPort.startQueue(songs, 1))
+            var started = false
+            PlayerScriptPort.startQueue(songs, 1) { started = true }
+            assertFalse(started)
             assertTrue(commands.isEmpty())
         }
     }
@@ -550,11 +553,11 @@ class PlayerManagerQueueRemovalTest {
             val saved = manager.statePersistence.captureStateSnapshot(shouldResumePlayback = false).toPersistedState()
             assertEquals(songs.map { it.name to it.coverUrl }, saved.playlist.map { it.name to it.coverUrl })
 
-            PlayerScriptPort.restoreLabels()
+            PlayerScriptPort.restoreLabels(SongLabels::original)
             assertEquals(songs, manager.currentPlaylist)
             assertEquals(songs[1], manager.currentSongFlow.value)
             val restored = manager.currentPlaylist
-            PlayerScriptPort.restoreLabels()
+            PlayerScriptPort.restoreLabels(SongLabels::original)
             assertSame("nothing to take back", restored, manager.currentPlaylist)
         }
     }
