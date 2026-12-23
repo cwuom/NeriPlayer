@@ -72,6 +72,16 @@ final class Router {
         addingToPlaylist = nil
         songSheet = nil
         showsTogether = false
+        // 页面自己弹的面板这里不认识，从最底下一起收，不然新页面会在它后面打开。引导页和播放页有自己的开关
+        let settings = AppModel.shared.settings
+        guard !showsPlayer, settings.hasOnboarded, settings.hasConsented else { return }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState != .background }
+        scene?.keyWindow?.rootViewController?.dismiss(animated: true)
+    }
+
+    func findSongs() {
+        showsPlayer = false
+        tab = .explore
     }
 
     func popToRoot() {

@@ -18337,6 +18337,94 @@
         }
       }
     },
+    "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose music in Files, or copy songs into the NeriPlayer folder"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從「檔案」裡選音樂，或把歌拷貝到 NeriPlayer 檔案夾"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ファイル」から音楽を選ぶか、NeriPlayer フォルダに曲をコピーしてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘파일’에서 음악을 선택하거나 NeriPlayer 폴더에 노래를 복사하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige música en Archivos o copia canciones a la carpeta NeriPlayer"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha músicas no app Arquivos ou copie-as para a pasta NeriPlayer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez de la musique dans Fichiers ou copiez des titres dans le dossier NeriPlayer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle Musik in „Dateien“ oder kopiere Titel in den Ordner „NeriPlayer“"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli la musica in File o copia i brani nella cartella NeriPlayer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите музыку в «Файлах» или скопируйте песни в папку NeriPlayer"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosyalar’dan müzik seçin veya şarkıları NeriPlayer klasörüne kopyalayın"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilih musik di File, atau salin lagu ke folder NeriPlayer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn nhạc trong Tệp hoặc chép bài hát vào thư mục NeriPlayer"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลือกเพลงในแอปไฟล์ หรือคัดลอกเพลงไปไว้ในโฟลเดอร์ NeriPlayer"
+          }
+        }
+      }
+    },
     "从上一处选到这里": {
       "localizations": {
         "en": {
@@ -35665,6 +35753,94 @@
         }
       }
     },
+    "去找歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Music"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去找歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲を探す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래 찾기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar música"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar músicas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver de la musique"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musik suchen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca musica"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти музыку"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Müzik bul"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cari musik"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm nhạc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ค้นหาเพลง"
+          }
+        }
+      }
+    },
     "参数变化更细腻，耗电略高。": {
       "localizations": {
         "en": {
@@ -49619,94 +49795,6 @@
         }
       }
     },
-    "在歌曲菜单里选“添加到歌单”": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Add to playlist in a song's menu"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez « Ajouter à une playlist » dans le menu d’un titre"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle im Songmenü „Zur Playlist hinzufügen“"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выберите в меню трека «Добавить в плейлист»"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şarkı menüsünden “Çalma listesine ekle”yi seçin"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige Añadir a la lista en el menú de una canción"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escolha Adicionar à playlist no menu de uma música"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scegli Aggiungi alla playlist nel menu di un brano"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在歌曲選單裡選「新增到播放清單」"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "曲のメニューで「プレイリストに追加」を選びます"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "곡 메뉴에서 ‘재생목록에 추가’를 선택하세요"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pilih Tambah ke playlist di menu lagu"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chọn “Thêm vào danh sách phát” trong menu bài hát"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เลือก “เพิ่มลงในเพลย์ลิสต์” ในเมนูเพลง"
-          }
-        }
-      }
-    },
     "在电脑浏览器的无痕窗口里登录 music.youtube.com，把 Cookie 或请求头复制过来，然后直接关掉那个窗口，不要点退出登录。": {
       "localizations": {
         "en": {
@@ -58871,6 +58959,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "นำเข้าการตั้งค่า"
+          }
+        }
+      }
+    },
+    "导入音乐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Music"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入音樂"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音楽を読み込む"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 가져오기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar música"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar músicas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer de la musique"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musik importieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa musica"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать музыку"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Müzik içe aktar"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impor musik"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập nhạc"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นำเข้าเพลง"
           }
         }
       }
@@ -80573,6 +80749,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่พบที่อยู่หรือโฟลเดอร์นี้"
+          }
+        }
+      }
+    },
+    "找到喜欢的歌，在它的菜单里选“添加到歌单”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a song you like and choose “Add to Playlist” in its menu"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到喜歡的歌，在它的選單裡選「新增到播放清單」"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好きな曲を見つけて、メニューから「プレイリストに追加」を選びます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "좋아하는 노래를 찾아 메뉴에서 ‘재생목록에 추가’를 선택하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca una canción que te guste y elige «Añadir a la lista» en su menú"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encontre uma música de que goste e escolha “Adicionar à playlist” no menu dela"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouvez un titre qui vous plaît et choisissez « Ajouter à une playlist » dans son menu"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche einen Titel und wähle in seinem Menü „Zur Playlist hinzufügen“"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trova un brano che ti piace e scegli “Aggiungi alla playlist” nel suo menu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдите песню и выберите в её меню «Добавить в плейлист»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beğendiğiniz bir şarkıyı bulun ve menüsünden “Çalma listesine ekle”yi seçin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temukan lagu yang Anda suka, lalu pilih “Tambah ke playlist” di menunya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm bài bạn thích rồi chọn “Thêm vào danh sách phát” trong menu của bài"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หาเพลงที่ชอบ แล้วเลือก “เพิ่มลงในเพลย์ลิสต์” ในเมนูของเพลง"
           }
         }
       }
@@ -130707,90 +130971,90 @@
         }
       }
     },
-    "点右上角导入，或用“文件”应用拷到 NeriPlayer 文件夹": {
+    "点亮歌曲的爱心，它就会出现在这里": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap + to import, or copy files into the NeriPlayer folder in the Files app"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez + pour importer, ou copiez des fichiers dans le dossier NeriPlayer de l’appli Fichiers"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippe auf + zum Importieren oder kopiere Dateien in der App „Dateien“ in den Ordner NeriPlayer"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нажмите + для импорта или скопируйте файлы в папку NeriPlayer в приложении «Файлы»"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktarmak için + simgesine dokunun veya Dosyalar'da NeriPlayer klasörüne kopyalayın"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca + para importar o copia archivos a la carpeta NeriPlayer en Archivos"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toque em + para importar ou copie arquivos para a pasta NeriPlayer no app Arquivos"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocca + per importare, o copia i file nella cartella NeriPlayer dell'app File"
+            "value": "Tap the heart on a song and it shows up here"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點右上角匯入，或用「檔案」App 拷到 NeriPlayer 資料夾"
+            "value": "點亮歌曲的愛心，它就會出現在這裡"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "右上の＋でインポートするか、「ファイル」アプリでNeriPlayerフォルダにコピーしてください"
+            "value": "曲のハートをタップすると、ここに表示されます"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오른쪽 위에서 가져오거나 ‘파일’ 앱으로 NeriPlayer 폴더에 복사하세요"
+            "value": "노래의 하트를 누르면 여기에 표시됩니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el corazón de una canción y aparecerá aquí"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque no coração de uma música e ela aparece aqui"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez le cœur d’un titre pour le retrouver ici"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe bei einem Titel auf das Herz, dann erscheint er hier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca il cuore di un brano e lo troverai qui"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите на сердечко у песни, и она появится здесь"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir şarkının kalbine dokunun, burada görünsün"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ketuk + untuk mengimpor, atau salin file ke folder NeriPlayer di aplikasi File"
+            "value": "Ketuk hati pada lagu, lagu itu akan muncul di sini"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chạm + để nhập, hoặc chép tệp vào thư mục NeriPlayer trong ứng dụng Tệp"
+            "value": "Chạm vào trái tim của bài hát, bài đó sẽ hiện ở đây"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "แตะ + เพื่อนำเข้า หรือคัดลอกไฟล์ไปยังโฟลเดอร์ NeriPlayer ในแอปไฟล์"
+            "value": "แตะหัวใจที่เพลง แล้วเพลงจะมาอยู่ที่นี่"
           }
         }
       }

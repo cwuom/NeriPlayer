@@ -4,6 +4,7 @@ import SwiftUI
 /// 正在下的和下好的歌
 struct DownloadsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @State private var records = Loadable<[DownloadRecord]>.loading
     @State private var details: [String: String] = [:]
     @State private var deleting: [Song]?
@@ -15,7 +16,8 @@ struct DownloadsPage: View {
         let isBusy = !app.downloads.pending.isEmpty
         TrackListPage(
             header: .init(title: String(localized: "下载"), subtitle: summary(list), covers: distinctCovers(list.map(\.song)), symbol: "arrow.down.circle"),
-            content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听", details: details,
+            content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: details,
             retry: { Task { await load() } },
             editing: .init(removeTitle: "删除下载", remove: { deleting = $0 })
         ) {

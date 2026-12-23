@@ -9,6 +9,7 @@ struct PlaylistPage: View {
     @State private var songs = Loadable<[Song]>.loading
     @State private var order: LocalPlaylistSortOrder?
     @State private var panel: Panel?
+    @Environment(Router.self) private var router
     @State private var edit = PlaylistEdit()
     @State private var attempt = 0
     @Environment(\.dismiss) private var dismiss
@@ -25,7 +26,8 @@ struct PlaylistPage: View {
                 title: playlist?.displayName ?? name, covers: songs.value.map { Array(distinctCovers($0).prefix(1)) } ?? playlist?.covers ?? [],
                 symbol: playlist?.symbol ?? "music.note.list", playCount: playlist?.playCount
             ),
-            content: songs, playlist: id, emptyText: "在歌曲菜单里选“添加到歌单”",
+            content: songs, playlist: id, emptyText: playlist?.isFavorites == true ? "点亮歌曲的爱心，它就会出现在这里" : "找到喜欢的歌，在它的菜单里选“添加到歌单”",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() },
             retry: { attempt += 1 },
             editing: .init(
                 move: { keys in
@@ -98,7 +100,8 @@ struct LocalSongsPage: View {
         let playlist = app.playlists.first(where: \.isLocalFiles)
         TrackListPage(
             header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
-            content: songs, playlist: playlist?.id ?? 0, emptyText: "点右上角导入，或用“文件”应用拷到 NeriPlayer 文件夹",
+            content: songs, playlist: playlist?.id ?? 0, emptyText: "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹",
+            emptyAction: .init(title: "导入音乐", symbol: "plus") { isImporting = true },
             retry: { rescan() },
             editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
@@ -165,6 +168,7 @@ struct FixedSongsPage: View {
     var subtitle = ""
     var symbol = "music.note.list"
     var emptyText: LocalizedStringKey = "这里还没有歌"
+    var emptyAction: TrackListPage<EmptyView, EmptyView>.EmptyAction?
     let load: @Sendable (MusicCore) async throws -> [Song]
     @Environment(AppModel.self) private var app
     @State private var songs = Loadable<[Song]>.loading
@@ -173,7 +177,7 @@ struct FixedSongsPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: title, subtitle: subtitle, covers: distinctCovers(songs.value ?? []), symbol: symbol),
-            content: songs, emptyText: emptyText, retry: { attempt += 1 }
+            content: songs, emptyText: emptyText, emptyAction: emptyAction, retry: { attempt += 1 }
         )
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -187,8 +191,13 @@ struct FixedSongsPage: View {
 
 /// 喜欢、歌单、本地和下载合在一起的全部歌曲
 struct SongsPage: View {
+    @Environment(Router.self) private var router
+
     var body: some View {
-        FixedSongsPage(title: String(localized: "全部歌曲"), symbol: "music.note", emptyText: "喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里") {
+        FixedSongsPage(
+            title: String(localized: "全部歌曲"), symbol: "music.note", emptyText: "喜欢的歌、歌单里的歌、本地和下载的歌都会出现在这里",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }
+        ) {
             try await $0.libraryIndex().songs
         }
     }
@@ -332,6 +341,7 @@ func matches(_ text: String, _ filter: String) -> Bool {
 
 struct HistoryPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @State private var songs = Loadable<[Song]>.loading
     @State private var counts: [String: String] = [:]
     @State private var byCount = false
@@ -340,7 +350,8 @@ struct HistoryPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
-            content: songs, emptyText: "听满十秒的歌会记在这里", details: byCount ? counts : [:], retry: { Task { await load() } },
+            content: songs, emptyText: "听满十秒的歌会记在这里",
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: byCount ? counts : [:], retry: { Task { await load() } },
             editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
         ) {
             Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
