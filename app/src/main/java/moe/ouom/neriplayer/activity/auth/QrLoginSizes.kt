@@ -16,9 +16,11 @@ internal class QrLoginSizes(
         val metrics = card.resources.displayMetrics
         fun dp(value: Int): Int = (value * metrics.density).roundToInt()
 
-        val cardSize = minOf(dp(240), metrics.widthPixels - dp(96)).coerceAtLeast(dp(204))
-        val imageSize = minOf(dp(QR_LOGIN_IMAGE_DP), cardSize - dp(24)).coerceAtLeast(dp(180))
-        val actionWidth = minOf(dp(420), metrics.widthPixels - dp(48)).coerceAtLeast(dp(228))
+        // 页面左右各留 24dp，小窗再窄也不能超出这个宽度，否则两边会被裁掉
+        val available = metrics.widthPixels - dp(48)
+        val cardSize = minOf(dp(240), metrics.widthPixels - dp(96)).coerceAtLeast(dp(204)).coerceAtMost(available)
+        val imageSize = minOf(dp(QR_LOGIN_IMAGE_DP), cardSize - dp(24)).coerceAtLeast(dp(180)).coerceAtMost(cardSize)
+        val actionWidth = minOf(dp(420), available)
         card.resizeTo(cardSize)
         image.resizeTo(imageSize)
         actions.forEach { action -> action.updateLayoutParams { width = actionWidth } }

@@ -32,6 +32,11 @@ class QrLoginSizesTest {
         assertEquals(224, card.layoutParams.height)
         assertEquals(200, image.layoutParams.height)
 
+        // 系统允许的最窄小窗
+        RuntimeEnvironment.setQualifiers("w220dp-h640dp-mdpi")
+        sizes.fitWindow()
+        assertEquals(listOf(172, 172, 172), widths())
+
         RuntimeEnvironment.setQualifiers("w800dp-h1280dp-mdpi")
         sizes.fitWindow()
         assertEquals(listOf(240, 216, 420), widths())
