@@ -47,7 +47,11 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>用来连接你家里的音乐服务器</string>
+	<string>用来连接你家里的音乐服务器，和同一个 Wi-Fi 里的设备一起听</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_neriplayer._tcp</string>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>

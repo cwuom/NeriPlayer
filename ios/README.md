@@ -21,7 +21,7 @@
 - 卡拉 OK：在本机把人声和伴奏分开，两边的音量随时调，边放边算，不用等整首
 - 播放页的背景会随音乐流动，和安卓是同一套效果；底栏放哪些按钮、怎么排都能改，最多 7 个
 - 听歌时按平台分别选音质，档位和安卓一样，Wi-Fi 和移动网络分开；没有版权的歌可以换成哔哩哔哩的同一首
-- 一起听：和安卓、桌面版进同一个房间
+- 一起听：和安卓、桌面版进同一个房间。没有服务器也行，同一个 Wi-Fi 里的安卓手机、iPhone 和 iPad 可以开局域网房间，用房主那份声音按同一个时刻出声
 
 **歌词**
 
@@ -52,6 +52,8 @@
 
 系统不允许：USB 独占输出、扫描整台设备的音乐、悬浮歌词、状态栏歌词、用自己的图片当图标、应用内更新。投放用系统的隔空播放，没有 DLNA。
 
+局域网一起听里，系统音量不能由应用来改，所以房间里调的是 NeriPlayer 自己的音量。在后台暂停太久会被系统挂起，这时先退出房间，不让别人等着。
+
 还没有：CarPlay（要向苹果申请权限）、代理设置、整个歌单一次补全歌词和封面、中英文以外的界面语言。
 
 ## 两个模型
@@ -73,12 +75,16 @@
 | `core/shared-sources.txt` | 直接使用的安卓源码清单，两端编译同一份实现 |
 | `sync/` | 直接编译安卓的同步和情绪分析源码，两端是同一份实现 |
 | `sync/shared-sources.txt`、`sync/shared-tests.txt` | 共享的源码和测试清单 |
+| `lan/` | 直接编译安卓的局域网一起听：房间、对时、媒体服务器和排程，两端是同一份实现 |
+| `lan/src/appleJdk` | Java-WebSocket 和 NanoHTTPD 的同名替身，底下是系统的套接字 |
+| `core/…/kmp/lan` | 把房间接到播放队列上：谁决定放什么、按什么时刻出声 |
 | `sync/src/appleJdk` | 苹果平台没有的 `java.*`、OkHttp、`org.json` 等接口的替身，只实现用到的部分 |
 | `tools/webdav-test-server.py` | 同步测试用的本机 WebDAV 服务器 |
 | `tools/subsonic-test-server.py` | 调试自建服务器页面用的假服务器 |
 | `tools/room-test-server.mjs` | 在本机跑真正的一起听服务端 |
 | `tools/make-app-icons.py` | 安卓改了备选图标后，重新生成 iOS 的 |
 | `app/NeriPlayer/Audio` | AVFoundation 播放引擎、流式缓存、锁屏控制 |
+| `app/NeriPlayer/Audio/Room` | 局域网一起听的播放器：按约好的时刻出声，把房主的声音分享出去 |
 | `app/NeriPlayer/Audio/Vocal`、`Audio/Lyrics`、`Audio/Models` | 人声分离、歌词对齐、模型的下载和组装 |
 | `app/NeriPlayer/Audio/Native` | 音效、分离、对齐用到的 C++，大部分直接编译安卓的源文件 |
 | `app/NeriPlayer/Library` | 本地扫描、下载 |
@@ -103,6 +109,14 @@
 
 ```bash
 ./gradlew :sync:macosArm64Test
+```
+
+局域网一起听也一样，另外还能让安卓用的服务器库和这边的实现互相连一次：两个进程用同一个空文件夹碰头，一个当房主，一个当客人，换过来再跑一遍：
+
+```bash
+./gradlew :lan:macosArm64Test :lan:jvmTest
+NERI_LAN_SERVE=/tmp/room ./gradlew :lan:jvmTest --rerun --tests '*InteropTest*' &
+NERI_LAN_VISIT=/tmp/room ./gradlew :lan:macosArm64Test --rerun --tests '*InteropTest*'
 ```
 
 同步的往返测试需要一个 WebDAV 服务器，没有设置地址时跳过：

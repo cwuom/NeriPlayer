@@ -4709,6 +4709,16 @@
         }
       }
     },
+    "一起听的方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to listen together"
+          }
+        }
+      }
+    },
     "一起听的时候不能开漫游": {
       "localizations": {
         "en": {
@@ -7775,6 +7785,66 @@
         }
       }
     },
+    "主控": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host"
+          }
+        }
+      }
+    },
+    "主控地址与端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host address and port"
+          }
+        }
+      }
+    },
+    "主控尚未允许这项操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host has not allowed this action."
+          }
+        }
+      }
+    },
+    "主控开放音量权限后可调整所有设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host can let members change everyone's volume"
+          }
+        }
+      }
+    },
+    "主控未取得完整音源，无法同步播放试听片段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host only has a preview, which can't be shared"
+          }
+        }
+      }
+    },
+    "主控未能打开这首歌，请在主控检查音源后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host couldn't open this song. Check it there and try again."
+          }
+        }
+      }
+    },
     "主要的一段": {
       "localizations": {
         "en": {
@@ -8251,6 +8321,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "คลาวด์"
+          }
+        }
+      }
+    },
+    "云端": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud"
           }
         }
       }
@@ -11983,6 +12063,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "การควบคุมของสมาชิก"
+          }
+        }
+      }
+    },
+    "允许成员播放、编辑队列、切歌、跳转进度和调节音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let members control playback, the queue and volume"
+          }
+        }
+      }
+    },
+    "允许成员操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Member permissions"
           }
         }
       }
@@ -16481,6 +16581,16 @@
         }
       }
     },
+    "原文件已变更或不可读取，请重新选择歌曲。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file changed or can't be read. Select the song again."
+          }
+        }
+      }
+    },
     "原文：%@": {
       "localizations": {
         "en": {
@@ -18693,6 +18803,16 @@
         }
       }
     },
+    "同一 Wi-Fi 下建房或加入，使用主控分享的完整音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen together on the same Wi-Fi with audio from the host"
+          }
+        }
+      }
+    },
     "同时下载 %lld 首": {
       "localizations": {
         "en": {
@@ -18731,6 +18851,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "While playing alongside other apps, iOS hides the playback controls on the Lock Screen and in Control Center."
+          }
+        }
+      }
+    },
+    "同时调整房间里所有设备。iPhone 和 iPad 上只改 NeriPlayer 自己的音量，系统音量不变": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes every device in the room. On iPhone and iPad only NeriPlayer's own volume changes, not the system volume."
           }
         }
       }
@@ -25565,6 +25695,16 @@
         }
       }
     },
+    "安卓手机改的是系统媒体音量，iPhone 和 iPad 改的是 NeriPlayer 自己的音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On Android this is the system media volume; on iPhone and iPad it is NeriPlayer's own volume."
+          }
+        }
+      }
+    },
     "安静": {
       "localizations": {
         "en": {
@@ -27561,6 +27701,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "ลำโพงเล็ก"
+          }
+        }
+      }
+    },
+    "局域网": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN"
+          }
+        }
+      }
+    },
+    "局域网 · %lld 台": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "LAN · %lld device"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "LAN · %lld devices"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "局域网一起听": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen together on LAN"
           }
         }
       }
@@ -30717,6 +30899,16 @@
         }
       }
     },
+    "已连接 · 往返 %lld ms": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · RTT %lld ms"
+          }
+        }
+      }
+    },
     "已连接，你也可以切歌": {
       "localizations": {
         "en": {
@@ -31887,6 +32079,16 @@
         }
       }
     },
+    "应用在后台暂停太久，已离开局域网房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused in the background for too long, so this device left the LAN room"
+          }
+        }
+      }
+    },
     "应用导入的顺序": {
       "localizations": {
         "en": {
@@ -31991,6 +32193,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open a room"
+          }
+        }
+      }
+    },
+    "开云端房间会先离开局域网房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening a cloud room leaves the LAN room first"
           }
         }
       }
@@ -33021,6 +33233,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เอาต์พุต: %@"
+          }
+        }
+      }
+    },
+    "当前音源无法跳转到指定进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't jump to that position in this song"
           }
         }
       }
@@ -35087,6 +35309,26 @@
         }
       }
     },
+    "成员": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Member"
+          }
+        }
+      }
+    },
+    "成员与设备音量 · %lld 台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members and volumes · %lld"
+          }
+        }
+      }
+    },
     "我": {
       "localizations": {
         "en": {
@@ -36037,6 +36279,16 @@
         }
       }
     },
+    "房间已暂停": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room is paused"
+          }
+        }
+      }
+    },
     "房间已经关闭": {
       "localizations": {
         "en": {
@@ -36047,12 +36299,32 @@
         }
       }
     },
+    "房间正在播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room is playing"
+          }
+        }
+      }
+    },
     "房间规则": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Room rules"
+          }
+        }
+      }
+    },
+    "房间音源已更新，请重新同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The room audio source has changed. Sync again."
           }
         }
       }
@@ -36083,6 +36355,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "When you skip songs"
+          }
+        }
+      }
+    },
+    "手动加入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join manually"
           }
         }
       }
@@ -40641,6 +40923,16 @@
         }
       }
     },
+    "播放器无法读取这个音频格式，请在主控选择其他音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This format can't be played. Choose another source on the host."
+          }
+        }
+      }
+    },
     "播放完当前歌曲后停止": {
       "localizations": {
         "en": {
@@ -40951,6 +41243,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Most played"
+          }
+        }
+      }
+    },
+    "播放服务已停止，局域网会话已结束": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback stopped, so the session ended"
           }
         }
       }
@@ -41435,6 +41737,16 @@
         }
       }
     },
+    "播放队列过大，请减少曲目后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The queue is too long. Remove some songs and try again."
+          }
+        }
+      }
+    },
     "播放音质": {
       "localizations": {
         "en": {
@@ -41569,6 +41881,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Action"
+          }
+        }
+      }
+    },
+    "操作无效或双方协议版本不一致": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid action or incompatible protocol version."
           }
         }
       }
@@ -44401,6 +44723,16 @@
         }
       }
     },
+    "无法读取本地歌曲或附属信息，请检查文件权限和可用空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read this file. Check file access and storage."
+          }
+        }
+      }
+    },
     "无法读取这个文件，请确认是 utf-8 或 gbk 编码的 txt / csv": {
       "localizations": {
         "en": {
@@ -45073,6 +45405,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เมื่อวาน"
+          }
+        }
+      }
+    },
+    "昵称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nickname"
           }
         }
       }
@@ -48071,6 +48413,16 @@
         }
       }
     },
+    "未发现房间；可输入主控显示的地址与端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rooms found. Enter the host's address and port."
+          }
+        }
+      }
+    },
     "未找到匹配的音源": {
       "localizations": {
         "en": {
@@ -48893,12 +49245,32 @@
         }
       }
     },
+    "本机": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device"
+          }
+        }
+      }
+    },
     "本机分析": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "On-device analysis"
+          }
+        }
+      }
+    },
+    "本机手动偏移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device timing adjustment"
           }
         }
       }
@@ -49089,6 +49461,16 @@
         }
       }
     },
+    "本机音频已中断，点「重新同步」可再次跟随房间播放。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio was interrupted. Tap Synchronize to catch up."
+          }
+        }
+      }
+    },
     "杜比全景声": {
       "localizations": {
         "en": {
@@ -49183,6 +49565,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Source"
+          }
+        }
+      }
+    },
+    "来自主控的设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the host's device"
           }
         }
       }
@@ -54009,6 +54401,16 @@
         }
       }
     },
+    "正在对时…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizing clocks…"
+          }
+        }
+      }
+    },
     "正在导入 %lld/%lld": {
       "localizations": {
         "en": {
@@ -54603,6 +55005,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for the host’s link"
+          }
+        }
+      }
+    },
+    "正在缓冲房间音频，稍后将重新同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading audio. Sync will retry shortly."
           }
         }
       }
@@ -60959,6 +61371,16 @@
         }
       }
     },
+    "用当前歌曲创建房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host with current track"
+          }
+        }
+      }
+    },
     "用户名": {
       "localizations": {
         "en": {
@@ -64085,6 +64507,16 @@
         }
       }
     },
+    "第一次使用时系统会询问能否访问本地网络，要允许才找得到房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time, iOS asks for local network access. Rooms can only be found if you allow it."
+          }
+        }
+      }
+    },
     "第一次听": {
       "localizations": {
         "en": {
@@ -64135,12 +64567,32 @@
         }
       }
     },
+    "等待主控选择歌曲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the host to choose a track"
+          }
+        }
+      }
+    },
     "等待网络": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for a connection"
+          }
+        }
+      }
+    },
+    "等待：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for: %@"
           }
         }
       }
@@ -65209,6 +65661,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "หยุดวิทยุ"
+          }
+        }
+      }
+    },
+    "统一媒体音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set all media volumes"
           }
         }
       }
@@ -67231,6 +67693,16 @@
         }
       }
     },
+    "自动发现不可用，可使用手动加入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discovery is unavailable. Try joining manually."
+          }
+        }
+      }
+    },
     "自动同步": {
       "localizations": {
         "en": {
@@ -68295,6 +68767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "บลูทูธ"
+          }
+        }
+      }
+    },
+    "蓝牙音箱和功放常有自己的延迟，听起来不齐时在这里补": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth speakers and receivers often add their own delay. Correct it here if this device sounds out of step."
           }
         }
       }
@@ -70199,6 +70681,16 @@
         }
       }
     },
+    "请先离开云端一起听房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave the cloud listening room first."
+          }
+        }
+      }
+    },
     "请在手机上点确认": {
       "localizations": {
         "en": {
@@ -70225,6 +70717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Too many requests. Try again in a while."
+          }
+        }
+      }
+    },
+    "请输入 1–24 字的昵称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a nickname of 1–24 characters."
           }
         }
       }
@@ -70313,6 +70815,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ป้อนคำเชิญฟังด้วยกันที่ถูกต้อง"
+          }
+        }
+      }
+    },
+    "请输入有效的主控地址与端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid host address and port."
           }
         }
       }
@@ -70819,6 +71331,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ปรับคาราโอเกะ"
+          }
+        }
+      }
+    },
+    "调整本机出声偏移，正值提前、负值延后。调整后全员重新对齐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timing for this device. Positive is earlier, negative is later. Everyone is realigned after a change."
           }
         }
       }
@@ -72377,6 +72899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter the file's password"
+          }
+        }
+      }
+    },
+    "输出就绪 %lld / %lld 台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outputs ready: %lld / %lld"
           }
         }
       }
@@ -74165,6 +74697,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connect WebDAV"
+          }
+        }
+      }
+    },
+    "连接不可用，请检查同一网络和主控状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection unavailable. Check the network and host."
+          }
+        }
+      }
+    },
+    "连接中断，正在重连…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected; reconnecting…"
+          }
+        }
+      }
+    },
+    "连接已建立": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection established"
           }
         }
       }
@@ -76531,6 +77093,26 @@
         }
       }
     },
+    "销毁房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destroy room"
+          }
+        }
+      }
+    },
+    "销毁房间？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destroy room?"
+          }
+        }
+      }
+    },
     "锁屏和控制中心显示歌词": {
       "localizations": {
         "en": {
@@ -76747,6 +77329,26 @@
         }
       }
     },
+    "队列/进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue/seek"
+          }
+        }
+      }
+    },
+    "队列包含无法共享的歌曲，请重新选歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One song in the queue can't be shared. Choose another."
+          }
+        }
+      }
+    },
     "防破音保护刚刚压低了 %@ 的峰值": {
       "localizations": {
         "en": {
@@ -76919,6 +77521,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "กันเสียงแตก (ลิมิตเตอร์)"
+          }
+        }
+      }
+    },
+    "附近房间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby rooms"
           }
         }
       }
@@ -78137,12 +78749,42 @@
         }
       }
     },
+    "音源准备超时，未开始播放。请重试或选择其他歌曲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading took too long. Try again or choose another song."
+          }
+        }
+      }
+    },
+    "音源时长与歌曲信息不一致，请在主控检查音源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio length doesn't match this song. Check it on the host."
+          }
+        }
+      }
+    },
     "音源来自%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Audio from %@"
+          }
+        }
+      }
+    },
+    "音源超过一起听的缓存上限，请选择较短的歌曲": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This song is too long to share. Choose a shorter one."
           }
         }
       }
@@ -78587,6 +79229,16 @@
         }
       }
     },
+    "音量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "音量与动态": {
       "localizations": {
         "en": {
@@ -78681,6 +79333,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume leveling"
+          }
+        }
+      }
+    },
+    "音频传输中断，请检查与主控的局域网连接后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio transfer was interrupted. Check your Wi-Fi and try again."
+          }
+        }
+      }
+    },
+    "音频引擎已中断，会话已暂停，请重新加入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio was interrupted. Join again to resync."
+          }
+        }
+      }
+    },
+    "音频由主控边缓冲边分享，请让设备留在同一个网络里。在房间里音效、变速、淡入淡出和人声分离都不生效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host shares the audio while it buffers, so keep all devices on the same network. Sound effects, speed, fades and vocal separation are off while you are in the room."
           }
         }
       }
@@ -79485,6 +80167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chorus and mood"
+          }
+        }
+      }
+    },
+    "高级": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
           }
         }
       }

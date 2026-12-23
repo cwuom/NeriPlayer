@@ -34,6 +34,7 @@ struct NeriPlayerApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             app.together.sceneChanged(phase)
+            app.lan.sceneChanged(phase)
             app.vocals.sceneChanged(phase)
             // 随时可能被系统结束，进后台先把进度存好
             if phase == .background {

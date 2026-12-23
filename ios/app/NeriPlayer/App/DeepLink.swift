@@ -51,6 +51,8 @@ enum DeepLink {
             router.opensLyrics = app.player.hasSong
         } else if page == "player" {
             router.showsPlayer = app.player.hasSong
+        } else if page == "together" {
+            router.showsTogether = true
         } else if let tab = tabs[page] {
             router.showsPlayer = false
             router.tab = tab

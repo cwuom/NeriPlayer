@@ -11,6 +11,8 @@ struct TogetherSettingsPage: View {
     @State private var result: (text: LocalizedStringResource, isGood: Bool)?
     @State private var isChecking = false
     @State private var confirmsReset = false
+    @AppStorage("together.group") private var group = TogetherGroup.cloud
+    @State private var lanName = ""
 
     var body: some View {
         let together = app.together
@@ -19,12 +21,17 @@ struct TogetherSettingsPage: View {
                 Section {
                     Button { router.showsTogether = true } label: {
                         LabeledContent {
-                            Text(together.room.map { "\($0.members.count) 人在听" } ?? "未入房")
+                            if app.lan.isActive { Text("局域网 · \(app.lan.state.people.count) 台") } else { Text(together.room.map { "\($0.members.count) 人在听" } ?? "未入房") }
                         } label: { Label("打开一起听", systemImage: "person.2") }
                     }
                 } footer: { Text("和朋友同步听同一首歌，也能从播放页的菜单里打开") }
             }
-            if let profile = together.profile {
+            Section { TogetherGroupPicker(group: $group) }
+            if group == .lan {
+                Section("昵称") { LanNameField(name: $lanName) }.disabled(app.lan.isActive)
+                if !app.lan.isActive || app.lan.state.isHost { LanRulesSection(rules: app.lan.state.rules) }
+                Section { LanNudgeRow(nudgeMs: Int(app.lan.state.nudgeMs)) } footer: { Text("蓝牙音箱和功放常有自己的延迟，听起来不齐时在这里补") }
+            } else if let profile = together.profile {
                 Section("朋友看到的名字") { NicknameField(saved: profile.nickname) }.disabled(together.isActive)
                 if !together.isActive { RulesSection(rules: profile.rules, isEditable: true) }
                 server(profile)
@@ -42,6 +49,7 @@ struct TogetherSettingsPage: View {
                 .disabled(together.isActive)
             }
         }
+        .animation(Motion.gentle, value: group)
         .navigationTitle("一起听")
         .navigationBarTitleDisplayMode(.inline)
         .task {

@@ -77,8 +77,13 @@ extension TogetherMember: @retroactive @unchecked Sendable {}
 extension TogetherRules: @retroactive @unchecked Sendable {}
 extension TogetherProfile: @retroactive @unchecked Sendable {}
 extension TogetherInvite: @retroactive @unchecked Sendable {}
+extension LanState: @retroactive @unchecked Sendable {}
+extension LanPerson: @retroactive @unchecked Sendable {}
+extension LanRules: @retroactive @unchecked Sendable {}
+extension LanNearbyRoom: @retroactive @unchecked Sendable {}
 // 对外只有挂起函数和线程安全的状态流
 extension ListenTogether: @retroactive @unchecked Sendable {}
+extension LanTogether: @retroactive @unchecked Sendable {}
 extension MusicCore: @retroactive @unchecked Sendable {}
 extension Catalog: @retroactive @unchecked Sendable {}
 extension SongComments: @retroactive @unchecked Sendable {}

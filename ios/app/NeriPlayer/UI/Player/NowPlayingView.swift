@@ -172,12 +172,14 @@ struct NowPlayingView: View {
             Spacer()
             if let room = app.together.room {
                 RoomPill(room: room) { router.showsTogether = true }
+            } else if app.lan.isActive {
+                LanPill(state: app.lan.state) { router.showsTogether = true }
             } else if let song = app.player.song {
                 Group {
                     if let replacement = app.player.replacement {
                         Text("音源来自\(String(localized: replacement.displayName))")
                     } else {
-                        Text(song.platform.displayName)
+                        Text(song.isBorrowed ? "来自主控的设备" : song.platform.displayName)
                     }
                 }
                 .font(.footnote.weight(.medium))
@@ -288,7 +290,7 @@ struct NowPlayingView: View {
 
     private func controls(isWide: Bool) -> some View {
         VStack(spacing: 8) {
-            ProgressBar().overlay(alignment: .bottom) { QualityBadge() }
+            ProgressBar().disabled(!app.lan.state.canSeek).overlay(alignment: .bottom) { QualityBadge() }
             transport
             tools(isWide: isWide)
         }
@@ -308,6 +310,7 @@ struct NowPlayingView: View {
             Button { player.togglePlay() } label: {
                 PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 36).frame(width: 64, height: 60).contentShape(.rect)
             }
+            .disabled(!app.lan.state.canPlayPause)
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             .haptic(.impact(weight: .light), trigger: player.isPlaying)
             Spacer()
@@ -614,6 +617,7 @@ private struct FavoriteButton: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.pressable(0.8))
+            .disabled(song.isBorrowed)
             .haptic(.impact(weight: .medium), trigger: liked)
             .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
         }
