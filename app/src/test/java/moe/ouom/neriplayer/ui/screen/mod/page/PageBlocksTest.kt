@@ -247,6 +247,19 @@ class PageBlocksTest {
         verify(fake.view).edit("p", JsonPrimitive("单曲"))
     }
 
+    /** 手指松开以后、换页之前，脚本可能又送来少了几页的内容 */
+    @Test
+    fun aPageThatWentAwayWhileTurningIsNotOpened() {
+        show(HeadingBlock("h", "标题"), pager())
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("单曲 的内容").performTouchInput { swipeLeft() }
+        put(HeadingBlock("h", "标题"), pager().let { it.copy(pages = it.pages.take(1)) })
+        rule.mainClock.autoAdvance = true
+        settle(2_000)
+        rule.onNodeWithText("单曲 的内容").assertIsDisplayed()
+        verify(fake.view, never()).edit("p", JsonPrimitive("专辑"))
+    }
+
     @Test
     fun aRowOffersItsMenuButtonsAndSwipe() {
         val row = PageRow(
