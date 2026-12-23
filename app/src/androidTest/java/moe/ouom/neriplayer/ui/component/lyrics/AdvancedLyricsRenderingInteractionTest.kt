@@ -56,6 +56,7 @@ class AdvancedLyricsRenderingInteractionTest {
 
     private var loaded by mutableStateOf(yrc("Alpha", "Beta", "old translation", 1_000L))
     private var position by mutableLongStateOf(1_800L)
+    private var spacingScale by mutableStateOf(1f)
     private val seeks = mutableListOf<Long>()
     private val pressed = mutableListOf<LyricEntry>()
 
@@ -167,10 +168,44 @@ class AdvancedLyricsRenderingInteractionTest {
                 ((harmony.top - rowBounds.top) * scale).toInt() - 2)
         }
 
+    @Test
+    fun lineSpacingChangesKaraokeRowPadding() {
+        render()
+        assertRowSpacingChanges("old translation")
+    }
+
+    @Test
+    fun lineSpacingChangesSyncedRowPadding() {
+        loaded = buildNowPlayingFastLyricsState(
+            "[00:01.00]Alpha\n[00:04.00]Beta",
+            "[00:01.00]plain translation",
+            null
+        )
+        render()
+        assertRowSpacingChanges("plain translation")
+    }
+
+    private fun assertRowSpacingChanges(text: String) {
+        awaitTranslation(text)
+        val defaultRowHeight = lyricRow(text).fetchSemanticsNode().boundsInRoot.height
+        val defaultTranslationHeight = translation(text).fetchSemanticsNode().boundsInRoot.height
+
+        composeRule.runOnIdle { spacingScale = 0.5f }
+        assertTrue(lyricRow(text).fetchSemanticsNode().boundsInRoot.height < defaultRowHeight)
+        assertEquals(defaultTranslationHeight, translation(text).fetchSemanticsNode().boundsInRoot.height, 1f)
+
+        composeRule.runOnIdle { spacingScale = 2f }
+        assertTrue(lyricRow(text).fetchSemanticsNode().boundsInRoot.height > defaultRowHeight)
+        assertEquals(defaultTranslationHeight, translation(text).fetchSemanticsNode().boundsInRoot.height, 1f)
+    }
+
     private fun render() {
         composeRule.setContent {
             MaterialTheme {
-                CompositionLocalProvider(LocalAdvancedLyricsPreparationCache provides loaded.advancedLyricsPreparation) {
+                CompositionLocalProvider(
+                    LocalAdvancedLyricsPreparationCache provides loaded.advancedLyricsPreparation,
+                    LocalLyricLineSpacingScale provides spacingScale
+                ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(360.dp, 640.dp).background(Color.Black).testTag("advanced-lyrics-viewport")) {
                             AdvancedLyricsView(

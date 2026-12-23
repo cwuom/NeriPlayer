@@ -49,7 +49,11 @@ private class SynchronizedFunctions : (String) -> String {
     private var inHead = false
     private var depth = 0
 
+    /** 分几行写的表达式还差几个右括号，不在里面时为空 */
+    private var open: Int? = null
+
     override fun invoke(line: String): String {
+        open?.let { return expression(line, it) }
         val text = line.trimStart()
         val isComment = text.startsWith("/") || text.startsWith("*")
         // 所有文件共用这一个对象，上一个文件里没认完的不能带到下一个
@@ -81,10 +85,17 @@ private class SynchronizedFunctions : (String) -> String {
         val start = head + (if (isBlock && head.endsWith(")")) ": Unit" else "") + " = synchronized(this) {"
         val rest = code.substring(body + 1).trim()
         if (isBlock && rest.isEmpty()) return start
-        // 分成几行写的认不出在哪里结束
-        val opened = rest.count { it == '{' } + (if (isBlock) 1 else 0)
-        require(rest.isNotEmpty() && opened == rest.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
-        return if (isBlock) "$start $rest" else "$start $rest }"
+        require(rest.isNotEmpty()) { "@Synchronized needs a body that starts on the same line: $line" }
+        if (!isBlock) return "$start " + expression(rest, 0)
+        require(rest.count { it == '{' } + 1 == rest.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
+        return "$start $rest"
+    }
+
+    /** 括号都收齐的那一行就是最后一行。下一行还接着写的话会编译不过，不会悄悄少锁一段 */
+    private fun expression(line: String, before: Int): String {
+        val left = before + line.count { it in "({" } - line.count { it in ")}" }
+        open = left.takeIf { it > 0 }
+        return if (left > 0) line else "${line.trimEnd()} }"
     }
 }
 

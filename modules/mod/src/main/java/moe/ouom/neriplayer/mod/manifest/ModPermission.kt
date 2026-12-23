@@ -15,8 +15,10 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     Source("source", ModPermissionRisk.Medium),
     Account("account", ModPermissionRisk.High),
     PlayerRead("player.read", ModPermissionRisk.Medium),
+    AudioRead("audio.read", ModPermissionRisk.Medium),
     PlayerControl("player.control", ModPermissionRisk.Medium),
     PlaybackModify("playback.modify", ModPermissionRisk.High),
+    AudioEffects("audio.effects", ModPermissionRisk.Medium),
     LyricsModify("lyrics.modify", ModPermissionRisk.Low),
     SearchModify("search.modify", ModPermissionRisk.Medium),
     ListsModify("lists.modify", ModPermissionRisk.Medium),
@@ -36,7 +38,12 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     Effect("ui.effect", ModPermissionRisk.Low),
     Icon("ui.icon", ModPermissionRisk.Low),
     Theme("ui.theme", ModPermissionRisk.Low),
-    Text("ui.text", ModPermissionRisk.High);
+    Text("ui.text", ModPermissionRisk.High),
+    HistoryRead("history.read", ModPermissionRisk.High),
+    DownloadsRead("downloads.read", ModPermissionRisk.Medium),
+    DownloadsWrite("downloads.write", ModPermissionRisk.High),
+    Vibrate("ui.vibrate", ModPermissionRisk.Low),
+    Volume("player.volume", ModPermissionRisk.Medium);
 
     companion object {
         private val byId = entries.associateBy(ModPermission::id)

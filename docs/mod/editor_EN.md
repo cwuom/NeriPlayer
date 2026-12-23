@@ -146,6 +146,7 @@ Then just say what you want, for example "Write a NeriPlayer mod that adds a men
 | `mod_undo` | Puts back the source from before the last update |
 | `mod_run` | Runs one part and returns the result, the time and the log. It can use another song or another situation |
 | `mod_logs` | Reads the log |
+| `mod_trace` | Reads the activity: which requests were really made, how long each took and what was refused. It can be limited to network, changes or refusals |
 | `mod_preview` | Draws the background, effects and icons as a picture for the AI, at a given second, in light or dark, on a given date |
 | `mod_settings` | Shows the settings and changes one to another value the user could choose |
 | `mod_storage` | Shows what the mod saved, changes or removes one entry, or clears it to try the first run again |

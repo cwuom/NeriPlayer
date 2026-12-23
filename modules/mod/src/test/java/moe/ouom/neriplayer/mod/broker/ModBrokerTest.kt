@@ -3,7 +3,11 @@ package moe.ouom.neriplayer.mod.broker
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,6 +19,10 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.FakeServices
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.audio.ModSongBook
+import moe.ouom.neriplayer.mod.broker.data.ModConsent
+import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
+import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
+import moe.ouom.neriplayer.mod.broker.data.agree
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -278,6 +286,27 @@ class ModBrokerTest {
         assertEquals("关掉以后，这一次动作结束也不再算用户刚用过", 1, services.dialogs.size)
         assertThrows(IOException::class.java) { send("ui.dialog", json("""{"title":"再来一次"}""")) }
         Unit
+    }
+
+    /** 一次点击里同时要做两件事，拒绝了第一件，排在后面的不能再跳出来 */
+    @Test
+    fun refusingOneQuestionEndsTheOnesThatAreWaiting() = runBlocking {
+        val asked = mutableListOf<String>()
+        val answer = CompletableDeferred<Boolean>()
+        val consent = ModConsent { name, _ ->
+            asked += name
+            answer.await()
+        }
+        val request = ModConsentRequest(ModConsentAction.StartDownloads, listOf(services.song))
+        attention.during(manifest.id, ModTrigger.Tap) {
+            supervisorScope {
+                val both = List(2) { async(start = CoroutineStart.UNDISPATCHED) { attention.agree(checkNotNull(mod), consent, request) } }
+                answer.complete(false)
+                val errors = both.map { runCatching { it.await() }.exceptionOrNull() }
+                assertTrue("$errors", errors[0] is ModDeclinedException && errors[1] is ModRefusedException)
+            }
+        }
+        assertEquals(listOf("Test"), asked)
     }
 
     @Test

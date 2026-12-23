@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModPlayback
@@ -39,6 +40,7 @@ internal fun createMods(
     val host = HostPlayer(player, songs, main, lyricTexts)
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
+    val readAsset = { name: String -> File(config.assetsPath, name).readBytes().decodeToString() }
     val manager = createModManager(
         work,
         ModHost(
@@ -46,12 +48,12 @@ internal fun createMods(
             language = { config.language },
             services = ModHostServices(
                 host, HostLibrary(library, songs, edits), screen,
-                HostPlatforms(accounts(songs))
+                HostPlatforms(accounts(songs)), hostUserData(screen), HostDevice(screen)
             ),
             vault = KeychainModSessions(vault),
             httpClient = client,
             directory = File(config.homePath),
-            readAsset = { name -> File(config.assetsPath, name).readBytes().decodeToString() },
+            readAsset = readAsset,
             installStamp = config.installStamp,
             tunnelled = ::isTunnelled,
             ports = ports
@@ -65,7 +67,7 @@ internal fun createMods(
     val lines = ModLyricLines(manager, player, songs, main, ui)
     return Mods(
         manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), files, ModLyricEdits(manager, audio, songs), lines,
-        ModDownloads(playback, songs), ports, work, ui
+        ModDownloads(playback, songs), { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen) }

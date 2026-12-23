@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp.mod
 
 import kotlin.math.abs
 import moe.ouom.neriplayer.mod.BundledMods
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -47,6 +48,9 @@ data class ModLogin(
     val accountName: String?, val isExpired: Boolean
 )
 
+/** 用户选了“不再提示”的一项。[right] 是权限编号，空着时是模组自己的选项，叫 [title] */
+data class ModMuted(val key: String, val right: String?, val title: String)
+
 data class ModInfo(
     val id: String, val name: String, val version: String, val author: String, val summary: String, val homepage: String,
     /** 洛雪脚本，归“洛雪音源”管 */
@@ -59,7 +63,8 @@ data class ModInfo(
     val canCheckUpdate: Boolean, val updateNotice: String?, val updateLink: String?,
     val look: ModLook, val rights: List<ModRight>, val hosts: List<String>, val hasSettings: Boolean, val login: ModLogin?,
     /** 每首歌都先问洛雪源，只对“洛雪音源”有意义 */
-    val asksScriptsFirst: Boolean
+    val asksScriptsFirst: Boolean,
+    val muted: List<ModMuted>
 )
 
 /** 等用户看过再装的一份脚本 */
@@ -93,7 +98,10 @@ data class ModLogEntry(val id: Long, val timeMs: Long, val isError: Boolean, val
 
 /** iOS 版还没有接上的权限，确认页和详情里直接写明，不让用户以为开了就有用。接好一项就从这里拿掉一项 */
 internal val unsupportedOnApple = setOf(
-    ModPermission.SearchModify, ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Text
+    ModPermission.SearchModify, ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Text,
+    ModPermission.AudioRead, ModPermission.AudioEffects, ModPermission.HistoryRead, ModPermission.DownloadsRead, ModPermission.DownloadsWrite,
+    // iOS 不让应用改系统音量，这一项一直做不了
+    ModPermission.Volume
 )
 
 /** 能访问任意网址的联网权限按高风险提示，写明了主机的才算一般 */
@@ -108,7 +116,7 @@ private fun ModManifest.info(rights: List<ModRight>, isOn: Boolean) = ModInfo(
     id, name, version, author, description, homepage, isScript = kind == ModKind.Lx, isScriptHost = id == BundledMods.LX_HOST,
     isBundled = false, isEdited = false, isOn = isOn, isRunning = isOn, haltReason = null, canCheckUpdate = updateUrl.isNotEmpty(),
     updateNotice = null, updateLink = null, look = look(), rights = rights, hosts = networkHosts, hasSettings = settings.isNotEmpty(), login = null,
-    asksScriptsFirst = false
+    asksScriptsFirst = false, muted = emptyList()
 )
 
 internal fun InstalledMod.info(): ModInfo = manifest.info(
@@ -116,8 +124,13 @@ internal fun InstalledMod.info(): ModInfo = manifest.info(
 ).copy(
     isBundled = bundled, isEdited = edited, isRunning = running, haltReason = if (halt == null) null else haltMessage,
     updateNotice = updateNotice?.log, updateLink = updateNotice?.url, hosts = manifest.networkHosts + serverHosts, login = login(),
-    asksScriptsFirst = lxMode == LxMode.Always
+    asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish)
 )
+
+private fun mutedWish(wish: ModWish) = when (wish) {
+    is ModWish.Permission -> ModMuted(wish.key, wish.permission.id, "")
+    is ModWish.Option -> ModMuted(wish.key, null, wish.setting.title)
+}
 
 private fun InstalledMod.login(): ModLogin? {
     val source = contributions.source ?: return null

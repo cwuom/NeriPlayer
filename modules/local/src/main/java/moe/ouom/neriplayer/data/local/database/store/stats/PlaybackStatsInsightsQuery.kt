@@ -54,7 +54,7 @@ internal suspend fun PlaybackStatsRoomStore.readInsights(query: PlaybackStatsQue
 
 private fun addSaturated(a: Long, b: Long): Long = if (Long.MAX_VALUE - a < b) Long.MAX_VALUE else a + b
 
-private fun PlaybackStatsRankRow.toRank(totalMs: Long) = PlaybackStatsRank(
+internal fun PlaybackStatsRankRow.toRank(totalMs: Long) = PlaybackStatsRank(
     name = name, trackCount = trackCount, totalListenMs = totalListenMs, totalPlayCount = totalPlayCount,
     share = if (totalMs > 0) (totalListenMs.toDouble() / totalMs).coerceIn(0.0, 1.0) else 0.0, coverUrl = coverUrl
 )
@@ -110,21 +110,31 @@ private val ALBUM_MEMBERS_SQL = """
     )
 """
 
-private fun insightRankingQuery(filtered: String, args: List<Any>, artist: Boolean, limit: Int): SimpleSQLiteQuery {
+internal fun insightRankingQuery(
+    filtered: String, args: List<Any>, artist: Boolean, limit: Int, offset: Int = 0, sort: PlaybackStatsSort = PlaybackStatsSort.LISTEN_TIME
+): SimpleSQLiteQuery {
     val members = if (artist) ARTIST_MEMBERS_SQL else ALBUM_MEMBERS_SQL
+    val order = when (sort) {
+        PlaybackStatsSort.PLAY_COUNT -> "totalPlayCount DESC, totalListenMs DESC"
+        PlaybackStatsSort.LISTEN_TIME -> "totalListenMs DESC, totalPlayCount DESC"
+        PlaybackStatsSort.RECENT -> "lastPlayedAt DESC"
+        // 老记录可能不知道是什么时候开始听的，排在最后
+        PlaybackStatsSort.FIRST_PLAYED -> "firstPlayedAt IS NULL, firstPlayedAt"
+    }
     val query = """
         WITH RECURSIVE selected AS ($filtered), $members,
         grouped AS (
             SELECT m.groupKey, MIN(m.name) AS name, COUNT(*) AS trackCount, SUM(s.play_count) AS totalPlayCount,
                 SUM(MAX(s.total_listen_ms, 0) >> 32) AS hi, SUM(MAX(s.total_listen_ms, 0) & 4294967295) AS lo,
+                MAX(s.last_played_at) AS lastPlayedAt, MIN(CASE WHEN s.first_played_at > 0 THEN s.first_played_at END) AS firstPlayedAt,
                 MIN(COALESCE(NULLIF(s.custom_cover_url, ''), NULLIF(s.cover_url, ''))) AS coverUrl
             FROM members m JOIN selected s USING (identity_key) GROUP BY m.groupKey
         )
         SELECT name, trackCount, totalPlayCount, coverUrl, ${saturatedSum()} AS totalListenMs,
             (SELECT COUNT(*) FROM grouped) AS groupCount
-        FROM grouped ORDER BY totalListenMs DESC, totalPlayCount DESC, name COLLATE NOCASE, groupKey LIMIT ?
+        FROM grouped ORDER BY $order, name COLLATE NOCASE, groupKey LIMIT ? OFFSET ?
     """.trimIndent()
-    return SimpleSQLiteQuery(query, (args + limit).toTypedArray())
+    return SimpleSQLiteQuery(query, (args + limit + offset).toTypedArray())
 }
 
 private fun weekdayQuery(filtered: String, args: List<Any>, bounds: List<Any>, firstListenAt: Long?): SimpleSQLiteQuery {

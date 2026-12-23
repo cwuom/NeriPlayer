@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.workshop
 
 import kotlin.math.roundToLong
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -15,10 +16,15 @@ import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
 import moe.ouom.neriplayer.mod.broker.ModTrigger
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.trace.TraceEntry
+import moe.ouom.neriplayer.mod.trace.TraceGroup
+import moe.ouom.neriplayer.mod.trace.TraceResult
+import moe.ouom.neriplayer.mod.trace.TraceTrial
 
 /**
  * 试运行一个模组，看它画成什么样，调它的设置和存下的数据
@@ -38,7 +44,9 @@ class WorkshopBench internal constructor(
         )
         val seen = lastLine(id)
         // 等不到结果或者 AI 工具断开时，它开着的弹窗和请求跟着一起收走，不会留在手机上
-        val result = withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: ModTrialResult(
+        val result = withTimeoutOrNull(patienceMillis) {
+            withContext(TraceTrial) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) }
+        } ?: ModTrialResult(
             null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis
         )
         return result to newLines(id, seen)
@@ -46,6 +54,15 @@ class WorkshopBench internal constructor(
 
     /** [after] 之后的日志，传 0 取全部 */
     fun logs(id: String, after: Long): List<ModLogLine> = newLines(open(id).id, after)
+
+    /** 它做过什么，新的在前面。模组不能读歌单时，歌单的名字是应用自己查到的，不能从这里漏给 AI */
+    suspend fun trace(id: String, group: TraceGroup?, refused: Boolean, since: Long): List<TraceEntry> {
+        val mod = open(id)
+        val named = mod.isGranted(ModPermission.LibraryRead)
+        return manager.traces.view(mod.id).refresh().orEmpty().filter { entry ->
+            (group == null || entry.group == group) && (!refused || entry.result == TraceResult.Refused) && entry.until > since
+        }.map { entry -> if (named || !entry.local) entry else entry.copy(subject = null) }
+    }
 
     // ---------- 外观 ----------
 

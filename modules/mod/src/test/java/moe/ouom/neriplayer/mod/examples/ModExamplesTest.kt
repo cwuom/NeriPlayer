@@ -5,6 +5,7 @@ import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -112,6 +114,24 @@ class ModExamplesTest {
             val listed = File(documentation, document).readText()
             files.forEach { assertTrue("${it.name} is missing in $document", "examples/${it.name}" in listed) }
         }
+    }
+
+    @Test
+    fun nightListeningFollowsItsSettingsAndComparesWithTheOriginal() = runBlocking {
+        val mod = install("night-listening.js")
+        fun nodes() = manager.sound.plan.value.chain?.nodes.orEmpty().associateBy { it.id }
+        harness.waitFor("the chain") { nodes().size == 4 }
+        assertEquals(listOf("bass", "even", "room", "speakers"), nodes().keys.toList())
+        assertEquals(-5f, nodes().getValue("bass").values[2])
+        manager.setSetting(mod.id, "room", JsonPrimitive("hall"))
+        manager.setSetting(mod.id, "headphones", JsonPrimitive(false))
+        harness.waitFor("the hall") { nodes()["room"]?.mix == 0.18f && nodes()["speakers"]?.enabled == false }
+        click(mod.id, "compare")
+        harness.waitFor("the original sound") { nodes().values.none { it.enabled } }
+        click(mod.id, "compare")
+        harness.waitFor("the effects without the switch the user turned off") { nodes().values.map { it.enabled } == listOf(true, true, true, false) }
+        assertEquals(listOf("toast:夜间聆听:正在听原声", "toast:夜间聆听:正在听夜间效果"), harness.services.calls.toList())
+        assertNoErrors(mod.id)
     }
 
     @Test
@@ -238,6 +258,10 @@ class ModExamplesTest {
         val snow = install("snow-effect.js")
         manager.setSetting(snow.id, "alpha", JsonPrimitive(0.3))
         harness.waitFor("the new opacity") { manager.appearance.value.layers.singleOrNull()?.effect?.alpha == 0.3f }
+        val bars = install("spectrum-bars.js")
+        harness.waitFor("the bars") { manager.appearance.value.layers.any { it.effect.slot == ModEffect.SLOT_BACKDROP } }
+        assertEquals("the app fills this in", setOf("spectrum"), ShaderUniforms(bars.contributions.ui.effects.getValue("bars").shader).inputs)
+        assertNull("drawing it does not wake the script", bars.contributions.live)
         install("cover-ripple.js")
         harness.waitFor("the ripple") { manager.appearance.value.cover?.id == "ripple" }
         install("custom-text.js")
@@ -449,6 +473,67 @@ class ModExamplesTest {
     }
 
     @Test
+    fun listeningReportCountsTheYearAndFindsUnheardDownloads() = runBlocking {
+        val mod = install("listening-report.js")
+        val host = harness.services
+        manager.pressSetting(mod.id, "report")
+        val report = host.dialogs.single().message
+        assertTrue(report, "听了 0.8 小时，5 首歌，4 天有音乐" in report && "最常听《听过 0》，9 次" in report && "3 月听得最多，一天里最常在 23 点" in report)
+        assertTrue(host.calls.first(), host.calls.first().endsWith("常听:听过 0,听过 1,听过 2,听过 3,听过 4"))
+        host.data.files += host.data.heard.first()
+        host.answer = JsonPrimitive("keep")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals("5 首下载了还没听过", host.dialogs.last().title)
+        assertEquals("create:还没听过:下载 0,下载 1,下载 2,下载 3,下载 4", host.calls.takeLast(2).first())
+        host.answer = JsonPrimitive("delete")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals(listOf("deleteFiles:下载 0,下载 1,下载 2,下载 3,下载 4", "toast:听歌报告:删掉了 5 首"), host.calls.takeLast(2))
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals("toast:听歌报告:下载的歌都听过了", host.calls.last())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun gentleFadeAsksFirstAndPutsTheVolumeBack() = runBlocking {
+        val mod = install("gentle-fade.js") { it.replace("* 60000", "* 12").replace("STEP_UP_MS = 1100", "STEP_UP_MS = 1") }
+        val host = harness.services
+        host.consent = { harness.clock.addAndGet(1_000L); ModConsentAnswer.Allow }
+        manager.pressSetting(mod.id, "feel")
+        assertEquals(listOf("vibrate:Confirm"), host.calls.toList())
+        assertEquals("the option stays on", JsonPrimitive(true), manager.settings(mod.id)["vibrate"])
+        manager.setGranted(mod.id, ModPermission.PlayerControl, false)
+        val clock = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
+        manager.pressSetting(mod.id, "start")
+        clock.cancel()
+        assertEquals(listOf("setting:vibrate", "player.control"), host.consents.map { it.wish.key })
+        assertEquals(listOf("pause", "vibrate:Tick"), host.calls.drop(1))
+        assertEquals("the volume is back", 9, host.volume)
+        manager.setGranted(mod.id, ModPermission.Volume, false)
+        host.consent = { ModConsentAnswer.Deny }
+        manager.pressSetting(mod.id, "start")
+        assertEquals("a refusal ends it", 2, host.calls.size - 1)
+        assertNoErrors(mod.id)
+        manager.setGranted(mod.id, ModPermission.Volume, true)
+        manager.setGranted(mod.id, ModPermission.Vibrate, false)
+        val again = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
+        runCatching { manager.pressSetting(mod.id, "start") }
+        again.cancel()
+        assertEquals("the volume is back even without the vibration", "pause" to 9, host.calls.last() to host.volume)
+    }
+
+    /** 应用一次最多收 5000 首，这里换成 2 首来试 */
+    @Test
+    fun aLongListOfUnheardDownloadsIsSavedInParts() = runBlocking {
+        val mod = install("listening-report.js") { it.replace("MOST = 5000", "MOST = 2") }
+        harness.services.answer = JsonPrimitive("keep")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals(
+            listOf("create:还没听过:下载 0,下载 1", "add:9:下载 2,下载 3", "add:9:下载 4", "toast:听歌报告:存好了"), harness.services.calls.takeLast(4)
+        )
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
         harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
@@ -481,8 +566,9 @@ class ModExamplesTest {
         val usage = mapOf(
             ModPermission.Network to "neri.http.fetch", ModPermission.LocalNetwork to "'server'",
             ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
-            ModPermission.Account to "login:", ModPermission.PlayerRead to "player.",
+            ModPermission.Account to "login:", ModPermission.PlayerRead to "player.", ModPermission.AudioRead to "neri.audio.listen",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
+            ModPermission.AudioEffects to "neri.audio.chain",
             ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
@@ -490,9 +576,12 @@ class ModExamplesTest {
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
+            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
             ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
-            ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:"
+            ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
+            ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
+            ModPermission.DownloadsWrite to "neri.downloads.delete"
         )
     }
 }

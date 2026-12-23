@@ -98,7 +98,6 @@ internal abstract class ModTestCase {
 internal class RecordingSurface : ModSurface {
     val notices = mutableListOf<ModNotice>()
     var question: ModQuestion? = null
-    override val isVisible = true
     override fun say(notice: ModNotice) {
         notices += notice
     }
@@ -108,4 +107,6 @@ internal class RecordingSurface : ModSurface {
     override fun copy(text: String) = Unit
     override fun open(url: String) = Unit
     override fun share(text: String) = Unit
+    override fun vibrate(preset: String) = true
+    override fun vibrate(pattern: List<Long>) = true
 }

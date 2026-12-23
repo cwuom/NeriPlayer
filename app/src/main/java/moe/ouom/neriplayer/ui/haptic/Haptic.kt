@@ -80,7 +80,7 @@ fun Context.performHapticFeedback(effect: HapticFeedbackEffect = HapticFeedbackE
     }
 }
 
-private fun createVibrationEffect(
+internal fun createVibrationEffect(
     vibrator: Vibrator,
     effect: HapticFeedbackEffect
 ): VibrationEffect {

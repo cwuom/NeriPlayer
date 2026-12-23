@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -40,7 +41,8 @@ internal data class AppLyricPresentationSettingsState(
     val lyricBlurEnabled: Boolean,
     val lyricBlurAmount: Float,
     val floatingLyricsPreferences: FloatingLyricsPreferences,
-    val lyricFontScales: LyricFontScales
+    val lyricFontScales: LyricFontScales,
+    val lyricLineSpacingScale: Float
 )
 
 internal data class AppLyricOffsetsSettingsState(
@@ -207,9 +209,10 @@ private fun lyricPresentationSettingsFlow(repo: SettingsRepository): Flow<AppLyr
         repo.lyricBlurEnabledFlow,
         repo.lyricBlurAmountFlow,
         repo.floatingLyricsPreferencesFlow,
-        repo.lyricFontScalesFlow
-    ) { v0, v1, v2, v3 ->
-        AppLyricPresentationSettingsState(v0, v1, v2, v3)
+        repo.lyricFontScalesFlow,
+        repo.lyricLineSpacingScaleFlow
+    ) { v0, v1, v2, v3, v4 ->
+        AppLyricPresentationSettingsState(v0, v1, v2, v3, v4)
     }
 
 private data class LyricOffsetValues(
@@ -468,7 +471,8 @@ internal fun initialAppSettingsRouteState(
             lyricBlurEnabled = true,
             lyricBlurAmount = 1.5f,
             floatingLyricsPreferences = FloatingLyricsPreferences(),
-            lyricFontScales = initialLyricFontScales
+            lyricFontScales = initialLyricFontScales,
+            lyricLineSpacingScale = DEFAULT_LYRIC_LINE_SPACING_SCALE
         ),
         lyricOffsets = AppLyricOffsetsSettingsState(
             cloudMusicLyricDefaultOffsetMs = startupPlaybackPreferences.cloudMusicLyricDefaultOffsetMs,

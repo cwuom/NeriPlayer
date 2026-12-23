@@ -60,7 +60,7 @@ internal fun ModPermissionGroup(
 /** 联网权限下面列出具体主机，用户据此判断请求会发到哪里 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModPermissionTags(permission: ModPermission, hosts: List<String>, isNew: Boolean) {
+internal fun ModPermissionTags(permission: ModPermission, hosts: List<String>, isNew: Boolean) {
     val shown = if (permission == ModPermission.Network) hosts else emptyList()
     if (shown.isEmpty() && !isNew) return
     FlowRow(

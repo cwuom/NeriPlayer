@@ -25,6 +25,11 @@ import platform.Foundation.NSURLErrorCannotFindHost
 import platform.Foundation.NSURLErrorDNSLookupFailed
 import platform.Foundation.NSURLErrorNetworkConnectionLost
 import platform.Foundation.NSURLErrorNotConnectedToInternet
+import platform.Foundation.NSURLErrorSecureConnectionFailed
+import platform.Foundation.NSURLErrorServerCertificateHasBadDate
+import platform.Foundation.NSURLErrorServerCertificateHasUnknownRoot
+import platform.Foundation.NSURLErrorServerCertificateNotYetValid
+import platform.Foundation.NSURLErrorServerCertificateUntrusted
 import platform.Foundation.NSURLErrorTimedOut
 import platform.Foundation.NSHTTPCookieAcceptPolicy
 import platform.Foundation.NSHTTPURLResponse
@@ -383,6 +388,8 @@ internal fun networkFailure(error: NSError?): IOException {
         NSURLErrorTimedOut -> java.net.SocketTimeoutException(message)
         NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet -> java.net.UnknownHostException(message)
         NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost -> java.net.ConnectException(message)
+        NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
+        NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid -> javax.net.ssl.SSLHandshakeException(message)
         else -> IOException(message)
     }
 }

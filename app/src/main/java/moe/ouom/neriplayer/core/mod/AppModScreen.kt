@@ -15,12 +15,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -37,12 +40,37 @@ internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: Lis
     suspend fun await(): JsonElement? = answer.await()
 }
 
+/** 等用户决定要不要打开一项权限或选项。只有界面上的按钮能回答它 */
+internal class ModConsentAsk(val question: ModConsent) {
+    private val answer = CompletableDeferred<ModConsentAnswer>()
+
+    fun reply(value: ModConsentAnswer) {
+        answer.complete(value)
+    }
+
+    suspend fun await(): ModConsentAnswer = answer.await()
+}
+
 /** 模组要显示给用户的内容。同一时间只有一个弹窗，后来的排队 */
 internal class AppModScreen(private val context: Context) : ModScreen {
     private val refusals = ConcurrentHashMap<ModHook, Long>()
     private val turn = Mutex()
     private val shown = MutableStateFlow<ModAsk?>(null)
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
+    private val deciding = MutableStateFlow<ModConsentAsk?>(null)
+    val consent: StateFlow<ModConsentAsk?> = deciding.asStateFlow()
+    override val visible: Boolean get() = AppFeedback.isAppVisible
+
+    /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
+    override suspend fun consent(question: ModConsent): ModConsentAnswer = turn.withLock {
+        val request = ModConsentAsk(question)
+        deciding.value = request
+        try {
+            withTimeoutOrNull(CONSENT_WAIT_MILLIS) { request.await() } ?: ModConsentAnswer.Deny
+        } finally {
+            deciding.value = null
+        }
+    }
 
     /** 带上模组名，用户才知道这句话不是应用说的。浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */
     override fun toast(modName: String, message: String) = AppFeedback.showToast(message = "$modName: $message")
@@ -113,5 +141,6 @@ internal class AppModScreen(private val context: Context) : ModScreen {
 
     private companion object {
         const val REFUSAL_QUIET_MILLIS = 4_000L
+        const val CONSENT_WAIT_MILLIS = 60_000L
     }
 }

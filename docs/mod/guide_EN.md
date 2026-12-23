@@ -146,7 +146,7 @@ neri.settings.onClick('clear', async () => {
 })
 ```
 
-Once the user has tapped the button, the function can use [dialogs and sharing](#dialogs).
+Once the user has tapped the button, the function can use [dialogs and sharing](#dialogs), or [ask them to turn on a switch](#asking-for-a-permission-or-an-option).
 
 ## 4. Network access
 
@@ -433,15 +433,21 @@ await neri.player.setSpeed(1.25)    // 0.25 to 4
 await neri.player.playSongs(songs, 0)              // replace the queue and start at this song
 await neri.player.enqueue(song, { next: true })    // right after the current song. Without next, at the end
 await neri.player.skipTo(3)
+
+// Permission: player.volume
+const volume = await neri.player.volume()          // the media volume, 0 to 1
+await neri.player.setVolume(volume / 2)            // returns the volume now
 ```
 
 Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called. `playedMs` is the time really played, without pauses and seeking, so it suits statistics.
 
 The times in `lyrics.line` and `lyrics.word` are positions in the song and include the lyric offset set by the user. Between lines you receive an empty `text` once. The times of the words are sent once per line and the script counts by itself, following seeks and speed changes, so this costs little power. Without times for words in the lyrics there is no `lyrics.word`. While a mod listens, the app loads lyrics for every song, so unsubscribe when you do not need them.
 
-`audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result.
+`audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result. It describes the whole song. To follow the sound of the moment use `neri.audio.listen`, see [Moving with the sound](./audio-live_EN.md).
 
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
+
+This is the volume the volume keys change. Phones change it in steps, so the result may differ a little from what you passed. Lowering always works. Raising adds at most a tenth, once per second for all mods together, and a change that comes too soon has no effect and returns the volume as it was. To go up a lot, add a step every second or so. Every change goes to the log. While the music plays on another device the call fails.
 
 ### The user's playlists
 
@@ -460,7 +466,7 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                        // permission: library.read. Only says that something changed
 ```
 
-These are the local playlists only. For those in accounts on other platforms see [Accounts of the built-in platforms](#accounts-of-the-built-in-platforms). The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
+These are the local playlists only. For those in accounts on other platforms see [Accounts of the built-in platforms](#accounts-of-the-built-in-platforms). The one with `favorites: true` holds the favorite songs. For renaming, sorting and deleting see [below](#changing-a-whole-playlist-saving-playlists-albums-and-artists).
 
 ```js
 neri.on('library.favorite', ({ song, favorite }) => {})     // permission: library.read. A song was added to or removed from the favorites
@@ -535,6 +541,91 @@ Wherever a song is needed you can pass one of three things:
 - A song whose platform ID you know: `{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`. `source` can be `netease`, `bilibili` (`id` is the av number, and the part goes into `partId`) or `youtube`.
 
 Songs that are not recognized are skipped, and the call fails when none is. At most 5000 songs at a time.
+
+### Changing a whole playlist, saving playlists, albums and artists
+
+```js
+// permission: library.write
+const name = await neri.library.rename(id, 'For driving')  // returns the name in use. Long names are cut, repeated ones get a number
+await neri.library.reorder(id, songs)                      // these songs come first, the others follow and none gets lost
+await neri.library.delete(id)                              // the app asks the user each time
+
+// permission: library.read. What is saved in the library, kept on the phone
+const saved = await neri.library.saved('artist')           // everything without an argument, or playlist or album
+const known = await neri.library.isSaved(item)
+const kept = await neri.library.savedSongs(item)           // the songs kept when it was saved, without going online
+
+// permission: library.write. Saving playlists and albums also needs platform.read
+await neri.library.save(item)
+await neri.library.unsave(item)
+```
+
+A saved item is `{ platform, kind, id, title, creator, songCount, coverUrl, editable: false }`, where `kind` is `playlist`, `album` or `artist`. Hand back what the app gave you, or write your own with `platform`, `kind`, `id` and `title`. This only changes the library on the phone, never what is saved in a platform account.
+
+The favorites and the local files playlist belong to the app and can neither be renamed nor deleted. Deleting only works after the user tapped a menu item or a button, and the call throws when the user says no. The app itself cannot change the cover or the description of a playlist, so there is no function for it.
+
+### What else a platform account can show
+
+```js
+// permission: platform.read
+const offers = await neri.platform.offers('netease')                  // what this platform can list
+const lists = await neri.platform.collections('netease', 'playlists') // saved playlists of other people
+const songs = await neri.platform.songsOf(lists[0])
+const today = await neri.platform.tracks('netease', 'daily')          // a ready-made list of songs
+const one = await neri.platform.song('netease', '186016')             // null when there is none
+const words = await neri.platform.lyrics(one)                         // { lyric, translated, romanized } or null
+```
+
+| What you can read | `netease` | `bilibili` | `youtube` |
+|---|---|---|---|
+| `collections` with `playlists` | Saved playlists | Followed folders and collections | Part of `neri.platform.playlists`, not told apart |
+| `collections` with `albums` | Saved albums | None | The app cannot read them |
+| `collections` with `artists` | Followed artists | The app cannot read followed uploaders | Followed artists |
+| `collections` with `recommended` | Recommended playlists | None | Playlists on Home |
+| `tracks` | `daily` picks, `cloud` files | `later`, the watch-later list | None |
+| `lyrics` | Yes | No | Yes |
+
+Asking for something a platform does not have throws and names what it can list. You get a complete list or an error, never a shortened one, so it is safe to compare lists. The app has no way to read what was recently played on the platforms themselves, so look at the listening history below. Results never contain user ids, phone numbers or sign-in details.
+
+### Listening history
+
+Permission: `history.read`. Read only, nothing can be changed or deleted. For a complete example see [listening-report.js](./examples/listening-report.js).
+
+```js
+const total = await neri.history.summary({ days: 30 })
+// { songs, artists, albums, plays, listenMs, activeDays, firstAt, weekdays, hours, undated }
+
+const page = await neri.history.records({ from: '2026-01-01', to: '2026-01-31' })
+// { items: [{ day, song, plays, listenMs, firstAt, lastAt }], next }
+
+const top = await neri.history.songs({ days: 365, sort: 'plays', limit: 20 })    // sort: plays, time, recent, first
+const artists = await neri.history.artists({ days: 365, sort: 'time' })          // { items: [{ name, songs, plays, listenMs, coverUrl }], next }
+const albums = await neri.history.albums()
+const days = await neri.collect((after) => neri.history.days({ days: 365, after }))
+const plays = await neri.history.of(song)                                        // null when never played. A list gives a list
+```
+
+- Name a period with `days` (the last few days, including today) or with `from` and `to`, both included. Without them you get everything.
+- Except for `summary` and `of`, you get one page at a time, 100 entries unless you say otherwise and 500 at most. Pass `next` on as `after`. `null` means there is no more. `neri.collect` reads every page for you and also works with `neri.downloads.list`.
+- A song has one entry per day, there is no finer log. Some very old records have no day. `undated` is `true` then, and numbers by day add up to less.
+- The database does the sums, so do not read every record to add them up. Each mod can read 1200 times an hour.
+- A trial run in the editor or by an AI tool gets made-up sample records. If the mod asks for `history.read`, the script is started separately for the trial. Variables and timers begin from scratch and never mix with normal use, and the app goes back to a normal start a little later or on the next use. Only `neri.storage` is shared by both. AI tools can see what you write to the log, so do not print real records.
+
+### Downloaded songs
+
+```js
+// permission: downloads.read
+const page = await neri.downloads.list({ query: 'Jay Chou' })  // latest first, also one page at a time
+// { items: [{ song, sizeBytes, format, downloadedAt }], next, songs, sizeBytes }, the last two count everything that matches
+const there = await neri.downloads.has(song)
+await neri.player.playSongs(page.items.map((it) => it.song))   // the app uses the downloaded files by itself
+
+// permission: downloads.write. The app lists the songs and asks the user each time
+const started = await neri.downloads.start(songs)              // up to 200, songs you already have are skipped
+const deleted = await neri.downloads.delete(songs)             // up to 500, the files are gone for good
+```
+
+A mod does not know where the files are and cannot read them. Downloading and deleting only work after the user tapped a menu item or a button, and the call throws when the user says no. The user picks the download quality in the settings.
 
 ## 8. Hooks: stepping in before the app acts
 
@@ -708,6 +799,46 @@ Dialogs, copying, sharing and opening pages need the user to have just tapped a 
 
 One tap can run for at most 5 minutes, including the time spent waiting for the user.
 
+### Asking for a permission or an option
+
+The user can turn off any permission. When they tapped your menu item or button and it needs one that is off, the app asks them once and goes on after a yes. You write no code for this.
+
+To explain why first, or when you need several, ask ahead:
+
+```js
+if (!await neri.permissions.request('player.volume', 'To turn the volume down slowly')) return
+await neri.player.setVolume(0.2)
+```
+
+You can ask for a switch of your own in the same way. It only works for settings whose `type` is `switch`:
+
+```js
+if (await neri.settings.request('notify', 'To tell you when it is done')) await neri.ui.toast('Done')
+```
+
+Both resolve to whether the item is on now, and show nothing when it already is. The app draws the dialog and describes the permission in its own words. Your reason is shown apart from that, up to 120 characters.
+
+- You can only ask for permissions listed in the manifest. Others fail at once.
+- The first two times the user can allow or refuse. From the third time on they can also choose not to be asked again, and then only they can turn it on, from the details page of the mod.
+- The question appears only while the user waits for you: after a tap on a menu item or button, or on a page of your source (search, playlists, Explore, sign-in). In the latter case each item is asked for once until the app is closed.
+- Events, hooks, scheduled tasks, stream addresses and lyrics never ask. The call fails when the permission is off, and `request` resolves to `false`.
+- After a refusal nothing else is asked for the same tap, and no dialog can open either. The same goes when the user closes one of your dialogs. To explain something, use `neri.ui.toast`. No answer within a minute counts as a refusal.
+- `network.lan` is never asked for automatically, so request it yourself.
+
+`neri.permissions.state('player.volume')` only looks: `granted` is on, `denied` is off, and `blocked` is off with the user having chosen not to be asked again.
+
+### Vibration
+
+Permission: `ui.vibrate`. Resolves to whether the phone vibrated.
+
+```js
+await neri.ui.vibrate()              // click, like a button. Also tick, confirm, heavy
+await neri.ui.vibrate(40)            // 40 milliseconds
+await neri.ui.vibrate([60, 80, 60])  // on, off, on
+```
+
+At most 1 second in 9 parts at a time, and 3 seconds within any 10. Beyond that it resolves to `false`. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
+
 ## 10. Icons
 
 Permission: `ui.icon`. Feature name: `ui.icon`.
@@ -790,6 +921,8 @@ The app provides these variables. You get the ones you declare:
 | `uniform float time;` | Seconds since the picture was opened |
 | `uniform float level;` | Current volume, 0 to 1, already smoothed |
 | `uniform float beat;` | The beat. Jumps to 1 on a drum hit, then falls slowly |
+| `uniform shader spectrum;` | The spectrum of what is playing, see [Moving with the sound](./audio-live_EN.md#drawing-it-in-a-shader) |
+| `uniform shader waveform;` | The waveform of what is playing, same page |
 | `uniform half4 accent;` | The theme color |
 | `uniform float dark;` | 1 on dark screens, 0 on light ones. Always 1 on the player page |
 
@@ -905,13 +1038,17 @@ The standard `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and 
 
 **Read the log.** **Log** on the details page contains the output of `console.log`, `console.warn` and `console.error`, along with uncaught errors and their line numbers. It keeps the last 300 lines, each up to 4096 characters, and is cleared when the app exits.
 
+**Read the activity.** **Activity** on the details page is recorded by the app, without any code of yours: when your mod was asked to do something, which requests it made meanwhile, which site it reached, which permission it used, how long it took, what was refused and why. Look here first when something is slow or does not react. Needless requests stand out at once. Repeated events share one entry with a count and an average time. The **Log** panel of the editor opens it too.
+
+Users see the same page, so do only what your `@description` says. It holds no contents, address parameters, form values or sign-in data, and no error text of your script, only the line number. A script can neither read nor change it.
+
 **Write on a computer.** Put [neri-mod.d.ts](./neri-mod.d.ts) next to your script and create a `jsconfig.json`. VS Code then offers completion and type checking:
 
 ```json
 { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
 ```
 
-**When a permission is not allowed.** The matching call throws an error whose `error.code` is `denied:` followed by the permission name.
+**When a permission is not allowed.** After a tap on a menu item or button the app [asks the user once](#asking-for-a-permission-or-an-option). When they refuse, or nobody is waiting, the matching call throws an error whose `error.code` is `denied:` followed by the permission name.
 
 ```js
 try {
@@ -941,13 +1078,22 @@ try {
 | Titles, artists and other text | 512 characters |
 | Visual effects | At most 3 layers on the player page, 1 on the cover |
 | Icons | At most 64 layers each |
+| The sound that is playing | At most 30 frames a second, 128 bands and 256 waveform points, see [Moving with the sound](./audio-live_EN.md) |
 | Messages | 200 characters |
 | Dialogs | 500 items, or 20 fields |
+| Reason for asking for a permission | 120 characters |
+| Vibration | 1 second in 9 parts at a time, 3 seconds within 10 |
+| Volume | Raised by at most a tenth, once per second. 10 changes per second in total |
 | Songs handed to the app at a time | 5000 |
 | Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name |
 | Scheduled tasks | 10, every 0.5 to 720 hours |
 | Sign-in | 80 characters for the account name, 65536 for a renewed `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
+| [Sound effects](./audio-effects_EN.md) | 16 nodes per mod, 2 of them reverbs, and 32 nodes for all mods together |
+| Listening history and downloads | 500 entries per page; 500 songs per lookup; `neri.collect` reads up to 100,000 entries |
+| Reads per hour | 1200 for the listening history; 600 for `collections`, `tracks`, `songsOf`, `song` and `lyrics` together |
+| Downloading and deleting | 200 songs per download, 500 per deletion |
 | Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
+| Activity | The latest 200 entries, plus up to 60 changes, refusals, new sites and permission changes. At most 100 are written to disk |
 
 When several mods change the same part of the appearance, the one turned on last takes effect.

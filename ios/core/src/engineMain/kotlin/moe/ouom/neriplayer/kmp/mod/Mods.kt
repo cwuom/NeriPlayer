@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModFiles
+import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.disableAllModsOffline
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -61,7 +63,7 @@ class Mods internal constructor(
     /** 告诉模组正在唱哪一行 */
     val lines: ModLyricLines,
     val downloads: ModDownloads,
-    ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
+    readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
 
@@ -70,12 +72,16 @@ class Mods internal constructor(
 
     val ports: ModOpenPorts = ModOpenPorts(manager, ownPorts, ui)
 
+    /** 每个模组做过什么 */
+    val activity: ModActivity = ModActivity(manager, ui, screen.isShown, readManual)
+
     /** 启动时调用一次。只读一份索引，没有打开的模组时不会启动脚本引擎 */
     fun start(surface: ModSurface) {
         screen.surface = surface
         work.launch { manager.load() }
         work.launch { manager.keepTasks() }
         work.launch { manager.keepServers() }
+        work.launch { manager.keepListening() }
         connect()
     }
 
@@ -84,8 +90,19 @@ class Mods internal constructor(
         manager.mods.map { manager.answering(ModHook.LoadLyrics) }.distinctUntilChanged().drop(1).collect { onChange() }
     })
 
-    /** 回到前台时调用，按日期生效的外观随之切换 */
-    fun refreshToday() = manager.refreshToday()
+    /** 应用到了用户眼前或者退到后台时调用。回来时按日期生效的外观随之切换 */
+    fun visibilityChanged(isShown: Boolean) {
+        screen.isShown.value = isShown
+        if (isShown) manager.refreshToday() else manager.traces.saveAll()
+    }
+
+    /** 用户在询问里打开了一个选项，正显示着这个模组设置的页面要重新读一次 */
+    fun observeAgreed(onChange: (String) -> Unit): Subscription = Subscription(ui.launch { manager.agreedOptions.collect { onChange(it) } })
+
+    /** 撤销“不再提示”，模组下次用到时重新从头问起 */
+    fun askAgain(id: String, wish: ModMuted) {
+        manager.find(id)?.let { ModWish.find(it.manifest, wish.key) }?.let { manager.askAgain(id, it) }
+    }
 
     fun observe(onChange: (List<ModInfo>) -> Unit): Subscription = Subscription(ui.launch {
         manager.mods.map { mods -> mods.map(InstalledMod::info) }.distinctUntilChanged().collect { onChange(it) }

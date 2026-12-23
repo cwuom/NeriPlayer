@@ -9,6 +9,7 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/LyricEntry.kt
 np-submodule/accompanist-lyrics-core/src/commonMain/kotlin/**/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/PlaybackSoundModels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/*.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/chain/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/skip/BiliSponsorBlockSegment.kt
 modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/skip/BiliSponsorBlockSkipPolicy.kt
 modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/progress/LongFormPlaybackProgressPolicy.kt
