@@ -20,8 +20,6 @@
     <string name="config_import_warning_download_directory">Download folder wasn\'t accessible and was skipped</string>
     <string name="config_import_warning_invalid_setting_values">Some settings were invalid and were skipped or adjusted</string>
     <string name="playlist_backup_date">Backup date: %s</string>
-    <string name="playlist_analyzing">Analyzing differences…</string>
-    <string name="playlist_analysis_failed">Analysis failed: %s</string>
     <string name="sync_title">Sync</string>
     <string name="sync_database_version_title">Sync database version</string>
     <string name="sync_database_version_legacy">Legacy</string>
@@ -68,8 +66,6 @@
     <string name="sync_data_saver_warning_title">Change Data Saver?</string>
     <string name="sync_data_saver_warning_message">This may cause sync inconsistencies. Continue?</string>
     <string name="sync_data_saver_warning_confirm">Continue</string>
-    <string name="sync_diff_failed">Diff analysis failed</string>
-    <string name="sync_analysis_progress">Analysis progress</string>
     <string name="backup_import_failed">Playlist import failed</string>
     <string name="backup_export_failed">Playlist export failed</string>
     <string name="sync_config_desc">Configure sync</string>

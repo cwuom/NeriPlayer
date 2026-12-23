@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Папка загрузок недоступна и пропущена</string>
     <string name="config_import_warning_invalid_setting_values">Неверные настройки пропущены или исправлены</string>
     <string name="playlist_backup_date">Дата копии: %s</string>
-    <string name="playlist_analyzing">Анализ различий…</string>
-    <string name="playlist_analysis_failed">Ошибка анализа: %s</string>
     <string name="sync_title">Синхронизация</string>
     <string name="sync_database_version_title">Версия базы синхронизации</string>
     <string name="sync_database_version_legacy">Старая</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Изменить экономию трафика?</string>
     <string name="sync_data_saver_warning_message">Это может привести к расхождениям. Продолжить?</string>
     <string name="sync_data_saver_warning_confirm">Продолжить</string>
-    <string name="sync_diff_failed">Ошибка анализа различий</string>
-    <string name="sync_analysis_progress">Ход анализа</string>
     <string name="backup_import_failed">Ошибка импорта плейлистов</string>
     <string name="backup_export_failed">Ошибка экспорта плейлистов</string>
     <string name="sync_config_desc">Настройте синхронизацию</string>

@@ -203,7 +203,6 @@ class BackupRestoreViewModel internal constructor(
     internal class BackupRestoreStrings private constructor() {
         val exportProgress: UiText = UiText.Resource(CoreCommonR.string.playlist_export_progress)
         val importProgress: UiText = UiText.Resource(CoreCommonR.string.playlist_importing)
-        val analysisProgress: UiText = UiText.Resource(CoreCommonR.string.playlist_analyzing)
 
         fun exportSuccess(fileName: String): UiText =
             feedbackValue(UiText.Resource(CoreCommonR.string.playlist_export_success), fileName)
@@ -230,9 +229,6 @@ class BackupRestoreViewModel internal constructor(
         fun importFailed(message: Any?): UiText =
             feedbackValue(UiText.Resource(CoreCommonR.string.playlist_import_failed), message ?: "")
 
-        fun analysisFailed(message: String): UiText =
-            UiText.Resource(CoreCommonR.string.playlist_analysis_failed, listOf(message))
-
         companion object {
             fun create(): BackupRestoreStrings {
                 return BackupRestoreStrings()
@@ -248,16 +244,12 @@ data class BackupRestoreUiState(
     val currentPlaylistCount: Int = 0,
     val isExporting: Boolean = false,
     val isImporting: Boolean = false,
-    val isAnalyzing: Boolean = false,
     val exportProgress: UiText? = null,
     val importProgress: UiText? = null,
-    val analysisProgress: UiText? = null,
     val lastExportSuccess: Boolean? = null,
     val lastExportMessage: UiText? = null,
     val lastImportSuccess: Boolean? = null,
-    val lastImportMessage: UiText? = null,
-    val differenceAnalysis: BackupManager.DifferenceAnalysis? = null,
-    val lastAnalysisError: UiText? = null
+    val lastImportMessage: UiText? = null
 )
 
 internal fun interface PlaylistCountSourceFactory {

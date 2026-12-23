@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Dossier de téléchargement inaccessible, ignoré</string>
     <string name="config_import_warning_invalid_setting_values">Certains paramètres non valides ont été ignorés ou ajustés</string>
     <string name="playlist_backup_date">Sauvegarde du : %s</string>
-    <string name="playlist_analyzing">Analyse des différences…</string>
-    <string name="playlist_analysis_failed">Échec de l’analyse : %s</string>
     <string name="sync_title">Synchroniser</string>
     <string name="sync_database_version_title">Version de la base de synchro</string>
     <string name="sync_database_version_legacy">Ancienne</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Changer ce mode ?</string>
     <string name="sync_data_saver_warning_message">Des incohérences de synchro sont possibles. Continuer ?</string>
     <string name="sync_data_saver_warning_confirm">Continuer</string>
-    <string name="sync_diff_failed">Échec de l’analyse des écarts</string>
-    <string name="sync_analysis_progress">Progression de l’analyse</string>
     <string name="backup_import_failed">Échec de l’importation</string>
     <string name="backup_export_failed">Échec de l’exportation</string>
     <string name="sync_config_desc">Configurer la synchro</string>
