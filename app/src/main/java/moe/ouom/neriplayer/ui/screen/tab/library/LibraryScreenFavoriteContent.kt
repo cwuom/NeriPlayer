@@ -67,7 +67,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -113,6 +112,7 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -144,7 +144,7 @@ internal fun FavoritePlaylistList(
         }
     }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val importState by importViewModel.uiState.collectAsStateWithLifecycle()
     val importFeedback = when (importState.error) {
         FollowedArtistImportError.LOGIN_REQUIRED -> stringResource(CoreCommonR.string.library_artist_import_login)

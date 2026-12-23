@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -21,13 +20,14 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListI
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** [hideUnusedNetease] 为 true 时，没有把收藏同步到网易云就不显示这一项 */
 @Composable
 internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<NeteaseFavoriteSyncResult?>(null) }

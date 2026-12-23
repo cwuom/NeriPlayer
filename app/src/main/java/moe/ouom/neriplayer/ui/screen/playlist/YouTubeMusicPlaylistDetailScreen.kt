@@ -69,7 +69,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +124,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import kotlin.random.Random
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -171,7 +171,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query

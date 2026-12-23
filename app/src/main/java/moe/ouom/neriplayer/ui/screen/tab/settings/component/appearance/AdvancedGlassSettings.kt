@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -64,6 +63,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.settings.route.AppAppearanceSettingsActions
 import moe.ouom.neriplayer.ui.settings.route.AppVisualBlurSettingsState
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** Everything that decides how glass surfaces look; what a device cannot draw is hidden or greyed out. */
 @Composable
@@ -178,7 +178,7 @@ private fun CleanStyleSwitchItem(
     enabledFlow: Flow<Boolean>,
     onEnabledChange: suspend (Boolean) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val stored by enabledFlow.collectAsStateWithLifecycle(initialValue = true)
     // 设置页渲染在应用主题之内，当前风格直接取自主题，免去再订阅一次存储
     val available = NeriDesign.isClean

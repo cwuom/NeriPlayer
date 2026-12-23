@@ -42,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,6 +76,7 @@ import org.burnoutcrew.reorderable.SpringDragCancelledAnimation
 import org.burnoutcrew.reorderable.rememberReorderableLazyListState
 import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val QueueSheetMaxHeightFraction = 0.9f
 internal val NowPlayingQueueReorderAutoScrollMaxPerFrame = 2.dp
@@ -345,7 +345,7 @@ internal fun NowPlayingQueueSheet(
     exportFeedback: QueueExportFeedback? = null
 ) {
     val context = LocalContext.current
-    val screenScope = rememberCoroutineScope()
+    val screenScope = rememberStorageSafeScope()
     val localPlaylistRepo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val dislikedSongRepo = remember { AppContainer.dislikedSongRepo }
     val dislikedKeys by dislikedSongRepo.dislikedKeysFlow

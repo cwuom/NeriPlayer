@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +39,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateReleaseNotes
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
@@ -51,7 +51,7 @@ import moe.ouom.neriplayer.util.platform.tryStartActivity
 internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
     val context = LocalContext.current
     val manager = remember(context) { AppUpdateManager.get(context.applicationContext) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val isResumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(Lifecycle.State.RESUMED)
     var offer by remember { mutableStateOf<AppUpdateCandidate?>(null) }
