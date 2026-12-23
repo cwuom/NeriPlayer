@@ -277,12 +277,7 @@ internal class AudioDownloadFileTransfer(
             }
             if (
                 appending &&
-                !AudioDownloadTransferPolicy.isResumeResponseCompatible(
-                    resumeFingerprint,
-                    responseHeaders,
-                    range.total,
-                    request.contentId
-                )
+                !AudioDownloadTransferPolicy.isResumeResponseCompatible(resumeFingerprint, responseHeaders, range.total, request.contentId)
             ) {
                 hooks.withWorkingFileMutation(
                     songKey,
