@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">İçerik ve keşif</string>
+    <string name="youtube_featured_playlists">Öne çıkan listeler</string>
+    <string name="youtube_community_playlists">Topluluk listeleri</string>
+    <string name="youtube_home_no_items">İçerik ayarlarınızla eşleşen bir şey yok</string>
+    <string name="youtube_explore_no_playlists">Gösterilecek liste yok. Arama yapmayı deneyin.</string>
+    <string name="international_home_all">Tümü</string>
+    <string name="international_home_offline">Çevrimdışı modu</string>
+    <string name="international_home_disabled">YouTube Music kapalı</string>
+    <string name="international_home_open_general">Genel ayarları aç</string>
+    <string name="international_home_no_category">Şimdiye kadar yüklenen önerilerde eşleşme yok.</string>
+    <string name="international_home_no_history">Son dinlenen yok</string>
+    <string name="youtube_sign_in">YouTube\'da oturum aç</string>
+    <string name="home_feed_failed_title">Öneriler yüklenemedi</string>
+    <string name="home_feed_empty_title">Henüz öneri yok</string>
+    <string name="home_feed_offline_hint">Çevrimiçi önerileri görmek için çevrimdışı modunu kapatın.</string>
+    <string name="home_feed_disabled_hint">Önerileri görmek için Ayarlar\'da YouTube\'u açın</string>
+    <string name="home_feed_retry">Tekrar dene</string>
+</resources>

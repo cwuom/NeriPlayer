@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">트래픽 관리</string>
+    <string name="settings_traffic_management_desc">데이터 사용량 및 모바일 데이터 경고</string>
+    <string name="settings_mobile_data_high_risk_prompt">모바일 데이터에서 위험 작업 알림</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">모바일 데이터로 다운로드하거나 Wi-Fi가 끊기면 확인</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">모바일 데이터에서도 기존 음질 설정 사용</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Wi-Fi와 같은 음질 사용</string>
+    <string name="settings_mobile_data_netease_audio_quality">NetEase 모바일 데이터 음질</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTube 모바일 데이터 음질</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibili 모바일 데이터 음질</string>
+    <string name="settings_mobile_data_downgrade_quality">모바일 데이터 음질 낮추기</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">모바일 데이터나 로밍에서 낮은 음질 사용</string>
+    <string name="traffic_period_empty">이 기간의 데이터 사용 통계가 없습니다</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">모바일 데이터</string>
+    <string name="traffic_roaming">로밍</string>
+    <string name="traffic_playback_network">재생 네트워크 사용량</string>
+    <string name="traffic_download_network">다운로드 네트워크 사용량</string>
+    <string name="traffic_cache_hit_bytes">캐시 적중 용량</string>
+    <string name="traffic_cache_hit_rate">캐시 적중률</string>
+    <string name="traffic_total_network">총 네트워크 사용량</string>
+    <string name="traffic_stats_clear">트래픽 통계 지우기</string>
+    <string name="traffic_stats_clear_title">트래픽 통계를 지울까요?</string>
+    <string name="traffic_stats_clear_message">모든 데이터 사용 통계를 삭제할까요?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">모바일 데이터</string>
+    <string name="traffic_risk_network_roaming">로밍 네트워크</string>
+    <string name="traffic_risk_download_title">다운로드 확인</string>
+    <string name="traffic_risk_download_single_message">%1$s에 연결되어 있습니다. “%2$s” 다운로드는 데이터를 많이 사용할 수 있습니다.</string>
+    <string name="traffic_risk_download_confirm">계속 다운로드</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi 연결 끊김</string>
+    <string name="mobile_data_download_wait_wifi">Wi-Fi 기다리기</string>
+    <string name="mobile_data_download_cancel_all">모든 작업 취소</string>
+</resources>

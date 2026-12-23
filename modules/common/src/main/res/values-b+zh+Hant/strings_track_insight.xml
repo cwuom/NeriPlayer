@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">歡樂</string>
+    <string name="music_mood_energetic">動感</string>
+    <string name="music_mood_euphoric">亢奮</string>
+    <string name="music_mood_passionate">激昂</string>
+    <string name="music_mood_confident">自信</string>
+    <string name="music_mood_sweet">甜蜜</string>
+    <string name="music_mood_romantic">浪漫</string>
+    <string name="music_mood_healing">療癒</string>
+    <string name="music_mood_relaxed">放鬆</string>
+    <string name="music_mood_calm">安靜</string>
+    <string name="music_mood_dreamy">夢幻</string>
+    <string name="music_mood_longing">思念</string>
+    <string name="music_mood_lonely">孤獨</string>
+    <string name="music_mood_sad">傷感</string>
+    <string name="music_mood_heartbroken">心碎</string>
+    <string name="music_mood_melancholy">憂鬱</string>
+    <string name="music_mood_tense">緊張</string>
+    <string name="track_insight_jump_to_chorus">跳到副歌</string>
+    <string name="track_insight_mood_title">音樂情緒</string>
+    <string name="track_insight_mood_coverage">已辨識 %1$s / %2$s 首</string>
+    <string name="track_insight_mood_tags">曲風與標籤</string>
+    <string name="track_insight_mood_spectrum">情緒分布：%1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">來源：%1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">來源：副歌 %1$s，情緒 %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">副歌 %1$s</string>
+</resources>

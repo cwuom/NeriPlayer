@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">앱 업데이트</string>
+    <string name="settings_app_update_desc">자동 확인, 채널, 증분 업데이트</string>
+    <string name="settings_app_update_check">자동으로 확인</string>
+    <string name="settings_app_update_check_desc">실행 시 새 버전 확인</string>
+    <string name="settings_app_update_channel">업데이트 채널</string>
+    <string name="settings_app_update_channel_desc">받을 빌드 종류</string>
+    <string name="settings_app_update_delta">증분 업데이트</string>
+    <string name="settings_app_update_delta_desc">변경된 부분만 다운로드</string>
+</resources>

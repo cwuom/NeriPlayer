@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Tìm bài hát, video hoặc nhà sáng tạo trên Bilibili</string>
+    <string name="explore_offline_disabled">Bạn đang ngoại tuyến. Khám phá sẽ trở lại khi có mạng.</string>
+    <string name="tag_all">Tất cả</string>
+    <string name="tag_pop">Pop</string>
+    <string name="tag_soundtrack">Nhạc phim</string>
+    <string name="tag_chinese">Nhạc Hoa</string>
+    <string name="tag_nostalgia">Hoài niệm</string>
+    <string name="tag_rock">Rock</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">Âu Mỹ</string>
+    <string name="tag_fresh">Tươi mới</string>
+    <string name="tag_night">Ban đêm</string>
+    <string name="tag_children">Thiếu nhi</string>
+    <string name="tag_folk">Dân ca</string>
+    <string name="tag_japanese">Tiếng Nhật</string>
+    <string name="tag_romantic">Lãng mạn</string>
+    <string name="tag_study">Học tập</string>
+    <string name="tag_korean">Tiếng Hàn</string>
+    <string name="tag_work">Làm việc</string>
+    <string name="tag_electronic">Điện tử</string>
+    <string name="tag_cantonese">Tiếng Quảng Đông</string>
+    <string name="tag_dance">Nhạc nhảy</string>
+    <string name="tag_sad">Buồn</string>
+    <string name="tag_game">Trò chơi</string>
+    <string name="tag_afternoon_tea">Trà chiều</string>
+    <string name="tag_healing">Chữa lành</string>
+    <string name="tag_rap">Rap</string>
+    <string name="tag_light_music">Nhạc nhẹ</string>
+    <string name="explore_exit_selection">Thoát chọn</string>
+    <string name="explore_select_all">Chọn tất cả</string>
+    <string name="explore_deselect_all">Bỏ chọn tất cả</string>
+    <string name="explore_export_to_playlist">Xuất sang danh sách phát</string>
+</resources>

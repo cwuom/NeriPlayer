@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">선택한 %d곡은 NetEase 곡이 아니어서 동기화하지 않았습니다</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">선택한 %d곡은 NetEase 곡이 아니어서 동기화할 수 없습니다.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">나머지 %d곡을 “%s”에 동기화할까요?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">%d개 선택됨</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">%d곡 선택됨</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">%d곡을 삭제할까요? 되돌릴 수 없습니다.</item>
+    </plurals>
+</resources>

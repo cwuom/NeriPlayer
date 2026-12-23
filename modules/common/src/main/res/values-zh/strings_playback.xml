@@ -139,7 +139,6 @@
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA 无损投送</string>
-    <string name="dlna_local_output">本机播放</string>
     <string name="dlna_switch_to_local">切回本机</string>
     <string name="dlna_scan_devices">扫描设备</string>
     <string name="dlna_scanning">正在搜索局域网设备…</string>

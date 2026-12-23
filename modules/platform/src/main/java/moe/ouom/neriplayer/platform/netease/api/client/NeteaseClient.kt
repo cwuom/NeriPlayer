@@ -636,7 +636,7 @@ class NeteaseClient internal constructor(
 
         builder.url(reqUrl)
 
-        when (method.uppercase(Locale.getDefault())) {
+        when (method.uppercase(Locale.ROOT)) {
             "POST" -> {
                 val formBodyBuilder = FormBody.Builder(StandardCharsets.UTF_8)
                 bodyParams.forEach { (k, v) -> formBodyBuilder.add(k, v) }
@@ -666,7 +666,7 @@ class NeteaseClient internal constructor(
 
     private fun readResponseString(response: Response): String {
         val responseBody = response.body
-        val encoding = response.header("Content-Encoding")?.lowercase(Locale.getDefault())
+        val encoding = response.header("Content-Encoding")?.lowercase(Locale.ROOT)
         val bytes = when (encoding) {
             "br" -> BrotliInputStream(responseBody.byteStream()).use {
                 it.readBytesLimited(MAX_RESPONSE_BYTES)

@@ -214,6 +214,14 @@ class DownloadProgressComponentsTest {
             CoreCommonR.string.download_waiting_network_recovery,
             downloadTaskStatusLabelRes(task(DownloadStatus.WAITING_NETWORK, progress(DownloadStage.WAITING_RETRY)))
         )
+        assertEquals(
+            CoreCommonR.string.download_waiting_wifi,
+            downloadTaskStatusLabelRes(task(DownloadStatus.WAITING_NETWORK), onMobileData = true)
+        )
+        assertEquals(
+            CoreCommonR.string.download_waiting_network_recovery,
+            downloadTaskStatusLabelRes(task(DownloadStatus.WAITING_NETWORK), onMobileData = false)
+        )
         assertNull(downloadTaskStatusLabelRes(task(DownloadStatus.DOWNLOADING, progress(DownloadStage.TRANSFERRING))))
         assertEquals(
             CoreCommonR.string.download_failed_source_unavailable,

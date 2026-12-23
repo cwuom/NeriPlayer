@@ -554,7 +554,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 #### Home, search, and platforms
 
 - `Explore` combines NetEase curated playlists, YouTube Music playlists, and platform-specific NetEase / Bilibili / YouTube Music search. It does not do mixed search.
-- In the default Chinese mode, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. International mode prioritizes YouTube Music home shelves.
+- With the region set to mainland China, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. With the International region it prioritizes YouTube Music home shelves.
 - The QQ Music entry in `Library` is still a placeholder.
 - Local artist categories are aggregated from the display artists of imported or saved local songs. They are not an online artist directory.
 - NetEase artist detail depends on NetEase artist metadata and endpoints.
@@ -748,7 +748,7 @@ Use this for cover, lyrics, and track info completion.
    - `SettingsPlaybackControlLayout.kt`: dialog state and preference change decisions for playback control position and size.
    - `SettingsPersonalizationContent.kt`: personalization and lyric appearance cards, each subscribing to the settings flow independently.
 7. When adding or renaming a setting, also update:
-   - localized strings
+   - strings in all 15 languages. `values/` is English, Simplified Chinese is in `values-zh/`, and lint fails when any language is missing one. Text shown only in debug builds goes into resource files with `debug` in the name, in English and Chinese only
    - `SettingsSearchIndex.kt` keywords
    - Settings page visibility / filter tests
    - `AutoSettingsGeneratedTest`

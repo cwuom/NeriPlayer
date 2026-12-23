@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">全期間</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">過去%1$d日間</item>
+    </plurals>
+    <string name="stats_custom_dates">期間を指定</string>
+    <string name="stats_previous_period">前の期間</string>
+    <string name="stats_next_period">次の期間</string>
+    <string name="stats_overview_tab">概要</string>
+    <string name="stats_tracks_tab">曲ランキング</string>
+    <string name="stats_top_duration">再生時間ランキング</string>
+    <string name="stats_recent_counts">最近再生した曲の再生回数</string>
+    <string name="stats_first_counts">最初に再生した曲の再生回数</string>
+    <string name="stats_jump_to_date">日付に移動</string>
+    <string name="stats_date_start">開始日</string>
+    <string name="stats_date_end">終了日</string>
+    <string name="stats_date_single">日付</string>
+    <string name="stats_date_choose">日付を選択</string>
+    <string name="stats_date_keyboard">日付を入力</string>
+    <string name="stats_date_calendar">カレンダーを開く</string>
+    <string name="stats_date_previous_month">前の月</string>
+    <string name="stats_date_next_month">次の月</string>
+    <string name="stats_date_format_example">入力例：%1$s</string>
+    <string name="stats_date_invalid">無効な日付です</string>
+    <string name="stats_date_too_early">%1$s以降の日付を選んでください</string>
+    <string name="stats_date_future">未来の日付は指定できません</string>
+    <string name="stats_date_reversed">終了日は開始日以降にしてください</string>
+    <string name="stats_date_missing_start">先に開始日を入力してください</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">홈</string>
+    <string name="nav_explore">탐색</string>
+    <string name="nav_library">보관함</string>
+    <string name="nav_settings">설정</string>
+    <string name="nav_debug">디버그</string>
+    <string name="launcher_shortcut_continue_short">이어 재생</string>
+    <string name="launcher_shortcut_continue_long">이어서 재생</string>
+    <string name="launcher_shortcut_explore_short">탐색</string>
+    <string name="launcher_shortcut_explore_long">탐색 열기</string>
+    <string name="launcher_shortcut_library_short">보관함</string>
+    <string name="launcher_shortcut_library_long">보관함 열기</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">셔플</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">즐겨찾기 셔플</string>
+    <string name="launcher_shortcut_no_resumable_queue">이어 재생할 항목이 없습니다</string>
+    <string name="launcher_shortcut_favorites_empty">재생할 수 있는 즐겨찾기 곡이 없습니다</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">맨 위로 스크롤</string>
+</resources>

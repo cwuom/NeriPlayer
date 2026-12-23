@@ -37,18 +37,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalContext
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stats.TrackStat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.util.format.formatDateTime
 
 /**
  * 模块二 听歌记录。
@@ -71,10 +69,9 @@ internal fun SongEncyclopediaListeningSection(song: SongItem) {
     // 本机没有任何收听记录时整段隐藏，不显示「暂无」，也不用空态误导用户。
     if (stat.playCount <= 0 && stat.totalListenMs <= 0L) return
 
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    val dateFormat = remember(locale) { SimpleDateFormat("yyyy/MM/dd HH:mm", locale) }
-    val firstPlayedText = remember(stat.firstPlayedAt, dateFormat) {
-        dateFormat.format(Date(stat.firstPlayedAt))
+    val context = LocalContext.current
+    val firstPlayedText = remember(stat.firstPlayedAt, context) {
+        formatDateTime(context, stat.firstPlayedAt)
     }
     val totalSeconds = stat.totalListenMs / 1000
     val totalHours = totalSeconds / 3600

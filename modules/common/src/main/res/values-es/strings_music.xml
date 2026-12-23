@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Artista desconocido</string>
+    <string name="music_get_detail_failed">Error al obtener detalles</string>
+    <string name="music_edit_info">Editar información</string>
+    <string name="music_edit_cover">Editar portada</string>
+    <string name="music_edit_title">Editar título</string>
+    <string name="music_edit_artist">Editar artista</string>
+    <string name="music_cover_url">URL de la portada</string>
+    <string name="music_cover_url_hint">Escribe la URL de la imagen</string>
+    <string name="music_auto_fill">Autocompletar</string>
+    <string name="music_auto_fill_custom_title">Nombre personalizado</string>
+    <string name="music_auto_fill_custom_title_hint">Escribe el nombre para buscar y completar</string>
+    <string name="music_save_changes">Guardar</string>
+    <string name="music_select_result">Selecciona un resultado</string>
+    <string name="music_edit_lyrics">Editar letra</string>
+    <string name="music_auto_fill_select">Elige qué completar</string>
+    <string name="music_auto_fill_lyrics">Completar letra</string>
+    <string name="music_auto_fill_cover">Completar portada</string>
+    <string name="music_auto_fill_title">Completar título</string>
+    <string name="music_auto_fill_artist">Completar artista</string>
+    <string name="cover_download_unavailable">No hay portada para descargar</string>
+    <string name="cover_download_success">Portada guardada: %s</string>
+    <string name="cover_download_failed">No se pudo guardar la portada: %s</string>
+    <string name="music_cover_import_failed">No se pudo importar la imagen</string>
+    <string name="cover_download_permission_required">Concede permiso de almacenamiento para guardar portadas</string>
+    <string name="cover_preview_unavailable">No hay portada para ver</string>
+    <string name="cover_preview_title">Portada</string>
+    <string name="cover_preview_image_content_description">Portada a tamaño completo</string>
+    <string name="cover_preview_image_content_description_named">Portada de %s a tamaño completo</string>
+    <string name="cover_preview_zoom_hint">Pellizca para ampliar · Arrastra para explorar</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Restablecer zoom</string>
+    <string name="music_view_album">Ver álbum %s</string>
+</resources>

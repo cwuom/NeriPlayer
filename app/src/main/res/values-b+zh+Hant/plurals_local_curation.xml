@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">%d 首本機歌曲</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">已選 %d 首</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">寫入 %d 首</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">寫入 %d 首歌曲？</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">已寫入 %d 首</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">%d 首歌曲的資料夾尚未授權，系統不允許直接讀取其中的封面圖片</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">%d 首失敗</item>
+    </plurals>
+</resources>

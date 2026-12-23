@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">削除の確認</string>
+    <string name="dialog_confirm_clear">消去の確認</string>
+    <string name="dialog_hint">ヒント</string>
+</resources>

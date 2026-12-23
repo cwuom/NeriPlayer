@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_config_export_options_title">导出配置</string>
-    <string name="settings_config_export_options_description">选择需要迁移的内容和文件保护方式。默认不包含登录态。</string>
-    <string name="settings_config_include_login_state">包含登录态</string>
-    <string name="settings_config_include_login_state_description">包含音乐平台 Cookie、GitHub Token 和 WebDAV 账号密码，仅用于个人迁移。</string>
-    <string name="settings_config_encrypt_file">使用密码加密</string>
-    <string name="settings_config_encrypt_file_description">导入时需要输入此密码。密码不会保存，遗失后无法恢复。</string>
-    <string name="settings_config_plaintext_login_warning">登录凭据将以明文写入文件。任何拿到文件的人都可能访问你的账号，请勿分享。</string>
-    <string name="settings_config_password">密码</string>
-    <string name="settings_config_confirm_password">确认密码</string>
-    <string name="settings_config_password_requirements">8 到 1024 个字符，不能全部为空白字符</string>
-    <string name="settings_config_password_mismatch">两次输入的密码不一致</string>
-    <string name="settings_config_import_password_title">输入配置文件密码</string>
-    <string name="settings_config_import_password_description">此文件已加密，请输入导出时设置的密码。密码不会保存。</string>
-    <string name="settings_config_password_invalid">密码错误或文件损坏，请检查密码并重试</string>
-    <string name="settings_config_export_options_expired">导出选项已失效，请重新选择保护方式后导出</string>
+    <string name="settings_config_export_options_title">Export configuration</string>
+    <string name="settings_config_export_options_description">Choose what to include and how to protect the file. Sign-ins are left out by default.</string>
+    <string name="settings_config_include_login_state">Include sign-in state</string>
+    <string name="settings_config_include_login_state_description">Platform cookies, GitHub tokens and WebDAV passwords. For your own devices only.</string>
+    <string name="settings_config_encrypt_file">Encrypt with a password</string>
+    <string name="settings_config_encrypt_file_description">Needed to import the file. It can\'t be recovered if lost.</string>
+    <string name="settings_config_plaintext_login_warning">Sign-ins will be saved as plain text. Anyone with this file could access your accounts.</string>
+    <string name="settings_config_password">Password</string>
+    <string name="settings_config_confirm_password">Confirm password</string>
+    <string name="settings_config_password_requirements">8–1024 characters, not all spaces</string>
+    <string name="settings_config_password_mismatch">The passwords don\'t match</string>
+    <string name="settings_config_import_password_title">Enter configuration password</string>
+    <string name="settings_config_import_password_description">This file is encrypted. Enter the password used to export it.</string>
+    <string name="settings_config_password_invalid">Wrong password or damaged file</string>
+    <string name="settings_config_export_options_expired">Export options expired. Choose them again.</string>
 </resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">播放統計</string>
+    <string name="stats_previous_page">上一頁</string>
+    <string name="stats_next_page">下一頁</string>
+    <string name="stats_load_failed">無法讀取播放統計，請重試</string>
+    <string name="stats_play_page">播放此頁</string>
+    <string name="stats_empty">還沒有播放記錄\n開始聽歌後這裡會顯示統計資料</string>
+    <string name="stats_period_empty">目前時間範圍內還沒有播放統計</string>
+    <string name="stats_period_missing_breakdown">舊的同步資料沒有每日明細\n請在另一台裝置更新應用程式後再同步一次</string>
+    <string name="stats_period_compat_notice">目前時間範圍使用舊資料相容模式，只展示能被精確還原的部分統計</string>
+    <string name="stats_total_plays">播放次數</string>
+    <string name="stats_total_time">累計時長</string>
+    <string name="stats_track_count">曲目數</string>
+    <string name="stats_top_tracks">最常播放</string>
+    <string name="stats_period_day">日</string>
+    <string name="stats_period_week">週</string>
+    <string name="stats_period_month">月</string>
+    <string name="stats_period_year">年</string>
+    <string name="stats_period_all">全部</string>
+    <string name="stats_sort_play_count">依播放次數</string>
+    <string name="stats_sort_listen_time">依累計時長</string>
+    <string name="stats_sort_recent">依最近播放</string>
+    <string name="stats_sort_first_played">依首次播放</string>
+    <string name="stats_clear_title">清空統計資料</string>
+    <string name="stats_clear_message">確定要清空所有播放統計資料嗎？此操作無法復原。</string>
+    <string name="stats_song_first_played">首次播放</string>
+    <string name="stats_song_total_listen">累計收聽</string>
+    <string name="stats_song_play_count_label">播放次數</string>
+</resources>

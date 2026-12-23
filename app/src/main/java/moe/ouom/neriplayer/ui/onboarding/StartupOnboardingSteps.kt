@@ -150,11 +150,14 @@ internal fun hasFinishedStartupNotificationPermissionWarning(
     attempts: Int
 ): Boolean = attempts >= STARTUP_NOTIFICATION_PERMISSION_WARNING_ATTEMPTS
 
+/** [worksSignedOut]：海外模式以 YouTube 为主，不登录也能搜索和播放，不用拦下来提醒 */
 internal fun shouldWarnStartupNoPlatformConnected(
     biliState: SavedCookieAuthState,
     neteaseState: SavedCookieAuthState,
-    youTubeState: YouTubeAuthState
-): Boolean = biliState == SavedCookieAuthState.Missing &&
+    youTubeState: YouTubeAuthState,
+    worksSignedOut: Boolean = false
+): Boolean = !worksSignedOut &&
+    biliState == SavedCookieAuthState.Missing &&
     neteaseState == SavedCookieAuthState.Missing &&
     youTubeState == YouTubeAuthState.Missing
 

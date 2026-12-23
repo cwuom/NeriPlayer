@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Copiado</string>
+    <string name="toast_copy_truncated">Contenido muy largo; solo se copió una parte segura</string>
+    <string name="toast_copy_failed">No se pudo copiar al portapapeles</string>
+    <string name="error_cannot_open_output">No se puede abrir el flujo de salida</string>
+    <string name="error_no_play_url">No se obtuvo la URL</string>
+    <string name="toast_cache_clear_error">Error al limpiar: %s</string>
+    <string name="toast_playback_stopped">Fallaron varias canciones, se detuvo la reproducción</string>
+    <string name="toast_save_failed">Error al guardar: %s</string>
+    <string name="snackbar_cookie_empty">No se encontró la cookie. ¿Has iniciado sesión?</string>
+    <string name="snackbar_read_failed">Error al leer: %s</string>
+    <string name="error_bilibili_search">Error al buscar en Bilibili: %s</string>
+    <string name="error_netease_search">Error al buscar en NetEase: %s</string>
+    <string name="error_netease_risk_control">NetEase pide una comprobación de seguridad (%1$d). Desactiva el proxy o la VPN, o usa una red de China continental. Iniciar sesión también ayuda.</string>
+    <string name="error_netease_throttled">Demasiadas solicitudes (%1$d). Inténtalo más tarde</string>
+    <string name="error_netease_api_code">El servidor devolvió el código de error %1$d</string>
+    <string name="error_youtube_search">Error al buscar en YouTube: %s</string>
+    <string name="error_link_recognition">No se reconoció el enlace: %s</string>
+    <string name="error_load_playlist">No se pudo cargar la lista: %s</string>
+    <string name="error_search_failed">Error en la búsqueda: %s</string>
+    <string name="error_get_user_id">No se encuentra tu ID de usuario. Importa la cookie completa, con DedeUserID, o inicia sesión de nuevo.</string>
+    <string name="error_api_code">La API devolvió el código de error=%d</string>
+    <string name="error_missing_node">Falta el nodo %s</string>
+    <string name="exception_title">Error de la aplicación</string>
+    <string name="exception_occurred">Se produjo una excepción:</string>
+    <string name="exception_source">Origen: %s</string>
+    <string name="exception_type">Tipo: %s</string>
+    <string name="exception_message">Mensaje: %s</string>
+    <string name="exception_no_detail">Sin detalles</string>
+    <string name="exception_logged">Error detallado guardado en el registro.</string>
+    <string name="exception_contact">Si persiste, reinicia la app o contacta con el desarrollador.</string>
+    <string name="error_no_app_for_action">Ninguna app puede realizar esta acción</string>
+</resources>

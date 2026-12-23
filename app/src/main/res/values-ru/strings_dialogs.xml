@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">Подтвердите удаление</string>
+    <string name="dialog_confirm_clear">Подтвердите очистку</string>
+    <string name="dialog_hint">Подсказка</string>
+</resources>

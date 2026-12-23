@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">軟體更新</string>
+    <string name="settings_app_update_desc">自動檢查、更新頻道與增量更新</string>
+    <string name="settings_app_update_check">自動檢查更新</string>
+    <string name="settings_app_update_check_desc">啟動時檢查正式版並提醒；關閉後仍可隨時手動檢查</string>
+    <string name="settings_app_update_channel">更新頻道</string>
+    <string name="settings_app_update_channel_desc">選擇要接收的版本類型</string>
+    <string name="settings_app_update_delta">增量更新</string>
+    <string name="settings_app_update_delta_desc">只下載與目前版本的差異部分，合成失敗時自動改用完整安裝檔</string>
+</resources>

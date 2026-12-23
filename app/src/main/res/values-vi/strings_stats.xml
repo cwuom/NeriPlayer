@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Thống kê phát</string>
+    <string name="stats_previous_page">Trang trước</string>
+    <string name="stats_next_page">Trang sau</string>
+    <string name="stats_load_failed">Không đọc được thống kê phát. Hãy thử lại.</string>
+    <string name="stats_play_page">Phát trang này</string>
+    <string name="stats_empty">Chưa có gì\nPhát nhạc để xem thống kê</string>
+    <string name="stats_period_empty">Chưa có thống kê trong kỳ này</string>
+    <string name="stats_period_missing_breakdown">Dữ liệu đồng bộ cũ không có chi tiết theo ngày\nCập nhật ứng dụng trên máy kia rồi đồng bộ lại</string>
+    <string name="stats_period_compat_notice">Chỉ hiện phần dữ liệu cũ xác định chính xác được</string>
+    <string name="stats_total_plays">Lượt phát</string>
+    <string name="stats_total_time">Thời gian nghe</string>
+    <string name="stats_track_count">Số bài</string>
+    <string name="stats_top_tracks">Phát nhiều nhất</string>
+    <string name="stats_period_day">Ngày</string>
+    <string name="stats_period_week">Tuần</string>
+    <string name="stats_period_month">Tháng</string>
+    <string name="stats_period_year">Năm</string>
+    <string name="stats_period_all">Tất cả</string>
+    <string name="stats_sort_play_count">Theo lượt phát</string>
+    <string name="stats_sort_listen_time">Theo thời gian nghe</string>
+    <string name="stats_sort_recent">Theo mới phát</string>
+    <string name="stats_sort_first_played">Theo lần phát đầu</string>
+    <string name="stats_clear_title">Xóa thống kê</string>
+    <string name="stats_clear_message">Xóa mọi thống kê nghe? Không thể hoàn tác.</string>
+    <string name="stats_song_first_played">Phát lần đầu</string>
+    <string name="stats_song_total_listen">Tổng đã nghe</string>
+    <string name="stats_song_play_count_label">Số lượt phát</string>
+</resources>

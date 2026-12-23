@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Accesso web Bilibili</string>
+    <string name="bili_qr_login">Accesso QR Bilibili</string>
+    <string name="bili_qr_login_title">Collega il tuo account Bilibili</string>
+    <string name="bili_qr_login_subtitle">Scansiona con l\'app Bilibili, poi torna qui</string>
+    <string name="bili_qr_login_loading">Creazione del codice QR…</string>
+    <string name="bili_qr_login_waiting">Scansiona con l\'app Bilibili</string>
+    <string name="bili_qr_login_scanned">Scansionato. Conferma l\'accesso sul telefono</string>
+    <string name="bili_qr_login_expired">Codice QR scaduto. Aggiornalo</string>
+    <string name="bili_qr_login_failed">Accesso QR Bilibili non riuscito: %1$s</string>
+    <string name="bili_qr_login_retry">Aggiorna codice QR</string>
+    <string name="bili_qr_login_web_fallback">Usa l\'accesso web di riserva</string>
+    <string name="bili_qr_login_cookie_incomplete">Accesso incompleto. Riprova.</string>
+    <string name="bili_qr_login_hint">Il codice viene da Bilibili. L\'accesso avviene appena confermi.</string>
+    <string name="bili_loading_favorites">Caricamento preferiti…</string>
+    <string name="bili_loading_watch_later">Caricamento di Guarda più tardi…</string>
+    <string name="bili_watch_later_account_changed">L\'account Bilibili è cambiato. Riapri Guarda più tardi.</string>
+    <string name="bili_favorites_incomplete">Alcuni preferiti non sono stati caricati. Aggiorna più tardi.</string>
+    <string name="bili_get_parts_failed">Impossibile ottenere le parti</string>
+    <string name="bili_cc_subtitle_manage">Sottotitoli CC</string>
+    <string name="bili_cc_subtitle_auto">Automatico (prima cinese)</string>
+    <string name="bili_cc_subtitle_auto_desc">Scegli in automatico la traccia offerta dal video</string>
+    <string name="bili_cc_subtitle_ai_badge">Sottotitoli IA</string>
+    <string name="bili_cc_subtitle_current">Attuale: %1$s</string>
+    <string name="bili_cc_subtitle_empty">Questo video non ha sottotitoli CC</string>
+    <string name="bili_cc_subtitle_login_required">Accedi a Bilibili per leggere i sottotitoli CC</string>
+    <string name="bili_cc_subtitle_load_failed">Impossibile leggere le tracce dei sottotitoli</string>
+    <string name="bili_cc_subtitle_language_dialog_title">Traccia CC predefinita</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">Cinese (semplificato)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">Cinese (tradizionale)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">Cinese (generato in automatico)</string>
+    <string name="bili_cc_subtitle_lang_en">Inglese</string>
+    <string name="bili_cc_subtitle_lang_ja">Giapponese</string>
+    <string name="bili_cc_subtitle_lang_ko">Coreano</string>
+    <string name="settings_bili_cc_subtitle_group">Sottotitoli CC di Bilibili</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">Attivi · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">Disattivati</string>
+    <string name="bili_cc_subtitle_off">Disattiva sottotitoli CC</string>
+    <string name="bili_cc_subtitle_off_desc">Non usare i sottotitoli del video come testo</string>
+    <string name="bili_cc_subtitle_ai_fallback">Sottotitoli IA di riserva</string>
+</resources>

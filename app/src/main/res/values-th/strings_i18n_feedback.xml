@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">ประวัติการเล่นยังใช้ไม่ได้ ลองอีกครั้งภายหลัง</string>
+    <string name="feedback_stats_not_ready">สถิติยังใช้ไม่ได้ ลองอีกครั้งภายหลัง</string>
+    <string name="feedback_backup_input_unavailable">เปิดไฟล์สำรองไม่ได้</string>
+    <string name="feedback_backup_exceeds_memory">หน่วยความจำไม่พอสำหรับคืนค่าข้อมูลสำรองนี้ รีสตาร์ทแอปแล้วลองอีกครั้ง</string>
+    <string name="feedback_backup_no_playlists">ไฟล์สำรองไม่มีข้อมูลเพลย์ลิสต์</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">ไม่พบเซิร์ฟเวอร์ ตรวจสอบเครือข่ายหรือพร็อกซี</string>
+    <string name="failure_connect">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองอีกครั้งภายหลัง</string>
+    <string name="failure_timeout">หมดเวลาเชื่อมต่อ ลองอีกครั้งภายหลัง</string>
+    <string name="failure_secure_connection">การเชื่อมต่อที่ปลอดภัยล้มเหลว ตรวจสอบนาฬิกาอุปกรณ์และพร็อกซี</string>
+    <string name="failure_connection_lost">การเชื่อมต่อถูกขัดจังหวะ ลองอีกครั้ง</string>
+    <string name="failure_file_missing">ไม่พบไฟล์หรือเข้าถึงไม่ได้</string>
+    <string name="failure_permission">ไม่มีสิทธิ์เข้าถึง</string>
+    <string name="failure_unknown">ข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
+    <string name="server_failure_authentication">การเข้าสู่ระบบเซิร์ฟเวอร์หมดอายุ เข้าสู่ระบบอีกครั้ง</string>
+    <string name="server_failure_forbidden">บัญชีนี้ไม่มีสิทธิ์</string>
+    <string name="server_failure_not_found">เซิร์ฟเวอร์เพลงไม่พบรายการนี้</string>
+    <string name="server_failure_rate_limited">คำขอมากเกินไป ลองอีกครั้งภายหลัง</string>
+    <string name="server_failure_unavailable">เซิร์ฟเวอร์เพลงใช้งานไม่ได้ชั่วคราว</string>
+    <string name="server_failure_unsupported">เซิร์ฟเวอร์เพลงไม่รองรับ</string>
+    <string name="server_failure_invalid_response">เซิร์ฟเวอร์เพลงส่งข้อมูลตอบกลับไม่ครบ</string>
+    <string name="server_failure_account">บัญชีเซิร์ฟเวอร์นี้ใช้ไม่ได้ ตรวจสอบการตั้งค่า</string>
+    <string name="server_failure_changed">การตั้งค่าเซิร์ฟเวอร์เพลงเปลี่ยนไป ลองอีกครั้ง</string>
+</resources>
