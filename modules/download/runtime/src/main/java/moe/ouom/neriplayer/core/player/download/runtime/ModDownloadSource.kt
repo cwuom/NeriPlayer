@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.player.download.ResolvedDownloadSource
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
@@ -42,5 +43,15 @@ internal suspend fun resolvePlatformSongWithMods(
     return null
 }
 
-private fun ModStream.toDownloadSource() =
-    ResolvedDownloadSource(url = url, mimeType = mimeType, durationMs = durationMs, candidateUrls = candidateUrls)
+/** 有整个文件的地址就不用播放列表；只有播放列表时按分片下载，和 YouTube 的分片走同一条路 */
+private fun ModStream.toDownloadSource(): ResolvedDownloadSource {
+    val all = listOf(url) + candidateUrls
+    val files = all - playlistUrls
+    if (files.isEmpty()) {
+        return ResolvedDownloadSource(
+            url = url, mimeType = "audio/aac", fileExtensionHint = "aac", streamType = YouTubePlayableStreamType.HLS,
+            durationMs = durationMs, candidateUrls = candidateUrls
+        )
+    }
+    return ResolvedDownloadSource(url = files.first(), mimeType = mimeType, durationMs = durationMs, candidateUrls = files.drop(1))
+}

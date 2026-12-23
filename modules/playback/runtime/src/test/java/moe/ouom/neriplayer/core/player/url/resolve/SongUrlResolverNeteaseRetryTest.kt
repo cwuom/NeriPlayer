@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.prefetch.PlayerCacheMediaPrefetcher
 import moe.ouom.neriplayer.core.player.prefetch.ServerMediaPrefetcher
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.resolver.netease.NeteaseFallbackResolver
+import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.source.SONG_URL_RESOLUTION_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
@@ -95,6 +96,16 @@ class SongUrlResolverNeteaseRetryTest {
     })
     private val modAudio = FakeModAudio()
     private val mods = ModPlaybackUrls({ modAudio }, { "exhigh" }, events)
+    private var biliAttempts = 0
+    private var respondBili: () -> SongUrlResult = { SongUrlResult.Failure }
+    private val bili = mock(BiliPlaybackUrls::class.java, Answer<Any?> { invocation ->
+        if (!invocation.method.name.startsWith("getBiliAudioUrl")) return@Answer RETURNS_DEFAULTS.answer(invocation)
+        biliAttempts++
+        respondBili().also { result ->
+            val sideEffects = invocation.arguments.filterIsInstance<RefreshResolverSideEffects>().single()
+            if (result is SongUrlResult.Failure && false in invocation.arguments) sideEffects.emitError { shownErrors += "bili" }
+        }
+    })
     private val netease = NeteasePlaybackUrls(
         engine = engine,
         neteaseClient = { client },
@@ -266,12 +277,47 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
+    fun `a mod is asked once after bilibili used up its retries`() = runTest {
+        modAudio.afterFailure = STREAM
+
+        val result = resolver().resolveSongUrl(BILI_SONG) as SongUrlResult.Success
+
+        assertEquals(STREAM.url, result.url)
+        assertEquals(STREAM.cacheKey, result.cacheKeyOverride)
+        assertEquals(SONG_URL_RESOLUTION_RETRY_COUNT + 1, biliAttempts)
+        assertEquals(listOf(true), modAudio.asked)
+        assertTrue("nothing went wrong for the user", shownErrors.isEmpty())
+    }
+
+    @Test
+    fun `the bilibili error is shown when the mod has nothing either`() = runTest {
+        modAudio.afterFailure = STREAM
+        modAudio.misses = 1
+
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(BILI_SONG))
+
+        assertEquals(listOf(true), modAudio.asked)
+        assertEquals(listOf("bili"), shownErrors)
+    }
+
+    @Test
+    fun `mods are left alone while bilibili can play the song`() = runTest {
+        val own = SongUrlResult.Success(url = "https://upos.example/own.m4s")
+        modAudio.afterFailure = STREAM
+        respondBili = { if (biliAttempts == 1) SongUrlResult.Failure else own }
+
+        assertSame(own, resolver().resolveSongUrl(BILI_SONG))
+        assertTrue(modAudio.asked.isEmpty() && shownErrors.isEmpty())
+    }
+
+    @Test
     fun `mods wait behind the room audio link like other alternate sources`() = runTest {
         `when`(listenTogetherGate.isAudioLinkFallbackEnabled()).thenReturn(true)
         modAudio.beforePlatform = STREAM
         modAudio.afterFailure = STREAM
 
         assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(SONG))
+        assertSame(SongUrlResult.Failure, resolver().resolveSongUrl(BILI_SONG))
         assertTrue(modAudio.asked.isEmpty())
     }
 
@@ -359,7 +405,7 @@ class SongUrlResolverNeteaseRetryTest {
         storagePermissionEvents = mock(StoragePermissionEvents::class.java),
         serverPlayback = mock(ServerPlayback::class.java),
         netease = netease,
-        bili = mock(BiliPlaybackUrls::class.java),
+        bili = bili,
         youtube = mock(YouTubePlaybackUrls::class.java),
         mods = mods
     )
@@ -369,6 +415,7 @@ class SongUrlResolverNeteaseRetryTest {
         val MOD_SONG = ModSongRef("com.example.demo", "1").let { ref ->
             SongItem(ref.numericId, "song", "artist", "album", 0L, 1_000L, null, ref.mediaUri, channelId = "mod", audioId = ref.audioId)
         }
+        val BILI_SONG = SongItem(7L, "video", "up", "Bilibili", 0L, 1_000L, null, channelId = "bilibili")
         const val CACHE_KEY = "netease-1-exhigh"
         const val NO_COPYRIGHT = """{"code":200,"data":[{"id":1,"url":null,"code":404}]}"""
         const val NO_URL = """{"code":200,"data":[{"id":1,"url":null,"code":200}]}"""

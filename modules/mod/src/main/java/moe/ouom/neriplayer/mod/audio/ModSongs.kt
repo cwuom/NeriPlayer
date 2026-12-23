@@ -158,7 +158,7 @@ object ModSongs {
 
     /** 封面由应用去下载，地址同样能把信息带出去，所以和联网请求用同一份主机名单 */
     internal fun cover(mod: InstalledMod, value: JsonObject): String? =
-        value.text("coverUrl")?.takeIf { ModStreams.isAllowed(mod, it) }?.let { ModMedia.markCover(it, mod.id) }
+        value.text("coverUrl")?.takeIf { ModStreams.isAllowed(mod, it) }?.let { ModMedia.markOwner(it, mod.id) }
 
     internal fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 
