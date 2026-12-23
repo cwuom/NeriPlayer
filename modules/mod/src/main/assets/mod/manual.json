@@ -100,6 +100,42 @@
      "code": "neri.menu({\n  id: 'like',\n  title: '{{在网易云也喜欢|Like on NetEase too}}',\n  onClick: async (song) => {\n    const match = await neri.platform.match('netease', song)\n    if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n  },\n})"
     },
     {
+     "name": "neri.platform.offers",
+     "more": "{{各个平台不一样，写死名字之前先看一眼。网易云音乐：playlists、albums、artists、recommended、daily、cloud、lyrics；哔哩哔哩：playlists、later；YouTube Music：artists、recommended、lyrics。|Platforms differ, so look before you name one. NetEase: playlists, albums, artists, recommended, daily, cloud, lyrics. Bilibili: playlists, later. YouTube Music: artists, recommended, lyrics.}}",
+     "code": "for (const { id } of await neri.platform.list()) console.log(id, (await neri.platform.offers(id)).join(' '))",
+     "run": true
+    },
+    {
+     "name": "neri.platform.collections",
+     "more": "{{自己建的歌单用 neri.platform.playlists，这里是别人的，不能往里面加歌。要么给全，要么抛出错误，不会少一截。YouTube Music 分不出哪些歌单是收藏来的，都在 neri.platform.playlists 里。|Own playlists come from neri.platform.playlists. These belong to others and take no songs. You get all of them or an error, never a shortened list. YouTube Music does not tell saved playlists apart, they are all in neri.platform.playlists.}}",
+     "code": "for (const { title, creator } of await neri.platform.collections('netease', 'playlists')) console.log(title, creator)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.tracks",
+     "more": "{{daily 每天都会变，later 是用户自己攒下的视频。|daily changes every day, later holds the videos the user kept.}}",
+     "code": "const songs = await neri.platform.tracks('netease', 'daily')\nif (songs.length > 0) await neri.player.playSongs(songs)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.songsOf",
+     "more": "{{把 collections 或 neri.library.saved 给的那一项交回来。歌手没有歌单可读，会抛出错误。|Hand back an item from collections or neri.library.saved. An artist has no list of songs and throws.}}",
+     "code": "const [playlist] = await neri.platform.collections('netease', 'playlists')\nif (playlist) console.log(playlist.title, (await neri.platform.songsOf(playlist)).length)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.song",
+     "more": "{{id 是平台上的编号，哔哩哔哩写 BV 号或 av 号，YouTube Music 写视频编号。YouTube Music 不会告诉你时长，durationMs 是 0。|id is the one on the platform: a BV or av number on Bilibili, a video id on YouTube Music. YouTube Music does not tell the length, so durationMs is 0.}}",
+     "code": "const song = await neri.platform.song('netease', '186016')\nif (song) console.log(song.title, song.artist)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.lyrics",
+     "more": "{{给一首有平台和编号的歌，不必正在播放。哔哩哔哩没有歌词，会抛出错误。|Works for any song with a platform and an id, playing or not. Bilibili has no lyrics and throws.}}",
+     "code": "const { song } = await neri.player.current()\nif (song?.source === 'netease') console.log((await neri.platform.lyrics(song))?.lyric ?? '{{没有歌词|No lyrics}}')",
+     "run": true
+    },
+    {
      "name": "neri.songs.closest",
      "more": "{{只比较文字和时长，不联网，也不需要权限。适合在自己平台的搜索结果里认出同一首歌。|Compares texts and length without using the network or any permission. Useful for recognising a song among the search results of your own platform.}}",
      "code": "const wanted = { title: '晴天', artist: '周杰伦', durationMs: 269000 }\nconst results = [\n  { title: '晴天 (Live)', artist: '周杰伦', durationMs: 301000 },\n  { title: '晴天', artist: '周杰伦', durationMs: 269000 },\n]\nconsole.log(await neri.songs.closest(wanted, results))",
@@ -327,6 +363,12 @@
      "more": "{{最多 10 万个字符。只能在用户点了菜单或按钮以后用。|At most 100,000 characters. Only after the user tapped a menu item or a button.}}",
      "code": "const { song } = await neri.player.current()\nif (song) await neri.ui.share(`${song.title} - ${song.artist}`)",
      "run": true
+    },
+    {
+     "name": "neri.ui.vibrate",
+     "more": "{{返回有没有震：用户在应用里关掉了震动、手机不会震，或者刚才震得太多时是 false。一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒。系统里关掉触摸震动时也不会震。|Resolves to whether it vibrated: false when the user turned vibration off in the app, the phone cannot vibrate, or there was too much of it just now. At most 1 second in up to 9 parts, and 3 seconds within 10. Stays still when touch vibration is off in the system.}}",
+     "code": "await neri.ui.vibrate('confirm')\nawait neri.ui.vibrate(40)\nawait neri.ui.vibrate([60, 80, 60])",
+     "run": true
     }
    ]
   },
@@ -337,12 +379,12 @@
    "topics": [
     {
      "name": "neri.ui.background",
-     "more": "{{不写 shader 时只调整内置背景。写了就整个换成自己的画面，需要 Android 13。着色器里可以用 resolution、time、level、beat、accent、dark。|Without shader it only tunes the built-in background. With one it replaces the picture, which needs Android 13. The shader can read resolution, time, level, beat, accent and dark.}}",
+     "more": "{{不写 shader 时只调整内置背景。写了就整个换成自己的画面，需要 Android 13。着色器里可以用 resolution、time、level、beat、accent、dark，声明 uniform shader spectrum 还能读到正在播放的频谱。|Without shader it only tunes the built-in background. With one it replaces the picture, which needs Android 13. The shader can read resolution, time, level, beat, accent and dark. Declare uniform shader spectrum to read the spectrum of what is playing.}}",
      "code": "neri.ui.background({\n  speed: 0.6,\n  reactivity: 1.5,\n  saturation: 0.1,\n  colors: ['#2193B0', '#6DD5ED', '#1B4F72'],\n})"
     },
     {
      "name": "neri.ui.effect",
-     "more": "{{需要 Android 13。着色器返回预乘过透明度的颜色。播放页上所有模组加起来最多三层，封面一个。持续掉帧时应用先降低画布精度，再停掉它，原因写进日志。|Needs Android 13. The shader returns a colour multiplied by its alpha. The player shows at most three layers from all mods, the cover one. When frames keep dropping the app lowers the resolution first and then stops it, with a line in the log.}}",
+     "more": "{{需要 Android 13。着色器返回预乘过透明度的颜色。播放页上所有模组加起来最多三层，封面一个。持续掉帧时应用先降低画布精度，再停掉它，原因写进日志。想画频谱就声明 uniform shader spectrum，用 spectrum.eval(float2(x * 64.0, 0.5)).r 取值，x 从 0 到 1 是低音到高音；波形是 uniform shader waveform，有 128 个点。脚本不用运行。|Needs Android 13. The shader returns a colour multiplied by its alpha. The player shows at most three layers from all mods, the cover one. When frames keep dropping the app lowers the resolution first and then stops it, with a line in the log. To draw a spectrum declare uniform shader spectrum and read spectrum.eval(float2(x * 64.0, 0.5)).r, where x from 0 to 1 goes from bass to treble. The waveform is uniform shader waveform with 128 points. The script does not have to run.}}",
      "code": "neri.ui.effect('glow', {\n  slot: 'player.backdrop',\n  alpha: 0.6,\n  uniforms: { strength: 0.5 },\n  shader: `\n    uniform float2 resolution;\n    uniform float beat;\n    uniform float strength;\n    uniform half4 accent;\n\n    half4 main(float2 position) {\n      float2 uv = position / resolution;\n      float light = smoothstep(0.9, 0.0, distance(uv, float2(0.5, 1.0)));\n      return half4(accent.rgb, 1.0) * half(light * strength * (0.4 + 0.6 * beat));\n    }`,\n})"
     },
     {
@@ -370,7 +412,7 @@
   {
    "name": "player",
    "title": "{{播放器|Player}}",
-   "about": "{{读取正在播放的歌、队列和歌词，控制播放|Read the current song, queue and lyrics, and control playback}}",
+   "about": "{{读取正在播放的歌、队列、歌词和声音，控制播放|Read the current song, queue, lyrics and sound, and control playback}}",
    "topics": [
     {
      "name": "neri.player.current",
@@ -450,13 +492,66 @@
      "name": "neri.player.skipTo",
      "code": "await neri.player.skipTo(0)",
      "run": true
+    },
+    {
+     "name": "neri.audio.listen",
+     "more": "{{收到的是这一刻耳朵听到的声音，已经算进均衡器和变速。你的函数处理完一帧才有下一帧，处理得慢只会少收到几帧。暂停、投屏或者应用在后台时不送，要在后台听就写 background: true。只想画频谱请用着色器里的 uniform shader spectrum，不用脚本也不用这项权限，更省电。整首歌的速度和情绪用 audio.analysis 事件。|You get the sound as it is heard now, with the equalizer and the speed in it. The next frame comes only after your function is done, so a slow one gets fewer frames. Nothing arrives while paused, casting or in the background, unless you say background: true. To only draw a spectrum use uniform shader spectrum in a shader, which needs neither the script nor this permission and uses less power. For the tempo and mood of a whole song use the audio.analysis event.}}",
+     "code": "const stop = neri.audio.listen({ bands: 16, fps: 10 }, ({ bands, beat, positionMs }) => {\n  if (beat > 0.6) console.log(positionMs, bands[0])\n})"
+    },
+    {
+     "name": "neri.audio.listenState",
+     "more": "{{reason 是 idle（脚本没有在听）、paused、background、casting、unsupported（声音没有经过应用，例如交给芯片解码）或 failed（函数一直出错，应用不再送了，停下来重新听就会再开始）。刚开始听的一小会儿也可能是 unsupported。|reason is idle (the script is not listening), paused, background, casting, unsupported (the sound does not pass through the app, for example because a chip decodes it) or failed (your function kept failing and the app stopped sending, stop and listen again to restart). You may also see unsupported for a moment after starting.}}",
+     "code": "const { live, reason } = await neri.audio.listenState()\nconsole.log(live, reason)",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "audio",
+   "title": "{{声音|Sound}}",
+   "about": "{{给正在播放的声音加均衡、混响、压缩和声场，由应用在底层计算|Tone, reverb, dynamics and stereo for the sound that is playing, computed natively by the app}}",
+   "topics": [
+    {
+     "name": "neri.audio.chain",
+     "more": "{{声音按数组的顺序经过每个环节，一个模组最多 16 个，其中混响最多 2 个。没写的参数用默认值，超出范围的会被收回来，试运行 audio.chain 能看到实际的数字和频率响应。每个环节都能写 mix（效果占多少）和 enabled。声明会保存下来，重启以后不启动脚本也有效；停用模组或关掉权限马上恢复。再调用一次就换成新的，种类和顺序不变时平滑过渡。最后总有一道保护，不会突然很响或破音。|The sound passes through the nodes in order. A mod may use 16 of them, at most 2 reverbs. Parameters left out take their defaults and values out of range are pulled back. Try audio.chain to see the real numbers and the frequency response. Every node takes mix, how much of the effect is heard, and enabled. The declaration is kept, so it works after a restart without starting the script, and ends as soon as the mod or the permission is turned off. Call it again to replace it. With the same kinds in the same order it glides. A final protection keeps the sound from suddenly getting very loud or clipping.}}",
+     "code": "function apply() {\n  neri.audio.chain([\n    { type: 'highpass', frequency: 30 },\n    { type: 'lowshelf', id: 'bass', frequency: 110, gain: neri.settings.get('bass') },\n    { type: 'peak', frequency: 3000, q: 0.8, gain: -2 },\n    { type: 'compressor', threshold: -26, ratio: 2.5, makeup: 3 },\n    { type: 'reverb', id: 'room', decay: 1.2, size: 0.4, mix: 0.15 },\n  ])\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"bass\",\"type\":\"slider\",\"title\":\"{{低音|Bass}}\",\"min\":-6,\"max\":9,\"step\":0.5,\"default\":3}"
+     ]
+    },
+    {
+     "name": "neri.audio.set",
+     "more": "{{在几十毫秒里滑到新的数字，不会有爆音，适合跟着歌曲或菜单变化。只改正在响的，不保存：脚本下次启动会回到 chain 声明的样子，要长期保留就存进 neri.storage 再写进 chain。没有权限时会出错。|Glides to the new numbers within some tens of milliseconds without clicks, good for following the song or a menu. It only changes the live sound and is not saved: the next start of the script goes back to what chain declared. To keep a change, store it with neri.storage and put it into chain. Fails without the permission.}}",
+     "code": "neri.audio.chain([{ type: 'reverb', id: 'room', decay: 2.5, mix: 0 }])\n\nneri.menu({\n  id: 'hall',\n  title: '{{大厅混响|Concert hall}}',\n  onClick: async () => {\n    await neri.audio.set('room', { mix: 0.35 })\n    neri.ui.toast('{{已打开混响|Reverb is on}}')\n  },\n})"
+    },
+    {
+     "name": "neri.audio.clear",
+     "more": "{{和 chain([]) 一样。没有模组处理声音时，这一段完全不运行，也不影响省电的硬件解码。|The same as chain([]). While no mod shapes the sound this stage does not run at all, and power-saving hardware decoding stays available.}}",
+     "code": "neri.audio.chain([{ type: 'crossfeed', amount: 0.4 }])\n\nneri.menu({\n  id: 'plain',\n  title: '{{恢复原声|Original sound}}',\n  onClick: () => neri.audio.clear(),\n})"
+    },
+    {
+     "name": "neri.audio.state",
+     "more": "{{reason 是没有起作用的原因：none 没有声明，permission 没有权限，full 几个模组加起来太多，idle 没有在播放，starting 刚交给播放器还在准备，offload 声音还由芯片直接解码、马上会换过来，usb 正在用 USB 独占或比特完美输出，cast 正在投放，format 这种格式处理不了，overload 太占处理器已经关掉，unavailable 设备不支持。|reason says why it is not working: none nothing declared, permission not granted, full too many nodes from all mods, idle nothing is playing, starting the player is getting ready, offload the chip still decodes by itself and will change over soon, usb exclusive or bit-perfect USB output, cast playing on another device, format cannot be handled, overload switched off because it took too much processor time, unavailable on this device.}}",
+     "code": "neri.audio.chain([{ type: 'width', width: 1.3, monoBelow: 120 }])\n\nneri.menu({\n  id: 'check',\n  title: '{{声音效果怎么样了|Check the sound effects}}',\n  onClick: async () => {\n    const { active, reason, cpu } = await neri.audio.state()\n    neri.ui.toast(active ? `{{正在处理|Working}}, ${cpu.toFixed(1)}%` : `{{没有起作用|Not working}}: ${reason}`)\n  },\n})"
+    },
+    {
+     "name": "neri.player.volume",
+     "more": "{{和音量键调的是同一个音量。正在投到别的设备播放时会报错。|The same volume the volume keys change. Fails while the music is playing on another device.}}",
+     "code": "console.log(await neri.player.volume())",
+     "run": true
+    },
+    {
+     "name": "neri.player.setVolume",
+     "more": "{{手机的音量是一格一格的，所以返回的数和传进去的可能差一点。调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。每次调整都写进日志。|Phones change the volume in steps, so the result may differ a little from what you passed. Raising adds at most a tenth, once per second for all mods together. A change that comes too soon has no effect and returns the volume as it was. Every change goes to the log.}}",
+     "code": "const before = await neri.player.volume()\nconst now = await neri.player.setVolume(before / 2)\nconsole.log(`${before} -> ${now}`)",
+     "run": true
     }
    ]
   },
   {
    "name": "library",
    "title": "{{歌单和收藏|Playlists and favorites}}",
-   "about": "{{读取用户的本地歌单，新建歌单，添加、移出和收藏|Read the user's local playlists, create new ones, add, remove and favorite songs}}",
+   "about": "{{读取用户的本地歌单，新建、改名、排序和删除，添加、移出和收藏歌曲，收藏别人的歌单、专辑和歌手|Read the user's local playlists, create, rename, sort and delete them, add, remove and favorite songs, save playlists, albums and artists}}",
    "topics": [
     {
      "name": "neri.library.playlists",
@@ -493,6 +588,128 @@
     {
      "name": "neri.library.remove",
      "code": "const { song } = await neri.player.current()\nconst playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (song && playlist) await neri.library.remove(playlist.id, song)",
+     "run": true
+    },
+    {
+     "name": "neri.library.rename",
+     "more": "{{“我喜欢的音乐”和“本地文件”是应用自带的，不能改名。同步时其他设备上也会跟着改。|The favorites and the local files playlist belong to the app and keep their names. Other synced devices follow the change.}}",
+     "code": "const playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (playlist) console.log(await neri.library.rename(playlist.id, '{{开车时听|For driving}}'))",
+     "run": true
+    },
+    {
+     "name": "neri.library.reorder",
+     "more": "{{歌单里没有的歌会忽略，歌单里其他的歌一首也不会少。|Songs that are not in the playlist are ignored, and none of the others get lost.}}",
+     "code": "const playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (playlist) {\n  const songs = await neri.library.songs(playlist.id)\n  await neri.library.reorder(playlist.id, songs.sort((a, b) => a.title < b.title ? -1 : 1))\n}",
+     "run": true
+    },
+    {
+     "name": "neri.library.delete",
+     "more": "{{应用会写出歌单的名字和里面有几首歌，让用户确认，不同意时抛出错误。应用自带的歌单不能删。下载好的文件会留着。|The app shows the name of the playlist and how many songs are in it, and throws when the user says no. Playlists of the app itself cannot be deleted. Downloaded files stay.}}",
+     "code": "neri.menu({\n  id: 'clean',\n  title: '{{删掉空的歌单|Delete an empty playlist}}',\n  onClick: async () => {\n    const empty = (await neri.library.playlists()).find((item) => !item.favorites && item.songCount === 0)\n    if (empty) await neri.library.delete(empty.id)\n  },\n})"
+    },
+    {
+     "name": "neri.library.saved",
+     "more": "{{这是手机上媒体库里的收藏，和平台账号里的收藏是两回事，后者用 neri.platform.collections。|These are saved in the library on the phone. What is saved in a platform account comes from neri.platform.collections.}}",
+     "code": "for (const { platform, title } of await neri.library.saved('artist')) console.log(platform, title)",
+     "run": true
+    },
+    {
+     "name": "neri.library.isSaved",
+     "more": "{{看的是 platform、kind 和 id，其他几项可以不写。|Looks at platform, kind and id. The rest may be left out.}}",
+     "code": "const [first] = await neri.platform.collections('netease', 'playlists')\nif (first) console.log(first.title, await neri.library.isSaved(first))",
+     "run": true
+    },
+    {
+     "name": "neri.library.savedSongs",
+     "more": "{{只有收藏的时候记下的内容，平台上后来加的歌不在里面。歌手没有歌。|Holds what was there when it was saved, not what the platform added later. Artists have no songs.}}",
+     "code": "const [playlist] = await neri.library.saved('playlist')\nif (playlist) console.log(playlist.title, (await neri.library.savedSongs(playlist)).length)",
+     "run": true
+    },
+    {
+     "name": "neri.library.save",
+     "more": "{{把 neri.platform.collections 给的那一项原样交回来就行。也可以自己写，platform、kind、id 和 title 必须有。已经收藏过的会更新成现在的内容。|Hand back an item from neri.platform.collections as it is, or write one with platform, kind, id and title. Saving it again updates the songs.}}",
+     "code": "for (const artist of await neri.library.saved('artist')) console.log(artist.title)\nawait neri.library.save({ platform: 'netease', kind: 'artist', id: '6452', title: '{{某位歌手|Some artist}}' })",
+     "run": true
+    },
+    {
+     "name": "neri.library.unsave",
+     "more": "{{只改手机上的媒体库，不会动平台账号。|Changes the library on the phone only, never the platform account.}}",
+     "code": "const [artist] = await neri.library.saved('artist')\nif (artist) await neri.library.unsave(artist)",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "history",
+   "title": "{{收听记录和下载|Listening history and downloads}}",
+   "about": "{{读取听过什么、听了多久，做统计和报告；查看、下载和删除手机上的歌|Read what was played and for how long to build statistics and reports; see, start and delete downloads}}",
+   "topics": [
+    {
+     "name": "neri.history.summary",
+     "more": "{{不写 query 就是从装上应用到现在。在编辑器里试运行时，拿到的是编出来的示例记录，不是用户真实的记录。|Without a query it covers everything since the app was installed. A trial in the editor gets made-up sample records, not the real ones.}}",
+     "code": "const { songs, plays, listenMs } = await neri.history.summary({ days: 30 })\nconsole.log(songs, plays, Math.round(listenMs / 60_000))",
+     "run": true
+    },
+    {
+     "name": "neri.history.records",
+     "more": "{{同一天里同一首歌合成一条，没有更细的时刻表，只知道那天第一次和最后一次是几点。很早以前的记录可能没有日期，不在这里面。|A song has one entry per day with the times of its first and last play, there is no finer log. Very old records may have no day and are left out.}}",
+     "code": "const { items } = await neri.history.records({ days: 7, limit: 20 })\nfor (const { day, song, plays } of items) console.log(day, song.title, plays)",
+     "run": true
+    },
+    {
+     "name": "neri.history.songs",
+     "more": "{{sort 写 plays、time、recent 或 first。一页最多 500 条，要全部时用 neri.collect。|sort is plays, time, recent or first. A page holds up to 500 entries, use neri.collect for all of them.}}",
+     "code": "const { items } = await neri.history.songs({ from: '2026-01-01', to: '2026-12-31', limit: 10 })\nfor (const { song, plays } of items) console.log(song.title, plays)",
+     "run": true
+    },
+    {
+     "name": "neri.history.artists",
+     "more": "{{sort 写 plays 或 time。合唱的歌按歌曲上写的歌手名算作一位。|sort is plays or time. Songs by several artists count under the name written on the song.}}",
+     "code": "const { items } = await neri.history.artists({ days: 30, sort: 'time', limit: 5 })\nfor (const { name, listenMs } of items) console.log(name, Math.round(listenMs / 60_000))",
+     "run": true
+    },
+    {
+     "name": "neri.history.albums",
+     "code": "const { items } = await neri.history.albums({ days: 30, limit: 5 })\nfor (const { name, plays } of items) console.log(name, plays)",
+     "run": true
+    },
+    {
+     "name": "neri.history.days",
+     "more": "{{没听歌的日子不会出现，画图时自己补上 0。|Days without music are missing, fill in 0 yourself when you draw a chart.}}",
+     "code": "const { items } = await neri.history.days({ days: 14 })\nfor (const { day, listenMs } of items) console.log(day, Math.round(listenMs / 60_000))",
+     "run": true
+    },
+    {
+     "name": "neri.history.of",
+     "more": "{{从头到现在一共听过几次。|Counts everything so far.}}",
+     "code": "const { song } = await neri.player.current()\nif (song) console.log((await neri.history.of(song))?.plays ?? 0)",
+     "run": true
+    },
+    {
+     "name": "neri.downloads.list",
+     "more": "{{模组拿不到文件的位置，也读不到内容。要播放就把歌交给 neri.player，应用会用下载好的文件。|A mod never learns where the files are and cannot read them. To play one, hand the song to neri.player and the app uses the downloaded file.}}",
+     "code": "const { items, songs, sizeBytes } = await neri.downloads.list({ limit: 10 })\nconsole.log(songs, Math.round(sizeBytes / 1024 / 1024))\nfor (const { song, format } of items) console.log(song.title, format)",
+     "run": true
+    },
+    {
+     "name": "neri.downloads.has",
+     "code": "const { song } = await neri.player.current()\nif (song) console.log(song.title, await neri.downloads.has(song))",
+     "run": true
+    },
+    {
+     "name": "neri.downloads.start",
+     "more": "{{只能在用户点了菜单或按钮以后用。应用会列出要下载的歌让用户确认，用流量时的提醒照常出现，音质按用户的设置。|Only after the user tapped a menu item or a button. The app lists the songs and asks, warns about mobile data as usual, and uses the quality from the settings.}}",
+     "code": "neri.menu({\n  id: 'keep',\n  title: '{{下载这位歌手的歌|Download this artist}}',\n  onClick: async (song) => {\n    const found = await neri.platform.search('netease', song.artist)\n    if (found.length > 0) await neri.downloads.start(found.slice(0, 10))\n  },\n})"
+    },
+    {
+     "name": "neri.downloads.delete",
+     "more": "{{只能在用户点了菜单或按钮以后用。应用会列出要删掉的歌让用户确认，删掉以后找不回来。|Only after the user tapped a menu item or a button. The app lists the songs and asks. Deleted files cannot be restored.}}",
+     "code": "neri.menu({\n  id: 'free',\n  title: '{{删掉这首歌的下载|Delete this download}}',\n  onClick: async (song) => {\n    if (await neri.downloads.has(song)) await neri.downloads.delete(song)\n  },\n})"
+    },
+    {
+     "name": "neri.collect",
+     "more": "{{read 收到上一页的 next，要把它当作 after 传下去。超过十万条会停下来报错，那种情况请一页一页处理。|read gets next of the page before and has to pass it on as after. It stops with an error beyond 100,000 entries, handle those page by page.}}",
+     "code": "const days = await neri.collect((after) => neri.history.days({ days: 365, after }))\nconsole.log(days.length)",
      "run": true
     }
    ]
@@ -532,6 +749,40 @@
      "header": [
       "setting {\"key\":\"clear\",\"type\":\"button\",\"title\":\"{{清空记录|Clear records}}\"}"
      ]
+    },
+    {
+     "name": "neri.settings.request",
+     "more": "{{只能用在 type 是 switch 的设置项。已经开着就直接返回 true。什么时候会弹出来、用户可以怎么选，和 neri.permissions.request 一样。|Only for settings of type switch. Resolves to true at once when it is already on. When the question appears and what the user can answer is the same as for neri.permissions.request.}}",
+     "code": "if (await neri.settings.request('notify', '{{做完以后告诉你|To tell you when it is done}}')) console.log('on')",
+     "header": [
+      "setting {\"key\":\"notify\",\"type\":\"switch\",\"title\":\"{{完成后提示我|Tell me when done}}\",\"default\":false}"
+     ],
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "consent",
+   "title": "{{请求权限|Asking for permissions}}",
+   "about": "{{看一项权限开着没有，请用户打开它|See whether a permission is on and ask the user for it}}",
+   "topics": [
+    {
+     "name": "neri.permissions.state",
+     "more": "{{只看，不会打扰用户。blocked 说明用户选了不再提示，再请求也不会弹出来，只能由用户在模组的详情页里打开。|Only looks and never disturbs the user. blocked means the user chose not to be asked again. Another request shows nothing, and only the user can turn it on from the page of the mod.}}",
+     "code": "console.log(await neri.permissions.state('player.volume'))",
+     "header": [
+      "permission player.volume"
+     ],
+     "run": true
+    },
+    {
+     "name": "neri.permissions.request",
+     "more": "{{只能要清单中写过的权限。不写它也行：用户正在用你的模组、用到的权限关着时，应用会自动问一次，同意以后接着做。想先说明原因，或者一次要用好几个时才提前问。|Only for permissions listed in the header. You can also leave it out: when the user is using your mod and it needs a permission that is off, the app asks once and goes on after a yes. Ask ahead to explain why, or when several are needed.}}\n\n{{弹窗的样子和权限的说明都是应用的，reason 单独显示，最多 120 个字。前两次用户可以选同意或拒绝，第三次起还可以选不再提示。只有用户正在等你的时候才会弹：点了你的菜单或按钮，或者打开了你的音源的页面。事件、钩子、定时任务里一律直接返回 false。同一次点击里被拒绝以后不会接着问别的。局域网权限不会自动问，要用它请自己请求。|The app draws the dialog and describes the permission in its own words. Your reason is shown apart from that, up to 120 characters. The first two times the user can allow or refuse, from the third on also choose not to be asked again. The question appears only while the user waits for you: after a tap on a menu item or button, or on a page of your source. Events, hooks and tasks get false at once. After a refusal nothing else is asked for the same tap. The home network permission is never asked automatically, so request it yourself.}}",
+     "code": "const agreed = await neri.permissions.request('player.volume', '{{把音量慢慢调小|To turn the volume down slowly}}')\nif (agreed) await neri.player.setVolume(0.2)",
+     "header": [
+      "permission player.volume"
+     ],
+     "run": true
     }
    ]
   },
@@ -1030,10 +1281,17 @@
      "name": "@permission player.read"
     },
     {
+     "name": "@permission audio.read",
+     "more": "{{拿到的只有数字，没有录音，也碰不到麦克风。能联网的模组可以据此猜出在听什么，所以是中等风险。只在着色器里画频谱不需要它。|Only numbers, no recording and no microphone. A mod with network access could guess from them what is playing, so it is a medium risk. Drawing a spectrum in a shader does not need it.}}"
+    },
+    {
      "name": "@permission player.control"
     },
     {
      "name": "@permission playback.modify"
+    },
+    {
+     "name": "@permission audio.effects"
     },
     {
      "name": "@permission lyrics.modify"
@@ -1094,6 +1352,24 @@
     },
     {
      "name": "@permission ui.text"
+    },
+    {
+     "name": "@permission history.read",
+     "more": "{{能联网的模组可以把听歌记录发出去，所以风险是高，安装时不会替用户勾选。只做统计的模组就不要再要 network。|A mod that can go online could send the history away, so the risk is high and it is not ticked on install. A mod that only counts should not ask for network.}}"
+    },
+    {
+     "name": "@permission downloads.read",
+     "more": "{{和 downloads 是两项：downloads 管下载之前和下载完成的时候，这一项管已经在手机上的歌。|Not the same as downloads, which is about the moment before and after a download. This one is about songs already on the phone.}}"
+    },
+    {
+     "name": "@permission downloads.write",
+     "more": "{{有了它也要每次都由用户在应用的弹窗里同意。|Even with it the user agrees to every download and deletion in a dialog of the app.}}"
+    },
+    {
+     "name": "@permission ui.vibrate"
+    },
+    {
+     "name": "@permission player.volume"
     }
    ]
   }

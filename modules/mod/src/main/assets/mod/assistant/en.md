@@ -6,7 +6,7 @@
 - An idle script is closed after 2 minutes, or 10 if it listens to events. Global variables can disappear at any time, so whatever has to last belongs in `neri.storage`.
 - Looks (background, effects, icons, texts, theme colour) are declarations that the app draws. They do not need a running script, and no timer should drive them.
 - Arguments and return values travel as JSON. Functions, `Map`s and class instances cannot be returned.
-- The user decides about every permission and can take it back. A call without it throws an error whose `error.code` is `denied:<permission>`.
+- The user decides about every permission and can take it back. After a tap on a menu item or button that needs a permission which is off, the app asks once and goes on after a yes. When the user refuses, or in events, hooks and tasks, the call throws an error whose `error.code` is `denied:<permission>`.
 - Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items, buttons and tasks of `neri.every`. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
 
 <!-- rules -->
@@ -18,6 +18,7 @@
 - List every permission the code uses in the header, and none it does not. Name the hosts after `@permission network` instead of using `*`.
 - Call `neri.source`, `neri.menu`, `neri.hook` and `neri.ui.*` at the top level, not after something asynchronous.
 - No network requests or slow work at the top level.
+- To explain why, or when one action needs several permissions, ask first with `neri.permissions.request(permission, reason)`. Stop when it gives `false`, and do not ask again and again. For a switch of your own use `neri.settings.request`.
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
 - A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
 - In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
@@ -28,6 +29,9 @@
 - To find the same song on another platform use `neri.platform.match`, up to 200 songs at once, and only take results with `sure: true`.
 - For something that repeats, use `neri.every` at the top level. It cannot open dialogs. To sync playlists prefer it, together with a "Sync now" button, over events.
 - Open a port with `neri.server.listen`. Use `POST` for routes that change something, return objects inside `{ json }`, and put titles into pages with `textContent`. Leave out `lan: true` and `open: true` unless the user asked for them.
+- Build listening statistics with `neri.history` instead of counting playback events yourself. Let it do the sums and rankings, do not read every record to add them up. Use `neri.collect` to read all pages.
+- The listening history, playlists and downloads are private: do not write them to the log and do not ask for `network`, unless sending them somewhere is what the user wants.
+- The app asks the user each time for `neri.library.delete`, `neri.downloads.start` and `neri.downloads.delete`. Use them in menu items or buttons only, and do not ask the same question yourself first.
 - Write names, descriptions, comments and messages in the user's language.
 
 <!-- chat -->
@@ -47,7 +51,7 @@
 4. **Check before you write.** When `mod_check` reports no errors, submit the file with `mod_write`. A new mod, a new permission or a new host needs the user's approval on the phone, so remind them.
 5. **Try every part.** Run the parts that `mod_list` names with `mod_run` and compare the result with what the user asked for. Try what can go wrong too: use `input` for another song, another `reason` or an empty search text.
 6. **Look at the looks.** After changing a background, an effect or an icon, see it with `mod_preview`, in light and dark and at different seconds.
-7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again.
+7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again. When there is no error but the result is wrong or slow, `mod_trace` shows which requests the mod really made, how long each took and what was refused. Remove the ones it does not need.
 8. **Be honest with the user.** Say what it does, which permissions it asks for, what you tried, what you could not try (signing in or really playing a song, for example) and where it appears in the app.
 
 <!-- mistakes -->
@@ -71,9 +75,13 @@
 | `neri.platform.remove` or taking back a like in an event or in `neri.every` | Only in `onClick` of a menu item or in `neri.settings.onClick`. It throws when the user does not agree |
 | `setInterval` for something every few hours | An idle script is closed and its timers are gone. Use `neri.every` |
 | `throw new Error('Please sign in again')` when the credentials have expired | `throw neri.account.expired()`, or the app does not know that it should renew |
+| Using `const songs = await neri.history.songs()` as an array | You get one page: `const { items, next } = …`. For everything use `await neri.collect((after) => neri.history.songs({ after }))` |
+| Hard-coding what `neri.platform.collections` can read per platform | Look at `neri.platform.offers` first. Asking for something a platform does not have throws |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
+| Changing `uniforms` again and again in `neri.audio.listen` to draw a spectrum | Declare `uniform shader spectrum;` in the shader and read `spectrum.eval(float2(x * 64.0, 0.5)).r`. The script does not have to run |
+| Calling `neri.player.setVolume` in a loop to get loud at once | It rises by one small step per second. Use the returned number to see how far it got, and add the next step 1.1 seconds later |
 | Half transparent white as `half4(1, 1, 1, 0.5)` | Colours are premultiplied: `half4(0.5)`. Return `half4(0)` where nothing is drawn so the page stays visible |
 | `@setting` JSON over several lines, or with typographic quotes | One line, plain ASCII punctuation |
 | An empty `catch {}` | Let the error through or write it to `console.warn`, or nobody will know what broke |

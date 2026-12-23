@@ -114,7 +114,7 @@ private fun YouTubeMusicSearchResult.toAccountSong(): SongItem =
 private fun YouTubeMusicPlaylistTrack.toAccountSong(): SongItem =
     youTubeSong(videoId, title, artist, album, durationMs, coverUrl).copy(youtubeContentLabel = contentLabel)
 
-private fun youTubeSong(
+internal fun youTubeSong(
     videoId: String, title: String, artist: String, album: String, durationMs: Long, coverUrl: String
 ): SongItem = SongItem(
     id = stableYouTubeMusicId(videoId),

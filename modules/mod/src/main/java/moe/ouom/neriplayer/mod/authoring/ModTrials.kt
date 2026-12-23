@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.authoring
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,16 +17,18 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModTrigger
+import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
+import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径` 或钩子的名字 */
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径`、`audio.chain`、`audio.listen` 或钩子的名字 */
 class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
-    enum class Kind { Source, Menu, Button, Task, Hook, Event, Server }
+    enum class Kind { Source, Menu, Button, Task, Sound, Hook, Event, Server, Live }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
@@ -41,7 +44,8 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
 /**
  * 不离开编辑器就能运行模组的某一部分
  *
- * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的，
+ * 能读它的模组因此另外启动一次脚本。登录要由用户在应用的表单里填，
  * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
  */
 class ModTrials(
@@ -61,6 +65,8 @@ class ModTrials(
                 .map { ModTrial("button.${it.key}", it.title, ModTrial.Kind.Button) } +
             declared.tasks.map { ModTrial("task.${it.id}", it.id, ModTrial.Kind.Task) } +
             declared.server?.routes?.ifEmpty { listOf("GET /") }.orEmpty().map { ModTrial("server.$it", it, ModTrial.Kind.Server) } +
+            listOf(ModTrial(SOUND, SOUND, ModTrial.Kind.Sound)).filter { declared.audio.isNotEmpty() } +
+            listOfNotNull(declared.live).map { ModTrial("audio.listen", "audio.listen", ModTrial.Kind.Live) } +
             declared.hooks.map { ModTrial(it, it, ModTrial.Kind.Hook) } +
             declared.events.filter { ModHook.find(it) != null }.map { ModTrial(it, it, ModTrial.Kind.Event) }
     }
@@ -100,19 +106,26 @@ class ModTrials(
     ): ModTrialResult {
         val started = nanoTime()
         return try {
-            val answer = when (trial.kind) {
-                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
-                ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
-                else -> {
-                    val song = chosen(modId, given) ?: playing ?: sampleSong
-                    if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-                    else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
-                }
-            }
+            val answer = withContext(ModRehearsal) { answer(modId, trial, text, playing, given, trigger) }
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {
             ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.line)
+        }
+    }
+
+    private suspend fun answer(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
+    ): JsonElement = when (trial.kind) {
+        ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
+        // 只算给人看，正在响的声音不受影响
+        ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
+        ModTrial.Kind.Live -> playSamples(modId, given, trigger)
+        ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+        else -> {
+            val song = chosen(modId, given) ?: playing ?: sampleSong
+            if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
+            else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
         }
     }
 
@@ -139,7 +152,11 @@ class ModTrials(
         }
         val permission = if (served) ModPermission.Server else hook?.permission ?: ModPermission.Source
         val method = if (served) ModManager.SERVER_REQUEST else trial.key
-        return manager.call(modId, method, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)
+        // 钩子和事件平时没有人在等，试运行时也不问，看到的才和真正运行时一样
+        val caller = if (trial.kind == ModTrial.Kind.Source) trigger.caller() else null
+        return manager.call(
+            modId, method, JsonObject(input + given), permission, caller = caller, ownRequests = trigger == ModTrigger.Trial
+        )
     }
 
     /** 直接把请求交给脚本，不经过端口。[text] 填进路径里的第一个参数，路径没有参数时当作请求内容 */
@@ -152,6 +169,22 @@ class ModTrials(
         putJsonObject("headers") {}
         put("remote", "127.0.0.1")
         put("body", if (':' in path) "" else text)
+    }
+
+    /** 不用真的在放歌：送两秒编出来的声音，一帧处理完再送下一帧，看看脚本跟不跟得上 */
+    private suspend fun playSamples(modId: String, given: JsonObject, trigger: ModTrigger): JsonElement {
+        val spec = manager.find(modId)?.contributions?.live?.checked() ?: throw IOException("the mod is not listening")
+        var slowest = 0L
+        val frames = spec.fps * SAMPLE_SECONDS
+        repeat(frames) { index ->
+            val began = nanoTime()
+            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given), trigger = trigger)
+            slowest = maxOf(slowest, elapsed(began))
+        }
+        return buildJsonObject {
+            put("frames", frames)
+            put("slowestMs", slowest)
+        }
     }
 
     private fun sourceInput(modId: String, method: String, text: String) = arguments {
@@ -186,7 +219,9 @@ class ModTrials(
 
     private companion object {
         val SOURCE_METHODS = listOf("search", "url", "lyric", "explore", "playlists", "playlist")
+        const val SOUND = "audio.chain"
         val SHADER_POSITION = Regex("""error: (\d+)""")
+        const val SAMPLE_SECONDS = 2
         val sampleSong = SongItem(
             id = 1L, name = "Sample", artist = "NeriPlayer", album = "", albumId = 0L, durationMs = 180_000L, coverUrl = null,
             channelId = ListenTogetherChannels.NETEASE, audioId = "1"
