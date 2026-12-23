@@ -26,7 +26,7 @@ struct SongInfoSheet: View {
                         .accessibilityLabel("查看大图")
                         VStack(alignment: .leading, spacing: 4) {
                             Text(song.title).font(.title3.weight(.semibold)).lineLimit(2)
-                            Text(song.platform.displayName).font(.subheadline).foregroundStyle(.secondary)
+                            Text(verbatim: app.mods.origin(of: song)).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                     .listRowBackground(Color.clear)

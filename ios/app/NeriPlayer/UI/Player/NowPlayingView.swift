@@ -180,7 +180,7 @@ struct NowPlayingView: View {
                     if let replacement = app.player.replacement {
                         Text("音源来自\(String(localized: replacement.displayName))")
                     } else {
-                        Text(song.isBorrowed ? "在房主的设备上" : song.platform.displayName)
+                        Text(verbatim: song.isBorrowed ? String(localized: "在房主的设备上") : app.mods.origin(of: song))
                     }
                 }
                 .font(.footnote.weight(.medium))

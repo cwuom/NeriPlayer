@@ -56,7 +56,7 @@ struct EditSongSheet: View {
                         Button("换回文件原来的封面", systemImage: "photo.badge.arrow.down") { cover = keptCover }
                     }
                     if hasChanges {
-                        Button("恢复原样", systemImage: "arrow.uturn.backward", role: .destructive, action: restore)
+                        Button("恢复原样", systemImage: "arrow.uturn.backward", role: .destructive, action: restore).labelStyle(.destructive)
                     }
                 }
             }

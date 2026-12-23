@@ -86,6 +86,7 @@ data class TogetherState(
 data class TogetherProfile(val nickname: String, val server: String, val usesDefaultServer: Boolean, val rules: TogetherRules)
 
 /** 从链接或剪贴板认出来的邀请 */
+@ConsistentCopyVisibility
 data class TogetherInvite internal constructor(
     val roomId: String,
     val inviter: String?,

@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.mod.ui.ShaderUniforms
 
 /** 模组画的一层。[key] 变了才需要重新编译，只改了参数时 [key] 不变 */
+@ConsistentCopyVisibility
 data class ModLayer internal constructor(val key: String, val alpha: Double, internal val owned: OwnedEffect) {
     private val declared = ShaderUniforms(owned.effect.shader)
     internal val readsMusic: Boolean get() = MUSIC.containsMatchIn(owned.effect.shader)

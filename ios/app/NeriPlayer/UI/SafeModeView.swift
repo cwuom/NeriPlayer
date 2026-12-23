@@ -56,7 +56,7 @@ struct SafeModeView: View {
                         Button("重置所有设置项", systemImage: "slider.horizontal.3", role: .destructive) { question = .settings }
                         Button("清空 Cookie 并重置登录", systemImage: "person.crop.circle.badge.xmark", role: .destructive) { question = .logins }
                     }
-                    .tint(.red)
+                    .labelStyle(.destructive)
                 } footer: { if let note { Text(note) } else { Text("歌单和下载的歌不受影响。") } }
             }
             .navigationTitle("安全模式")

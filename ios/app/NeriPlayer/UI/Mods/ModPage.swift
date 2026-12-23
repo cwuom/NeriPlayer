@@ -187,7 +187,7 @@ struct ModPage: View {
             if mod.isBundled, mod.isEdited { Button("恢复原版", systemImage: "arrow.uturn.backward") { app.mods.restore(mod) } }
             if !mod.isBundled {
                 Button(mod.isScript ? "移除脚本" : "卸载", systemImage: "trash", role: .destructive) { confirmsRemoval = true }
-                    .tint(.red)
+                    .labelStyle(.destructive)
                     .confirmationDialog(Text("卸载「\(mod.name)」？"), isPresented: $confirmsRemoval, titleVisibility: .visible) {
                         Button(mod.isScript ? "移除脚本" : "卸载", role: .destructive) {
                             app.mods.uninstall(mod)

@@ -92,6 +92,15 @@ final class ModsModel {
 
     func info(_ id: String) -> ModInfo? { list.first { $0.id == id } }
 
+    /// 歌来自哪里。模组的歌写模组自己的名字，它已经卸载时只写“模组”
+    func origin(of song: Song) -> String {
+        if song.platform == .mod {
+            let parts = song.id.split(separator: ":", maxSplits: 2)
+            if parts.count == 3, let mod = info(String(parts[1])) { return mod.name }
+        }
+        return String(localized: song.platform.displayName)
+    }
+
     func start(on bridge: PlaybackBridge) {
         guard subscriptions.isEmpty else { return }
         core.effects.attach(player: bridge, engineLayout: neri_chain_layout())

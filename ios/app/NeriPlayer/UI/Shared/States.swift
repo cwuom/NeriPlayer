@@ -99,3 +99,14 @@ enum Loadable<Value> {
         }
     }
 }
+
+/// 列表里删东西的那一行。系统只把字变红，图标还是强调色，这里让它们一致
+struct DestructiveLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label { configuration.title } icon: { configuration.icon.foregroundStyle(.red) }
+    }
+}
+
+extension LabelStyle where Self == DestructiveLabelStyle {
+    static var destructive: DestructiveLabelStyle { .init() }
+}
