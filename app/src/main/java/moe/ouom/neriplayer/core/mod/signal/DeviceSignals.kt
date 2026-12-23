@@ -114,6 +114,13 @@ internal fun chargingAfter(action: String?, isPlugged: () -> Boolean): Boolean =
 internal fun volumePercent(volume: Int, min: Int, max: Int): Int =
     if (max <= min) 0 else ((volume - min) * 100f / (max - min)).roundToInt().coerceIn(0, 100)
 
+/** 现在走的是哪种网络 */
+internal fun currentNetwork(context: Context): ModNetwork {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val capabilities = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities) ?: return ModNetwork.Offline
+    return networkOf(capabilities::hasTransport, capabilities::hasCapability).network
+}
+
 /** 认不出底层线路的多半是 VPN，看它计不计流量 */
 internal fun networkOf(hasTransport: (Int) -> Boolean, hasCapability: (Int) -> Boolean): ModSignal.Network {
     val metered = !hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)

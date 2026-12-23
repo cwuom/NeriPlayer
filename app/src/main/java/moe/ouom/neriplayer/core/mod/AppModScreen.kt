@@ -19,10 +19,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
@@ -61,6 +64,9 @@ internal class ModConsentAsk(val question: ModConsent) {
     suspend fun await(): ModConsentAnswer = answer.await()
 }
 
+/** 播放时的一句提示，旁边有模组给的按钮 */
+internal class ModHint(val message: String, val action: ModAction)
+
 /** 模组正在做的一件事，在屏幕上放到用户取消或者模组做完 */
 internal class ModWorking(val modName: String, val progress: ModProgress) {
     private val cancelled = CompletableDeferred<Unit>()
@@ -81,6 +87,11 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
     private val deciding = MutableStateFlow<ModConsentAsk?>(null)
     val consent: StateFlow<ModConsentAsk?> = deciding.asStateFlow()
+
+    val hint = MutableStateFlow<ModHint?>(null)
+
+    /** 登录窗口开着的是哪个模组 */
+    val signingIn = MutableStateFlow<String?>(null)
 
     /** 每个模组最多一个，界面上只画最后开的那个，盖着它的弹窗关掉以后又看得到 */
     private val works = MutableStateFlow<List<ModWorking>>(emptyList())
@@ -160,6 +171,16 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         return true
     }
 
+    /** 用户点了模组给的按钮。网页和模组平时自己打开的一样，先给用户看地址 */
+    suspend fun follow(action: ModAction, modName: String) {
+        val url = action.url
+        when {
+            action.login -> signingIn.value = action.modId
+            url != null -> open(modName, url)
+            else -> openPage(action.modId, ModPageTarget(action.page.orEmpty(), paramsOf(action.params)))
+        }
+    }
+
     /** 盖在最上面的那一层来打开页面：平时是应用的导航，试看页面时是编辑器自己 */
     fun onOpenPage(open: (ModPageLink) -> Unit): AutoCloseable {
         pageOpeners += open
@@ -192,6 +213,12 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     private suspend fun start(intent: Intent) {
         withContext(Dispatchers.Main) { context.startActivityOrShowUnavailable(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+
+    /** 按钮上的字，模组没有写时按要做的事来 */
+    fun titleOf(action: ModAction): String =
+        action.title ?: string(if (action.login) CoreCommonR.string.mod_login else CoreCommonR.string.mod_open_page_confirm)
+
+    private fun paramsOf(text: String?): JsonObject = text?.let { Json.parseToJsonElement(it) as? JsonObject } ?: JsonObject(emptyMap())
 
     private fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
 

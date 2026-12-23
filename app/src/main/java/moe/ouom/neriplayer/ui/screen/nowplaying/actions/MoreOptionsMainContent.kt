@@ -476,9 +476,8 @@ internal fun DownloadProgressContent(task: DownloadTask?) {
             }
         }
         task?.status == DownloadStatus.FAILED -> Text(
-            stringResource(
-                task?.let(::downloadFailureReasonMessageRes) ?: CoreCommonR.string.download_failed
-            )
+            task?.failureMessage
+                ?: stringResource(task?.let(::downloadFailureReasonMessageRes) ?: CoreCommonR.string.download_failed)
         )
     }
 }

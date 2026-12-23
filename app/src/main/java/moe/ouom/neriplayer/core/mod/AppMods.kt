@@ -18,12 +18,14 @@ import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.mod.data.appModUserData
 import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
+import moe.ouom.neriplayer.core.mod.signal.currentNetwork
 import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.LxPlatforms
@@ -85,7 +87,7 @@ class AppMods internal constructor(
             ports = AppModPorts(context)
         )
     )
-    val audio = ModAudio(manager, platforms, media)
+    val audio = ModAudio(manager, platforms, media, network = { currentNetwork(context).id })
     val catalog = ModCatalog(manager, platforms)
     private val mutableEdited = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -123,6 +125,13 @@ class AppMods internal constructor(
         // 回答有快有慢，按开始放的时间记，先放的才不会排到后放的前面
         val startedAt = System.currentTimeMillis()
         scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song, startedAt) } }
+    }
+
+    internal fun nameOf(modId: String): String = manager.find(modId)?.manifest?.name.orEmpty()
+
+    /** 用户点了提示旁边的按钮。提示这时已经关了，打开网页前还要再问一句，所以由应用来等 */
+    internal fun follow(action: ModAction) {
+        scope.launch { screen.follow(action, nameOf(action.modId)) }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
