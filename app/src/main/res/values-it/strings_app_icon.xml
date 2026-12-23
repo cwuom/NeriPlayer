@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Un vecchio nastro con il gatto seduto sopra</string>
     <string name="app_icon_ink">Colline</string>
     <string name="app_icon_ink_desc">Il gatto guarda un disco tramontare dietro le colline</string>
-    <string name="app_icon_custom">La mia immagine</string>
+    <string name="app_icon_custom">Personale</string>
     <string name="app_icon_custom_desc">Un\'immagine dalla galleria</string>
     <string name="app_icon_note_preset">Cambia schermata Home, splash screen, notifiche e widget. Se l\'icona sparisce dalla Home, aggiungila di nuovo dall\'elenco app.</string>
     <string name="app_icon_note_custom">La tua immagine è usata nell\'app, nei widget e nelle card da condividere. Android non la accetta come icona, ma puoi aggiungere una scorciatoia.</string>

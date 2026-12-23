@@ -19,9 +19,9 @@
     <string name="app_icon_vinyl_desc">Piringan dengan Neri di labelnya</string>
     <string name="app_icon_cassette">Kaset</string>
     <string name="app_icon_cassette_desc">Kaset lama dengan kucing duduk di atasnya</string>
-    <string name="app_icon_ink">Perbukitan</string>
+    <string name="app_icon_ink">Bukit</string>
     <string name="app_icon_ink_desc">Si kucing menonton piringan terbenam di balik bukit</string>
-    <string name="app_icon_custom">Gambar saya</string>
+    <string name="app_icon_custom">Kustom</string>
     <string name="app_icon_custom_desc">Gambar dari galeri Anda</string>
     <string name="app_icon_note_preset">Mengubah layar utama, layar pembuka, notifikasi, dan widget. Jika ikon hilang dari layar utama, tambahkan lagi dari daftar aplikasi.</string>
     <string name="app_icon_note_custom">Gambar Anda dipakai di aplikasi, widget, dan kartu berbagi. Android tidak bisa memakainya sebagai ikon layar utama, tetapi Anda bisa menambahkan pintasan dengannya.</string>

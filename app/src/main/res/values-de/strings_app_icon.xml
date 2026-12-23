@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Ein altes Band, auf dem die Katze sitzt</string>
     <string name="app_icon_ink">Hügel</string>
     <string name="app_icon_ink_desc">Die Katze sieht eine Platte hinter den Hügeln untergehen</string>
-    <string name="app_icon_custom">Eigenes Bild</string>
+    <string name="app_icon_custom">Eigenes</string>
     <string name="app_icon_custom_desc">Ein Bild aus deiner Galerie</string>
     <string name="app_icon_note_preset">Ändert Startbildschirm, Startanimation, Benachrichtigungen und Widgets. Fehlt das Symbol danach, füge es aus der App-Liste neu hinzu.</string>
     <string name="app_icon_note_custom">Dein Bild erscheint in der App, in Widgets und Teilen-Karten. Android erlaubt es nicht als App-Symbol, du kannst aber eine Verknüpfung damit anlegen.</string>

@@ -121,7 +121,7 @@
     <string name="settings_account_profile_loading">Loading account details…</string>
     <string name="settings_account_profile_unavailable">Account details unavailable</string>
     <string name="settings_account_profile_signed_out">Signed out. Sign in again</string>
-    <string name="settings_account_sign_in_hint">Sign in to use platform features</string>
+    <string name="settings_account_sign_in_hint">Sign in to see your playlists</string>
     <string name="settings_account_sign_in_again">Sign in again</string>
     <string name="settings_account_avatar">%1$s account avatar</string>
     <string name="web_login_webview_unavailable">Web sign-in needs Android System WebView. Turn it on or update it, then try again.</string>

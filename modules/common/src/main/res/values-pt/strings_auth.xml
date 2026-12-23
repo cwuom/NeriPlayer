@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Carregando dados da conta…</string>
     <string name="settings_account_profile_unavailable">Dados da conta indisponíveis</string>
     <string name="settings_account_profile_signed_out">Sessão encerrada. Entre de novo</string>
-    <string name="settings_account_sign_in_hint">Entre para usar os recursos da plataforma</string>
+    <string name="settings_account_sign_in_hint">Entre para ver suas playlists</string>
     <string name="settings_account_sign_in_again">Entrar de novo</string>
     <string name="settings_account_avatar">Avatar da conta %1$s</string>
     <string name="web_login_webview_unavailable">O login web requer o Android System WebView. Ative ou atualize e tente de novo.</string>

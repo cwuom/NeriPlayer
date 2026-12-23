@@ -120,7 +120,7 @@ private fun StartupSystemLanguageCard(selected: Boolean, onClick: () -> Unit) {
                     systemLocale.getDisplayName(systemLocale)
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = startupSelectedInk(selected, MaterialTheme.colorScheme.onSurfaceVariant)
             )
         }
         StartupLanguageCheck(selected)
@@ -147,7 +147,7 @@ private fun StartupLanguageName(name: String, selected: Boolean, modifier: Modif
         text = name,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
-        color = if (selected && !NeriDesign.isClean) colors.onSecondaryContainer else colors.onSurface,
+        color = startupSelectedInk(selected, colors.onSurface),
         modifier = modifier
     )
 }
@@ -162,7 +162,7 @@ private fun StartupLanguageCheck(selected: Boolean) {
         Icon(
             imageVector = Icons.Rounded.CheckCircle,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = startupSelectedInk(selected = true, MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(24.dp)
         )
     }
@@ -184,11 +184,12 @@ private fun StartupLanguageSurface(
         label = "startup_language_corner"
     )
     val shape = if (clean) ContinuousRoundedCornerShape(20.dp) else RoundedCornerShape(corner)
+    val resting = onboardingOptionColor()
     val container by animateColorAsState(
         targetValue = when {
             clean -> colors.surfaceContainerHigh
             selected -> colors.secondaryContainer
-            else -> colors.surfaceContainerLow
+            else -> resting
         },
         animationSpec = tween(260),
         label = "startup_language_container"

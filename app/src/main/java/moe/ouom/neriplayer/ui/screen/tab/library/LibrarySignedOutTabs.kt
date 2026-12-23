@@ -11,9 +11,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle
+
+/** 上次读到的结果，再次进入页面时先用它，免得标签先多出来再消失 */
+@Volatile
+private var lastSignedOutTabs: Set<LibraryTab>? = null
 
 /**
  * 没有登录、对海外用户来说只会是空页的标签，null 表示登录状态还没读出来
@@ -27,9 +32,9 @@ internal fun rememberSignedOutLibraryTabs(): State<Set<LibraryTab>?> {
         signedOutLibraryTabs(
             netease = flow { emitAll(AppContainer.neteaseCookieRepo.cookieFlow) },
             bili = flow { emitAll(AppContainer.biliCookieRepo.cookieFlow) }
-        ).flowOn(Dispatchers.IO)
+        ).onEach { lastSignedOutTabs = it }.flowOn(Dispatchers.IO)
     }
-    return signedOut.collectAsStateWithLifecycle(initialValue = null)
+    return signedOut.collectAsStateWithLifecycle(initialValue = remember { lastSignedOutTabs })
 }
 
 internal fun signedOutLibraryTabs(

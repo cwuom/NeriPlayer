@@ -4,11 +4,11 @@
     <string name="disclaimer_intro">Avant de commencer, voyez comment l’appli se connecte aux services, stocke les données et demande des autorisations.</string>
     <string name="disclaimer_last_updated">Mis à jour le 5 décembre 2026</string>
     <string name="disclaimer_summary_content_title">Contenus issus de tiers</string>
-    <string name="disclaimer_summary_content_body">NeriPlayer lit des contenus de plateformes de votre choix. Il n’héberge aucun fichier.</string>
+    <string name="disclaimer_summary_content_body">Lit les contenus des plateformes choisies. N’héberge aucun fichier.</string>
     <string name="disclaimer_summary_data_title">Données sur votre appareil par défaut</string>
-    <string name="disclaimer_summary_data_body">Paramètres, historique, téléchargements et journaux restent sur l’appareil, jamais utilisés pour la pub ou le profilage.</string>
+    <string name="disclaimer_summary_data_body">Paramètres, historique, téléchargements et journaux restent ici. Ni pub, ni profilage.</string>
     <string name="disclaimer_summary_sync_title">La synchro, à votre choix</string>
-    <string name="disclaimer_summary_sync_body">Envoi seulement après activation de GitHub, WebDAV, Écoute ensemble, d’un serveur perso ou de la synchro d’historique.</string>
+    <string name="disclaimer_summary_sync_body">Vos données ne partent que si vous activez la synchro, Écoute ensemble ou votre serveur.</string>
     <string name="disclaimer_show_details">Lire tous les détails</string>
     <string name="disclaimer_hide_details">Masquer les détails</string>
     <string name="disclaimer_section1_title">Application et contenus</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">Connecter des plateformes</string>
     <string name="onboarding_platforms_desc">Connectez-vous à vos plateformes préférées</string>
     <string name="onboarding_platforms_hint">Vous pouvez passer et vous connecter plus tard dans les paramètres</string>
+    <string name="onboarding_platforms_hint_international">Recherche et écoute possibles sans compte. Vous pourrez aussi vous connecter plus tard dans les paramètres.</string>
     <string name="onboarding_platforms_no_login_title">Aucune plateforme connectée</string>
     <string name="onboarding_platforms_no_login_desc">Recherche, playlists et lecture peuvent être limitées sans connexion, possible plus tard dans les paramètres.</string>
     <string name="onboarding_platforms_no_login_continue">Continuer quand même</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">Confirmer le repli de source</string>
     <string name="onboarding_playback_sources_confirm_desc">Si un titre est indisponible, l’appli peut le lire depuis une autre plateforme ou un fichier local. Vous devez avoir le droit d’utiliser ce contenu.</string>
     <string name="onboarding_playback_sources_confirm_enable">Activer le repli</string>
-    <string name="onboarding_permissions_title">Des autorisations expliquées</string>
+    <string name="onboarding_permissions_title">Autorisations</string>
     <string name="onboarding_permissions_desc">Android demande seulement après votre appui. Les deux sont facultatives.</string>
     <string name="onboarding_permission_notification_title">Notifications de lecture</string>
     <string name="onboarding_permission_notification_desc">Affiche le titre en cours et les commandes dans les notifications et sur l’écran verrouillé</string>
@@ -77,10 +78,10 @@
     <string name="onboarding_notification_permission_warning_desc">Sans elles, les commandes d’écran verrouillé peuvent manquer. NeriPlayer n’envoie rien d’autre. Autoriser ?</string>
     <string name="onboarding_notification_permission_request_again">Autoriser</string>
     <string name="onboarding_notification_permission_skip">Pas maintenant</string>
-    <string name="onboarding_notification_permission_final_warning_title">Dernière confirmation : autoriser les notifications ?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Uniquement pour le titre et les commandes, jamais de pub. Sans elles, certains appareils masquent les commandes ou coupent la lecture en arrière-plan.</string>
-    <string name="onboarding_notification_permission_final_request">Autoriser quand même</string>
-    <string name="onboarding_notification_permission_final_skip">Passer quand même</string>
+    <string name="onboarding_notification_permission_final_warning_title">Continuer sans notifications ?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">Elles n’affichent que le titre en cours et les commandes, jamais de pub. Sans elles, certains appareils masquent les commandes ou coupent la lecture en arrière-plan.</string>
+    <string name="onboarding_notification_permission_final_request">Autoriser</string>
+    <string name="onboarding_notification_permission_final_skip">Continuer sans</string>
     <string name="onboarding_controls_title">Ajuster l’écran de lecture</string>
     <string name="onboarding_controls_desc">Choisissez la taille et la position des commandes</string>
     <string name="onboarding_controls_preview_song">Vol de nuit</string>
@@ -210,7 +211,7 @@
     <string name="onboarding_motion_preset_balanced_desc">Effets clés, fluidité d’abord</string>
     <string name="onboarding_motion_preset_light_desc">Plus économe, plus réactif</string>
     <string name="onboarding_motion_custom">Personnalisé</string>
-    <string name="onboarding_motion_recommended_badge">Conseillé</string>
+    <string name="onboarding_motion_recommended_badge">Idéal</string>
     <string name="onboarding_motion_fine_tune">Affiner</string>
     <string name="onboarding_motion_fine_tune_desc">Activez chaque effet. Application immédiate.</string>
     <string name="onboarding_motion_requires_android13">Nécessite Android 13 ou plus récent</string>
@@ -218,7 +219,7 @@
     <string name="onboarding_motion_requires_dynamic_background">Activez d’abord le fond dynamique de l’écran de lecture</string>
     <string name="onboarding_motion_local_note">Vérifié sur l’appareil, jamais envoyé</string>
     <string name="disclaimer_summary_permission_title">Autorisations à la demande</string>
-    <string name="disclaimer_summary_permission_body">Android demande seulement après votre appui. Vous pouvez passer et modifier plus tard.</string>
+    <string name="disclaimer_summary_permission_body">Demandées après votre appui. Facultatives, modifiables plus tard.</string>
     <string name="onboarding_privacy_accepted">Accepté</string>
     <string name="disclaimer_details_entry_desc">9 sections, environ 3 minutes de lecture</string>
     <string name="onboarding_finish_title">Tout est prêt</string>
@@ -236,7 +237,7 @@
     <string name="onboarding_chapter_ai">IA</string>
     <string name="onboarding_ai_title">Votre téléphone écoute</string>
     <string name="onboarding_ai_desc">Paroles mot à mot et séparation vocale, sur cet appareil</string>
-    <string name="onboarding_ai_demo_line">Brise du soir dans une rue calme</string>
+    <string name="onboarding_ai_demo_line">Brise du soir dans la rue</string>
     <string name="onboarding_ai_vocal_desc">Baissez ou coupez les voix et chantez</string>
     <string name="onboarding_ai_hint">Les téléchargements continuent en arrière-plan. Gérez-les dans Paramètres → Fonctions IA.</string>
     <string name="onboarding_ai_downloading_title">Téléchargement en cours</string>

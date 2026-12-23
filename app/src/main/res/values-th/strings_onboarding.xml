@@ -6,9 +6,9 @@
     <string name="disclaimer_summary_content_title">เนื้อหามาจากบุคคลที่สาม</string>
     <string name="disclaimer_summary_content_body">NeriPlayer เล่นเนื้อหาจากแพลตฟอร์มที่คุณเลือก ไม่ได้เป็นผู้เก็บไฟล์สื่อ</string>
     <string name="disclaimer_summary_data_title">โดยค่าเริ่มต้นข้อมูลอยู่ในอุปกรณ์ของคุณ</string>
-    <string name="disclaimer_summary_data_body">การตั้งค่า ประวัติ การดาวน์โหลด และบันทึกอยู่ในอุปกรณ์ของคุณ และไม่ถูกใช้เพื่อโฆษณาหรือสร้างโปรไฟล์</string>
+    <string name="disclaimer_summary_data_body">การตั้งค่า ประวัติ การดาวน์โหลด และบันทึกอยู่ในเครื่อง ไม่มีโฆษณาหรือการสร้างโปรไฟล์</string>
     <string name="disclaimer_summary_sync_title">คุณเลือกเองว่าจะซิงค์หรือไม่</string>
-    <string name="disclaimer_summary_sync_body">ข้อมูลจะถูกส่งเมื่อคุณเปิด GitHub, WebDAV, ฟังด้วยกัน บริการที่โฮสต์เอง หรือการซิงค์ประวัติการฟังเท่านั้น</string>
+    <string name="disclaimer_summary_sync_body">ข้อมูลจะถูกส่งเมื่อคุณเปิดการซิงค์ ฟังด้วยกัน หรือเซิร์ฟเวอร์ของคุณเองเท่านั้น</string>
     <string name="disclaimer_show_details">อ่านรายละเอียดทั้งหมด</string>
     <string name="disclaimer_hide_details">ซ่อนรายละเอียด</string>
     <string name="disclaimer_section1_title">ขอบเขตของแอปและเนื้อหา</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">เชื่อมต่อแพลตฟอร์ม</string>
     <string name="onboarding_platforms_desc">เข้าสู่ระบบแพลตฟอร์มที่คุณใช้บ่อย</string>
     <string name="onboarding_platforms_hint">ข้ามได้ แล้วเข้าสู่ระบบภายหลังในการตั้งค่า</string>
+    <string name="onboarding_platforms_hint_international">ค้นหาและเล่นได้โดยไม่ต้องเข้าสู่ระบบ จะเข้าสู่ระบบภายหลังในการตั้งค่าก็ได้</string>
     <string name="onboarding_platforms_no_login_title">ยังไม่ได้เชื่อมต่อแพลตฟอร์ม</string>
     <string name="onboarding_platforms_no_login_desc">การค้นหา เพลย์ลิสต์ และการเล่นอาจถูกจำกัดจนกว่าจะเข้าสู่ระบบ ทำภายหลังได้ในการตั้งค่า</string>
     <string name="onboarding_platforms_no_login_continue">ดำเนินการต่อ</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">ยืนยันการใช้แหล่งสำรอง</string>
     <string name="onboarding_playback_sources_confirm_desc">เมื่อเพลงใช้ไม่ได้ แอปอาจเล่นจากแพลตฟอร์มอื่นหรือไฟล์ที่ตรงกันในอุปกรณ์ คุณมีหน้าที่ตรวจสอบว่ามีสิทธิ์ใช้เนื้อหานั้น</string>
     <string name="onboarding_playback_sources_confirm_enable">เปิดใช้แหล่งสำรอง</string>
-    <string name="onboarding_permissions_title">สิทธิ์และเหตุผลที่ขอ</string>
+    <string name="onboarding_permissions_title">สิทธิ์</string>
     <string name="onboarding_permissions_desc">Android จะถามเมื่อคุณแตะเท่านั้น ทั้งสองอย่างไม่บังคับ</string>
     <string name="onboarding_permission_notification_title">การแจ้งเตือนการเล่น</string>
     <string name="onboarding_permission_notification_desc">แสดงเพลงปัจจุบันและปุ่มควบคุมในการแจ้งเตือนและหน้าจอล็อก</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">เปลี่ยนทั้งสองอย่างได้ภายหลังในการตั้งค่าระบบ</string>
     <string name="onboarding_notification_permission_warning_title">แนะนำให้เปิดการแจ้งเตือนการเล่น</string>
     <string name="onboarding_notification_permission_warning_desc">หากไม่เปิด ปุ่มบนหน้าจอล็อกและสถานะการเล่นอาจไม่แสดง NeriPlayer ไม่ส่งการแจ้งเตือนที่ไม่เกี่ยวข้อง อนุญาตตอนนี้ไหม</string>
-    <string name="onboarding_notification_permission_request_again">ให้สิทธิ์</string>
+    <string name="onboarding_notification_permission_request_again">อนุญาต</string>
     <string name="onboarding_notification_permission_skip">ไว้ทีหลัง</string>
-    <string name="onboarding_notification_permission_final_warning_title">ยืนยันครั้งสุดท้าย: อนุญาตการแจ้งเตือนการเล่นไหม</string>
-    <string name="onboarding_notification_permission_final_warning_desc">ใช้สำหรับเพลงปัจจุบันและปุ่มควบคุมเท่านั้น ไม่ใช้ส่งข่าวหรือโฆษณา หากไม่อนุญาต บางอุปกรณ์อาจซ่อนปุ่มควบคุมหรือหยุดเล่นในเบื้องหลัง</string>
+    <string name="onboarding_notification_permission_final_warning_title">ดำเนินการต่อโดยไม่มีการแจ้งเตือนไหม</string>
+    <string name="onboarding_notification_permission_final_warning_desc">แสดงเฉพาะเพลงปัจจุบันและปุ่มควบคุม ไม่มีข่าวหรือโฆษณา หากไม่มี บางอุปกรณ์อาจซ่อนปุ่มควบคุมหรือหยุดเล่นในเบื้องหลัง</string>
     <string name="onboarding_notification_permission_final_request">อนุญาต</string>
-    <string name="onboarding_notification_permission_final_skip">ข้ามต่อไป</string>
+    <string name="onboarding_notification_permission_final_skip">ดำเนินการต่อ</string>
     <string name="onboarding_controls_title">ปรับหน้ากำลังเล่น</string>
     <string name="onboarding_controls_desc">เลือกขนาดและตำแหน่งของปุ่มควบคุม</string>
     <string name="onboarding_controls_preview_song">Night Flight</string>

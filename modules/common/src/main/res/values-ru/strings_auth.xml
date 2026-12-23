@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Загрузка данных аккаунта…</string>
     <string name="settings_account_profile_unavailable">Данные аккаунта недоступны</string>
     <string name="settings_account_profile_signed_out">Выполнен выход. Войдите снова</string>
-    <string name="settings_account_sign_in_hint">Войдите, чтобы пользоваться</string>
+    <string name="settings_account_sign_in_hint">Чтобы видеть плейлисты</string>
     <string name="settings_account_sign_in_again">Войти снова</string>
     <string name="settings_account_avatar">Аватар аккаунта %1$s</string>
     <string name="web_login_webview_unavailable">Для веб-входа нужен Android System WebView. Включите или обновите его и повторите.</string>

@@ -17,11 +17,11 @@
     <string name="app_icon_gold_desc">วงแหวนความคืบหน้า ปุ่มเล่น และน้องแมว</string>
     <string name="app_icon_vinyl">ไวนิล</string>
     <string name="app_icon_vinyl_desc">แผ่นเสียงที่มี Neri บนฉลาก</string>
-    <string name="app_icon_cassette">เทปคาสเซ็ต</string>
+    <string name="app_icon_cassette">เทป</string>
     <string name="app_icon_cassette_desc">เทปเก่าที่มีน้องแมวนั่งอยู่ข้างบน</string>
     <string name="app_icon_ink">ทิวเขา</string>
     <string name="app_icon_ink_desc">น้องแมวมองแผ่นเสียงที่ลับหลังเนินเขา</string>
-    <string name="app_icon_custom">รูปของฉัน</string>
+    <string name="app_icon_custom">กำหนดเอง</string>
     <string name="app_icon_custom_desc">รูปภาพจากแกลเลอรีของคุณ</string>
     <string name="app_icon_note_preset">เปลี่ยนหน้าจอหลัก หน้าเปิดแอป การแจ้งเตือน และวิดเจ็ต หากไอคอนหายจากหน้าจอหลัก ให้เพิ่มใหม่จากรายการแอป</string>
     <string name="app_icon_note_custom">รูปของคุณจะใช้ในแอป วิดเจ็ต และการ์ดแชร์ Android ใช้เป็นไอคอนหน้าจอหลักไม่ได้ แต่เพิ่มทางลัดด้วยรูปนี้ได้</string>

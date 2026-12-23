@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Đang tải thông tin tài khoản…</string>
     <string name="settings_account_profile_unavailable">Không có thông tin tài khoản</string>
     <string name="settings_account_profile_signed_out">Đã đăng xuất. Đăng nhập lại</string>
-    <string name="settings_account_sign_in_hint">Đăng nhập để sử dụng</string>
+    <string name="settings_account_sign_in_hint">Xem danh sách phát</string>
     <string name="settings_account_sign_in_again">Đăng nhập lại</string>
     <string name="settings_account_avatar">Ảnh đại diện tài khoản %1$s</string>
     <string name="web_login_webview_unavailable">Đăng nhập web cần Android System WebView. Bật hoặc cập nhật rồi thử lại.</string>

@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Kontodaten werden geladen…</string>
     <string name="settings_account_profile_unavailable">Kontodaten nicht verfügbar</string>
     <string name="settings_account_profile_signed_out">Abgemeldet. Melde dich neu an</string>
-    <string name="settings_account_sign_in_hint">Zum Nutzen bitte anmelden</string>
+    <string name="settings_account_sign_in_hint">Für deine Playlists</string>
     <string name="settings_account_sign_in_again">Neu anmelden</string>
     <string name="settings_account_avatar">%1$s-Profilbild</string>
     <string name="web_login_webview_unavailable">Die Web-Anmeldung braucht Android System WebView. Aktiviere oder aktualisiere es und versuch es erneut.</string>

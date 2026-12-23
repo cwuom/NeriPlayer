@@ -7,7 +7,7 @@
     <string name="app_icon_classic_desc">El icono original de NeriPlayer</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_sakura_desc">La marca de Neri sobre rosa cerezo</string>
-    <string name="app_icon_minimal">Minimalista</string>
+    <string name="app_icon_minimal">Mínimo</string>
     <string name="app_icon_minimal_desc">La letra N sobre una nota</string>
     <string name="app_icon_wave">Ritmo</string>
     <string name="app_icon_wave_desc">Cinco barras de ecualizador que forman una N</string>
@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Una cinta vieja con el gato encima</string>
     <string name="app_icon_ink">Colinas</string>
     <string name="app_icon_ink_desc">El gato ve ponerse un disco tras las colinas</string>
-    <string name="app_icon_custom">Mi imagen</string>
+    <string name="app_icon_custom">Propio</string>
     <string name="app_icon_custom_desc">Una imagen de tu galería</string>
     <string name="app_icon_note_preset">Cambia la pantalla de inicio, la de arranque, las notificaciones y los widgets. Si el icono desaparece del inicio, añádelo desde la lista de apps.</string>
     <string name="app_icon_note_custom">Tu imagen se usa en la app, los widgets y las tarjetas para compartir. Android no permite usarla como icono de inicio, pero puedes crear un acceso directo.</string>

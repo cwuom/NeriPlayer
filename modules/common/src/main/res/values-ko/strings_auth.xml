@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">계정 정보 불러오는 중…</string>
     <string name="settings_account_profile_unavailable">계정 정보를 사용할 수 없음</string>
     <string name="settings_account_profile_signed_out">로그아웃됨. 다시 로그인하세요</string>
-    <string name="settings_account_sign_in_hint">플랫폼 기능을 사용하려면 로그인하세요</string>
+    <string name="settings_account_sign_in_hint">로그인하고 내 재생목록 보기</string>
     <string name="settings_account_sign_in_again">다시 로그인</string>
     <string name="settings_account_avatar">%1$s 계정 프로필 사진</string>
     <string name="web_login_webview_unavailable">웹 로그인에는 Android 시스템 WebView가 필요합니다. 사용 설정하거나 업데이트한 후 다시 시도하세요.</string>

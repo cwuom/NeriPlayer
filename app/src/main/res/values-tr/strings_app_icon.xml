@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Üstünde kedinin oturduğu eski bir kaset</string>
     <string name="app_icon_ink">Tepeler</string>
     <string name="app_icon_ink_desc">Kedi tepelerin ardında batan plağı izliyor</string>
-    <string name="app_icon_custom">Kendi resmim</string>
+    <string name="app_icon_custom">Özel</string>
     <string name="app_icon_custom_desc">Galerinizden bir resim</string>
     <string name="app_icon_note_preset">Ana ekranı, açılış ekranını, bildirimleri ve widget\'ları değiştirir. Simge ana ekrandan kaybolursa uygulama listesinden yeniden ekleyin.</string>
     <string name="app_icon_note_custom">Resminiz uygulamada, widget\'larda ve paylaşım kartlarında kullanılır. Android bunu ana ekran simgesi yapamaz, ancak onunla bir kısayol ekleyebilirsiniz.</string>

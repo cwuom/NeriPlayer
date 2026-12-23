@@ -5,7 +5,7 @@
     <string name="app_icon_change">Đổi biểu tượng ứng dụng</string>
     <string name="app_icon_classic">Cổ điển</string>
     <string name="app_icon_classic_desc">Biểu tượng mặc định của NeriPlayer</string>
-    <string name="app_icon_sakura">Hoa anh đào</string>
+    <string name="app_icon_sakura">Anh đào</string>
     <string name="app_icon_sakura_desc">Dấu hiệu của Neri trên nền hồng anh đào</string>
     <string name="app_icon_minimal">Tối giản</string>
     <string name="app_icon_minimal_desc">Chữ N đứng trên nốt nhạc</string>
@@ -17,11 +17,11 @@
     <string name="app_icon_gold_desc">Vòng tiến trình, nút phát và chú mèo</string>
     <string name="app_icon_vinyl">Đĩa than</string>
     <string name="app_icon_vinyl_desc">Đĩa nhạc có Neri trên nhãn</string>
-    <string name="app_icon_cassette">Băng cassette</string>
+    <string name="app_icon_cassette">Băng từ</string>
     <string name="app_icon_cassette_desc">Băng cũ với chú mèo ngồi trên</string>
     <string name="app_icon_ink">Núi xa</string>
     <string name="app_icon_ink_desc">Chú mèo ngắm đĩa nhạc lặn sau núi</string>
-    <string name="app_icon_custom">Ảnh của tôi</string>
+    <string name="app_icon_custom">Tùy chỉnh</string>
     <string name="app_icon_custom_desc">Ảnh từ thư viện ảnh</string>
     <string name="app_icon_note_preset">Đổi ở màn hình chính, màn hình khởi động, thông báo và tiện ích. Nếu mất biểu tượng ở màn hình chính, hãy thêm lại từ danh sách ứng dụng.</string>
     <string name="app_icon_note_custom">Ảnh của bạn được dùng trong ứng dụng, tiện ích và thẻ chia sẻ. Android không cho đặt làm biểu tượng màn hình chính, nhưng bạn có thể thêm lối tắt.</string>

@@ -8,7 +8,7 @@
     <string name="disclaimer_summary_data_title">資料預設留在裝置</string>
     <string name="disclaimer_summary_data_body">設定、歷史、下載記錄、當機報告和本機診斷預設儲存在裝置中，不用於廣告或行為畫像。</string>
     <string name="disclaimer_summary_sync_title">同步由你決定</string>
-    <string name="disclaimer_summary_sync_body">只有啟用 GitHub、WebDAV、一起聽、自建服務或播放記錄同步後，所選的資料才會傳送到對應服務。</string>
+    <string name="disclaimer_summary_sync_body">啟用同步、一起聽或自建服務後，所選的資料才會傳送。</string>
     <string name="disclaimer_show_details">檢視完整說明</string>
     <string name="disclaimer_hide_details">收起完整說明</string>
     <string name="disclaimer_section1_title">軟體與內容範圍</string>
@@ -29,8 +29,9 @@
     <string name="onboarding_language_title">選擇語言</string>
     <string name="onboarding_language_desc">後續頁面會依這裡的語言顯示</string>
     <string name="onboarding_platforms_title">連結平台</string>
-    <string name="onboarding_platforms_desc">常用平台先連結，可以幫助你快速找到需要的資源</string>
+    <string name="onboarding_platforms_desc">連上常用的平台，找歌更方便</string>
     <string name="onboarding_platforms_hint">可以暫時不連結，之後也能在設定裡登入或匯入 Cookie</string>
+    <string name="onboarding_platforms_hint_international">不登入也能搜尋和播放，之後也可以到設定裡登入。</string>
     <string name="onboarding_platforms_no_login_title">尚未連線任何平台</string>
     <string name="onboarding_platforms_no_login_desc">沒有登入任何平台時，搜尋、播放清單和播放資源可能受限。你可以回去連結帳號，也可以繼續，之後再到設定中登入。</string>
     <string name="onboarding_platforms_no_login_continue">仍然繼續</string>
@@ -78,7 +79,7 @@
     <string name="onboarding_notification_permission_request_again">授予</string>
     <string name="onboarding_notification_permission_skip">暫不授予</string>
     <string name="onboarding_notification_permission_final_warning_title">最後確認：需要播放通知權限嗎？</string>
-    <string name="onboarding_notification_permission_final_warning_desc">播放通知只用於顯示目前歌曲、播放進度、暫停/繼續、上一首/下一首等媒體控制，也能讓背景播放和鎖定畫面控制更穩定。應用程式不會藉此推送新聞、廣告或其他無關內容；不授予時，系統可能隱藏播放狀態，部分裝置也可能限制背景播放。請依需要決定是否授予。</string>
+    <string name="onboarding_notification_permission_final_warning_desc">播放通知只顯示目前歌曲和播放控制，不會推送新聞或廣告。不授予時，部分裝置可能隱藏播放狀態，或限制背景播放。</string>
     <string name="onboarding_notification_permission_final_request">仍要授予</string>
     <string name="onboarding_notification_permission_final_skip">仍然跳過</string>
     <string name="onboarding_controls_title">調整播放介面</string>
@@ -175,7 +176,7 @@
     <string name="onboarding_language_system_current">目前系統語言：%1$s</string>
     <string name="onboarding_language_short_system">跟隨系統</string>
     <string name="onboarding_style_title">選擇介面風格</string>
-    <string name="onboarding_style_desc">點按預覽即可切換，整個引導會立刻換上新的外觀</string>
+    <string name="onboarding_style_desc">點按預覽即可切換</string>
     <string name="onboarding_style_clean">簡潔 Clean</string>
     <string name="onboarding_style_hint">之後也可以在「設定 - 主題與顯示」裡隨時切換</string>
     <string name="onboarding_style_material_desc">跟隨桌布取色，飽滿的色彩與富有表現力的形狀，層次分明</string>

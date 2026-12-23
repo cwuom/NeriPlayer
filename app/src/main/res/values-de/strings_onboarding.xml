@@ -6,9 +6,9 @@
     <string name="disclaimer_summary_content_title">Inhalte stammen von Dritten</string>
     <string name="disclaimer_summary_content_body">NeriPlayer spielt Inhalte von Plattformen, die du wählst. Er hostet keine Mediendateien.</string>
     <string name="disclaimer_summary_data_title">Daten bleiben standardmäßig auf dem Gerät</string>
-    <string name="disclaimer_summary_data_body">Einstellungen, Verlauf, Downloads und Protokolle bleiben auf dem Gerät und dienen nie Werbung oder Profilbildung.</string>
+    <string name="disclaimer_summary_data_body">Einstellungen, Verlauf, Downloads und Protokolle bleiben hier. Keine Werbung, kein Profiling.</string>
     <string name="disclaimer_summary_sync_title">Du entscheidest über Sync</string>
-    <string name="disclaimer_summary_sync_body">Daten werden erst gesendet, wenn du GitHub, WebDAV, „Gemeinsam hören“, einen eigenen Dienst oder die Verlaufssynchronisierung aktivierst.</string>
+    <string name="disclaimer_summary_sync_body">Daten werden erst gesendet, wenn du Sync, „Gemeinsam hören“ oder einen eigenen Server aktivierst.</string>
     <string name="disclaimer_show_details">Alle Details lesen</string>
     <string name="disclaimer_hide_details">Details ausblenden</string>
     <string name="disclaimer_section1_title">Umfang von App und Inhalten</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">Plattformen verbinden</string>
     <string name="onboarding_platforms_desc">Melde dich bei deinen meistgenutzten Plattformen an</string>
     <string name="onboarding_platforms_hint">Du kannst das überspringen und dich später in den Einstellungen anmelden</string>
+    <string name="onboarding_platforms_hint_international">Suchen und hören geht auch ohne Anmeldung. Das kannst du später in den Einstellungen nachholen.</string>
     <string name="onboarding_platforms_no_login_title">Keine Plattform verbunden</string>
     <string name="onboarding_platforms_no_login_desc">Suche, Playlists und Wiedergabe sind ohne Anmeldung evtl. eingeschränkt. Du kannst das später nachholen.</string>
     <string name="onboarding_platforms_no_login_continue">Trotzdem fortfahren</string>
@@ -63,9 +64,9 @@
     <string name="onboarding_playback_sources_confirm_title">Quellen-Fallback bestätigen</string>
     <string name="onboarding_playback_sources_confirm_desc">Ist ein Song nicht verfügbar, spielt die App ihn evtl. von einer anderen Plattform oder einer passenden Datei auf deinem Gerät. Du bist dafür verantwortlich, die Nutzungsrechte zu haben.</string>
     <string name="onboarding_playback_sources_confirm_enable">Fallback aktivieren</string>
-    <string name="onboarding_permissions_title">Berechtigungen mit Erklärung</string>
+    <string name="onboarding_permissions_title">Berechtigungen</string>
     <string name="onboarding_permissions_desc">Android fragt erst nach deinem Tippen. Beide sind optional.</string>
-    <string name="onboarding_permission_notification_title">Wiedergabe-Benachrichtigungen</string>
+    <string name="onboarding_permission_notification_title">Benachrichtigungen</string>
     <string name="onboarding_permission_notification_desc">Zeigt Song und Steuerung in Benachrichtigungen und auf dem Sperrbildschirm</string>
     <string name="onboarding_permission_notification_legacy_desc">Diese Android-Version fragt nicht nach Benachrichtigungsrechten</string>
     <string name="onboarding_permission_media_title">Lokale Musik</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">Beides kannst du später in den Systemeinstellungen ändern</string>
     <string name="onboarding_notification_permission_warning_title">Wiedergabe-Benachrichtigungen empfohlen</string>
     <string name="onboarding_notification_permission_warning_desc">Ohne sie fehlen evtl. Sperrbildschirm-Steuerung und Status. NeriPlayer sendet nie Unpassendes. Jetzt erlauben?</string>
-    <string name="onboarding_notification_permission_request_again">Erlaubnis erteilen</string>
+    <string name="onboarding_notification_permission_request_again">Erlauben</string>
     <string name="onboarding_notification_permission_skip">Nicht jetzt</string>
-    <string name="onboarding_notification_permission_final_warning_title">Letzte Nachfrage: Wiedergabe-Benachrichtigungen erlauben?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Nur für aktuellen Song und Steuerung, nie für News oder Werbung. Ohne sie verbergen manche Geräte die Steuerung oder stoppen die Wiedergabe.</string>
-    <string name="onboarding_notification_permission_final_request">Doch erlauben</string>
-    <string name="onboarding_notification_permission_final_skip">Trotzdem überspringen</string>
+    <string name="onboarding_notification_permission_final_warning_title">Ohne Benachrichtigungen fortfahren?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">Sie zeigen nur Song und Steuerung, nie News oder Werbung. Ohne sie verbergen manche Geräte die Steuerung oder stoppen die Wiedergabe im Hintergrund.</string>
+    <string name="onboarding_notification_permission_final_request">Erlauben</string>
+    <string name="onboarding_notification_permission_final_skip">Ohne fortfahren</string>
     <string name="onboarding_controls_title">Wiedergabeansicht anpassen</string>
     <string name="onboarding_controls_desc">Wähle Größe und Position der Bedienelemente</string>
     <string name="onboarding_controls_preview_song">Nachtflug</string>
@@ -206,7 +207,7 @@
     <string name="onboarding_motion_preset_immersive">Immersiv</string>
     <string name="onboarding_motion_preset_balanced">Ausgewogen</string>
     <string name="onboarding_motion_preset_light">Leicht</string>
-    <string name="onboarding_motion_preset_immersive_desc">Alle Live-Glaseffekte und hochwertige Unschärfe</string>
+    <string name="onboarding_motion_preset_immersive_desc">Alle Glaseffekte, beste Unschärfe</string>
     <string name="onboarding_motion_preset_balanced_desc">Wichtige Effekte, Flüssigkeit zuerst</string>
     <string name="onboarding_motion_preset_light_desc">Geringster Verbrauch, schnellste Reaktion</string>
     <string name="onboarding_motion_custom">Eigenes</string>
@@ -236,7 +237,7 @@
     <string name="onboarding_chapter_ai">KI</string>
     <string name="onboarding_ai_title">Lass dein Handy zuhören</string>
     <string name="onboarding_ai_desc">Wortgenaue Songtexte und Gesangstrennung, alles auf diesem Gerät</string>
-    <string name="onboarding_ai_demo_line">Der Nachtwind durch die stille Straße weht</string>
+    <string name="onboarding_ai_demo_line">Nachtwind in stillen Straßen</string>
     <string name="onboarding_ai_vocal_desc">Gesang leiser oder aus und mitsingen</string>
     <string name="onboarding_ai_hint">Downloads laufen im Hintergrund. Verwaltung: Einstellungen → KI-Funktionen.</string>
     <string name="onboarding_ai_downloading_title">Download läuft noch</string>

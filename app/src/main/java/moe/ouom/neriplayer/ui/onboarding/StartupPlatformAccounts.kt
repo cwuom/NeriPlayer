@@ -192,10 +192,14 @@ internal fun StartupPlatformAccountsContent(
             onLogin = onLogin,
             onManageSaved = onManageSaved,
             suppressInactiveNavigationSurface = true,
-            fallbackColor = MaterialTheme.colorScheme.surfaceContainer
+            fallbackColor = onboardingCardColor()
         )
         Spacer(Modifier.height(18.dp))
-        HintCard(body = stringResource(AppR.string.onboarding_platforms_hint))
+        HintCard(
+            body = stringResource(
+                if (international) AppR.string.onboarding_platforms_hint_international else AppR.string.onboarding_platforms_hint
+            )
+        )
     }
 }
 

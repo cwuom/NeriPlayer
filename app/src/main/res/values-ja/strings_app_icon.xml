@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">上にネコが座る古いテープ</string>
     <string name="app_icon_ink">遠山</string>
     <string name="app_icon_ink_desc">丘に沈むレコードを眺めるネコ</string>
-    <string name="app_icon_custom">自分の画像</string>
+    <string name="app_icon_custom">カスタム</string>
     <string name="app_icon_custom_desc">ギャラリーの画像</string>
     <string name="app_icon_note_preset">ホーム画面、起動画面、通知、ウィジェットが変わります。ホーム画面からアイコンが消えた場合は、アプリ一覧から追加し直してください。</string>
     <string name="app_icon_note_custom">画像はアプリ内、ウィジェット、共有カードに使われます。ホーム画面のアイコンにはできませんが、ショートカットは追加できます。</string>

@@ -4,11 +4,11 @@
     <string name="disclaimer_intro">Sebelum mulai, lihat cara aplikasi terhubung ke layanan, menyimpan data, dan meminta izin.</string>
     <string name="disclaimer_last_updated">Diperbarui 5 Desember 2026</string>
     <string name="disclaimer_summary_content_title">Konten berasal dari pihak ketiga</string>
-    <string name="disclaimer_summary_content_body">NeriPlayer memutar konten dari platform pilihan Anda. Aplikasi ini tidak menyimpan file media di server.</string>
+    <string name="disclaimer_summary_content_body">Memutar konten dari platform pilihan Anda. Tidak menghosting file media.</string>
     <string name="disclaimer_summary_data_title">Data tetap di perangkat Anda secara default</string>
-    <string name="disclaimer_summary_data_body">Setelan, riwayat, unduhan, dan log tetap di perangkat Anda dan tidak pernah dipakai untuk iklan atau pembuatan profil.</string>
+    <string name="disclaimer_summary_data_body">Setelan, riwayat, unduhan, dan log tetap di sini. Tanpa iklan atau pembuatan profil.</string>
     <string name="disclaimer_summary_sync_title">Sinkronisasi adalah pilihan Anda</string>
-    <string name="disclaimer_summary_sync_body">Data hanya dikirim setelah Anda mengaktifkan GitHub, WebDAV, Dengar Bersama, layanan yang di-host sendiri, atau sinkronisasi riwayat.</string>
+    <string name="disclaimer_summary_sync_body">Data hanya dikirim setelah Anda mengaktifkan sinkronisasi, Dengar Bersama, atau server sendiri.</string>
     <string name="disclaimer_show_details">Baca detail lengkap</string>
     <string name="disclaimer_hide_details">Sembunyikan detail</string>
     <string name="disclaimer_section1_title">Aplikasi dan cakupan konten</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">Hubungkan platform</string>
     <string name="onboarding_platforms_desc">Login ke platform yang paling sering Anda pakai</string>
     <string name="onboarding_platforms_hint">Anda bisa melewati ini dan login nanti di Setelan</string>
+    <string name="onboarding_platforms_hint_international">Anda bisa mencari dan memutar tanpa login. Login juga bisa dilakukan nanti di Setelan.</string>
     <string name="onboarding_platforms_no_login_title">Belum ada platform terhubung</string>
     <string name="onboarding_platforms_no_login_desc">Pencarian, playlist, dan pemutaran mungkin terbatas sampai Anda login. Bisa dilakukan nanti di Setelan.</string>
     <string name="onboarding_platforms_no_login_continue">Tetap lanjutkan</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">Konfirmasi sumber cadangan</string>
     <string name="onboarding_playback_sources_confirm_desc">Saat lagu tidak tersedia, aplikasi bisa memutarnya dari platform lain atau file yang cocok di perangkat. Anda bertanggung jawab memiliki hak atas konten tersebut.</string>
     <string name="onboarding_playback_sources_confirm_enable">Aktifkan cadangan</string>
-    <string name="onboarding_permissions_title">Izin, beserta alasannya</string>
+    <string name="onboarding_permissions_title">Izin</string>
     <string name="onboarding_permissions_desc">Android baru bertanya setelah Anda mengetuk. Keduanya opsional.</string>
     <string name="onboarding_permission_notification_title">Notifikasi pemutaran</string>
     <string name="onboarding_permission_notification_desc">Menampilkan lagu saat ini dan kontrol di notifikasi dan layar kunci</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">Keduanya bisa diubah nanti di setelan sistem</string>
     <string name="onboarding_notification_permission_warning_title">Notifikasi pemutaran disarankan</string>
     <string name="onboarding_notification_permission_warning_desc">Tanpa izin ini, kontrol layar kunci dan status putar mungkin tidak muncul. NeriPlayer tidak pernah mengirim notifikasi lain. Izinkan sekarang?</string>
-    <string name="onboarding_notification_permission_request_again">Beri izin</string>
+    <string name="onboarding_notification_permission_request_again">Izinkan</string>
     <string name="onboarding_notification_permission_skip">Jangan sekarang</string>
-    <string name="onboarding_notification_permission_final_warning_title">Konfirmasi terakhir: izinkan notifikasi pemutaran?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Hanya untuk lagu saat ini dan kontrol putar, tidak untuk berita atau iklan. Tanpanya, sebagian perangkat bisa menyembunyikan kontrol atau menghentikan pemutaran latar.</string>
-    <string name="onboarding_notification_permission_final_request">Tetap izinkan</string>
-    <string name="onboarding_notification_permission_final_skip">Tetap lewati</string>
+    <string name="onboarding_notification_permission_final_warning_title">Lanjutkan tanpa notifikasi?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">Notifikasi hanya menampilkan lagu saat ini dan kontrol, bukan berita atau iklan. Tanpanya, sebagian perangkat menyembunyikan kontrol atau menghentikan pemutaran latar.</string>
+    <string name="onboarding_notification_permission_final_request">Izinkan</string>
+    <string name="onboarding_notification_permission_final_skip">Lanjut tanpa notifikasi</string>
     <string name="onboarding_controls_title">Atur layar Sedang Diputar</string>
     <string name="onboarding_controls_desc">Pilih ukuran dan posisi kontrol</string>
     <string name="onboarding_controls_preview_song">Penerbangan Malam</string>
@@ -205,7 +206,7 @@
     <string name="onboarding_motion_preset_immersive">Imersif</string>
     <string name="onboarding_motion_preset_balanced">Seimbang</string>
     <string name="onboarding_motion_preset_light">Ringan</string>
-    <string name="onboarding_motion_preset_immersive_desc">Semua efek kaca langsung dan blur berkualitas tinggi</string>
+    <string name="onboarding_motion_preset_immersive_desc">Semua efek kaca dan blur terbaik</string>
     <string name="onboarding_motion_preset_balanced_desc">Efek utama, utamakan kelancaran</string>
     <string name="onboarding_motion_preset_light_desc">Paling hemat daya, paling responsif</string>
     <string name="onboarding_motion_custom">Kustom</string>
@@ -235,7 +236,7 @@
     <string name="onboarding_chapter_ai">AI</string>
     <string name="onboarding_ai_title">Biarkan ponsel Anda menyimak</string>
     <string name="onboarding_ai_desc">Lirik per kata dan pemisahan vokal, semuanya di perangkat ini</string>
-    <string name="onboarding_ai_demo_line">Angin malam di jalan yang sunyi</string>
+    <string name="onboarding_ai_demo_line">Angin malam di jalan sunyi</string>
     <string name="onboarding_ai_vocal_desc">Kecilkan atau matikan vokal lalu ikut bernyanyi</string>
     <string name="onboarding_ai_hint">Unduhan berlanjut di latar belakang. Kelola di Setelan → Fitur AI.</string>
     <string name="onboarding_ai_downloading_title">Masih mengunduh</string>

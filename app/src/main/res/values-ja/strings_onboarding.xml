@@ -4,11 +4,11 @@
     <string name="disclaimer_intro">始める前に、サービスへの接続、データの保存、権限についてご確認ください。</string>
     <string name="disclaimer_last_updated">2026年12月5日更新</string>
     <string name="disclaimer_summary_content_title">コンテンツは第三者のものです</string>
-    <string name="disclaimer_summary_content_body">NeriPlayerは選択したサービスのコンテンツを再生します。メディアファイルは配信・保管しません。</string>
+    <string name="disclaimer_summary_content_body">選択したサービスのコンテンツを再生します。ファイルは保管しません。</string>
     <string name="disclaimer_summary_data_title">データは原則として端末内に保存されます</string>
     <string name="disclaimer_summary_data_body">設定、履歴、ダウンロード、ログは端末に保存され、広告やプロファイリングには使いません。</string>
     <string name="disclaimer_summary_sync_title">同期は任意です</string>
-    <string name="disclaimer_summary_sync_body">GitHub、WebDAV、「一緒に聴く」、自前のサーバー、再生履歴の同期をオンにした場合にのみ、データが送信されます。</string>
+    <string name="disclaimer_summary_sync_body">同期、「一緒に聴く」、自前のサーバーをオンにしたときだけデータを送信します。</string>
     <string name="disclaimer_show_details">詳細を読む</string>
     <string name="disclaimer_hide_details">詳細を閉じる</string>
     <string name="disclaimer_section1_title">アプリとコンテンツの範囲</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">サービスを連携</string>
     <string name="onboarding_platforms_desc">よく使うサービスにログインします</string>
     <string name="onboarding_platforms_hint">スキップして、後で設定からログインできます</string>
+    <string name="onboarding_platforms_hint_international">ログインしなくても検索や再生ができます。後で設定からログインすることもできます。</string>
     <string name="onboarding_platforms_no_login_title">連携中のサービスはありません</string>
     <string name="onboarding_platforms_no_login_desc">ログインするまで、検索、プレイリスト、再生が制限される場合があります。後で設定からログインできます。</string>
     <string name="onboarding_platforms_no_login_continue">このまま続ける</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">音源の代替を確認</string>
     <string name="onboarding_playback_sources_confirm_desc">曲が利用できない場合、別のサービスや端末内の一致するファイルで再生することがあります。そのコンテンツを利用する権利の確認はご自身の責任です。</string>
     <string name="onboarding_playback_sources_confirm_enable">代替をオンにする</string>
-    <string name="onboarding_permissions_title">権限とその用途</string>
+    <string name="onboarding_permissions_title">権限</string>
     <string name="onboarding_permissions_desc">タップするまでAndroidの確認は出ません。どちらも任意です。</string>
     <string name="onboarding_permission_notification_title">再生の通知</string>
     <string name="onboarding_permission_notification_desc">通知とロック画面に再生中の曲と操作ボタンを表示します</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">どちらも後でシステム設定から変更できます</string>
     <string name="onboarding_notification_permission_warning_title">再生の通知を推奨します</string>
     <string name="onboarding_notification_permission_warning_desc">許可しないと、ロック画面の操作や再生状況が表示されないことがあります。無関係な通知は送りません。許可しますか？</string>
-    <string name="onboarding_notification_permission_request_again">権限を許可</string>
+    <string name="onboarding_notification_permission_request_again">許可</string>
     <string name="onboarding_notification_permission_skip">後で</string>
-    <string name="onboarding_notification_permission_final_warning_title">最終確認：再生の通知を許可しますか？</string>
-    <string name="onboarding_notification_permission_final_warning_desc">再生中の曲と操作にのみ使い、ニュースや広告には使いません。許可しないと、一部の端末で操作が非表示になったり、再生が止まったりします。</string>
-    <string name="onboarding_notification_permission_final_request">許可する</string>
-    <string name="onboarding_notification_permission_final_skip">スキップする</string>
+    <string name="onboarding_notification_permission_final_warning_title">通知なしで続けますか？</string>
+    <string name="onboarding_notification_permission_final_warning_desc">再生中の曲と操作だけを表示し、ニュースや広告は送りません。通知がないと、一部の端末で操作が隠れたり再生が止まったりします。</string>
+    <string name="onboarding_notification_permission_final_request">許可</string>
+    <string name="onboarding_notification_permission_final_skip">このまま続ける</string>
     <string name="onboarding_controls_title">再生画面を調整</string>
     <string name="onboarding_controls_desc">操作ボタンの大きさと位置を選びます</string>
     <string name="onboarding_controls_preview_song">夜間飛行</string>
@@ -205,7 +206,7 @@
     <string name="onboarding_motion_preset_immersive">没入</string>
     <string name="onboarding_motion_preset_balanced">バランス</string>
     <string name="onboarding_motion_preset_light">軽量</string>
-    <string name="onboarding_motion_preset_immersive_desc">すべてのリアルタイムガラス効果と高品質ぼかし</string>
+    <string name="onboarding_motion_preset_immersive_desc">すべてのガラス効果と高品質ぼかし</string>
     <string name="onboarding_motion_preset_balanced_desc">主な効果を残し、滑らかさ優先</string>
     <string name="onboarding_motion_preset_light_desc">最も省電力で反応が速い</string>
     <string name="onboarding_motion_custom">カスタム</string>

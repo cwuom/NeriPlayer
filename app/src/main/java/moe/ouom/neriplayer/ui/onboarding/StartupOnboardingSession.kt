@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.LoginSuccessDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountPlatform
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsBiliAuthDialogs
@@ -188,7 +189,8 @@ internal fun rememberStartupNoPlatformConnected(session: StartupOnboardingSessio
     return shouldWarnStartupNoPlatformConnected(
         biliState = biliState.health.state,
         neteaseState = neteaseState.health.state,
-        youTubeState = youTubeState.health.state
+        youTubeState = youTubeState.health.state,
+        worksSignedOut = rememberIsInternational()
     )
 }
 

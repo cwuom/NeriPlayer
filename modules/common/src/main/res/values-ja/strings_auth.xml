@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">アカウント情報を読み込み中…</string>
     <string name="settings_account_profile_unavailable">アカウント情報を取得できません</string>
     <string name="settings_account_profile_signed_out">ログアウトされました。再度ログインしてください</string>
-    <string name="settings_account_sign_in_hint">ログインするとサービスの機能を使えます</string>
+    <string name="settings_account_sign_in_hint">ログインするとプレイリストを表示</string>
     <string name="settings_account_sign_in_again">再度ログイン</string>
     <string name="settings_account_avatar">%1$sのアカウント画像</string>
     <string name="web_login_webview_unavailable">WebログインにはAndroid System WebViewが必要です。有効化か更新をして、もう一度お試しください。</string>

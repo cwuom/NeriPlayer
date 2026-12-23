@@ -7,7 +7,7 @@
     <string name="app_icon_classic_desc">Стандартный значок NeriPlayer</string>
     <string name="app_icon_sakura">Сакура</string>
     <string name="app_icon_sakura_desc">Знак Neri на вишнёво-розовом</string>
-    <string name="app_icon_minimal">Минимализм</string>
+    <string name="app_icon_minimal">Простой</string>
     <string name="app_icon_minimal_desc">Буква N, стоящая на ноте</string>
     <string name="app_icon_wave">Ритм</string>
     <string name="app_icon_wave_desc">Пять полос эквалайзера в форме N</string>
@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Старая кассета с кошкой сверху</string>
     <string name="app_icon_ink">Холмы</string>
     <string name="app_icon_ink_desc">Кошка смотрит, как пластинка садится за холмы</string>
-    <string name="app_icon_custom">Своя картинка</string>
+    <string name="app_icon_custom">Свой</string>
     <string name="app_icon_custom_desc">Картинка из галереи</string>
     <string name="app_icon_note_preset">Меняется на главном экране, заставке, в уведомлениях и виджетах. Если значок пропал, добавьте его из списка приложений.</string>
     <string name="app_icon_note_custom">Картинка будет в приложении, виджетах и карточках. Значком на главном экране Android её не сделает, но можно добавить ярлык.</string>

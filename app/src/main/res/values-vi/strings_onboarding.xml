@@ -6,9 +6,9 @@
     <string name="disclaimer_summary_content_title">Nội dung đến từ bên thứ ba</string>
     <string name="disclaimer_summary_content_body">NeriPlayer phát nội dung từ nền tảng bạn chọn. Ứng dụng không lưu trữ tệp phương tiện.</string>
     <string name="disclaimer_summary_data_title">Mặc định dữ liệu ở trên thiết bị của bạn</string>
-    <string name="disclaimer_summary_data_body">Cài đặt, lịch sử, mục tải xuống và nhật ký nằm trên thiết bị, không bao giờ dùng cho quảng cáo hay lập hồ sơ.</string>
+    <string name="disclaimer_summary_data_body">Cài đặt, lịch sử, mục tải xuống và nhật ký nằm trên máy. Không quảng cáo, không lập hồ sơ.</string>
     <string name="disclaimer_summary_sync_title">Đồng bộ là do bạn chọn</string>
-    <string name="disclaimer_summary_sync_body">Dữ liệu chỉ được gửi sau khi bạn bật GitHub, WebDAV, Nghe cùng nhau, dịch vụ tự lưu trữ hoặc đồng bộ lịch sử nghe.</string>
+    <string name="disclaimer_summary_sync_body">Dữ liệu chỉ được gửi khi bạn bật đồng bộ, Nghe cùng nhau hoặc máy chủ riêng.</string>
     <string name="disclaimer_show_details">Đọc đầy đủ chi tiết</string>
     <string name="disclaimer_hide_details">Ẩn chi tiết đầy đủ</string>
     <string name="disclaimer_section1_title">Phạm vi ứng dụng và nội dung</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">Kết nối nền tảng</string>
     <string name="onboarding_platforms_desc">Đăng nhập các nền tảng bạn dùng nhiều nhất</string>
     <string name="onboarding_platforms_hint">Bạn có thể bỏ qua và đăng nhập sau trong Cài đặt</string>
+    <string name="onboarding_platforms_hint_international">Bạn có thể tìm và nghe mà không cần đăng nhập. Bạn cũng có thể đăng nhập sau trong Cài đặt.</string>
     <string name="onboarding_platforms_no_login_title">Chưa kết nối nền tảng nào</string>
     <string name="onboarding_platforms_no_login_desc">Tìm kiếm, danh sách phát và phát nhạc có thể bị hạn chế khi chưa đăng nhập. Bạn có thể làm sau trong Cài đặt.</string>
     <string name="onboarding_platforms_no_login_continue">Vẫn tiếp tục</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">Xác nhận nguồn dự phòng</string>
     <string name="onboarding_playback_sources_confirm_desc">Khi một bài không khả dụng, ứng dụng có thể phát từ nền tảng khác hoặc tệp trùng khớp trên thiết bị. Bạn tự chịu trách nhiệm về quyền sử dụng nội dung đó.</string>
     <string name="onboarding_playback_sources_confirm_enable">Bật dự phòng</string>
-    <string name="onboarding_permissions_title">Quyền, kèm giải thích</string>
+    <string name="onboarding_permissions_title">Quyền truy cập</string>
     <string name="onboarding_permissions_desc">Android chỉ hỏi sau khi bạn nhấn. Cả hai đều tùy chọn.</string>
     <string name="onboarding_permission_notification_title">Thông báo phát nhạc</string>
     <string name="onboarding_permission_notification_desc">Hiện bài đang phát và nút điều khiển ở thông báo và màn hình khóa</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">Bạn có thể đổi cả hai sau trong cài đặt hệ thống</string>
     <string name="onboarding_notification_permission_warning_title">Nên bật thông báo phát nhạc</string>
     <string name="onboarding_notification_permission_warning_desc">Nếu không, điều khiển trên màn hình khóa và trạng thái phát có thể không hiện. NeriPlayer không gửi thông báo không liên quan. Cho phép ngay?</string>
-    <string name="onboarding_notification_permission_request_again">Cấp quyền</string>
+    <string name="onboarding_notification_permission_request_again">Cho phép</string>
     <string name="onboarding_notification_permission_skip">Để sau</string>
-    <string name="onboarding_notification_permission_final_warning_title">Xác nhận lần cuối: cho phép thông báo phát nhạc?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Chỉ dùng cho bài đang phát và điều khiển, không dùng cho tin tức hay quảng cáo. Nếu không, một số máy có thể ẩn điều khiển hoặc dừng phát nền.</string>
-    <string name="onboarding_notification_permission_final_request">Vẫn cho phép</string>
-    <string name="onboarding_notification_permission_final_skip">Vẫn bỏ qua</string>
+    <string name="onboarding_notification_permission_final_warning_title">Tiếp tục mà không có thông báo?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">Thông báo chỉ hiện bài đang phát và nút điều khiển, không có tin tức hay quảng cáo. Nếu không có, một số máy sẽ ẩn nút điều khiển hoặc dừng phát nền.</string>
+    <string name="onboarding_notification_permission_final_request">Cho phép</string>
+    <string name="onboarding_notification_permission_final_skip">Cứ tiếp tục</string>
     <string name="onboarding_controls_title">Tinh chỉnh màn hình Đang phát</string>
     <string name="onboarding_controls_desc">Chọn kích thước và vị trí nút điều khiển</string>
     <string name="onboarding_controls_preview_song">Chuyến bay đêm</string>

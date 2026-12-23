@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Hesap bilgileri yükleniyor…</string>
     <string name="settings_account_profile_unavailable">Hesap bilgileri alınamıyor</string>
     <string name="settings_account_profile_signed_out">Oturum kapandı. Yeniden oturum açın</string>
-    <string name="settings_account_sign_in_hint">Platform özellikleri için oturum açın</string>
+    <string name="settings_account_sign_in_hint">Listelerinizi görün</string>
     <string name="settings_account_sign_in_again">Yeniden oturum aç</string>
     <string name="settings_account_avatar">%1$s hesap resmi</string>
     <string name="web_login_webview_unavailable">Web oturumu için Android System WebView gerekir. Açın veya güncelleyin, sonra tekrar deneyin.</string>

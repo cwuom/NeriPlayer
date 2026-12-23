@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">An old tape with the cat sitting on top</string>
     <string name="app_icon_ink">Hills</string>
     <string name="app_icon_ink_desc">The cat watches a record set behind the hills</string>
-    <string name="app_icon_custom">My picture</string>
+    <string name="app_icon_custom">Custom</string>
     <string name="app_icon_custom_desc">A picture from your gallery</string>
     <string name="app_icon_note_preset">Changes the home screen, splash screen, notifications and widgets. If the icon disappears from your home screen, add it again from the app list.</string>
     <string name="app_icon_note_custom">Your picture is used in the app, widgets and share cards. Android can\'t use it as the home screen icon, but you can add a shortcut with it.</string>

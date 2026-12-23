@@ -193,14 +193,19 @@ private fun FixedSegmentedTabs(
 
 /** 有的语言标签长，一格放不下时整排一起缩小，各格字号保持一致 */
 @Composable
-internal fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextStyle {
+private fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextStyle {
+    val style = MaterialTheme.typography.labelLarge
+    return style.copy(fontSize = style.fontSize * segmentedLabelScale(rememberWidestLabel(labels), maxWidth))
+}
+
+@Composable
+internal fun rememberWidestLabel(labels: List<String>): Dp {
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val widest = remember(labels, style, density, textMeasurer) {
+    return remember(labels, style, density, textMeasurer) {
         with(density) { labels.maxOf { textMeasurer.measure(it, style = style, maxLines = 1).size.width }.toDp() }
     }
-    return style.copy(fontSize = style.fontSize * segmentedLabelScale(widest, maxWidth))
 }
 
 internal fun segmentedLabelScale(widest: Dp, available: Dp): Float =

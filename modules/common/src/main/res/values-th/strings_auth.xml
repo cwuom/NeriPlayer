@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">กำลังโหลดรายละเอียดบัญชี…</string>
     <string name="settings_account_profile_unavailable">ไม่มีรายละเอียดบัญชี</string>
     <string name="settings_account_profile_signed_out">ออกจากระบบแล้ว เข้าสู่ระบบอีกครั้ง</string>
-    <string name="settings_account_sign_in_hint">เข้าสู่ระบบเพื่อใช้งาน</string>
+    <string name="settings_account_sign_in_hint">เข้าสู่ระบบเพื่อดูเพลย์ลิสต์</string>
     <string name="settings_account_sign_in_again">เข้าสู่ระบบอีกครั้ง</string>
     <string name="settings_account_avatar">รูปโปรไฟล์บัญชี %1$s</string>
     <string name="web_login_webview_unavailable">การเข้าสู่ระบบผ่านเว็บต้องใช้ Android System WebView เปิดใช้หรืออัปเดตแล้วลองอีกครั้ง</string>

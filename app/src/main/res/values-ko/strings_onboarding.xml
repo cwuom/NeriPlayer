@@ -8,7 +8,7 @@
     <string name="disclaimer_summary_data_title">데이터는 기본적으로 기기에 저장</string>
     <string name="disclaimer_summary_data_body">설정, 기록, 다운로드, 로그는 기기에 저장되며 광고나 프로파일링에 사용되지 않습니다.</string>
     <string name="disclaimer_summary_sync_title">동기화는 선택 사항</string>
-    <string name="disclaimer_summary_sync_body">GitHub, WebDAV, 함께 듣기, 자체 호스팅 서비스 또는 청취 기록 동기화를 켠 후에만 데이터가 전송됩니다.</string>
+    <string name="disclaimer_summary_sync_body">동기화, 함께 듣기 또는 개인 서버를 켠 후에만 데이터가 전송됩니다.</string>
     <string name="disclaimer_show_details">전체 내용 보기</string>
     <string name="disclaimer_hide_details">전체 내용 숨기기</string>
     <string name="disclaimer_section1_title">앱 및 콘텐츠 범위</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">플랫폼 연결</string>
     <string name="onboarding_platforms_desc">자주 사용하는 플랫폼에 로그인하세요</string>
     <string name="onboarding_platforms_hint">건너뛰고 나중에 설정에서 로그인할 수 있습니다</string>
+    <string name="onboarding_platforms_hint_international">로그인하지 않아도 검색하고 재생할 수 있습니다. 나중에 설정에서 로그인할 수도 있습니다.</string>
     <string name="onboarding_platforms_no_login_title">연결된 플랫폼 없음</string>
     <string name="onboarding_platforms_no_login_desc">로그인하기 전에는 검색, 재생목록, 재생이 제한될 수 있습니다. 나중에 설정에서 로그인할 수 있습니다.</string>
     <string name="onboarding_platforms_no_login_continue">그대로 계속</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">대체 음원 사용 확인</string>
     <string name="onboarding_playback_sources_confirm_desc">곡을 재생할 수 없으면 앱이 다른 플랫폼이나 기기의 일치하는 파일로 재생할 수 있습니다. 해당 콘텐츠를 사용할 권리를 갖출 책임은 사용자에게 있습니다.</string>
     <string name="onboarding_playback_sources_confirm_enable">대체 음원 켜기</string>
-    <string name="onboarding_permissions_title">권한, 이유와 함께</string>
+    <string name="onboarding_permissions_title">권한</string>
     <string name="onboarding_permissions_desc">탭한 후에만 Android가 요청합니다. 둘 다 선택 사항입니다.</string>
     <string name="onboarding_permission_notification_title">재생 알림</string>
     <string name="onboarding_permission_notification_desc">알림과 잠금 화면에 현재 곡과 컨트롤을 표시합니다</string>
@@ -75,12 +76,12 @@
     <string name="onboarding_permissions_hint">둘 다 나중에 시스템 설정에서 변경할 수 있습니다</string>
     <string name="onboarding_notification_permission_warning_title">재생 알림을 권장합니다</string>
     <string name="onboarding_notification_permission_warning_desc">권한이 없으면 잠금 화면 컨트롤과 재생 상태가 표시되지 않을 수 있습니다. NeriPlayer는 관련 없는 알림을 보내지 않습니다. 지금 허용할까요?</string>
-    <string name="onboarding_notification_permission_request_again">권한 허용</string>
+    <string name="onboarding_notification_permission_request_again">허용</string>
     <string name="onboarding_notification_permission_skip">나중에</string>
-    <string name="onboarding_notification_permission_final_warning_title">최종 확인: 재생 알림을 허용할까요?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">현재 곡과 재생 컨트롤에만 사용하며 뉴스나 광고는 보내지 않습니다. 권한이 없으면 일부 기기에서 컨트롤이 숨겨지거나 백그라운드 재생이 중단될 수 있습니다.</string>
-    <string name="onboarding_notification_permission_final_request">그래도 허용</string>
-    <string name="onboarding_notification_permission_final_skip">그래도 건너뛰기</string>
+    <string name="onboarding_notification_permission_final_warning_title">알림 없이 계속할까요?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">현재 곡과 재생 컨트롤만 표시하며 뉴스나 광고는 보내지 않습니다. 알림이 없으면 일부 기기에서 컨트롤이 숨겨지거나 백그라운드 재생이 멈출 수 있습니다.</string>
+    <string name="onboarding_notification_permission_final_request">허용</string>
+    <string name="onboarding_notification_permission_final_skip">알림 없이 계속</string>
     <string name="onboarding_controls_title">지금 재생 중 화면 조정</string>
     <string name="onboarding_controls_desc">컨트롤의 크기와 위치를 선택하세요</string>
     <string name="onboarding_controls_preview_song">Night Flight</string>
@@ -205,7 +206,7 @@
     <string name="onboarding_motion_preset_immersive">몰입</string>
     <string name="onboarding_motion_preset_balanced">균형</string>
     <string name="onboarding_motion_preset_light">라이트</string>
-    <string name="onboarding_motion_preset_immersive_desc">모든 실시간 유리 효과와 고품질 흐림</string>
+    <string name="onboarding_motion_preset_immersive_desc">모든 유리 효과와 고품질 흐림</string>
     <string name="onboarding_motion_preset_balanced_desc">주요 효과만, 부드러움 우선</string>
     <string name="onboarding_motion_preset_light_desc">전력 최소, 가장 빠른 반응</string>
     <string name="onboarding_motion_custom">사용자 지정</string>

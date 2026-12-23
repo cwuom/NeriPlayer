@@ -104,6 +104,18 @@ class StartupOnboardingStepsComposeTest {
     }
 
     @Test
+    fun `the greeting starts in the interface language and covers every language once`() {
+        fun greetings(tag: String) = startupGreetings(Locale.forLanguageTag(tag))
+
+        assertEquals("Merhaba", greetings("tr-TR").first())
+        assertEquals("你好", greetings("zh-Hant-TW").first())
+        // 没有翻译的语言界面是英文
+        assertEquals("Hello", greetings("sv-SE").first())
+        assertEquals(greetings("en").toSet(), greetings("th").toSet())
+        assertEquals(greetings("th").toSet().size, greetings("th").size)
+    }
+
+    @Test
     fun `region picker reports the other region`() {
         val picked = mutableListOf<Boolean>()
         setStep { StartupRegionPicker(international = true, onInternationalChange = { picked += it }) }

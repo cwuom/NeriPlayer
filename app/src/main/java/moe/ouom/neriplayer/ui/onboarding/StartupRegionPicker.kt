@@ -28,7 +28,7 @@ internal fun StartupRegionPicker(
     OnboardingGlassSurface(
         modifier = modifier.fillMaxWidth().testTag("startupRegionPicker"),
         shape = OnboardingCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(

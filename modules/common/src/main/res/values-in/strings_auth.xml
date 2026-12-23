@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Memuat detail akun…</string>
     <string name="settings_account_profile_unavailable">Detail akun tidak tersedia</string>
     <string name="settings_account_profile_signed_out">Sudah keluar. Login lagi</string>
-    <string name="settings_account_sign_in_hint">Login untuk memakai fitur platform</string>
+    <string name="settings_account_sign_in_hint">Login untuk melihat playlist Anda</string>
     <string name="settings_account_sign_in_again">Login lagi</string>
     <string name="settings_account_avatar">Avatar akun %1$s</string>
     <string name="web_login_webview_unavailable">Login web perlu Android System WebView. Aktifkan atau perbarui, lalu coba lagi.</string>

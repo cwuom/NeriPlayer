@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Onboarding & Disclaimer -->
-    <string name="disclaimer_title">Usage &amp; Privacy</string>
+    <string name="disclaimer_title">Usage &amp; privacy</string>
     <string name="disclaimer_intro">Before you start, see how the app connects to services, stores data and asks for permissions.</string>
     <string name="disclaimer_last_updated">Updated December 5, 2026</string>
     <string name="disclaimer_summary_content_title">Content comes from third parties</string>
     <string name="disclaimer_summary_content_body">NeriPlayer plays content from platforms you choose. It doesn\'t host media files.</string>
     <string name="disclaimer_summary_data_title">Data stays on your device by default</string>
-    <string name="disclaimer_summary_data_body">Settings, history, downloads and logs stay on your device and are never used for ads or profiling.</string>
+    <string name="disclaimer_summary_data_body">Settings, history, downloads and logs stay here. No ads, no profiling.</string>
     <string name="disclaimer_summary_sync_title">Sync is your choice</string>
-    <string name="disclaimer_summary_sync_body">Data is only sent after you turn on GitHub, WebDAV, Listen Together, a self-hosted service or listening history sync.</string>
+    <string name="disclaimer_summary_sync_body">Your data is only sent after you turn on sync, Listen Together or your own server.</string>
     <string name="disclaimer_show_details">Read full details</string>
     <string name="disclaimer_hide_details">Hide full details</string>
     <string name="disclaimer_section1_title">App and content scope</string>
@@ -32,6 +32,7 @@
     <string name="onboarding_platforms_title">Connect platforms</string>
     <string name="onboarding_platforms_desc">Sign in to the platforms you use most</string>
     <string name="onboarding_platforms_hint">You can skip this and sign in later in Settings</string>
+    <string name="onboarding_platforms_hint_international">Search and playback work without signing in. You can also sign in later in Settings.</string>
     <string name="onboarding_platforms_no_login_title">No platform is connected</string>
     <string name="onboarding_platforms_no_login_desc">Search, playlists and playback may be limited until you sign in. You can do that later in Settings.</string>
     <string name="onboarding_platforms_no_login_continue">Continue anyway</string>
@@ -64,7 +65,7 @@
     <string name="onboarding_playback_sources_confirm_title">Confirm source fallback</string>
     <string name="onboarding_playback_sources_confirm_desc">When a song is unavailable, the app may play it from another platform or a matching file on your device. You are responsible for having the right to use that content.</string>
     <string name="onboarding_playback_sources_confirm_enable">Enable fallback</string>
-    <string name="onboarding_permissions_title">Permission, with context</string>
+    <string name="onboarding_permissions_title">Permissions</string>
     <string name="onboarding_permissions_desc">Android asks only after you tap. Both are optional.</string>
     <string name="onboarding_permission_notification_title">Playback notifications</string>
     <string name="onboarding_permission_notification_desc">Shows the current song and controls in notifications and on the lock screen</string>
@@ -76,12 +77,12 @@
     <string name="onboarding_permissions_hint">You can change both later in system settings</string>
     <string name="onboarding_notification_permission_warning_title">Playback notifications are recommended</string>
     <string name="onboarding_notification_permission_warning_desc">Without it, lock screen controls and playback status may not appear. NeriPlayer never sends unrelated notifications. Allow now?</string>
-    <string name="onboarding_notification_permission_request_again">Grant permission</string>
+    <string name="onboarding_notification_permission_request_again">Allow</string>
     <string name="onboarding_notification_permission_skip">Not now</string>
-    <string name="onboarding_notification_permission_final_warning_title">Final confirmation: allow playback notifications?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Only used for the current song and playback controls, never for news or ads. Without it, some devices may hide the controls or stop background playback.</string>
-    <string name="onboarding_notification_permission_final_request">Allow anyway</string>
-    <string name="onboarding_notification_permission_final_skip">Skip anyway</string>
+    <string name="onboarding_notification_permission_final_warning_title">Continue without notifications?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">They only show the current song and controls, never news or ads. Without them, some devices hide the controls or stop playback in the background.</string>
+    <string name="onboarding_notification_permission_final_request">Allow</string>
+    <string name="onboarding_notification_permission_final_skip">Continue without</string>
     <string name="onboarding_controls_title">Tune the Now Playing screen</string>
     <string name="onboarding_controls_desc">Choose the size and position of the controls</string>
     <string name="onboarding_controls_preview_song">Night Flight</string>
@@ -207,7 +208,7 @@
     <string name="onboarding_motion_preset_immersive">Immersive</string>
     <string name="onboarding_motion_preset_balanced">Balanced</string>
     <string name="onboarding_motion_preset_light">Light</string>
-    <string name="onboarding_motion_preset_immersive_desc">All live glass and high-quality blur</string>
+    <string name="onboarding_motion_preset_immersive_desc">All glass effects, best blur</string>
     <string name="onboarding_motion_preset_balanced_desc">Key effects, smoothness first</string>
     <string name="onboarding_motion_preset_light_desc">Lowest power, most responsive</string>
     <string name="onboarding_motion_custom">Custom</string>
@@ -242,7 +243,6 @@
     <string name="onboarding_ai_hint">Downloads continue in the background. Manage them in Settings → AI features.</string>
     <string name="onboarding_ai_downloading_title">Still downloading</string>
     <string name="onboarding_ai_downloading_desc">Continues in the background</string>
-    <string name="onboarding_welcome_greetings" translatable="false">你好|Hello|こんにちは|Bonjour|안녕하세요|Hola</string>
     <string name="onboarding_style_material" translatable="false">Material You</string>
     <string name="onboarding_lyrics_scale_glyph" translatable="false">Aa</string>
     <string name="disclaimer_section_number" translatable="false">%1$02d</string>

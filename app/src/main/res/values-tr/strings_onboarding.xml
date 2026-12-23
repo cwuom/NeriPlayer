@@ -6,9 +6,9 @@
     <string name="disclaimer_summary_content_title">İçerik üçüncü taraflardan gelir</string>
     <string name="disclaimer_summary_content_body">NeriPlayer, seçtiğiniz platformlardaki içeriği çalar. Medya dosyası barındırmaz.</string>
     <string name="disclaimer_summary_data_title">Veriler varsayılan olarak cihazınızda kalır</string>
-    <string name="disclaimer_summary_data_body">Ayarlar, geçmiş, indirmeler ve günlükler cihazınızda kalır; reklam veya profil çıkarma için asla kullanılmaz.</string>
+    <string name="disclaimer_summary_data_body">Ayarlar, geçmiş, indirmeler ve günlükler burada kalır. Reklam ve profil çıkarma yok.</string>
     <string name="disclaimer_summary_sync_title">Senkronizasyon sizin seçiminiz</string>
-    <string name="disclaimer_summary_sync_body">Veriler yalnızca GitHub, WebDAV, Birlikte Dinle, kendi barındırdığınız bir hizmet veya dinleme geçmişi senkronizasyonunu açtıktan sonra gönderilir.</string>
+    <string name="disclaimer_summary_sync_body">Veriler yalnızca senkronizasyonu, Birlikte Dinle\'yi veya kendi sunucunuzu açınca gönderilir.</string>
     <string name="disclaimer_show_details">Tüm ayrıntıları oku</string>
     <string name="disclaimer_hide_details">Ayrıntıları gizle</string>
     <string name="disclaimer_section1_title">Uygulama ve içerik kapsamı</string>
@@ -31,6 +31,7 @@
     <string name="onboarding_platforms_title">Platformları bağlayın</string>
     <string name="onboarding_platforms_desc">En çok kullandığınız platformlarda oturum açın</string>
     <string name="onboarding_platforms_hint">Bunu atlayıp sonra Ayarlar\'dan oturum açabilirsiniz</string>
+    <string name="onboarding_platforms_hint_international">Oturum açmadan arayıp dinleyebilirsiniz. Daha sonra Ayarlar\'dan da oturum açabilirsiniz.</string>
     <string name="onboarding_platforms_no_login_title">Bağlı platform yok</string>
     <string name="onboarding_platforms_no_login_desc">Oturum açana kadar arama, listeler ve çalma sınırlı olabilir. Bunu sonra Ayarlar\'dan yapabilirsiniz.</string>
     <string name="onboarding_platforms_no_login_continue">Yine de devam et</string>
@@ -63,7 +64,7 @@
     <string name="onboarding_playback_sources_confirm_title">Kaynak yedeğini onaylayın</string>
     <string name="onboarding_playback_sources_confirm_desc">Bir şarkı kullanılamadığında uygulama onu başka bir platformdan veya cihazınızdaki eşleşen bir dosyadan çalabilir. Bu içeriği kullanma hakkınız olmasından siz sorumlusunuz.</string>
     <string name="onboarding_playback_sources_confirm_enable">Yedeği aç</string>
-    <string name="onboarding_permissions_title">İzinler ve nedenleri</string>
+    <string name="onboarding_permissions_title">İzinler</string>
     <string name="onboarding_permissions_desc">Android yalnızca siz dokununca sorar. İkisi de isteğe bağlı.</string>
     <string name="onboarding_permission_notification_title">Çalma bildirimleri</string>
     <string name="onboarding_permission_notification_desc">Çalan şarkıyı ve denetimleri bildirimlerde ve kilit ekranında gösterir</string>
@@ -77,10 +78,10 @@
     <string name="onboarding_notification_permission_warning_desc">İzin olmadan kilit ekranı denetimleri ve çalma durumu görünmeyebilir. NeriPlayer alakasız bildirim göndermez. Şimdi izin verilsin mi?</string>
     <string name="onboarding_notification_permission_request_again">İzin ver</string>
     <string name="onboarding_notification_permission_skip">Şimdi değil</string>
-    <string name="onboarding_notification_permission_final_warning_title">Son onay: çalma bildirimlerine izin verilsin mi?</string>
-    <string name="onboarding_notification_permission_final_warning_desc">Yalnızca çalan şarkı ve çalma denetimleri için kullanılır; haber veya reklam için asla. İzin olmadan bazı cihazlar denetimleri gizleyebilir veya arka planda çalmayı durdurabilir.</string>
-    <string name="onboarding_notification_permission_final_request">Yine de izin ver</string>
-    <string name="onboarding_notification_permission_final_skip">Yine de atla</string>
+    <string name="onboarding_notification_permission_final_warning_title">Bildirimler olmadan devam edilsin mi?</string>
+    <string name="onboarding_notification_permission_final_warning_desc">Yalnızca çalan şarkıyı ve denetimleri gösterir; haber veya reklam göndermez. Bildirimler olmadan bazı cihazlar denetimleri gizler veya arka planda çalmayı durdurur.</string>
+    <string name="onboarding_notification_permission_final_request">İzin ver</string>
+    <string name="onboarding_notification_permission_final_skip">Böyle devam et</string>
     <string name="onboarding_controls_title">Şimdi Çalıyor ekranını ayarlayın</string>
     <string name="onboarding_controls_desc">Denetimlerin boyutunu ve konumunu seçin</string>
     <string name="onboarding_controls_preview_song">Gece Uçuşu</string>
@@ -210,7 +211,7 @@
     <string name="onboarding_motion_preset_balanced_desc">Temel efektler, öncelik akıcılık</string>
     <string name="onboarding_motion_preset_light_desc">En az güç, en hızlı tepki</string>
     <string name="onboarding_motion_custom">Özel</string>
-    <string name="onboarding_motion_recommended_badge">Önerilen</string>
+    <string name="onboarding_motion_recommended_badge">İdeal</string>
     <string name="onboarding_motion_fine_tune">İnce ayar</string>
     <string name="onboarding_motion_fine_tune_desc">Efektleri tek tek açıp kapatın. Değişiklikler hemen uygulanır.</string>
     <string name="onboarding_motion_requires_android13">Android 13 veya üstü gerekir</string>
@@ -236,7 +237,7 @@
     <string name="onboarding_chapter_ai">Yapay zeka</string>
     <string name="onboarding_ai_title">Telefonunuz şarkıyı dinlesin</string>
     <string name="onboarding_ai_desc">Kelime kelime sözler ve vokal ayırma, tamamı bu cihazda</string>
-    <string name="onboarding_ai_demo_line">Sessiz bir sokakta gece esintisi</string>
+    <string name="onboarding_ai_demo_line">Sessiz sokakta gece esintisi</string>
     <string name="onboarding_ai_vocal_desc">Vokali kısın veya kapatın, siz söyleyin</string>
     <string name="onboarding_ai_hint">İndirmeler arka planda sürer. Ayarlar → Yapay zeka özellikleri\'nden yönetin.</string>
     <string name="onboarding_ai_downloading_title">İndirme sürüyor</string>

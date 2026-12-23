@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Caricamento dati account…</string>
     <string name="settings_account_profile_unavailable">Dati account non disponibili</string>
     <string name="settings_account_profile_signed_out">Disconnesso. Accedi di nuovo</string>
-    <string name="settings_account_sign_in_hint">Accedi per usare questa piattaforma</string>
+    <string name="settings_account_sign_in_hint">Accedi per vedere le tue playlist</string>
     <string name="settings_account_sign_in_again">Accedi di nuovo</string>
     <string name="settings_account_avatar">Avatar dell\'account %1$s</string>
     <string name="web_login_webview_unavailable">L\'accesso web richiede Android System WebView. Attivalo o aggiornalo, poi riprova.</string>

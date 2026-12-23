@@ -7,7 +7,7 @@
     <string name="app_icon_classic_desc">O ícone original do NeriPlayer</string>
     <string name="app_icon_sakura">Sakura</string>
     <string name="app_icon_sakura_desc">A marca da Neri em rosa-cerejeira</string>
-    <string name="app_icon_minimal">Minimalista</string>
+    <string name="app_icon_minimal">Mínimo</string>
     <string name="app_icon_minimal_desc">A letra N apoiada em uma nota</string>
     <string name="app_icon_wave">Ritmo</string>
     <string name="app_icon_wave_desc">Cinco barras de equalizador formando um N</string>
@@ -17,11 +17,11 @@
     <string name="app_icon_gold_desc">Anel de progresso, botão de play e a gata</string>
     <string name="app_icon_vinyl">Vinil</string>
     <string name="app_icon_vinyl_desc">Um disco com a Neri no selo</string>
-    <string name="app_icon_cassette">Fita cassete</string>
+    <string name="app_icon_cassette">Cassete</string>
     <string name="app_icon_cassette_desc">Uma fita antiga com a gata sentada em cima</string>
     <string name="app_icon_ink">Colinas</string>
     <string name="app_icon_ink_desc">A gata observa um disco se pondo atrás das colinas</string>
-    <string name="app_icon_custom">Minha imagem</string>
+    <string name="app_icon_custom">Próprio</string>
     <string name="app_icon_custom_desc">Uma imagem da sua galeria</string>
     <string name="app_icon_note_preset">Muda a tela inicial, a tela de abertura, notificações e widgets. Se o ícone sumir da tela inicial, adicione-o de novo pela lista de apps.</string>
     <string name="app_icon_note_custom">Sua imagem é usada no app, widgets e cards. O Android não a usa como ícone da tela inicial, mas você pode adicionar um atalho.</string>

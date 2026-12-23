@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">正在讀取帳號資料…</string>
     <string name="settings_account_profile_unavailable">帳號資料暫不可用</string>
     <string name="settings_account_profile_signed_out">登入已失效，請重新登入</string>
-    <string name="settings_account_sign_in_hint">登入後可使用平台相關功能</string>
+    <string name="settings_account_sign_in_hint">登入後可看播放清單</string>
     <string name="settings_account_sign_in_again">重新登入</string>
     <string name="settings_account_avatar">%1$s 帳號大頭貼</string>
     <string name="web_login_webview_unavailable">系統 WebView 不可用，無法開啟網頁登入。請在系統設定中啟用或更新 Android System WebView 後重試</string>

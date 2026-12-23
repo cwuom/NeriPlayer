@@ -120,7 +120,7 @@
     <string name="settings_account_profile_loading">Chargement du compte…</string>
     <string name="settings_account_profile_unavailable">Détails du compte indisponibles</string>
     <string name="settings_account_profile_signed_out">Déconnecté. Reconnectez-vous</string>
-    <string name="settings_account_sign_in_hint">Connectez-vous pour utiliser la plateforme</string>
+    <string name="settings_account_sign_in_hint">Pour voir vos playlists</string>
     <string name="settings_account_sign_in_again">Se reconnecter</string>
     <string name="settings_account_avatar">Avatar du compte %1$s</string>
     <string name="web_login_webview_unavailable">La connexion web exige Android System WebView. Activez-le ou mettez-le à jour, puis réessayez.</string>

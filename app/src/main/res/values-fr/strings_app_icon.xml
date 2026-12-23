@@ -21,7 +21,7 @@
     <string name="app_icon_cassette_desc">Une vieille cassette avec le chat assis dessus</string>
     <string name="app_icon_ink">Collines</string>
     <string name="app_icon_ink_desc">Le chat regarde un disque se coucher derrière les collines</string>
-    <string name="app_icon_custom">Mon image</string>
+    <string name="app_icon_custom">Perso</string>
     <string name="app_icon_custom_desc">Une image de votre galerie</string>
     <string name="app_icon_note_preset">Change l’écran d’accueil, l’écran de démarrage, les notifications et les widgets. Si l’icône disparaît de l’accueil, rajoutez-la depuis la liste des applis.</string>
     <string name="app_icon_note_custom">Votre image sert dans l’appli, les widgets et les cartes de partage. Android ne peut pas en faire l’icône d’accueil, mais vous pouvez ajouter un raccourci.</string>

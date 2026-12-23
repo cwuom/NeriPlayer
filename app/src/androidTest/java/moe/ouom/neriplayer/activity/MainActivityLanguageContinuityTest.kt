@@ -86,7 +86,8 @@ class MainActivityLanguageContinuityTest {
 
     @Test
     fun onboardingLanguageRoundTripsKeepActivityAndStepAndLocalizeTheNextDialog() =
-        withPreparedActivity(onboarding = true) { scenario, originalActivity ->
+        // 换源开关和未登录提醒只在国内模式出现
+        withPreparedActivity(onboarding = true, startInDomesticMode = true) { scenario, originalActivity ->
             waitForText(label(AppR.string.onboarding_language_title, Language.CHINESE))
             LanguageRoundTrips.forEach { language ->
                 composeRule.onNodeWithText(language.nativeName).performScrollTo().performClick()
@@ -415,6 +416,7 @@ class MainActivityLanguageContinuityTest {
         val savedPreview = runBlocking { context.dataStore.data.first()[previewKey] }
         // 风格卡片测试会改写界面风格, 结束后按原值还原
         val savedUiStyle = runBlocking { context.dataStore.data.first()[SettingsKeys.UI_STYLE] }
+        val savedDetection = runBlocking { context.dataStore.data.first()[SettingsKeys.CONTENT_REGION_DETECTION_READY] }
         val savedInternational = runBlocking { context.dataStore.data.first()[SettingsKeys.INTERNATIONALIZATION_ENABLED] }
         val savedWarning = runBlocking { context.debugBuildWarningDataStore.data.first()[warningKey] }
         var scenario: ActivityScenario<MainActivity>? = null
@@ -458,6 +460,8 @@ class MainActivityLanguageContinuityTest {
                         if (savedPreview == null) it.remove(previewKey) else it[previewKey] = savedPreview
                         if (savedUiStyle == null) it.remove(SettingsKeys.UI_STYLE) else it[SettingsKeys.UI_STYLE] = savedUiStyle
                         if (startInDomesticMode) {
+                            if (savedDetection == null) it.remove(SettingsKeys.CONTENT_REGION_DETECTION_READY)
+                            else it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = savedDetection
                             if (savedInternational == null) it.remove(SettingsKeys.INTERNATIONALIZATION_ENABLED)
                             else it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = savedInternational
                         }
