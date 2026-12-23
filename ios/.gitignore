@@ -5,3 +5,4 @@ local.properties
 xcuserdata/
 *.xcuserstate
 DerivedData/
+__pycache__/
