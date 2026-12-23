@@ -107,7 +107,10 @@ internal fun Modifier.turned(pager: PagerBlock?, scene: PageScene): Modifier {
         onDragStopped = { velocity ->
             val next = turnedTo(now.index, now.pages.size, turn.x, if (rtl) -velocity else velocity, width)
             if (next == now.index) turn.rest()
-            else turn.leave(if (next > now.index) -1 else 1, width) { scene.page.change(now.key, now.pages[next].option.value) }
+            else turn.leave(if (next > now.index) -1 else 1, width) {
+                // 挪开的这段时间里脚本可能换过内容，那一页也许已经没有了
+                now.pages.getOrNull(next)?.let { scene.page.change(now.key, it.option.value) }
+            }
         }
     ).graphicsLayer { translationX = if (rtl) -turn.x else turn.x }
 }

@@ -57,8 +57,9 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
     return usable.mapNotNull { mod ->
         mod.contributions.source?.let {
             ModSourceEntry(
-                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon, kinds = it.kinds, tags = it.tags,
-                owner = mod.contentOwner
+                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon, owner = mod.contentOwner,
+                // 脚本把同一个写了两遍时只留一个，列表按编号认，重复了会出错
+                kinds = it.kinds.distinctBy(ModListKind::id), tags = it.tags.distinctBy(ModSourceTag::id)
             )
         }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)

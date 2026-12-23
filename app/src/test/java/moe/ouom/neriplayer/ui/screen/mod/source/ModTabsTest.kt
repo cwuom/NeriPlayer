@@ -71,6 +71,14 @@ class ModTabsTest {
         assertEquals("the order is stored between commas", "a%2Cb", modTabs(listOf(entry("a,b", "A"))).single().id)
     }
 
+    @Test
+    fun whatAScriptNamedTwiceIsShownOnce() {
+        val fake = FakeModPages()
+        val source = ModSourceSpec("A", kinds = List(2) { ModListKind("songs") }, tags = listOf("pop", "pop", "rock").map { ModSourceTag(it, it) })
+        val shown = modSources(listOf(fake.mod(contributions = ModContributions(source = source), permissions = setOf("source"))), LxSourceNames("LX", emptyMap())).single()
+        assertEquals(listOf("songs") to listOf("pop", "rock"), shown.kinds.map { it.id } to shown.tags.map { it.id })
+    }
+
     private fun entry(id: String, name: String, family: String = name) = ModSourceEntry(id, name, setOf("search"), family = family)
 
     @Test
