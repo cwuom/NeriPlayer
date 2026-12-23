@@ -230,7 +230,7 @@ internal val LyricSource.matchSource: EditableLyricMatchSource?
         LyricSource.QQ -> EditableLyricMatchSource.QQ_MUSIC
         LyricSource.LRCLIB -> EditableLyricMatchSource.LRCLIB
         LyricSource.AMLL -> EditableLyricMatchSource.AMLL_TTML
-        LyricSource.SUBTITLE, LyricSource.SERVER, LyricSource.FILE -> null
+        LyricSource.SUBTITLE, LyricSource.SERVER, LyricSource.FILE, LyricSource.ROOM -> null
     }
 
 internal val EditableLyricMatchSource.lyricSource: LyricSource

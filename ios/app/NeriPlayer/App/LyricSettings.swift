@@ -46,6 +46,8 @@ nonisolated struct LyricSettings: Codable, Equatable, Sendable {
 
     func offset(_ source: LyricSource?) -> Int64 {
         guard let source else { return 0 }
+        // 房间传歌词时已经换算成网易云的提前量，安卓也是这么显示的
+        if source == .room { return offset(.netease) }
         return offsets[source.name] ?? Self.defaultOffset(source)
     }
 
@@ -67,6 +69,7 @@ extension LyricSource {
         case .amll: "AMLL"
         case .subtitle: "视频字幕"
         case .server: "音乐服务器"
+        case .room: "房主"
         default: "歌曲文件"
         }
     }
