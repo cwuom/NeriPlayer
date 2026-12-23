@@ -60,9 +60,9 @@ class LocalLibraryRepository(
 
     private val extraTagRequests = MutableStateFlow<List<TagRequest>>(emptyList())
 
-    private val indexedLibrarySongs: Flow<List<SongItem>?> = combine(librarySongs, extraTagRequests) { songs, extra ->
-        // 用户正等着看的排在前面
-        if (songs != null) indexer.request(tagIndexTargets(extra.map { it.songs }, songs))
+    private val indexedLibrarySongs: Flow<List<SongItem>?> = combine(librarySongs, extraTagRequests) { songs, _ ->
+        // 用户正等着看的排在前面。直接取最新的请求：曲库和请求前后脚变时，这里可能还拿着刚撤回的那一份
+        if (songs != null) indexer.request(tagIndexTargets(extraTagRequests.value.map { it.songs }, songs))
         songs
     }.distinctUntilChanged()
 
