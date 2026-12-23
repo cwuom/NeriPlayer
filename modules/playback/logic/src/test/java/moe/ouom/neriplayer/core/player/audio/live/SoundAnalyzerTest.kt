@@ -71,6 +71,34 @@ class SoundAnalyzerTest {
         assertEquals(20, count)
     }
 
+    /** 每秒一帧的人也不能漏掉中间响的那一下 */
+    @Test
+    fun loudnessCoversEverythingSinceTheLastFrame() {
+        for (interval in listOf(1.0, 2.0)) {
+            val burst = PlayedSound.sine(1_000.0)
+            val sound = PlayedSound { time -> if (time in 1.2..1.25) burst(time) else 0.0 }.start()
+            val analyzer = SoundAnalyzer(sound.tap, SoundRequest(framesPerSecond = 1))
+            sound.advance(1.0)
+            analyzer.next()
+            sound.advance(interval)
+            val frame = checkNotNull(analyzer.next())
+            assertEquals("$interval s", 0.5, frame.peak.toDouble(), 0.01)
+            assertEquals("$interval s", 0.5 / sqrt(2.0) * sqrt(0.05 / interval), frame.rms.toDouble(), 0.005)
+            sound.advance(0.5)
+            assertEquals("the burst belongs to one frame only", 0f, checkNotNull(analyzer.next()).peak)
+        }
+    }
+
+    @Test
+    fun aLowRateHasNoHighSounds() {
+        val sound = PlayedSound(rate = 8_000, channels = 1, signal = PlayedSound.sine(3_000.0)).start()
+        var seen: SoundFrame? = null
+        sound.frames(SoundAnalyzer(sound.tap, SoundRequest()), 10) { frame, _ -> seen = frame }
+        val frame = checkNotNull(seen)
+        assertTrue("${frame.mid}", frame.mid > 0.5f)
+        assertEquals("4 kHz and above cannot be stored at this rate", 0f, frame.high)
+    }
+
     @Test
     fun beatsComeWhenTheyAreHeard() {
         for (interval in listOf(0.05, 1.0 / 30)) {

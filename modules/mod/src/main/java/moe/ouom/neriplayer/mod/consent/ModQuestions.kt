@@ -39,12 +39,19 @@ internal class ModQuestions(
         }
     }
 
+    /** 用户愿意重新被问，这次打开应用以后问过的也不算了 */
+    fun forget(modId: String, wish: ModWish) {
+        asked -= nameOf(modId, wish)
+    }
+
+    private fun nameOf(modId: String, wish: ModWish) = "$modId/${wish.key}"
+
     private suspend fun isOn(modId: String, wish: ModWish): Boolean = registry.find(modId)?.let { switches.isOn(it, wish) } == true
 
     private fun mayAsk(modId: String, wish: ModWish, caller: ModCaller): Boolean {
         val mod = registry.find(modId)?.takeIf { it.running && ModWish.find(it.manifest, wish.key) != null } ?: return false
         if (wish.key in mod.muted || caller.refused || !screen.visible) return false
-        return asked.add("$modId/${wish.key}") || caller.tapped
+        return asked.add(nameOf(modId, wish)) || caller.tapped
     }
 
     private suspend fun ask(modId: String, wish: ModWish, reason: String, caller: ModCaller): Boolean {

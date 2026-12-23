@@ -216,11 +216,10 @@ internal class ModRuntime(
         return lifecycle.withLock {
             val current = sessions[modId] ?: return@withLock launchSession(modId, trial)
             if (current.suits(trial)) return@withLock current
-            if (current.isBusy) {
-                if (trial) throw IOException("the mod is in use right now, try again when it is done")
-                // 试运行到一半时来了别的事，只能跟着用编出来的记录
-                return@withLock current
-            }
+            // 收到通知以后自己在做的事也算，不能为了试运行把它停掉
+            if (trial && !current.isQuiet) throw IOException("the mod is in use right now, try again when it is done")
+            // 试运行到一半时来了别的事，只能跟着用编出来的记录
+            if (current.isBusy) return@withLock current
             retire(current, "a trial run starts over")
             launchSession(modId, trial, resume = trial)
         }

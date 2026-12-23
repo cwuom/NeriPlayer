@@ -73,9 +73,10 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
 internal fun rememberModPage(link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods): ModPageViewModel {
     val page = viewModel(key = "mod-page:${link.encode()}") { ModPageViewModel(link, mods) }
     val onScreen = LocalPageOnScreen.current && active
+    val viewer = remember { Any() }
     LifecycleStartEffect(page, onScreen) {
-        page.setShown(onScreen)
-        onStopOrDispose { page.setShown(false) }
+        page.setShown(viewer, onScreen)
+        onStopOrDispose { page.setShown(viewer, false) }
     }
     return page
 }

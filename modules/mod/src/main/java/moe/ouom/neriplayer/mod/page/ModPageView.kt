@@ -83,7 +83,11 @@ class ModPageView internal constructor(
         } finally {
             content.update { it.copy(loading = false) }
         }
+        // 脚本还在启动时说过的“看不见了”它没有收到，新建好的页面会以为自己看得见
+        if (!shown) tellShown()
     }
+
+    private fun tellShown() = host.tell(modId, "page.shown", message { put("shown", shown) })
 
     fun dismissError() = content.update { it.copy(error = null) }
 
@@ -182,7 +186,7 @@ class ModPageView internal constructor(
         if (shown == visible) return
         shown = visible
         if (visible && (expired || content.value.ready && !host.isRunning(modId))) load()
-        else host.tell(modId, "page.shown", message { put("shown", visible) })
+        else tellShown()
     }
 
     fun close() {

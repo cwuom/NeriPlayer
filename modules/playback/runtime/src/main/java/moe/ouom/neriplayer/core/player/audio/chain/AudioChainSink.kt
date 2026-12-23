@@ -44,8 +44,8 @@ internal class AudioChainSink(
     /** 前面还没有出过声，效果可以直接就位；否则要从原来的声音过渡过去 */
     private var fresh = true
 
-    /** 引擎里现在装着的计划，空表示原来的声音 */
-    private var installed: AudioChainPlan? = null
+    /** 引擎里现在装着的，空表示原来的声音 */
+    private var installed: InstalledChain? = null
 
     /** 已经建好，等上一次过渡结束再装 */
     private var waiting: BuiltChain? = null
@@ -99,7 +99,7 @@ internal class AudioChainSink(
             // 换到不能处理的输出时立刻停，不在那边播放上一个输出的尾音
             if (blocked != null) releaseEngine()
             val done = blocked == null && runEngine(plan, buffer)
-            if (plan != null) link.report(blocked ?: failure.takeIf { hasFailed(plan) }, clock())
+            if (plan != null) link.report(blocked ?: failure.takeIf { hasFailed(plan) }, clock(), installed)
             done
         }
         fresh = false
@@ -119,10 +119,10 @@ internal class AudioChainSink(
         val pcm = format ?: return false
         val wanted = plan?.takeUnless(::hasFailed)
         // 没有新的链要换上，还在后台的那一份就没人要了
-        if (wanted == null || wanted === installed) dropWaiting()
+        if (wanted == null || wanted === installed?.plan) dropWaiting()
         if (buffer.remaining() < pcm.frameBytes) return false
         if (engine == 0L && (wanted == null || !start(wanted, pcm))) return false
-        if (wanted !== installed) follow(wanted, pcm)
+        if (wanted !== installed?.plan) follow(wanted, pcm)
         val status = render(buffer, pcm.frameBytes)
         if (status < 0) {
             giveUp(plan, AudioChainReason.UNAVAILABLE)
@@ -151,7 +151,7 @@ internal class AudioChainSink(
             return false
         }
         native.install(engine, built.program, !fresh)
-        installed = built.plan
+        installed = built.chain
         return true
     }
 
@@ -160,16 +160,22 @@ internal class AudioChainSink(
         val current = installed
         if (plan == null) {
             if (native.install(engine, 0L, true)) installed = null
-        } else if (current != null && current.sameShape(plan)) {
+        } else if (current != null && current.plan.sameShape(plan)) {
             dropWaiting()
-            if (native.setParams(engine, plan.layout)) installed = plan
+            tune(InstalledChain(plan, plan.only(current.used.owners)))
         } else {
+            // 收回权限的模组马上停，不等新的链建好
+            if (current != null) current.used.silencedExcept(plan.owners)?.let { tune(InstalledChain(current.plan, it)) }
             replace(plan, pcm)
         }
     }
 
+    private fun tune(next: InstalledChain) {
+        if (native.setParams(engine, next.used.layout)) installed = next
+    }
+
     private fun replace(plan: AudioChainPlan, pcm: PcmFormat) {
-        if (waiting?.plan?.sameShape(plan) == false) dropWaiting()
+        if (waiting?.chain?.plan?.sameShape(plan) == false) dropWaiting()
         val built = waiting ?: background().poll(plan, pcm) ?: return
         waiting = built
         if (built.program == 0L) {
@@ -177,7 +183,7 @@ internal class AudioChainSink(
         } else if (!native.install(engine, built.program, true)) {
             return
         } else {
-            installed = built.plan
+            installed = built.chain
         }
         waiting = null
         background().forget()
@@ -193,7 +199,7 @@ internal class AudioChainSink(
         link.measure(percent, stats[2] / 100f)
         heavySeconds = if (percent > OVERLOAD_PERCENT) heavySeconds + 1 else 0
         // 正在淡出时已经没有装着的计划，不能把刚记下的那一次抹掉
-        if (heavySeconds >= OVERLOAD_SECONDS) installed?.let { giveUp(it, AudioChainReason.OVERLOAD) }
+        if (heavySeconds >= OVERLOAD_SECONDS) installed?.let { giveUp(it.plan, AudioChainReason.OVERLOAD) }
     }
 
     // 采样率和声道没变时链和尾音都留着，无缝切歌听不出接缝；变了就在新格式下重来
