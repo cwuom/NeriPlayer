@@ -53,11 +53,12 @@ internal abstract class ModTestCase {
         File(folder).mkdirs()
         val config = CoreConfig(
             "$folder/library.db", "$folder/files", "$folder/downloads", "$folder/sync", "$folder/cache", "测试",
-            mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN")
+            mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN", TEXTS)
         )
         core = MusicCore(config, vault, http, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
         core.start()
         core.mods.start(surface)
+        core.mods.visibilityChanged(isShown = true)
         val watching = core.mods.observe { shown = it }
         until("the bundled mods are listed") { shown.size >= 11 }
         try {
@@ -92,6 +93,11 @@ internal abstract class ModTestCase {
         val error = assertFailsWith<NeriException> { action() }
         assertEquals(ErrorKind.MOD, error.kind)
         return assertNotNull(error.trouble).kind
+    }
+
+    private companion object {
+        /** 应用里带的那一份对照表 */
+        val TEXTS = testEnvironment("NERI_MOD_ASSETS")!!.substringBefore("/modules/") + "/ios/app/NeriPlayer/Resources/mod-texts.json"
     }
 }
 

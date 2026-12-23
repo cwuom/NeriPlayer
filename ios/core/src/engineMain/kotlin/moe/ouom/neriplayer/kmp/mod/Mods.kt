@@ -37,7 +37,9 @@ class ModsConfig(
     /** 每次安装都不同，自带模组的内容可能跟着应用一起变了 */
     val installStamp: String,
     /** 界面语言，自带模组的名字和说明跟着它走 */
-    val language: String
+    val language: String,
+    /** 界面文字的对照表，见 [ModWording] */
+    val textsPath: String
 )
 
 /** 安全模式专用：在 [MusicCore] 之前调用，只改索引，不运行任何模组。返回关掉了几个 */
@@ -65,6 +67,8 @@ class Mods internal constructor(
     /** 告诉模组正在唱哪一行 */
     val lines: ModLyricLines,
     val downloads: ModDownloads,
+    /** 模组改的背景、动效、图标、文字和主题色 */
+    val visuals: ModVisuals,
     readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
@@ -74,9 +78,6 @@ class Mods internal constructor(
 
     /** 模组改的搜索、歌单和首页 */
     val lists: ModListEdits = ModListEdits(manager, songs, ui)
-
-    /** 模组改的背景、动效、图标和主题色 */
-    val visuals: ModVisuals = ModVisuals(manager, ui)
 
     val ports: ModOpenPorts = ModOpenPorts(manager, ownPorts, ui)
 

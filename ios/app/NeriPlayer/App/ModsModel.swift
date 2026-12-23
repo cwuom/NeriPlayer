@@ -22,7 +22,7 @@ extension ModVisuals: @retroactive @unchecked Sendable {}
 extension ModScene: @retroactive @unchecked Sendable {
     /// 没有模组改外观时的样子
     static var plain: ModScene {
-        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false)
+        ModScene(background: nil, tuning: nil, backdrop: [], overlay: [], cover: nil, icons: [], themeColor: nil, themeFollowsCover: false, texts: [:])
     }
 }
 extension ModLayer: @retroactive @unchecked Sendable {}
@@ -65,8 +65,14 @@ final class ModsModel {
     private(set) var scene = ModScene.plain
     @ObservationIgnored var onScene: ((ModScene) -> Void)?
     private var icons: [String: UIImage] = [:]
+    /// 模组换了界面文字时加一，界面据此重新查一遍
+    private(set) var textChanges = 0
 
-    init(core: Mods) { self.core = core }
+    init(core: Mods) {
+        self.core = core
+        // 模组要过一会儿才读出来，先用上次的，免得一打开又变一次
+        ReplacedTexts.restore()
+    }
 
     /// 脚本归“洛雪音源”管，在它的页面里列出
     var installed: [ModInfo] { list.filter { !$0.isBundled && !$0.isScript } }
@@ -137,6 +143,7 @@ final class ModsModel {
 
     private func sceneChanged(_ next: ModScene) {
         if next.icons != scene.icons { icons = drawIcons(next.icons) }
+        if ReplacedTexts.set(next.texts) { textChanges += 1 }
         scene = next
         onScene?(next)
     }
@@ -352,7 +359,9 @@ extension ModsConfig {
         return ModsConfig(
             homePath: home(in: support),
             assetsPath: bundle.bundleURL.appending(path: "mod", directoryHint: .isDirectory).path,
-            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))", language: bundle.preferredLocalizations.first ?? "zh-Hans"
+            appVersion: version, installStamp: "\(version)-\(Int(built?.timeIntervalSince1970 ?? 0))",
+            language: bundle.preferredLocalizations.first ?? "zh-Hans",
+            textsPath: bundle.path(forResource: "mod-texts", ofType: "json") ?? ""
         )
     }
 }

@@ -98,7 +98,7 @@ data class ModLogEntry(val id: Long, val timeMs: Long, val isError: Boolean, val
 
 /** iOS 版还没有接上的权限，确认页和详情里直接写明，不让用户以为开了就有用。接好一项就从这里拿掉一项 */
 internal val unsupportedOnApple = setOf(
-    ModPermission.Text, ModPermission.AudioRead, ModPermission.AudioEffects,
+    ModPermission.AudioRead, ModPermission.AudioEffects,
     ModPermission.HistoryRead, ModPermission.DownloadsRead, ModPermission.DownloadsWrite,
     // iOS 不让应用改系统音量，这一项一直做不了
     ModPermission.Volume

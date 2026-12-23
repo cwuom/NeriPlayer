@@ -174,7 +174,7 @@ private struct ModWishView: View {
                 Image(systemName: right.symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(right.title).font(.headline)
-                    Text(right.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(right.detail(hosts: question.lines)).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else {

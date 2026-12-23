@@ -70,7 +70,7 @@ internal fun createMods(
     val lines = ModLyricLines(manager, player, songs, main, ui)
     return Mods(
         manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, ModLyricEdits(manager, audio, songs), lines,
-        ModDownloads(playback, songs), { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
+        ModDownloads(playback, songs), ModVisuals(manager, ui, ModWording(config.textsPath), config.language), { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen) }

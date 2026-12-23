@@ -128,7 +128,7 @@ class CoreConfig(
     val syncCachePath: String,
     /** 在其他设备的同步记录里显示的名字 */
     val deviceName: String,
-    val mods: ModsConfig = ModsConfig(homePath = "$syncPath-mods", assetsPath = "", appVersion = "", installStamp = "", language = "zh-CN")
+    val mods: ModsConfig = ModsConfig(homePath = "$syncPath-mods", assetsPath = "", appVersion = "", installStamp = "", language = "zh-CN", textsPath = "")
 )
 
 /** [savedAtMs] 是最近一次登录或确认有效的时间，[isExpired] 表示平台说登录已经失效 */
