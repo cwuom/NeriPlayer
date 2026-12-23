@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -54,6 +55,17 @@ class LayoutReaderTest {
         assertEquals("the rest of the style stays", style.copy(alpha = 0f, corners = List(4) { ViewStyle.FULL_CORNER }, width = null), moved.style)
         assertSame(view.inside, moved.inside)
         assertEquals(ViewStyle.Plain, (change(view, """{"style":null}""") as ViewBlock).style)
+        assertTrue(notes.toString(), notes.isEmpty())
+    }
+
+    @Test
+    fun aRowCanSlideAndPicturesCanBeBlurred() {
+        val row = one<ViewBlock>("""{"type":"view","layout":"row","scroll":true,"style":{"blur":12},"items":["a"]}""")
+        assertTrue(row.scroll && row.slides)
+        assertEquals(12f, row.style.blur)
+        assertFalse((change(row, """{"scroll":false}""") as ViewBlock).slides)
+        assertFalse("only rows slide", one<ViewBlock>("""{"type":"view","scroll":true}""").slides)
+        assertEquals("a blur this wide costs too much", 64f, one<ViewBlock>("""{"type":"view","style":{"blur":999}}""").style.blur)
         assertTrue(notes.toString(), notes.isEmpty())
     }
 

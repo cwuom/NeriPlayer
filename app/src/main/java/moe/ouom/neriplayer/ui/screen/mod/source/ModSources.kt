@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.mod.audio.LxPlatform
@@ -107,10 +109,15 @@ private fun lxSourceNames() = LxSourceNames(
     )
 )
 
+/** 平时就是应用的那一份，测试里可以换掉 */
+internal val shownMods: AppMods
+    @Composable @ReadOnlyComposable
+    get() = LocalSongMenuMods.current ?: AppContainer.mods
+
 /** 模组还没读出来时返回 null */
 @Composable
 internal fun rememberModSources(vararg methods: String): List<ModSourceEntry>? {
-    val installed by (LocalSongMenuMods.current ?: AppContainer.mods).manager.steadyMods.collectAsStateWithLifecycle()
+    val installed by shownMods.manager.steadyMods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
     return remember(installed, names.family) {
         installed?.let { mods -> (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }

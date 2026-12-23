@@ -146,7 +146,7 @@ private fun ModSourcePane(
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = sources.firstOrNull { it.id == selectedId } ?: sources.firstOrNull() ?: return
-    val page = look.pageOf(selected)?.let { rememberModPage(it, look.active) }
+    val page = look.pageOf(selected)?.let { rememberModPage(it, look.active, shownMods) }
     val shown = if (page == null) selected.id else "${selected.id}#page"
     var shownId by rememberSaveable { mutableStateOf(shown) }
     LaunchedEffect(shown) {
@@ -169,7 +169,8 @@ private fun ModSourcePane(
 private fun ModSourcePageUpkeep(source: ModSourceEntry, page: ModPageViewModel) {
     LaunchedEffect(page, source.account) { page.follow(source.account.orEmpty()) }
     RetryAfterLogin(source, page::retry)
-    LaunchedEffect(source.id, page) { AppContainer.mods.editedPlaylists.collect { if (it == source.id) page.retry() } }
+    val mods = shownMods
+    LaunchedEffect(source.id, page) { mods.editedPlaylists.collect { if (it == source.id) page.retry() } }
 }
 
 /** 登录过期后又登录好了，刚才没取到的再取一次 */
@@ -226,7 +227,7 @@ private fun ColumnScope.ModSourceContent(
 /** 媒体库里账号的内容：私人电台、按组排的歌单，或者收藏的专辑和歌手 */
 private fun LazyListScope.modShelfItems(modId: String, state: ModBrowseState, offlineMode: Boolean, opener: ModOpener) {
     if (state.request == ModBrowseRequest.Playlists(modId)) item(key = "radio", contentType = "mod:radio") {
-        ModRadioRow(AppContainer.mods, modId, offlineMode)
+        ModRadioRow(shownMods, modId, offlineMode)
     }
     playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
         modGroupTitle(group, playlists.size, first = index == 0)
@@ -283,7 +284,7 @@ private fun ModSourceHeader(
 @Composable
 private fun ModSourceLoginNotice(source: ModSourceEntry, library: Boolean) {
     if (source.login == ModSourceLogin.NotNeeded || source.login == ModSourceLogin.Missing && !library) return
-    val mod = AppContainer.mods.manager.find(source.id) ?: return
+    val mod = shownMods.manager.find(source.id) ?: return
     var signingIn by rememberSaveable(source.id) { mutableStateOf(false) }
     ModAccountRow(mod, { ModAvatar(mod.id, source.name, 40.dp) }, onLogin = { signingIn = true })
     if (signingIn) ModLoginDialog(mod) { signingIn = false }

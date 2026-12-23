@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,6 +55,8 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
+import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.page.ChartBlock
 import moe.ouom.neriplayer.mod.page.ChartKind
 import moe.ouom.neriplayer.mod.page.ChartSeries
@@ -89,6 +94,8 @@ import moe.ouom.neriplayer.mod.page.ViewSize
 import moe.ouom.neriplayer.mod.page.ViewStyle
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.SongPageTools
+import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -328,7 +335,7 @@ class PageBlocksTest {
         val rows = ModSongRows({ false }, favoriteEnabled = true, offlineMode = false) { _, all, index -> ExploreSongRowActions({ played += index to all.size }, {}, {}, {}, {}, {}, {}) }
         show {
             val scene = rememberPageScene(rememberModPage(fake.link, mods = fake.mods), emptyList(), 411.dp, remember { SnackbarHostState() }, false)
-            val withSongs = PageScene(scene.page, scene.running, false, scene.width, rows, scene.turns)
+            val withSongs = PageScene(scene.page, scene.running, false, scene.width, rows, scene.turns, scene.list, scene.inset)
             Column {
                 PageChild(SongsBlock("shelf", songs, rows = 3), withSongs)
                 PageChild(SongsBlock("list", songs.take(1).map { it.copy(name = "单独一首") }, action = tap(9)), withSongs)
@@ -343,6 +350,78 @@ class PageBlocksTest {
         settle()
         assertEquals("the mod answers this one itself", 1, played.size)
         runBlocking { verify(fake.view).press(eq(9L), any()) }
+    }
+
+    /** 和首页的榜单一样，一页四首，左右翻 */
+    @Test
+    fun songsTurnPageByPage() {
+        val songs = (1..9L).map { SongItem(it, "歌 $it", "歌手", "专辑", 1, 200_000, null) }
+        val played = ArrayList<Pair<Int, Int>>()
+        val rows = ModSongRows({ false }, favoriteEnabled = true, offlineMode = false, SongPageTools(FavoriteSongLookup(emptyList()), {}, {})) { _, all, index ->
+            ExploreSongRowActions({ played += index to all.size }, {}, {}, {}, {}, {}, {})
+        }
+        show {
+            val scene = rememberPageScene(rememberModPage(fake.link, mods = fake.mods), emptyList(), 411.dp, remember { SnackbarHostState() }, false)
+            PageChild(SongsBlock("list", songs, paged = true), PageScene(scene.page, scene.running, false, scene.width, rows, scene.turns, scene.list, scene.inset))
+        }
+        val bounds = listOf("歌 1", "歌 4").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
+        assertEquals("four songs below each other", bounds[0].left, bounds[1].left)
+        assertTrue(bounds[1].top > bounds[0].bottom)
+        rule.onNodeWithText("歌 3", useUnmergedTree = true).performClick()
+        assertEquals(listOf(2 to 9), played)
+        rule.onNodeWithText("歌 1", useUnmergedTree = true).performTouchInput { swipeLeft(startX = 600f, endX = 0f) }
+        settle()
+        rule.onNodeWithText("歌 5", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aHeadingWithSomethingToOpenCanBeTapped() {
+        show(HeadingBlock("plain", "只是标题"), HeadingBlock("more", "全部歌单", action = tap(7)))
+        rule.onNodeWithText("只是标题").assertHasNoClickAction()
+        rule.onNodeWithText("全部歌单").assertHasClickAction().performClick()
+        settle()
+        pressed(7)
+    }
+
+    /** 横着滑的里面再放一个横着滑的，不能因为量不出宽度就崩溃 */
+    @Test
+    fun aRowSlidesSideways() {
+        fun row(id: String, inside: List<ModBlock>) = ViewBlock(id, ViewLayout.Row, inside = inside, scroll = true)
+        val cards = (1..6).map { ViewBlock("c$it", style = ViewStyle(width = ViewSize(dp = 160f)), inside = listOf(text("卡片 $it")), action = tap(it.toLong())) }
+        val half = ViewBlock("half", style = ViewStyle(width = ViewSize(part = 0.5f)), inside = listOf(text("一半")))
+        show(row("cards", cards), row("outer", listOf(half, row("inner", listOf(text("里面")))) + cards.map { it.copy(key = "x${it.key}", inside = emptyList()) }))
+        rule.onNodeWithText("里面", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("卡片 6").assertDoesNotExist()
+        rule.onNodeWithText("卡片 1").performTouchInput { swipeLeft(startX = 300f, endX = -900f) }
+        settle()
+        rule.onNodeWithText("卡片 4").assertIsDisplayed().performClick()
+        settle()
+        pressed(4)
+    }
+
+    /** 模糊以后边上的颜色也要留在圆角里面 */
+    @Test
+    fun aBlurredViewStaysInsideItsCorners() {
+        val style = ViewStyle(width = ViewSize(part = 1f), height = ViewSize(dp = 80f), color = PageColor(argb = 0xFF0000FF.toInt()), blur = 24f)
+        show(ViewBlock("photo", style = style, inside = listOf(text("模糊"))), text("下面"))
+        val below = rule.onNodeWithText("下面", useUnmergedTree = true).getBoundsInRoot()
+        val picture = picture()
+        val density = rule.density.density
+        val row = ((below.top.value + 2) * density).toInt().coerceAtMost(picture.height - 1)
+        assertTrue("nothing leaks out below", (0 until picture.width step 4).none { x -> picture.getPixel(x, row).let { it and 0xFF > 200 && (it shr 16 and 0xFF) < 120 } })
+    }
+
+    @Test
+    fun theMarginOfThePageIsTheOneItAskedFor() {
+        fun left(inset: Float?): Dp {
+            fake.installed.value = listOf(fake.mod(contributions = ModContributions(pages = listOf(ModPageSpec("report", "听歌报告", inset = inset)))))
+            settle()
+            return rule.onNodeWithText("一段话", useUnmergedTree = true).getUnclippedBoundsInRoot().left
+        }
+        show(text("一段话"))
+        val usual = left(null)
+        assertEquals(usual + 16.dp, left(32f))
+        assertEquals("never glued to the edge", usual - 8.dp, left(1f))
     }
 
     @Test

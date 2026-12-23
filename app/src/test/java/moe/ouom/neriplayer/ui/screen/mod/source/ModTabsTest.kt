@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,12 +11,15 @@ import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
@@ -25,12 +29,19 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModListKind
+import moe.ouom.neriplayer.mod.manifest.ModLoginSpec
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
+import moe.ouom.neriplayer.mod.manifest.ModPageTab
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModSourceTag
+import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTabOrder
@@ -46,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -162,6 +174,56 @@ class ModTabsTest {
         assertEquals("the same version keeps what it loaded", 1, asked.get())
         fake.installed.value = listOf(version("2"))
         rule.waitUntil(5_000) { asked.get() == 2 }
+    }
+
+    /** 模组自己画这一页，没登录时应用照样提醒。换了账号，页面也要重新载入 */
+    @Test
+    fun aPageOfTheModKeepsTheReminderToSignIn() {
+        val fake = FakeModPages()
+        `when`(fake.mods.editedPlaylists).thenReturn(MutableSharedFlow())
+        val page = ModPageTarget("report")
+        val contributions = ModContributions(
+            source = ModSourceSpec("Demo", methods = listOf("search"), login = ModLoginSpec()), pages = listOf(ModPageSpec("report", "Mine")),
+            tabs = listOf(ModPageTab("report", "library", page, source = true))
+        )
+        val mod = fake.mod(contributions = contributions, permissions = setOf("source", "account", "ui.page", "ui.bar"))
+        fake.installed.value = listOf(mod)
+        fake.state.value = ModPageState("Mine", listOf(TextBlock("words", "drawn by the mod")), ready = true)
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
+                MaterialTheme { ModLibraryTab("a.b", rememberLazyListState(), offlineMode = false, canPull = false) }
+            }
+        }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("drawn by the mod").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Sign in").assertIsDisplayed()
+        val before = loads(fake)
+        fake.installed.value = listOf(mod.copy(accountName = "me"))
+        rule.waitUntil(5_000) { loads(fake) == before + 1 }
+        rule.onNodeWithText("Sign in").assertDoesNotExist()
+    }
+
+    private fun loads(fake: FakeModPages) = mockingDetails(fake.view).invocations.count { it.method.name == "load" }
+
+    /** 媒体库里模组的歌单和内置的歌单对齐：封面离屏幕 32，一行 84 */
+    @Test
+    fun rowsInLibraryLineUpWithTheLocalPlaylists() {
+        var shelf by mutableStateOf(true)
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalShelfRows provides shelf) {
+                    Column {
+                        for (id in 1..2) ModPlaylistRow(ModPlaylist("a.b", "$id", "List $id", songCount = 1), false) {}
+                    }
+                }
+            }
+        }
+        fun edges() = listOf("List 1", "List 2").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
+        val (first, second) = edges()
+        assertEquals("the title stands behind a cover of 56 and a gap of 16", 104.dp, first.left)
+        assertEquals(84.dp, second.top - first.top)
+        shelf = false
+        rule.waitForIdle()
+        assertEquals("search results stay as they were", 86.dp, edges().first().left)
     }
 
     @Test

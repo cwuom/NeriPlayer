@@ -454,6 +454,27 @@ class ModPagesTest {
         assertTrue("there is no page nothing" in unknown.state.value.error?.message.orEmpty())
     }
 
+    /** 自己画音源的那个标签，和应用的歌单对齐 */
+    @Test
+    fun aPageCanStandInForTheTabOfItsOwnSource() = run(
+        """
+        neri.source({ name: 'S', search: () => [], playlists: () => [] })
+        neri.ui.page({ id: 'a', title: 'Page A', inset: 32, load: () => [] })
+        neri.ui.page({ id: 'b', title: 'Page B', inset: 'wide', load: () => [] })
+        neri.ui.page({ id: 'c', title: 'Page C', inset: 500, load: () => [] })
+        neri.ui.tab({ place: 'library', page: 'a', source: true })
+        neri.ui.tab({ place: 'explore', page: 'b' })
+        """,
+        "permission ui.bar", "permission source"
+    ) { harness ->
+        fun mods() = harness.manager.mods.value
+        fun placed() = (ModBars.tabs(mods(), ModBars.LIBRARY_TAB) + ModBars.tabs(mods(), ModBars.EXPLORE_TAB)).map { it.title to it.forSource }
+        assertEquals(listOf(32f, null, 64f), mods().single().contributions.pages.map { it.inset })
+        assertEquals(listOf("Page A" to true, "Page B" to false), placed())
+        harness.manager.setGranted(ID, ModPermission.Source, false)
+        assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Page B" to false), placed())
+    }
+
     @Test
     fun buttonsAndTabsAreKeptWithoutRunningTheScript() = run(
         """

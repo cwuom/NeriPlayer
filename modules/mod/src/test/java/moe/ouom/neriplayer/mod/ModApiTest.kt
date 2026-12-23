@@ -90,6 +90,28 @@ class ModApiTest {
         )
     }
 
+    /** 用户在音源页里点的“开始漫游”，模组自己的页面里也要能有 */
+    @Test
+    fun aSourceStartsItsOwnRadio() = runBlocking {
+        install(
+            """
+            const before = await neri.player.radio()
+            await neri.player.startRadio()
+            await neri.player.startRadio(song)
+            const now = await neri.player.radio()
+            await neri.player.stopRadio()
+            const wrong = await neri.player.startRadio({ nothing: true }).catch((error) => error.message)
+            return [before, now, wrong]
+            """
+        )
+        val answer = "${click()}"
+        assertTrue(answer, answer.startsWith("""["off","starting",""") && !answer.endsWith("null]"))
+        assertEquals(listOf("radio:$ID:null", "radio:$ID:晴天", "radioStop:$ID"), host.calls.toList())
+        manager.setGranted(ID, ModPermission.PlayerControl, false)
+        assertThrows(IOException::class.java) { runBlocking { click() } }
+        assertEquals(3, host.calls.size)
+    }
+
     @Test
     fun dialogsAskTheUserAndHandBackTheAnswer() = runBlocking {
         install(

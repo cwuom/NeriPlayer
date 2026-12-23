@@ -84,6 +84,9 @@ neri.player.setSpeed
 neri.player.playSongs
 neri.player.enqueue
 neri.player.skipTo
+neri.player.startRadio
+neri.player.stopRadio
+neri.player.radio
 neri.audio
 neri.audio.chain
 neri.audio.set
@@ -377,3 +380,6 @@ setting select
 setting slider
 setting text
 setting button
+feature player.radio
+feature ui.tab.source
+feature ui.page.look

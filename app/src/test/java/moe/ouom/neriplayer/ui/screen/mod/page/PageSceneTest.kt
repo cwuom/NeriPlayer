@@ -42,7 +42,7 @@ class PageSceneTest {
 
     @Test
     fun coversAndFiguresFillTheWidth() {
-        fun columns(width: Int, shape: PageCoverShape) = coverColumns(width.dp, CoversBlock("c", "covers", grid = true, shape = shape))
+        fun columns(width: Int, shape: PageCoverShape) = coverColumns(width.dp - PageInset * 2, CoversBlock("c", "covers", grid = true, shape = shape))
         assertEquals(listOf(2, 3, 2), PageCoverShape.entries.map { columns(411, it) })
         assertEquals(listOf(5, 6, 4), PageCoverShape.entries.map { columns(840, it) })
         assertEquals("a narrow window still shows two", 2, columns(200, PageCoverShape.Wide))
