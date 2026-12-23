@@ -209,6 +209,9 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
 import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedQueue
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
+import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.ui.screen.lyrics.rememberLyricsPageMenu
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -590,11 +593,11 @@ fun NowPlayingScreen(
     val coverOwner = rememberNowPlayingCoverOwner()
     val coverSource = remember(
         currentCoverUrl, coverSongKey, coverSongKeyAliases,
-        downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+        coverAssetRootGeneration, coverAssetSongRevision, currentSong
     ) {
         buildNowPlayingCoverSource(
             currentCoverUrl, coverSongKey, coverSongKeyAliases,
-            downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+            coverAssetRootGeneration, coverAssetSongRevision, currentSong
         )
     }
 
@@ -606,7 +609,9 @@ fun NowPlayingScreen(
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
-    var showQueueSheet by remember { mutableStateOf(false) }
+    val queueSheet = remember { mutableStateOf(false) }
+    OpenWantedQueue(queueSheet)
+    var showQueueSheet by queueSheet
     var showSleepTimer by remember { mutableStateOf(false) }
     var showCoverPageSourceBadge by remember { mutableStateOf(false) }
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
@@ -1221,6 +1226,7 @@ fun NowPlayingScreen(
                                     direction = NowPlayingPageSwipeDirection.Left
                                 ) { onShowLyricsScreenChange(true) }
                             }
+                            contentModifier = contentModifier.modGestures(GestureArea.Player)
 
                             val mainPlaybackControls: @Composable () -> Unit = {
                                 BoxWithConstraints(

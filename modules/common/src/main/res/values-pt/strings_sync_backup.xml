@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Pasta de downloads inacessível e ignorada</string>
     <string name="config_import_warning_invalid_setting_values">Algumas configurações inválidas foram ignoradas ou ajustadas</string>
     <string name="playlist_backup_date">Data do backup: %s</string>
-    <string name="playlist_analyzing">Analisando diferenças…</string>
-    <string name="playlist_analysis_failed">Falha na análise: %s</string>
     <string name="sync_title">Sincronização</string>
     <string name="sync_database_version_title">Versão do banco de sincronização</string>
     <string name="sync_database_version_legacy">Antiga</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Mudar a economia de dados?</string>
     <string name="sync_data_saver_warning_message">Isso pode causar inconsistências na sincronização. Continuar?</string>
     <string name="sync_data_saver_warning_confirm">Continuar</string>
-    <string name="sync_diff_failed">Falha ao analisar diferenças</string>
-    <string name="sync_analysis_progress">Progresso da análise</string>
     <string name="backup_import_failed">Falha ao importar playlists</string>
     <string name="backup_export_failed">Falha ao exportar playlists</string>
     <string name="sync_config_desc">Configurar sincronização</string>

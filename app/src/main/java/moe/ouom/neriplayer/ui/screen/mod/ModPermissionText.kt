@@ -22,10 +22,13 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
     ModPermission.Account -> text(CoreCommonR.string.mod_permission_account, CoreCommonR.string.mod_permission_account_desc)
     ModPermission.PlayerRead ->
         text(CoreCommonR.string.mod_permission_player_read, CoreCommonR.string.mod_permission_player_read_desc)
+    ModPermission.AudioRead ->
+        text(CoreCommonR.string.mod_permission_audio_read, CoreCommonR.string.mod_permission_audio_read_desc)
     ModPermission.PlayerControl ->
         text(CoreCommonR.string.mod_permission_player_control, CoreCommonR.string.mod_permission_player_control_desc)
     ModPermission.PlaybackModify ->
         text(CoreCommonR.string.mod_permission_playback, CoreCommonR.string.mod_permission_playback_desc)
+    ModPermission.AudioEffects -> text(CoreCommonR.string.mod_permission_audio, CoreCommonR.string.mod_permission_audio_desc)
     ModPermission.LyricsModify -> text(CoreCommonR.string.mod_permission_lyrics, CoreCommonR.string.mod_permission_lyrics_desc)
     ModPermission.SearchModify -> text(CoreCommonR.string.mod_permission_search, CoreCommonR.string.mod_permission_search_desc)
     ModPermission.ListsModify -> text(CoreCommonR.string.mod_permission_lists, CoreCommonR.string.mod_permission_lists_desc)
@@ -52,6 +55,19 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
     ModPermission.Icon -> text(CoreCommonR.string.mod_permission_icon, CoreCommonR.string.mod_permission_icon_desc)
     ModPermission.Theme -> text(CoreCommonR.string.mod_permission_theme, CoreCommonR.string.mod_permission_theme_desc)
     ModPermission.Text -> text(CoreCommonR.string.mod_permission_text, CoreCommonR.string.mod_permission_text_desc)
+    ModPermission.HistoryRead ->
+        text(CoreCommonR.string.mod_permission_history_read, CoreCommonR.string.mod_permission_history_read_desc)
+    ModPermission.DownloadsRead ->
+        text(CoreCommonR.string.mod_permission_downloads_read, CoreCommonR.string.mod_permission_downloads_read_desc)
+    ModPermission.DownloadsWrite ->
+        text(CoreCommonR.string.mod_permission_downloads_write, CoreCommonR.string.mod_permission_downloads_write_desc)
+    ModPermission.Vibrate -> text(CoreCommonR.string.mod_permission_vibrate, CoreCommonR.string.mod_permission_vibrate_desc)
+    ModPermission.Volume -> text(CoreCommonR.string.mod_permission_volume, CoreCommonR.string.mod_permission_volume_desc)
+    ModPermission.Device -> text(CoreCommonR.string.mod_permission_device, CoreCommonR.string.mod_permission_device_desc)
+    ModPermission.HistoryModify -> text(CoreCommonR.string.mod_permission_history, CoreCommonR.string.mod_permission_history_desc)
+    ModPermission.Gesture -> text(CoreCommonR.string.mod_permission_gesture, CoreCommonR.string.mod_permission_gesture_desc)
+    ModPermission.Page -> text(CoreCommonR.string.mod_permission_page, CoreCommonR.string.mod_permission_page_desc)
+    ModPermission.Bar -> text(CoreCommonR.string.mod_permission_bar, CoreCommonR.string.mod_permission_bar_desc)
 }
 
 private fun text(@StringRes title: Int, @StringRes description: Int) = ModPermissionText(title, description)

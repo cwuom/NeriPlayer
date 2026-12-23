@@ -9,20 +9,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
 
 /** 打开歌单详情。探索页和媒体库的外层各自提供，返回时回到原来的位置 */
 internal val LocalModPlaylistOpener = staticCompositionLocalOf<(ModPlaylist) -> Unit> { {} }
 
-/** 一个能浏览的来源：模组自己的音源，或者洛雪脚本支持的某个平台。[family] 是几个平台共同的名字 */
+/**
+ * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
+ *
+ * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画
+ */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
-    val login: ModSourceLogin = ModSourceLogin.NotNeeded
+    val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null
 ) {
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
@@ -47,6 +53,20 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)
 }
 
+/** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
+internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsAt(mods, ModBars.LIBRARY_TAB, MOD_LIBRARY_METHOD) +
+    tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
+
+private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
+    ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target))
+}
+
+private fun tabId(modId: String, place: String, id: String) = "$modId/$place/$id"
+
+/** 用户排的顺序里能有哪些来源。停用的、收回了权限的也算，重新打开时才会回到原来的位置 */
+internal fun orderableSources(mods: List<InstalledMod>): List<String> = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } +
+    mods.flatMap { mod -> mod.contributions.tabs.map { tabId(mod.id, it.place, it.id) } }
+
 /** 洛雪脚本自己不会搜索，歌由应用来搜，所以按脚本支持的平台列出来 */
 private fun lxSources(scripts: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
     val family = scripts.singleOrNull()?.manifest?.name ?: names.family
@@ -68,7 +88,7 @@ private fun lxSourceNames() = LxSourceNames(
 internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
     val mods by AppContainer.mods.manager.mods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
-    return remember(mods, names.family) { modSources(mods, names).filter { it.supports(*methods) } }
+    return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
 }
 
 /** 按用户排的顺序。顺序还没读出来时返回 null，免得先打开一个排在后面的来源 */
@@ -90,7 +110,7 @@ internal fun modSourceOrderAfterReorder(installed: List<String>, order: List<Str
 }
 
 internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTabOrder("ModSourceOrder") {
-    val installed = AppContainer.mods.manager.mods.value.map { it.id } + LxPlatform.entries.map { it.sourceId }
+    val installed = orderableSources(AppContainer.mods.manager.mods.value)
     val order = AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.first()
     AppContainer.settingsRepo.sourceOrders.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
 }
@@ -101,5 +121,6 @@ internal fun modSourceTabLabel(sources: List<ModSourceEntry>): String =
     sources.map { it.family }.distinct().singleOrNull() ?: stringResource(CoreCommonR.string.mod_source)
 
 private const val SEARCH_METHOD = "search"
-internal val ModExploreMethods = arrayOf(SEARCH_METHOD, "explore")
+private const val EXPLORE_METHOD = "explore"
+internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
 internal const val MOD_LIBRARY_METHOD = "playlists"

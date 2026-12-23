@@ -178,6 +178,11 @@ class PlayHistoryRepository private constructor(
     @Volatile
     private var baselineTrusted = false
     private var pendingUiChanges = false
+    // 播放中的位置已经写进数据库，但还没并回列表；只会属于列表第一首
+    @Volatile
+    private var checkpointedEntry: PlayedEntry? = null
+    @Volatile
+    private var snapshotTaken = false
     val historyFlow: StateFlow<List<PlayedEntry>> = _history
     private val storage by lazy { storageFactory(app) }
     private val syncPreferences by lazy { syncPreferencesFactory(app) }
@@ -188,6 +193,7 @@ class PlayHistoryRepository private constructor(
     }
 
     private val historyMutex = Mutex()
+    private val withheld = WithheldPlays()
     @VisibleForTesting
     internal fun historyMutexForTest(): Mutex = historyMutex
 
@@ -273,7 +279,10 @@ class PlayHistoryRepository private constructor(
     }
 
     private suspend fun ensureInitializedLocked(): Boolean {
-        if (initialized) return recoverBaselineLocked()
+        if (initialized) {
+            foldCheckpointLocked()
+            return recoverBaselineLocked()
+        }
         val loaded = tryLoadHistory() ?: return false
         _history.value = loaded
         persistedHistory = loaded
@@ -282,6 +291,29 @@ class PlayHistoryRepository private constructor(
         initialized = true
         NPLogger.i("PlayHistoryRepo", "History loaded: entries=${loaded.size}, roomEnabled=$roomStorageEnabled")
         return true
+    }
+
+    /** 数据库里已经是这个位置，并回列表后，后面的增量写入才有正确的基线 */
+    private fun foldCheckpointLocked() {
+        val checkpoint = checkpointedEntry ?: return
+        val folded = persistedHistory.withCheckpoint(checkpoint)
+        persistedHistory = folded
+        _history.value = folded
+        checkpointedEntry = null
+    }
+
+    private fun List<PlayedEntry>.withCheckpoint(checkpoint: PlayedEntry?): List<PlayedEntry> {
+        val first = firstOrNull()
+        if (checkpoint == null || first == null || first.playedAt >= checkpoint.playedAt) return this
+        if (first.identityKey() != checkpoint.identityKey()) return this
+        return listOf(checkpoint) + drop(1)
+    }
+
+    /** 含播放中还没并回列表的位置；只需要歌曲本身的地方用 [historyFlow] */
+    fun historyWithLatestPosition(): List<PlayedEntry> {
+        // 先读位置再读列表，两者正好在中间合并时也不会漏掉
+        val checkpoint = checkpointedEntry
+        return _history.value.withCheckpoint(checkpoint)
     }
 
     private suspend fun recoverBaselineLocked(): Boolean = try {
@@ -322,9 +354,12 @@ class PlayHistoryRepository private constructor(
 
     fun syncSnapshot(): List<PlayedEntry> {
         if (!initialized || !baselineTrusted) throw IOException("Play history has no trusted snapshot", initialLoadFailure)
+        // 先登记再读位置：之后写入的位置会更新同步版本，合并结果就不会盖掉它
+        snapshotTaken = true
+        val checkpoint = checkpointedEntry
         val current = _history.value
         if (current != persistedHistory || !baselineTrusted) throw IOException("Play history still has uncommitted changes")
-        return current
+        return current.withCheckpoint(checkpoint)
     }
 
     private suspend fun flushPendingWritesLocked(): Boolean = try {
@@ -449,8 +484,17 @@ class PlayHistoryRepository private constructor(
         }
     }
 
-    fun record(shown: SongItem, now: Long = System.currentTimeMillis()) {
+    /**
+     * 这一首不进最近播放，直到 [record] 记下它。记播放位置时也不会替它补一条，或者把旧的那条顶到最前
+     *
+     * 返回这一次播放的编号，准许记下时交给 [record]
+     */
+    fun withhold(shown: SongItem): Long = withheld.add(SongLabels.original(shown).identityKey())
+
+    /** [withheldPlay] 是 [withhold] 给的编号。它可能来得很晚，同一首歌后来又放过的话，不能把那一次的结果盖掉 */
+    fun record(shown: SongItem, now: Long = System.currentTimeMillis(), withheldPlay: Long? = null) {
         val song = SongLabels.original(shown)
+        val reachedMs = withheld.release(song.identityKey(), withheldPlay)
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
@@ -462,10 +506,11 @@ class PlayHistoryRepository private constructor(
                 val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
                 val latestEntry = if (existingIndex >= 0) {
                     NPLogger.d("PlayHistoryRepo", "Updating existing entry at index $existingIndex")
-                    current[existingIndex].mergeSongMetadata(song, playedAt = now)
+                    val before = current[existingIndex]
+                    before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) now else maxOf(before.playedAt, now))
                 } else {
                     NPLogger.d("PlayHistoryRepo", "Creating new entry")
-                    song.toPlayedEntry(now)
+                    song.toPlayedEntry(now).copy(resumePositionMs = reachedMs)
                 }
 
                 val updated = buildList {
@@ -497,7 +542,7 @@ class PlayHistoryRepository private constructor(
 
     fun rememberedPlaybackPosition(song: SongItem): Long {
         val songIdentityKey = song.identityKey()
-        return _history.value
+        return historyWithLatestPosition()
             .firstOrNull { it.identityKey() == songIdentityKey }
             ?.resumePositionMs
             ?.coerceAtLeast(0L)
@@ -510,52 +555,113 @@ class PlayHistoryRepository private constructor(
         now: Long = System.currentTimeMillis()
     ) {
         val song = SongLabels.original(shown)
+        launchHistoryMutation {
+            historyMutex.withLock {
+                writeRememberedPositionLocked(song, positionMs.coerceAtLeast(0L), now)
+            }
+        }
+    }
+
+    /**
+     * 长音频播放中每隔十几秒记一次位置，只改这首歌那一行，不重排、不发布整份历史。
+     * 暂停、切歌和停止走 [updateRememberedPlaybackPosition]，这里条件不满足时也退回它。
+     */
+    fun checkpointRememberedPlaybackPosition(
+        shown: SongItem,
+        positionMs: Long,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val song = SongLabels.original(shown)
         val normalizedPositionMs = positionMs.coerceAtLeast(0L)
         launchHistoryMutation {
             historyMutex.withLock {
-                if (!ensureInitializedLocked()) return@withLock
-                val current = _history.value
-                val songIdentityKey = song.identityKey()
-                val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
-                val existingEntry = current.getOrNull(existingIndex)
-                if (existingEntry != null && existingEntry.playedAt > now) {
-                    return@withLock
+                if (!checkpointPositionLocked(song, normalizedPositionMs, now)) {
+                    writeRememberedPositionLocked(song, normalizedPositionMs, now)
                 }
-                if (existingEntry == null && normalizedPositionMs == 0L) {
-                    return@withLock
-                }
-                if (existingEntry?.resumePositionMs == normalizedPositionMs) {
-                    return@withLock
-                }
-
-                val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = now)
-                    ?: song.toPlayedEntry(now)).copy(
-                    resumePositionMs = normalizedPositionMs,
-                    playedAt = now
-                )
-                val updated = buildList {
-                    add(latestEntry)
-                    current.forEachIndexed { index, entry ->
-                        if (index != existingIndex) {
-                            add(entry)
-                        }
-                    }
-                }
-                    .sortedByDescending { it.playedAt }
-                    .distinctBy { it.identityKey() }
-
-                markSyncMutation()
-                publishUiHistory(updated)
-                persistSnapshot(updated)
-                if (!LocalSongSupport.isLocalSong(song.album, song.mediaUri, song.albumId, app)) {
-                    storage.removeRecentPlayDeletion(song.identityKey())
-                }
-                triggerSyncIfNeeded(
-                    urgency = PlayHistorySyncUrgency.SETTLED,
-                    markMutation = false
-                )
             }
         }
+    }
+
+    private suspend fun checkpointPositionLocked(song: SongItem, positionMs: Long, now: Long): Boolean {
+        val store = roomStore?.takeIf { roomStorageEnabled } ?: return false
+        if (!baselineTrusted || _history.value != persistedHistory) return false
+        // 模组还没准许记下的歌只能更新位置，播放时间不能动
+        if (song.identityKey() in withheld) return false
+        val listed = checkpointedEntry ?: _history.value.firstOrNull() ?: return false
+        // 排在最前且歌曲资料没变，这一轮才只有位置和时间不同，列表顺序也不会变
+        if (listed.identityKey() != song.identityKey() || listed.mergeSongMetadata(song) != listed) return false
+        if (listed.playedAt >= now || listed.resumePositionMs == positionMs) return false
+        val updated = listed.copy(resumePositionMs = positionMs, playedAt = now)
+        if (!saveCheckpointRow(store, updated)) return false
+        checkpointedEntry = updated
+        if (snapshotTaken) {
+            snapshotTaken = false
+            markSyncMutation()
+        }
+        triggerSyncIfNeeded(urgency = PlayHistorySyncUrgency.SETTLED, markMutation = false)
+        return true
+    }
+
+    private suspend fun saveCheckpointRow(store: PlayHistoryRoomStore, entry: PlayedEntry): Boolean {
+        var saved = false
+        try {
+            saved = store.saveResumePosition(entry)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NPLogger.e("PlayHistoryRepo", "Failed to checkpoint the playback position", error)
+        } finally {
+            // 行不在或结果不明，下一次写入必须先重读数据库
+            if (!saved) baselineTrusted = false
+        }
+        return saved
+    }
+
+    private suspend fun writeRememberedPositionLocked(song: SongItem, normalizedPositionMs: Long, now: Long) {
+        if (!ensureInitializedLocked()) return
+        val current = _history.value
+        val songIdentityKey = song.identityKey()
+        val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
+        val existingEntry = current.getOrNull(existingIndex)
+        if (existingEntry != null && existingEntry.playedAt > now) {
+            return
+        }
+        val isWithheld = songIdentityKey in withheld
+        if (existingEntry == null && isWithheld) withheld.keep(songIdentityKey, normalizedPositionMs)
+        if (existingEntry == null && (normalizedPositionMs == 0L || isWithheld)) {
+            return
+        }
+        if (existingEntry?.resumePositionMs == normalizedPositionMs) {
+            return
+        }
+
+        val playedAt = existingEntry?.playedAt?.takeIf { isWithheld } ?: now
+        val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
+            ?: song.toPlayedEntry(playedAt)).copy(
+            resumePositionMs = normalizedPositionMs,
+            playedAt = playedAt
+        )
+        val updated = buildList {
+            add(latestEntry)
+            current.forEachIndexed { index, entry ->
+                if (index != existingIndex) {
+                    add(entry)
+                }
+            }
+        }
+            .sortedByDescending { it.playedAt }
+            .distinctBy { it.identityKey() }
+
+        markSyncMutation()
+        publishUiHistory(updated)
+        persistSnapshot(updated)
+        if (!LocalSongSupport.isLocalSong(song.album, song.mediaUri, song.albumId, app)) {
+            storage.removeRecentPlayDeletion(song.identityKey())
+        }
+        triggerSyncIfNeeded(
+            urgency = PlayHistorySyncUrgency.SETTLED,
+            markMutation = false
+        )
     }
 
     fun updateSongMetadata(originalSong: SongItem, updatedSong: SongItem, triggerSync: Boolean = true) =

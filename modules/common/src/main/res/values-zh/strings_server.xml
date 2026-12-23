@@ -8,7 +8,6 @@
     <string name="server_retry">重试</string>
     <string name="server_no_results">暂无结果</string>
     <string name="server_more">加载更多</string>
-    <string name="server_close">关闭</string>
     <string name="server_remove">移除</string>
     <string name="server_label">名称（可选）</string>
     <string name="server_address">服务器地址</string>

@@ -332,6 +332,8 @@ internal class GenericUrlPrefetchOwner(
     ) {
         val mediaCacheKey = resolveGenericMediaPrefetchCacheKey(cacheKey, result)
         if (result.audioInfo == null) return
+        // 已经整首缓存好，这次只是提前问到更好的音质：为了预取一小段就删掉它，断网时反而没得放
+        if (cachePort.hasCompleteCache(mediaCacheKey)) return
         if (demand.shouldYieldPrefetch(mediaCacheKey)) return
         if (!prepareTrackMediaCache(result, mediaCacheKey, song)) return
         writeTrackMedia(result, mediaCacheKey, song)

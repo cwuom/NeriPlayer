@@ -1164,14 +1164,6 @@ internal class AudioDownloadPlaybackCoordinator(
         return ManagedDownloadStorage.findPendingDownloadedAudio(snapshot, song) != null
     }
 
-    fun hasLocalDownload(context: Context, song: SongItem): Boolean {
-        val songKey = song.stableKey()
-        if (GlobalDownloadManager.isSongCancelled(songKey) || isSongDownloadActive(songKey)) {
-            return false
-        }
-        return resolveReadableDownloadedPlaybackUri(context, song) != null
-    }
-
     /**
      * 只读取已驻留下载索引，供滚动列表恢复已有封面，避免触发目录扫描
      */
@@ -1274,31 +1266,6 @@ internal class AudioDownloadPlaybackCoordinator(
                 restorePersisted = false
             )
         )
-    }
-
-    private fun resolveReadableDownloadedPlaybackUri(
-        context: Context,
-        song: SongItem
-    ): String? {
-        resolveReadableManagedDownload(context, song)
-            ?.let(::playableReferenceForManagedAudio)
-            ?.let { return it }
-        val catalogPlaybackUri = GlobalDownloadManager.findAccessibleDownloadedSongPlaybackUri(
-            context = context,
-            song = song
-        )?.takeIf { reference ->
-            !ManagedDownloadStorage.isLikelyManagedDownloadSongFast(context, song) ||
-                isManagedPlaybackReferenceCompatibleWithConfiguredSaf(
-                    reference = reference,
-                    configuredDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
-                )
-        } ?: return null
-        NPLogger.d(
-            tag,
-            "下载索引未命中，回退下载目录缓存播放: " +
-                "song=${song.name}, reference=${playbackLogReference(catalogPlaybackUri)}"
-        )
-        return catalogPlaybackUri
     }
 
     private fun resolveReboundDownloadedPlaybackUri(

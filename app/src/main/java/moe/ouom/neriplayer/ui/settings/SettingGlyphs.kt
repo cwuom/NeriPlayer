@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -50,6 +47,7 @@ import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GTranslate
@@ -124,16 +122,13 @@ import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Per-setting symbol on its own hue; makes each row recognizable at a glance in clean style. */
@@ -244,6 +239,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_control_size" -> g(Icons.Rounded.ZoomOutMap, Blue)
     // lyrics
     "lyric_font_scale", "lyrics_control_size" -> g(Icons.Rounded.FormatSize, Blue)
+    "lyric_line_spacing_scale" -> g(Icons.Rounded.FormatLineSpacing, Blue)
     "nowplaying_cover_lyric_font_scale" -> g(Icons.Rounded.TextIncrease, Violet)
     "nowplaying_cover_translation_font_scale" -> g(Icons.Rounded.Subtitles, Blue)
     "lyrics_page_lyric_font_scale" -> g(Icons.Rounded.TextFormat, Violet)
@@ -343,28 +339,6 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
 /** Strips the `setting:` / `manual:` prefixes used by search ids and highlight targets. */
 internal fun settingGlyphForTarget(targetId: String): SettingGlyph? =
     settingGlyphFor(targetId.substringAfter(':'))
-
-@Composable
-internal fun SettingGlyphTile(
-    glyph: SettingGlyph,
-    modifier: Modifier = Modifier,
-    size: Dp = 28.dp
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(glyph.tint),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = glyph.icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.64f)
-        )
-    }
-}
 
 /** Hand-drawn symbols for concepts Material has no glyph for; 24-unit grid, even-odd cut-outs. */
 internal object SettingSymbols {

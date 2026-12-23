@@ -30,7 +30,7 @@ class ScriptCompletionTest {
     @Test
     fun listsWhatFollowsADot() {
         assertEquals(listOf("source", "menu", "hook", "on", "ui", "http"), labels("neri.|").take(6))
-        assertEquals(listOf("toast", "text", "theme"), labels("neri.ui.t|"))
+        assertEquals(listOf("toast", "text", "theme", "tab"), labels("neri.ui.t|"))
         assertEquals(listOf("get", "set", "remove", "keys"), labels("await neri.storage.|"))
         assertEquals(listOf("request"), labels("globalThis.lx.req|"))
     }
@@ -52,6 +52,22 @@ class ScriptCompletionTest {
     }
 
     @Test
+    fun theFrameOfTheLiveSoundIsKnown() {
+        assertEquals(listOf("bands", "beat"), labels("neri.audio.listen({ fps: 10 }, (frame) => { frame.b|").sorted())
+        assertEquals(listOf("background", "bands"), labels("neri.audio.listen({ b|").sorted())
+    }
+
+    /** 一个参数既能写名字，也能写成对象或者一串 */
+    @Test
+    fun aVibrationIsCompletedInEveryForm() {
+        assertEquals("neri.ui.vibrate('heartbeat|')", accept("neri.ui.vibrate('hear|')", "heartbeat"))
+        assertEquals(listOf("after", "curve", "feel", "strength"), labels("neri.ui.vibrate({ |", explicit = true).sorted())
+        assertEquals(listOf("heartbeat", "heavy"), labels("neri.ui.vibrate([{ feel: 'he|").sorted())
+        assertEquals(listOf("sharpness", "strength"), labels("neri.ui.vibrate({ curve: [{ s|").sorted())
+        assertEquals(listOf("on"), labels("const phone = await neri.ui.haptics()\nphone.o|"))
+    }
+
+    @Test
     fun constructorsComeWithNew() {
         assertEquals("const u = new URL('|')", accept("const u = UR|", "URL"))
         assertEquals("const u = new URL('|')", accept("const u = new UR|", "URL"))
@@ -69,7 +85,12 @@ class ScriptCompletionTest {
     fun offersOnlyValidWordsInsideQuotes() {
         assertEquals(listOf("lyrics.load"), labels("neri.hook('ly|')"))
         assertEquals("neri.hook('lyrics.load|', () => {})", accept("neri.hook('|', () => {})", "lyrics.load"))
-        assertEquals(listOf("player.track", "player.state", "player.finished", "player.completed"), labels("neri.on('player|"))
+        assertEquals(
+            listOf("player.track", "player.state", "player.finished", "player.completed", "player.error", "player.seeked", "player.mode", "player.quality"),
+            labels("neri.on('player|")
+        )
+        assertEquals(listOf("cover", "lyrics", "player"), labels("neri.gesture({ area: '|' })"))
+        assertEquals(listOf("player", "cover", "lyrics", "queue"), labels("neri.ui.show('|')"))
         assertEquals(listOf("off", "all", "one"), labels("neri.player.setRepeat('|')"))
         assertEquals(listOf("nav.home", "nav.explore", "nav.library", "nav.settings", "home.title"), labels("neri.ui.icon('|', x)"))
         assertEquals(listOf("player.overlay", "player.backdrop", "player.cover"), labels("neri.ui.effect('a', { slot: '|' })"))
@@ -87,8 +108,14 @@ class ScriptCompletionTest {
     fun knowsWhatAnObjectMayContain() {
         assertEquals(listOf("id", "title", "icon", "sources", "onClick"), labels("neri.menu({|"))
         assertEquals("used keys are gone", listOf("title", "icon", "sources", "onClick"), labels("neri.menu({ id: 'a', |})"))
-        assertEquals(listOf("title", "message", "items", "fields", "confirm", "cancel"), labels("await neri.ui.dialog({|"))
-        assertEquals(listOf("title", "detail", "value"), labels("neri.ui.dialog({ items: [{|"))
+        assertEquals(
+            listOf("title", "message", "style", "icon", "image", "items", "fields", "buttons", "confirm", "cancel"), labels("await neri.ui.dialog({|")
+        )
+        assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ items: [{|"))
+        assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ fields: [{ options: [{|"))
+        assertEquals(listOf("dialog", "sheet"), labels("neri.ui.dialog({ style: '|' })"))
+        assertEquals(listOf("QueueMusic"), labels("neri.ui.dialog({ icon: 'Queue|' })"))
+        assertEquals(listOf("update", "close", "cancelled"), labels("const progress = neri.ui.progress('x')\nprogress.|"))
         assertEquals(listOf("items", "index"), labels("const queue = await neri.player.queue()\nqueue.|"))
         assertEquals(listOf("id", "title", "songCount", "favorites"), labels("const [first] = await neri.library.playlists()\nfor (const playlist of []) playlist.|"))
         assertTrue(labels("neri.source({\n  name: 'x',\n  se|\n})").single() == "search")

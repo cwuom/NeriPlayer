@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Controles de Tocando agora</string>
     <string name="settings_personalization_playback_controls_section_desc">Tela ligada, estilo dock e abas.</string>
     <string name="settings_lyrics_appearance_section">Letras e fontes</string>
-    <string name="settings_lyrics_appearance_section_desc">Tradução e tamanho das letras.</string>
+    <string name="settings_lyrics_appearance_section_desc">Tradução, tamanho e espaçamento das letras.</string>
     <string name="settings_personalization_background_section">Imagem de fundo</string>
     <string name="settings_personalization_background_section_desc">Escolha um fundo e a intensidade.</string>
     <string name="settings_display">Configurações de tela</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Fonte da tradução na capa</string>
     <string name="settings_lyrics_page_lyric_font_size">Fonte da página de letras</string>
     <string name="settings_lyrics_page_translation_font_size">Fonte da tradução nas letras</string>
+    <string name="settings_lyrics_line_spacing">Espaçamento entre linhas da letra</string>
+    <string name="settings_lyrics_line_spacing_desc">Na capa, na letra em tela cheia e na letra flutuante</string>
     <string name="settings_lyrics_font_scale_value">Atual: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Letra %1$d%% · Tradução %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Defina o tamanho de cada página separadamente</string>

@@ -15,8 +15,10 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.trace.TraceEntry
 
 private const val MAX_LOG_LINES = 100
+private const val MAX_TRACE_ENTRIES = 100
 
 internal fun answer(failed: Boolean = false, build: JsonObjectBuilder.() -> Unit): WorkshopAnswer =
     buildJsonObject(build).let { WorkshopAnswer(it.toString(), it, failed) }
@@ -32,6 +34,7 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
     mod.halt?.let { put("stoppedBecause", mod.haltMessage) }
     put("parts", strings(workshop.bench.parts(mod)))
     put("looks", strings(looks(mod.contributions)))
+    entries(mod.contributions).takeIf { it.isNotEmpty() }?.let { put("pageEntries", strings(it)) }
     val (granted, denied) = mod.manifest.permissions.partition { id -> ModPermission.find(id)?.let(mod::isGranted) == true }
     put("grantedPermissions", strings(granted))
     put("deniedPermissions", strings(denied))
@@ -41,10 +44,15 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
 }
 
 private fun looks(declared: ModContributions): List<String> = with(declared.ui) {
-    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }) +
+    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }, "cover motion".takeIf { coverMotion != null }) +
         effects.map { (id, effect) -> "effect $id on ${effect.slot}" } + icons.keys.map { "icon $it" } +
         texts.keys.map { "text $it" } + schedule.map { look -> "schedule " + look.dates.joinToString { if (it.from == it.to) it.from else "${it.from}..${it.to}" } }
 }
+
+/** 用户从哪里能打开它的页面 */
+private fun entries(declared: ModContributions): List<String> =
+    declared.buttons.map { button -> "button ${button.id} in ${button.place}" + button.page?.let { " opens page ${it.page}" }.orEmpty() } +
+        declared.tabs.map { "tab ${it.id} in ${it.place} shows page ${it.page.page}" }
 
 internal fun problems(found: List<ScriptProblem>): JsonArray = buildJsonArray {
     found.forEach { problem ->
@@ -78,6 +86,24 @@ internal fun logs(lines: List<ModLogLine>): JsonArray = buildJsonArray {
             put("sequence", line.sequence)
             put("level", if (line.level == 'e') "error" else if (line.level == 'w') "warning" else "info")
             put("message", line.message)
+        })
+    }
+}
+
+internal fun trace(entries: List<TraceEntry>): JsonArray = buildJsonArray {
+    entries.take(MAX_TRACE_ENTRIES).forEach { entry ->
+        add(buildJsonObject {
+            put("until", entry.until)
+            put("kind", entry.kind.name.lowercase())
+            put("name", entry.name)
+            put("result", entry.result.name.lowercase())
+            entry.problem?.let { put("problem", it.removePrefix("@")) }
+            listOf("subject" to entry.subject, "platform" to entry.place, "permission" to entry.permission, "during" to entry.cause)
+                .forEach { (name, value) -> value?.let { put(name, it) } }
+            if (entry.items > 0) put("songs", entry.items)
+            entry.on?.let { put("on", it) }
+            if (entry.count > 1) put("count", entry.count)
+            if (entry.micros > 0) put("totalMillis", entry.micros / 1_000f)
         })
     }
 }

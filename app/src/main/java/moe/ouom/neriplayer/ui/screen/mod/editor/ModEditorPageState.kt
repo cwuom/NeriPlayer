@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.authoring.ScriptChange
 import moe.ouom.neriplayer.mod.authoring.ScriptEdits
 import moe.ouom.neriplayer.mod.authoring.ScriptHint
@@ -38,6 +39,9 @@ internal class ModEditorPageState(val viewModel: ModEditorViewModel) : ModCodeEv
     var view by mutableStateOf<ModCodeView?>(null)
     var panel by mutableStateOf<ModPanel?>(null)
     var dialog by mutableStateOf<ModEditorDialog?>(null)
+
+    /** 正在试看的页面 */
+    var preview by mutableStateOf<ModPageLink?>(null)
     var focused by mutableStateOf(false)
         private set
 

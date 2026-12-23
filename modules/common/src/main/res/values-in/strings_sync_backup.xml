@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Folder unduhan tidak bisa diakses dan dilewati</string>
     <string name="config_import_warning_invalid_setting_values">Sebagian setelan tidak valid dan dilewati atau disesuaikan</string>
     <string name="playlist_backup_date">Tanggal cadangan: %s</string>
-    <string name="playlist_analyzing">Menganalisis perbedaan…</string>
-    <string name="playlist_analysis_failed">Analisis gagal: %s</string>
     <string name="sync_title">Sinkronisasi</string>
     <string name="sync_database_version_title">Versi basis data sinkronisasi</string>
     <string name="sync_database_version_legacy">Lama</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Ubah Penghemat data?</string>
     <string name="sync_data_saver_warning_message">Ini bisa menyebabkan sinkronisasi tidak konsisten. Lanjutkan?</string>
     <string name="sync_data_saver_warning_confirm">Lanjutkan</string>
-    <string name="sync_diff_failed">Analisis perbedaan gagal</string>
-    <string name="sync_analysis_progress">Progres analisis</string>
     <string name="backup_import_failed">Impor playlist gagal</string>
     <string name="backup_export_failed">Ekspor playlist gagal</string>
     <string name="sync_config_desc">Atur sinkronisasi</string>

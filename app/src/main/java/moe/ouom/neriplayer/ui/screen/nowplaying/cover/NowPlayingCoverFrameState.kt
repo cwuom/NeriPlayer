@@ -53,14 +53,12 @@ private fun coverRequestCacheKey(cacheKey: String, coverUrl: String): String =
 
 internal fun buildNowPlayingCoverCacheKey(
     coverUrl: String?,
-    downloadPresenceVersion: Int,
     assetRootGeneration: Long,
     assetSongRevision: Long
 ): String {
     return listOf(
         "nowplaying-cover",
         coverUrl.orEmpty(),
-        downloadPresenceVersion,
         assetRootGeneration,
         assetSongRevision
     ).joinToString("|")
@@ -134,6 +132,22 @@ private data class NowPlayingCoverRequestIdentity(
 
 private fun NowPlayingCoverFrame.requestIdentity(): NowPlayingCoverRequestIdentity =
     NowPlayingCoverRequestIdentity(coverUrl, cacheKey, ownerSongKey, requestToken)
+
+internal data class NowPlayingCoverRequestInput(
+    val coverUrl: String?,
+    val songKey: String?,
+    val cacheKey: String?,
+    val clearCover: Boolean = false
+)
+
+internal data class NowPlayingCoverSource(
+    val coverUrl: String?,
+    val songKey: String?,
+    val songKeyAliases: List<String>,
+    val cacheKey: String,
+    val contentDescription: String,
+    val clearCover: Boolean = false
+)
 
 internal data class NowPlayingCoverHandoff(
     val bitmap: ImageBitmap,

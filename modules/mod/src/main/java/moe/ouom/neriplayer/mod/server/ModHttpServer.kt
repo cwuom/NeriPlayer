@@ -110,7 +110,7 @@ internal class ModHttpServer(
         val value = try {
             runBlocking(requests) { withTimeoutOrNull(limits.answerMillis) { ask(request) } }
         } catch (error: ModCallException) {
-            log('e', "$what failed: ${error.message}${error.line?.let { "\n    at mod.js:$it" }.orEmpty()}")
+            log('e', "$what failed: ${error.message}${error.place}")
             throw RequestRefused(500, "the mod could not answer, its log in NeriPlayer says why")
         } catch (error: IOException) {
             log('e', "$what failed: ${error.message}")

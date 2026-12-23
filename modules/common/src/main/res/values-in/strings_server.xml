@@ -8,7 +8,6 @@
     <string name="server_retry">Coba lagi</string>
     <string name="server_no_results">Tidak ada hasil</string>
     <string name="server_more">Muat lainnya</string>
-    <string name="server_close">Tutup</string>
     <string name="server_remove">Hapus</string>
     <string name="server_label">Nama (opsional)</string>
     <string name="server_address">Alamat server</string>
