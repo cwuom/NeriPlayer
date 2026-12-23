@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModSaveButton
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
@@ -71,7 +72,8 @@ internal fun ModPlaylistDetailScreen(
                     onShare = { shareModTarget(context, scope, mods, target) },
                     onRename = { mods.renamePlaylist(playlist) { playlist = it } }, onDelete = { deleting = true }
                 )
-            }
+            },
+            subject = playlist.modSubject()
         ),
         onBack, onSongClick, offlineMode
     )

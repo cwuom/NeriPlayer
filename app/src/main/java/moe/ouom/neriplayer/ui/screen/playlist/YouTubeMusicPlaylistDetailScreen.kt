@@ -117,6 +117,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -383,10 +385,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                             )
                         }
                         HapticIconButton(onClick = retryPlaylist) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(CoreCommonR.string.action_refresh)
-                            )
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(CoreCommonR.string.action_refresh))
                         }
                         HapticIconButton(
                             onClick = {
@@ -436,6 +435,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 )
                             }
                         }
+                        ModSubjectActions(resolvedPlaylist.modSubject())
                     },
                     windowInsets = WindowInsets.statusBars,
                     colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -486,8 +486,8 @@ fun YouTubeMusicPlaylistDetailScreen(
                                     showWaitForFullLoadMessage()
                                 }
                             },
-                            canExport = selectedKeys.isNotEmpty(),
-                            onExport = { showExportSheet = true }
+                            canExport = selectedKeys.isNotEmpty(), onExport = { showExportSheet = true },
+                            selectedSongs = { visibleTracks.filter { it.stableKey() in selectedKeys } }
                         )
                     },
                     windowInsets = WindowInsets.statusBars,
@@ -561,7 +561,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     val actionsBlock: @Composable () -> Unit = {
                         PlaylistModernActionSheet(
                             coverUrl = resolvedPlaylist.coverUrl,
-                            offlineMode = offlineMode,
+                            offlineMode = offlineMode, subject = resolvedPlaylist.modSubject(),
                             hasCustomBackground = chrome.hasCustomBackground
                         ) {
                                 PlaylistModernPlaybackActions(

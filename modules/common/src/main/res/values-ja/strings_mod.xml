@@ -45,7 +45,6 @@
     <string name="mod_permission_search">検索結果の調整</string>
     <string name="mod_permission_search_desc">検索した内容を見ることができ、検索語の変更や、結果の絞り込みと並べ替えもできます。インターネットに接続できるModは、これらをModのサーバーに送信できます</string>
     <string name="mod_permission_menu">メニュー項目の追加</string>
-    <string name="mod_permission_menu_desc">再生画面の「その他」メニューに操作を追加します</string>
     <string name="mod_permission_toast">メッセージの表示</string>
     <string name="mod_permission_toast_desc">Modの名前付きで短いメッセージを表示します</string>
     <string name="mod_permission_background">動く背景の変更</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">ページを開く</string>
     <string name="mod_permission_page">ページの追加</string>
     <string name="mod_permission_page_desc">独自のページを持てます。内容はModが決め、表示はアプリが行います。タイトルはModが書いたものなので、他のアプリのパスワードは絶対に入力しないでください</string>
-    <string name="mod_permission_bar">ホーム、ライブラリ、「探索」への項目の追加</string>
-    <string name="mod_permission_bar_desc">これらの画面のタイトルバーにボタンを、ライブラリと「探索」にタブを追加できます。多すぎる分はメニューにまとめられ、アプリ自体のボタンが押し出されることはありません</string>
     <string name="mod_page_password_note">入力した内容は%1$sに渡されます。他のアプリのパスワードは入力しないでください</string>
 </resources>

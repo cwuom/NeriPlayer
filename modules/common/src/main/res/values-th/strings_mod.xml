@@ -45,7 +45,6 @@
     <string name="mod_permission_search">ปรับผลการค้นหา</string>
     <string name="mod_permission_search_desc">เห็นสิ่งที่คุณค้นหา และอาจเปลี่ยนคำค้นหา กรองหรือจัดเรียงผลลัพธ์ใหม่ ม็อดที่เข้าถึงเครือข่ายได้อาจส่งข้อมูลเหล่านี้ไปยังเซิร์ฟเวอร์ของตน</string>
     <string name="mod_permission_menu">เพิ่มรายการในเมนู</string>
-    <string name="mod_permission_menu_desc">เพิ่มคำสั่งในเมนูเพิ่มเติมของหน้ากำลังเล่น</string>
     <string name="mod_permission_toast">แสดงข้อความ</string>
     <string name="mod_permission_toast_desc">แสดงข้อความสั้นๆ พร้อมชื่อม็อดกำกับ</string>
     <string name="mod_permission_background">เปลี่ยนพื้นหลังไดนามิก</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">เปิดหน้า</string>
     <string name="mod_permission_page">เพิ่มหน้า</string>
     <string name="mod_permission_page_desc">มีหน้าของตัวเองได้ ม็อดเป็นผู้กำหนดเนื้อหาและแอปเป็นผู้แสดงผล ชื่อหน้าเขียนโดยม็อด จึงอย่าป้อนรหัสผ่านของแอปอื่นในหน้านั้นเด็ดขาด</string>
-    <string name="mod_permission_bar">เพิ่มรายการในหน้าแรก คลังเพลง และสำรวจ</string>
-    <string name="mod_permission_bar_desc">วางปุ่มบนแถบชื่อของหน้าเหล่านี้ และวางแท็บในคลังเพลงและสำรวจได้ ส่วนที่เกินจะย้ายไปอยู่ในเมนู และไม่เบียดปุ่มของแอปออกไป</string>
     <string name="mod_page_password_note">สิ่งที่คุณพิมพ์จะส่งให้ %1$s อย่าป้อนรหัสผ่านของแอปอื่น</string>
 </resources>

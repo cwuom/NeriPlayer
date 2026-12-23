@@ -72,6 +72,9 @@ import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 @Composable
 internal fun NeteasePlaylistSearchRow(
@@ -97,6 +100,7 @@ internal fun NeteasePlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -123,6 +127,7 @@ internal fun BiliPlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -154,6 +159,7 @@ internal fun YouTubePlaylistSearchRow(
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -203,6 +209,7 @@ internal fun NeteaseArtistSearchRow(
                 modifier = Modifier.size(34.dp)
             )
         },
+        subject = { result.artist.modSubject(result.picUrl) },
         onClick = onClick
     )
 }
@@ -213,6 +220,7 @@ internal fun CreatorSearchRow(
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
+    subject: () -> ModSubject? = { null },
     onClick: () -> Unit
 ) {
     LinkedCollectionRow(
@@ -228,6 +236,7 @@ internal fun CreatorSearchRow(
                 modifier = Modifier.size(34.dp)
             )
         },
+        subject = subject,
         onClick = onClick
     )
 }
@@ -248,6 +257,7 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
                 modifier = Modifier.size(30.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -259,13 +269,14 @@ private fun LinkedCollectionRow(
     coverUrl: String?,
     offlineMode: Boolean,
     fallbackIcon: @Composable () -> Unit,
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
+            .modClickable(subject) {
                 context.performHapticFeedback()
                 onClick()
             }

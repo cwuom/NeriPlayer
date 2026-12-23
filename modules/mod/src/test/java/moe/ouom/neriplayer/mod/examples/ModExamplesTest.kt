@@ -42,10 +42,12 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.page.ButtonsBlock
 import moe.ouom.neriplayer.mod.page.EmptyBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
 import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.NoteBlock
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.StatsBlock
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -656,6 +658,37 @@ class ModExamplesTest {
         assertEquals("周杰伦", artist.state.value.title)
         assertEquals(listOf("晴天"), artist.state.value.blocks.filterIsInstance<SongsBlock>().single().items.map(SongItem::name))
         listOf(report, artist).forEach { it.close() }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun quickNotesShowUpWhereTheyWereWritten() = runBlocking {
+        val mod = install("quick-notes.js")
+        val album = ModSubject.Collection(ModSubject.ALBUM, "netease", "18905", "叶惠美")
+        val placed = listOf("player", "playlist", "album", "artist").map { ModBars.cards(manager.mods.value, it).single() }
+        assertEquals(setOf("note"), placed.map { it.target.page }.toSet())
+        val card = manager.pages.open(mod.id, manager.pageFor(placed.first().target, album))
+        card.load()
+        assertEquals("nothing written, nothing shown", emptyList<Any>(), card.state.value.blocks)
+        val answers = harness.services.answers
+        answers += buildJsonObject { put("text", " 高中时常听 ") }
+        manager.runMenuItem(mod.id, "write", album)
+        fun note() = card.state.value.blocks.filterIsInstance<NoteBlock>().singleOrNull()
+        harness.waitFor("the open card to follow") { note()?.text == "高中时常听" }
+        val other = manager.pages.open(mod.id, manager.pageFor(placed.first().target, album.copy(id = "2")))
+        other.load()
+        assertEquals("another album has its own", emptyList<Any>(), other.state.value.blocks)
+        answers += buildJsonObject { put("text", "前奏一响就想起夏天") }
+        manager.pressBar(mod.id, "player", ModSubject.Song(song))
+        manager.pressBar(mod.id, "player", null)
+        assertEquals("nothing is playing, nothing is asked", 2, harness.services.dialogs.size)
+        val all = manager.pages.open(mod.id, ModPageTarget("all"))
+        all.load()
+        assertEquals(setOf("叶惠美" to "高中时常听", "晴天" to "前奏一响就想起夏天"), all.state.value.blocks.filterIsInstance<ListBlock>().single().items.map { it.title to it.detail }.toSet())
+        answers += buildJsonObject { put("text", "") }
+        card.press(checkNotNull(note()?.button?.action?.run))
+        harness.waitFor("an empty text takes it back") { note() == null }
+        listOf(card, other, all).forEach { it.close() }
         assertNoErrors(mod.id)
     }
 

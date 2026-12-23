@@ -31,6 +31,7 @@ declare namespace Neri {
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab'
     | 'ui.home' | 'ui.homeSections'
+    | 'ui.card' | 'menu.targets'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -827,9 +828,39 @@ declare namespace Neri {
     id: string
     title: string
     icon?: Icon
-    /** 只出现在这些来源的歌上，省略时每首歌都有 */
+    /** 只出现在这些来源的歌、歌单、专辑和歌手上，省略时都有 */
     sources?: Song['source'] | Song['source'][]
+    /** 省略时只在歌曲的菜单里 */
+    targets?: 'song'
     onClick(song: Song): unknown
+  }
+
+  /** 出现在歌单、专辑、歌手的菜单里，或者多选歌曲时。onClick 的第二个参数是点的哪一种 */
+  interface TargetedMenuItem<T extends keyof Targets = keyof Targets> extends Omit<MenuItem, 'targets' | 'onClick'> {
+    targets: T | readonly T[]
+    onClick(about: Targets[T], target: T): unknown
+  }
+
+  interface Targets {
+    song: Song
+    /** 选中的歌，最多 1000 首 */
+    songs: Song[]
+    playlist: Subject
+    album: Subject
+    artist: Subject
+  }
+
+  /** 用户正在看的歌单、专辑或歌手，可以直接交给 neri.library.save */
+  interface Subject {
+    kind: 'playlist' | 'album' | 'artist'
+    /** 平台，local 是手机里的，server 是自建服务器，也可以是音源模组的 id */
+    platform: Song['source']
+    /** 手机里的专辑和歌手、自建服务器里的内容没有公开的编号，这时只能用来认出是不是同一个 */
+    id: string
+    title: string
+    coverUrl?: string
+    creator?: string
+    songCount?: number
   }
 
   type SwipeKind =
@@ -1363,8 +1394,8 @@ declare namespace Neri {
 
   interface BarButton {
     id: string
-    /** 首页、媒体库或探索页的顶栏 */
-    place: 'home.top' | 'library.top' | 'explore.top' | (string & {})
+    /** 首页、媒体库、探索页、播放页，或者歌单、专辑和歌手详情页的顶栏 */
+    place: 'home.top' | 'library.top' | 'explore.top' | 'player.top' | 'playlist.top' | 'album.top' | 'artist.top' | (string & {})
     title: string
     icon?: Icon
     /** true 是一个点，也可以是数字或很短的文字 */
@@ -1372,7 +1403,8 @@ declare namespace Neri {
     /** 点了打开自己的哪一页，不写时运行 onClick */
     page?: string
     params?: Record<string, Json>
-    onClick?(): unknown
+    /** 播放页上的收到正在放的歌，详情页上的收到是哪一个，其他位置没有 */
+    onClick?(about?: any): unknown
   }
 
   interface PageTab {
@@ -1407,6 +1439,18 @@ declare namespace Neri {
     visible: boolean
   }
 
+  interface Card {
+    /** 省略时由 place 和 page 决定。用同一个 id 再调用一次就换掉它 */
+    id?: string
+    /** player 在播放页的更多菜单里 */
+    place: 'home' | 'library' | 'explore' | 'player' | 'playlist' | 'album' | 'artist' | 'settings' | (string & {})
+    /** 显示自己的哪一页，只取开头几块。详情页和播放页把说的是哪一个放进参数，名字是 playlist、album、artist 或 song */
+    page: string
+    params?: Record<string, Json>
+    /** 写在卡片上面，点它打开整页。省略时没有这一行 */
+    title?: string
+  }
+
   interface Api {
     /** 应用支持的最高接口级别 */
     readonly api: number
@@ -1423,6 +1467,7 @@ declare namespace Neri {
       refused(refusal: string | Refusal): Error
     }
     menu(item: MenuItem): void
+    menu<T extends keyof Targets>(item: TargetedMenuItem<T>): void
     /** 听播放页上的手势，或者由你接手 */
     gesture(definition: Gesture): void
     /** 最多 10 件。应用没开着时错过的，下次打开补做一次 */
@@ -1652,6 +1697,8 @@ declare namespace Neri {
       home(definition: HomeSpec | string | null): void
       /** 首页现在有哪些部分，关掉的也在里面 */
       homeSections(): Promise<HomeSection[]>
+      /** 在首页、歌单页这些地方放一块自己的页面。看得见时才载入，没有内容时不占地方。返回的函数用来收回 */
+      card(definition: Card): () => void
     }
     readonly crypto: {
       md5(data: Data): string

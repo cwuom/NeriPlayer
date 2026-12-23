@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">แสดงอยู่ที่ไหน</string>
+    <string name="mod_permission_menu_desc">เพิ่มคำสั่งในเมนูของเพลง เพลย์ลิสต์ อัลบั้ม และศิลปิน</string>
+    <string name="mod_permission_bar">เพิ่มปุ่ม แท็บ และการ์ดในแอป</string>
+    <string name="mod_permission_bar_desc">วางปุ่มบนแถบชื่อ วางแท็บในคลังเพลงและสำรวจ และวางการ์ดเล็ก ๆ ในหน้าแรก เพลย์ลิสต์ แผงเพิ่มเติมของหน้ากำลังเล่น และหน้าอื่น ๆ ได้ ปุ่มที่เกินจะย้ายไปอยู่ในเมนู และไม่เบียดปุ่มของแอปออกไป</string>
+</resources>

@@ -101,6 +101,10 @@ import moe.ouom.neriplayer.ui.viewmodel.artist.YouTubeMusicCreatorDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.artist.YouTubeMusicCreatorDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorPlaylist
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorSongItem
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorSummary
 import moe.ouom.neriplayer.ui.viewmodel.artist.youtubeMusicCreatorSectionKey
@@ -239,6 +243,7 @@ fun YouTubeMusicCreatorDetailScreen(
                         )
                     }
                 },
+                actions = { ModSubjectActions(createYouTubeMusicCreatorFavorite(creator, uiState.detail?.header).modSubject()) },
                 modifier = Modifier.scrollToTopOnTitleBarTap { listState.scrollToTopForReselect() },
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -336,6 +341,7 @@ internal fun YouTubeMusicCreatorDetailContent(
                             isTabletLayout = true,
                             followFavorite = followFavorite
                         )
+                        ModSubjectCards(followFavorite?.modSubject(), offlineMode = offlineMode)
                     }
                 ) { splitLayout ->
                     LazyColumn(
@@ -365,6 +371,7 @@ internal fun YouTubeMusicCreatorDetailContent(
                                     isTabletLayout = false,
                                     followFavorite = followFavorite
                                 )
+                                ModSubjectCards(followFavorite?.modSubject(), offlineMode = offlineMode)
                             }
                         }
                         if (uiState.error != null) {
@@ -844,7 +851,7 @@ private fun CreatorSectionCard(
     Column(
         modifier = Modifier
             .width(if (tabletLayout) 176.dp else 148.dp)
-            .clickable(onClick = onClick)
+            .modClickable({ item.modSubject() }, onClick = onClick)
     ) {
         Box(
             modifier = Modifier

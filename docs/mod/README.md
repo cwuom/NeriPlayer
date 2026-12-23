@@ -11,6 +11,7 @@
 | 本页 | 五分钟写出第一个模组，示例目录，发布方法 |
 | [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
+| [放进应用自己的页面](./places.md) | 首页、歌单页、播放页里的卡片和按钮，歌单、专辑、歌手和多选的菜单 |
 | [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
 | [声音处理](./audio-effects.md) | 效果链的全部环节和参数、顺序、限制、什么时候不起作用 |
 | [跟着声音动起来](./audio-live.md) | 频谱、波形、响度和节拍，在着色器里画，或者在脚本里用 |
@@ -85,6 +86,7 @@ neri.menu({
 | [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
 | [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
 | [home-order.js](./examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
+| [quick-notes.js](./examples/quick-notes.js) | 给歌曲、歌单、专辑和歌手写一句话：详情页里的卡片、它们的菜单、播放页的按钮 | 页面、顶栏和标签、菜单、弹窗、保存数据 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [haptic-lab.js](./examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |
@@ -136,7 +138,7 @@ neri.menu({
 | 往这些账号里建歌单、加歌、点喜欢，在平台之间同步 | `neri.platform` | `platform.write` |
 | 每隔几小时做一件事 | `neri.every` | 不需要 |
 | 新增设置项和按钮 | 清单里的 `@setting` | 不需要 |
-| 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
+| 在歌曲、多选、歌单、专辑和歌手的菜单里加操作 | `neri.menu` | `ui.menu` |
 | 双击、长按、滑动播放页和歌词，拖动封面 | `neri.gesture` | `ui.gesture` |
 | 用户点了以后打开播放页、全屏封面、歌词或播放队列 | `neri.ui.show` | 不需要 |
 | 用户点了以后弹出确认、列表、多选或表单，可以带图片和图标，也可以从底部升起 | `neri.ui.dialog` | `ui.dialog` |
@@ -146,6 +148,7 @@ neri.menu({
 | 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md) | `ui.page` |
 | 在首页、媒体库和探索页的顶栏放按钮，在媒体库和探索页里放标签 | `neri.ui.button`、`neri.ui.tab` | `ui.bar` |
 | 把首页换成自己的页面，或者调整首页各部分的先后、藏起几个 | `neri.ui.home`、`neri.ui.homeSections`，见[接管首页](./home.md) | `ui.home` |
+| 在首页、媒体库、歌单页、播放页等地方放一块自己的内容，在详情页和播放页的顶栏放按钮 | `neri.ui.card`、`neri.ui.button`，见[放进应用自己的页面](./places.md) | `ui.bar`，卡片还要 `ui.page` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
 | 让手机震动：点击、心跳、蓄力等触感，自己拼一段或画一条曲线 | `neri.ui.vibrate`，见[手册](./guide.md#震动) | `ui.vibrate` |
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |

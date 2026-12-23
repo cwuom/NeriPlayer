@@ -80,8 +80,10 @@ import androidx.core.graphics.ColorUtils
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.roundToInt
 
@@ -362,6 +364,8 @@ internal fun PlaylistModernActionSheet(
     shape: Shape = PlaylistActionSheetShape,
     cornerGapHeight: Dp = PlaylistActionSheetCornerRadius,
     hasCustomBackground: Boolean = false,
+    /** 模组的卡片跟在操作区下面 */
+    subject: ModSubject.Collection? = null,
     content: @Composable () -> Unit
 ) {
     val visualColors = rememberPlaylistHeroVisualColors(
@@ -372,13 +376,14 @@ internal fun PlaylistModernActionSheet(
         // 平板侧栏: 操作区直接铺在头部色上, 和封面标题连成一张卡, 不再叠一层带圆角的玻璃 sheet
         val onHero = visualColors.copy(controlContent = Color.White)
         CompositionLocalProvider(LocalPlaylistHeroVisualColors provides onHero) {
-            Box(
+            Column(
                 modifier = modifier
                     .fillMaxWidth()
                     .background(visualColors.background)
                     .padding(bottom = 10.dp)
             ) {
                 content()
+                ModSubjectCards(subject, offlineMode = offlineMode)
             }
         }
         return
@@ -409,8 +414,9 @@ internal fun PlaylistModernActionSheet(
                 sampleBackdrop = hasCustomBackground
             ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Box(modifier = Modifier.widthIn(max = PlaylistWideContentMaxWidth).fillMaxWidth()) {
+                    Column(modifier = Modifier.widthIn(max = PlaylistWideContentMaxWidth).fillMaxWidth()) {
                         content()
+                        ModSubjectCards(subject, inset = 20.dp, offlineMode = offlineMode)
                     }
                 }
             }

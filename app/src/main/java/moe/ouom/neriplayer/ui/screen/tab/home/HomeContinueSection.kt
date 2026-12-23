@@ -61,6 +61,9 @@ import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.showingSongs
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 internal const val HomeContinueEntryLimit = 12
 internal const val HomeLocalPlaylistCoverCandidateLimit = 24
@@ -262,7 +265,8 @@ private fun ContinueCard(
 ) {
     val displayName = rememberContinueDisplayName(entry)
     val coverUrl = rememberContinueCoverUrl(entry, localPlaylist, localFilesCoverCandidates)
-    ContinueCardSurface(entry, displayName, coverUrl, onClick, onRemove, offlineMode, modifier)
+    val subject = { localPlaylist?.modSubject(displayName) ?: entry.modSubject(displayName) }
+    ContinueCardSurface(entry, displayName, coverUrl, onClick, onRemove, offlineMode, modifier, subject)
 }
 
 @Composable
@@ -331,7 +335,8 @@ private fun ContinueCardSurface(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     offlineMode: Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    subject: () -> ModSubject?
 ) {
     val view = LocalView.current
     var showMenu by remember(entry.id, entry.source, entry.subtype) { mutableStateOf(false) }
@@ -357,7 +362,8 @@ private fun ContinueCardSurface(
             onRemove = {
                 showMenu = false
                 onRemove()
-            }
+            },
+            subject = subject
         )
     }
 }
@@ -387,7 +393,8 @@ private fun ContinueCardDetails(displayName: String, trackCount: Int, modifier: 
 private fun ContinueRemoveMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    subject: () -> ModSubject?
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
@@ -397,5 +404,6 @@ private fun ContinueRemoveMenu(
             },
             onClick = onRemove
         )
+        ModMenuItems(subject(), onDismiss)
     }
 }

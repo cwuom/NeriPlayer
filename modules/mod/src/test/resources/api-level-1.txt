@@ -140,6 +140,7 @@ neri.ui.button
 neri.ui.tab
 neri.ui.home
 neri.ui.homeSections
+neri.ui.card
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -279,6 +280,8 @@ feature ui.button
 feature ui.tab
 feature ui.home
 feature ui.homeSections
+feature ui.card
+feature menu.targets
 feature audio.chain
 feature audio.gain
 feature audio.peak

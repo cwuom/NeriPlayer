@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Dove compare</string>
+    <string name="mod_permission_menu_desc">Aggiunge azioni ai menu di brani, playlist, album e artisti</string>
+    <string name="mod_permission_bar">Aggiungere pulsanti, schede e riquadri all\'app</string>
+    <string name="mod_permission_bar_desc">Può mettere pulsanti nelle barre del titolo, schede in Libreria ed Esplora e piccoli riquadri nella Home, nelle playlist, nel pannello Altro del player e in altre pagine. I pulsanti in più finiscono in un menu e non scalzano mai quelli dell\'app</string>
+</resources>

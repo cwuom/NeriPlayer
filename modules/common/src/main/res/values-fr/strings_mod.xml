@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Ajuster les résultats de recherche</string>
     <string name="mod_permission_search_desc">Voit ce que vous recherchez, et peut modifier les mots saisis et filtrer ou réordonner les résultats. Un mod qui a accès au réseau peut envoyer ces données à son serveur</string>
     <string name="mod_permission_menu">Ajouter des entrées de menu</string>
-    <string name="mod_permission_menu_desc">Ajoute des actions au menu Plus du lecteur</string>
     <string name="mod_permission_toast">Afficher des messages</string>
     <string name="mod_permission_toast_desc">Affiche de courts messages portant le nom du mod</string>
     <string name="mod_permission_background">Modifier le fond dynamique</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Ouvrir la page</string>
     <string name="mod_permission_page">Ajouter des pages</string>
     <string name="mod_permission_page_desc">Peut avoir ses propres pages. Le mod décide de leur contenu et l’appli les dessine. Les titres des pages sont écrits par le mod : n’y saisissez jamais le mot de passe d’une autre appli</string>
-    <string name="mod_permission_bar">Ajouter des entrées à l’accueil, à la bibliothèque et à Explorer</string>
-    <string name="mod_permission_bar_desc">Peut placer des boutons dans la barre de titre de ces pages et des onglets dans la bibliothèque et Explorer. Ceux en trop vont dans un menu et n’évincent jamais les boutons de l’appli</string>
     <string name="mod_page_password_note">Ce que vous saisissez est transmis à %1$s. Ne saisissez pas le mot de passe d’une autre appli</string>
 </resources>

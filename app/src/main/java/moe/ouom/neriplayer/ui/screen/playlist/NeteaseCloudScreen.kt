@@ -489,7 +489,8 @@ fun NeteaseCloudScreen(
                             onExport = {
                                 exportSelectedSongs = selectedSongs
                                 showExportSheet = true
-                            }
+                            },
+                            selectedSongs = { selectedSongs }
                         )
                     },
                     beforeList = { _ ->

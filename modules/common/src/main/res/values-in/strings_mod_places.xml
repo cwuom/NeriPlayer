@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Tempat kemunculannya</string>
+    <string name="mod_permission_menu_desc">Menambahkan aksi ke menu lagu, playlist, album, dan artis</string>
+    <string name="mod_permission_bar">Tambah tombol, tab, dan kartu ke aplikasi</string>
+    <string name="mod_permission_bar_desc">Bisa menaruh tombol di bilah judul, tab di Koleksi dan Jelajahi, serta kartu kecil di Beranda, playlist, panel Lainnya di Sedang Diputar, dan halaman lain. Kelebihan tombol dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi</string>
+</resources>

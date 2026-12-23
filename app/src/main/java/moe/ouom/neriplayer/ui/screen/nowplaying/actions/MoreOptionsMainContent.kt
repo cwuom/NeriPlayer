@@ -125,8 +125,11 @@ import moe.ouom.neriplayer.util.format.formatDateTime
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCards
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
 @Composable
@@ -239,6 +242,7 @@ internal fun MoreOptionsMainContent(
             }
         }
         ModMenuActions(originalSong, onDismissSheet)
+        ModCards(ModCardPlaces.PLAYER, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), ModSubject.Song(originalSong), offlineMode)
     }
 }
 

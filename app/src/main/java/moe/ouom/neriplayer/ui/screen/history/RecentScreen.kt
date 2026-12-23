@@ -138,6 +138,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -651,6 +653,7 @@ internal fun RecentSelectionTopBar(
                     if (list.isNotEmpty()) onPlaySelected(list)
                 }
             ) { Text(stringResource(CoreCommonR.string.player_play_selected)) }
+            ModMoreButton { ModSubject.Songs(displayedSongs.filter { it.stableKey() in selectedKeys }) }
         },
         windowInsets = WindowInsets.statusBars,
         colors = TopAppBarDefaults.topAppBarColors(

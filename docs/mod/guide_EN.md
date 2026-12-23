@@ -1041,7 +1041,7 @@ neri.menu({
 await neri.ui.toast('Done')
 ```
 
-Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home, Explore, albums of a music server and playlists of a mod's source. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home, Explore, albums of a music server and playlists of a mod's source. With `targets` they also go into the menus of playlists, albums, artists and several selected songs, see [Inside the app's own pages](./places_EN.md#3-menus-of-playlists-albums-artists-and-several-songs). A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
 
 If `onClick` fails for a reason the app knows, it tells the user in the language of the interface: which permission is missing, which platform they are not signed in to, that the mod is not running, that it did not respond in time, that the sign-in has expired, or that it was just renewed and they should try again. For any other error it shows 'Mod "name" could not complete this action'. Nothing is shown when `error.code` is `declined`, because the user knows that they said no. The reason is always written to the log of the mod. [Buttons in the settings](#buttons) work the same way.
 

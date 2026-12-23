@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.server
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -40,6 +39,8 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.ui.component.common.CleanSearchField
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistArtwork
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -181,7 +182,7 @@ internal fun ServerBrowseMessage(message: String, error: Boolean = false, onRetr
 
 @Composable
 internal fun ServerAlbumRow(album: ServerAlbum, offlineMode: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(NeriDesign.tokens.cardShape).clickable(onClick = onClick)
+    Row(Modifier.fillMaxWidth().clip(NeriDesign.tokens.cardShape).modClickable({ album.modSubject() }, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         ServerAlbumCover(album, offlineMode, Modifier.size(60.dp))
@@ -210,7 +211,7 @@ private fun ServerAlbumCover(album: ServerAlbum, offlineMode: Boolean, modifier:
 @Composable
 internal fun ServerArtistRow(artist: ServerArtist, modifier: Modifier = Modifier, offlineMode: Boolean = false, onClick: () -> Unit) {
     Row(modifier.fillMaxWidth().testTag("serverArtist:${artist.profileId}:${artist.id}")
-        .clip(NeriDesign.tokens.cardShape).clickable(onClick = onClick)
+        .clip(NeriDesign.tokens.cardShape).modClickable({ artist.modSubject() }, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(60.dp), shape = NeriDesign.tokens.cardShape,

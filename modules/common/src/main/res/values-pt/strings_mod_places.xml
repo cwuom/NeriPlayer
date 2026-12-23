@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Onde aparece</string>
+    <string name="mod_permission_menu_desc">Adiciona ações aos menus de músicas, playlists, álbuns e artistas</string>
+    <string name="mod_permission_bar">Adicionar botões, abas e cartões ao app</string>
+    <string name="mod_permission_bar_desc">Pode colocar botões nas barras de título, abas na Biblioteca e no Explorar e cartões pequenos no Início, nas playlists, no painel Mais do player e em outras páginas. Os botões que sobram vão para um menu e nunca tiram os do app do lugar</string>
+</resources>

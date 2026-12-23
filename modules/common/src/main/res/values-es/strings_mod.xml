@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Ajustar los resultados de búsqueda</string>
     <string name="mod_permission_search_desc">Ve lo que buscas y puede cambiar las palabras y filtrar o reordenar los resultados. Un mod con acceso a la red puede enviar todo esto a su servidor</string>
     <string name="mod_permission_menu">Añadir elementos de menú</string>
-    <string name="mod_permission_menu_desc">Añade acciones al menú Más del reproductor</string>
     <string name="mod_permission_toast">Mostrar mensajes</string>
     <string name="mod_permission_toast_desc">Muestra mensajes breves con el nombre del mod</string>
     <string name="mod_permission_background">Cambiar el fondo dinámico</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Abrir página</string>
     <string name="mod_permission_page">Añadir páginas</string>
     <string name="mod_permission_page_desc">Puede tener páginas propias. El mod decide qué hay en ellas y la app las dibuja. Los títulos los escribe el mod, así que nunca introduzcas ahí la contraseña de otra app</string>
-    <string name="mod_permission_bar">Añadir accesos en Inicio, Biblioteca y Explorar</string>
-    <string name="mod_permission_bar_desc">Puede poner botones en la barra de título de estas páginas y pestañas en Biblioteca y Explorar. Los que no caben pasan a un menú y nunca desplazan los botones de la app</string>
     <string name="mod_page_password_note">Lo que escribas se entrega a %1$s. No introduzcas la contraseña de otra app</string>
 </resources>
