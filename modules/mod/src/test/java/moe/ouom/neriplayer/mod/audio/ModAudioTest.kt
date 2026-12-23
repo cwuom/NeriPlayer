@@ -134,10 +134,7 @@ class ModAudioTest {
                 )
             )
             val song = SongItem(1, "n", "a", "b", 0, 0, null, ModSongRef(ID, "1").mediaUri)
-            audio.resolve(song, "standard")
-            for (path in listOf("/a.mp3", "/b.mp3")) {
-                client.newCall(Request.Builder().url(server.url(path)).build()).execute().close()
-            }
+            listOf(audio.resolve(song, "standard").url, media).forEach(::load)
             val first = server.takeRequest().headers
             assertEquals("https://r", first["Referer"])
             assertNull(first["Range"])
