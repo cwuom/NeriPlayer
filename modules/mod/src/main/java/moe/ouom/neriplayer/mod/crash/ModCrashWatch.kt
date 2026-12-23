@@ -52,6 +52,7 @@ object ModCrashWatch {
     private const val TAG = "ModCrash"
 
     private const val MAX_MESSAGE_CHARS = 500
+    private const val RETRY_NANOS = 30_000_000_000L
 
     private class Passed(val modId: String, val error: Throwable)
 
@@ -77,6 +78,11 @@ object ModCrashWatch {
     @Volatile
     private var behind: Boolean? = null
 
+    /** 上次写磁盘是什么时候 */
+    private var triedAt = 0L
+
+    internal var clock: () -> Long = System::nanoTime
+
     fun enter(work: ModWork, modId: String) = active.update { it.with(work) { mods -> mods + modId } }
 
     /** 同一个模组可能有几处同时显示，最后一处离开才算没有了 */
@@ -97,7 +103,10 @@ object ModCrashWatch {
     @PublishedApi
     internal fun catchUp(retry: Boolean = false) = synchronized(gate) {
         val now = active.value.kept
-        val target = files?.takeIf { now != written || behind == true && retry } ?: return@synchronized
+        // 没写成的过一阵子再补。空间满着的时候，不能页面每动一下都写一遍
+        val late = behind == true && (retry || clock() - triedAt >= RETRY_NANOS)
+        val target = files?.takeIf { now != written || late } ?: return@synchronized
+        triedAt = clock()
         behind = !save(target, ModCrashClues(now))
         written = now
     }
@@ -190,5 +199,6 @@ object ModCrashWatch {
         behind = null
         passed = null
         files = null
+        clock = System::nanoTime
     }
 }

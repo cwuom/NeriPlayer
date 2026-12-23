@@ -160,6 +160,16 @@ internal class ModShader(effect: ModEffect) {
     }
 }
 
+/**
+ * 编译的时候显卡驱动也可能出错。这时还没有画到屏幕上，和真的在画分开记
+ *
+ * 从记下试运行到编译好，这一笔一直都在。中间空着的话，正好崩溃时会以为是它画坏的，其实画着的是同一个模组的另一个效果
+ */
+private suspend fun compiled(effect: OwnedEffect, watch: ModEffectWatch): ModShader? = ModCrashWatch.during(ModWork.Compile, effect.modId) {
+    if (!watch.begin(effect)) return null
+    withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
+}
+
 /** 编译、试运行并驱动一个效果。返回 null 表示还没准备好或已经被停用，什么都不画 */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
@@ -170,10 +180,8 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // 记录可能已经写进磁盘、页面却在这时离开，所以从这里起就要保证收尾
             try {
-                if (!watch.begin(effect)) return@repeatOnLifecycle
-                // 编译的时候显卡驱动也可能出错。这时还没有画到屏幕上，和真的在画分开记
-                val active = shader ?: withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
                 ModCrashWatch.during(ModWork.Shader, effect.modId) {
+                    val active = shader?.takeIf { watch.begin(effect) } ?: compiled(effect, watch) ?: return@repeatOnLifecycle
                     ModCrashWatch.settle()
                     shader = active
                     active.animate(patience) { watch.finish(effect, passed = true) }

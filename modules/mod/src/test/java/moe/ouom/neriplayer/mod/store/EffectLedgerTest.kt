@@ -85,6 +85,18 @@ class EffectLedgerTest {
         assertTrue(reopen().second.isEmpty())
     }
 
+    /** 旧的那份说它还在试运行，留到下次启动就会被停掉 */
+    @Test
+    fun aRecordThatIsOutOfDateIsNotLeftBehind() {
+        val (ledger, _) = reopen()
+        assertTrue(ledger.begin("a.a/snow/1"))
+        file.delete()
+        assertTrue("a directory cannot be replaced by a file", file.mkdirs())
+        ledger.finish("a.a/snow/1", passed = true)
+        assertFalse(file.exists())
+        assertTrue(reopen().second.isEmpty())
+    }
+
     @Test
     fun damagedRecordIsTreatedAsEmpty() {
         file.writeText("{broken")
