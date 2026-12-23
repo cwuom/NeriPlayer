@@ -97,7 +97,7 @@ internal class LikeSync(
         try {
             for (change in changes) if (!round.send(change)) break
         } finally {
-            withContext(NonCancellable) { book.write(ledger()) }
+            withContext(NonCancellable) { record() }
             round.failure?.let(tell)
         }
     }
@@ -189,7 +189,14 @@ internal class LikeSync(
         if (removing.isNotEmpty()) favorites.remove(songs.filter { songIdOf(it, platform.modId) in removing })
         val now = (local() ?: return).keys
         loaded = news.ledger.run { copy(shared = shared + (news.addLocal intersect now) - (removing - now)) }
+        record()
+    }
+
+    /** 空间满了记不下来时，这次打开期间仍然照内存里的来，下次有变化再写 */
+    private suspend fun record() = try {
         book.write(ledger())
+    } catch (error: IOException) {
+        platform.note("likes: ${error.message}")
     }
 
     /** 已经不在收藏里的歌只剩编号，取消喜欢有编号就够了 */

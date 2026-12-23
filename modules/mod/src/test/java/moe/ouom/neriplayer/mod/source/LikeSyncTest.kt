@@ -38,6 +38,7 @@ class LikeSyncTest {
     private var broken: ((String) -> IOException?) = { null }
     private var silent = false
     private var asked = 0
+    private var full = false
     private var hold: suspend () -> Unit = {}
     private var ledger = LikeLedger("a")
 
@@ -60,7 +61,10 @@ class LikeSyncTest {
     }
     private val book = object : LikeBook {
         override suspend fun read() = ledger
-        override suspend fun write(ledger: LikeLedger) { this@LikeSyncTest.ledger = ledger }
+        override suspend fun write(ledger: LikeLedger) {
+            if (full) throw IOException("no space left")
+            this@LikeSyncTest.ledger = ledger
+        }
     }
     private var sync = start()
 
@@ -225,6 +229,24 @@ class LikeSyncTest {
         val before = asked
         sync.look(song("3"))
         assertEquals("one answer is enough", before, asked)
+    }
+
+    /** 这里抛出去的话没有人接，整个应用都会退出 */
+    @Test
+    fun aFullDiskOnlyMeansItIsWrittenLater() = runBlocking {
+        full = true
+        theirs += "2"
+        set("1")
+        assertTrue(sync.check())
+        sync.push()
+        sync.look(song("2"))
+        assertEquals("both sides still agree", setOf("1", "2"), theirs)
+        assertEquals(listOf("1", "2"), mine())
+        assertEquals(LikeLedger("a"), ledger)
+        full = false
+        set("2")
+        sync.push()
+        assertEquals("nothing was forgotten meanwhile", LikeLedger("a", setOf("2")), ledger)
     }
 
     @Test
