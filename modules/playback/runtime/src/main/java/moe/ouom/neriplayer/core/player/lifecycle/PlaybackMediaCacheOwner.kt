@@ -116,6 +116,22 @@ internal class PlaybackMediaCacheOwner(
         if (mediaCache == null && maxCacheSize != 0L && !closed) acquireCache()
     }
 
+    /**
+     * 缓存设为 0 后已有音频都要留着，所以核对容量和删除要连在一起做，中途不能改容量
+     *
+     * 打开缓存或缩容会持锁较久，这时不等，返回 false 留给下一次
+     */
+    fun removeWhileEnabled(cache: Cache, key: String): Boolean {
+        if (!lock.tryLock()) return false
+        return try {
+            val removable = mediaCache === cache && maxCacheSizeKnown && maxCacheSize != 0L
+            if (removable) cache.removeResource(key)
+            removable
+        } finally {
+            lock.unlock()
+        }
+    }
+
     fun createDataSourceFactory(
         upstream: DataSource.Factory,
         cacheRead: DataSource.Factory,

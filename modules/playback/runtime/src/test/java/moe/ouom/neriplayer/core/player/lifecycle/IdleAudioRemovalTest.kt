@@ -33,7 +33,13 @@ class IdleAudioRemovalTest {
     private var onRemove: () -> Unit = {}
     private var maxCacheSize = 1_000L
     private val owner = mock(PlaybackMediaCacheOwner::class.java, Answer<Any?> { invocation ->
-        if (invocation.method.name == "getMaxCacheSize") maxCacheSize else RETURNS_DEFAULTS.answer(invocation)
+        when (invocation.method.name) {
+            "getMaxCacheSize" -> maxCacheSize
+            "removeWhileEnabled" -> (maxCacheSize != 0L).also { enabled ->
+                if (enabled) invocation.getArgument<Cache>(0).removeResource(invocation.getArgument(1))
+            }
+            else -> RETURNS_DEFAULTS.answer(invocation)
+        }
     })
     private val cache: Cache = mock(Cache::class.java, Answer<Any?> { invocation ->
         when (invocation.method.name) {

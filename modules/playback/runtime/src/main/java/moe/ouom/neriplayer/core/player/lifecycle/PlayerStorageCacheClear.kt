@@ -133,13 +133,14 @@ internal class StorageCacheMaintenance(
         try {
             return withContext(Dispatchers.IO) {
                 val cache = engine.awaitPlaybackMediaCache() ?: return@withContext IdleAudioRemoval.NOTHING
-                if (engine.playbackMediaCacheOwner?.maxCacheSize == 0L) return@withContext IdleAudioRemoval.NOTHING
+                val owner = engine.playbackMediaCacheOwner ?: return@withContext IdleAudioRemoval.NOTHING
+                if (owner.maxCacheSize == 0L) return@withContext IdleAudioRemoval.NOTHING
                 // 只有记录没有音频的键删不掉，留在里面会一直占着名额
                 val expired = cache.keys.filter { isExpired(it) && cache.getCachedSpans(it).isNotEmpty() }
                 if (expired.isEmpty()) return@withContext IdleAudioRemoval.NOTHING
                 val plan = snapshotStorageCacheRetention(emptyList(), retainRecentSongs = 0)
                 val retention = AudioStorageCacheRetention(plan.retainedSongs, plan.protectedKeys, plan.preserveUnmapped)
-                removeAudio(cache, expired.filterNot { retention.retains(cache, it) }, plan, limit)
+                removeAudio(owner, cache, expired.filterNot { retention.retains(cache, it) }, plan, limit)
             }
         } finally {
             storageCacheClearMutex.unlock()
@@ -147,6 +148,7 @@ internal class StorageCacheMaintenance(
     }
 
     private suspend fun removeAudio(
+        owner: PlaybackMediaCacheOwner,
         cache: Cache,
         keys: List<String>,
         plan: StorageCacheRetentionPlan,
@@ -156,10 +158,11 @@ internal class StorageCacheMaintenance(
         var freedBytes = 0L
         for (key in keys.take(limit)) {
             currentCoroutineContext().ensureActive()
-            // 清理途中用户把缓存设为 0，剩下的也要留着
-            if (engine.playbackMediaCacheOwner?.maxCacheSize == 0L) break
             val bytes = cache.getCachedSpans(key).sumOf { it.length }
-            if (engine.cache !== cache || !removeUnlessTrackChanged(plan) { cache.removeResource(key) }) break
+            var keyRemoved = false
+            removeUnlessTrackChanged(plan) { keyRemoved = owner.removeWhileEnabled(cache, key) }
+            // 换了歌、缓存设为 0 或缓存正忙，剩下的都留着
+            if (!keyRemoved) break
             removed++
             freedBytes += bytes
         }
