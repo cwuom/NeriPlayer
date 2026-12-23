@@ -291,7 +291,7 @@
     <string name="mod_create_after">What happens next</string>
     <string name="mod_create_after_edit">The editor opens. Change the places listed under Guide. Type neri. to see everything you can call</string>
     <string name="mod_create_after_install">Save, confirm the permissions, and the mod runs. From then on every save takes effect at once</string>
-    <string name="mod_create_after_try">Run single parts under Run to see what they return. When something fails, the log names the line</string>
+    <string name="mod_create_after_try">Run single parts under Try it to see what they return. When something fails, the log names the line</string>
     <string name="mod_create_after_share">When you are happy with it, export it from the menu and share the file</string>
     <string name="mod_icon_library">Library</string>
     <string name="mod_icon_own">Your own</string>
@@ -349,7 +349,7 @@
     <string name="mod_permission_lists_desc">Sees what is in the playlists and recommendations you open, and may hide, reorder or relabel items. Saved playlists stay as they are</string>
     <string name="mod_permission_metadata">Correct song details</string>
     <string name="mod_permission_metadata_desc">May replace the title, artist and cover of the playing song. What you edited yourself comes first</string>
-    <string name="mod_permission_downloads">Watch downloads</string>
+    <string name="mod_permission_downloads">Control downloads</string>
     <string name="mod_permission_downloads_desc">May stop a song from being downloaded and is told when a download is done</string>
     <string name="mod_refused_play">Mod \"%1$s\" skipped \"%2$s\"</string>
     <string name="mod_refused_download">Mod \"%1$s\" did not let \"%2$s\" be downloaded</string>

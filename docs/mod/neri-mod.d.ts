@@ -706,7 +706,7 @@ declare namespace Neri {
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */
       effect(id: string, definition: Effect | null): void
-      /** language 可以是 zh、zh-TW 或 * */
+      /** language 可以是 zh、zh-TW、en、ja 这样的标签，或者表示所有语言的 * */
       text(language: string, entries: Record<string, string>): void
       /** 传 null 恢复应用自己的图标 */
       icon(slot: IconSlot | (string & {}), definition: Icon | null): void
