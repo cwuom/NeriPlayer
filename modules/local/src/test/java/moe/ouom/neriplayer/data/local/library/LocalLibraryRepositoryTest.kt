@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -55,7 +56,7 @@ class LocalLibraryRepositoryTest {
             val request = scope.launch { repository.keepTagsIndexed(listOf(downloaded)) }
             store.records.first { localTrackTagKey(downloaded) in it }
             // 只为排序读标签，专辑和文件夹页里不会多出不在歌单里的歌
-            assertEquals(listOf(inLibrary), repository.snapshot.value?.songs)
+            assertEquals(listOf(inLibrary), repository.snapshot.filterNotNull().first().songs)
 
             request.cancelAndJoin()
             store.retainOnly(setOf(localTrackTagKey(inLibrary)!!))
