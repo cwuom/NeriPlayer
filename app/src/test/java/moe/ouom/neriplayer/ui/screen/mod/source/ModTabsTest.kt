@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.core.mod.source.ModSourceActions
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModContributions
@@ -38,6 +39,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSourceTag
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
@@ -60,6 +62,7 @@ import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "en-w900dp-h900dp-mdpi")
@@ -160,6 +163,9 @@ class ModTabsTest {
         val fake = FakeModPages()
         val source = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
         fun version(sha256: String) = fake.mod(sha256, source, setOf("source"))
+        val actions = mock(ModSourceActions::class.java)
+        `when`(actions.radio).thenReturn(mock(ModRadio::class.java))
+        `when`(fake.mods.sources).thenReturn(actions)
         fake.installed.value = listOf(version("1"))
         val asked = AtomicInteger()
         val catalog = mock(ModCatalog::class.java) { call -> if (call.method.name == "playlists") emptyList<ModPlaylist>().also { asked.incrementAndGet() } else null }
@@ -197,16 +203,18 @@ class ModTabsTest {
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("drawn by the mod").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Sign in").assertIsDisplayed()
-        val before = loads(fake)
+        val before = renewals(fake)
         fake.installed.value = listOf(mod.copy(accountName = "me"))
-        rule.waitUntil(5_000) { loads(fake) == before + 1 }
+        rule.waitUntil(5_000) { renewals(fake) == before + 1 }
         rule.onNodeWithText("Sign in").assertDoesNotExist()
     }
 
-    private fun loads(fake: FakeModPages) = mockingDetails(fake.view).invocations.count { it.method.name == "load" }
+    private fun renewals(fake: FakeModPages) = mockingDetails(fake.view).invocations.count { it.method.name == "renew" }
 
     /** 媒体库里模组的歌单和内置的歌单对齐：封面离屏幕 32，一行 84 */
+    /** 要用真的字体来量，不然一行字比封面还高 */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun rowsInLibraryLineUpWithTheLocalPlaylists() {
         var shelf by mutableStateOf(true)
         rule.setContent {

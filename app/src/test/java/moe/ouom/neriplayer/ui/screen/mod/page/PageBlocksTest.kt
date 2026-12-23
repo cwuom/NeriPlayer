@@ -435,9 +435,9 @@ class PageBlocksTest {
             return rule.onNodeWithText("一段话", useUnmergedTree = true).getUnclippedBoundsInRoot().left
         }
         show(text("一段话"))
-        val usual = left(null)
-        assertEquals(usual + 16.dp, left(32f))
-        assertEquals("never glued to the edge", usual - 8.dp, left(1f))
+        assertEquals("words stand a little further in than cards", 20.dp, left(null))
+        assertEquals("a page that lines itself up gets what it wrote", 32.dp, left(32f))
+        assertEquals("never glued to the edge", 8.dp, left(1f))
     }
 
     @Test
