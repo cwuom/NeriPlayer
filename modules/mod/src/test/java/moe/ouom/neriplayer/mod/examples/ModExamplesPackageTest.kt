@@ -130,8 +130,8 @@ class ModExamplesPackageTest {
                 code.with("lib/archive.js", checkNotNull(code.text("lib/archive.js")).replace("https://archive.org", "http://$host"))
                     .with(PackPaths.ENTRY, code.script.replace("@permission network archive.org", "@permission network.lan\n * @permission network $host"))
             }
-            assertEquals("a shelf that fails does not take the others with it", listOf("网络厂牌", "78 转老唱片", "有声书"), catalog.explore(mod.id).map { it.title })
-            val album = catalog.explore(mod.id).first().playlists.single()
+            assertEquals("a shelf that fails does not take the others with it", listOf("网络厂牌", "78 转老唱片", "有声书"), catalog.explore(mod.id).sections.map { it.title })
+            val album = catalog.explore(mod.id).sections.first().playlists.single()
             val songs = catalog.playlistSongs(album, 1).songs
             assertEquals(listOf("Song 1", "02"), songs.map { it.name })
             assertEquals(listOf(61_500L, 0L), songs.map { it.durationMs })
