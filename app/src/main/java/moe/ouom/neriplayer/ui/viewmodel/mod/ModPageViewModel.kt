@@ -98,9 +98,12 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     }
 
     /** 页面代替了音源那一页时，在应用里改过这个平台的歌单要重新载入。正看着搜索结果时先记下，回到页面再取 */
-    private suspend fun followPlaylists() = mods.editedPlaylists.collect { edited ->
-        if (edited == link.modId && mods.manager.find(edited)?.contributions?.tabs.orEmpty().any { it.source && it.page == link.target }) view.renew()
+    private suspend fun followPlaylists() {
+        mods.editedPlaylists.collect { if (it == link.modId && standsForSource()) view.renew() }
     }
+
+    private fun standsForSource(): Boolean =
+        mods.manager.find(link.modId)?.contributions?.tabs.orEmpty().any { it.source && it.page == link.target }
 
     private fun opened(): ModPageView =
         with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
