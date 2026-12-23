@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mod_permission_home">Изменение главной</string>
-    <string name="mod_permission_home_desc">Может заменить главную собственной страницей, переставить или скрыть её части. Вы можете вернуть обычную главную в любой момент</string>
 </resources>

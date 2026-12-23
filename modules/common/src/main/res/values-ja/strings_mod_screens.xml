@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mod_permission_home">ホームの変更</string>
-    <string name="mod_permission_home_desc">ホームを独自のページに置き換えたり、ホームの各部分を並べ替えたり隠したりできます。いつでも元のホームに戻せます</string>
 </resources>

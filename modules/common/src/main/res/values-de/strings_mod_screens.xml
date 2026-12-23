@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mod_permission_home">Startseite ändern</string>
-    <string name="mod_permission_home_desc">Kann die Startseite durch eine eigene Seite ersetzen, ihre Teile umordnen oder ausblenden. Du kannst jederzeit zur gewohnten Startseite zurückkehren</string>
 </resources>
