@@ -15,8 +15,16 @@ internal fun installWebLoginInsets(root: View, appBar: AppBarLayout, webView: Vi
     appBar.children.forEach { bar -> bar.updateLayoutParams<AppBarLayout.LayoutParams> { scrollFlags = 0 } }
     ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
         val covered = WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()
-        appBar.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top)
+        // 横屏时三键导航栏和挖孔在左右两侧
+        val sides = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+        appBar.updatePadding(
+            left = sides.left,
+            top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top,
+            right = sides.right
+        )
         webView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            leftMargin = sides.left
+            rightMargin = sides.right
             bottomMargin = insets.getInsets(covered).bottom
         }
         insets

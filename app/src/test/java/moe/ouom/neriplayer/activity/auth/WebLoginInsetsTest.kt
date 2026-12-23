@@ -43,6 +43,7 @@ class WebLoginInsetsTest {
         val insets = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0))
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 48, 0))
             .build()
         ViewCompat.dispatchApplyWindowInsets(root, insets)
         repeat(2) {
@@ -55,5 +56,8 @@ class WebLoginInsetsTest {
         assertTrue(appBar.height > 24)
         assertEquals(appBar.bottom, page.top)
         assertEquals(500, page.bottom)
+        // 横屏的三键导航栏在右侧，网页和标题栏上的按钮都不能压在它下面
+        assertEquals(352, page.right)
+        assertEquals(48, appBar.paddingRight)
     }
 }
