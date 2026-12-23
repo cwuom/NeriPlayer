@@ -63,7 +63,7 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, saving, comments, links, radio, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search by kind, Explore, Home, artists and albums, Library, editing playlists, saving, comments, links, radio, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [native-platform.js](./examples/native-platform.js) | A source that feels built in: its own quality levels, previews and the reason a song cannot play, renewal, albums and artists, tags, Home, likes, comments, shared links, radio, an account card | Provide music, Account sign-in, Internet access, Show messages |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
@@ -104,6 +104,8 @@ The mods that come with the app are written with the same API, and [their source
 | Goal | Use | Permission |
 |---|---|---|
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
+| Search for songs, albums, artists and playlists, browse by tag, open artist and album pages | `searchKinds`, `suggest`, `tags`, `explore`, `artist` and `album` of `neri.source` | `source` |
+| Put recommendations of that platform on Home, where users can move and hide them | `home` of `neri.source` | `source` |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
 | Say that there is only a clip or why a song cannot be played, with a button, and use quality levels of your own | `url` and `qualities` of `neri.source`, `neri.source.refused` | `source` |
 | Let users create, edit, rename and delete playlists on that platform from the app | `create`, `add`, `remove`, `rename` and `delete` of `neri.source` | `source` |

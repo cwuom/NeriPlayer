@@ -6,6 +6,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -39,10 +41,18 @@ data class ModTarget(
 
     fun toPlaylist(): ModPlaylist = ModPlaylist(modId, id, title, subtitle, coverUrl, songCount, editable = false)
 
+    fun toAlbum(): ModAlbum = ModAlbum(modId, id, title, artist = subtitle, coverUrl = coverUrl, songCount = songCount)
+
+    fun toArtist(): ModArtist = ModArtist(modId, id, title, coverUrl, detail = subtitle)
+
     companion object {
         fun of(playlist: ModPlaylist): ModTarget = with(playlist) {
             ModTarget(modId, ModTargetKind.Playlist, id, title, description, coverUrl, songCount)
         }
+
+        fun of(album: ModAlbum): ModTarget = with(album) { ModTarget(modId, ModTargetKind.Album, id, title, artist, coverUrl, songCount) }
+
+        fun of(artist: ModArtist): ModTarget = with(artist) { ModTarget(modId, ModTargetKind.Artist, id, name, detail, coverUrl) }
 
         /** 不是模组音源的歌时返回 null */
         fun of(song: SongItem): ModTarget? = ModSongRef.from(song)?.let {

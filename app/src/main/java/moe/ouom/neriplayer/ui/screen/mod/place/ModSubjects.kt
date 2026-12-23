@@ -12,6 +12,8 @@ import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorItemType
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
@@ -105,7 +107,12 @@ internal fun ServerAlbum.modSubject() =
 internal fun ServerArtist.modSubject() =
     ModSubject.Collection(ModSubject.ARTIST, ModSongs.SOURCE_SERVER, hashed("artist", profileId, id), name)
 
-internal fun ModPlaylist.modSubject() = ModSubject.Collection(ModSubject.PLAYLIST, modId, id, title, coverUrl, songCount = songCount)
+internal fun ModPlaylist.modSubject() =
+    ModSubject.Collection(ModSubject.PLAYLIST, modId, id, title, coverUrl, creator.ifBlank { null }, songCount)
+
+internal fun ModAlbum.modSubject() = ModSubject.Collection(ModSubject.ALBUM, modId, id, title, coverUrl, artist.ifBlank { null }, songCount)
+
+internal fun ModArtist.modSubject() = ModSubject.Collection(ModSubject.ARTIST, modId, id, name, coverUrl)
 
 /** 模组平台上的一项。一首歌不在这里 */
 internal fun ModTarget.modSubject(): ModSubject.Collection? =

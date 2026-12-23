@@ -136,6 +136,8 @@ internal class BlockReader(
 
     /** 只带上打开歌单需要的几项，免得把脚本附带的一大段内容记进页面地址 */
     private fun playlistOf(value: JsonObject) = JsonObject(value.filterKeys(PLAYLIST_FIELDS::contains))
+    private fun albumOf(value: JsonObject) = JsonObject(value.filterKeys(ALBUM_FIELDS::contains))
+    private fun artistOf(value: JsonObject) = JsonObject(value.filterKeys(ARTIST_FIELDS::contains))
 
     fun options(fields: BlockFields, old: List<ModPageOption>): List<ModPageOption> {
         val items = fields.items("options") ?: return old
@@ -178,8 +180,8 @@ internal class BlockReader(
 
     private fun target(value: JsonElement): ModPageTarget? {
         if (value is JsonPrimitive) return ModPageTarget(value.content)
-        val target = targetOf(value) ?: return null.also { note("open needs a page id, { page, params } or { playlist }") }
-        return target.copy(playlist = target.playlist?.let(::playlistOf))
+        val target = targetOf(value) ?: return null.also { note("open needs a page id, { page, params }, { playlist }, { album } or { artist }") }
+        return target.copy(playlist = target.playlist?.let(::playlistOf), album = target.album?.let(::albumOf), artist = target.artist?.let(::artistOf))
     }
 
     fun picture(value: JsonElement?): String? {
@@ -234,15 +236,18 @@ internal class BlockReader(
         /** 路径的第一个指令后面一定是数字，连着两个字母的就是名字 */
         private val ICON_NAME = Regex("[A-Za-z]{2}[A-Za-z0-9]*")
         private val PLAYLIST_FIELDS = setOf("id", "title", "description", "coverUrl", "songCount", "editable")
+        private val ALBUM_FIELDS = setOf("id", "title", "artist", "coverUrl", "songCount", "date")
+        private val ARTIST_FIELDS = setOf("id", "name", "coverUrl", "detail")
 
-        /** 页面和参数，或者自己音源里的一个歌单。参数会写进页面的地址，所以不能太长 */
+        /** 页面和参数，或者自己音源里的一个歌单、专辑或歌手。参数会写进页面的地址，所以不能太长 */
         fun targetOf(value: JsonElement): ModPageTarget? {
             val fields = value as? JsonObject ?: return null
-            val playlist = fields["playlist"] as? JsonObject
             val page = (fields["page"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            if (playlist == null && page.isEmpty()) return null
             val params = fields["params"] as? JsonObject ?: JsonObject(emptyMap())
-            return ModPageTarget(page, params, playlist).takeIf { params.toString().length <= MAX_PARAMS_CHARS }
+            val target = ModPageTarget(
+                page, params, fields["playlist"] as? JsonObject, fields["album"] as? JsonObject, fields["artist"] as? JsonObject
+            )
+            return target.takeIf { (it.isNative || page.isNotEmpty()) && params.toString().length <= MAX_PARAMS_CHARS }
         }
 
         private val KINDS: Map<String, BlockKind<*>> = blockKinds()

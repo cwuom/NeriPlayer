@@ -207,6 +207,15 @@ feature source.lyric
 feature source.playlists
 feature source.playlist
 feature source.explore
+feature source.suggest
+feature source.exploreMore
+feature source.home
+feature source.artist
+feature source.artistItems
+feature source.album
+feature source.searchKinds
+feature source.tags
+feature songs.badges
 feature source.create
 feature source.add
 feature source.remove

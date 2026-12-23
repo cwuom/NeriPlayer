@@ -877,6 +877,8 @@ fun NowPlayingScreen(
 
     val openCurrentArtist: () -> Unit = {
         when {
+            currentSong?.let { openModArtist(it) } == true -> Unit
+
             currentSong?.let(::isBiliUploaderNavigationSource) == true -> {
                 openCurrentBiliUploader()
             }

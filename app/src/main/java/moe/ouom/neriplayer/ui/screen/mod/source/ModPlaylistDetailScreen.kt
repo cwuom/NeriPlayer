@@ -42,9 +42,10 @@ internal fun ModPlaylistDetailScreen(
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
     LaunchedEffect(opened) { vm.show(ModBrowseRequest.Songs(opened)) }
-    // 改了名字以后这一页还是同一个歌单，不用重新取歌
-    var playlist by remember(opened) { mutableStateOf(opened) }
     val state by vm.state.collectAsStateWithLifecycle()
+    // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
+    var renamed by remember(opened) { mutableStateOf<ModPlaylist?>(null) }
+    val playlist = (state.playlist ?: opened).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
     var removing by remember(key) { mutableStateOf<ModSongRemoval?>(null) }
     var deleting by remember(key) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -55,7 +56,7 @@ internal fun ModPlaylistDetailScreen(
         RemoteSongCollection(
             key = key,
             title = playlist.title,
-            subtitle = playlist.description,
+            subtitle = "",
             coverUrl = playlist.coverUrl,
             songs = state.songs,
             loading = state.loading,
@@ -65,12 +66,13 @@ internal fun ModPlaylistDetailScreen(
             onRefresh = vm::refresh,
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
             shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
+            about = modPlaylistAbout(playlist),
             actions = { ModSaveButton(target, tellPlatform = !playlist.editable) },
             menu = { close ->
                 ModPlaylistMenuItems(
                     remember(playlist) { ModPlaylistActions.of(playlist, mods) }, close,
                     onShare = { shareModTarget(context, scope, mods, target) },
-                    onRename = { mods.renamePlaylist(playlist) { playlist = it } }, onDelete = { deleting = true }
+                    onRename = { mods.renamePlaylist(playlist) { renamed = it } }, onDelete = { deleting = true }
                 )
             },
             subject = playlist.modSubject()

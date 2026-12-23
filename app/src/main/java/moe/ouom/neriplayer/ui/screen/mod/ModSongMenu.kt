@@ -89,7 +89,10 @@ internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit
 
 /** 列表里每首歌的下拉菜单也有同样的操作，放在应用自己的后面 */
 @Composable
-internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) = ModContributedItems(ModSubject.Song(song), onDismiss)
+internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) {
+    ModLinkItems(song, onDismiss)
+    ModContributedItems(ModSubject.Song(song), onDismiss)
+}
 
 /** 选中的几首歌，或者歌单、专辑和歌手的下拉菜单 */
 @Composable

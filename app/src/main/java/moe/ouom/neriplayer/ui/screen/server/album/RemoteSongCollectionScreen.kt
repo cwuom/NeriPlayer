@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.ui.screen.server.album
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -50,19 +52,24 @@ import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.song.playFrom
+import moe.ouom.neriplayer.ui.component.song.playOrExplain
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
+import moe.ouom.neriplayer.ui.screen.artist.CreatorExpandableText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernPlaybackActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
@@ -88,6 +95,8 @@ internal class RemoteSongCollection(
     val onRemove: ((songs: List<SongItem>, onAgreed: () -> Unit) -> Unit)? = null,
     /** 模组整理歌单时看到的来源和标识 */
     val shown: ShownPlaylist = ShownPlaylist("server", key, title),
+    /** 来源给了更多介绍时不为空，头部换成一项一项的，简介排在歌曲上面 */
+    val about: RemoteCollectionAbout? = null,
     /** 顶栏上菜单前面的按钮，例如收藏 */
     val actions: @Composable () -> Unit = {},
     /** 接在菜单最后的几项，点了以后先调用 `close` */
@@ -95,6 +104,9 @@ internal class RemoteSongCollection(
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
     val subject: ModSubject.Collection? = null
 )
+
+/** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面 */
+internal class RemoteCollectionAbout(val meta: List<PlaylistHeroMeta>, val description: String, val songCount: Int? = null)
 
 @Composable
 internal fun RemoteSongCollectionScreen(
@@ -150,8 +162,9 @@ internal fun RemoteSongCollectionScreen(
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
     val playingIndex = current.rememberFirstIndexIn(songs)
+    val description = collection.about?.description?.ifBlank { null }
     fun locatePlaying() {
-        scope.launch { listState.animateScrollToItem(playingIndex + 2) }
+        scope.launch { listState.animateScrollToItem(playingIndex + if (description == null) 2 else 3) }
     }
     LaunchedEffect(albumIndex) { selectedKeys = selectedKeys.intersect(albumIndex.queueIndices.keys) }
     fun exitSelection() { selectionMode = false; selectedKeys = emptySet() }
@@ -168,7 +181,7 @@ internal fun RemoteSongCollectionScreen(
         val index = resolvePlaylistPlaybackStartIndex(
             allSongs.size, shuffled, if (allSongs.isEmpty()) 0 else Random.nextInt(allSongs.size)
         )
-        if (index >= 0) { PlayerManager.setShuffle(shuffled); onSongClick(allSongs, index) }
+        if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
     fun favorite(song: SongItem) {
         val key = song.stableKey()
@@ -201,13 +214,15 @@ internal fun RemoteSongCollectionScreen(
         } else onBack()
     }
     BackHandler(selectionMode || showSearch, onBack = ::back)
-    val albumSummary = songCollectionSummary(albumIndex.durationMs, allSongs.size)
+    val songCount = collection.about?.songCount?.takeIf { collection.onLoadMore != null } ?: allSongs.size
+    val albumSummary = songCollectionSummary(albumIndex.durationMs, songCount)
     PlaylistModernDetailFrame(
         header = PlaylistModernDetailHeader(
             key = location, headerKey = "header:$location", title = collection.title,
             coverUrl = collection.coverUrl,
             subtitle = listOfNotNull(collection.subtitle.ifBlank { null }, albumSummary).joinToString(" · "),
-            offlineMode = offlineMode, hasCustomBackground = background != null, subject = collection.subject
+            offlineMode = offlineMode, hasCustomBackground = background != null, subject = collection.subject,
+            metaItems = collection.about?.let { it.meta + playlistHeroMetaFromSubtitle(albumSummary) }
         ),
         search = PlaylistModernDetailSearch(
             showSearch, { showSearch = it }, query,
@@ -255,6 +270,7 @@ internal fun RemoteSongCollectionScreen(
             )
         },
         content = {
+            if (description != null) aboutItem(description)
             itemsIndexed(songs, key = { _, song -> song.stableKey() }, contentType = { _, _ -> "local_playlist_song" }) { index, song ->
                 val key = song.stableKey()
                 PlaylistModernSongRow(
@@ -262,7 +278,7 @@ internal fun RemoteSongCollectionScreen(
                     current.contains(song), playing, key in downloadedKeys, presenceVersion,
                     onClick = {
                         if (selectionMode) toggleSelection(song)
-                        else albumIndex.queueIndices[key]?.let { onSongClick(allSongs, it) }
+                        else albumIndex.queueIndices[key]?.let { playOrExplain(allSongs, it, play = onSongClick) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
                     onToggleSelection = { toggleSelection(song) }
@@ -275,16 +291,7 @@ internal fun RemoteSongCollectionScreen(
                     )
                 }
             }
-            val loadMore = collection.onLoadMore
-            if (collection.error != null) item(key = "album-error") {
-                ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
-            }
-            else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
-                LaunchedEffect(collection.songs.size) { loadMore() }
-            }
-            else if (!collection.loading && songs.isEmpty()) item(key = "album-empty") {
-                ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
-            }
+            endItem(collection, empty = songs.isEmpty())
         },
         overlays = {
             if (showDownloads) {
@@ -296,6 +303,24 @@ internal fun RemoteSongCollectionScreen(
             }
         }
     )
+}
+
+private fun LazyListScope.aboutItem(description: String) = item(key = "album-about", contentType = "about") {
+    CreatorExpandableText(description, collapsedMaxLines = 3, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+}
+
+/** 歌曲后面的一项：没取到时可以重试，还有下一页时接着取，什么也没有时说一声 */
+private fun LazyListScope.endItem(collection: RemoteSongCollection, empty: Boolean) {
+    val loadMore = collection.onLoadMore
+    if (collection.error != null) item(key = "album-error") {
+        ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
+    }
+    else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
+        LaunchedEffect(collection.songs.size) { loadMore() }
+    }
+    else if (!collection.loading && empty) item(key = "album-empty") {
+        ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
+    }
 }
 
 /** 列表不能改时 [onRemove] 为空 */

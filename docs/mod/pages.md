@@ -266,7 +266,7 @@ load: async () => {
 
 ```js
 { title: '看看这位歌手', open: { page: 'artist', params: { artist } } }   // 应用直接打开
-{ title: '打开歌单', open: { playlist } }                                 // 自己音源里的歌单
+{ title: '打开歌单', open: { playlist } }                                 // 自己音源里的，也可以是 { album } 或 { artist }
 await page.open('artist', { artist })                                     // 在函数里打开
 await neri.ui.openPage('artist', { artist })                              // 菜单和按钮里也能用
 ```

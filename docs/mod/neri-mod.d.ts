@@ -16,6 +16,8 @@ declare namespace Neri {
     | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
     | 'queue.ending' | 'player.recover' | 'playback.quality' | 'playback.limited' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
+    | 'source.suggest' | 'source.exploreMore' | 'source.home' | 'source.artist' | 'source.artistItems' | 'source.album'
+    | 'source.searchKinds' | 'source.tags' | 'songs.badges'
     | 'source.create' | 'source.add' | 'source.remove' | 'source.refused' | 'source.qualities' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.like' | 'source.liked' | 'source.save' | 'source.savedAlbums' | 'source.savedArtists' | 'source.rename' | 'source.delete'
     | 'source.comments' | 'source.comment' | 'source.likeComment' | 'source.link' | 'source.open' | 'source.similar' | 'source.radio' | 'source.played'
@@ -84,10 +86,46 @@ declare namespace Neri {
     id: string | number
     title: string
     artist?: string | string[]
-    album?: string
+    /** 有编号的歌手能点开详情页。写了它就不用再写 artist */
+    artists?: ArtistLink[]
+    /** 写成 { id, title } 时能点开专辑页 */
+    album?: string | { id: string | number; title: string }
     durationMs?: number
     /** 主机必须在联网名单里，否则不显示 */
     coverUrl?: string | null
+    /** 歌名后面的小标签，最多 3 个。写什么由你决定 */
+    badges?: BadgeInput[]
+    /** 这首歌放不了时写上原因。它会变淡，点了显示这句话，也不会进播放队列 */
+    disabled?: string | null
+  }
+
+  interface ArtistLink {
+    id: string | number
+    name: string
+  }
+
+  /** tone 是颜色，跟着用户的主题走 */
+  type BadgeInput = string | { text: string; tone?: 'primary' | 'secondary' | 'tertiary' | 'error' }
+
+  interface AlbumInput {
+    id: string | number
+    title: string
+    artist?: string | string[]
+    artists?: ArtistLink[]
+    coverUrl?: string | null
+    description?: string
+    songCount?: number
+    /** 发行时间，原样显示 */
+    date?: string
+    badges?: BadgeInput[]
+  }
+
+  interface ArtistInput {
+    id: string | number
+    name: string
+    coverUrl?: string | null
+    /** 名字下面的一行小字 */
+    detail?: string
   }
 
   interface PlaylistInput {
@@ -96,26 +134,14 @@ declare namespace Neri {
     description?: string
     coverUrl?: string | null
     songCount?: number
+    creator?: string
+    playCount?: number
+    /** 账号里有没有收藏它。应用里的收藏按钮看的是应用自己的收藏 */
+    saved?: boolean
     /** false for a playlist of somebody else: the app then offers no adding or removing. Default true */
     editable?: boolean
     /** 同样文字的歌单在媒体库里排在一起，上面写着它 */
     group?: string
-  }
-
-  interface AlbumInput {
-    id: string | number
-    title: string
-    artist?: string | string[]
-    coverUrl?: string | null
-    songCount?: number
-  }
-
-  interface ArtistInput {
-    id: string | number
-    name: string
-    coverUrl?: string | null
-    /** 名字下面的一行字 */
-    detail?: string
   }
 
   /** 每页从 1 开始，最多 1000 项 */
@@ -153,9 +179,44 @@ declare namespace Neri {
 
   type SongPage = SongInput[] | { items: SongInput[]; hasMore?: boolean }
 
-  type ExploreSection =
-    | { title: string; type?: 'playlists'; items: PlaylistInput[] }
-    | { title: string; type: 'songs'; items: SongInput[] }
+  type ListType = 'songs' | 'albums' | 'artists' | 'playlists'
+  type ListItem = SongInput | AlbumInput | ArtistInput | PlaylistInput
+  type ListPage = ListItem[] | { items: ListItem[]; hasMore?: boolean }
+
+  /** 一种列表。只写 'albums' 这样的名字时用应用自己的标题；'title:en' 这样可以分语言写 */
+  type ListKind = ListType | { id: string; title: string; type?: ListType; [localized: string]: unknown }
+
+  /** 打开歌单和专辑时，除了歌还可以给出更完整的头部，没写的保持列表里的样子 */
+  type PlaylistPage = SongInput[] | ({ items: SongInput[]; hasMore?: boolean } & Partial<PlaylistInput>)
+  type AlbumPage = SongInput[] | ({ items: SongInput[]; hasMore?: boolean } & Partial<AlbumInput>)
+
+  interface ArtistPage extends Partial<ArtistInput> {
+    /** 头部的大图，不写就用头像 */
+    backdropUrl?: string | null
+    description?: string
+    /** 头部的几句话，例如 '120 万粉丝' */
+    facts?: string[]
+    /** 账号里有没有关注他。应用里的关注按钮看的是应用自己的收藏 */
+    followed?: boolean
+    /** 下面有哪些标签，内容由 artistItems 给出。不写就是歌曲和专辑 */
+    tabs?: ListKind[]
+  }
+
+  type ExploreSection = {
+    /** 要有 more，或者放在首页上，就得有编号，而且不能变 */
+    id?: string
+    /** 可以分语言写，例如 'title:en' */
+    title: string
+    [localized: `title:${string}`]: string
+    /** 标题能点开完整的一页，内容由 exploreMore 给出 */
+    more?: boolean
+  } & (
+    | { type?: 'playlists'; items: PlaylistInput[] }
+    | { type: 'songs'; items: SongInput[] }
+    | { type: 'albums'; items: AlbumInput[] }
+    | { type: 'artists'; items: ArtistInput[] }
+  )
+  type SectionPage = ExploreSection[] | { items: ExploreSection[]; hasMore?: boolean }
 
   interface Stream {
     url: string
@@ -325,17 +386,29 @@ declare namespace Neri {
   }
 
   interface Source {
-    /** 显示在探索页、媒体库和登录页上的名字 */
+    /** 显示在探索页、媒体库和登录页上的名字，可以分语言写，例如 'name:en' */
     name: string
+    [localized: `name:${string}`]: string
     /** 支持的音质，低的在前。省略表示应用要什么就直接传给 url() */
     qualities?: (Quality | QualityLevel)[]
     login?: Login
-    search?(query: string, page: number): Promise<SongPage> | SongPage
+    /** 标签名字前面和歌曲来源上的图标，写法和 neri.ui.icon 一样 */
+    icon?: Icon
+    /** 能搜哪几类。不写就只搜歌 */
+    searchKinds?: ListKind[]
+    /** kind 是 searchKinds 里的编号，返回对应的内容 */
+    search?(query: string, page: number, kind: string): Promise<ListPage> | ListPage
+    /** 搜索框下面的词。text 为空时是热搜 */
+    suggest?(text: string): Promise<string[]> | string[]
     /** 放不了时抛出 neri.source.refused */
     url?(song: Song, quality: Quality | (string & {}), request: UrlRequest): Promise<string | Stream> | string | Stream
     lyric?(song: Song): Promise<string | Lyrics | null | undefined> | string | Lyrics | null | undefined
     playlists?(): Promise<PlaylistInput[]> | PlaylistInput[]
-    playlist?(id: string, page: number): Promise<SongPage> | SongPage
+    playlist?(id: string, page: number): Promise<PlaylistPage> | PlaylistPage
+    album?(id: string, page: number): Promise<AlbumPage> | AlbumPage
+    artist?(id: string): Promise<ArtistPage> | ArtistPage
+    /** tab 是 tabs 里的编号 */
+    artistItems?(id: string, tab: string, page: number): Promise<ListPage> | ListPage
     /** 返回新歌单的 id */
     create?(title: string): Promise<string | { id: string }> | string | { id: string }
     /** songs 都是这个音源的歌 */
@@ -370,7 +443,14 @@ declare namespace Neri {
     radio?(query: { song: Song | null; recent: Song[] }): Promise<SongInput[]> | SongInput[]
     /** 用户听完或切走了一首你的歌。用户在账号卡片上打开“上报播放记录”以后才会调用 */
     played?(record: { song: Song; playedMs: number; completed: boolean }): unknown
-    explore?(): Promise<ExploreSection[]> | ExploreSection[]
+    /** 探索页的分类 */
+    tags?: (string | { id: string; title: string; [localized: string]: unknown })[]
+    /** tag 是选中的分类，没选时是 null */
+    explore?(query: { tag: string | null; page: number }): Promise<SectionPage> | SectionPage
+    /** 一个分区完整的内容，首页的分区也用它 */
+    exploreMore?(section: string, page: number): Promise<ListPage> | ListPage
+    /** 放在首页的分区，用户可以移动和隐藏每一个 */
+    home?(): Promise<ExploreSection[]> | ExploreSection[]
   }
 
   /** off 不循环，all 列表循环，one 单曲循环 */
@@ -1312,7 +1392,7 @@ declare namespace Neri {
   type PageBlocks = (PageBlock | string | null | undefined | false | 0 | PageBlocks)[]
 
   /** 页面的 id，或者页面和参数，或者自己音源里的一个歌单 */
-  type PageTarget = string | { page: string; params?: Record<string, Json> } | { playlist: PlaylistInput }
+  type PageTarget = string | { page: string; params?: Record<string, Json> } | { playlist: PlaylistInput } | { album: AlbumInput } | { artist: ArtistInput }
 
   interface PageAction {
     /** 做完之前显示转圈，也不会重复运行。最多 5 分钟 */

@@ -94,15 +94,15 @@ class ModPages internal constructor(private val host: PageHost, private val atte
         "page.back" to onView { input -> finish(input["answer"]) },
         "ui.openPage" to Operation(ModPermission.Page) { mod, input ->
             attention.require(mod.id, silent = false)
-            openFrom(mod, BlockReader.targetOf(input) ?: throw IOException("openPage needs a page id, { page, params } or { playlist }, and params up to 8000 characters"))
+            openFrom(mod, BlockReader.targetOf(input) ?: throw IOException("openPage needs a page id, { page, params }, { playlist }, { album } or { artist }, and params up to 8000 characters"))
             JsonNull
         }
     )
 
     private fun openFrom(mod: InstalledMod, target: ModPageTarget) {
-        if (target.playlist == null && mod.contributions.pages.none { it.id == target.page }) throw IOException("there is no page ${target.page}")
+        if (!target.isNative && mod.contributions.pages.none { it.id == target.page }) throw IOException("there is no page ${target.page}")
         if (attention.isTapped(mod.id)) host.open(mod.id, target)
-        else host.log(mod.id, "a tap on the phone would open ${target.page.ifEmpty { "the playlist" }} here")
+        else host.log(mod.id, "a tap on the phone would open ${target.page.ifEmpty { "the ${PageOutline.describe(target).keys.first()}" }} here")
     }
 
     /** 只能动自己打开着的页面。已经关掉的当作做完了，脚本不用管用户什么时候离开 */

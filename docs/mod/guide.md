@@ -213,10 +213,12 @@ neri.source({
 
 | 函数 | 出现在 | 返回 |
 |---|---|---|
-| `search(关键词, 页码)` | 探索页的搜索 | 歌曲列表 |
-| `explore()` | 探索页 | 分区列表 |
-| `playlists()` | 媒体库里它自己的标签；有多个音源时合在“模组”标签里 | 歌单列表 |
-| `playlist(id, 页码)` | 点开歌单 | 歌曲列表 |
+| `search(关键词, 页码, 种类)`、`suggest(文字)` | 探索页的搜索 | 见[搜索](#搜索) |
+| `explore({ tag, page })`、`exploreMore(分区, 页码)` | 探索页 | 见[探索页和首页](#探索页和首页) |
+| `home()` | 首页 | 见[探索页和首页](#探索页和首页) |
+| `playlists()` | 媒体库里它自己的标签 | 歌单列表 |
+| `playlist(id, 页码)`、`album(id, 页码)` | 点开歌单和专辑 | 歌曲列表，可以带上更完整的头部 |
+| `artist(id)`、`artistItems(id, 标签, 页码)` | 点开歌手 | 见[歌手页和专辑页](#歌手页和专辑页) |
 | `url(歌曲, 音质, 情况)` | 播放、下载、预加载 | 播放地址 |
 | `lyric(歌曲)` | 播放页 | 歌词 |
 | `create(标题)`、`add(id, 歌曲)`、`remove(id, 歌曲)` | 媒体库、歌曲的菜单、歌单页 | 见[让用户修改歌单](#让用户修改歌单) |
@@ -230,7 +232,9 @@ neri.source({
 
 页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
 
-标签的先后由用户决定：在探索页或媒体库长按标签拖动就能排序，模组不能改变自己的位置。
+每个音源在探索页和媒体库里都有自己的标签，用的是 `name` 和 `icon`。`icon` 是一段图标路径，写法和[图标](#10-图标)那一节一样；这个音源的歌在播放页和列表里也用它标明来源。不写时用应用自带的模组图标。
+
+标签的先后由用户决定：在探索页或媒体库长按标签拖动就能排序，模组不能改变自己的位置。模组停用以后标签会消失，再启用时回到原来的位置。
 
 ### 歌曲和歌单
 
@@ -238,24 +242,109 @@ neri.source({
 const toSong = (track) => ({
   id: String(track.id),            // 必填。会存进用户的歌单，几年后原样传回来
   title: track.title,              // 必填
-  artist: ['歌手一', '歌手二'],     // 字符串或数组
-  album: '专辑',
+  artists: [{ id: 'a1', name: '歌手一' }, { id: 'a2', name: '歌手二' }],
+  album: { id: 'b1', title: '专辑' },
   durationMs: 215000,
   coverUrl: 'https://cdn.example.com/1.jpg',
+  badges: ['试听', { text: '独家', tone: 'tertiary' }],
+  disabled: track.playable ? null : '所在地区不能播放',
 })
 const toPlaylist = (list) => ({ id: list.id, title: list.name, description: '', coverUrl: list.cover, songCount: 30 })
 ```
 
 `id` 最要紧。请用平台自己的固定编号，不要用列表里的序号，也不要把会过期的地址放进去。封面的主机必须在联网名单里，不在名单里的不显示。
 
-`explore()` 返回若干分区，每个分区是一排歌单或者一组歌曲：
+除了 `id` 和 `title` 都可以不写：
+
+| 字段 | 说明 |
+|---|---|
+| `artists` | 有编号的歌手。写了 `artist()` 时，歌曲菜单和播放页里能打开歌手页。没有编号就用 `artist`，写成文字或数组 |
+| `album` | 写成 `{ id, title }` 并且有 `album()` 时，歌曲菜单里能打开专辑页。没有编号就写成文字 |
+| `badges` | 歌名旁边的小标签，写什么由你决定。最多 3 个，每个最多 16 个字符。`tone` 可以是 `primary`、`secondary`、`tertiary` 或 `error`，颜色跟着用户的主题走 |
+| `disabled` | 这首歌放不了时写上原因。它会变淡，点了显示这句话，也不会进播放队列 |
+
+这几项会跟着歌曲存进播放队列和歌单，重新打开应用以后还在。
+
+### 搜索
 
 ```js
-explore: async () => [
-  { title: '推荐歌单', type: 'playlists', items: lists.map(toPlaylist) },
-  { title: '新歌', type: 'songs', items: tracks.map(toSong) },
-]
+searchKinds: ['songs', 'albums', 'artists', 'playlists', { id: 'live', title: '现场', type: 'songs' }],
+
+async search(query, page, kind) {
+  const result = await api('/search', { q: query, page, type: kind })
+  return { items: result.items.map(CONVERT[kind]), hasMore: result.hasMore }
+},
+
+suggest: async (text) => (text ? api('/suggest', { q: text }) : api('/hot')),
 ```
+
+`searchKinds` 是搜索结果上方能切换的种类。四个现成的名字用应用自己的标题；自己起名的写成 `{ id, title, type }`，`type` 说明里面装的是哪一类内容，不写就是歌。`kind` 是用户选中的那个 `id`，每一种各自翻页。不写 `searchKinds` 时只搜歌。
+
+`suggest` 返回搜索框下面的词，最多 20 个。用户还没有输入时 `text` 是空的，这时可以给出热搜。
+
+专辑是 `{ id, title, artist, artists, coverUrl, description, songCount, date, badges }`，歌手是 `{ id, name, coverUrl, detail }`，`detail` 是名字下面的一行小字。
+
+### 歌手页和专辑页
+
+```js
+async artist(id) {
+  const info = await api(`/artists/${id}`)
+  return {
+    name: info.name,
+    coverUrl: info.avatar,
+    backdropUrl: info.banner,                  // 头部的大图，不写就用头像
+    description: info.bio,
+    facts: ['120 万粉丝', '86 首歌'],           // 最多 6 句
+    tabs: ['songs', 'albums', { id: 'live', title: '现场', type: 'songs' }],
+  }
+},
+artistItems: async (id, tab, page) => toPage(await api(`/artists/${id}/${tab}`, { page }), CONVERT[tab]),
+
+async album(id, page) {
+  const info = await api(`/albums/${id}`, { page })
+  return { items: info.tracks.map(toSong), hasMore: info.hasMore, description: info.about, date: info.released }
+},
+```
+
+从搜索结果、歌曲菜单和播放页都能进到这两页，样子和应用自带的一样。一首歌有几位歌手时，应用先让用户选一位。`tabs` 最多 8 个，写法和 `searchKinds` 一样，不写就是歌曲和专辑。
+
+`album()` 和 `playlist()` 除了歌，还可以在第一页带上头部的内容，没写的保持列表里的样子。专辑可以写 `title`、`artist`、`artists`、`coverUrl`、`description`、`songCount`、`date` 和 `badges`；歌单可以写 `title`、`description`、`coverUrl`、`songCount`、`creator`、`playCount`、`saved` 和 `editable`。
+
+自己的页面里也能打开它们，见[打开别的页面](./pages.md#6-打开别的页面)。
+
+### 探索页和首页
+
+```js
+tags: ['流行', '民谣', { id: 'jp', title: '日语' }],
+
+async explore({ tag, page }) {
+  if (tag) return { items: await sectionsOf(tag, page), hasMore: page < 5 }
+  return [
+    { id: 'daily', title: '推荐歌单', type: 'playlists', more: true, items: lists.map(toPlaylist) },
+    { title: '新歌', type: 'songs', items: tracks.map(toSong) },
+    { title: '热门歌手', type: 'artists', items: singers.map(toArtist) },
+  ]
+},
+exploreMore: async (section, page) => toPage(await api(`/more/${section}`, { page }), section === 'daily' ? toPlaylist : toSong),
+```
+
+`explore()` 返回若干分区，一次最多 20 个，每个分区是一排歌单、专辑、歌手，或者一组歌曲。`type` 不写就是歌单。`tags` 是上方的分类，用户没有选时 `tag` 是 `null`。
+
+选了分类以后只返回一个分区时，它占满整页，竖着排开。后面几页用同一个 `id` 或标题接着返回，新的内容会接在下面。返回几个分区时每个是一排，已经有的分区不会再变长，滚到底时要给出新的分区。
+
+音源的 `name`、分类、搜索种类、歌手页的标签和分区的 `title` 都可以分语言写，例如 `'title:en': 'Daily'`，应用显示英文时用它。
+
+分区写了 `id` 和 `more: true`，标题就能点开完整的一页，内容由 `exploreMore` 给出，种类和分区相同。
+
+```js
+home: async () => [
+  { id: 'today', title: '每日推荐', type: 'songs', more: true, items: (await api('/daily')).map(toSong) },
+],
+```
+
+`home()` 的写法和 `explore()` 的分区一样，内容放在应用的首页上。每个分区都会出现在 **设置 → 个性化 → 首页栏目** 里，用户能移动和隐藏它，新的分区排在“继续播放”后面。应用靠 `id` 记住位置，所以要写上 `id`，而且不能变。
+
+首页的内容会存下来，打开应用时先显示上一次的，超过 30 分钟再重新要。用户下拉首页时马上重新要一次。这时用户不一定在用你的模组，所以 `home()` 里不能弹窗；没有登录就返回空数组，不要抛出错误。
 
 ### 播放地址
 

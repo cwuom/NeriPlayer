@@ -90,7 +90,8 @@ internal class HomeMajorSectionEnv(
     /** 点击网易云歌曲小模块标题，进入该小模块的详情页。 */
     val onSongSectionMore: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
-    val onPlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {}
+    val onPlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
+    val mods: HomeMods = HomeMods()
 )
 
 /**

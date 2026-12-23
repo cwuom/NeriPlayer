@@ -33,11 +33,22 @@ data class ModContributions(
 @Serializable
 data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
 
-/** 要打开的页面和交给它的参数。[playlist] 不为空时打开的是自己音源里的一个歌单 */
+/**
+ * 要打开的页面和交给它的参数。[playlist]、[album] 和 [artist] 不为空时打开的是自己音源里的那一个，
+ * [section] 是探索页或首页的一个分区完整的内容，只有应用自己会用
+ */
 @Serializable
 data class ModPageTarget(
-    val page: String = "", val params: JsonObject = JsonObject(emptyMap()), val playlist: JsonObject? = null
-)
+    val page: String = "",
+    val params: JsonObject = JsonObject(emptyMap()),
+    val playlist: JsonObject? = null,
+    val album: JsonObject? = null,
+    val artist: JsonObject? = null,
+    val section: JsonObject? = null
+) {
+    /** 应用自己画的页面，不需要模组有这一页 */
+    val isNative: Boolean get() = playlist != null || album != null || artist != null || section != null
+}
 
 /** 顶栏上的按钮。[page] 为空时由脚本处理点击；[badge] 是空文字时只显示一个小圆点 */
 @Serializable

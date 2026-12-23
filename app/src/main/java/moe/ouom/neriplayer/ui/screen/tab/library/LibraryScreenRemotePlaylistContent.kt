@@ -101,6 +101,12 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
+@Composable
+private fun LibraryTabText(tab: LibraryTab) = Row(verticalAlignment = Alignment.CenterVertically) {
+    libraryTabIcon(tab)?.let { Icon(it, contentDescription = null, Modifier.padding(end = 6.dp).size(18.dp)) }
+    Text(libraryTabLabel(tab))
+}
+
 /**
  * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 保存新顺序，
  * 它返回 false（没保存成功）时标签栏退回 [tabs] 的顺序；
@@ -136,7 +142,8 @@ internal fun LibraryMainTabs(
                 selectedIndex = shownSelectedIndex,
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
-                reorder = reorder
+                reorder = reorder,
+                icons = shownTabs.map { libraryTabIcon(it) }
             )
         } else AdvancedGlassSurface(
             role = AdvancedGlassRole.ScreenTopTab,
@@ -178,7 +185,7 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(libraryTabLabel(tab)) }
+                                text = { LibraryTabText(tab) }
                             )
                         }
                     }

@@ -41,7 +41,9 @@ class ModTrial internal constructor(val key: String, val label: String, val kind
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
 
     private companion object {
-        val TAKES_TEXT = setOf("source.search", "source.open", ModHook.SearchResults.id, ModHook.SearchQuery.id, ModHook.LoadLyrics.id)
+        val TAKES_TEXT = setOf(
+            "source.search", "source.suggest", "source.open", ModHook.SearchResults.id, ModHook.SearchQuery.id, ModHook.LoadLyrics.id
+        )
     }
 }
 
@@ -60,7 +62,8 @@ class ModTrials(
 ) {
     /** 上一次搜到的歌和歌单，接着试播放地址和歌单内容时用得上 */
     private val songs = ConcurrentHashMap<String, JsonObject>()
-    private val playlists = ConcurrentHashMap<String, String>()
+    /** 模组标识和种类 → 上一次看到的歌单、专辑、歌手或分区的编号 */
+    private val seen = ConcurrentHashMap<Pair<String, String>, String>()
     private val samples = HookSamples(manager.book)
     private val subjects = SubjectSamples(manager, sampleSong)
 
@@ -203,8 +206,14 @@ class ModTrials(
                 put("query", text)
                 put("page", 1)
             }
-            "playlist" -> {
-                put("id", playlists[modId] ?: text)
+            "suggest" -> put("text", text)
+            "playlist", "album", "artist", "artistItems" -> {
+                put("id", seen[modId to if (method == "artistItems") "artist" else method] ?: text)
+                if (method != "artist") put("page", 1)
+                if (method == "artistItems") put("tab", "songs")
+            }
+            "exploreMore" -> {
+                put("section", seen[modId to "section"] ?: text)
                 put("page", 1)
             }
             "url", "lyric" -> {
@@ -244,8 +253,21 @@ class ModTrials(
 
     private fun remember(modId: String, key: String, answer: JsonElement) {
         val first = firstItem(answer) ?: return
-        if (key == "source.search" || key == "source.playlist") songs[modId] = JsonObject(first + ("source" to JsonPrimitive(modId)))
-        if (key == "source.playlists") (first["id"] as? JsonPrimitive)?.let { playlists[modId] = it.content }
+        when (key) {
+            "source.search", "source.playlist" -> {
+                songs[modId] = JsonObject(first + ("source" to JsonPrimitive(modId)))
+                keep(modId, "album", first["album"])
+                keep(modId, "artist", (first["artists"] as? JsonArray)?.firstOrNull())
+            }
+            "source.playlists" -> keep(modId, "playlist", first)
+            "source.explore" -> keep(modId, "section", first)
+            "source.savedAlbums" -> keep(modId, "album", first)
+            "source.savedArtists" -> keep(modId, "artist", first)
+        }
+    }
+
+    private fun keep(modId: String, kind: String, item: JsonElement?) {
+        ((item as? JsonObject)?.get("id") as? JsonPrimitive)?.let { seen[modId to kind] = it.content }
     }
 
     private fun firstItem(answer: JsonElement): JsonObject? {
@@ -257,7 +279,7 @@ class ModTrials(
 
     private companion object {
         val SOURCE_METHODS = listOf(
-            "search", "url", "lyric", "explore", "playlists", "playlist",
+            "search", "suggest", "url", "lyric", "home", "explore", "exploreMore", "playlists", "playlist", "album", "artist", "artistItems",
             "savedAlbums", "savedArtists", "liked", "similar", "radio", "comments", "link", "open"
         )
         const val SOUND = "audio.chain"

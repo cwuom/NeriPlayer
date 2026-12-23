@@ -126,7 +126,8 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     }
 
     /** 在后台读设置，问的时候才读 */
-    override suspend fun homeSections(): List<ModHomeSection> = AppModHome(AppContainer.settingsRepo).sections(::string)
+    override suspend fun homeSections(): List<ModHomeSection> =
+        AppModHome(AppContainer.settingsRepo) { homeSectionsOfMods(AppContainer.mods.manager) }.sections(::string)
 
     override suspend fun consent(question: ModConsent): ModConsentAnswer = desk.consent(question)
 
@@ -231,7 +232,7 @@ internal class AppModScreen(private val context: Context) : ModScreen {
 
     private fun paramsOf(text: String?): JsonObject = text?.let { Json.parseToJsonElement(it) as? JsonObject } ?: JsonObject(emptyMap())
 
-    private fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
+    fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
 
     private companion object {
         const val REFUSAL_QUIET_MILLIS = 4_000L

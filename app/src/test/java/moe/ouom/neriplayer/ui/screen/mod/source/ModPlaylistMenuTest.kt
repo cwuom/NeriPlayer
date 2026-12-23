@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,12 +12,14 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModTargetRow
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,19 +59,18 @@ class ModPlaylistMenuTest {
     @Test
     fun everyKindOpensWhereItBelongs() {
         val targets = ModTargetKind.entries.filter(ModTargetKind::savable).map { ModTarget("a.b", it, it.id, "名字 ${it.id}") }
-        val opened = mutableListOf<Any>()
+        val here = mutableListOf<ModPlaylist>()
+        val pages = mutableListOf<ModPageTarget>()
+        val opener = ModOpener({ here += it }) { _, page -> pages += page }
         rule.setContent {
-            MaterialTheme {
-                CompositionLocalProvider(LocalModPlaylistOpener provides { opened += it }, LocalModCollectionOpener provides { opened += it }) {
-                    val open = rememberModTargetOpener()
-                    Column { targets.forEach { target -> ModTargetRow(target, offlineMode = false) { open(target) } } }
-                }
-            }
+            MaterialTheme { Column { targets.forEach { target -> ModTargetRow(target, offlineMode = false) { opener.target(target) } } } }
         }
         targets.forEach { tap(it.title) }
-        val playlist = opened.first() as ModPlaylist
+        val playlist = here.single()
         assertEquals(listOf("playlist", "名字 playlist", false), listOf(playlist.id, playlist.title, playlist.editable))
-        assertEquals(targets.drop(1), opened.drop(1))
-        assertTrue(opened.size == 3)
+        fun JsonObject?.text(name: String) = this?.get(name)?.jsonPrimitive?.content
+        assertEquals("album" to "名字 album", pages.first().album.let { it.text("id") to it.text("title") })
+        assertEquals("artist" to "名字 artist", pages.last().artist.let { it.text("id") to it.text("name") })
+        assertEquals(2, pages.size)
     }
 }

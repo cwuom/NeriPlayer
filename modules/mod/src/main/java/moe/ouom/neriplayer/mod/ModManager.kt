@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.account.ModAccounts
+import moe.ouom.neriplayer.mod.audio.ModHome
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.broker.AccountOperations
@@ -227,6 +228,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     )
 
     val hooks: ModHooks = ModHooks(scope, runtime, logs)
+
+    /** 模组放在首页的分区。打开应用就会问，这时候不让它弹窗口 */
+    val home: ModHome = ModHome(store, registry.mods, environment.now) { modId ->
+        call(modId, "source.home", JsonObject(emptyMap()), ModPermission.Source)
+    }
 
     private val effects = EffectLedger(File(environment.directory, "effects.json"))
     private val settingWrites = Mutex()

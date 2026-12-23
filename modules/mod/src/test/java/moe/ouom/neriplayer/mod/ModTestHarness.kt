@@ -210,7 +210,7 @@ internal class FakeServices {
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
         override fun show(page: AppPage) { calls += "show:${page.id}" }
-        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.params}" }
+        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.album ?: target.artist ?: target.params}" }
         override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean =
             (answer != null).also { calls += "confirm:${removal.platform}:${removal.playlist}:${removal.songs.joinToString(",")}" }
     }

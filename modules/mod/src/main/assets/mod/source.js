@@ -225,6 +225,23 @@
       detail: wordOf(level, 'detail'), like: level.like == null ? null : String(level.like),
     })
     const LISTS = ['songs', 'albums', 'artists', 'playlists']
+    /** 只写了一个词的（例如 'songs'）没有标题，原样留着 */
+    const titled = (item) => (item?.title == null ? item : { ...item, title: wordOf(item, 'title') })
+    const sectionOf = (section) => {
+      const shown = titled(section)
+      if (shown?.more && shown.id == null) console.warn(`section "${shown.title ?? ''}" has more: true but no id, so nobody can open the rest of it`)
+      return shown
+    }
+    const sectionsOf = (answer) => {
+      if (Array.isArray(answer)) return answer.map(sectionOf)
+      return Array.isArray(answer?.items) ? { ...answer, items: answer.items.map(sectionOf) } : answer
+    }
+    /** 这几个方法的回答里还有标题，也按语言取一个 */
+    const WORDED = {
+      explore: sectionsOf,
+      home: sectionsOf,
+      artist: (page) => (Array.isArray(page?.tabs) ? { ...page, tabs: page.tabs.map(titled) } : page),
+    }
 
     const register = (definition) => {
       if (source) throw new Error('a mod can only register one source')
@@ -232,11 +249,12 @@
       const levels = (definition.qualities ?? []).map(levelOf)
       const methods = Object.keys(METHODS).filter((name) => typeof definition[name] === 'function')
       for (const name of methods) {
-        const run = (input) => METHODS[name]((...values) => definition[name](...values), input ?? {})
+        const ask = (input) => METHODS[name]((...values) => definition[name](...values), input ?? {})
+        const run = WORDED[name] ? async (input) => WORDED[name](await ask(input)) : ask
         handlers.set(`source.${name}`, login ? signedIn(run, !ONCE.has(name)) : run)
       }
       source = {
-        name: requireText(definition.name, 'source name'),
+        name: requireText(wordOf(definition, 'name'), 'source name'),
         icon: definition.icon == null ? null : iconOf(definition.icon),
         qualities: levels.map(({ id }) => id),
         levels: levels.filter(({ title }) => title),

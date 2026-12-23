@@ -24,6 +24,8 @@
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay`、`playback.quality`、`notification.text` 这类每首歌、每一行歌词都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform`、`queue.ending` 或者 `neri.player`。
 - `neri.gesture` 只用用户说到的地方和手势。要代替应用原来的操作才写 `replace: true`，并在说明里告诉用户哪个操作变了。跟着手指走的动画只有封面的 `drag` 有，由应用来画，样子用 `neri.ui.coverMotion` 改，拿不到坐标。
+- 写音源时，平台有的都接上：`searchKinds` 分类搜索，`artist`、`artistItems`、`album` 打开歌手页和专辑页，`tags` 和 `exploreMore` 用在探索页。歌曲的 `artists` 和 `album` 要带编号，用户才点得开。
+- `home` 的分区要有不变的 `id`，没登录时返回空数组，里面不能弹窗。
 - 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。平台支持的话优先写 `web` 或 `qr`，用户不用把密码交给模组。
 - 歌放不了时在 `url` 里抛出 `neri.source.refused({ reason, message, action })`，`message` 写给用户看，不要返回空地址。只有试听时返回 `preview`。`rejected` 里的地址刚才失败了，要换一个。断网和超时应用会自己重试，脚本里不要重试。
 - 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove`、`rename`、`delete`、`comment`、`played` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。

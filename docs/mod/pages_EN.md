@@ -266,7 +266,7 @@ Only what is on screen is drawn, so thousands of rows stay smooth. Give the entr
 
 ```js
 { title: 'About this artist', open: { page: 'artist', params: { artist } } }   // opened by the app
-{ title: 'Open the playlist', open: { playlist } }                             // a playlist of your source
+{ title: 'Open the playlist', open: { playlist } }                             // of your source, { album } or { artist } work too
 await page.open('artist', { artist })                                          // inside a function
 await neri.ui.openPage('artist', { artist })                                   // works in menus and buttons too
 ```

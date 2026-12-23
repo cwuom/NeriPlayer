@@ -213,10 +213,12 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 
 | Function | Appears in | Returns |
 |---|---|---|
-| `search(query, page)` | Search on the Explore page | A list of songs |
-| `explore()` | The Explore page | A list of sections |
-| `playlists()` | Its own tab in Library. With several sources, they share the "Mod" tab | A list of playlists |
-| `playlist(id, page)` | An opened playlist | A list of songs |
+| `search(query, page, kind)`, `suggest(text)` | Search on the Explore page | See [Search](#search) |
+| `explore({ tag, page })`, `exploreMore(section, page)` | The Explore page | See [Explore and Home](#explore-and-home) |
+| `home()` | Home | See [Explore and Home](#explore-and-home) |
+| `playlists()` | Its own tab in Library | A list of playlists |
+| `playlist(id, page)`, `album(id, page)` | An opened playlist or album | A list of songs, with a fuller header if you like |
+| `artist(id)`, `artistItems(id, tab, page)` | An opened artist | See [Artist and album pages](#artist-and-album-pages) |
 | `url(song, quality, request)` | Playback, downloads, preloading | A stream address |
 | `lyric(song)` | The player page | Lyrics |
 | `create(title)`, `add(id, songs)`, `remove(id, songs)` | Library, the menu of a song, the playlist page | See [Letting the user edit playlists](#letting-the-user-edit-playlists) |
@@ -230,7 +232,9 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 
 Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
 
-The user decides the order of the tabs by long-pressing and dragging them in Explore or Library. A mod cannot change its own position.
+Each source has its own tab in Explore and Library, with its `name` and `icon`. `icon` is an icon path, written as described in [Icons](#10-icons). The songs of this source also carry it on the player page and in lists to show where they come from. Without it, the app uses its own icon for mods.
+
+The user decides the order of the tabs by long-pressing and dragging them in Explore or Library. A mod cannot change its own position. The tab disappears when the mod is turned off and returns to its old place when the mod is turned on again.
 
 ### Songs and playlists
 
@@ -238,24 +242,109 @@ The user decides the order of the tabs by long-pressing and dragging them in Exp
 const toSong = (track) => ({
   id: String(track.id),            // required. Saved in the user's playlists and passed back unchanged years later
   title: track.title,              // required
-  artist: ['Artist One', 'Artist Two'],     // a string or an array
-  album: 'Album',
+  artists: [{ id: 'a1', name: 'Artist One' }, { id: 'a2', name: 'Artist Two' }],
+  album: { id: 'b1', title: 'Album' },
   durationMs: 215000,
   coverUrl: 'https://cdn.example.com/1.jpg',
+  badges: ['Preview', { text: 'Exclusive', tone: 'tertiary' }],
+  disabled: track.playable ? null : 'Not available in this region',
 })
 const toPlaylist = (list) => ({ id: list.id, title: list.name, description: '', coverUrl: list.cover, songCount: 30 })
 ```
 
 `id` matters most. Use the platform's own permanent ID. Do not use the position in a list, and do not put an address that expires in it. The host of the cover must be in the list of allowed hosts. Covers from other hosts are not shown.
 
-`explore()` returns a number of sections. Each section is a row of playlists or a group of songs:
+Everything except `id` and `title` can be left out:
+
+| Field | Meaning |
+|---|---|
+| `artists` | Artists with an ID. When you also write `artist()`, the menu of the song and the player page can open the artist page. Without an ID use `artist`, a string or an array |
+| `album` | As `{ id, title }`, and with `album()`, the menu of the song can open the album page. Without an ID write a string |
+| `badges` | Small labels next to the title. You decide what they say. At most 3, each with at most 16 characters. `tone` can be `primary`, `secondary`, `tertiary` or `error`, and the colors follow the theme of the user |
+| `disabled` | The reason why this song cannot be played. The song is dimmed, a tap shows this text, and the song never enters the play queue |
+
+These fields are saved with the song in the play queue and in playlists, so they are still there after the app is opened again.
+
+### Search
 
 ```js
-explore: async () => [
-  { title: 'Recommended playlists', type: 'playlists', items: lists.map(toPlaylist) },
-  { title: 'New songs', type: 'songs', items: tracks.map(toSong) },
-]
+searchKinds: ['songs', 'albums', 'artists', 'playlists', { id: 'live', title: 'Live', type: 'songs' }],
+
+async search(query, page, kind) {
+  const result = await api('/search', { q: query, page, type: kind })
+  return { items: result.items.map(CONVERT[kind]), hasMore: result.hasMore }
+},
+
+suggest: async (text) => (text ? api('/suggest', { q: text }) : api('/hot')),
 ```
+
+`searchKinds` are the kinds the user can switch between above the results. The four ready-made names use the titles of the app. For your own, write `{ id, title, type }`. `type` says what the list holds, and without it the list holds songs. `kind` is the `id` the user chose, and each kind has its own pages. Without `searchKinds`, only songs are searched.
+
+`suggest` returns the words below the search field, at most 20. Before the user types anything, `text` is empty, and you can return popular searches.
+
+An album is `{ id, title, artist, artists, coverUrl, description, songCount, date, badges }`, and an artist is `{ id, name, coverUrl, detail }`. `detail` is the small line below the name.
+
+### Artist and album pages
+
+```js
+async artist(id) {
+  const info = await api(`/artists/${id}`)
+  return {
+    name: info.name,
+    coverUrl: info.avatar,
+    backdropUrl: info.banner,                  // the large picture of the header, the portrait by default
+    description: info.bio,
+    facts: ['1.2M followers', '86 songs'],     // at most 6
+    tabs: ['songs', 'albums', { id: 'live', title: 'Live', type: 'songs' }],
+  }
+},
+artistItems: async (id, tab, page) => toPage(await api(`/artists/${id}/${tab}`, { page }), CONVERT[tab]),
+
+async album(id, page) {
+  const info = await api(`/albums/${id}`, { page })
+  return { items: info.tracks.map(toSong), hasMore: info.hasMore, description: info.about, date: info.released }
+},
+```
+
+Both pages open from search results, from the menu of a song and from the player page, and look like the built-in ones. When a song has several artists, the app lets the user choose one first. `tabs` holds at most 8 entries, written like `searchKinds`. Without it, the tabs are songs and albums.
+
+Besides the songs, `album()` and `playlist()` can fill in the header on the first page. Whatever you leave out stays as it was in the list. An album takes `title`, `artist`, `artists`, `coverUrl`, `description`, `songCount`, `date` and `badges`. A playlist takes `title`, `description`, `coverUrl`, `songCount`, `creator`, `playCount`, `saved` and `editable`.
+
+Your own pages can open them too, see [Opening other pages](./pages_EN.md#6-opening-other-pages).
+
+### Explore and Home
+
+```js
+tags: ['Pop', 'Folk', { id: 'jp', title: 'Japanese' }],
+
+async explore({ tag, page }) {
+  if (tag) return { items: await sectionsOf(tag, page), hasMore: page < 5 }
+  return [
+    { id: 'daily', title: 'Recommended playlists', type: 'playlists', more: true, items: lists.map(toPlaylist) },
+    { title: 'New songs', type: 'songs', items: tracks.map(toSong) },
+    { title: 'Popular artists', type: 'artists', items: singers.map(toArtist) },
+  ]
+},
+exploreMore: async (section, page) => toPage(await api(`/more/${section}`, { page }), section === 'daily' ? toPlaylist : toSong),
+```
+
+`explore()` returns a number of sections, at most 20 at a time. Each section is a row of playlists, albums or artists, or a group of songs. Without `type` it holds playlists. `tags` are the choices at the top, and `tag` is `null` while the user has chosen none.
+
+When a chosen tag returns only one section, it fills the page as a list. Return the same `id` or title for the following pages, and what is new is added below. With several sections each one is a row, and a section that is already there does not grow, so give new sections when the user reaches the end.
+
+The `name` of the source, tags, search kinds, the tabs of an artist and the `title` of a section can be written per language, such as `'title:en': 'Daily'`, which is used while the app is in English.
+
+With an `id` and `more: true`, the title of a section opens the whole list. `exploreMore` returns its content, which has the same type as the section.
+
+```js
+home: async () => [
+  { id: 'today', title: 'Daily songs', type: 'songs', more: true, items: (await api('/daily')).map(toSong) },
+],
+```
+
+`home()` is written like the sections of `explore()`, and its content appears on the Home page of the app. Each section is listed in **Settings → Personalization → Home sections**, where the user can move and hide it. New sections come after "Continue". The app remembers the place by `id`, so write an `id` and never change it.
+
+The content of Home is saved. When the app opens, it shows the last content first and asks again after 30 minutes. When the user pulls Home down, it asks right away. The user may not be using your mod at that moment, so `home()` cannot open dialogs. If the user is not signed in, return an empty array and do not throw an error.
 
 ### Stream addresses
 

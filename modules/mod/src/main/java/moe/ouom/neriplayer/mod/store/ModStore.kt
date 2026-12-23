@@ -184,6 +184,9 @@ internal enum class ModFile(val fileName: String) {
     Settings("settings.json"),
     Data("data.json"),
 
+    /** 上次放在首页的几个分区，打开应用时先显示它 */
+    HomeSections("home-sections.json"),
+
     /** 哪些收藏已经和平台对上了，模组读不到 */
     Likes("likes.json"),
 

@@ -48,11 +48,13 @@ internal fun LazyGridScope.addInternationalHome(
     actions: InternationalHomeActions
 ) {
     val ui = env.ui
-    val sections = env.arrangement.order(ui.internationalHomeLayout.visibleSections)
+    val shown = ui.internationalHomeLayout.visibleSections
+    val sections = env.arrangement.order(env.mods.order(ui.internationalHomeLayout.order, shown::contains))
     val feed = ui.ytMusicHomeShelves
     val accessible = env.showOnlineFeeds && ui.youtubeHomeEnabled
-    val firstOnlineSection = sections.firstOrNull { it != InternationalHomeSectionIds.CONTINUE }
+    val firstOnlineSection = sections.firstOrNull { it != InternationalHomeSectionIds.CONTINUE && it in shown }
     for (section in sections) {
+        if (env.mods.add(this, section, env)) continue
         if (section == InternationalHomeSectionIds.CONTINUE) {
             addHomeContinueBlock(env)
             continue
@@ -105,7 +107,7 @@ internal fun LazyGridScope.addInternationalHome(
             HomeFeedMessage(ui.youTubeHomeLoadMoreError.asString(), actions.onRetryContinuation)
         }
     }
-    if (!env.showContinue && firstOnlineSection == null) fullRow(env.registerKey("international:no-history")) {
+    if (!env.showContinue && firstOnlineSection == null && env.mods.isEmpty) fullRow(env.registerKey("international:no-history")) {
         Text(stringResource(R.string.international_home_no_history), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

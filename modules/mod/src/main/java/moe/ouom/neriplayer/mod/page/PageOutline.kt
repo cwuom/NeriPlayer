@@ -160,7 +160,10 @@ internal object PageOutline {
 
     /** 点了会由应用打开什么 */
     fun describe(target: ModPageTarget): JsonObject = buildJsonObject {
-        if (target.playlist != null) put("playlist", target.playlist) else {
+        target.playlist?.let { put("playlist", it) }
+        target.album?.let { put("album", it) }
+        target.artist?.let { put("artist", it) }
+        if (!target.isNative) {
             put("page", target.page)
             put("params", target.params)
         }

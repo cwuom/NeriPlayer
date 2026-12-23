@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import org.burnoutcrew.reorderable.detectReorder
@@ -231,13 +232,7 @@ internal fun queueArtworkUrl(url: String?): String? = url?.takeIf { it.isNotBlan
 @Composable
 private fun QueueRowSongText(song: SongItem, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(
-            text = song.displayName(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(2.dp))
         Text(
             text = song.displayArtist(),

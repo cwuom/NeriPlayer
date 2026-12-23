@@ -1193,6 +1193,7 @@
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState",
       "moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle",
@@ -1230,7 +1231,10 @@
     "excluded_packages": [
       "moe.ouom.neriplayer.platform.bilibili.api.",
       "moe.ouom.neriplayer.platform.bilibili.auth."
-    ]
+    ],
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+    }
   },
   {
     "name": "platform-bilibili-auth",
@@ -1568,6 +1572,7 @@
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
       "moe.ouom.neriplayer.data.model.NeteaseArtistSummary",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
@@ -1608,7 +1613,8 @@
     ],
     "reasons": {
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
-      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下"
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
     }
   },
   {
@@ -2384,6 +2390,7 @@
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient",
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong",
       "moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo",
       "moe.ouom.neriplayer.data.model.comments.CommentEmote",
@@ -2405,7 +2412,10 @@
       "org.json.JSONObject"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+    }
   },
   {
     "name": "platform-lyrics-provider",
