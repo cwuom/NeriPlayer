@@ -106,7 +106,7 @@ struct SettingsTests {
         #expect(content.streamingPlatforms == [.netease, .bilibili, .youtube])
         #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
         content.region = .international
-        #expect(content.searchPlatforms(hasServer: true) == [.youtube, .netease, .bilibili, .subsonic, .local])
+        #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.youtube, .netease, .bilibili, .subsonic, .local])
         #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
     }
 
@@ -115,12 +115,13 @@ struct SettingsTests {
         var content = ContentSettings()
         content.region = .mainland
         content.setSearchOrder([.local, .youtube, .netease, .bilibili])
-        #expect(content.searchPlatforms(hasServer: true) == [.local, .youtube, .netease, .bilibili, .subsonic])
+        #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.local, .youtube, .netease, .bilibili, .subsonic])
         content.usesYouTube = false
-        #expect(content.searchPlatforms(hasServer: false) == [.local, .netease, .bilibili])
+        #expect(content.searchPlatforms(hasServer: false, hasMods: false) == [.local, .netease, .bilibili])
         content.setSearchOrder([.bilibili, .local, .netease])
         content.usesYouTube = true
-        #expect(content.searchPlatforms(hasServer: false) == [.bilibili, .youtube, .local, .netease])
+        #expect(content.searchPlatforms(hasServer: false, hasMods: false) == [.bilibili, .youtube, .local, .netease])
+        #expect(content.searchPlatforms(hasServer: false, hasMods: true).contains(.mod))
     }
 
     @Test func proxyAddressesAreChecked() throws {
