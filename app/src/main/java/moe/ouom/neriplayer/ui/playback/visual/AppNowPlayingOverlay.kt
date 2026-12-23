@@ -43,9 +43,11 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.colorOver
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
@@ -68,7 +70,8 @@ internal data class NowPlayingOverlayTheme(
     val colorSpec: ColorSpec.SpecVersion,
     val uiStyle: UiStyle = UiStyle.Material,
     val liquidGlass: Boolean = false,
-    val enhancedEffects: Boolean = false
+    val enhancedEffects: Boolean = false,
+    val mod: ModTheme? = null
 )
 
 internal data class NowPlayingThemeSelection(
@@ -79,15 +82,18 @@ internal data class NowPlayingThemeSelection(
 internal fun selectNowPlayingOverlayTheme(
     theme: NowPlayingOverlayTheme,
     coverUrl: String?
-): NowPlayingThemeSelection = NowPlayingThemeSelection(
-    seedColorHex = if (theme.dynamicColorEnabled) {
-        theme.activeCoverSeedHex ?: theme.seedColorHex
-    } else {
-        theme.seedColorHex
-    },
-    useSystemDynamic = theme.dynamicColorEnabled &&
-        theme.activeCoverSeedHex == null && coverUrl == null
-)
+): NowPlayingThemeSelection {
+    theme.mod?.colorOver(theme.activeCoverSeedHex)?.let { return NowPlayingThemeSelection(it, useSystemDynamic = false) }
+    return NowPlayingThemeSelection(
+        seedColorHex = if (theme.dynamicColorEnabled) {
+            theme.activeCoverSeedHex ?: theme.seedColorHex
+        } else {
+            theme.seedColorHex
+        },
+        useSystemDynamic = theme.dynamicColorEnabled &&
+            theme.activeCoverSeedHex == null && coverUrl == null
+    )
+}
 
 internal data class NowPlayingOverlayBackground(
     val blurEnabled: Boolean,
