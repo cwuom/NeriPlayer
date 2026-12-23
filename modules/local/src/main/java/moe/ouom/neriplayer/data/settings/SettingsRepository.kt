@@ -702,13 +702,7 @@ class SettingsRepository(private val context: Context) {
     val libraryTabOrderFlow: Flow<List<String>> =
         autoSettingsRepository.libraryTabOrderFlow.map(::parseTabOrder).distinctUntilChanged()
 
-    /** 探索页来源的自定义顺序，空列表表示跟随默认顺序。 */
-    val exploreSourceOrderFlow: Flow<List<String>> =
-        autoSettingsRepository.exploreSourceOrderFlow.map(::parseTabOrder).distinctUntilChanged()
-
-    /** 模组音源的自定义顺序，存的是模组编号。 */
-    val modSourceOrderFlow: Flow<List<String>> =
-        autoSettingsRepository.modSourceOrderFlow.map(::parseTabOrder).distinctUntilChanged()
+    val sourceOrders = SourceOrderSettings(autoSettingsRepository)
 
     val playbackFadeInFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_FADE_IN] ?: true }
@@ -1538,14 +1532,6 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.setLibraryTabOrder(order.joinToString(","))
     }
 
-    suspend fun setExploreSourceOrder(order: List<String>) {
-        autoSettingsRepository.setExploreSourceOrder(order.joinToString(","))
-    }
-
-    suspend fun setModSourceOrder(order: List<String>) {
-        autoSettingsRepository.setModSourceOrder(order.joinToString(","))
-    }
-
     suspend fun setHomeTrendingOrder(order: List<String>) {
         autoSettingsRepository.setHomeTrendingOrder(
             encodeHomeSectionOrder(order.ifEmpty { HomeTrendingSubSectionIds.DEFAULT_ORDER })
@@ -2002,6 +1988,3 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
 }
 
 private fun <T : Any> Preferences.valueOr(key: Preferences.Key<T>, fallback: T): T = this[key] ?: fallback
-
-private fun parseTabOrder(raw: String): List<String> =
-    raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()

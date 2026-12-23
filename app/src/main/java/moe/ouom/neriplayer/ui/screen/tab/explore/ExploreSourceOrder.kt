@@ -104,7 +104,7 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val musicServerEnabled = rememberMusicServerSearchEnabled()
     val modsEnabled = rememberModSources(*ModExploreMethods).isNotEmpty()
-    val customOrder by settings.exploreSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
+    val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
     return remember(isInternational, youtubeEnabled, musicServerEnabled, modsEnabled, customOrder) {
         ExploreSourceOrder(
             sources = exploreSearchSourceDisplayOrder(
@@ -114,9 +114,9 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = exploreSourceOrderAfterReorder(isInternational, customOrder, reordered)
-                order != null && saveTabOrder("ExploreSourceOrder") { settings.setExploreSourceOrder(order) }
+                order != null && saveTabOrder("ExploreSourceOrder") { settings.sourceOrders.setExploreSourceOrder(order) }
             },
-            reset = { saveTabOrder("ExploreSourceOrder") { settings.setExploreSourceOrder(emptyList()) } }
+            reset = { saveTabOrder("ExploreSourceOrder") { settings.sourceOrders.setExploreSourceOrder(emptyList()) } }
         )
     }
 }

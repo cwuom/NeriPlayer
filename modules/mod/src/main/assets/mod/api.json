@@ -534,7 +534,7 @@
     "#qualities": [
       {"name": "standard", "zh": "标准", "en": "Standard"}, {"name": "high", "zh": "高", "en": "High"}, {"name": "lossless", "zh": "无损", "en": "Lossless"}, {"name": "hires", "zh": "高解析", "en": "Hi-Res"}
     ],
-    "#languages": [{"name": "zh", "zh": "简体中文", "en": "Simplified Chinese"}, {"name": "zh-TW", "zh": "繁体中文", "en": "Traditional Chinese"}, {"name": "en", "zh": "英文", "en": "English"}, {"name": "*", "zh": "其他全部语言", "en": "Every other language"}],
+    "#languages": [{"name": "zh", "zh": "简体中文", "en": "Simplified Chinese"}, {"name": "zh-TW", "zh": "繁体中文", "en": "Traditional Chinese"}, {"name": "en", "zh": "英文", "en": "English"}, {"name": "ja", "zh": "日语", "en": "Japanese"}, {"name": "ko", "zh": "韩语", "en": "Korean"}, {"name": "es", "zh": "西班牙语", "en": "Spanish"}, {"name": "pt", "zh": "葡萄牙语", "en": "Portuguese"}, {"name": "fr", "zh": "法语", "en": "French"}, {"name": "de", "zh": "德语", "en": "German"}, {"name": "it", "zh": "意大利语", "en": "Italian"}, {"name": "ru", "zh": "俄语", "en": "Russian"}, {"name": "tr", "zh": "土耳其语", "en": "Turkish"}, {"name": "id", "zh": "印尼语", "en": "Indonesian"}, {"name": "vi", "zh": "越南语", "en": "Vietnamese"}, {"name": "th", "zh": "泰语", "en": "Thai"}, {"name": "*", "zh": "其他全部语言", "en": "Every other language"}],
     "#ciphers": [{"name": "aes-128-cbc"}, {"name": "aes-256-cbc"}, {"name": "aes-128-ecb"}, {"name": "aes-256-ecb"}, {"name": "aes-128-ctr"}, {"name": "aes-256-ctr"}, {"name": "aes-128-gcm"}, {"name": "aes-256-gcm"}],
     "#digests": [{"name": "md5"}, {"name": "sha1"}, {"name": "sha256"}, {"name": "sha512"}],
     "#paddings": [{"name": "pkcs1", "zh": "默认", "en": "The default"}, {"name": "oaep", "zh": "OAEP，SHA-1", "en": "OAEP with SHA-1"}, {"name": "none", "zh": "不填充", "en": "No padding"}],
