@@ -58,15 +58,14 @@ internal class LibraryShelves(private val entries: List<ShelvedSong>) {
     /** 同一张专辑既有导入的文件又有平台上的歌时合成一张，文件夹不同的两份文件仍然分开 */
     private val albums: Map<String, List<LocalAlbumSummary>> by lazy {
         val summaries = LibraryRules.albums(items.filter { byKey.getValue(it.mediaUri!!).song.canHaveAlbum }, ::tagsOf, ::directoryOf)
-        val groups = LinkedHashMap<String, MutableList<LocalAlbumSummary>>()
-        summaries.forEach { album ->
-            val name = "${normalized(album.title)}\n${normalized(album.artist)}"
-            val isLocal = album.songs.any { it.localFilePath != null }
-            val twin = groups[name]?.takeIf { group -> !isLocal || group.none { it.songs.any { song -> song.localFilePath != null } } }
-            if (twin != null) twin += album else groups[if (name in groups) "$name\n${album.key}" else name] = mutableListOf(album)
-        }
-        groups
+        // 有文件的带上文件夹，两份同名的先后换了位置时，打开着的页面不会变成另一张
+        fun keyOf(album: LocalAlbumSummary) = "${nameOf(album)}\n${album.key}"
+        fun hasFiles(album: LocalAlbumSummary) = album.songs.any { it.localFilePath != null }
+        val twins = summaries.filter(::hasFiles).asReversed().associate { nameOf(it) to keyOf(it) }
+        summaries.groupBy { if (hasFiles(it)) keyOf(it) else twins[nameOf(it)] ?: nameOf(it) }
     }
+
+    private fun nameOf(album: LocalAlbumSummary) = "${normalized(album.title)}\n${normalized(album.artist)}"
 
     private val tree by lazy { LibraryRules.folders(items.filter { it.localFilePath != null }, ::directoryOf) }
 
@@ -93,7 +92,8 @@ internal class LibraryShelves(private val entries: List<ShelvedSong>) {
 
     /** [key] 为空时按名字和歌手找；合辑没有统一的歌手，里面有这位歌手的歌就算 */
     fun album(key: String, name: String, artist: String): LibraryAlbumPage {
-        val found = albums[key.ifEmpty { "${normalized(name)}\n${normalized(artist)}" }] ?: albums.values.firstOrNull { summaries ->
+        val named = "${normalized(name)}\n${normalized(artist)}"
+        val found = albums[key] ?: albums.values.firstOrNull { nameOf(it.first()) == named } ?: albums.values.firstOrNull { summaries ->
             normalized(summaries.first().title) == normalized(name) &&
                 summaries.flatMap(::songsOf).any { song -> song.shelfArtists().any { normalized(it) == normalized(artist) } }
         }.orEmpty()

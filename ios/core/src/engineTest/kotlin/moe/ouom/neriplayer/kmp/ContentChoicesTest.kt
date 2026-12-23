@@ -11,6 +11,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.engine.network.NetworkRules
 import moe.ouom.neriplayer.engine.youtube.CatalogRules
+import moe.ouom.neriplayer.kmp.model.AudioQuality
+import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.youtube.ContentChoices
@@ -55,7 +57,7 @@ class ContentChoicesTest {
     fun nothingIsSentWhenYouTubeIsOff() = runTest {
         choices = ContentChoices(usesYouTube = false)
         assertEquals(ErrorKind.UNAVAILABLE, assertFailsWith<NeriException> { shown() }.kind)
-        assertEquals(ErrorKind.UNAVAILABLE, assertFailsWith<NeriException> { api.player("abc") }.kind)
+        assertEquals(ErrorKind.UNAVAILABLE, assertFailsWith<NeriException> { api.resolve(song("abc", platform = Platform.YOUTUBE), AudioQuality.HIGH) }.kind)
         assertTrue(http.requests.isEmpty())
     }
 

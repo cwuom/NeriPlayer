@@ -199,11 +199,11 @@ class MusicCore internal constructor(
         skips = videoSkips.source,
         watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
         journal = object : PlaybackJournal {
-            override suspend fun recordPlay(song: Song) = library.recordPlay(song)
-            override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) {
-                statistics.record(song, heardMs, session)
+            override suspend fun recordPlay(song: Song) {
+                library.recordPlay(song)
                 sync.syncHistory()
             }
+            override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = statistics.record(song, heardMs, session)
             override suspend fun save(name: String, value: String?) = library.setValue(name, value)
             override suspend fun load(name: String): String? = library.value(name)
             override suspend fun rememberPosition(song: Song, positionMs: Long) = library.rememberPosition(song, positionMs)
@@ -228,7 +228,7 @@ class MusicCore internal constructor(
     val files: SongFiles = SongFiles(lyricsRepository)
 
     /** 给一整张歌单的文件补歌词和封面 */
-    val curation: SongCuration = SongCuration(scope, library, lyricsRepository, edits) { player.state.value.song?.key }
+    val curation: SongCuration = SongCuration(scope, library, lyricsRepository, edits, libraryContext::notifyChanged) { player.state.value.song?.key }
 
     /** 听着歌声给歌词补上逐字时间 */
     val wordTimings: WordTimings = WordTimings(database, libraryContext.now)
@@ -666,6 +666,8 @@ class MusicCore internal constructor(
                 // 漫游的状态只允许在主线程改
                 withContext(mainDispatcher) { roaming.stop() }
                 accounts.value = accounts.value.copy(netease = null)
+                // 只收藏到网易云时，红心要换回本机的
+                showFavorites()
             }
             Platform.BILIBILI -> {
                 bili.setCookies(emptyMap())
@@ -777,6 +779,10 @@ class MusicCore internal constructor(
     // endregion
 
     // region 曲库
+
+    /** 本机“我喜欢的音乐”里有哪些歌，不管红心现在按哪边显示 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun localFavoriteKeys(): Set<String> = guarded { library.favoriteKeys() }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavorite(song: Song, favorite: Boolean) = guarded {

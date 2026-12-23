@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.netease.api.auth
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.netease.auth.NeteaseYdDeviceSnapshot
+import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -51,6 +52,13 @@ class NeteasePhoneLoginClientTest {
         assertTrue(server.requests.all { it.header("Origin") == "https://music.163.com" })
         assertEquals(2, snapshots)
         assertTrue(transport.currentCookies().isEmpty())
+    }
+
+    @Test
+    fun `the password is hashed before it is sent`() {
+        val params = buildNeteasePasswordLoginParams(NeteasePhoneNumber("86", "13800138000"), "secret")
+        assertEquals(NeteaseCrypto.md5Hex("secret"), params["password"])
+        assertFalse(params.values.contains("secret"))
     }
 
     @Test

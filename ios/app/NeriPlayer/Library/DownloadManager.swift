@@ -190,14 +190,17 @@ final class DownloadManager {
     /// 一次查一批，没有文件的不在里面
     func files(of songs: [Song]) async -> [String: SongFileWriter.Target] {
         let records = Dictionary((try? await core.downloads())?.map { ($0.song.key, $0.fileName) } ?? []) { first, _ in first }
-        var found: [String: SongFileWriter.Target] = [:]
-        for song in songs {
-            let url: URL
-            if let path = song.relativePath, !song.isRemote { url = LocalLibrary.documents.appending(path: path) }
-            else if let name = records[song.key] { url = Self.folder.appending(path: name) } else { continue }
-            if FileManager.default.fileExists(atPath: url.path) { found[song.key] = .init(url: url, isDownload: song.isRemote) }
-        }
-        return found
+        // 几千首逐个问文件系统，不能占着界面
+        return await Task.detached(priority: .userInitiated) {
+            var found: [String: SongFileWriter.Target] = [:]
+            for song in songs {
+                let url: URL
+                if let path = song.relativePath, !song.isRemote { url = LocalLibrary.documents.appending(path: path) }
+                else if let name = records[song.key] { url = Self.folder.appending(path: name) } else { continue }
+                if FileManager.default.fileExists(atPath: url.path) { found[song.key] = .init(url: url, isDownload: song.isRemote) }
+            }
+            return found
+        }.value
     }
 
     func delete(_ song: Song) async throws {

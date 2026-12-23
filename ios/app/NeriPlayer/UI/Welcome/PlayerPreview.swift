@@ -98,8 +98,7 @@ struct PlayerPreview: View {
         .animation(Motion.gentle, value: app.settings.lyrics)
         .onChange(of: isPlaying) { _, isPlaying in
             // 暂停时记住放到哪里，接着放时从那里走
-            began = isPlaying ? Date.now.addingTimeInterval(-held) : began
-            if !isPlaying { held = position(.now) }
+            if isPlaying { began = Date.now.addingTimeInterval(-held) } else { held = elapsed(.now) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("实机预览")
@@ -108,8 +107,10 @@ struct PlayerPreview: View {
     @State private var held = 0.0
 
     private func position(_ date: Date) -> Double {
-        isPlaying ? date.timeIntervalSince(began).truncatingRemainder(dividingBy: PlayerSample.duration) : held
+        isPlaying ? elapsed(date) : held
     }
+
+    private func elapsed(_ date: Date) -> Double { date.timeIntervalSince(began).truncatingRemainder(dividingBy: PlayerSample.duration) }
 
     private func cover(_ side: CGFloat) -> some View {
         Image(uiImage: PlayerSample.artwork ?? UIImage()).resizable().scaledToFit()

@@ -89,12 +89,12 @@ class CloudSync internal constructor(
         }
     }
 
-    /** 听完一段以后，离上次同步至少过这么久才再传一次；0 是每次听完都传 */
+    /** 听到新的一首时，离上次同步至少过这么久才再传一次；0 是每首都传 */
     var historyIntervalMinutes: Int = DEFAULT_HISTORY_MINUTES
 
-    /** 听歌记录变了 */
+    /** 又听了一首。正在同步时不排队，不然网慢时会越攒越多 */
     internal fun syncHistory() {
-        if (context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
+        if (lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
         scope.launch { runAutomatic() }
     }
 

@@ -39,7 +39,15 @@ final class AppSettings {
     /// 同意的是哪一版使用说明，0 是还没同意过
     var acceptedStatement: Int { didSet { store.set(acceptedStatement, forKey: Key.acceptedStatement) } }
     var hasConsented: Bool { acceptedStatement >= Statement.version }
-    var searchPlatform: Platform { didSet { store.set(searchPlatform.name, forKey: Key.searchPlatform) } }
+    /// 没选过时跟着地区走
+    var searchPlatform: Platform {
+        get { chosenSearchPlatform ?? content.streamingPlatforms[0] }
+        set {
+            chosenSearchPlatform = newValue
+            store.set(newValue.name, forKey: Key.searchPlatform)
+        }
+    }
+    private var chosenSearchPlatform: Platform?
 
     /// 0 是不留，-1 是不限制
     static let cacheChoices = [0, 256, 512, 1024, 2048, 5120, 10240, -1]
@@ -78,7 +86,7 @@ final class AppSettings {
         hasOnboarded = store.bool(forKey: Key.onboarded)
         acceptedStatement = store.integer(forKey: Key.acceptedStatement)
         let saved = store.string(forKey: Key.searchPlatform)
-        searchPlatform = Platform.entries.first { $0.name == saved } ?? content.streamingPlatforms[0]
+        chosenSearchPlatform = Platform.entries.first { $0.name == saved }
     }
 
     private func save(_ value: some Encodable, _ key: String) { store.set(try? JSONEncoder().encode(value), forKey: key) }
@@ -147,6 +155,7 @@ final class AppSettings {
         syncsNeteasePlaylists = fresh.syncsNeteasePlaylists
         historySyncMinutes = fresh.historySyncMinutes
         content = fresh.content
+        chosenSearchPlatform = nil
         network = fresh.network
         insight = fresh.insight
         remembersSearches = fresh.remembersSearches

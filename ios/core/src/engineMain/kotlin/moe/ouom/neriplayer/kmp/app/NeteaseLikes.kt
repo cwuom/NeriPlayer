@@ -75,8 +75,10 @@ class NeteaseLikes internal constructor(
     internal suspend fun setCloudOnly(songId: Long, liked: Boolean) {
         mutex.withLock {
             val user = requireUser()
+            // 启动时可能没读成。不先补上，改完以后界面上的红心会按空名单全灭掉
+            val ids = cloudOnly?.takeIf { it.first == user }?.second ?: withContext(Dispatchers.Default) { cloud.likedIds(user).toHashSet() }
             netease.setLiked(songId.toString(), liked)
-            cloudOnly?.takeIf { it.first == user }?.let { (_, ids) -> cloudOnly = user to if (liked) ids + songId else ids - songId }
+            cloudOnly = user to if (liked) ids + songId else ids - songId
         }
         onChange()
     }

@@ -30,6 +30,8 @@ import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.lyricSource
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationCoordinator
@@ -157,6 +159,7 @@ class SongCuration internal constructor(
     private val library: LibraryStore,
     private val lyrics: LyricsRepository,
     private val edits: SongEditStore,
+    private val refresh: () -> Unit,
     private val playingKey: () -> String?
 ) {
     private var files: CurationFiles? = null
@@ -206,12 +209,16 @@ class SongCuration internal constructor(
         }
 
         override suspend fun resetSessionCaches() { files?.clear() }
-        override fun notifyFinished(applied: Int, failed: Int) { files?.finished(applied, failed) }
+        override fun notifyFinished(applied: Int, failed: Int) {
+            if (applied > 0) refresh()
+            files?.finished(applied, failed)
+        }
         override fun loadOptions(): LocalCurationOptions? = stored
 
         override fun saveOptions(options: LocalCurationOptions) {
             stored = options
-            scope.launch { library.setValue(OPTIONS, LenientJson.encodeToString(StoredOptions.serializer(), StoredOptions(options))) }
+            // 没存上也不要紧，下次从默认的开始
+            scope.launch { runCatchingApi { library.setValue(OPTIONS, LenientJson.encodeToString(StoredOptions.serializer(), StoredOptions(options))) } }
         }
     }
 
@@ -222,13 +229,13 @@ class SongCuration internal constructor(
     val isBusy: Boolean get() = coordinator.isBusy
 
     /** 上次选的，没有选过时是默认的 */
-    @Throws(CancellationException::class)
-    suspend fun options(): LocalCurationOptions {
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun options(): LocalCurationOptions = guarded {
         if (stored == null) {
             stored = library.value(OPTIONS)
                 ?.let { runCatching { LenientJson.decodeFromString(StoredOptions.serializer(), it) }.getOrNull() }?.toOptions()
         }
-        return coordinator.lastOptions()
+        coordinator.lastOptions()
     }
 
     /** 已经有一批在跑，或者没有要做的事时返回 false */
@@ -269,7 +276,7 @@ class SongCuration internal constructor(
             lyric = lyric.lyrics, translation = lyric.translatedLyrics.orEmpty(), romanization = lyric.romanizedLyrics?.ifBlank { null },
             lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }
         )
-        if (after != before) runCatchingApi { edits.save(song, after) }
+        if (after != before) runCatchingApi { edits.save(song, after, isQuiet = true) }
     }
 
     private suspend fun <T> ask(missing: T, call: CurationFiles.((T) -> Unit) -> Unit): T {

@@ -30,15 +30,14 @@ struct CurationSheet: View {
     }
 }
 
-/// 列表右上角的入口。在后台跑的时候显示进度，可以随时点回来看
+/// 列表右上角的入口。在后台跑的时候显示进度，可以随时点回来看。面板由页面自己弹，跑完后按钮不在了也不会跟着关掉
 struct CurationButton: View {
-    let songs: [Song]
+    let open: () -> Void
     @Environment(AppModel.self) private var app
-    @State private var isOpen = false
 
     var body: some View {
         let state = app.curation.state, isRunning = app.curation.isRunning
-        Button { isOpen = true } label: {
+        Button(action: open) {
             if let state, isRunning {
                 ProgressView(value: state.fraction).progressViewStyle(RingProgress())
             } else {
@@ -46,7 +45,6 @@ struct CurationButton: View {
             }
         }
         .accessibilityLabel("词图管理")
-        .sheet(isPresented: $isOpen) { CurationSheet(songs: songs) }
     }
 }
 

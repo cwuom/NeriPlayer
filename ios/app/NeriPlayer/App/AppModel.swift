@@ -65,6 +65,9 @@ final class AppModel {
     private(set) var dislikes: [Dislike] = []
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
+    @ObservationIgnored private var knownFavorites: Set<String>?
+    /// 自动那次没有对成，等有网时再来
+    @ObservationIgnored private var needsLikesSync = false
     private(set) var isOnCellular = false
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false
@@ -150,6 +153,7 @@ final class AppModel {
             AppLog.app.error("start failed: \(error.localizedDescription, privacy: .public)")
             return
         }
+        knownFavorites = try? await core.localFavoriteKeys()
         isReady = true
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
@@ -157,6 +161,7 @@ final class AppModel {
         // 小组件和邀请链接在等启动完成，新歌再多也不能让它们等着扫描
         Task {
             await downloads.restore()
+            await Task.detached(priority: .utility) { AudioTags.removeLeftovers(under: LocalLibrary.documents) }.value
             _ = try? await local.scan()
         }
     }
@@ -180,7 +185,7 @@ final class AppModel {
         case .pause: if player.isPlaying { player.togglePlay() }
         case .next: player.next()
         case .previous: player.previous()
-        case .favorite: if let song = player.song { try? await core.setFavorite(song: song, favorite: !isFavorite(song)) }
+        case .favorite: if let song = player.song { try? await setFavorite(song, !isFavorite(song)) }
         case .shuffleFavorites: await shuffleFavorites()
         }
         // 状态经过核心再回来要一小会儿
@@ -258,6 +263,7 @@ final class AppModel {
 
     private func libraryChanged(_ revision: Int64) {
         libraryRevision = revision
+        if isReady { Task { await downloadNewFavorites() } }
         Task {
             if let saved = try? await core.savedCollections() {
                 let keys = Set(saved.map(\.key))
@@ -289,14 +295,24 @@ final class AppModel {
     }
 
     private func favoritesChanged(_ keys: Set<String>) {
-        let added = keys.subtracting(favorites)
         favorites = keys
         surfaces?.changed()
-        // 启动时整份读进来的不算新加的
-        guard isReady, settings.download.autoFavorites, !added.isEmpty else { return }
-        Task {
-            guard let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
-            downloads.add(songs.filter { added.contains($0.key) }, wifiOnly: true)
+    }
+
+    /// 看的是本机的歌单而不是界面上的红心：换收藏位置、读到账号里的收藏时，红心会整批变，那些不是新加的
+    private func downloadNewFavorites() async {
+        guard let keys = try? await core.localFavoriteKeys() else { return }
+        let added = knownFavorites.map { keys.subtracting($0) } ?? []
+        knownFavorites = keys
+        guard settings.download.autoFavorites, !added.isEmpty, let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId) else { return }
+        downloads.add(songs.filter { added.contains($0.key) }, wifiOnly: true)
+    }
+
+    private func setFavorite(_ song: Song, _ wanted: Bool) async throws {
+        try await core.setFavorite(song: song, favorite: wanted)
+        // 只收藏到网易云的不进本机歌单，在这里接着下
+        if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.platform == .netease, accounts.netease != nil {
+            downloads.add([song], wifiOnly: true)
         }
     }
 
@@ -329,7 +345,10 @@ final class AppModel {
         applyPlayback(reload: false)
         aligner.set(isOnCellular: cellular)
         downloads.networkChanged(online: online, cellular: cellular)
-        if online { core.player.onNetworkAvailable() }
+        if online {
+            core.player.onNetworkAvailable()
+            if needsLikesSync { Task { await syncLikes() } }
+        }
         together.networkChanged(online: online)
     }
 
@@ -344,7 +363,10 @@ final class AppModel {
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
         NetworkRoute.apply(settings.network)
-        Task { try? await core.setFavoriteTarget(target: settings.favoriteTarget) }
+        Task {
+            try? await core.setFavoriteTarget(target: settings.favoriteTarget)
+            await syncLikes()
+        }
         insightSettingsChanged()
         cache.setLimit(settings.cacheLimitBytes)
         applyPlayback(reload: true)
@@ -486,7 +508,7 @@ final class AppModel {
 
     func toggleFavorite(_ song: Song) {
         let wanted = !isFavorite(song)
-        perform { try await self.core.setFavorite(song: song, favorite: wanted) }
+        perform { try await self.setFavorite(song, wanted) }
     }
 
     func playNext(_ songs: [Song]) {
@@ -544,6 +566,7 @@ final class AppModel {
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
         guard settings.favoriteTarget != .local, accounts.netease != nil else { return }
+        needsLikesSync = false
         do {
             if settings.favoriteTarget == .netease {
                 try await core.likes.loadCloud()
@@ -557,7 +580,10 @@ final class AppModel {
             } else {
                 show("收藏已同步")
             }
-        } catch { if isManual { report(error) } }
+        } catch {
+            needsLikesSync = !error.isCancellation
+            if isManual { report(error) }
+        }
     }
 
     func add(_ songs: [Song], to playlist: LocalPlaylist) {

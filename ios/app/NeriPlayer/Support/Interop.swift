@@ -139,7 +139,7 @@ extension Song {
         }
     }
 
-    var isRemote: Bool { platform != .local }
+    nonisolated var isRemote: Bool { platform != .local }
 }
 
 extension CollectionRef {

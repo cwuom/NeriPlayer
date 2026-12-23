@@ -141,4 +141,13 @@ class NeteaseLikesTest {
         assertEquals(2, sent("/radio/like"))
         assertEquals(setOf(1), local())
     }
+
+    /** 启动时断着网没读到账号里的收藏，之后点一首也不能把别的红心灭掉 */
+    @Test
+    fun cloudOnlyHeartsAreReadBeforeTheFirstChange() = runTest {
+        store.ensureFavorites()
+        liked = listOf(2, 3)
+        likes.setCloudOnly(5, true)
+        assertEquals(setOf("netease:2", "netease:3", "netease:5"), likes.cloudKeys())
+    }
 }

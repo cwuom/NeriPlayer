@@ -87,8 +87,7 @@ private extension AppModel {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        // 系统在后台拉起来的不算，它随时会收走
-        if application.applicationState == .background { LaunchGuard.settled() }
+        LaunchGuard.built()
         QuickAction.install()
         InsightSchedule.register()
         return true
@@ -101,10 +100,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
+        guard !LaunchGuard.isPaused else { return }
         AppModel.shared.surfaces?.endActivityBeforeExit()
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        // 停在安全模式时先不收，系统下次打开时会再交过来
+        guard !LaunchGuard.isPaused else { return completionHandler() }
         let app = AppModel.shared
         Task { await app.start() }
         Task {

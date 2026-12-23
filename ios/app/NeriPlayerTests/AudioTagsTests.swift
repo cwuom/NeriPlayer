@@ -264,6 +264,61 @@ struct AudioTagsTests {
         #expect(try Data(contentsOf: ancient) == content)
     }
 
+    /// 旧的 iTunes 写 2.4 版时长度还按老写法。读错长度会跳到别处，正好遇上 0 就像是标签完了，后面的全丢
+    @Test func oldITunesSizesAreUnderstood() throws {
+        func put(_ name: String, _ body: Data) -> Data {
+            Data(name.utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + Data([0, 0]) + body
+        }
+        func text(_ value: String) -> Data { Data([0]) + Data(value.utf8) }
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413), back = Data([0xff, 0xd8, 0xff, 0xe0]) + Data(repeating: 9, count: 300)
+        func file(_ tags: Data) -> Data { Data("ID3".utf8) + Data([4, 0, 0]) + Data([21, 14, 7, 0].map { UInt8(tags.count >> $0 & 0x7f) }) + tags + frame + frame }
+        let tags = put("TIT2", text("Old title")) + put("COMM", Data([1]) + Data("eng".utf8) + Data(count: 296)) + put("TALB", text("Kept album"))
+            + put("APIC", text("image/jpeg") + Data([0, 4, 0]) + back) + put("APIC", text("image/jpeg") + Data([0, 3, 0]) + Data([0xff, 0xd8, 0xff]) + Data("old front".utf8))
+        let url = folder.appending(path: "itunes.mp3")
+        try file(tags + Data(count: 64)).write(to: url)
+        #expect(try AudioTags.write([.init(name: "TITLE", value: "新歌名")], cover: cover, to: url, keepsRest: true))
+        let written = try Data(contentsOf: url)
+        for kept in [Data("Kept album".utf8), Data("COMM".utf8), back, cover] { #expect(written.range(of: kept) != nil) }
+        for gone in ["Old title", "old front"] { #expect(written.range(of: Data(gone.utf8)) == nil) }
+
+        // 后面跟着读不懂的内容，宁可不写
+        let odd = file(tags + Data(count: 16) + Data("rest".utf8))
+        try odd.write(to: url)
+        #expect(try !AudioTags.write([.init(name: "TITLE", value: "新歌名")], cover: nil, to: url, keepsRest: true))
+        #expect(try Data(contentsOf: url) == odd)
+    }
+
+    /// 换的是正面封面，封底和内页图还在
+    @Test func flacKeepsTheOtherPictures() throws {
+        let url = try make("booklet.flac", kAudioFormatFLAC)
+        let before = try samples(url), old = Data([0xff, 0xd8, 0xff]) + Data("old front".utf8), back = Data([0xff, 0xd8, 0xff]) + Data("back side".utf8)
+        func block(_ kind: UInt8, _ picture: Data) -> Data {
+            func big(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).bigEndian) { Data($0) } }
+            let body = Data([0, 0, 0, kind]) + big(10) + Data("image/jpeg".utf8) + Data(count: 20) + big(picture.count) + picture
+            return Data([6]) + big(body.count).dropFirst() + body
+        }
+        var data = try Data(contentsOf: url)
+        data.insert(contentsOf: block(4, back) + block(3, old), at: 42)
+        try data.write(to: url)
+        #expect(FlacPicture.read(from: url) == old)
+        #expect(try AudioTags.write([], cover: cover, to: url, keepsRest: true))
+        #expect(FlacPicture.read(from: url) == cover)
+        let written = try Data(contentsOf: url)
+        #expect(written.range(of: back) != nil && written.range(of: old) == nil)
+        #expect(try samples(url) == before)
+    }
+
+    /// 写到一半被系统结束时留下的副本，下次打开时清掉；正在写的和别人的隐藏文件不动
+    @Test func leftoversAreRemoved() throws {
+        let inner = folder.appending(path: "Music")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        let stale = inner.appending(path: ".\(UUID().uuidString).tmp"), fresh = inner.appending(path: ".\(UUID().uuidString).tmp"), other = inner.appending(path: ".notes.tmp")
+        for url in [stale, fresh, other] { try Data([1]).write(to: url) }
+        for url in [stale, other] { try FileManager.default.setAttributes([.creationDate: Date.now.addingTimeInterval(-3600)], ofItemAtPath: url.path) }
+        AudioTags.removeLeftovers(under: folder)
+        #expect([stale, fresh, other].map { FileManager.default.fileExists(atPath: $0.path) } == [false, true, true])
+    }
+
     @Test func leavesOtherFilesAlone() throws {
         let url = folder.appending(path: "a.webm")
         let content = Data([0x1a, 0x45, 0xdf, 0xa3]) + Data(repeating: 7, count: 500)

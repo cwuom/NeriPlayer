@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.kmp.lyrics
 
 import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
@@ -239,20 +241,26 @@ internal val EditableLyricMatchSource.lyricSource: LyricSource
 /** 让安卓的匹配代码用这边的网易云接口 */
 internal class NeteaseLyricSearch(private val netease: NeteaseApi) : SearchApi {
     private val seen = LinkedHashMap<String, Song>()
+    private val lock = Mutex()
 
     override suspend fun search(keyword: String, page: Int): List<SongSearchInfo> =
-        netease.search(keyword, SearchKind.SONGS, (page - 1).coerceAtLeast(0)).songs.map { song ->
-            seen[song.id] = song
+        netease.search(keyword, SearchKind.SONGS, (page - 1).coerceAtLeast(0)).songs.also { remember(it) }.map { song ->
             SongSearchInfo(
                 id = song.id, songName = song.title, singer = song.artist.replace(" / ", "/"),
                 duration = (song.durationMs / 1000).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" },
                 source = MusicPlatform.CLOUD_MUSIC, albumName = song.album, coverUrl = song.coverUrl
             )
-        }.also { while (seen.size > MAX_SEEN) seen.remove(seen.keys.first()) }
+        }
+
+    /** 歌词接口不带歌名和歌手，先记着搜到的。整张歌单一起补时，十首歌会同时在搜 */
+    private suspend fun remember(songs: List<Song>) = lock.withLock {
+        songs.forEach { seen[it.id] = it }
+        while (seen.size > MAX_SEEN) seen.remove(seen.keys.first())
+    }
 
     override suspend fun getSongInfo(id: String): FoundSong {
         val raw = netease.lyrics(id)
-        val song = seen[id]
+        val song = lock.withLock { seen[id] } ?: id.toLongOrNull()?.let { netease.songDetails(listOf(it)).firstOrNull() }
         return FoundSong(
             id = id, songName = song?.title.orEmpty(), singer = song?.artist.orEmpty().replace(" / ", "/"), album = song?.album.orEmpty(), coverUrl = song?.coverUrl,
             lyric = raw.wordByWord?.takeIf(String::isNotBlank) ?: raw.lrc,
@@ -260,5 +268,5 @@ internal class NeteaseLyricSearch(private val netease: NeteaseApi) : SearchApi {
         )
     }
 
-    private companion object { const val MAX_SEEN = 200 }
+    private companion object { const val MAX_SEEN = 2_000 }
 }

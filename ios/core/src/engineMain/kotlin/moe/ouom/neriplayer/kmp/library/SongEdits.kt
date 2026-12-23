@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.nextLyricSyncRevision
@@ -115,9 +116,9 @@ internal class SongEditStore(private val context: LibraryContext) {
     suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
         ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: song
 
-    /** 返回改过之后的歌 */
-    suspend fun save(song: Song, edit: SongEdit): Song {
-        val updated = context.edit {
+    /** 返回改过之后的歌。[isQuiet] 时界面不跟着刷新，用在一次改很多首的时候 */
+    suspend fun save(song: Song, edit: SongEdit, isQuiet: Boolean = false): Song {
+        val write: Database.Session.() -> Song = {
             val before = storedEdit(song.key)
             val changesLyrics = !(before?.edit ?: SongEdit()).sameLyrics(edit)
             val stored = StoredEdit(
@@ -134,7 +135,9 @@ internal class SongEditStore(private val context: LibraryContext) {
             execute("UPDATE playlists SET updated_at = ? WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", time, song.key)
             result
         }
-        loadRenamed()
+        val updated = if (isQuiet) context.editQuietly(write) else context.edit(write)
+        // 只动了歌词的不用管，动了也只换这一首：整张歌单一起补时，每首都重读全部歌词太慢
+        renamed.update { if (edit.hasInfo) it + (song.key to SongEdit(edit.title, edit.artist, edit.coverUrl)) else it - song.key }
         return updated
     }
 }

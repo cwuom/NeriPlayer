@@ -55,6 +55,31 @@ struct SettingsTests {
         #expect(!LaunchGuard.shouldPause(after: 0) && !LaunchGuard.shouldPause(after: 1) && LaunchGuard.shouldPause(after: 2))
     }
 
+    /// 只有窗口出来以后没用上的才算，系统在后台拉起来又收走的不算
+    @Test func backgroundLaunchesAreNotCounted() {
+        let store = UserDefaults.standard, key = "launch.unfinished", saved = store.integer(forKey: key)
+        defer { store.set(saved, forKey: key) }
+        LaunchGuard.settled()
+        LaunchGuard.begin()
+        #expect(store.integer(forKey: key) == 1, "建根状态时崩溃也要算")
+        LaunchGuard.built()
+        #expect(store.integer(forKey: key) == 0)
+    }
+
+    /// 没自己选过平台时，搜索默认跟着地区走
+    @Test func theFirstSearchPlatformFollowsTheRegion() throws {
+        let name = "test.region.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .netease)
+        settings.content.region = .international
+        #expect(settings.searchPlatform == .youtube)
+        settings.searchPlatform = .bilibili
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .bilibili && AppSettings(store: store).searchPlatform == .bilibili)
+    }
+
     /// 引导的进度条按章节走，每一步都要落在某一章里，顺序不能倒回去
     @Test func welcomeStepsFollowTheirChapters() {
         let chapters = WelcomeStep.allCases.map(\.chapter.rawValue)

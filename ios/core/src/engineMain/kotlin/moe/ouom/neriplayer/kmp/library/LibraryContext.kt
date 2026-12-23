@@ -37,6 +37,10 @@ internal class LibraryContext(
     suspend fun <T> edit(block: Database.Session.() -> T): T =
         change { block().also { mutationVersion++ } }.also { edits.update { it + 1 } }
 
+    /** 一次改很多首时用。改动照样算数，界面等全部改完再由 [notifyChanged] 刷新 */
+    suspend fun <T> editQuietly(block: Database.Session.() -> T): T =
+        database.transaction { block().also { mutationVersion++ } }.also { noteChange() }
+
     /** 有东西要同步，但界面不用刷新 */
     fun noteChange() = edits.update { it + 1 }
 

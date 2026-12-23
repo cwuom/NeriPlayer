@@ -56,9 +56,9 @@ enum TextSize: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    private var category: UIContentSizeCategory {
+    private var category: UIContentSizeCategory? {
         switch self {
-        case .system: .unspecified
+        case .system: nil
         case .small: .small
         case .medium: .large
         case .large: .extraLarge
@@ -68,7 +68,9 @@ enum TextSize: String, Codable, CaseIterable, Identifiable {
 
     /// 改在窗口上，弹出来的面板也一起变
     func apply() {
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { scene.traitOverrides.preferredContentSizeCategory = category }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            if let category { scene.traitOverrides.preferredContentSizeCategory = category } else { scene.traitOverrides.remove(UITraitPreferredContentSizeCategory.self) }
+        }
     }
 }
 

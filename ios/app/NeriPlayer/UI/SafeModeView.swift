@@ -26,7 +26,7 @@ struct SafeModeView: View {
                 }
                 Section {
                     Button("恢复正常启动", systemImage: "arrow.clockwise") {
-                        LaunchGuard.settled()
+                        LaunchGuard.resume()
                         resume()
                     }
                 } footer: { Text("如果还是打不开，下次会再回到这里。") }
@@ -82,7 +82,8 @@ struct SafeModeView: View {
     }
 
     private func resetLogins() {
-        KeychainVault().clear()
+        // 自己的音乐服务器和同步账号不动
+        for name in PlatformLogins.shared.names { KeychainVault().write(name: name, value: nil) }
         note = "Cookie 和登录状态已重置"
         Task { await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }
     }

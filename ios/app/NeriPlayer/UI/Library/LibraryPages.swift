@@ -58,7 +58,7 @@ struct PlaylistPage: View {
             }
         }
         .toolbar {
-            if app.curation.isRunning { ToolbarItem(placement: .topBarTrailing) { CurationButton(songs: songs.value ?? []) } }
+            if app.curation.isRunning { ToolbarItem(placement: .topBarTrailing) { CurationButton { panel = .curation } } }
         }
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -82,6 +82,7 @@ struct LocalSongsPage: View {
     @State private var hidden = 0
     @State private var isSorting = false
     @State private var isImporting = false
+    @State private var isCurating = false
     @State private var deleting: [Song] = []
 
     var body: some View {
@@ -107,9 +108,10 @@ struct LocalSongsPage: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("导入", systemImage: "plus") { isImporting = true }
-                CurationButton(songs: songs.value ?? [])
+                CurationButton { isCurating = true }
             }
         }
+        .sheet(isPresented: $isCurating) { CurationSheet(songs: songs.value ?? []) }
         .refreshable { _ = try? await app.local.scan() }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: LocalLibrary.importTypes, allowsMultipleSelection: true) { result in
             switch result {

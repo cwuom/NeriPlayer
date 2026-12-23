@@ -323,10 +323,11 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外 */
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) {
         context.change {
+            val arrived = withoutHidden(changed)
             val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
             }
-            val files = if (changed.isEmpty() || rows.isEmpty()) changed else keepIdentity(rows, changed, existingPaths)
+            val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
             val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
@@ -340,6 +341,17 @@ internal class LibraryStore(private val context: LibraryContext) {
                 arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time, it.albumArtist, it.year)
             }
         }
+    }
+
+    /** 扫描途中被移走的，扫完不能又放回来。大小没变就还是那个文件，顺便记下新的修改时间，下次不用再读 */
+    private fun Database.Session.withoutHidden(changed: List<LocalFile>): List<LocalFile> {
+        val hidden = hiddenFiles()
+        if (hidden.isEmpty()) return changed
+        val (still, visible) = changed.partition { hidden[it.relativePath]?.substringBefore(':') == it.sizeBytes.toString() }
+        if (still.isNotEmpty()) {
+            setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hidden + still.associate { it.relativePath to "${it.sizeBytes}:${it.modifiedAt}" }))
+        }
+        return visible
     }
 
     private class LocalRow(val key: String, val path: String, val size: Long, val addedAt: Long)

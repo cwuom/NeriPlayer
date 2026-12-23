@@ -75,3 +75,8 @@ class LoginArchive internal constructor(
         fun profileKey(key: String) = "account_$key"
     }
 }
+
+/** 三个平台的登录在钥匙串里叫什么。安全模式只清这几项，那时核心还没建 */
+object PlatformLogins {
+    val names: List<String> = listOf(MusicCore.KEY_NETEASE, MusicCore.KEY_BILI, MusicCore.KEY_YOUTUBE)
+}
