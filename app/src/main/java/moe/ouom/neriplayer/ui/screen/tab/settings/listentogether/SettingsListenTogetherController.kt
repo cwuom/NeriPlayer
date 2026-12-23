@@ -265,6 +265,7 @@ internal class SettingsListenTogetherController(
         joining = true
         inviteError = null
         try {
+            preferences.requireConfirmedServer(invite.baseUrl, workerBaseUrlInput.value, workerBaseUrl.value)
             val joinBaseUrl = resolveListenTogetherInviteJoinBaseUrl(
                 invite = invite,
                 savedBaseUrlInput = workerBaseUrlInput.value,
@@ -353,6 +354,7 @@ internal class SettingsListenTogetherController(
             val normalized = validatedServerInput() ?: return@launch
             preferences.setWorkerBaseUrl(normalized)
             preferences.setWorkerBaseUrlInput(normalized)
+            preferences.confirmServer()
             logServerSaved(normalized)
             serverInput = normalized
             showServerDialog = false

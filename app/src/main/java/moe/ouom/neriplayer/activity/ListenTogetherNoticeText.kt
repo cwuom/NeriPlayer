@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.activity
 
 import android.content.Context
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.api.ltw.reconnect.LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
@@ -44,6 +45,9 @@ internal fun Context.listenTogetherDisplayMessage(message: String): String {
 
         normalized == LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON ->
             getString(CoreCommonR.string.listen_together_error_reconnect_exhausted)
+
+        normalized == LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON ->
+            getString(CoreCommonR.string.listen_together_error_server_unconfirmed)
 
         normalized.equals("controller_left", ignoreCase = true) ->
             getString(CoreCommonR.string.listen_together_notice_controller_left)

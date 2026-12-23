@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -27,6 +29,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
+import moe.ouom.neriplayer.data.ltw.ListenTogetherSessionManager
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherMember
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherPlaybackState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
@@ -41,7 +45,10 @@ import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.Robolectric
+import java.io.File
 import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
 
@@ -498,5 +505,53 @@ class ListenTogetherDebugPanelTest {
         switches[0].assertIsNotEnabled()
         switches[0].performClick()
         assertEquals(3, changes.size)
+    }
+
+    @Test
+    fun `joining waits for the saved settings and for a confirmed server after the file was damaged`() {
+        File(context.filesDir, "datastore/listen_together_prefs.preferences_pb").apply {
+            parentFile?.mkdirs()
+            writeBytes(ByteArray(64) { 0x7F })
+        }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+            ClipData.newPlainText("invite", "neriplayer://listen-together/join?roomId=GTV42X&secret=secret-value")
+        )
+        val sessionManager = mock(ListenTogetherSessionManager::class.java)
+        val messages = mutableListOf<String>()
+        var savedSettings by mutableStateOf<ListenTogetherRoomSettings?>(null)
+        composeRule.setContent {
+            RoomActions(
+                runningActionResId = null,
+                currentQueue = emptyList(),
+                currentSong = null,
+                isPlaying = false,
+                positionMs = 0L,
+                activity = LocalActivity.current as ComponentActivity,
+                userUuid = "",
+                nickname = "",
+                baseUrlInput = "",
+                effectiveBaseUrl = "https://neriplayer.hancat.work",
+                roomSettings = savedSettings,
+                sessionState = ListenTogetherSessionState(),
+                preferences = ListenTogetherPreferences(context),
+                sessionManager = sessionManager,
+                onRunningActionChange = {},
+                onShowMessage = { messages += it }
+            )
+        }
+        val join = composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_join_and_connect))
+        join.assertIsNotEnabled()
+
+        savedSettings = ListenTogetherRoomSettings()
+        composeRule.waitForIdle()
+        join.performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            // 读设置在后台线程，结果要等主线程继续跑才会送到
+            composeRule.waitForIdle()
+            messages.isNotEmpty()
+        }
+
+        assertEquals(listOf(string(CoreCommonR.string.listen_together_error_server_unconfirmed)), messages)
+        verifyNoInteractions(sessionManager)
     }
 }

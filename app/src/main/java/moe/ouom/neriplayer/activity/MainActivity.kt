@@ -1253,6 +1253,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             preferences.workerBaseUrlInputFlow.first()
         val savedBaseUrl =
             preferences.workerBaseUrlFlow.first()
+        preferences.requireConfirmedServer(invite.baseUrl, savedBaseUrlInput, savedBaseUrl)
         val baseUrl =
             resolveListenTogetherInviteJoinBaseUrl(
                 invite = invite,
