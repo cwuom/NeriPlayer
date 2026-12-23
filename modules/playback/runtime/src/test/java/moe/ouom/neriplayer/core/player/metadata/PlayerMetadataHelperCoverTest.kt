@@ -121,19 +121,6 @@ class PlayerMetadataHelperCoverTest {
     }
 
     @Test
-    fun `youtube tracks never auto match external lyrics through metadata replacement`() {
-        assertFalse(shouldAutoMatchExternalLyrics(song, isYouTubeMusicTrack = false))
-        assertFalse(shouldAutoMatchExternalLyrics(song, isYouTubeMusicTrack = true))
-        assertFalse(shouldAutoMatchExternalLyrics(song.copy(matchedSongId = "123"), isYouTubeMusicTrack = true))
-        assertFalse(shouldAutoMatchExternalLyrics(song.copy(matchedLyric = "[00:01.00]x"), isYouTubeMusicTrack = true))
-        assertFalse(
-            shouldAutoMatchExternalLyrics(song.copy(matchedLyric = "", customName = "n"), isYouTubeMusicTrack = true)
-        )
-        assertFalse(shouldAutoMatchExternalLyrics(song.copy(customArtist = "a"), isYouTubeMusicTrack = true))
-        assertFalse(shouldAutoMatchExternalLyrics(song.copy(customCoverUrl = "c"), isYouTubeMusicTrack = true))
-    }
-
-    @Test
     fun `local cover writes use the trimmed reference except media store album art`() {
         assertEquals(
             "https://img.example/cover.jpg",

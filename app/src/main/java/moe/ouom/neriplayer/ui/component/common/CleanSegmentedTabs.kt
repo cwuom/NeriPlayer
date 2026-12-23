@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.ui.component.common
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.size
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,11 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,6 +65,10 @@ private const val SEGMENTED_MAX_FIXED_ITEMS = 4
 private val SegmentedHeight = 36.dp
 private val SegmentedInset = 3.dp
 private val SegmentedLabelVerticalPadding = 4.dp
+private val SegmentedLabelHorizontalPadding = 4.dp
+private const val MIN_LABEL_SCALE = 0.7f
+// 字宽不完全随字号等比缩小，留一点余量
+private const val LABEL_FIT_MARGIN = 0.97f
 
 /**
  * Clean-style tab selector. Up to four labels render as an equal-width segmented control with
@@ -123,18 +127,26 @@ private fun FixedSegmentedTabs(
             .padding(SegmentedInset)
     ) {
         val segmentWidth: Dp = maxWidth / labels.size
-        val thumbOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex),
-            animationSpec = NeriMotion.snappy(Dp.VisibilityThreshold),
+        val labelStyle = rememberFittingLabelStyle(labels, segmentWidth - SegmentedLabelHorizontalPadding * 2)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val thumbOffset = animateFloatAsState(
+            targetValue = with(LocalDensity.current) {
+                (segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex)).toPx()
+            },
+            animationSpec = NeriMotion.snappy(0.5f),
             label = "clean_segmented_thumb"
         )
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .shadow(1.dp, CircleShape, clip = false)
-                .clip(CircleShape)
+                // 滑块只移动自己的图层，滑动时不触发重组和重新布局
+                .graphicsLayer {
+                    translationX = if (rtl) -thumbOffset.value else thumbOffset.value
+                    shape = CircleShape
+                    clip = true
+                    shadowElevation = 1.dp.toPx()
+                }
                 .background(cleanSegmentThumbColor())
         )
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -169,7 +181,8 @@ private fun FixedSegmentedTabs(
                         label = label,
                         color = textColor,
                         badge = badged(index),
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        modifier = Modifier.padding(horizontal = SegmentedLabelHorizontalPadding),
+                        style = labelStyle
                     )
                 }
             }
@@ -177,6 +190,26 @@ private fun FixedSegmentedTabs(
     }
     }
 }
+
+/** 有的语言标签长，一格放不下时整排一起缩小，各格字号保持一致 */
+@Composable
+private fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextStyle {
+    val style = MaterialTheme.typography.labelLarge
+    return style.copy(fontSize = style.fontSize * segmentedLabelScale(rememberWidestLabel(labels), maxWidth))
+}
+
+@Composable
+internal fun rememberWidestLabel(labels: List<String>): Dp {
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, style, density, textMeasurer) {
+        with(density) { labels.maxOf { textMeasurer.measure(it, style = style, maxLines = 1).size.width }.toDp() }
+    }
+}
+
+internal fun segmentedLabelScale(widest: Dp, available: Dp): Float =
+    if (widest <= available) 1f else (available / widest * LABEL_FIT_MARGIN).coerceAtLeast(MIN_LABEL_SCALE)
 
 /**
  * Track for clean tabs. Over a custom background it becomes a real glass region so the
@@ -248,7 +281,7 @@ private fun Modifier.softHorizontalEdgeFade(startFade: () -> Float, endFade: () 
 
 /** Raised thumb: white on light, a lifted grey on dark so it never reads as a hole. */
 @Composable
-private fun cleanSegmentThumbColor(): Color {
+internal fun cleanSegmentThumbColor(): Color {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     return if (dark) {
@@ -379,7 +412,8 @@ private fun TabLabel(
     color: Color,
     badge: Boolean,
     modifier: Modifier = Modifier,
-    bounded: Boolean = true
+    bounded: Boolean = true,
+    style: TextStyle = MaterialTheme.typography.labelLarge
 ) {
     val badgeAlpha by animateFloatAsState(
         targetValue = if (badge) 1f else 0f,
@@ -390,7 +424,7 @@ private fun TabLabel(
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = style,
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

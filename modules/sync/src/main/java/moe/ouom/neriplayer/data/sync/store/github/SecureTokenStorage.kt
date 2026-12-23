@@ -219,6 +219,8 @@ class SecureTokenStorage internal constructor(
 
     fun retainLegacyLyricCandidates(candidates: List<SyncSong>) = lyricOverrides.retainLegacyLyricCandidates(candidates)
 
+    fun compactLegacyLyrics(): Boolean = lyricOverrides.compactLegacyLyrics()
+
     fun isLegacyLyricArchiveRecovered(namespace: String, sourceHash: String): Boolean =
         legacyLyricArchiveReceipts.isCompleted(namespace, sourceHash)
 

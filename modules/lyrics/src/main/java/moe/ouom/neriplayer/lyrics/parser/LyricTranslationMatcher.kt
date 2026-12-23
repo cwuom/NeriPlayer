@@ -251,6 +251,7 @@ private val LyricCreditMetadataRoles = setOf(
  * 仅当分隔符前是已知制作角色时才判定为元数据, 避免把含冒号的正常歌词误删
  */
 fun isLyricCreditMetadataLine(text: String): Boolean {
+    if (':' !in text && '：' !in text) return false
     val role = LyricCreditMetadataRegex.find(text)?.groupValues?.getOrNull(1)?.trim()?.lowercase()
         ?: return false
     return role in LyricCreditMetadataRoles

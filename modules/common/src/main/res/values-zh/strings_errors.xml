@@ -4,12 +4,10 @@
     <string name="toast_copied">已复制</string>
     <string name="toast_copy_truncated">内容过长，仅复制了可安全写入剪贴板的部分</string>
     <string name="toast_copy_failed">无法复制到剪贴板</string>
-    <string name="error_test">异常测试</string>
     <string name="error_cannot_open_output">无法打开输出流</string>
     <string name="error_no_play_url">无法获取播放地址</string>
     <string name="toast_cache_clear_error">清理出错: %s</string>
     <string name="toast_playback_stopped">多首歌曲无法播放，已停止</string>
-    <string name="toast_match_failed">匹配失败: %s</string>
     <string name="toast_save_failed">保存失败: %s</string>
     <string name="snackbar_cookie_empty">未读取到 Cookie，请确认已完成登录</string>
     <string name="snackbar_read_failed">读取失败：%s</string>

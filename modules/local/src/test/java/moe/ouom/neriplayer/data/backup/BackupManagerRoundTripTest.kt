@@ -84,7 +84,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun oversizedMetadataFailsBeforeAnyLocalRepositoryOrLyricStorageIsApplied() = runBlocking {
-        Fixture(BackupJsonLimits(maxMetadataBytes = 64)).let { fixture ->
+        Fixture(BackupJsonLimits(maxRetainedTextBytes = 512)).let { fixture ->
             fixture.input = """{"version":"2.3","playlists":[{"id":9,"name":"existing","songs":[]}],"lyricOverrides":[{"id":7,"originalLyric":"${"x".repeat(256)}"}]}""".toByteArray()
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
             assertTrue(fixture.manager.importPlaylists(fixture.uri).isFailure)
@@ -94,7 +94,7 @@ class BackupManagerRoundTripTest {
     }
 
     @Test fun largeBackupExportsButRestoreAndPreviewUseCurrentHeapHeadroom() = runBlocking {
-        var headroom = 8L * 1024
+        var headroom = 16L * 1024
         Fixture(heapHeadroomBytes = { headroom }).let { fixture ->
             val lyrics = "lyric\n".repeat(512)
             `when`(fixture.storage.getLegacyLyricCandidates())
@@ -103,9 +103,9 @@ class BackupManagerRoundTripTest {
             fixture.input = fixture.output.toByteArray()
 
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
-            assertEquals("Backup metadata byte budget exceeded",
+            assertEquals("Backup text budget exceeded",
                 fixture.manager.analyzeDifferences(fixture.uri).exceptionOrNull()?.message)
-            assertEquals("Backup metadata byte budget exceeded",
+            assertEquals("Backup text budget exceeded",
                 fixture.manager.importPlaylists(fixture.uri).exceptionOrNull()?.message)
             verifyNoInteractions(fixture.playlists, fixture.history, fixture.stats, fixture.storage)
             assertTrue(fixture.cache.walkTopDown().none { it.isFile })
@@ -116,8 +116,22 @@ class BackupManagerRoundTripTest {
         }
     }
 
+    @Test fun repeatedLyricsRestoreWithinAnOrdinaryPhoneHeap() = runBlocking {
+        val lyrics = List(24) { "lyric $it\n" + "歌词".repeat(8 * 1024) }
+        Fixture(heapHeadroomBytes = { 48L * 1024 * 1024 }).let { fixture ->
+            val candidates = List(1_600) { SyncSong(id = it.toLong(), originalLyric = lyrics[it % lyrics.size]) }
+            `when`(fixture.storage.getLegacyLyricCandidates()).thenReturn(candidates)
+            fixture.manager.exportPlaylists(fixture.uri).getOrThrow()
+            fixture.input = fixture.output.toByteArray()
+            assertTrue("Expected more than 64 MiB, got ${fixture.input.size}", fixture.input.size > 64 * 1024 * 1024)
+
+            assertEquals(0, fixture.manager.analyzeDifferences(fixture.uri).getOrThrow().totalMissingSongs)
+            assertEquals(1, fixture.manager.importPlaylists(fixture.uri).getOrThrow().totalCount)
+        }
+    }
+
     @Test fun restoreHeapBudgetAlsoCountsCompactMetadataObjects() = runBlocking {
-        Fixture(heapHeadroomBytes = { 8L * 1024 }).let { fixture ->
+        Fixture(heapHeadroomBytes = { 16L * 1024 }).let { fixture ->
             val songs = (1..9).joinToString(",") { """{"id":$it}""" }
             fixture.input = """{"playlists":[{"id":9,"name":"existing","songs":[$songs]}]}""".toByteArray()
             clearInvocations(fixture.playlists, fixture.history, fixture.stats, fixture.storage)

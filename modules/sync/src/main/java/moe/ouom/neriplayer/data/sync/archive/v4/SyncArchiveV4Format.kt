@@ -68,7 +68,10 @@ internal object SyncArchiveV4Format {
 
     fun manifest(value: SyncArchiveV4Manifest): ByteArray {
         validateManifest(value)
-        val raw = ProtoBuf.encodeToByteArray(value)
+        return seal(magic, ProtoBuf.encodeToByteArray(value))
+    }
+
+    fun seal(magic: ByteArray, raw: ByteArray): ByteArray {
         val compressed = SyncArchiveCodec.compress(raw)
         return ByteArrayOutputStream().also { buffer ->
             DataOutputStream(buffer).use { output ->
@@ -81,17 +84,22 @@ internal object SyncArchiveV4Format {
     }
 
     fun readManifest(bytes: ByteArray): SyncArchiveV4Manifest {
-        require(bytes.size in HEADER_BYTES..SyncArchiveLimits.MAX_OBJECT_BYTES && isManifest(bytes)) { "Invalid sync v4 manifest" }
+        require(isManifest(bytes)) { "Invalid sync v4 manifest" }
+        val raw = open(bytes)
+        SyncArchiveManifestWireGuard.validate(raw, v4 = true)
+        return ProtoBuf.decodeFromByteArray<SyncArchiveV4Manifest>(raw)
+            .also(::validateManifest)
+    }
+
+    fun open(bytes: ByteArray): ByteArray {
+        require(bytes.size in HEADER_BYTES..SyncArchiveLimits.MAX_OBJECT_BYTES) { "Invalid sync manifest size" }
         val input = DataInputStream(ByteArrayInputStream(bytes))
         input.skipBytes(magic.size)
         val rawSize = input.readInt()
         val hash = ByteArray(32).also(input::readFully)
         val compressed = bytes.copyOfRange(HEADER_BYTES, bytes.size)
         require(MessageDigest.isEqual(hash, MessageDigest.getInstance("SHA-256").digest(compressed))) { "Sync manifest checksum mismatch" }
-        val raw = SyncArchiveCodec.decompress(compressed, rawSize)
-        SyncArchiveManifestWireGuard.validate(raw, v4 = true)
-        return ProtoBuf.decodeFromByteArray<SyncArchiveV4Manifest>(raw)
-            .also(::validateManifest)
+        return SyncArchiveCodec.decompress(compressed, rawSize)
     }
 
     private fun validateManifest(value: SyncArchiveV4Manifest) {
@@ -114,7 +122,7 @@ internal object SyncArchiveV4Format {
         require(total <= budget) { "Sync compact streams exceed decoded budget" }
     }
 
-    private fun validateStream(stream: SyncArchiveV4Stream) {
+    fun validateStream(stream: SyncArchiveV4Stream) {
         validateStreamTotals(stream)
         if (stream.root == null) {
             require(stream.rawBytes == 0L) { "Invalid empty sync v4 stream" }
@@ -137,7 +145,7 @@ internal object SyncArchiveV4Format {
         require(ref.compressedBytes in 1..SyncArchiveLimits.MAX_OBJECT_BYTES) { "Sync v4 object exceeds wire budget" }
     }
 
-    private fun validateHash(hash: String) {
+    fun validateHash(hash: String) {
         require(hashPattern.matches(hash)) { "Invalid sync v4 hash" }
     }
 

@@ -24,6 +24,10 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.settings.XiaomiSuperIslandSettings
+import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
+import moe.ouom.neriplayer.lyrics.align.LyricAlignment
+import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import org.junit.After
@@ -162,6 +166,102 @@ class ExternalLyricOutputOwnerTest {
         assertEquals(listOf(song to true), port.lyricRequests)
         // 偏好来源请求失败，原文来自服务器回退；翻译若重跑偏好来源可能接到另一个候选
         assertEquals(listOf(song to true), port.translationRequests)
+    }
+
+    @Test
+    fun `plain lyrics are shown first and aligned ones take over with their translations`() {
+        port.song = song
+        port.positionMs = 2_500L
+        port.externalBluetoothLyricsEnabled = true
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(
+            LyricEntry(text = "第一句", startTimeMs = 0L, endTimeMs = 2_000L),
+            LyricEntry(text = "第二句", startTimeMs = 2_000L, endTimeMs = 4_000L)
+        )
+        port.aligned = CompletableDeferred()
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals("second", owner.lyricLine.value)
+        assertEquals("第二句", owner.translatedLyricLine.value)
+
+        // 第二句其实三秒才开始唱
+        port.aligned.complete(alignedLyrics)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(alignedLyrics.lyrics, owner.lyrics)
+        assertEquals("first", owner.lyricLine.value)
+        assertEquals("第一句", owner.translatedLyricLine.value)
+    }
+
+    @Test
+    fun `translations that arrive after the alignment follow the new times`() {
+        port.song = song
+        port.positionMs = 2_500L
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(LyricEntry(text = "第二句", startTimeMs = 2_000L, endTimeMs = 4_000L))
+        port.translationsGate = CompletableDeferred()
+        port.aligned = CompletableDeferred(alignedLyrics)
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        port.translationsGate?.complete(Unit)
+        scheduler.advanceUntilIdle()
+        assertNull(owner.translatedLyricLine.value)
+
+        owner.updateLine(3_100L)
+        assertEquals("第二句", owner.translatedLyricLine.value)
+    }
+
+    @Test
+    fun `the alignment uses the offset the user has set by then`() {
+        port.song = song
+        port.externalBluetoothLyricsEnabled = true
+        port.lyricsResult = lyrics
+        port.aligned = CompletableDeferred()
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        port.song = song.copy(userLyricOffsetMs = 700L)
+        port.aligned.complete(null)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(listOf(700L), port.alignmentOffsets)
+        assertEquals(lyrics, owner.lyrics)
+    }
+
+    @Test
+    fun `floating lyrics refresh again when the words get their times`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        port.lyricsResult = lyrics
+        port.aligned = CompletableDeferred()
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals(1, port.refreshes)
+
+        port.aligned.complete(alignedLyrics)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(2, port.refreshes)
+    }
+
+    @Test
+    fun `an alignment that finishes after the song changed is dropped`() {
+        port.song = song
+        port.externalBluetoothLyricsEnabled = true
+        port.lyricsResult = lyrics
+        port.aligned = CompletableDeferred()
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        port.song = otherSong
+        port.aligned.complete(alignedLyrics)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(lyrics, owner.lyrics)
     }
 
     @Test
@@ -706,11 +806,32 @@ class ExternalLyricOutputOwnerTest {
         }
 
         override fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference? = serverLyricSource
+
+        var aligned: CompletableDeferred<AlignedLyrics?> = CompletableDeferred(value = null)
+        val alignmentOffsets = mutableListOf<Long>()
+        override suspend fun alignedLyrics(
+            song: SongItem,
+            lyrics: List<LyricEntry>,
+            lyricOffsetMs: () -> Long
+        ): AlignedLyrics? = aligned.await().also { alignmentOffsets += lyricOffsetMs() }
     }
 
     private val lyrics = listOf(
         LyricEntry(text = "first", startTimeMs = 0L, endTimeMs = 2_000L),
         LyricEntry(text = "second", startTimeMs = 2_000L, endTimeMs = 4_000L)
+    )
+
+    private val alignedLyrics = applyLyricAlignment(
+        lyrics,
+        LyricAlignment(
+            lines = listOf(
+                AlignedLyricLine(0, intArrayOf(5), intArrayOf(200), intArrayOf(1_900), trusted = true),
+                AlignedLyricLine(1, intArrayOf(6), intArrayOf(3_000), intArrayOf(3_800), trusted = true)
+            ),
+            offsetMs = 0,
+            timed = true
+        ),
+        lyricOffsetMs = 0L
     )
 
     private val song = SongItem(

@@ -31,12 +31,20 @@
 - 兼容记录包含全部 6 个歌词与基线字段
 - 自动投影至歌单、收藏、历史与正常播放，无需手动恢复
 
-#### V4 迁移与升级提示
+#### 账本整理
 
-- V4 迁移自动启用可逆压缩
+- 每次导入、应用和同步前整理一次，内容没有变化时直接跳过
+- 同一首歌的候选按歌词内容键比较：6 个歌词字段、歌词来源和匹配 ID 全部相同才视为重复，保留最早的一条
+- 已经以兼容版本 `1` 写入永久记录的内容不再重复保存
+- 永久记录被更新版本覆盖时，原文在同一次提交里写回账本
+- 整理前后能恢复出的歌词完全一致，去掉的只是歌名、封面等展示字段不同的重复记录
+
+#### V5 迁移与升级提示
+
+- V5 迁移自动启用可逆压缩，每段歌词只存一份，归档格式见 [README](README.md)
 - 保留网易云、YouTube 和 B 站全部存在歧义的旧歌词候选
 - 历史有损偏好已停用，不参与筛选、捕获或恢复，常驻压缩选项已移除
-- 升级提示用于确认所有设备已完成更新，目标地址升至 V4 后自动消失
+- 云端低于 V5 时必须先确认所有设备都已更新，确认之前暂停同步，目标地址升至 V5 后提示自动消失
 
 ### 🔀 版本与合并
 
@@ -60,7 +68,7 @@
 - 用户修改或恢复成功前，先写入本地记录
 - 歌曲、歌单或历史删除后，记录仍保留
 - 合并时统一歌单、收藏、历史与独立记录中的同曲版本
-- V4 中每个歌曲身份的完整编辑歌词只在该 registry 保存一次
+- 归档中每个歌曲身份的完整编辑歌词只在该 registry 保存一次
 - 外层容器只携带版本号与状态标记，接收后从 registry 还原
 - 歌词源、匹配 ID 与用户时间偏移作为轻量同步元数据
 
@@ -107,7 +115,7 @@
 ### 📜 旧来源迁移
 
 - 传统云端数据迁移时，来源不明的旧全文另存为不可变兼容记录
-- V3 升级为 V4 时，完整转码该来源并保留来源回执身份
+- V3、V4 升级为 V5 时，完整转码该来源并保留来源回执身份
 - 新设备首次接入时，完整校验、耐久保存并投影到正常歌词记录
 - 成功后保存按同步地址隔离的回执
 - 后续读取无需重复写入兼容记录，但仍验证完整远端对象引用，避免有效本地缓存掩盖云端删除或损坏
@@ -150,12 +158,20 @@ Legacy data lacks reliable provenance, so automatic matching and manual selectio
 - Compatibility records carry all 6 lyric and baseline fields
 - They project automatically into playlists, favorites, history, and playback, with no manual recovery
 
-#### V4 migration and upgrade prompt
+#### Ledger tidying
 
-- V4 migration enables reversible compression automatically
+- Runs on every import and apply, and before each sync. It is skipped when nothing has changed
+- Candidates of one song are compared by lyric payload. All 6 lyric fields, the lyric source, and the matched ID must be equal, and the earliest entry is kept
+- Content already stored as compatibility revision `1` in the durable registry is not kept twice
+- When a newer revision replaces a registry entry, its text returns to the ledger in the same commit
+- The recoverable lyrics are identical before and after. Only duplicates that differ in display fields such as title or cover are removed
+
+#### V5 migration and upgrade prompt
+
+- V5 migration enables reversible compression automatically and stores each lyric once. See the [README](README.md) for the archive format
 - All ambiguous NetEase, YouTube, and Bilibili legacy lyric candidates are preserved
 - The historical lossy preference is retired and takes no part in filtering, capture, or restoration, and the permanent compression option is removed
-- The upgrade prompt confirms that all devices are updated, and disappears once the target reaches V4
+- While the remote is below V5, you must confirm that all devices are updated. Syncing stays paused until then, and the prompt disappears once the target reaches V5
 
 ### 🔀 Revisions and merging
 
@@ -179,7 +195,7 @@ Legacy data lacks reliable provenance, so automatic matching and manual selectio
 - Edits and resets are written locally before being reported as successful
 - Records remain after songs, playlists, or history entries are deleted
 - Merging unifies the same song across playlists, favorites, history, and standalone records
-- V4 stores the full edited lyrics once per song identity in this registry
+- The archive stores the full edited lyrics once per song identity in this registry
 - Outer containers carry only the revision and state markers, and restore the full lyrics from the registry on receipt
 - Lyric source, matched song ID, and user offsets stay as small sync metadata
 
@@ -226,7 +242,7 @@ Legacy data lacks reliable provenance, so automatic matching and manual selectio
 ### 📜 Legacy source migration
 
 - Traditional cloud migration stores unknown-origin legacy full lyrics as an immutable compatibility source
-- V3-to-V4 conversion transcodes that source in full and keeps its receipt identity
+- Conversion from V3 or V4 to V5 transcodes that source in full and keeps its receipt identity
 - A new device validates, persists, and projects it into normal lyric records on first connection
 - On success it saves a receipt isolated by sync target
 - Later reads skip rewriting compatibility records but still validate the complete remote object closure, so a valid local cache cannot hide remote deletion or corruption

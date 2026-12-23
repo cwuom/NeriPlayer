@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.page
 
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -36,7 +37,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.component.navigation.isExpandedTitleSlot
 import androidx.compose.material3.MaterialTheme
@@ -227,13 +228,9 @@ internal fun MiuixSettingsHomeScaffold(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.settingsHighlightTarget(
-    targetId: String,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)? = null
-): Modifier {
-    val highlighted = targetId == highlightTargetId && highlightPulse > 0
+internal fun Modifier.settingsHighlightTarget(targetId: String): Modifier {
+    val highlight = LocalSettingsHighlight.current
+    val highlighted = highlight.isOn(targetId)
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var highlightActive by remember(targetId) { mutableStateOf(false) }
     var targetSize by remember { mutableStateOf(IntSize.Zero) }
@@ -242,7 +239,7 @@ internal fun Modifier.settingsHighlightTarget(
     val bottomClearancePx = with(density) { (LocalMiniPlayerHeight.current + 24.dp).toPx() }
     val topClearancePx = with(density) { 16.dp.toPx() }
 
-    LaunchedEffect(highlighted, highlightPulse) {
+    LaunchedEffect(highlighted, highlight.pulse) {
         if (!highlighted) {
             highlightActive = false
             return@LaunchedEffect
@@ -264,7 +261,7 @@ internal fun Modifier.settingsHighlightTarget(
             delay(180.milliseconds)
         }
         highlightActive = false
-        onHighlightFinished?.invoke()
+        highlight.onFinished()
     }
 
     val highlightColor by animateColorAsState(
@@ -434,7 +431,7 @@ private fun MiuixSettingsPageRow(
                 text = stringResource(page.descriptionRes),
                 style = if (clean) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -547,6 +544,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
     detailTopAppBarStates: Map<SettingsPage, TopAppBarState>? = null,
     // 浮在详情页之上、不随列表滚动的内容（例如多选操作条），参数是当前详情页
     overlay: @Composable BoxScope.(SettingsPage?) -> Unit = {},
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage,
     content: LazyListScope.() -> Unit
 ) {
     if (!splitLayout) {
@@ -598,7 +596,8 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
                     activePage = selectedPage,
                     isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
                     backEnabled = showSplitDetailBackButton,
-                    onBack = onBack
+                    onBack = onBack,
+                    backTargetOf = backTargetOf
                 ) { page ->
                     if (page != null) {
                         MiuixSettingsDetailScaffold(
@@ -609,7 +608,7 @@ internal fun MiuixSettingsResponsiveDetailScaffold(
                             showBackButton = if (page == selectedPage) {
                                 showSplitDetailBackButton
                             } else {
-                                page.backTargetPage() != null
+                                backTargetOf(page) != null
                             }
                         ) {
                             if (detailContent == null) {
@@ -720,36 +719,10 @@ private fun CleanSettingsHeroContent(page: SettingsPage, title: String, descript
 @Composable
 internal fun MiuixSettingsSectionCard(
     modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val fallbackColor = settingsCardFallbackColor
     val cardShape = settingsCardShape
-    var highlightActive by remember { mutableStateOf(false) }
-
-    LaunchedEffect(highlighted, highlightPulse) {
-        if (!highlighted || highlightPulse <= 0) {
-            highlightActive = false
-            return@LaunchedEffect
-        }
-        repeat(4) { index ->
-            highlightActive = index % 2 == 0
-            delay(180.milliseconds)
-        }
-        highlightActive = false
-        onHighlightFinished?.invoke()
-    }
-
-    val highlightColor by animateColorAsState(
-        targetValue = if (highlightActive) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
-        },
-        label = "settings_section_highlight"
-    )
 
     ElevatedCard(
         modifier = modifier
@@ -771,7 +744,6 @@ internal fun MiuixSettingsSectionCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(highlightColor)
                     .padding(MiuixSettingsContentPadding)
             ) {
                 content()
@@ -782,17 +754,11 @@ internal fun MiuixSettingsSectionCard(
 
 internal fun LazyListScope.miuixSettingsSectionCardItem(
     key: Any,
-    highlighted: Boolean = false,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     item(key = key) {
         MiuixSettingsSectionCard(
             modifier = Modifier.animateItem(),
-            highlighted = highlighted,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished,
             content = content
         )
     }

@@ -61,24 +61,4 @@ class LyricShareSelectionPolicyTest {
 
         assertEquals(setOf("line-0", "line-1"), selected)
     }
-
-    @Test
-    fun `lyric card line capacity follows its available height`() {
-        assertEquals(
-            6,
-            lyricShareCardMaxLinesForHeight(
-                maxHeight = 572,
-                lineHeight = 80f,
-                lineSpacingExtra = 16f
-            )
-        )
-        assertEquals(
-            1,
-            lyricShareCardMaxLinesForHeight(
-                maxHeight = 24,
-                lineHeight = 48f,
-                lineSpacingExtra = 12f
-            )
-        )
-    }
 }

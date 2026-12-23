@@ -32,13 +32,13 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortSheet
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
+import moe.ouom.neriplayer.ui.component.common.LazyListItemKeys
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -61,12 +61,12 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -133,6 +133,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
@@ -152,6 +153,9 @@ internal fun LocalPlaylistDetailModernContent(
 ) {
     with(contentScope) {
         val currentContentScope by rememberUpdatedState(contentScope)
+        val songKeys = remember(displayedSongs) {
+            LazyListItemKeys<SongItem, String> { _, song -> song.stableKey() }
+        }
         SideEffect {
             reorderState.updatePresentedOrder { key ->
                 val songIndex = displayedSongs.indexOfFirst { it.stableKey() == key }
@@ -513,10 +517,10 @@ internal fun LocalPlaylistDetailModernContent(
                 // 列表
                 itemsIndexed(
                     items = displayedSongs,
-                    key = { _, song -> song.stableKey() },
+                    key = songKeys,
                     contentType = { _, _ -> "local_playlist_song" }
                 ) { revIndex, song ->
-                    val songKey = remember(song) { song.stableKey() }
+                    val songKey = songKeys(revIndex, song)
                     LocalPlaylistReorderableItem(
                         state = reorderState,
                         key = songKey,

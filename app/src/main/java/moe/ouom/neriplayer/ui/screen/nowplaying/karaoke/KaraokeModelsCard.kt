@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,28 +15,36 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.format.formatFileSize
+import moe.ouom.neriplayer.core.player.karaoke.Karaoke
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeController
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.RadioButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
-import moe.ouom.neriplayer.common.R as CoreCommonR
 
 internal class KaraokeModelActions(
     val onDownload: () -> Unit,
@@ -45,8 +56,12 @@ internal class KaraokeModelActions(
 
 /** 还没有可用模型时显示，代替混音区 */
 @Composable
-internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelActions) {
-    val supported = state.advice?.supported != false
+internal fun KaraokeSetupCard(
+    state: KaraokeUiState,
+    actions: KaraokeModelActions,
+    onSelectCompute: (KaraokeCompute) -> Unit,
+    onRetryNpu: () -> Unit
+) {
     KaraokeCard {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -54,17 +69,36 @@ internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelAction
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            KaraokeSetupContent(state, actions, onSelectCompute, onRetryNpu)
+        }
+    }
+}
+
+/** 选模型、下载或导入；没有卡片底，播放页面板和设置页共用 */
+@Composable
+internal fun KaraokeSetupContent(
+    state: KaraokeUiState,
+    actions: KaraokeModelActions,
+    onSelectCompute: (KaraokeCompute) -> Unit,
+    onRetryNpu: () -> Unit,
+    @StringRes message: Int? = karaokeSetupText(state)
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (message != null) {
             Text(
-                text = stringResource(
-                    if (supported) CoreCommonR.string.karaoke_setup_description else CoreCommonR.string.karaoke_blocked_device
-                ),
+                text = stringResource(message),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (supported) {
-                if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
-                KaraokeInstallControls(state, actions)
-            }
+        }
+        if (state.advice?.supported == false) return@Column
+        if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
+        if (karaokeSetupOffersCompute(state)) {
+            KaraokeComputePicker(state.settings.compute, karaokeComputeDescription(state.settings.compute), onSelectCompute)
+        }
+        KaraokeInstallControls(state, actions)
+        if (karaokeSetupOffersNpuRetry(state) && !state.install.busy) {
+            TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }
         }
     }
 }
@@ -79,26 +113,81 @@ internal fun KaraokeModelsCard(state: KaraokeUiState, actions: KaraokeModelActio
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
-                // 下载 NPU 版时导入会被忽略，不给入口
-                if (state.install == KaraokeInstallState.Installed && !state.npu.install.busy) {
-                    TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
-                }
+                KaraokeImportAction(state, actions)
             }
-            KaraokeModelRows(state, actions, allowDelete = true)
-            state.fallback?.let { fallback ->
-                Text(
-                    text = stringResource(karaokeFallbackText(fallback)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("karaokeFallback")
-                )
-            }
-            AnimatedVisibility(visible = state.install != KaraokeInstallState.Installed) {
-                KaraokeInstallControls(state, actions)
-            }
+            KaraokeModelsContent(state, actions)
         }
     }
 }
+
+/** 下载 NPU 版时导入会被忽略，不给入口 */
+@Composable
+private fun KaraokeImportAction(state: KaraokeUiState, actions: KaraokeModelActions) {
+    if (state.install != KaraokeInstallState.Installed || state.npu.install.busy) return
+    TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
+}
+
+@Composable
+private fun KaraokeModelsContent(state: KaraokeUiState, actions: KaraokeModelActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KaraokeModelRows(state, actions, allowDelete = true)
+        state.fallback?.let { fallback ->
+            Text(
+                text = stringResource(karaokeFallbackText(fallback)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("karaokeFallback")
+            )
+        }
+        AnimatedVisibility(visible = state.install != KaraokeInstallState.Installed) {
+            KaraokeInstallControls(state, actions)
+        }
+    }
+}
+
+/**
+ * 在播放页之外管理人声分离的模型。这里只准备模型，不会顺手打开卡拉 OK
+ *
+ * [refreshesCatalog] 为真时出现在屏幕上就联网看有没有新模型
+ */
+@Composable
+internal fun VocalSeparationModels(refreshesCatalog: Boolean = true) {
+    val controller = remember { Karaoke.controllerOrNull() } ?: return
+    val state by controller.state.collectAsStateWithLifecycle()
+    LaunchedEffect(controller, refreshesCatalog) { if (refreshesCatalog) controller.refreshCatalog() }
+    val actions = rememberKaraokeModelActions(controller, thenEnable = { false })
+    if (state.ready) {
+        KaraokeModelsContent(state, actions)
+        KaraokeImportAction(state, actions)
+    } else {
+        KaraokeSetupContent(
+            state = state,
+            actions = actions,
+            onSelectCompute = { compute -> controller.updateSettings { it.copy(compute = compute) } },
+            onRetryNpu = controller::retryNpu,
+            // 放这一段的卡片自己说明了用途，这里只提示装不了或失败的情况
+            message = karaokeSetupText(state).takeIf { it != CoreCommonR.string.karaoke_setup_description }
+        )
+    }
+}
+
+/** 导入先打开系统的文件选择器；[thenEnable] 决定下载或导入完要不要直接打开卡拉 OK */
+@Composable
+internal fun rememberKaraokeModelActions(controller: KaraokeController, thenEnable: () -> Boolean): KaraokeModelActions {
+    val context = LocalContext.current
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) Karaoke.importFrom(context, uris, thenEnable())
+    }
+    return KaraokeModelActions(
+        onDownload = { controller.install(thenEnable = thenEnable()) },
+        onCancel = controller::cancelInstall,
+        onImport = { importer.launch(AnyFile) },
+        onSelect = { id -> controller.updateSettings { it.copy(preferredModelId = id) } },
+        onDelete = controller::deleteModel
+    )
+}
+
+private val AnyFile = arrayOf("*/*")
 
 @Composable
 private fun KaraokeModelRows(state: KaraokeUiState, actions: KaraokeModelActions, allowDelete: Boolean) {
@@ -138,7 +227,11 @@ private fun KaraokeModelRow(
         RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(karaokeTierLabel(model.tier)), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(karaokeTierLabel(model.tier)),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 if (recommended) {
                     Text(
                         text = stringResource(CoreCommonR.string.karaoke_model_recommended),
@@ -166,20 +259,23 @@ private fun KaraokeModelRow(
     }
 }
 
-/** 下载大小和运行时占用的内存，让用户在下载之前就知道代价 */
+/** 会下载哪一版、有多大、运行时占多少内存，让用户在下载之前就知道代价 */
 @Composable
 private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
     val size = formatFileSize(model.sizeBytes)
-    val download = if (model.installed) stringResource(CoreCommonR.string.karaoke_model_installed, size) else size
-    Text(
-        text = if (model.memoryMb > 0) {
-            download + " · " + stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb)
-        } else {
-            download
-        },
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    val download = when {
+        model.installed -> stringResource(CoreCommonR.string.karaoke_model_installed, size)
+        model.downloadsNpu -> stringResource(CoreCommonR.string.karaoke_model_npu_build, size)
+        else -> stringResource(CoreCommonR.string.karaoke_model_cpu_build, size)
+    }
+    val facts = if (model.memoryMb > 0) {
+        listOf(download, stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb))
+    } else {
+        listOf(download)
+    }
+    facts.forEach { fact ->
+        Text(fact, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if (!model.fitsMemory) {
         Text(
             text = stringResource(CoreCommonR.string.karaoke_model_memory_tight),

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
 import android.content.res.Resources
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingBusyException
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
@@ -64,8 +65,9 @@ class SettingsDownloadDirectoryGuardOwnerTest {
         `when`(resources.getString(CoreCommonR.string.managed_library_processing_subtitle)).thenReturn("processing")
         `when`(resources.getString(CoreCommonR.string.settings_download_directory_pick_failed, "provider"))
             .thenReturn("failed:provider")
-        `when`(resources.getString(CoreCommonR.string.settings_download_directory_pick_failed, "IllegalStateException"))
-            .thenReturn("failed:type")
+        `when`(resources.getString(AppR.string.failure_unknown, *emptyArray<Any>())).thenReturn("unknown")
+        `when`(resources.getString(CoreCommonR.string.settings_download_directory_pick_failed, "unknown"))
+            .thenReturn("failed:unknown")
         val messages = mutableListOf<String>()
         val presenter = DownloadDirectoryPreparationErrorPresenter(
             resources, { messages += "inline:$it" }, { messages += "show:$it" }
@@ -77,7 +79,7 @@ class SettingsDownloadDirectoryGuardOwnerTest {
 
         assertEquals(
             listOf("inline:processing", "show:processing", "inline:failed:provider",
-                "show:failed:provider", "inline:failed:type", "show:failed:type"),
+                "show:failed:provider", "inline:failed:unknown", "show:failed:unknown"),
             messages
         )
     }

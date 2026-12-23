@@ -36,6 +36,8 @@ import moe.ouom.neriplayer.api.ltw.http.ListenTogetherApi
 import moe.ouom.neriplayer.data.model.ltw.ListenTogetherServerTestResult
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.ltw.validation.validateListenTogetherNickname
+import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.activity.listenTogetherDisplayMessage
 
 internal fun isDefaultListenTogetherSettingsServer(input: String): Boolean =
     input.isBlank() || configuredListenTogetherBaseUrlOrNull(input)
@@ -281,7 +283,7 @@ internal class SettingsListenTogetherController(
             inviteInput = ""
         } catch (error: Exception) {
             logJoinFailure(error)
-            inviteError = error.message ?: error.javaClass.simpleName
+            inviteError = context.listenTogetherDisplayMessage(resources.describeFailure(error))
         } finally {
             joining = false
         }

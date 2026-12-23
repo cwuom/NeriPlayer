@@ -1,8 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.SongItem
@@ -13,6 +18,7 @@ import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.DefaultNowPlayingLyricsStages
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsStages
 
@@ -108,3 +114,57 @@ internal object PlayerManagerNowPlayingPlaybackSource : NowPlayingPlaybackSource
 
 internal val LocalNowPlayingPlaybackSource =
     staticCompositionLocalOf<NowPlayingPlaybackSource> { PlayerManagerNowPlayingPlaybackSource }
+
+// 两个页面的转场有重叠，宿主只订阅一份，进度值仍由歌词行和进度条各自读取
+internal class NowPlayingPagePlayback(
+    val source: NowPlayingPlaybackSource,
+    val currentSong: State<SongItem?>,
+    val isPlaying: State<Boolean>,
+    val controlPlaying: State<Boolean>,
+    val routeMuted: State<Boolean>,
+    val usbPreparing: State<Boolean>,
+    val sound: State<PlaybackSoundState>,
+    val sleepTimer: State<SleepTimerState>,
+    val position: State<Long>,
+    val marquee: State<Boolean>,
+    val controlLayout: State<PlaybackControlLayoutPreferences>
+)
+
+internal val LocalNowPlayingPagePlayback = staticCompositionLocalOf<NowPlayingPagePlayback?> { null }
+
+@Composable
+internal fun rememberNowPlayingPagePlayback(source: NowPlayingPlaybackSource): NowPlayingPagePlayback {
+    LocalNowPlayingPagePlayback.current?.takeIf { it.source === source }?.let { return it }
+    val settings = remember { AppContainer.settingsRepo }
+    val song = source.currentSongFlow.collectAsStateWithLifecycle()
+    val playing = source.isPlayingFlow.collectAsStateWithLifecycle()
+    val controlPlaying = source.playbackControlPlayingFlow.collectAsStateWithLifecycle()
+    val routeMuted = source.audioRouteMuteSuppressedFlow.collectAsStateWithLifecycle()
+    val usbPreparing = source.usbExclusivePlaybackPreparingFlow.collectAsStateWithLifecycle()
+    val sound = source.playbackSoundStateFlow.collectAsStateWithLifecycle()
+    val sleepTimer = source.sleepTimerStateFlow.collectAsStateWithLifecycle()
+    val position = source.playbackPositionFlow.collectAsStateWithLifecycle()
+    val marquee = settings.nowPlayingSongTitleMarqueeEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
+    val layout = settings.playbackControlLayoutPreferencesFlow
+        .collectAsStateWithLifecycle(initialValue = settings.defaultPlaybackControlLayoutPreferences)
+    return remember(source) {
+        NowPlayingPagePlayback(
+            source, song, playing, controlPlaying, routeMuted, usbPreparing, sound, sleepTimer,
+            position, marquee, layout
+        )
+    }
+}
+
+@Composable
+internal fun StateFlow<Long>.collectPlaybackPosition(): State<Long> {
+    val page = LocalNowPlayingPagePlayback.current
+    return if (page != null && page.source.playbackPositionFlow === this) page.position
+    else collectAsStateWithLifecycle()
+}
+
+@Composable
+internal fun NowPlayingPlaybackSource.collectPlaybackRequested(): State<Boolean> {
+    val page = LocalNowPlayingPagePlayback.current
+    return if (page != null && page.source === this) page.controlPlaying
+    else playbackControlPlayingFlow.collectAsStateWithLifecycle()
+}

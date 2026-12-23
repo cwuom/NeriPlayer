@@ -68,10 +68,7 @@ class SettingsHomeBilibiliVisibilityTest {
                             internationalEnabled = false,
                             homeStartAvailable = isSettingsHomeStartAvailable(false, false, false, false, false, enabled),
                             state = AppHomeCardsSettingsState(false, false, false, false, enabled),
-                            actions = actions,
-                            highlightTargetId = null,
-                            highlightPulse = 0,
-                            onHighlightFinished = null
+                            actions = actions
                         )
                     }
                 }

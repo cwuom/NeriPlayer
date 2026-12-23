@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">已處理 %1$d / %2$d 項</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">已遷移 %1$d 個下載檔案並切換目錄</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">已遷移 %1$d 個檔案，但有 %2$d 個舊檔案未能刪除</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">已遷移 %1$d 個檔案並切換目錄；有 %2$d 個舊檔案在遷移期間被改動，保留在舊目錄</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">有 %1$d 個檔案遷移失敗，已保留原下載目錄</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">%d 個任務</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">%d 首下載失敗</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">%d 個下載需要手動繼續</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">掃描失敗 %d 項</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">正在確認刪除 %d 首歌曲，請稍候</item>
+    </plurals>
+</resources>

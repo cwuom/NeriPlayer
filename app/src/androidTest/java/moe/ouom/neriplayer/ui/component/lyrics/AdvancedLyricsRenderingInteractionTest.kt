@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,14 +29,21 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.abs
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
+import moe.ouom.neriplayer.lyrics.align.LyricAlignment
+import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildNowPlayingFastLyricsState
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildNowPlayingImmediateLyricsState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -57,6 +65,32 @@ class AdvancedLyricsRenderingInteractionTest {
 
     @Before
     fun setUp() = assumeComposeHostAvailable()
+
+    @Test
+    fun bilingualLocalLyricsStayVisibleWhenWordTimingTurnsOnAndOff() =
+        UiFailureDiagnostics.onFailure("advanced-lyrics-local-translation") {
+            val song = SongItem(
+                1L, "Local", "Artist", "Album", 0L, 10_000L, null,
+                mediaUri = "content://media/audio/1",
+                matchedLyric = "[00:01.00]あさ\n[00:01.00]早晨\n[00:05.00]よる\n[00:05.00]夜晚",
+                originalTranslatedLyric = ""
+            )
+            val source = buildNowPlayingImmediateLyricsState(song)
+            val alignment = LyricAlignment(
+                listOf(
+                    AlignedLyricLine(0, intArrayOf(1, 2), intArrayOf(1200, 2200), intArrayOf(2200, 3200), true),
+                    AlignedLyricLine(2, intArrayOf(1, 2), intArrayOf(5200, 6200), intArrayOf(6200, 7200), true)
+                ), offsetMs = 0, timed = true
+            )
+            loaded = source
+            render()
+            awaitTranslation("あさ\n早晨")
+            composeRule.runOnIdle { loaded = source.withWordTimes(applyLyricAlignment(source.lyrics, alignment, 0L)) }
+            awaitTranslation("早晨")
+            assertTranslationInk("早晨")
+            composeRule.runOnIdle { loaded = source }
+            awaitTranslation("あさ\n早晨")
+        }
 
     @Test
     fun asyncYrcPaintsWordProgressAndTranslationThenSeeksAndPressesTheNewLyrics() =
@@ -152,6 +186,69 @@ class AdvancedLyricsRenderingInteractionTest {
         )
         render()
         assertRowSpacingChanges("plain translation")
+    }
+
+    @Test
+    fun lineSpacingKeepsTheSameFocusedRowAtItsViewportAnchor() {
+        loaded = buildNowPlayingFastLyricsState(
+            (1..8).joinToString("\n") { "[00:${(it * 4).toString().padStart(2, '0')}.00]Line $it" },
+            "[00:16.00]focused translation",
+            null
+        )
+        position = 17_000L
+        render()
+        awaitTranslation("focused translation")
+        val active = lyricRow("focused translation")
+        val initialTop = active.fetchSemanticsNode().boundsInRoot.top
+        val tolerance = with(composeRule.density) { 3.dp.toPx() }
+
+        for (scale in listOf(2f, 0.5f, 1f)) {
+            composeRule.runOnIdle { spacingScale = scale }
+            composeRule.waitForIdle()
+            active.assertIsDisplayed()
+            assertEquals("Focused row must stay anchored at $scale", initialTop,
+                active.fetchSemanticsNode().boundsInRoot.top, tolerance)
+        }
+    }
+
+    @Test
+    fun lineSpacingAlsoChangesWrappedSyncedLineBaselines() {
+        val lyric = "A long lyric line flows across the page and wraps onto another line"
+        loaded = buildNowPlayingFastLyricsState("[00:01.00]$lyric", "[00:01.00]translation", null)
+        render()
+        awaitTranslation("translation")
+        fun textLayout(): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            translation(lyric).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
+        val initial = textLayout()
+        assertTrue(initial.lineCount > 1)
+        val defaultGap = initial.getLineBaseline(1) - initial.getLineBaseline(0)
+
+        composeRule.runOnIdle { spacingScale = 2f }
+        val spaced = textLayout()
+        assertEquals(initial.lineCount, spaced.lineCount)
+        assertTrue(spaced.getLineBaseline(1) - spaced.getLineBaseline(0) > defaultGap)
+        assertEquals(initial.layoutInput.style.fontSize, spaced.layoutInput.style.fontSize)
+    }
+
+    @Test
+    fun lineSpacingAddsLeadingInsideWrappedKaraokeText() {
+        val words = listOf("Every ", "little ", "moment ", "carries ", "another ", "melody ", "through ", "the night")
+        val raw = "[1000,3200]" + words.mapIndexed { index, word ->
+            "(${1000 + index * 400},400,0)$word"
+        }.joinToString("")
+        loaded = buildNowPlayingFastLyricsState(raw, "[00:01.00]wrapped translation", null)
+        render()
+        awaitTranslation("wrapped translation")
+        val row = lyricRow("wrapped translation")
+        val initialHeight = row.fetchSemanticsNode().boundsInRoot.height
+        composeRule.runOnIdle { spacingScale = 2f }
+        val spacedHeight = row.fetchSemanticsNode().boundsInRoot.height
+        // 8dp of additional padding on each side is the part outside the karaoke canvas.
+        val paddingIncrease = with(composeRule.density) { 16.dp.toPx() } * 1.015f
+        assertTrue("Wrapping must add leading as well as row padding", spacedHeight - initialHeight > paddingIncrease + 1f)
     }
 
     private fun assertRowSpacingChanges(text: String) {

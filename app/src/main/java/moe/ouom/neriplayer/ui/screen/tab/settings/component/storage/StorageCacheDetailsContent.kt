@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.ouom.neriplayer.common.format.formatFileSize
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 
 @Composable
 internal fun StorageCacheDetailsContent(
@@ -227,6 +228,10 @@ private fun StorageScanCard() {
 
 @Composable
 private fun StorageScanGlyph() {
+    if (!LocalPageOnScreen.current) {
+        Spacer(Modifier.size(96.dp))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "storage_scan")
     val rotation by transition.animateFloat(
         initialValue = 0f,
@@ -520,7 +525,7 @@ private fun StorageUsageItemRow(item: StorageUsageItem) {
             )
             Text(
                 text = item.description,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

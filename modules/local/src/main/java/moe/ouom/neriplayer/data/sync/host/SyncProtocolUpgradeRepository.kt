@@ -79,6 +79,7 @@ class SyncProtocolUpgradeRepository(
             migrateObservedTargets(preferences)
             if ((preferences[StartupRegistrationVersion] ?: 0) < CURRENT_PROTOCOL_VERSION) {
                 // 每次协议升级登记已有地址，新配置仍等待真实远端检测
+                dropOutdatedMigrations(preferences)
                 preferences[StartupLegacyTargets] = startupTargets(preferences) + targets.filter { target ->
                     observedVersion(preferences, target) != CURRENT_PROTOCOL_VERSION &&
                         preferences[pendingKey(target)] == null && preferences[approvalKey(target)] == null
@@ -157,7 +158,7 @@ class SyncProtocolUpgradeRepository(
 
     suspend fun markCurrent(targetId: String, version: Int = CURRENT_PROTOCOL_VERSION) {
         require(targetId.matches(TargetHash)) { "Invalid sync target" }
-        require(version == 3 || version == CURRENT_PROTOCOL_VERSION) { "Unsupported observed sync protocol" }
+        require(version in 3..CURRENT_PROTOCOL_VERSION) { "Unsupported observed sync protocol" }
         currentCoroutineContext().ensureActive()
         checkReadable(verifiedPreferences())
         dataStore.edit { preferences ->
@@ -243,9 +244,20 @@ class SyncProtocolUpgradeRepository(
         for (key in listOf(ApprovedProtocolVersion, StartupRegistrationVersion)) {
             if ((preferences[key] ?: CURRENT_PROTOCOL_VERSION) > CURRENT_PROTOCOL_VERSION) preferences[key] = CURRENT_PROTOCOL_VERSION
         }
+        dropMigrations(preferences, targetId) { it > CURRENT_PROTOCOL_VERSION }
+    }
+
+    // 停在更早协议的确认不说明设备都能读懂当前协议，目标重新登记后由用户再确认一次
+    private fun dropOutdatedMigrations(preferences: MutablePreferences) {
+        for (target in migrationRecords(preferences).mapTo(mutableSetOf()) { it.targetId }) {
+            dropMigrations(preferences, target) { it < CURRENT_PROTOCOL_VERSION }
+        }
+    }
+
+    private fun dropMigrations(preferences: MutablePreferences, targetId: String, unusable: (Int) -> Boolean) {
         for (key in listOf(pendingKey(targetId), approvalKey(targetId))) {
             val record = preferences[key]?.let { decodeChallenge(targetId, it) } ?: continue
-            if (record.toVersion > CURRENT_PROTOCOL_VERSION) preferences.remove(key)
+            if (unusable(record.toVersion)) preferences.remove(key)
         }
     }
 
@@ -261,7 +273,7 @@ class SyncProtocolUpgradeRepository(
         .maxOrNull() ?: CURRENT_PROTOCOL_VERSION
 
     private fun ensureSupportedChallenge(challenge: SyncProtocolUpgradeChallenge) {
-        if (challenge.toVersion != CURRENT_PROTOCOL_VERSION || challenge.fromVersion !in listOf(LEGACY_PROTOCOL_VERSION, 3)) {
+        if (challenge.toVersion != CURRENT_PROTOCOL_VERSION || challenge.fromVersion !in listOf(LEGACY_PROTOCOL_VERSION, 3, 4)) {
             throw SyncProtocolUpgradeRequiredException(requiredMessage(), challenge)
         }
     }
@@ -290,7 +302,7 @@ class SyncProtocolUpgradeRepository(
         "${challenge.fromVersion}:${challenge.toVersion}:${challenge.fingerprint}"
 
     private fun decodeChallenge(targetId: String, value: String): SyncProtocolUpgradeChallenge {
-        if (value.matches(TargetHash)) return SyncProtocolUpgradeChallenge(targetId, value)
+        if (value.matches(TargetHash)) return SyncProtocolUpgradeChallenge(targetId, value, toVersion = 3)
         val parts = value.split(':')
         if (parts.size != 3) throw IOException("Invalid sync upgrade state")
         val from = parts[0].toIntOrNull() ?: throw IOException("Invalid sync upgrade source version")
@@ -321,7 +333,7 @@ class SyncProtocolUpgradeRepository(
 
     companion object {
         private const val TAG = "SyncProtocolUpgrade"
-        const val CURRENT_PROTOCOL_VERSION = 4
+        const val CURRENT_PROTOCOL_VERSION = 5
         const val LEGACY_PROTOCOL_VERSION = 0
         private val ApprovedProtocolVersion = intPreferencesKey("approved_protocol_version")
         private val StartupRegistrationVersion = intPreferencesKey("startup_registration_version")

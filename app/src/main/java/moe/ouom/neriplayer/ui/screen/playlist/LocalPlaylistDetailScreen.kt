@@ -54,7 +54,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +119,8 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -579,7 +581,7 @@ fun LocalPlaylistDetailScreen(
                 targetPlaylistName: String? = null
             ) {
                 syncInProgress = false
-                val syncMessage = result.message ?: if (result.totalSongs == 0) {
+                val syncMessage = result.message?.let(composeResources::neteaseSyncMessage) ?: if (result.totalSongs == 0) {
                     composeResources.getString(CoreCommonR.string.local_playlist_sync_netease_empty)
                 } else {
                     composeResources.getString(
@@ -1056,11 +1058,7 @@ fun LocalPlaylistDetailScreen(
                                 )
                             }
                         }.onFailure { error ->
-                            neteaseRemotePlaylistsError = error.message
-                                ?.takeIf(String::isNotBlank)?.let(UiText::Literal)
-                                ?: UiText.Resource(
-                                    CoreCommonR.string.local_playlist_sync_netease_load_failed
-                                )
+                            neteaseRemotePlaylistsError = failureReason(error)
                         }
                     }
                 }

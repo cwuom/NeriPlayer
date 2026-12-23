@@ -73,9 +73,10 @@
     <string name="sleep_timer_finish_current">播放完当前歌曲后停止</string>
     <string name="sleep_timer_finish_playlist">播放完播放列表后停止</string>
     <string name="sleep_timer_start_countdown">开始倒计时</string>
-    <string name="sleep_timer_countdown_finish_current">倒计时结束后播放完当前歌曲</string>
-    <string name="sleep_timer_other_modes">其他模式</string>
-    <string name="sleep_timer_close">关闭</string>
+    <string name="sleep_timer_change">更改时间</string>
+    <string name="sleep_timer_finish_song_first">到点后播完这首再停</string>
+    <string name="sleep_timer_stops_at">%1$s 停止播放</string>
+    <string name="sleep_timer_stops_after_song_at">%1$s 后播完当前歌曲停止</string>
     <string name="playback_login_required">需要登录后才能播放该歌曲</string>
     <string name="nowplaying_no_playback">暂无播放</string>
     <string name="notification_timer_remaining">⏱ %1$s 后停止</string>
@@ -136,7 +137,6 @@
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA 无损投送</string>
-    <string name="dlna_local_output">本机播放</string>
     <string name="dlna_switch_to_local">切回本机</string>
     <string name="dlna_scan_devices">扫描设备</string>
     <string name="dlna_scanning">正在搜索局域网设备…</string>

@@ -42,7 +42,6 @@ import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.encyclopedia.encyclopediaSongKey
@@ -60,6 +59,7 @@ import moe.ouom.neriplayer.common.concurrent.RequestGeneration
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NeteaseCollectionFeedback
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NowPlayingNeteasePlaylistOwner
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val YOUTUBE_MUSIC_CREATOR_SEARCH_LIMIT = 8
 
@@ -103,8 +103,7 @@ data class ManualSearchState(
     val searchResults: List<SongSearchInfo> = emptyList(),
     val isLoading: Boolean = false,
     val error: UiText? = null,
-    val isCloudMusicAvailable: Boolean = false,
-    val isApplyingMetadata: Boolean = false
+    val isCloudMusicAvailable: Boolean = false
 )
 
 class NowPlayingViewModel : ViewModel() {
@@ -130,8 +129,6 @@ class NowPlayingViewModel : ViewModel() {
     private val encyclopediaRequests = RequestGeneration()
     private var searchJob: Job? = null
     private var encyclopediaJob: Job? = null
-    private var nextSearchSessionId = 0L
-    private var activeSearchSessionId = 0L
 
     private val _manualSearchState = MutableStateFlow(
         ManualSearchState(
@@ -146,10 +143,6 @@ class NowPlayingViewModel : ViewModel() {
         )
     )
     val manualSearchState = _manualSearchState.asStateFlow()
-    private val metadataApplicationOwner = ManualMetadataApplicationOwner { application ->
-        _manualSearchState.update { it.copy(isApplyingMetadata = application.isRunning) }
-    }
-    val metadataApplicationState = metadataApplicationOwner.state
 
     private val _encyclopediaState = MutableStateFlow<SongEncyclopediaUiState>(SongEncyclopediaUiState.Idle)
 
@@ -234,11 +227,8 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun prepareForSearch(initialKeyword: String): Long {
-        metadataApplicationOwner.reset()
+    fun prepareForSearch(initialKeyword: String) {
         cancelSearchRequest()
-        val sessionId = ++nextSearchSessionId
-        activeSearchSessionId = sessionId
         _manualSearchState.update {
             it.copy(
                 keyword = initialKeyword,
@@ -246,7 +236,6 @@ class NowPlayingViewModel : ViewModel() {
                 error = null
             )
         }
-        return sessionId
     }
 
     fun onKeywordChange(newKeyword: String) {
@@ -331,7 +320,7 @@ class NowPlayingViewModel : ViewModel() {
                         if (!current.matches(request)) current else current.copy(
                             error = feedbackText(
                                 CoreCommonR.string.error_search_failed,
-                                e.message.orEmpty()
+                                failureReason(e)
                             )
                         )
                     }
@@ -348,14 +337,6 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun finishSearchSession(sessionId: Long) {
-        if (activeSearchSessionId != sessionId) return
-        activeSearchSessionId = 0L
-        cancelSearchRequest()
-        metadataApplicationOwner.cancel()
-        metadataApplicationOwner.reset()
-    }
-
     private fun cancelSearchRequest() {
         searchJob?.cancel()
         searchJob = null
@@ -364,25 +345,6 @@ class NowPlayingViewModel : ViewModel() {
             if (current.isLoading) current.copy(isLoading = false) else current
         }
     }
-
-    fun onSongSelected(
-        originalSong: SongItem,
-        selectedSong: SongSearchInfo,
-        onComplete: (Boolean) -> Unit = {},
-        options: SongMetadataApplyOptions? = null
-    ): Boolean {
-        return metadataApplicationOwner.start(onComplete) { onProgress, finished ->
-            PlayerManager.replaceMetadataFromSearch(
-                originalSong = originalSong,
-                selectedSong = selectedSong,
-                onComplete = finished,
-                options = options,
-                onProgress = onProgress
-            )
-        }
-    }
-
-    fun cancelMetadataApplication() = metadataApplicationOwner.cancel()
 
     fun downloadSong(context: Context, song: SongItem) {
         GlobalDownloadManager.startDownload(context, song)
@@ -499,7 +461,13 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun fillLyrics(context: Context, song: SongItem, selectedSong: SongSearchInfo, onComplete: (Boolean, String) -> Unit) {
+    fun fillLyrics(
+        context: Context,
+        song: SongItem,
+        selectedSong: SongSearchInfo,
+        beforeSave: suspend () -> Boolean,
+        onComplete: (Boolean, String) -> Unit
+    ) {
         if (
             selectedSong.source == MusicPlatform.CLOUD_MUSIC &&
             AppContainer.neteaseCookieRepo.getAuthHealthOnce().state == SavedCookieAuthState.Missing
@@ -518,6 +486,13 @@ class NowPlayingViewModel : ViewModel() {
                 val songDetails = api.getSongInfo(selectedSong.id)
 
                 if (!songDetails.lyric.isNullOrBlank()) {
+                    if (!beforeSave()) {
+                        onComplete(
+                            false,
+                            LanguageManager.applyLanguage(context).getString(CoreCommonR.string.local_song_write_permission_required)
+                        )
+                        return@launch
+                    }
                     // 一次性更新歌词和翻译歌词, 避免数据竞争
                     val lyricsSaved = PlayerManager.updateSongLyricsAndTranslation(
                         song,
@@ -542,6 +517,7 @@ class NowPlayingViewModel : ViewModel() {
                     onComplete(false, LanguageManager.applyLanguage(context).getString(CoreCommonR.string.music_lyrics_empty))
                 }
             } catch (error: CancellationException) {
+                onComplete(false, "")
                 throw error
             } catch (e: Exception) {
                 NPLogger.e("NowPlayingViewModel", "获取歌词失败: songId=${song.id}, searchSongId=${selectedSong.id}, platform=${selectedSong.source}", e)

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">แตะค่าเพื่อแก้ไข</string>
+    <string name="lyric_offset_delay_limit">หน่วง −5 วิ.</string>
+    <string name="lyric_offset_advance_limit">เร็วขึ้น +5 วิ.</string>
+    <string name="lyric_offset_input_hint">−5000 ถึง +5000 ms ปรับทีละ 50 ค่าบวกแสดงเนื้อเพลงเร็วขึ้น ค่าลบช้าลง</string>
+    <string name="lyric_offset_input_invalid">ป้อนจำนวนเต็มตั้งแต่ −5000 ถึง +5000</string>
+</resources>

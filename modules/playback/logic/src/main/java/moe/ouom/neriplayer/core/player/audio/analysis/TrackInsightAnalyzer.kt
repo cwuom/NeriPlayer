@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.audio.analysis
 
 import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.MusicMood
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 
@@ -14,6 +15,7 @@ object TrackInsightAnalyzer {
     const val MAX_SECONDS = 900
 
     private const val MIN_CELLS = 48
+    private const val TITLE_WEIGHT = 0.5f
 
     /**
      * 太短的片段（试听、提示音）和超过 [MAX_SECONDS] 的音频谈不上歌曲结构，返回 null。
@@ -31,7 +33,7 @@ object TrackInsightAnalyzer {
         checkpoint()
         return TrackAnalysis(
             chorus = if (wanted.chorus) findChorus(features, lyrics, title, checkpoint) else null,
-            mood = if (wanted.mood) readMood(features, lyrics, checkpoint) else null
+            mood = if (wanted.mood) readMood(features, lyrics, title, checkpoint) else null
         )
     }
 
@@ -53,13 +55,41 @@ object TrackInsightAnalyzer {
     private fun readMood(
         features: TrackFeatures,
         lyrics: List<TimedLyric>,
+        title: String,
         checkpoint: () -> Unit
     ): TrackMood? {
         val cues = MoodCueReader.read(features, checkpoint) ?: return null
         return TrackMood(
-            moods = MoodClassifier.classify(cues, LyricMoodLexicon.evidence(lyrics)),
+            moods = MoodClassifier.classify(cues, textEvidence(lyrics, title)),
             bpm = cues.bpm,
             source = InsightSource.Local
         )
+    }
+
+    // 只在缺歌词时借用歌名，避免重算副歌，也不让版本名或歌名盖过歌词里的否定
+    private fun textEvidence(lyrics: List<TimedLyric>, title: String): Map<MusicMood, Float> {
+        if (lyrics.any { it.text.isNotBlank() }) return LyricMoodLexicon.evidence(lyrics)
+        val name = withoutTitleNotes(title).trim()
+        if (name.isEmpty()) return emptyMap()
+        return LyricMoodLexicon.evidence(listOf(TimedLyric(0L, name))).mapValues { it.value * TITLE_WEIGHT }
+    }
+
+    // 闭合时才删掉配对的备注，嵌套版本名和缺右括号的歌名都能保留正文
+    private fun withoutTitleNotes(title: String): String = buildString(title.length) {
+        val notes = ArrayDeque<Pair<Char, Int>>()
+        for (ch in title) {
+            if (notes.lastOrNull()?.first == ch) {
+                setLength(notes.removeLast().second)
+                append(' ')
+                continue
+            }
+            when (ch) {
+                '(' -> notes.addLast(')' to length)
+                '（' -> notes.addLast('）' to length)
+                '[' -> notes.addLast(']' to length)
+                '【' -> notes.addLast('】' to length)
+            }
+            append(ch)
+        }
     }
 }

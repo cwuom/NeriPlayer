@@ -23,8 +23,12 @@ package moe.ouom.neriplayer.ui.theme
  * Created: 2025/8/8
  */
 
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationConstants
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -45,10 +49,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.toColorInt
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -56,7 +66,7 @@ import com.materialkolor.rememberDynamicColorScheme
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 
 // Material 标题层级用 Medium 字重, 大标题栏与歌名更有分量, 正文保持默认
-private val NeriTypography = Typography().let { base ->
+internal val NeriTypography = Typography().let { base ->
     base.copy(
         headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Medium),
         headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Medium),
@@ -67,6 +77,13 @@ private val NeriTypography = Typography().let { base ->
 // popups and menus read extraSmall; 4dp reads as a hard rectangle at modern densities
 private val NeriShapes = Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(12.dp))
 private const val ThemeColorTransitionDurationMs = 420
+
+/**
+ * Every new palette recomposes everything below the theme, because Material keeps its colours in a
+ * static composition local. Colour can step at film rate without anyone seeing it, so the frames
+ * in between stay free for whatever is actually moving.
+ */
+internal const val ThemeColorStepNanos = 40_000_000L
 
 internal val LocalNeriTargetColorScheme = staticCompositionLocalOf {
     lightColorScheme()
@@ -88,6 +105,7 @@ fun NeriTheme(
     liquidGlass: Boolean = false,
     enhancedEffects: Boolean = false,
     animateColors: Boolean = true,
+    colorsHidden: () -> Boolean = { false },
     neutralSurfaces: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -101,11 +119,15 @@ fun NeriTheme(
 
     val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃
-    val seed = Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
+    val seed = remember(seedColorHex) {
+        Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
+    }
     // 黑白灰封面的色相不可信, 按调色风格硬补色度会染成紫色
     val effectivePaletteStyle = resolveSeedPaletteStyle(seed, paletteStyle)
     val accentColorScheme: ColorScheme = if (useSystemDynamicColor) {
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        remember(context, LocalConfiguration.current, isDark) {
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
     } else {
         rememberDynamicColorScheme(
             seedColor = seed,
@@ -123,7 +145,7 @@ fun NeriTheme(
         }
     }
     val colorScheme = if (animateColors) {
-        animateColorScheme(targetColorScheme)
+        animateColorScheme(targetColorScheme, colorsHidden)
     } else {
         targetColorScheme
     }
@@ -142,7 +164,7 @@ fun NeriTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = if (uiStyle == UiStyle.Clean) CleanTypography else NeriTypography,
+            typography = rememberNeriTypography(uiStyle),
             shapes = if (uiStyle == UiStyle.Clean) CleanShapes else NeriShapes
         ) {
             // one provider for both styles: branching around content() would remount the
@@ -152,6 +174,8 @@ fun NeriTheme(
             val cleanIndication = remember { CleanPressIndication(highlight) }
             CompositionLocalProvider(
                 LocalIndication provides if (uiStyle == UiStyle.Clean) cleanIndication else materialIndication,
+                // 少数只能用原生组件的地方也不再冒出水波纹
+                LocalRippleConfiguration provides if (uiStyle == UiStyle.Clean) null else RippleConfiguration(),
                 content = content
             )
         }
@@ -209,70 +233,95 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
     return String.format(java.util.Locale.ROOT, "%06X", biased.toArgb() and 0xFFFFFF)
 }
 
+/** [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped. */
 @Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme {
-    return target.copy(
-        primary = animateThemeColor(target.primary, "theme-primary"),
-        onPrimary = animateThemeColor(target.onPrimary, "theme-on-primary"),
-        primaryContainer = animateThemeColor(target.primaryContainer, "theme-primary-container"),
-        onPrimaryContainer = animateThemeColor(target.onPrimaryContainer, "theme-on-primary-container"),
-        inversePrimary = animateThemeColor(target.inversePrimary, "theme-inverse-primary"),
-        secondary = animateThemeColor(target.secondary, "theme-secondary"),
-        onSecondary = animateThemeColor(target.onSecondary, "theme-on-secondary"),
-        secondaryContainer = animateThemeColor(target.secondaryContainer, "theme-secondary-container"),
-        onSecondaryContainer = animateThemeColor(target.onSecondaryContainer, "theme-on-secondary-container"),
-        tertiary = animateThemeColor(target.tertiary, "theme-tertiary"),
-        onTertiary = animateThemeColor(target.onTertiary, "theme-on-tertiary"),
-        tertiaryContainer = animateThemeColor(target.tertiaryContainer, "theme-tertiary-container"),
-        onTertiaryContainer = animateThemeColor(target.onTertiaryContainer, "theme-on-tertiary-container"),
-        background = animateThemeColor(target.background, "theme-background"),
-        onBackground = animateThemeColor(target.onBackground, "theme-on-background"),
-        surface = animateThemeColor(target.surface, "theme-surface"),
-        onSurface = animateThemeColor(target.onSurface, "theme-on-surface"),
-        surfaceVariant = animateThemeColor(target.surfaceVariant, "theme-surface-variant"),
-        onSurfaceVariant = animateThemeColor(target.onSurfaceVariant, "theme-on-surface-variant"),
-        surfaceTint = animateThemeColor(target.surfaceTint, "theme-surface-tint"),
-        inverseSurface = animateThemeColor(target.inverseSurface, "theme-inverse-surface"),
-        inverseOnSurface = animateThemeColor(target.inverseOnSurface, "theme-inverse-on-surface"),
-        error = animateThemeColor(target.error, "theme-error"),
-        onError = animateThemeColor(target.onError, "theme-on-error"),
-        errorContainer = animateThemeColor(target.errorContainer, "theme-error-container"),
-        onErrorContainer = animateThemeColor(target.onErrorContainer, "theme-on-error-container"),
-        outline = animateThemeColor(target.outline, "theme-outline"),
-        outlineVariant = animateThemeColor(target.outlineVariant, "theme-outline-variant"),
-        scrim = animateThemeColor(target.scrim, "theme-scrim"),
-        surfaceBright = animateThemeColor(target.surfaceBright, "theme-surface-bright"),
-        surfaceDim = animateThemeColor(target.surfaceDim, "theme-surface-dim"),
-        surfaceContainer = animateThemeColor(target.surfaceContainer, "theme-surface-container"),
-        surfaceContainerHigh = animateThemeColor(target.surfaceContainerHigh, "theme-surface-container-high"),
-        surfaceContainerHighest = animateThemeColor(target.surfaceContainerHighest, "theme-surface-container-highest"),
-        surfaceContainerLow = animateThemeColor(target.surfaceContainerLow, "theme-surface-container-low"),
-        surfaceContainerLowest = animateThemeColor(target.surfaceContainerLowest, "theme-surface-container-lowest"),
-        primaryFixed = animateThemeColor(target.primaryFixed, "theme-primary-fixed"),
-        primaryFixedDim = animateThemeColor(target.primaryFixedDim, "theme-primary-fixed-dim"),
-        onPrimaryFixed = animateThemeColor(target.onPrimaryFixed, "theme-on-primary-fixed"),
-        onPrimaryFixedVariant = animateThemeColor(target.onPrimaryFixedVariant, "theme-on-primary-fixed-variant"),
-        secondaryFixed = animateThemeColor(target.secondaryFixed, "theme-secondary-fixed"),
-        secondaryFixedDim = animateThemeColor(target.secondaryFixedDim, "theme-secondary-fixed-dim"),
-        onSecondaryFixed = animateThemeColor(target.onSecondaryFixed, "theme-on-secondary-fixed"),
-        onSecondaryFixedVariant = animateThemeColor(target.onSecondaryFixedVariant, "theme-on-secondary-fixed-variant"),
-        tertiaryFixed = animateThemeColor(target.tertiaryFixed, "theme-tertiary-fixed"),
-        tertiaryFixedDim = animateThemeColor(target.tertiaryFixedDim, "theme-tertiary-fixed-dim"),
-        onTertiaryFixed = animateThemeColor(target.onTertiaryFixed, "theme-on-tertiary-fixed"),
-        onTertiaryFixedVariant = animateThemeColor(target.onTertiaryFixedVariant, "theme-on-tertiary-fixed-variant")
-    )
+private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): ColorScheme {
+    val skip = remember(target) { Snapshot.withoutReadObservation(hidden) }
+    // 所有色值共用同一条时间曲线，快速切歌时从上一次显示的颜色接着过渡
+    var previousFrame by remember { mutableLongStateOf(AnimationConstants.UnspecifiedTime) }
+    val shown = produceState(initialValue = target, target, skip) {
+        val start = value
+        if (skip || start === target) {
+            value = target
+            previousFrame = AnimationConstants.UnspecifiedTime
+            return@produceState
+        }
+        val progress = AnimationState(initialValue = 0f, lastFrameTimeNanos = previousFrame)
+        var lastStep = previousFrame
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(ThemeColorTransitionDurationMs, easing = FastOutSlowInEasing),
+            sequentialAnimation = true
+        ) {
+            previousFrame = lastFrameTimeNanos
+            val fraction = value
+            if (fraction >= 1f) {
+                this@produceState.value = target
+            } else if (lastStep == AnimationConstants.UnspecifiedTime) {
+                lastStep = lastFrameTimeNanos
+            } else if (lastFrameTimeNanos - lastStep >= ThemeColorStepNanos) {
+                lastStep = lastFrameTimeNanos
+                this@produceState.value = interpolateScheme(start, target, fraction)
+            }
+        }
+        previousFrame = AnimationConstants.UnspecifiedTime
+    }
+    return if (skip) target else shown.value
 }
 
-@Composable
-private fun animateThemeColor(target: Color, label: String): Color {
-    if (target == Color.Unspecified) return target
-    val color by animateColorAsState(
-        targetValue = target,
-        animationSpec = tween(
-            durationMillis = ThemeColorTransitionDurationMs,
-            easing = FastOutSlowInEasing
-        ),
-        label = label
+private fun interpolateScheme(start: ColorScheme, target: ColorScheme, fraction: Float): ColorScheme {
+    fun blend(from: Color, to: Color): Color =
+        if (from == to || from == Color.Unspecified || to == Color.Unspecified) to
+        else lerp(from, to, fraction)
+
+    return target.copy(
+        primary = blend(start.primary, target.primary),
+        onPrimary = blend(start.onPrimary, target.onPrimary),
+        primaryContainer = blend(start.primaryContainer, target.primaryContainer),
+        onPrimaryContainer = blend(start.onPrimaryContainer, target.onPrimaryContainer),
+        inversePrimary = blend(start.inversePrimary, target.inversePrimary),
+        secondary = blend(start.secondary, target.secondary),
+        onSecondary = blend(start.onSecondary, target.onSecondary),
+        secondaryContainer = blend(start.secondaryContainer, target.secondaryContainer),
+        onSecondaryContainer = blend(start.onSecondaryContainer, target.onSecondaryContainer),
+        tertiary = blend(start.tertiary, target.tertiary),
+        onTertiary = blend(start.onTertiary, target.onTertiary),
+        tertiaryContainer = blend(start.tertiaryContainer, target.tertiaryContainer),
+        onTertiaryContainer = blend(start.onTertiaryContainer, target.onTertiaryContainer),
+        background = blend(start.background, target.background),
+        onBackground = blend(start.onBackground, target.onBackground),
+        surface = blend(start.surface, target.surface),
+        onSurface = blend(start.onSurface, target.onSurface),
+        surfaceVariant = blend(start.surfaceVariant, target.surfaceVariant),
+        onSurfaceVariant = blend(start.onSurfaceVariant, target.onSurfaceVariant),
+        surfaceTint = blend(start.surfaceTint, target.surfaceTint),
+        inverseSurface = blend(start.inverseSurface, target.inverseSurface),
+        inverseOnSurface = blend(start.inverseOnSurface, target.inverseOnSurface),
+        error = blend(start.error, target.error),
+        onError = blend(start.onError, target.onError),
+        errorContainer = blend(start.errorContainer, target.errorContainer),
+        onErrorContainer = blend(start.onErrorContainer, target.onErrorContainer),
+        outline = blend(start.outline, target.outline),
+        outlineVariant = blend(start.outlineVariant, target.outlineVariant),
+        scrim = blend(start.scrim, target.scrim),
+        surfaceBright = blend(start.surfaceBright, target.surfaceBright),
+        surfaceDim = blend(start.surfaceDim, target.surfaceDim),
+        surfaceContainer = blend(start.surfaceContainer, target.surfaceContainer),
+        surfaceContainerHigh = blend(start.surfaceContainerHigh, target.surfaceContainerHigh),
+        surfaceContainerHighest = blend(start.surfaceContainerHighest, target.surfaceContainerHighest),
+        surfaceContainerLow = blend(start.surfaceContainerLow, target.surfaceContainerLow),
+        surfaceContainerLowest = blend(start.surfaceContainerLowest, target.surfaceContainerLowest),
+        primaryFixed = blend(start.primaryFixed, target.primaryFixed),
+        primaryFixedDim = blend(start.primaryFixedDim, target.primaryFixedDim),
+        onPrimaryFixed = blend(start.onPrimaryFixed, target.onPrimaryFixed),
+        onPrimaryFixedVariant = blend(start.onPrimaryFixedVariant, target.onPrimaryFixedVariant),
+        secondaryFixed = blend(start.secondaryFixed, target.secondaryFixed),
+        secondaryFixedDim = blend(start.secondaryFixedDim, target.secondaryFixedDim),
+        onSecondaryFixed = blend(start.onSecondaryFixed, target.onSecondaryFixed),
+        onSecondaryFixedVariant = blend(start.onSecondaryFixedVariant, target.onSecondaryFixedVariant),
+        tertiaryFixed = blend(start.tertiaryFixed, target.tertiaryFixed),
+        tertiaryFixedDim = blend(start.tertiaryFixedDim, target.tertiaryFixedDim),
+        onTertiaryFixed = blend(start.onTertiaryFixed, target.onTertiaryFixed),
+        onTertiaryFixedVariant = blend(start.onTertiaryFixedVariant, target.onTertiaryFixedVariant)
     )
-    return color
 }

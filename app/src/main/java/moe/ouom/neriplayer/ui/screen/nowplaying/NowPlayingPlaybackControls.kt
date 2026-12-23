@@ -26,7 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import moe.ouom.neriplayer.ui.component.control.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,7 +47,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
@@ -388,7 +387,7 @@ internal fun NowPlayingProgressSection(
     val owner = remember(songKey) {
         NowPlayingProgressOwner(playbackSource.playbackPositionFlow.value)
     }
-    val currentPosition by playbackSource.playbackPositionFlow.collectAsStateWithLifecycle()
+    val currentPosition by playbackSource.playbackPositionFlow.collectPlaybackPosition()
     val effectivePreviewPositionMs = owner.previewPositionMs(currentPosition)
     val previewOverridePositionMs = owner.previewOverrideMs(currentPosition)
     val latestOnPreviewPositionChange by rememberUpdatedState(onPreviewPositionChange)

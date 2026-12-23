@@ -636,7 +636,7 @@ class NeteaseClient internal constructor(
 
         builder.url(reqUrl)
 
-        when (method.uppercase(Locale.getDefault())) {
+        when (method.uppercase(Locale.ROOT)) {
             "POST" -> {
                 val formBodyBuilder = FormBody.Builder(StandardCharsets.UTF_8)
                 bodyParams.forEach { (k, v) -> formBodyBuilder.add(k, v) }
@@ -666,7 +666,7 @@ class NeteaseClient internal constructor(
 
     private fun readResponseString(response: Response): String {
         val responseBody = response.body
-        val encoding = response.header("Content-Encoding")?.lowercase(Locale.getDefault())
+        val encoding = response.header("Content-Encoding")?.lowercase(Locale.ROOT)
         val bytes = when (encoding) {
             "br" -> BrotliInputStream(responseBody.byteStream()).use {
                 it.readBytesLimited(MAX_RESPONSE_BYTES)
@@ -1379,8 +1379,17 @@ class NeteaseClient internal constructor(
         }
 
         fun setLiked(songId: Long, liked: Boolean) = validate {
-            val params = buildSongLikeParams(songId, liked)
-            val response = JSONObject(requestFavoriteEndpoint(session, "/radio/like", params))
+            writeFavorite("/radio/like", buildSongLikeParams(songId, liked))
+        }
+
+        fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) = validate {
+            require(playlistId > 0L)
+            val path = if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe"
+            writeFavorite(path, mapOf("id" to playlistId.toString()))
+        }
+
+        private fun writeFavorite(path: String, params: Map<String, Any>) {
+            val response = JSONObject(requestFavoriteEndpoint(session, path, params))
             if (response.optInt("code") != 200) {
                 throw neteaseApiFailureOrNull(response) ?: IOException("NetEase favorite response has no code")
             }

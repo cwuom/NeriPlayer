@@ -10,5 +10,6 @@ internal data class QueriedContentInfo(
     val title: String?,
     val artist: String?,
     val album: String?,
-    val durationMs: Long?
+    val durationMs: Long?,
+    val volumeName: String? = null
 )

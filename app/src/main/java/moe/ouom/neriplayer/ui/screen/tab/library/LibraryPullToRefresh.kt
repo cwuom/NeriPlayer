@@ -1,11 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.library
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,8 +13,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
 
 /**
  * Set while a pull is in progress. The collapsing top bar sits outside the refresh gesture in
@@ -53,23 +49,13 @@ internal fun LibraryPullToRefresh(
     DisposableEffect(gate) {
         onDispose { gate?.pulling = false }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullToRefresh(
-                isRefreshing = refreshing,
-                state = state,
-                enabled = enabled,
-                onRefresh = onRefresh
-            )
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+        enabled = enabled,
+        state = state
     ) {
         content()
-        PullToRefreshDefaults.Indicator(
-            state = state,
-            isRefreshing = refreshing,
-            modifier = Modifier.align(Alignment.TopCenter),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }

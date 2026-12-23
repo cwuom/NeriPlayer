@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>Time per operation against folder size (median)</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="899" height="469" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">Time per operation against folder size (median)</text>
+<text x="24.0" y="58.0" font-size="13" fill="#666666" text-anchor="start" font-weight="400">Both axes are logarithmic; ms; three rounds pooled</text>
+<polyline points="80.0,400.0 700.0,400.0" fill="none" stroke="#c2c2c2" stroke-width="1" stroke-linejoin="round"/>
+<text x="70.0" y="404.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<polyline points="80.0,304.3 700.0,304.3" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="70.0" y="308.3" font-size="12" fill="#666666" text-anchor="end" font-weight="400">100</text>
+<polyline points="80.0,208.5 700.0,208.5" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="70.0" y="212.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">1,000</text>
+<polyline points="80.0,112.8 700.0,112.8" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="70.0" y="116.8" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10,000</text>
+<text x="80.0" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100</text>
+<text x="307.7" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">500</text>
+<text x="405.8" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">1,000</text>
+<text x="503.9" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">2,000</text>
+<text x="601.9" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">4,000</text>
+<text x="700.0" y="420.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">8,000</text>
+<text x="390.0" y="442.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">Children in the folder</text>
+<polyline points="80.0,319.1 307.7,211.7 405.8,179.2 503.9,144.7 601.9,121.8 700.0,96.1" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="80.0" cy="319.1" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="307.7" cy="211.7" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="405.8" cy="179.2" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="503.9" cy="144.7" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="601.9" cy="121.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="700.0" cy="96.1" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="714.0" y="100.1" font-size="13" fill="#191919" text-anchor="start" font-weight="600">findFile, last child</text>
+<text x="714.0" y="117.1" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">14,936 ms</text>
+<polyline points="80.0,389.1 307.7,331.5 405.8,252.4 503.9,208.4 601.9,210.1 700.0,164.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="80.0" cy="389.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="307.7" cy="331.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="405.8" cy="252.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="503.9" cy="208.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="601.9" cy="210.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="700.0" cy="164.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="714.0" y="168.2" font-size="13" fill="#191919" text-anchor="start" font-weight="600">List folder once</text>
+<text x="714.0" y="185.2" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">2,906 ms</text>
+<polyline points="80.0,358.7 307.7,343.4 405.8,343.4 503.9,347.9 601.9,346.7 700.0,341.3" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="80.0" cy="358.7" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="307.7" cy="343.4" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="405.8" cy="343.4" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="503.9" cy="347.9" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="601.9" cy="346.7" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="700.0" cy="341.3" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="714.0" y="345.3" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Rename</text>
+<text x="714.0" y="362.3" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">41 ms</text>
+</svg>

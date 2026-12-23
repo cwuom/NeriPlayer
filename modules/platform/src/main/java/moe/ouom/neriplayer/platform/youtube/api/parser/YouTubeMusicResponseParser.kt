@@ -31,10 +31,39 @@ import org.json.JSONObject
 private fun JSONObject?.objectPath(vararg keys: String): JSONObject? =
     keys.fold(this) { current, key -> current?.optJSONObject(key) }
 
+// 返回内容跟随账号和系统语言，播放量、听众数、订阅数的说法都要认得，否则会被当成歌手名
 private val SEARCH_STAT_TOKENS = listOf(
-    "播放", "观看", "views", "view", "listeners", "listener", "monthly", "观众", "订阅者", "subscriber",
-    "wiedergaben", "aufrufe", "reproducciones", "visualizaciones", "visualizações", "vues", "écoutes",
-    "視聴", "再生", "조회", "회 재생"
+    "播放", "观看", "觀看", "观众", "听众", "聽眾", "订阅者", "訂閱",
+    "views", "view", "listeners", "listener", "monthly", "subscriber",
+    "wiedergaben", "aufrufe", "hörer", "abonnent",
+    "reproducciones", "visualizaciones", "oyentes", "suscriptor",
+    "reproduções", "visualizações", "ouvintes", "inscritos",
+    "vues", "écoutes", "lectures", "auditeurs", "abonnés",
+    "riproduzioni", "visualizzazioni", "ascoltatori", "iscritti",
+    "прослушив", "просмотр", "слушател", "подписчик",
+    "dinleme", "dinleyici", "görüntüleme", "abone",
+    "diputar", "ditonton", "pendengar",
+    "lượt phát", "lượt xem", "người nghe", "người đăng ký",
+    "ครั้ง", "การดู", "ผู้ฟัง", "ผู้ติดตาม",
+    "視聴", "再生", "リスナー", "登録者",
+    "조회", "재생", "청취자", "구독자"
+)
+
+private val SONG_TYPE_LABELS = setOf(
+    "song", "songs", "歌曲", "曲", "노래", "canción", "música", "titre", "titel", "brano",
+    "трек", "композиция", "şarkı", "lagu", "bàihát", "เพลง"
+)
+
+private val VIDEO_TYPE_LABELS = setOf(
+    "video", "videos", "视频", "影片", "mv", "動画", "동영상", "vídeo", "vidéo", "видео", "วิดีโอ"
+)
+
+private val DIGIT_SEPARATORS = Regex("[^0-9]")
+
+private val TRACK_COUNT_PATTERN = Regex(
+    pattern = "([0-9]+(?:[.,\\u00A0\\u202F][0-9]+| [0-9]{3}(?![0-9]))*)\\s*(?:首|曲|集|곡|songs?|tracks?|videos?|episodes?|canci|músicas?|titres?|" +
+        "titel|bran[io]|трек|композици|şarkı|lagu|bài hát|เพลง)",
+    option = RegexOption.IGNORE_CASE
 )
 
 private data class CreatorBrowseTypeRule(
@@ -410,10 +439,7 @@ object YouTubeMusicParser {
         if (normalized.isBlank()) {
             return null
         }
-        return Regex(
-            pattern = "([0-9][0-9,]*)\\s*(?:首歌|首歌曲?|首|曲|集|songs?|tracks?|videos?|episodes?)",
-            option = RegexOption.IGNORE_CASE
-        ).find(normalized)?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
+        return TRACK_COUNT_PATTERN.find(normalized)?.groupValues?.get(1)?.replace(DIGIT_SEPARATORS, "")?.toIntOrNull()
     }
 
     private fun findLibraryGridRenderer(root: JSONObject): JSONObject? {
@@ -1543,8 +1569,8 @@ object YouTubeMusicParser {
 
     private fun searchTypeFromLabel(label: String): YouTubeMusicSearchResultType? {
         return when (normalizeSearchTypeToken(label)) {
-            "song", "songs", "歌曲", "曲" -> YouTubeMusicSearchResultType.Song
-            "video", "videos", "视频", "mv" -> YouTubeMusicSearchResultType.Video
+            in SONG_TYPE_LABELS -> YouTubeMusicSearchResultType.Song
+            in VIDEO_TYPE_LABELS -> YouTubeMusicSearchResultType.Video
             else -> null
         }
     }

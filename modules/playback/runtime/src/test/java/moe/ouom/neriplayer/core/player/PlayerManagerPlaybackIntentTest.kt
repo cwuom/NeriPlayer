@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player
 
+import android.app.Application
+import android.content.Context
 import kotlinx.coroutines.Job
 import moe.ouom.neriplayer.core.player.runtime.stats.PENDING_TRACK_END_DEDUPLICATION_KEY
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
@@ -14,6 +16,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 
 class PlayerManagerPlaybackIntentTest {
     private val previousUsbExclusive = PlayerManager.usbExclusivePlaybackEnabled
@@ -49,6 +54,31 @@ class PlayerManagerPlaybackIntentTest {
             )
         }
         PlayerTestEnvironment.reset()
+    }
+
+    @Test
+    fun `ordinary playback does not read system volume for an inactive USB path`() {
+        val context = mock(Application::class.java)
+        val previous = PlayerManager.engine.applicationForTest
+        val previousConfirmation = PlayerManager.usbExclusiveLoudPlaybackConfirmationFlow.value
+        try {
+            PlayerManager.engine.installForTest(application = context)
+            fun request(enabled: Boolean): Boolean {
+                PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = enabled) }
+                return PlayerManager.requestUsbExclusiveLoudPlaybackConfirmation(
+                    PlaybackCommandSource.LOCAL, continuePlayback = { error("unexpected playback") }
+                )
+            }
+            assertNull(previousConfirmation)
+            assertFalse(request(false))
+            verify(context, never()).getSystemService(Context.AUDIO_SERVICE)
+            request(true)
+            verify(context).getSystemService(Context.AUDIO_SERVICE)
+        } finally {
+            PlayerManager.usbExclusiveLoudPlaybackConfirmationFlow.value
+                ?.takeIf { it !== previousConfirmation }?.let { PlayerManager.cancelUsbExclusiveLoudPlayback(it.id) }
+            PlayerManager.engine.installForTest(application = previous)
+        }
     }
 
     @Test

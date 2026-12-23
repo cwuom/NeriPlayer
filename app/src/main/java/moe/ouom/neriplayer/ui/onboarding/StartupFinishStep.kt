@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.onboarding
 
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -36,9 +37,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,9 +49,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
@@ -83,17 +86,12 @@ internal fun StartupFinishStepBody(
                 )
             }
         }
+        StartupModelDownloads()
         Text(
             text = stringResource(AppR.string.onboarding_learning_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(AppR.string.onboarding_learning_desc),
-            modifier = Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         StartupLearningGuideContent()
     }
@@ -179,7 +177,7 @@ private fun StartupFinishChoiceTile(
     val colors = MaterialTheme.colorScheme
     val clean = NeriDesign.isClean
     val editDescription = stringResource(AppR.string.onboarding_choice_edit, summary.label)
-    Surface(
+    ClickableSurface(
         onClick = onClick,
         modifier = modifier.semantics {
             role = Role.Button
@@ -200,7 +198,7 @@ private fun StartupFinishChoiceTile(
                     .background(colors.primary.copy(alpha = if (clean) 0.12f else 0.16f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(summary.icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                Icon(summary.icon, contentDescription = null, tint = startupSelectedInk(true, colors.primary), modifier = Modifier.size(20.dp))
             }
             Text(
                 text = stringResource(
@@ -211,16 +209,22 @@ private fun StartupFinishChoiceTile(
                     }
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
+                color = startupSelectedInk(true, colors.onSurfaceVariant),
+                autoSize = summaryTextSize(MaterialTheme.typography.labelMedium),
                 maxLines = 1
             )
             Text(
                 text = summary.label,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                autoSize = summaryTextSize(MaterialTheme.typography.titleSmall),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
+
+/** 三张卡片并排很窄，长词缩小一点，不从中间断开 */
+private fun summaryTextSize(style: TextStyle): TextAutoSize =
+    TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize)

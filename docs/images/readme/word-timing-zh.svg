@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 540" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', sans-serif">
+<style>.w0{animation:w0 5s linear infinite}@keyframes w0{0%,0.00%{opacity:0}2.50%,94%{opacity:1}98%,100%{opacity:0}}.w1{animation:w1 5s linear infinite}@keyframes w1{0%,5.99%{opacity:0}8.49%,94%{opacity:1}98%,100%{opacity:0}}.w2{animation:w2 5s linear infinite}@keyframes w2{0%,12.01%{opacity:0}14.51%,94%{opacity:1}98%,100%{opacity:0}}.w3{animation:w3 5s linear infinite}@keyframes w3{0%,18.00%{opacity:0}20.50%,94%{opacity:1}98%,100%{opacity:0}}.w4{animation:w4 5s linear infinite}@keyframes w4{0%,24.02%{opacity:0}26.52%,94%{opacity:1}98%,100%{opacity:0}}.w5{animation:w5 5s linear infinite}@keyframes w5{0%,30.01%{opacity:0}32.51%,94%{opacity:1}98%,100%{opacity:0}}.w6{animation:w6 5s linear infinite}@keyframes w6{0%,36.00%{opacity:0}38.50%,94%{opacity:1}98%,100%{opacity:0}}.w7{animation:w7 5s linear infinite}@keyframes w7{0%,42.02%{opacity:0}44.52%,94%{opacity:1}98%,100%{opacity:0}}.head{animation:head 5s linear infinite}@keyframes head{0%{transform:translateX(0);opacity:1}72%,94%{transform:translateX(1020px);opacity:1}98%{transform:translateX(1020px);opacity:0}100%{transform:translateX(0);opacity:0}}@media (prefers-reduced-motion:reduce){*{animation:none!important}.move{display:none}}</style>
+<rect width="1600" height="540" rx="40" fill="#18181f"/>
+<text x="60" y="128" font-size="36" fill="#f2f2f7" font-weight="600">普通歌词</text>
+<text x="60" y="170" font-size="24" fill="#a3a3b3" >只知道这一句什么时候开始</text>
+<rect x="520" y="84" width="1020" height="96" rx="24" fill="#33333f"/>
+<text x="1030" y="148" font-size="44" fill="#d9d9e3" text-anchor="middle">无论从哪里来的歌</text>
+<text x="524" y="218" font-size="22" fill="#a3a3b3" >18.75 s</text>
+<text x="60" y="338" font-size="36" fill="#f2f2f7" font-weight="600">手机听过以后</text>
+<text x="60" y="380" font-size="24" fill="#a3a3b3" >每个字都有自己的时间</text>
+<rect x="520.0" y="294" width="78.9" height="96" rx="20" fill="#33333f"/>
+<text x="559" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">无</text>
+<g class="w0" opacity="1"><rect x="520.0" y="294" width="78.9" height="96" rx="20" fill="#b9c0ff"/><text x="559" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">无</text></g>
+<text x="524" y="428" font-size="22" fill="#a3a3b3" >18.75</text>
+<rect x="604.9" y="294" width="79.2" height="96" rx="20" fill="#33333f"/>
+<text x="645" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">论</text>
+<g class="w1" opacity="1"><rect x="604.9" y="294" width="79.2" height="96" rx="20" fill="#b9c0ff"/><text x="645" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">论</text></g>
+<text x="609" y="428" font-size="22" fill="#a3a3b3" >18.98</text>
+<rect x="690.1" y="294" width="78.9" height="96" rx="20" fill="#33333f"/>
+<text x="730" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">从</text>
+<g class="w2" opacity="1"><rect x="690.1" y="294" width="78.9" height="96" rx="20" fill="#b9c0ff"/><text x="730" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">从</text></g>
+<text x="694" y="428" font-size="22" fill="#a3a3b3" >19.22</text>
+<rect x="775.0" y="294" width="79.2" height="96" rx="20" fill="#33333f"/>
+<text x="815" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">哪</text>
+<g class="w3" opacity="1"><rect x="775.0" y="294" width="79.2" height="96" rx="20" fill="#b9c0ff"/><text x="815" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">哪</text></g>
+<text x="779" y="428" font-size="22" fill="#a3a3b3" >19.45</text>
+<rect x="860.2" y="294" width="78.9" height="96" rx="20" fill="#33333f"/>
+<text x="900" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">里</text>
+<g class="w4" opacity="0"><rect x="860.2" y="294" width="78.9" height="96" rx="20" fill="#b9c0ff"/><text x="900" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">里</text></g>
+<text x="864" y="428" font-size="22" fill="#a3a3b3" >19.69</text>
+<rect x="945.1" y="294" width="78.9" height="96" rx="20" fill="#33333f"/>
+<text x="985" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">来</text>
+<g class="w5" opacity="0"><rect x="945.1" y="294" width="78.9" height="96" rx="20" fill="#b9c0ff"/><text x="985" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">来</text></g>
+<text x="949" y="428" font-size="22" fill="#a3a3b3" >19.92</text>
+<rect x="1030.0" y="294" width="79.2" height="96" rx="20" fill="#33333f"/>
+<text x="1070" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">的</text>
+<g class="w6" opacity="0"><rect x="1030.0" y="294" width="79.2" height="96" rx="20" fill="#b9c0ff"/><text x="1070" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">的</text></g>
+<text x="1034" y="428" font-size="22" fill="#a3a3b3" >20.16</text>
+<rect x="1115.2" y="294" width="424.8" height="96" rx="20" fill="#33333f"/>
+<text x="1328" y="358" font-size="44" fill="#d9d9e3" text-anchor="middle">歌</text>
+<g class="w7" opacity="0"><rect x="1115.2" y="294" width="424.8" height="96" rx="20" fill="#b9c0ff"/><text x="1328" y="358" font-size="44" fill="#1c1f3a" text-anchor="middle">歌</text></g>
+<text x="1119" y="428" font-size="22" fill="#a3a3b3" >20.39</text>
+<rect class="head" x="517" y="272" width="6" height="140" rx="3" fill="#ff9a62" transform="translate(337.2 0)"/>
+<text x="1540" y="500" font-size="20" fill="#7d7d8c" text-anchor="end">示意图，歌词取自演示曲《星轨》</text>
+</svg>

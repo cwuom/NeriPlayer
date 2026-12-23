@@ -5,7 +5,7 @@
 
 本文记录 Navidrome / OpenSubsonic 接入的 HTTP 请求、模型映射与客户端仓库约定。基础参数使用 Subsonic 1.16.1，优先读取可选的 `songLyrics` 扩展并兼容标准歌词接口，缺失时可在客户端匹配在线歌词；接入范围是本文列出的端点，不覆盖完整 OpenSubsonic。
 
-用户操作见 [README](../README.md#连接音乐服务器)，核心文件职责见 [平台模块说明](../modules/platform/README.md#音乐服务器接入--music-server-integration)。
+用户操作见 [使用手册](./user-guide.md#连接音乐服务器)，核心文件职责见 [平台模块说明](../modules/platform/README.md#音乐服务器接入--music-server-integration)。
 
 ## 1. 分层与术语
 

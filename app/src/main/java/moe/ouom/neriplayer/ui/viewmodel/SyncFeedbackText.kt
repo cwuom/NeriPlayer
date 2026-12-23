@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import moe.ouom.neriplayer.api.sync.github.GitHubRateLimitException
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -51,5 +52,6 @@ internal fun syncFailureText(error: Throwable?, @StringRes fallback: Int): UiTex
             ))
         )
     }
+    if (error is SyncArchiveCapacityException) return feedbackText(CoreCommonR.string.sync_capacity_exceeded)
     return error?.message?.let { UiText.Literal(it) } ?: feedbackText(fallback)
 }

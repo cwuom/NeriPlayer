@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">Hoch im Kurs</string>
+    <string name="stats_rank_description">Anteil an der Hörzeit</string>
+    <string name="stats_artist_tab">Künstler · %1$s</string>
+    <string name="stats_album_tab">Alben · %1$s</string>
+    <string name="stats_spotlight">Top-Song nach Hörzeit</string>
+    <string name="stats_weekday_mode">Wochentag</string>
+    <string name="stats_hour_mode">Stunde</string>
+    <string name="stats_rhythm">Hörrhythmus</string>
+    <string name="stats_peak">Spitze</string>
+    <string name="stats_previous_slot">Voriges Zeitfenster</string>
+    <string name="stats_next_slot">Nächstes Zeitfenster</string>
+    <string name="stats_active_days">Hörtage</string>
+    <string name="stats_daily_average">Schnitt pro Hörtag</string>
+    <string name="stats_play_average">Schnitt pro Wiedergabe</string>
+    <string name="stats_share_label">Zeitanteil</string>
+    <string name="stats_exact_duration">%1$d h %2$d min %3$d s</string>
+    <string name="stats_short_hour">%1$d h %2$d min</string>
+    <string name="stats_short_min">%1$d min</string>
+    <string name="stats_short_sec">%1$d s</string>
+    <string name="stats_rank_detail_close">Schließen</string>
+    <string name="stats_chart_selected">%1$s, %2$s gehört</string>
+    <string name="stats_rank_more">Top %1$d anzeigen</string>
+    <string name="stats_rank_less">Weniger anzeigen</string>
+    <string name="stats_top_track_action">%1$s abspielen</string>
+    <string name="stats_since_date">Erstmals erfasst am %1$s</string>
+    <string name="stats_exact_minutes">%1$d min %2$d s</string>
+    <string name="stats_album_rank">Album · Nr. %1$d</string>
+    <string name="stats_artist_rank">Künstler · Nr. %1$d</string>
+</resources>

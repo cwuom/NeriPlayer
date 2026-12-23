@@ -2,8 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.animation.core.spring
+import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackRequested
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -52,6 +51,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingCoverPreviewDialog
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
@@ -565,8 +565,7 @@ private fun NowPlayingCoverSizedPanel(
         }
         val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
         val sharedCoverFlight = LocalSharedCoverFlight.current
-        val playbackRequested by LocalNowPlayingPlaybackSource.current
-            .playbackControlPlayingFlow.collectAsStateWithLifecycle()
+        val playbackRequested by LocalNowPlayingPlaybackSource.current.collectPlaybackRequested()
         val restScale by animateFloatAsState(
             targetValue = nowPlayingCoverRestScale(
                 playing = playbackRequested,
@@ -757,7 +756,8 @@ private fun rememberNowPlayingCoverPresentation(
 internal fun PassiveNowPlayingCoverImage(
     owner: NowPlayingCoverOwner,
     source: NowPlayingCoverSource,
-    modifier: Modifier
+    modifier: Modifier,
+    flight: NowPlayingLyricsCoverFlight? = null
 ) {
     val request = owner.requestFor(
         NowPlayingCoverRequestInput(source.coverUrl, source.songKey, source.cacheKey, source.clearCover)
@@ -781,7 +781,7 @@ internal fun PassiveNowPlayingCoverImage(
             if (bitmap != null) {
                 NowPlayingCoverBitmap(bitmap, source.contentDescription)
             } else {
-                NowPlayingCoverPlaceholder()
+                NowPlayingCoverPlaceholder(flight)
             }
         }
     }

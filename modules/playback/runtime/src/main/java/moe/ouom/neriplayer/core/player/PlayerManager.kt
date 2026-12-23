@@ -49,7 +49,6 @@ import android.app.Application
 import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.ExoPlayer
@@ -61,9 +60,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.audio.effects.PlayerManagerAudioEffectsPort
@@ -129,8 +126,6 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.core.player.runtime.persistence.PlaybackStatePersistenceCoordinator
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStateWriter
-import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
-import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.core.player.url.cache.YOUTUBE_PLAYBACK_PREFER_M4A
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
@@ -437,8 +432,6 @@ object PlayerManager {
     val youtubeMusicPlaybackRepository by lazy { PlayerDependencies.repositories.youtubeMusicPlaybackRepository }
     val youtubeMusicClient by lazy { PlayerDependencies.repositories.youtubeMusicClient }
 
-    val cloudMusicSearchApi by lazy { PlayerDependencies.repositories.cloudMusicSearchApi }
-    val qqMusicSearchApi by lazy { PlayerDependencies.repositories.qqMusicSearchApi }
     val lrcLibClient by lazy { PlayerDependencies.repositories.lrcLibClient }
     val amllTtmlClient by lazy { PlayerDependencies.repositories.amllTtmlClient }
 
@@ -483,8 +476,6 @@ object PlayerManager {
     private val metadataPublication = PlayerManagerPersistenceWiring.createSongMetadataPublication(runtimeSession, nowPlaying, queueStore, playbackAttempt, listenTogetherGate, statePersistence, mutations)
     private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
     internal val localAssets get() = localAssetsOwner
-    private val metadataSearchOwner = PlayerManagerPersistenceWiring.createSongMetadataSearch(engine, runtimeSession, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline, lyricsCaches)
-    internal val metadataSearch get() = metadataSearchOwner
     private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
     private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)
     internal val lyricPersistence get() = lyricPersistenceOwner
@@ -1062,7 +1053,7 @@ object PlayerManager {
         bypassWarning: Boolean = false,
         continuePlayback: () -> Unit,
         cancelPlayback: (() -> Unit)? = null
-    ): Boolean = usbExclusiveLoudPlaybackConfirmationOwner.request(
+    ): Boolean = usbExclusivePlaybackEnabled && usbExclusiveLoudPlaybackConfirmationOwner.request(
         commandSource = commandSource,
         bypassWarning = bypassWarning,
         snapshot = PlayerManagerUsbLoudPlaybackSnapshotPort::capture,
@@ -1444,15 +1435,6 @@ object PlayerManager {
 
     fun suppressFutureAutoResumeForCurrentSession(forcePersist: Boolean = false) =
         statePersistence.suppressFutureAutoResumeForCurrentSessionImpl(forcePersist)
-
-    fun replaceMetadataFromSearch(
-        originalSong: SongItem,
-        selectedSong: SongSearchInfo,
-        isAuto: Boolean = false,
-        onComplete: ((Boolean) -> Unit)? = null,
-        options: SongMetadataApplyOptions? = null,
-        onProgress: ((SongMetadataApplyStage) -> Unit)? = null
-    ): Job? = metadataSearch.replaceMetadataFromSearchImpl(originalSong, selectedSong, isAuto, onComplete, options, onProgress)
 
     suspend fun updateSongCustomInfo(
         originalSong: SongItem,

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Exportar configurações</string>
+    <string name="settings_config_export_options_description">Escolha o que incluir e como proteger o arquivo. Os logins ficam de fora por padrão.</string>
+    <string name="settings_config_include_login_state">Incluir dados de login</string>
+    <string name="settings_config_include_login_state_description">Cookies das plataformas, tokens do GitHub e senhas WebDAV. Apenas para seus dispositivos.</string>
+    <string name="settings_config_encrypt_file">Criptografar com senha</string>
+    <string name="settings_config_encrypt_file_description">Necessária para importar o arquivo. Não pode ser recuperada se perdida.</string>
+    <string name="settings_config_plaintext_login_warning">Os logins serão salvos em texto simples. Quem tiver este arquivo poderá acessar suas contas.</string>
+    <string name="settings_config_password">Senha</string>
+    <string name="settings_config_confirm_password">Confirmar senha</string>
+    <string name="settings_config_password_requirements">8–1024 caracteres, não só espaços</string>
+    <string name="settings_config_password_mismatch">As senhas não coincidem</string>
+    <string name="settings_config_import_password_title">Digite a senha da configuração</string>
+    <string name="settings_config_import_password_description">Este arquivo está criptografado. Digite a senha usada na exportação.</string>
+    <string name="settings_config_password_invalid">Senha errada ou arquivo danificado</string>
+    <string name="settings_config_export_options_expired">As opções de exportação expiraram. Escolha novamente.</string>
+</resources>

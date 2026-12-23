@@ -131,20 +131,17 @@ internal class EditableMetadataWriter(
                 }
                 if (sidecarsWritten && (finalOutcome == LocalMediaMetadataWriteOutcome.SUCCESS ||
                         finalOutcome == LocalMediaMetadataWriteOutcome.SIDECAR_ONLY)) {
-                    val committed = runCatching {
-                        companionTransaction?.commit() ?: writeTransaction.commit?.invoke()
-                    }.onFailure { error ->
+                    val transaction = requireNotNull(companionTransaction)
+                    val commit = runCatching { transaction.commit() }.onFailure { error ->
                         logEditableMetadataFailure("commit_recovery_record", sourceUri, error)
-                    }.isSuccess
-                    if (!committed) {
-                        rollbackSucceeded = companionTransaction?.rollback() ?: run {
-                            writeTransaction.rollback?.invoke()
-                            true
-                        }
+                    }
+                    if (commit.isFailure) {
+                        rollbackSucceeded = transaction.rollback()
                         finalOutcome = LocalMediaMetadataWriteOutcome.FAILED
                     }
                     embeddedTransactionSettled = true
                     companionTransactionSettled = true
+                    if (commit.getOrNull() == false) return@withContext LocalMediaMetadataWriteOutcome.FAILED
                 }
                 logEditableMetadataWriteTiming(
                     sourceUri = sourceUri,
@@ -943,7 +940,8 @@ internal class EmbeddedTagTransaction(
                     NPLogger.e(LOCAL_MEDIA_TAG, "回滚完整音频备份失败，恢复凭据已保留: $sourceUri")
                 }
             },
-            commit = { companionTransaction?.commit() ?: LocalMediaMetadataRecoveryStore.complete(verifiedRecord) }
+            // 带伴随文件时由外层在所有读回校验完成后统一提交
+            commit = if (companionTransaction == null) ({ LocalMediaMetadataRecoveryStore.complete(verifiedRecord) }) else null
         )
     }
 

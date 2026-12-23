@@ -1,8 +1,26 @@
 <resources>
-    <string name="feedback_history_not_ready">播放历史初始化失败，请稍后重试</string>
-    <string name="feedback_stats_not_ready">播放统计初始化失败，请稍后重试</string>
-    <string name="feedback_backup_input_unavailable">无法打开备份文件</string>
-    <string name="feedback_backup_no_playlists">备份文件中没有歌单数据</string>
+    <string name="feedback_history_not_ready">Play history isn\'t available. Try again later.</string>
+    <string name="feedback_stats_not_ready">Stats aren\'t available. Try again later.</string>
+    <string name="feedback_backup_input_unavailable">Can\'t open the backup file</string>
+    <string name="feedback_backup_exceeds_memory">Not enough memory to restore this backup. Restart the app and try again.</string>
+    <string name="feedback_backup_no_playlists">The backup file contains no playlist data</string>
     <string name="feedback_value">%1$s: %2$s</string>
     <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Can\'t find the server. Check your network or proxy.</string>
+    <string name="failure_connect">Couldn\'t connect to the server. Try again later.</string>
+    <string name="failure_timeout">The connection timed out. Try again later.</string>
+    <string name="failure_secure_connection">Secure connection failed. Check your device clock and proxy.</string>
+    <string name="failure_connection_lost">The connection was interrupted. Try again.</string>
+    <string name="failure_file_missing">The file is missing or can\'t be accessed.</string>
+    <string name="failure_permission">Permission denied.</string>
+    <string name="failure_unknown">Unknown error</string>
+    <string name="server_failure_authentication">Your server sign-in expired. Sign in again.</string>
+    <string name="server_failure_forbidden">This account doesn\'t have permission.</string>
+    <string name="server_failure_not_found">The music server couldn\'t find this item.</string>
+    <string name="server_failure_rate_limited">Too many requests. Try again later.</string>
+    <string name="server_failure_unavailable">The music server is temporarily unavailable.</string>
+    <string name="server_failure_unsupported">The music server doesn\'t support this.</string>
+    <string name="server_failure_invalid_response">The music server sent an incomplete response.</string>
+    <string name="server_failure_account">This server account isn\'t available. Check Settings.</string>
+    <string name="server_failure_changed">The music server settings have changed. Try again.</string>
 </resources>

@@ -18,7 +18,6 @@ import moe.ouom.neriplayer.core.player.source.toSongItem
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
@@ -90,13 +89,10 @@ internal class PlaybackStartCommands(
         playbackResume.allowAutoResumeForSession()
         playbackAttempt.resetPlayFailures()
         nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
-            LocalPlaylistPlaybackSource(
-                playlistId = playlistId,
-                songKeys = songs.mapTo(LinkedHashSet(songs.size)) { song -> song.stableKey() }
-            )
+            LocalPlaylistPlaybackSource(playlistId, songs)
         })
-        // 换了一整张歌单，新队列里的歌都不是心动插的，关闭心动时不能把它们当心动歌删掉
-        heartbeat.clearHeartbeatInsertedSongs()
+        // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
+        heartbeat.onQueueReplacing(songs, commandSource)
         queueNavigation.publishShuffledCurrentSong(queueSessionBindings.startPlaylist(songs, startIndex, commandSource))
 
         songPlaybackStart.playAtIndex(currentIndex, commandSource = commandSource)

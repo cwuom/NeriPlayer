@@ -97,6 +97,16 @@ internal data class QueuedNextTrack(
     }
 }
 
+/** 主动切到预取下一首的结果 */
+internal enum class DlnaCutoverResult {
+    /** 没有可用的预取曲目，渲染器状态未被改动 */
+    NOT_READY,
+    SWITCHED,
+
+    /** 已经停掉旧曲目，但中途失败或被更新的操作取代 */
+    INTERRUPTED
+}
+
 internal sealed interface DlnaUrlResolution {
     data class Success(val result: SongUrlResult.Success) : DlnaUrlResolution
     data object RequiresLogin : DlnaUrlResolution

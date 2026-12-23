@@ -29,7 +29,7 @@ fun refresh() {
 - Tickets are distinguished by object identity, never reuse numbers, and are not serialized to disk or the network.
 - Ticket reads are visible across threads, but checking `isCurrent` and then writing state is not atomic. State commits must stay on the main thread or under a lock.
 - The helper only checks generations. It does not cancel coroutines, deduplicate requests, or commit state.
-- Use `SongMetadataRequestCoordinator` for per-song grouping and manual priority, and `ManualSearchRequestCoordinator` for search deduplication.
+- Use `ManualSearchRequestCoordinator` for search deduplication.
 
 For call sites, see [`CommentViewModel`](../app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/CommentViewModel.kt) and [`NowPlayingViewModel`](../app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/NowPlayingViewModel.kt).
 

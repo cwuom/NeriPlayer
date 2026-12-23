@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import org.json.JSONArray
@@ -156,7 +157,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 loading = false,
                 error = feedbackText(
                     CoreCommonR.string.artist_load_failed,
-                    error.message ?: error.javaClass.simpleName
+                    failureReason(error)
                 )
             )
         }
@@ -313,7 +314,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 followUpdating = false,
                 error = feedbackText(
                     CoreCommonR.string.artist_follow_failed,
-                    error.message ?: error.javaClass.simpleName
+                    failureReason(error)
                 )
             )
         }

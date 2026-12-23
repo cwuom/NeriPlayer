@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.floating
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -22,7 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +39,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -44,11 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.lyrics.floating.resolveFloatingLyricsLineSpacingAdjustmentPx
 import moe.ouom.neriplayer.core.player.lyrics.resolveFloatingLyricsEffectAlpha
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
-import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_TRANSLATION_STYLE_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_LONG_LINE_WRAP
@@ -59,6 +67,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsCol
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsPositionX
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsPositionY
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 
 private val FloatingLyricsPreviewShape = RoundedCornerShape(18.dp)
 private val FloatingLyricsStageShape = RoundedCornerShape(14.dp)
@@ -178,7 +187,7 @@ internal fun FloatingLyricsLines(
     val alignment = preferences.toPreviewAlignment()
     val upcomingAlpha = preferences.lyricAlpha * FLOATING_LYRICS_PREVIEW_ALPHA_SCALE
     val lineSpacingScale = preferences.lineSpacingScale
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy((2f * lineSpacingScale).dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         // 行序、字重和滚动规则与悬浮窗一致：当前句加粗可滚动，后续句同字号淡化且不滚动
         FloatingPreviewText(
             text = stringResource(CoreCommonR.string.settings_floating_lyrics_preview_line),
@@ -192,6 +201,7 @@ internal fun FloatingLyricsLines(
             alignment = alignment,
             wrapLines = wrapLines,
             lineSpacingScale = lineSpacingScale,
+            spacingBefore = false,
             bold = true,
             scrolls = true
         )
@@ -208,6 +218,7 @@ internal fun FloatingLyricsLines(
                 alignment = alignment,
                 wrapLines = wrapLines,
                 lineSpacingScale = lineSpacingScale,
+                spacingBefore = true,
                 bold = false,
                 scrolls = true
             )
@@ -229,6 +240,7 @@ internal fun FloatingLyricsLines(
                 alignment = alignment,
                 wrapLines = wrapLines,
                 lineSpacingScale = lineSpacingScale,
+                spacingBefore = true,
                 bold = false,
                 scrolls = false
             )
@@ -270,15 +282,33 @@ private fun FloatingPreviewText(
     alignment: PreviewAlignment,
     wrapLines: Boolean,
     lineSpacingScale: Float,
+    spacingBefore: Boolean,
     bold: Boolean,
     scrolls: Boolean
 ) {
-    val effectWidthPx = with(LocalDensity.current) { effectWidthDp.dp.toPx() }
+    val density = LocalDensity.current
+    val effectWidthPx = with(density) { effectWidthDp.dp.toPx() }
+    val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
+    val spacingAdjustmentPx = remember(fontSizePx, bold, lineSpacingScale) {
+        val metrics = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            textSize = fontSizePx
+            typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }.fontMetrics
+        resolveFloatingLyricsLineSpacingAdjustmentPx(metrics.descent - metrics.ascent, fontSizePx, lineSpacingScale)
+    }
     val maxLines = if (wrapLines) 3 else 1
-    val lineSpacing = 4f * if (wrapLines) lineSpacingScale else DEFAULT_LYRIC_LINE_SPACING_SCALE
-    val lineHeight = (fontSizeSp + lineSpacing).sp
+    var lineCount by remember(text, wrapLines) { mutableIntStateOf(1) }
+    val defaultLineHeight = (fontSizeSp + 4f).sp
+    // Match the overlay's leading adjustment only between wrapped lines, not around a single line.
+    val lineHeight = if (wrapLines && lineCount > 1 && spacingAdjustmentPx != 0f) {
+        with(density) { (defaultLineHeight.toPx() + spacingAdjustmentPx).toSp() }
+    } else {
+        defaultLineHeight
+    }
     val baseStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle.Default
     )
     val layers: @Composable (Modifier) -> Unit = { textModifier ->
         if (usesOutline) {
@@ -305,6 +335,7 @@ private fun FloatingPreviewText(
             maxLines = maxLines,
             softWrap = wrapLines,
             overflow = if (wrapLines) TextOverflow.Ellipsis else TextOverflow.Visible,
+            onTextLayout = { lineCount = it.lineCount },
             style = if (usesOutline) {
                 baseStyle
             } else {
@@ -318,10 +349,17 @@ private fun FloatingPreviewText(
             }
         )
     }
+    // Each subsequent row uses its own font metrics, as in the native overlay top margin.
+    val topMarginPx = if (spacingBefore) spacingAdjustmentPx.roundToInt() else 0
+    val rowModifier = Modifier.layout { measurable, constraints ->
+        val child = measurable.measure(constraints)
+        val height = constraints.constrainHeight(child.height + topMarginPx)
+        layout(child.width, height) { child.placeRelative(0, topMarginPx) }
+    }
     if (wrapLines) {
-        Box(modifier = Modifier.fillMaxWidth()) { layers(Modifier.fillMaxWidth()) }
+        Box(modifier = rowModifier.fillMaxWidth()) { layers(Modifier.fillMaxWidth()) }
     } else {
-        SingleLinePreview(alignmentFactor = alignment.factor, scrolls = scrolls) { layers(Modifier) }
+        SingleLinePreview(alignmentFactor = alignment.factor, scrolls = scrolls, modifier = rowModifier) { layers(Modifier) }
     }
 }
 
@@ -330,13 +368,15 @@ private fun FloatingPreviewText(
 private fun SingleLinePreview(
     alignmentFactor: Float,
     scrolls: Boolean,
+    modifier: Modifier,
     content: @Composable () -> Unit
 ) {
+    val marquee = scrolls && LocalPageOnScreen.current
     Layout(
         content = {
-            Box(if (scrolls) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier) { content() }
+            Box(if (marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier) { content() }
         },
-        modifier = Modifier.fillMaxWidth().clipToBounds()
+        modifier = modifier.fillMaxWidth().clipToBounds()
     ) { measurables, constraints ->
         val line = measurables.single().measure(
             constraints.copy(

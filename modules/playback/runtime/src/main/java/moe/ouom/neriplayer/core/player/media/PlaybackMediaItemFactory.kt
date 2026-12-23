@@ -42,6 +42,14 @@ internal object PlaybackMediaItemFactory {
         return neteaseCacheKey(song.id, neteaseQuality(), neteaseFallbackEnabled())
     }
 
+    /** [key] 是不是这首歌从自己的平台播放时的缓存，不管哪种音质；换源、一起听转来的地址和服务器歌曲都不是 */
+    fun isOwnPlatformKey(song: SongItem, key: String): Boolean = when {
+        ServerSongRef.from(song) != null -> false
+        isYouTubeSource(song) -> key.startsWith(youtubeSongCacheKey(song, "", preferM4a = false) { "" })
+        isBiliSource(song) -> key.startsWith(biliSongCacheKey(song) { "" })
+        else -> key.startsWith("netease-${song.id}-")
+    }
+
     fun isYouTubeSource(song: SongItem): Boolean =
         song.channelId == ListenTogetherChannels.YOUTUBE_MUSIC || isYouTubeMusicSong(song)
 

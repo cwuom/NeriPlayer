@@ -14,7 +14,6 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +96,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadStage
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsSources
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsStages
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
@@ -532,7 +532,7 @@ internal fun StartupNowPlayingPreviewHost(
     val songKey = song?.playbackVisualKey()
     LaunchedEffect(visible) { if (visible) source.setPlaying(true) }
     AppNowPlayingOverlay(
-        visible = visible,
+        shown = { visible },
         cover = NowPlayingOverlayCover(
             url = cover?.uri,
             songKey = songKey,
@@ -549,7 +549,7 @@ internal fun StartupNowPlayingPreviewHost(
             Box(modifier = Modifier.fillMaxSize().testTag(StartupNowPlayingTag)) {
                 NowPlayingScreen(
                     onNavigateUp = onClose,
-                    showLyricsScreen = showLyrics,
+                    showLyricsScreen = { showLyrics },
                     onShowLyricsScreenChange = onShowLyricsChange,
                     onEnterAlbum = {},
                     lyricBlurEnabled = lyrics.blurEnabled,

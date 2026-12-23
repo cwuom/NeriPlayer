@@ -185,11 +185,22 @@ class SharedCoverFlightStateTest {
     }
 
     @Test
+    fun backdropTracksTheCurrentMorphFrameUntilThePageIsDisposed() {
+        val state = SharedCoverFlightState()
+        val progress = mutableFloatStateOf(0.8f)
+        state.nowPlayingMorphProgressState = progress
+        assertEquals(0.8f, state.nowPlayingMorphProgress, 0f)
+        progress.floatValue = 0.35f
+        assertEquals(0.35f, state.nowPlayingMorphProgress, 0f)
+        state.nowPlayingMorphProgressState = null
+        assertEquals(0f, state.nowPlayingMorphProgress, 0f)
+    }
+
+    @Test
     fun reversalCorrectionFadesWithRemainingProgressWhileTheMiniKeepsMoving() {
         val state = SharedCoverFlightState()
         val progress = mutableFloatStateOf(0.8f)
         state.nowPlayingMorphProgressState = progress
-        state.nowPlayingMorphProgress = 0.9f
         val source = Rect(20f, 700f, 60f, 740f)
         val capsule = Rect(8f, 688f, 312f, 752f)
         state.reportSource(source, 10f, ImageBitmap(2, 2))

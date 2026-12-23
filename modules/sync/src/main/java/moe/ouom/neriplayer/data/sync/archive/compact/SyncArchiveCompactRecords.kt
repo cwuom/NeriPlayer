@@ -7,10 +7,14 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.CRC32
 
 internal object SyncArchiveCompactRecords {
     private val MAIN_MAGIC = "NPCOMP01".toByteArray(Charsets.US_ASCII)
     private val LEGACY_MAGIC = "NPORDR01".toByteArray(Charsets.US_ASCII)
+    private const val STABLE_BLOCK_BYTES = 1024 * 1024
+    private const val BOUNDARY_MASK = 1023L
+
     class Packed internal constructor(
         val mainParts: List<File>,
         val legacyParts: List<File>,
@@ -26,10 +30,22 @@ internal object SyncArchiveCompactRecords {
         }
     }
 
-    fun pack(
+    /** 单独成流的记录，不依赖其他流的字典；正文已是引用，不再抽取歌词 */
+    fun packAlone(records: InputStream, workspace: File, checkActive: () -> Unit): Packed =
+        pack(records, ByteArray(0).inputStream(), workspace, poolLyrics = false, checkActive)
+
+    fun pack(main: InputStream, legacy: InputStream, workspace: File, checkActive: () -> Unit): Packed =
+        pack(main, legacy, workspace, poolLyrics = true, checkActive)
+
+    /** 边界由记录内容决定，前面增减记录时后面的块保持原样 */
+    private fun endsBlock(raw: ByteArray, blockBytes: Int): Boolean =
+        blockBytes >= STABLE_BLOCK_BYTES && CRC32().apply { update(raw) }.value and BOUNDARY_MASK == 0L
+
+    private fun pack(
         main: InputStream,
         legacy: InputStream,
         workspace: File,
+        poolLyrics: Boolean,
         checkActive: () -> Unit
     ): Packed {
         checkActive()
@@ -38,7 +54,7 @@ internal object SyncArchiveCompactRecords {
             SyncLyricPoolFiles(directory, checkActive).use { pool ->
                 val mainParts = ArrayList<File>()
                 val legacyParts = ArrayList<File>()
-                var block = SyncCompactBlock(pool, checkActive)
+                var block = SyncCompactBlock(pool, checkActive, poolLyrics)
                 fun flush() {
                     if (block.count == 0) return
                     val encoded = block.encode()
@@ -55,7 +71,7 @@ internal object SyncArchiveCompactRecords {
                     }
                     mainParts += mainPart
                     legacyParts += legacyPart
-                    block = SyncCompactBlock(pool, checkActive)
+                    block = SyncCompactBlock(pool, checkActive, poolLyrics)
                 }
                 fun literal(input: InputStream, kind: Int, length: Int, legacyRecord: Boolean) {
                     flush()
@@ -69,6 +85,15 @@ internal object SyncArchiveCompactRecords {
                     }
                     mainParts += part
                 }
+                fun encode(raw: ByteArray, kind: Int, legacyRecord: Boolean) {
+                    val parsed = try { block.parse(kind, raw) } catch (_: CompactLiteralRequired) {
+                        return literal(raw.inputStream(), kind, raw.size, legacyRecord)
+                    }
+                    if (!block.accepts(parsed)) flush()
+                    if (!block.accepts(parsed)) literal(raw.inputStream(), kind, raw.size, legacyRecord)
+                    else block.add(parsed, legacyRecord)
+                    if (endsBlock(raw, block.metadataBytes)) flush()
+                }
                 fun consume(input: InputStream, legacyRecord: Boolean) {
                     val frames = DataInputStream(input)
                     while (true) {
@@ -77,18 +102,8 @@ internal object SyncArchiveCompactRecords {
                         if (kind < 0) break
                         val length = frames.readInt()
                         require(length in 0..SyncCompactWire.MAX_RECORD_BYTES) { "Original record exceeds safe budget" }
-                        if (length > SyncCompactWire.BLOCK_BYTES) {
-                            literal(frames, kind, length, legacyRecord)
-                            continue
-                        }
-                        val raw = SyncCompactWire.bytes(frames, length)
-                        val parsed = try { block.parse(kind, raw) } catch (_: CompactLiteralRequired) {
-                            literal(raw.inputStream(), kind, length, legacyRecord)
-                            continue
-                        }
-                        if (!block.accepts(parsed)) flush()
-                        if (!block.accepts(parsed)) literal(raw.inputStream(), kind, length, legacyRecord)
-                        else block.add(parsed, legacyRecord)
+                        if (length > SyncCompactWire.BLOCK_BYTES) literal(frames, kind, length, legacyRecord)
+                        else encode(SyncCompactWire.bytes(frames, length), kind, legacyRecord)
                     }
                 }
                 consume(main, false)
@@ -101,6 +116,15 @@ internal object SyncArchiveCompactRecords {
         } catch (failure: Throwable) {
             directory.deleteRecursively()
             throw failure
+        }
+    }
+
+    fun unpackAlone(records: InputStream, output: OutputStream, expectedBytes: Long, workspace: File, checkActive: () -> Unit) {
+        SyncArchiveStaging.createDirectory(workspace, "compact-read-").let { directory ->
+            SyncLyricPoolFiles.decode(SyncLyricPoolFiles.emptyStream(), directory, 0L, checkActive).use { index ->
+                require(SyncCompactWire.bytes(records, MAIN_MAGIC.size).contentEquals(MAIN_MAGIC)) { "Unknown compact record version" }
+                RecordReader(records, null, index, output, NoOutput, expectedBytes, 0L, checkActive).restore()
+            }
         }
     }
 
@@ -136,7 +160,8 @@ internal object SyncArchiveCompactRecords {
         return main + legacy
     }
 
-    private class RecordReader(private val main: InputStream, private val legacy: InputStream,
+    /** [legacy] 为空表示记录单独成流，块内不再有第二种顺序 */
+    private class RecordReader(private val main: InputStream, private val legacy: InputStream?,
                                private val pool: SyncLyricPoolFiles.Index, mainOutput: OutputStream,
                                legacyOutput: OutputStream, mainBytes: Long, legacyBytes: Long,
                                private val checkActive: () -> Unit) {
@@ -149,18 +174,19 @@ internal object SyncArchiveCompactRecords {
                 val mode = main.read()
                 if (mode < 0) break
                 when (mode) {
-                    0 -> SyncCompactBlock.decode(SyncCompactWire.part(main), SyncCompactWire.part(legacy),
+                    0 -> SyncCompactBlock.decode(SyncCompactWire.part(main), legacy?.let { SyncCompactWire.part(it) } ?: SyncCompactBlock.EMPTY_ORDER,
                         pool, mainOutput, legacyOutput, checkActive)
                     1, 2 -> literal(mode)
                     else -> error("Unknown compact block mode")
                 }
             }
-            SyncCompactWire.exhausted(legacy)
+            legacy?.let(SyncCompactWire::exhausted)
             mainOutput.finish()
             legacyOutput.finish()
         }
 
         private fun literal(mode: Int) {
+            require(mode == 1 || legacy != null) { "Unexpected legacy record" }
             val kind = main.read()
             require(kind >= 0) { "Truncated compact literal kind" }
             val length = SyncCompactWire.count(main, SyncCompactWire.MAX_RECORD_BYTES)
@@ -183,6 +209,10 @@ internal object SyncArchiveCompactRecords {
             output.write(buffer, 0, count)
             remaining -= count
         }
+    }
+
+    private object NoOutput : OutputStream() {
+        override fun write(value: Int) = error("Unexpected legacy record")
     }
 
     private class CountedOutput(private val output: OutputStream, private val maximum: Long) : OutputStream() {

@@ -11,11 +11,16 @@ import moe.ouom.neriplayer.data.local.database.entity.PlayHistoryEntity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 
 internal class PlayHistoryRoomMapper {
     fun toEntities(entries: List<PlayedEntry>): List<PlayHistoryEntity> {
         return entries.map(PlayedEntry::toEntity)
     }
+
+    /** 每行带整首歌的歌词，分批生成，不把整份历史同时留在内存里 */
+    fun toEntityBatches(entries: List<PlayedEntry>): Sequence<List<PlayHistoryEntity>> =
+        entries.asSequence().map(PlayedEntry::toEntity).payloadBatches { it.lyricSyncPayloadJson?.length ?: 0 }
 
     fun toDomain(entries: List<PlayHistoryEntity>): List<PlayedEntry> {
         return entries
@@ -52,10 +57,10 @@ internal class PlayHistoryRoomMapper {
             resumePositionMs = resumePositionMs,
             coverUrl = coverUrl,
             mediaUri = mediaUri,
-            matchedLyric = matchedLyric,
-            matchedTranslatedLyric = matchedTranslatedLyric,
-            matchedRomanizedLyric = lyrics.romanized,
-            originalRomanizedLyric = lyrics.originalRomanized,
+            matchedLyric = SyncLyricTexts.share(matchedLyric),
+            matchedTranslatedLyric = SyncLyricTexts.share(matchedTranslatedLyric),
+            matchedRomanizedLyric = SyncLyricTexts.share(lyrics.romanized),
+            originalRomanizedLyric = SyncLyricTexts.share(lyrics.originalRomanized),
             matchedLyricSource = lyrics.source,
             matchedSongId = lyrics.matchedSongId,
             userLyricOffsetMs = lyrics.userOffsetMs,
@@ -67,8 +72,8 @@ internal class PlayHistoryRoomMapper {
             originalName = originalName,
             originalArtist = originalArtist,
             originalCoverUrl = originalCoverUrl,
-            originalLyric = originalLyric,
-            originalTranslatedLyric = originalTranslatedLyric,
+            originalLyric = SyncLyricTexts.share(originalLyric),
+            originalTranslatedLyric = SyncLyricTexts.share(originalTranslatedLyric),
             localFileName = localFileName,
             localFilePath = localFilePath,
             channelId = channelId,

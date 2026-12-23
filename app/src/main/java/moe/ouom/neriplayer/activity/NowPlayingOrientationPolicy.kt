@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.activity
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
+import moe.ouom.neriplayer.util.platform.supportsTabletNavigationBarHiding
 import moe.ouom.neriplayer.util.platform.usesPhonePortraitLock
 
 internal data class NowPlayingOrientationState(
@@ -37,5 +37,9 @@ internal fun resolveActivityOrientation(policyOrientation: Int, temporaryOrienta
 internal fun shouldHideTabletNavigationBar(
     smallestScreenWidthDp: Int,
     isLandscape: Boolean,
-    safeModeActive: Boolean
-): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && isLandscape && !safeModeActive
+    safeModeActive: Boolean,
+    hideRequested: Boolean,
+    uiMode: Int,
+    isAutomotive: Boolean
+): Boolean = hideRequested && isLandscape && !safeModeActive &&
+    supportsTabletNavigationBarHiding(smallestScreenWidthDp, uiMode, isAutomotive)

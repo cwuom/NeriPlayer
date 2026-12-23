@@ -326,6 +326,246 @@ class DlnaRound3StressAndSecurityTest {
         verifyPlayerManagerDlnaDelegation()
     }
 
+    @Test
+    fun transportStateMachine_detectsRendererReplayingSameTrackWhileStillPlaying() {
+        val uri = "http://192.168.1.10:8080/track.flac"
+        fun playingPoll(
+            positionMs: Long,
+            trackUri: String?,
+            lastPlayingPositionMs: Long,
+            userPaused: Boolean = false,
+            consecutivePlayingRewindPolls: Int = 2,
+            playingRewindCandidatePositionMs: Long = -1L,
+            positionSampleValid: Boolean = true,
+            rendererReplaysAtEof: Boolean = false
+        ) = DlnaCastStateMachine.evaluatePoll(
+            DlnaCastStateMachine.PollObservation(
+                previousState = DlnaTransportState.PLAYING,
+                currentState = DlnaTransportState.PLAYING,
+                positionMs = positionMs,
+                durationMs = 180_000L,
+                userPausedOrStopped = userPaused,
+                generationId = 7L,
+                activeGenerationId = 7L,
+                hasStartedPlayingInGeneration = true,
+                consecutiveStoppedPolls = 0,
+                lastPlayingPositionMs = lastPlayingPositionMs,
+                trackUri = trackUri,
+                lastPlayingTrackUri = uri,
+                consecutivePlayingRewindPolls = consecutivePlayingRewindPolls,
+                playingRewindCandidatePositionMs = playingRewindCandidatePositionMs,
+                positionSampleValid = positionSampleValid,
+                rendererReplaysAtEof = rendererReplaysAtEof
+            )
+        )
+
+        // 小爱/小米：播完仍报 PLAYING，曲尾直接回绕到 00:00 重播同一 URI → 必须切歌
+        assertEquals(
+            DlnaCastStateMachine.PollDecision.TrackEnded(7L),
+            playingPoll(positionMs = 0L, trackUri = uri, lastPlayingPositionMs = 179_000L)
+        )
+
+        // 单次回绕采样不足以判定曲末（渲染器偶发跳变不能直接切歌），确认前也不发布归零的位置
+        assertEquals(
+            DlnaCastStateMachine.PollDecision.KeepPolling,
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                consecutivePlayingRewindPolls = 1
+            )
+        )
+
+        // 已确认会在曲尾重播的渲染器，一次有效回绕就够
+        assertEquals(
+            DlnaCastStateMachine.PollDecision.TrackEnded(7L),
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                consecutivePlayingRewindPolls = 1,
+                rendererReplaysAtEof = true
+            )
+        )
+
+        // RelTime=NOT_IMPLEMENTED 被解析成 0 的无效采样不能当作曲末
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                positionSampleValid = false
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // URI 已经变成下一首 → 不能当成同一首循环
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = "http://192.168.1.10:8080/next.flac",
+                lastPlayingPositionMs = 179_000L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // 用户中途把进度拖回片头 → 不能当成曲末
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 45_000L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // 没有回绕候选时，片头的正常推进不能判成曲末
+        assertTrue(
+            playingPoll(
+                positionMs = 1_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 1_000L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 1_000L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // seek 之后还没有新的曲尾基线，同样不能判成曲末
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 0L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 0L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // 用户主动暂停后的回绕 → 不能切歌
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                userPaused = true
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // 第二次确认采样因轮询间隔+串行 SOAP 已前进到片头窗口之外（如 00:03）：仍应确认曲末
+        assertEquals(
+            DlnaCastStateMachine.PollDecision.TrackEnded(7L),
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
+            )
+        )
+        // 候选之后前进过远（像用户拖动进度）：不能当成回绕确认
+        assertTrue(
+            playingPoll(
+                positionMs = 60_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        // 候选之后 URI 已换成下一首：不能当成同一首循环确认
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = "http://192.168.1.10:8080/next.flac",
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+    }
+
+    @Test
+    fun transportStateMachine_shortTracksCanStillBeRecognisedAsReplayed() {
+        fun rewound(positionMs: Long, lastPlayingPositionMs: Long, durationMs: Long) =
+            DlnaCastStateMachine.isPlayingPositionRewind(positionMs, lastPlayingPositionMs, durationMs, "a", "a")
+
+        assertTrue(rewound(positionMs = 0L, lastPlayingPositionMs = 8_000L, durationMs = 8_500L))
+        assertTrue(rewound(positionMs = 1_000L, lastPlayingPositionMs = 2_000L, durationMs = 3_000L))
+        assertTrue(!rewound(positionMs = 0L, lastPlayingPositionMs = 1_000L, durationMs = 3_000L))
+        // 正常推进不是回绕
+        assertTrue(!rewound(positionMs = 2_000L, lastPlayingPositionMs = 2_000L, durationMs = 3_000L))
+        assertTrue(!rewound(positionMs = 2_000L, lastPlayingPositionMs = 1_500L, durationMs = 3_000L))
+
+        // 10 秒的歌偶发归零后恢复到 9 秒，不是重播的第二份证据
+        fun confirmed(positionMs: Long) =
+            DlnaCastStateMachine.isPlayingPositionRewindConfirmation(positionMs, 0L, durationMs = 10_000L, "a", "a")
+        assertTrue(confirmed(3_000L))
+        assertTrue(!confirmed(9_000L))
+    }
+
+    @Test
+    fun transportStateMachine_pausedWithUnknownDurationDoesNotAdvanceQueue() {
+        // TrackDuration=0 时无法区分“渲染器端暂停在曲首”和“播完回到曲首”：
+        // 暂停路径不得仅凭位置归零判曲末，否则用户在音响上暂停会被误判成播完而自动切歌
+        assertTrue(
+            !DlnaCastStateMachine.isPausedAtTrackEnd(
+                positionMs = 0L,
+                durationMs = 0L,
+                lastPlayingPositionMs = 90_000L
+            )
+        )
+
+        fun pausedPoll(endPausedPolls: Int, positionSampleValid: Boolean = true) = DlnaCastStateMachine.evaluatePoll(
+            DlnaCastStateMachine.PollObservation(
+                previousState = DlnaTransportState.PLAYING,
+                currentState = DlnaTransportState.PAUSED_PLAYBACK,
+                positionMs = 0L,
+                durationMs = 0L,
+                userPausedOrStopped = false,
+                generationId = 9L,
+                activeGenerationId = 9L,
+                hasStartedPlayingInGeneration = true,
+                consecutiveStoppedPolls = 0,
+                lastPlayingPositionMs = 90_000L,
+                consecutiveEndPausedPolls = endPausedPolls,
+                positionSampleValid = positionSampleValid
+            )
+        )
+        assertTrue(pausedPoll(0) is DlnaCastStateMachine.PollDecision.SyncPlayback)
+        assertTrue(pausedPoll(2) is DlnaCastStateMachine.PollDecision.SyncPlayback)
+
+        // 时长已知时，曲尾停在 PAUSED 且不再上报 RelTime 的渲染器仍要能推进队列
+        val pausedAtEndWithoutTime = DlnaCastStateMachine.evaluatePoll(
+            DlnaCastStateMachine.PollObservation(
+                previousState = DlnaTransportState.PLAYING,
+                currentState = DlnaTransportState.PAUSED_PLAYBACK,
+                positionMs = 0L,
+                durationMs = 180_000L,
+                userPausedOrStopped = false,
+                generationId = 9L,
+                activeGenerationId = 9L,
+                hasStartedPlayingInGeneration = true,
+                consecutiveStoppedPolls = 0,
+                lastPlayingPositionMs = 178_000L,
+                consecutiveEndPausedPolls = 2,
+                positionSampleValid = false
+            )
+        )
+        assertEquals(DlnaCastStateMachine.PollDecision.TrackEnded(9L), pausedAtEndWithoutTime)
+    }
+
     private fun verifyPlayerManagerDlnaDelegation() {
         // 6. PlayerManager DLNA transport & seek delegation guards
         val manager = moe.ouom.neriplayer.core.player.PlayerManager

@@ -145,7 +145,7 @@ class MainActivityTrafficRiskDownloadTest {
                 composeRule.onAllNodesWithContentDescription(moreLabel).fetchSemanticsNodes().size == 1
             }
             composeRule.onNodeWithContentDescription(moreLabel).assertIsDisplayed().performNativeClick()
-            val menuLabel = localized.getString(CoreCommonR.string.music_get_info)
+            val menuLabel = localized.getString(CoreCommonR.string.music_edit_info)
             awaitText(menuLabel)
             settle()
 

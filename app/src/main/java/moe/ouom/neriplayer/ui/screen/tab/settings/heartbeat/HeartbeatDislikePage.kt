@@ -24,10 +24,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
-import moe.ouom.neriplayer.ui.component.common.CleanSearchField
+import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
@@ -137,7 +137,7 @@ private fun DislikeToolbar(state: HeartbeatDislikePageState, ui: HeartbeatDislik
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CleanSearchField(
+                NeriSearchField(
                     query = ui.controls.query,
                     onQueryChange = state.viewModel::setQuery,
                     placeholder = stringResource(R.string.heartbeat_dislike_search_hint),

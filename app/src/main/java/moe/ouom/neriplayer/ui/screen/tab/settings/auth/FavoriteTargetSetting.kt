@@ -22,18 +22,17 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
+/** [hideUnusedNetease] 为 true 时，没有把收藏同步到网易云就不显示这一项 */
 @Composable
-internal fun FavoriteTargetSetting(
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
-) {
+internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<NeteaseFavoriteSyncResult?>(null) }
+
+    if (hideUnusedNetease && target == FavoriteTarget.LOCAL) return
 
     fun applyTarget(selected: FavoriteTarget) {
         if (busy) return
@@ -52,9 +51,6 @@ internal fun FavoriteTargetSetting(
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.playback.favoriteTarget,
         trailingContent = { Text(stringResource(target.labelRes())) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showDialog = true }
     )
     if (showDialog) {

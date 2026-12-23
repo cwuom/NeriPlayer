@@ -7,7 +7,7 @@ internal object SyncSongMetadataMergePolicy {
     fun selectDeterministicPayload(candidates: List<SyncSong>): SyncSong {
         return candidates.maxWith(
             compareBy<SyncSong> { it.syncMetadataVersion }
-                .thenBy(::canonicalPayloadKey)
+                .then(SyncPayloadOrder.songs)
         )
     }
 
@@ -22,7 +22,7 @@ internal object SyncSongMetadataMergePolicy {
         val currentPayload = candidates
             .asSequence()
             .filter { it.syncMetadataVersion >= CURRENT_SYNC_METADATA_VERSION }
-            .maxByOrNull(::canonicalPayloadKey)
+            .maxWithOrNull(SyncPayloadOrder.songs)
         if (currentPayload != null) {
             return resolveLyricState(currentPayload, candidates)
         }
@@ -40,6 +40,4 @@ internal object SyncSongMetadataMergePolicy {
         if (selectedAddedAt > 0L) return selectedAddedAt
         return candidates.maxOfOrNull(SyncSong::addedAt)?.coerceAtLeast(0L) ?: 0L
     }
-
-    fun canonicalPayloadKey(song: SyncSong): String = syncSongPayloadKey(song)
 }

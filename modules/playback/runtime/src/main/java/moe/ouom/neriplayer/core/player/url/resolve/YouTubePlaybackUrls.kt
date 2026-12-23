@@ -142,6 +142,19 @@ internal class YouTubePlaybackUrls(
         }
     }
 
+    /** 最低音质的直链，取不到时为空；单独解析，不认领也不影响正在播放的那次 */
+    internal suspend fun lowestQualityUrls(song: SongItem): List<String> {
+        val result = getYouTubeMusicAudioUrl(
+            song = song,
+            suppressError = true,
+            youtubeRecoveryStrategy = YouTubePlaybackRecoveryStrategy(
+                preferredQualityOverride = "low", requireDirect = true, preferM4a = false
+            ),
+            sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
+        )
+        return (result as? SongUrlResult.Success)?.playbackUrls().orEmpty()
+    }
+
     internal suspend fun resolveYouTubeListenTogetherShareableStreams(
         song: SongItem, progressiveRelay: Boolean, firstQualityOnly: Boolean, forceRefresh: Boolean,
         recovery: YouTubePlaybackRecoveryStrategy?

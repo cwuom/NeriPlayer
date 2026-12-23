@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.sync.remote.SyncRemoteSnapshotDecoder
 import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
 import moe.ouom.neriplayer.data.sync.host.observeCurrentSyncProtocol
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository.Companion.CURRENT_PROTOCOL_VERSION
 import moe.ouom.neriplayer.data.sync.host.logRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 
@@ -138,7 +139,7 @@ internal class GitHubSyncBackend(
 
     private suspend fun decodeArchive(content: ByteArray, snapshot: GitHubArchiveHead): Result<SyncDatasetRemoteSnapshot<Version>> {
         val protocol = runCatching { SyncArchiveRepository.protocolVersion(content) }.getOrElse { return Result.failure(it) }
-        if (protocol < 4) {
+        if (protocol < CURRENT_PROTOCOL_VERSION) {
             try { authorizeLegacyMigration(content) } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { return Result.failure(error) }
         }
@@ -148,7 +149,7 @@ internal class GitHubSyncBackend(
             SyncDatasetRemoteSnapshot(
                 dataset = sanitizeDataset(loaded.dataset),
                 version = Version(head.sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, archive.lastReferencedPaths, loaded.proof),
-                requiresMigrationUpload = protocol < 4
+                requiresMigrationUpload = protocol < CURRENT_PROTOCOL_VERSION
             ), protocol, currentProtocolObserved
         )
     }
@@ -179,14 +180,14 @@ internal class GitHubSyncBackend(
     ): Result<Version> {
         val head = resolveUploadHead(version).getOrElse { return Result.failure(it) }
         val prepareStarted = System.nanoTime()
-        return archive.prepareCancellable(data).use { prepared ->
-            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms, " +
+        return archive.prepareV5(data).use { prepared ->
+            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms, protocol=${prepared.protocol}, " +
                 "objects=${prepared.paths.size}, alreadyRemote=${version.knownPaths.size}, dataSaver=$useDataSaver")
             val files = prepared.objects(version.knownPaths)
                 .map { it.path to it.content } + sequenceOf(SyncArchiveRepository.MANIFEST_FILE_NAME to prepared.content)
             val publishStarted = System.nanoTime()
             apiClient.updateFilesContent(owner, repo, files, head, retainedArchivePaths = prepared.paths, archiveProof = version.archiveProof).mapCatching { sha ->
-                currentProtocolObserved(4)
+                currentProtocolObserved(prepared.protocol)
                 Version(sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, prepared.paths)
             }.also { result ->
                 NPLogger.i(TAG, "GitHub archive publish: ${(System.nanoTime() - publishStarted) / 1_000_000L} ms, success=${result.isSuccess}")

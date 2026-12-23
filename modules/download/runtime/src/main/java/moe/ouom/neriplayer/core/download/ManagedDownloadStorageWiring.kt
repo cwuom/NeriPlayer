@@ -153,6 +153,34 @@ internal fun createManagedMigrationFinalizer(
             knownTargetEntry = knownEntry
         )
     },
+    replaceRootTextIfUnchanged = { context, root, displayName, content, knownEntry, guard ->
+        commitWriter.writeRootText(
+            context = context,
+            root = root,
+            displayName = displayName,
+            content = content,
+            knownTargetEntry = knownEntry,
+            existingContentGuard = guard
+        )
+    },
+    createRootTextIfAbsent = { context, root, displayName, content ->
+        commitWriter.writeRootText(
+            context = context,
+            root = root,
+            displayName = displayName,
+            content = content,
+            expectedAbsent = true
+        )
+    },
+    protectBackupsBeforeCreate = { context, root, displayName ->
+        when (root) {
+            is moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle.TreeRoot ->
+                moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend(context)
+                    .protectBackupsBeforeCreate(root.tree.uri, displayName)
+            // 普通文件目录的写入不留 .backup，没有要保护的
+            is moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle.FileRoot -> true
+        }
+    },
     restoreLastModified = { _, entry, lastModifiedMs ->
         restoreStoredEntryLastModified(entry, lastModifiedMs)
     },
@@ -168,13 +196,15 @@ internal fun createManagedMigrationFinalizer(
             references,
             root,
             onDeleteStarted,
-            onDeleteFinished ->
+            onDeleteFinished,
+            sourceGuard ->
         migrationDeletion.deleteEnumeratedMigrationReferences(
             context = context,
             references = references,
             root = root,
             onDeleteStarted = onDeleteStarted,
-            onDeleteFinished = onDeleteFinished
+            onDeleteFinished = onDeleteFinished,
+            sourceGuard = sourceGuard
         )
     },
     rewriteMetadataReferences = ::rewriteManagedMetadataReferences,

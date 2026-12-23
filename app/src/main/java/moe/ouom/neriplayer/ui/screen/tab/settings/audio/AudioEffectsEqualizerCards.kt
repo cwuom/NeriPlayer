@@ -15,9 +15,9 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.FilterChip
+import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.playback.effects.AUDIO_EFFECTS_EQ_BAND_LIMIT_DB
 import moe.ouom.neriplayer.data.model.playback.effects.AUDIO_EFFECTS_PARAMETRIC_BAND_LIMIT
 import moe.ouom.neriplayer.data.model.playback.effects.AUDIO_EFFECTS_PREAMP_MAX_DB
@@ -175,10 +176,11 @@ private fun EqualizerBandStrip(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AudioEffectsCorrectionCard(sound: AudioEffectsSound, editor: AudioEffectsEditor) {
+internal fun AudioEffectsCorrectionCard(sound: AudioEffectsSound, editor: AudioEffectsEditor, deviceName: String = "") {
     val context = LocalContext.current
     val active = LocalAudioEffectsSectionEnabled.current
     var showImport by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     AudioEffectsCardIntro(
         title = stringResource(AppR.string.audio_effects_peq_title),
@@ -203,6 +205,9 @@ internal fun AudioEffectsCorrectionCard(sound: AudioEffectsSound, editor: AudioE
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        MiuixSettingsOutlinedButton(onClick = { showSearch = true }, enabled = active) {
+            Text(stringResource(AppR.string.audio_effects_autoeq_search))
+        }
         MiuixSettingsOutlinedButton(onClick = { showImport = true }, enabled = active) {
             Text(stringResource(AppR.string.audio_effects_peq_import))
         }
@@ -224,6 +229,18 @@ internal fun AudioEffectsCorrectionCard(sound: AudioEffectsSound, editor: AudioE
                 Text(stringResource(AppR.string.audio_effects_peq_clear))
             }
         }
+    }
+    if (showSearch) {
+        AutoEqSearchDialog(
+            repository = AppContainer.autoEqRepository,
+            deviceName = deviceName,
+            onDismiss = { showSearch = false },
+            onApply = { result ->
+                editor.sound { it.withAutoEqImport(result) }
+                showSearch = false
+                AppFeedback.showToast(context = context, message = autoEqImportMessage(context, result))
+            }
+        )
     }
     if (showImport) {
         AutoEqImportDialog(

@@ -37,6 +37,13 @@
     <!-- 仅在用户确认安装应用内更新时使用，系统会再弹出自己的确认页 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -80,11 +87,13 @@
                 tools:node="remove" />
         </provider>
 
-        <!-- 主界面本体，桌面入口在下方的别名里，换图标只启停别名，不影响外部打开音频和邀请链接 -->
+        <!-- 主界面本体，桌面入口在下方的别名里，换图标只启停别名，不影响外部打开音频和邀请链接。
+             relinquishTaskIdentity 让任务能改记到别的入口名下，停用旧入口时才不用重开界面 -->
         <activity
             android:name=".activity.AppHostActivity"
             android:configChanges="uiMode|locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
+            android:relinquishTaskIdentity="true"
             tools:targetApi="33">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -397,7 +406,7 @@
                 android:resource="@xml/widget_playback_transparent_4x1_info" />
         </receiver>
 
-        <!-- FileProvider for sharing downloaded music files -->
+        <!-- 只向接收方临时授权选中的文件 -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

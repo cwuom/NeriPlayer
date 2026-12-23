@@ -12,8 +12,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.appicon.AppIconArtwork
@@ -24,6 +26,8 @@ import moe.ouom.neriplayer.core.appicon.LauncherIconEntries
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 
 private const val RECENTS_ICON_PX = 192
+private const val TASK_CLAIM_TIMEOUT_MS = 1_000L
+private const val TASK_CLAIM_CHECK_MS = 16L
 
 /** 重开主界面时留给新实例的界面状态，只在本进程里用一次 */
 internal object AppIconHandover {
@@ -63,7 +67,8 @@ internal fun ComponentActivity.followAppIcon(
             applyRecentsIcon(selection)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) applySplashIcon(selection)
             val switching = withContext(Dispatchers.IO) { LauncherIconEntries.needsSwitch(applicationContext, selection.preset) }
-            if (switching && canReopen && selection.preset != AppIconPreset.CLASSIC && isOwnedByClassicEntry()) {
+            val leavesClassicEntry = switching && canReopen && selection.preset != AppIconPreset.CLASSIC
+            if (leavesClassicEntry && !claimTask()) {
                 finishPendingWork()
                 withResumed { reopenInOwnTask(saveState()) }
                 return@collect
@@ -97,14 +102,38 @@ private fun Activity.isOwnedByClassicEntry(): Boolean {
 private val ActivityManager.RecentTaskInfo.idCompat: Int
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) taskId else id
 
-/** 把主界面搬进一个记在自己名下的新任务，旧任务随后跟着旧入口一起被系统清掉 */
-private fun Activity.reopenInOwnTask(state: Bundle) {
-    val intent = Intent(this, AppHostActivity::class.java)
-        .setAction(Intent.ACTION_MAIN)
-        .addCategory(Intent.CATEGORY_LAUNCHER)
-        .addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+/**
+ * 让任务改记在主界面自己名下，成功后停用默认入口就不会带走它，用户看不出任何变化
+ *
+ * 带 CLEAR_TOP 和 SINGLE_TOP 再启动一次自己，系统不新建界面，只把任务记住的入口换成这次用的组件。
+ * 没有照做的系统返回 false，由 [reopenInOwnTask] 兜底
+ */
+private suspend fun ComponentActivity.claimTask(): Boolean {
+    if (!isOwnedByClassicEntry()) return true
+    withResumed {
+        startActivity(
+            mainScreenIntent().addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
         )
+    }
+    return withTimeoutOrNull(TASK_CLAIM_TIMEOUT_MS) {
+        while (isOwnedByClassicEntry()) delay(TASK_CLAIM_CHECK_MS)
+        true
+    } ?: false
+}
+
+/** 不带数据的启动意图，主界面收到后没有要处理的内容 */
+private fun Activity.mainScreenIntent(): Intent = Intent(this, AppHostActivity::class.java)
+    .setAction(Intent.ACTION_MAIN)
+    .addCategory(Intent.CATEGORY_LAUNCHER)
+
+/** 把主界面搬进一个记在自己名下的新任务，旧任务随后跟着旧入口一起被系统清掉。界面会重建，看得出闪一下 */
+private fun Activity.reopenInOwnTask(state: Bundle) {
+    val intent = mainScreenIntent().addFlags(
+        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+    )
     AppIconHandover.offer(intent, state)
     startActivity(intent)
     finish()

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="one">İçe aktarıldı: %d çalma listesi</item>
+        <item quantity="other">İçe aktarıldı: %d çalma listesi</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="one">%d beğenilmeyen kaydı</item>
+        <item quantity="other">%d beğenilmeyen kaydı</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="one">Akıllı birleştirildi: %d liste</item>
+        <item quantity="other">Akıllı birleştirildi: %d liste</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="one">Yinelenen atlandı: %d liste</item>
+        <item quantity="other">Yinelenen atlandı: %d liste</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="one">%d çalma listesi</item>
+        <item quantity="other">%d çalma listesi</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="one">\'%1$s\' listesi birleştirildi, %2$d şarkı eklendi</item>
+        <item quantity="other">\'%1$s\' listesi birleştirildi, %2$d şarkı eklendi</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="one">\'%1$s\' listesi %2$d şarkıyla oluşturuldu</item>
+        <item quantity="other">\'%1$s\' listesi %2$d şarkıyla oluşturuldu</item>
+    </plurals>
+</resources>

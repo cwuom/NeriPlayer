@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
  * Created: 2026/12/04
  */
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItem
@@ -46,6 +47,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabDisplayOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import sh.calvin.reorderable.ReorderableItem
@@ -56,10 +58,7 @@ internal const val LibraryTabOrderSearchTarget = "setting:library_tab_order"
 internal fun SettingsPersonalizationLibraryCard(
     settingsRepository: SettingsRepository,
     scope: CoroutineScope,
-    internationalEnabled: Boolean,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    internationalEnabled: Boolean
 ) {
     // null 表示已保存的顺序还没读出来，这时不能拖，否则会以默认顺序为基础覆盖它
     val savedOrder by settingsRepository.libraryTabOrderFlow
@@ -75,19 +74,19 @@ internal fun SettingsPersonalizationLibraryCard(
             }
         }
     }
+    val signedOutTabs by rememberSignedOutLibraryTabs()
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder) {
-            libraryTabDisplayOrder(internationalEnabled, youtubeEnabled, savedOrder.orEmpty())
+        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, signedOutTabs) {
+            libraryTabDisplayOrder(
+                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), signedOutTabs.orEmpty()
+            )
         },
         customized = !savedOrder.isNullOrEmpty(),
-        reorderEnabled = savedOrder != null,
+        reorderEnabled = savedOrder != null && signedOutTabs != null,
         onReorder = { reordered ->
             libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
         },
-        onReset = { saveOrder(emptyList()) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        onReset = { saveOrder(emptyList()) }
     )
 }
 
@@ -97,25 +96,17 @@ internal fun SettingsLibraryTabOrderCard(
     customized: Boolean,
     onReorder: (List<LibraryTab>) -> Unit,
     onReset: () -> Unit,
-    reorderEnabled: Boolean = true,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    reorderEnabled: Boolean = true
 ) {
     val keys = tabs.map { it.storageKey }
     val reorderKeys: (List<String>) -> Unit = { reorderedKeys ->
         onReorder(reorderedKeys.mapNotNull { key -> tabs.firstOrNull { it.storageKey == key } })
     }
-    PersonalizationCardContainer {
+    Column(Modifier.fillMaxWidth()) {
         MiuixSettingsSectionIntro(
             title = stringResource(CoreCommonR.string.settings_library_tab_order),
             description = stringResource(CoreCommonR.string.settings_library_tab_order_desc),
-            modifier = Modifier.settingsHighlightTarget(
-                targetId = LibraryTabOrderSearchTarget,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            modifier = Modifier.settingsHighlightTarget(LibraryTabOrderSearchTarget)
         )
         HomeReorderableColumn(items = keys, onReorder = reorderKeys) { index, key, isDragging ->
             val title = stringResource(tabs.first { it.storageKey == key }.labelResId)

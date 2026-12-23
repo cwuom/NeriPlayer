@@ -16,14 +16,18 @@ enum class KaraokeModelTier(val storageValue: String) {
 data class KaraokeModelInfo(
     val id: String,
     val tier: KaraokeModelTier,
+    /** 装了时是这个档位实际占用的空间，没装时是将要下载的大小 */
     val sizeBytes: Long,
+    /** 这个档位装着任意一版，包括还没换掉的旧版 */
     val installed: Boolean,
     /** 一秒音频的计算量，单位十亿次乘加，用来估算不同机型上的速度 */
     val gigaMacsPerSecond: Float,
     /** 运行时额外占用的内存，0 表示未知 */
     val memoryMb: Int = 0,
     /** 按这台设备的总内存看，是否放得下 */
-    val fitsMemory: Boolean = true
+    val fitsMemory: Boolean = true,
+    /** 还没装时，按这台设备和选中的处理器会下载哪一版 */
+    val downloadsNpu: Boolean = false
 )
 
 /** 没有使用选中的模型、暂时换成较轻模型的原因 */
@@ -71,7 +75,9 @@ enum class KaraokeInstallFailure {
     /** 存储空间不足或写入失败 */
     STORAGE,
     /** 选中的文件不是可用的模型或运行库 */
-    UNRECOGNIZED_FILE
+    UNRECOGNIZED_FILE,
+    /** 选中的文件是对的，但还缺几个才能用 */
+    INCOMPLETE_FILES
 }
 
 enum class KaraokeEngineStatus {

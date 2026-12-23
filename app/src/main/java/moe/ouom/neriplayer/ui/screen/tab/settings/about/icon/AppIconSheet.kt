@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -35,7 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +106,7 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
             draftId = appIconDraftId(null)
         }
     )
+    val busy = applying || pickImage.busy
     val close = {
         if (!applying) staged?.delete()
         onDismiss()
@@ -126,16 +132,17 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
                 current = current,
                 custom = customIconDraft(current, staged),
                 draft = draft,
+                enabled = !busy,
                 onSelectPreset = { draftId = appIconDraftId(it) },
                 onSelectCustom = { draftId = appIconDraftId(null) },
-                onPickImage = pickImage
+                onPickImage = pickImage.open
             )
             AppIconNote(custom = draft.activeCustomImage != null)
             AppIconActions(
                 draft = draft,
                 changed = draft != current,
-                enabled = !applying,
-                onReplaceImage = pickImage,
+                enabled = !busy,
+                onReplaceImage = pickImage.open,
                 onApply = {
                     if (draft.activeCustomImage == null) {
                         AppIconStore.selectPreset(context, draft.preset)
@@ -156,6 +163,44 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
                 }
             )
         }
+    }
+}
+
+/** 点哪个就立刻换成哪个，没有预览和确认；引导页用 */
+@Composable
+internal fun AppIconQuickPicker() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = rememberAppIconSelection()
+    val pickImage = rememberCustomIconPicker(onStaged = { applyCustomIcon(context, it) })
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AppIconGrid(
+            current = current,
+            custom = customIconDraft(current, staged = null),
+            draft = current,
+            enabled = !pickImage.busy,
+            onSelectPreset = { AppIconStore.selectPreset(context, it) },
+            // 已经在用自选图片时再点一次就是想换一张
+            onSelectCustom = {
+                if (current.useCustomImage) pickImage.open()
+                else scope.launch { pickImage.whileBusy { applyCustomIcon(context, staged = null) } }
+            },
+            onPickImage = pickImage.open
+        )
+        if (current.activeCustomImage != null) {
+            AppIconNote(custom = true)
+            AddIconToHomeButton(current, enabled = !pickImage.busy, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** 系统不支持固定快捷方式时没有这个按钮 */
+@Composable
+private fun AddIconToHomeButton(icon: AppIconSelection, enabled: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    if (!remember(context) { CustomIconShortcut.isSupported(context) }) return
+    HapticOutlinedButton(onClick = { CustomIconShortcut.requestPin(context, icon) }, enabled = enabled, modifier = modifier) {
+        Text(stringResource(R.string.app_icon_add_to_home))
     }
 }
 
@@ -190,6 +235,7 @@ private fun AppIconGrid(
     current: AppIconSelection,
     custom: AppIconSelection?,
     draft: AppIconSelection,
+    enabled: Boolean,
     onSelectPreset: (AppIconPreset) -> Unit,
     onSelectCustom: () -> Unit,
     onPickImage: () -> Unit
@@ -205,6 +251,7 @@ private fun AppIconGrid(
                         selection = target,
                         selected = if (preset == null) draft.activeCustomImage != null
                         else draft.activeCustomImage == null && draft.preset == preset,
+                        enabled = enabled,
                         onClick = {
                             when {
                                 preset != null -> onSelectPreset(preset)
@@ -226,6 +273,7 @@ private fun AppIconGrid(
 private fun AppIconTile(
     selection: AppIconSelection?,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -234,7 +282,7 @@ private fun AppIconTile(
     Column(
         modifier = modifier
             .clip(shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -252,7 +300,7 @@ private fun AppIconTile(
                 AppIconImage(icon = rememberAppIcon(selection), size = 56.dp, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
             } else {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(neriRoundedShape(14.dp)).background(colors.surfaceContainerHigh),
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(neriRoundedShape(14.dp)).background(colors.onSurface.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -266,7 +314,12 @@ private fun AppIconTile(
         }
         Text(
             text = stringResource(selection?.titleRes ?: R.string.app_icon_custom),
-            style = MaterialTheme.typography.labelMedium,
+            // 一排五个，格子窄，长的名字缩小一点而不是截断
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 8.sp,
+                maxFontSize = MaterialTheme.typography.labelMedium.fontSize
+            ),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
             color = if (selected) colors.primary else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -292,22 +345,14 @@ private fun AppIconActions(
     onReplaceImage: () -> Unit,
     onApply: () -> Unit
 ) {
-    val context = LocalContext.current
-    val canPin = remember(context) { CustomIconShortcut.isSupported(context) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (draft.activeCustomImage != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HapticOutlinedButton(onClick = onReplaceImage, enabled = enabled, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.app_icon_replace_image))
                 }
-                if (canPin) {
-                    HapticOutlinedButton(
-                        onClick = { CustomIconShortcut.requestPin(context, draft) },
-                        // 快捷方式跟着正在使用的图片更新，没有启用的图片放上去会对不上
-                        enabled = !changed,
-                        modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.app_icon_add_to_home)) }
-                }
+                // 快捷方式跟着正在使用的图片更新，没有启用的图片放上去会对不上
+                AddIconToHomeButton(draft, enabled = !changed, modifier = Modifier.weight(1f))
             }
         }
         HapticButton(onClick = onApply, enabled = changed && enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -316,26 +361,45 @@ private fun AppIconActions(
     }
 }
 
-/** 选图、取景、存成草稿一整套流程，返回的函数用来打开系统选图页 */
+/** 选图、取景、存成草稿一整套流程；[busy] 时图片还在处理，先不让用户改选，免得晚到的结果盖掉后来的选择 */
+@Stable
+private class CustomIconPicker(val open: () -> Unit, private val work: MutableIntState) {
+    val busy: Boolean get() = work.intValue > 0
+
+    suspend fun whileBusy(block: suspend () -> Unit) {
+        work.intValue++
+        try {
+            block()
+        } finally {
+            work.intValue--
+        }
+    }
+}
+
 @Composable
-private fun rememberCustomIconPicker(onStaged: (File) -> Unit): () -> Unit {
+private fun rememberCustomIconPicker(onStaged: suspend (File) -> Unit): CustomIconPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf<Bitmap?>(null) }
+    val work = remember { mutableIntStateOf(0) }
     val launcher = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { source = decodeCustomIcon(context, uri) }
     }
+    val picker = CustomIconPicker(
+        open = { launcher.launchOrShowUnavailable(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+        work = work
+    )
     source?.let { image ->
         AppIconCropDialog(
             image = image,
             onDismiss = { source = null },
             onConfirm = { crop ->
                 source = null
-                scope.launch { stageCustomIcon(context, image, crop)?.let(onStaged) }
+                scope.launch { picker.whileBusy { stageCustomIcon(context, image, crop)?.let { onStaged(it) } } }
             }
         )
     }
-    return { launcher.launchOrShowUnavailable(context, PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    return picker
 }
 
 private suspend fun decodeCustomIcon(context: Context, uri: Uri): Bitmap? = reportImageFailure(context) {

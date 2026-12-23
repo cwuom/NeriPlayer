@@ -1,0 +1,121 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.lyrics.align
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadWorker
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
+import moe.ouom.neriplayer.core.player.insight.PlayingAudio
+import moe.ouom.neriplayer.core.player.insight.PlayingAudioLookup
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
+import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
+import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignInstaller
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.lyricAlignTier
+import moe.ouom.neriplayer.core.player.lyrics.align.engine.OnDeviceLyricAlignEngine
+import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import java.io.File
+
+private const val FILES_DIRECTORY = "lyric-align"
+private const val RUNTIME_DIRECTORY = "karaoke"
+private const val RESULTS_DIRECTORY = "lyric-alignments"
+private const val RECALIBRATED_FILE = "lyric-recalibrated"
+private const val FETCHED_DIRECTORY = "lyric-align-audio"
+
+/**
+ * 界面和外部歌词使用逐字对齐的入口
+ *
+ * 第一次访问时才建立。应用还没初始化完（例如只渲染单个组件的测试）时都返回 null
+ */
+object LyricWordAlignment {
+    private val parts by lazy(LazyThreadSafetyMode.SYNCHRONIZED, ::create)
+
+    fun controllerOrNull(): LyricAlignController? = partsOrNull()?.controller
+
+    fun alignerOrNull(): LyricAligner? = partsOrNull()?.aligner
+
+    private fun partsOrNull(): Parts? = if (PlayerDependencies.isInitialized()) parts else null
+
+    private class Parts(val controller: LyricAlignController, val aligner: LyricAligner)
+
+    private fun create(): Parts {
+        val context = PlayerDependencies.applicationContext
+        val repositories = PlayerDependencies.repositories
+        val setting = AutoSettingsSchema.lyricSource.wordAlignmentEnabled
+        val profile = readKaraokeDeviceProfile(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val background = BackgroundDownload(
+            ModelDownload.WORD_ALIGNMENT, ModelDownloadWorker.work(context), context::isOnUnmeteredNetwork
+        )
+        val controller = LyricAlignController(
+            scope = scope,
+            ioDispatcher = Dispatchers.IO,
+            installer = LyricAlignInstaller(
+                files = KaraokeAssetStore(File(context.noBackupFilesDir, FILES_DIRECTORY)),
+                runtimes = KaraokeAssetStore(File(context.noBackupFilesDir, RUNTIME_DIRECTORY)),
+                downloader = KaraokeDownloader(repositories.sharedOkHttpClient) { background.permitted },
+                abi = profile.abi,
+                tier = profile.lyricAlignTier()
+            ),
+            background = background,
+            storedEnabled = repositories.settingsRepo.settingFlow(setting),
+            saveEnabled = { repositories.settingsRepo.setSetting(setting, it) }
+        ).also { it.start() }
+        val aligner = LyricAligner(
+            port = PlayerLyricAlignPort(
+                controller = controller,
+                fetcher = LowestQualityFetcher(
+                    directory = File(context.cacheDir, FETCHED_DIRECTORY),
+                    calls = repositories.sharedOkHttpClient,
+                    unmetered = context::isOnUnmeteredNetwork,
+                    resolve = { song, key -> PlayerManager.songUrlResolver.lowestQualityUrls(song, key) },
+                    sources = { PlayerManager.conditionalHttpFactory?.forMediaPrefetch(it) }
+                )
+            ),
+            // 和人声分离用同样的线程数，两边同时开着时不用重建推理线程池
+            engine = OnDeviceLyricAlignEngine(context, adviseKaraoke(profile).balanced.threads),
+            store = LyricAlignmentStore(File(context.cacheDir, RESULTS_DIRECTORY)),
+            recalibrated = RecalibratedLyrics(File(context.noBackupFilesDir, RECALIBRATED_FILE)),
+            scope = scope,
+            dispatcher = Dispatchers.IO.limitedParallelism(1, "lyric-align"),
+            onTimesChanged = ::reloadExternalLyrics
+        ).also(LyricAligner::followAvailability)
+        return Parts(controller, aligner)
+    }
+}
+
+/** 蓝牙、悬浮歌词和词幕各自存着一份歌词 */
+private fun reloadExternalLyrics() {
+    val song = PlayerManager.currentSongFlow.value ?: return
+    PlayerManager.externalLyricOutput.syncLyriconSong(song)
+    PlayerManager.externalLyricOutput.syncLyrics(song)
+}
+
+private class PlayerLyricAlignPort(
+    controller: LyricAlignController,
+    private val fetcher: LowestQualityFetcher
+) : LyricAlignPort {
+    private val audio = PlayingAudioLookup(PlayerManagerPlayingMediaPort)
+
+    override val assets: Flow<LyricAlignAssets?> = controller.assets
+
+    override val installedAssets: Flow<LyricAlignAssets?> = controller.installedAssets
+
+    override val media: Flow<Any?> get() = PlayerManager.currentMediaUrlFlow
+
+    override suspend fun playingAudio(song: SongItem): PlayingAudio? = audio.find(song)
+
+    override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? =
+        fetcher.fetch(song, playingKey = playing.identity)
+}

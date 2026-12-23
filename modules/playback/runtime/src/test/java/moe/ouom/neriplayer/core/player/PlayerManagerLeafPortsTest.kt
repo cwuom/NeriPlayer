@@ -21,7 +21,6 @@ import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCom
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyricPersistencePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
-import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataSearchPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
 import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
 import moe.ouom.neriplayer.core.player.service.lifecycle.PlayerManagerPlaybackServiceRestartPort
@@ -288,7 +287,6 @@ class PlayerManagerLeafPortsTest {
         assertTrue(PlayerManagerPlaybackSeekPort.debugStackHint().isNotBlank())
         assertTrue(PlayerManagerStatePersistencePort.debugStackHint().isNotBlank())
         assertTrue(PlayerManagerSongCustomMetadataPort.debugStackHint().isNotBlank())
-        assertTrue(PlayerManagerSongMetadataSearchPort.debugStackHint().isNotBlank())
 
         val previousSong = player.currentSongFlow.value
         player.nowPlaying.publishCurrentSong(song)

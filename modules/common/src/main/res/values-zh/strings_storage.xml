@@ -5,7 +5,6 @@
     <string name="settings_clear_cache">清除缓存</string>
     <string name="settings_clear_cache_desc">释放本地存储空间</string>
     <string name="settings_cache_empty">缓存已为空</string>
-    <string name="settings_confirm_clear_cache">确认清除缓存？</string>
     <string name="settings_clear_cache_warning">已下载的歌曲、歌单和收藏不会删除</string>
     <string name="settings_select_cache_types">选择清理项目</string>
     <string name="settings_audio_cache">音频缓存</string>
@@ -15,7 +14,6 @@
     <string name="storage_details_total">总计</string>
     <string name="storage_open_system_settings">打开系统设置</string>
     <string name="storage_open_system_settings_failed">无法打开系统设置</string>
-    <string name="storage_clear_type_size">%1$s，当前约 %2$s</string>
     <string name="storage_extra_cache_clear_complete">临时缓存已清理，释放 %1$s</string>
     <string name="storage_extra_cache_clear_room_complete">清理完成，释放 %1$s；另有 %2$s 可供应用复用</string>
     <string name="storage_extra_cache_clear_partial">部分临时缓存清理失败</string>
@@ -46,7 +44,7 @@
     <string name="storage_type_app_data">应用数据</string>
     <string name="storage_desc_audio_cache">播放时缓存的音频片段，可重新在线播放获取</string>
     <string name="storage_desc_image_cache">封面、头像和模糊背景图缓存，可重新加载</string>
-    <string name="storage_desc_download_staging">用于下载续传的未完成下载、恢复元数据和 HLS 检查点，由下载恢复管理，普通缓存清理保留</string>
+    <string name="storage_desc_download_staging">没下载完的文件，用来接着下载，清缓存时保留</string>
     <string name="storage_desc_shared_media">分享音乐时生成的临时文件</string>
     <string name="storage_desc_lyrics_cache">清理后可联网重新加载</string>
     <string name="storage_desc_netease_playlist_cache">清理后可联网重新加载</string>
@@ -64,12 +62,12 @@
     <string name="storage_desc_local_import_cache">清理完全没有引用的提取封面并重置临时扫描索引；历史和统计仍使用的封面也会保留</string>
     <string name="storage_desc_custom_background">用户选择的应用背景图副本</string>
     <string name="storage_desc_legacy_migration_files">仅供 Room 迁移失败回退使用的旧 JSON；Room 成为主存储后会由启动清理器移除</string>
-    <string name="storage_desc_database">Room 主数据库及 WAL/SHM 文件；平台缓存页已在上方分摊展示，核心数据不会通过清缓存删除</string>
+    <string name="storage_desc_database">应用数据，清缓存时不会删除</string>
     <string name="storage_desc_app_data">歌单、收藏、设置和认证等核心数据</string>
     <string name="cache_clear_partial">部分缓存未能清理</string>
     <string name="cache_clear_complete">清理完成</string>
     <string name="settings_storage_cache">存储与缓存</string>
-    <string name="settings_storage_expand">缓存大小、清理与存储用量</string>
+    <string name="settings_storage_expand">缓存上限和清理</string>
     <string name="settings_cache_notice">音频缓存保存在应用数据中，由应用管理。设置为 0 MB 即停用缓存，滑到末端为无上限。修改立即生效；停用不会删除已有音频。</string>
     <string name="settings_cache_size_gb">%.1f GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -87,7 +85,6 @@
     </plurals>
     <string name="storage_details_empty">暂未发现可计量文件</string>
     <string name="storage_cleanup_title">清理缓存</string>
-    <string name="storage_cleanup_media_group">音频与封面</string>
     <string name="storage_cleanup_other_group">更多缓存</string>
     <string name="storage_cleanup_selected_size">已选约 %1$s</string>
     <string name="storage_cleanup_size_notice">实际释放空间以清理结果为准</string>
@@ -105,7 +102,6 @@
     <string name="storage_cleanup_size_unavailable">--</string>
     <string name="storage_cleanup_estimated_total">预计可清理空间</string>
     <string name="storage_cleanup_retain_count">%1$d 首</string>
-    <string name="storage_cleanup_estimate_label">预计可清理</string>
     <string name="storage_cleanup_estimating">正在计算…</string>
     <string name="storage_cleanup_occupied_size">实际占用 %1$s</string>
     <string name="storage_cleanup_estimate_unavailable">部分缓存大小暂时无法估算</string>

@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.lerp
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.sin
+import kotlin.math.sqrt
+import moe.ouom.neriplayer.ui.component.playback.MAX_WAVE_SEGMENTS
 import moe.ouom.neriplayer.ui.component.playback.resolveWaitingPulseSegmentCount
 import moe.ouom.neriplayer.ui.component.playback.resolveWaitingPulseStrength
 import moe.ouom.neriplayer.ui.component.playback.resolveWaveSegmentCount
@@ -62,6 +64,7 @@ internal class SeekTrackFrame(
 /** 反复使用的路径。播放时每帧都要重画，底轨的形状多半没变，留着上一帧的就不必重新计算和栅格化。 */
 internal class SeekTrackPaths {
     val moving = Path()
+    val waveBottom = FloatArray(MAX_WAVE_SEGMENTS + 1)
     private val resting = Path()
     private var restingShape: Any? = null
 
@@ -83,7 +86,7 @@ internal fun DrawScope.drawSeekTrack(
     when {
         flat -> drawFlatTrack(frame, ink, chorus, paths)
         frame.waiting -> drawWaitingPulse(frame, ink, chorus)
-        else -> drawWaveTrack(frame, ink, chorus, paths.moving)
+        else -> drawWaveTrack(frame, ink, chorus, paths)
     }
 }
 
@@ -154,7 +157,8 @@ private fun DrawScope.drawWaitingPulse(frame: SeekTrackFrame, ink: SeekTrackInk,
     drawWaveThumb(progressPx, WaveThumbHeight.toPx(), chorus?.thumbColorAt(frame.progress) ?: ink.thumb)
 }
 
-private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, chorus: ChorusInk?, path: Path) {
+private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, chorus: ChorusInk?, paths: SeekTrackPaths) {
+    val path = paths.moving
     val progressPx = frame.progress * size.width
     val margin = WaveThumbWidth.toPx() / 2f + WaveThumbGap.toPx()
     val half = WaveTrackThickness.toPx() / 2f
@@ -162,16 +166,7 @@ private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, ch
     val activeEnd = progressPx - margin
     if (activeEnd > 0f) {
         val brush = chorus?.activeBrush ?: SolidColor(ink.active)
-        drawPlayedWave(frame, chorus, path, activeEnd, brush)
-        // 暂停时波浪收平, 隆起改由轨道粗细承担, 高潮段才不会跟着消失
-        val rest = 1f - frame.amplitude
-        if (chorus != null && rest > 0f) for (range in chorus.liftRanges) {
-            val start = range.start * size.width
-            val end = minOf(range.endInclusive * size.width, activeEnd + half)
-            if (end - start <= half * 2f) continue
-            buildSlab(path, start, end, chorus) { x -> half + lift * rest * chorus.liftAt(x / size.width, frame) }
-            drawPath(path, brush)
-        }
+        drawPlayedWave(frame, chorus, paths, activeEnd, brush)
     }
 
     val stopRadius = WaveStopIndicatorSize.toPx() / 2f
@@ -193,23 +188,53 @@ private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, ch
 private fun DrawScope.drawPlayedWave(
     frame: SeekTrackFrame,
     chorus: ChorusInk?,
-    path: Path,
+    paths: SeekTrackPaths,
     activeEnd: Float,
     brush: Brush
 ) {
+    val path = paths.moving
     val centerY = size.height / 2
     val amplitudePx = WaveAmplitude.toPx() * frame.amplitude
     val waveNumber = TWO_PI / WaveLength.toPx()
+    val half = WaveTrackThickness.toPx() / 2f
+    val lift = WaveSwellHalfHeight.toPx() * (1f - frame.amplitude)
+    val widening = chorus != null && lift > 0f && chorus.liftRanges.first().start * size.width < activeEnd
+    // 圆头变粗时向轨道内侧收，保持和滑块之间的间隙
+    val endRadius = if (widening) capRadius(activeEnd + half) { radius ->
+        half + lift * chorus.liftAt((activeEnd + half - radius) / size.width, frame)
+    } else half
     val segmentCount = resolveWaveSegmentCount(activeEnd)
-    val segmentWidth = activeEnd / segmentCount
+    val segmentWidth = (activeEnd + half - endRadius) / segmentCount
     path.rewind()
     for (index in 0..segmentCount) {
         val x = index * segmentWidth
-        val swell = 1f + WAVE_SWELL_AMPLITUDE * chorus.liftAt(x / size.width, frame)
-        val y = centerY + sin(x * waveNumber + frame.phase) * amplitudePx * swell
-        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val swell = chorus.liftAt(x / size.width, frame)
+        val amplitude = amplitudePx * (1f + WAVE_SWELL_AMPLITUDE * swell)
+        val wave = sin(x * waveNumber + frame.phase)
+        val y = centerY + wave * amplitude
+        if (!widening) {
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            continue
+        }
+        when (index) {
+            0 -> path.arcTo(Rect(Offset(x, y), half), 90f, 180f, forceMoveTo = true)
+            segmentCount -> path.arcTo(Rect(Offset(x, y), endRadius), 270f, 180f, forceMoveTo = false)
+            else -> {
+                // 收波时沿同一条波形加粗，斜坡处换算成竖直厚度，避免和等宽描边切换时跳变
+                val maxSlope = amplitude * waveNumber
+                val radius = half * sqrt(1f + maxSlope * maxSlope * (1f - wave * wave)) + lift * swell
+                path.lineTo(x, y - radius)
+                paths.waveBottom[index] = y + radius
+            }
+        }
     }
-    drawPath(path, brush, style = Stroke(width = WaveTrackThickness.toPx(), cap = StrokeCap.Round))
+    if (widening) {
+        for (index in segmentCount - 1 downTo 1) path.lineTo(index * segmentWidth, paths.waveBottom[index])
+        path.close()
+        drawPath(path, brush)
+    } else {
+        drawPath(path, brush, style = Stroke(width = half * 2f, cap = StrokeCap.Round))
+    }
 }
 
 /**

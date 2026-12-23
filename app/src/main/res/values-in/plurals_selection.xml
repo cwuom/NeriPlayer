@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">%d lagu terpilih bukan dari NetEase dan tidak disinkronkan</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">%d lagu terpilih bukan dari NetEase dan tidak bisa disinkronkan.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">Sinkronkan %d lagu sisanya ke “%s”?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">%d dipilih</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">%d lagu dipilih</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">Hapus %d lagu? Tidak bisa diurungkan.</item>
+    </plurals>
+</resources>

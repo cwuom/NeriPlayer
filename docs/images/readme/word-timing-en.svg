@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 540" font-family="-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', sans-serif">
+<style>.w0{animation:w0 5s linear infinite}@keyframes w0{0%,0.00%{opacity:0}2.50%,94%{opacity:1}98%,100%{opacity:0}}.w1{animation:w1 5s linear infinite}@keyframes w1{0%,17.17%{opacity:0}19.67%,94%{opacity:1}98%,100%{opacity:0}}.w2{animation:w2 5s linear infinite}@keyframes w2{0%,23.83%{opacity:0}26.33%,94%{opacity:1}98%,100%{opacity:0}}.w3{animation:w3 5s linear infinite}@keyframes w3{0%,35.10%{opacity:0}37.60%,94%{opacity:1}98%,100%{opacity:0}}.w4{animation:w4 5s linear infinite}@keyframes w4{0%,42.79%{opacity:0}45.29%,94%{opacity:1}98%,100%{opacity:0}}.w5{animation:w5 5s linear infinite}@keyframes w5{0%,54.06%{opacity:0}56.56%,94%{opacity:1}98%,100%{opacity:0}}.head{animation:head 5s linear infinite}@keyframes head{0%{transform:translateX(0);opacity:1}72%,94%{transform:translateX(1020px);opacity:1}98%{transform:translateX(1020px);opacity:0}100%{transform:translateX(0);opacity:0}}@media (prefers-reduced-motion:reduce){*{animation:none!important}.move{display:none}}</style>
+<rect width="1600" height="540" rx="40" fill="#18181f"/>
+<text x="60" y="128" font-size="36" fill="#f2f2f7" font-weight="600">Ordinary lyrics</text>
+<text x="60" y="170" font-size="24" fill="#a3a3b3" >Only the start of the line is known</text>
+<rect x="520" y="84" width="1020" height="96" rx="24" fill="#33333f"/>
+<text x="1030" y="148" font-size="44" fill="#d9d9e3" text-anchor="middle">Wherever the song may come from</text>
+<text x="524" y="218" font-size="22" fill="#a3a3b3" >18.75 s</text>
+<text x="60" y="338" font-size="36" fill="#f2f2f7" font-weight="600">After the phone listens</text>
+<text x="60" y="380" font-size="24" fill="#a3a3b3" >Every word has its own time</text>
+<rect x="520.0" y="294" width="237.2" height="96" rx="20" fill="#33333f"/>
+<text x="639" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">Wherever</text>
+<g class="w0" opacity="1"><rect x="520.0" y="294" width="237.2" height="96" rx="20" fill="#b9c0ff"/><text x="639" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">Wherever</text></g>
+<text x="524" y="428" font-size="22" fill="#a3a3b3" >18.75</text>
+<rect x="763.2" y="294" width="88.4" height="96" rx="20" fill="#33333f"/>
+<text x="807" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">the</text>
+<g class="w1" opacity="1"><rect x="763.2" y="294" width="88.4" height="96" rx="20" fill="#b9c0ff"/><text x="807" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">the</text></g>
+<text x="767" y="428" font-size="22" fill="#a3a3b3" >19.42</text>
+<rect x="857.6" y="294" width="153.7" height="96" rx="20" fill="#33333f"/>
+<text x="934" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">song</text>
+<g class="w2" opacity="1"><rect x="857.6" y="294" width="153.7" height="96" rx="20" fill="#b9c0ff"/><text x="934" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">song</text></g>
+<text x="862" y="428" font-size="22" fill="#a3a3b3" >19.68</text>
+<rect x="1017.3" y="294" width="102.9" height="96" rx="20" fill="#33333f"/>
+<text x="1069" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">may</text>
+<g class="w3" opacity="0"><rect x="1017.3" y="294" width="102.9" height="96" rx="20" fill="#b9c0ff"/><text x="1069" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">may</text></g>
+<text x="1021" y="428" font-size="22" fill="#a3a3b3" >20.12</text>
+<rect x="1126.2" y="294" width="153.7" height="96" rx="20" fill="#33333f"/>
+<text x="1203" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">come</text>
+<g class="w4" opacity="0"><rect x="1126.2" y="294" width="153.7" height="96" rx="20" fill="#b9c0ff"/><text x="1203" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">come</text></g>
+<text x="1130" y="428" font-size="22" fill="#a3a3b3" >20.42</text>
+<rect x="1285.9" y="294" width="254.1" height="96" rx="20" fill="#33333f"/>
+<text x="1413" y="358" font-size="36" fill="#d9d9e3" text-anchor="middle">from</text>
+<g class="w5" opacity="0"><rect x="1285.9" y="294" width="254.1" height="96" rx="20" fill="#b9c0ff"/><text x="1413" y="358" font-size="36" fill="#1c1f3a" text-anchor="middle">from</text></g>
+<text x="1290" y="428" font-size="22" fill="#a3a3b3" >20.86</text>
+<rect class="head" x="517" y="272" width="6" height="140" rx="3" fill="#ff9a62" transform="translate(494.3 0)"/>
+<text x="1540" y="500" font-size="20" fill="#7d7d8c" text-anchor="end">Illustration</text>
+</svg>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Estilo de la interfaz</string>
+    <string name="settings_ui_style_desc">Cambia entre Material You y el nuevo estilo Clean</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, con los tonos de tu fondo o portada</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">Colores neutros, esquinas suaves y vidrio</string>
+    <string name="ui_style_preview_badge">Preliminar</string>
+    <string name="settings_predictive_back_preview">Vista previa del gesto atrás</string>
+    <string name="settings_predictive_back_preview_desc">Muestra la página anterior al deslizar atrás</string>
+    <string name="settings_liquid_glass">Vidrio líquido</string>
+    <string name="settings_liquid_glass_desc">Refracción y brillos en barra inferior y minirreproductor. Menos en teléfonos lentos y con ahorro de batería.</string>
+    <string name="settings_liquid_glass_requires_clean">Requiere el estilo Clean</string>
+    <string name="settings_enhanced_visual_effects">Efectos visuales mejorados</string>
+    <string name="settings_enhanced_visual_effects_desc">Menús elásticos, diálogos desenfocados y vidrio con más profundidad. Menos en teléfonos lentos y con ahorro de batería.</string>
+    <string name="settings_nowplaying_immersive_mode">Modo inmersivo</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Portada a todo el ancho sin letra. Mantén pulsado reproducir para cambiar.</string>
+    <string name="nowplaying_immersive_mode_on">Modo inmersivo activado</string>
+    <string name="nowplaying_immersive_mode_off">Modo inmersivo desactivado</string>
+    <string name="settings_page_language">Idioma y contenido</string>
+    <string name="settings_page_language_desc">Idioma, región y contenido</string>
+    <string name="settings_page_home_start">Inicio y biblioteca</string>
+    <string name="settings_page_home_start_desc">Página inicial, secciones de Inicio y pestañas de Biblioteca</string>
+    <string name="settings_home_card_bilibili">Música de Bilibili</string>
+    <string name="settings_page_now_playing">En reproducción</string>
+    <string name="settings_page_now_playing_desc">Portada, barra de progreso, botones y fondo</string>
+    <string name="settings_page_lyrics">Letra</string>
+    <string name="settings_page_lyrics_desc">Tamaño, traducción y fuentes de letra</string>
+    <string name="settings_page_external_lyrics">Letra flotante y externa</string>
+    <string name="settings_page_external_lyrics_desc">Letra flotante, en barra de estado, isla y Bluetooth</string>
+    <string name="home_reorder_section">Reordenar %1$s</string>
+    <string name="home_move_up">Subir</string>
+    <string name="home_move_down">Bajar</string>
+</resources>

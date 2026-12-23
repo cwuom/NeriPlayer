@@ -11,6 +11,11 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.AlignmentSpan
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
+
+/** Scale the natural leading without changing the font size or compressing the glyph height. */
+fun resolveFloatingLyricsLineSpacingAdjustmentPx(fontHeightPx: Float, textSizePx: Float, scale: Float): Float =
+    (fontHeightPx - textSizePx).coerceAtLeast(0f) * (scale - DEFAULT_LYRIC_LINE_SPACING_SCALE)
 
 /** Platform shaping and line breaking are computed once per text, style, alignment or width change. */
 internal class FloatingLyricsWrappedLayout(
@@ -22,13 +27,25 @@ internal class FloatingLyricsWrappedLayout(
 ) {
     private val paint = TextPaint(sourcePaint)
     private val revealPath = Path()
-    private val layout = StaticLayout.Builder.obtain(
-        physicallyAlignedText(text, alignmentFactor), 0, text.length, paint, widthPx.coerceAtLeast(1)
+    private val alignedText = physicallyAlignedText(text, alignmentFactor)
+    private val layout = buildLayout(widthPx, lineSpacingAdjustmentPx)
+    // A negative spacing adjustment shortens the line box, but the glyph descent still needs to be revealed.
+    private val revealLineBottoms = if (lineSpacingAdjustmentPx < 0f) {
+        val unspacedLayout = buildLayout(widthPx, 0f)
+        IntArray(layout.lineCount) { line ->
+            unspacedLayout.getLineBottom(line) + layout.getLineBaseline(line) - unspacedLayout.getLineBaseline(line)
+        }
+    } else {
+        IntArray(layout.lineCount) { layout.getLineBottom(it) }
+    }
+
+    private fun buildLayout(widthPx: Int, spacingPx: Float): StaticLayout = StaticLayout.Builder.obtain(
+        alignedText, 0, alignedText.length, paint, widthPx.coerceAtLeast(1)
     )
         .setAlignment(Layout.Alignment.ALIGN_CENTER)
         .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
         .setIncludePad(false)
-        .setLineSpacing(lineSpacingAdjustmentPx, 1f)
+        .setLineSpacing(spacingPx, 1f)
         .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
         .setMaxLines(MAX_LINES)
         .setEllipsize(TextUtils.TruncateAt.END)
@@ -49,7 +66,7 @@ internal class FloatingLyricsWrappedLayout(
                 if (isRtl) right - (right - left) * fraction - effectExtentPx else left - effectExtentPx,
                 layout.getLineTop(line).toFloat() - effectExtentPx,
                 if (isRtl) right + effectExtentPx else left + (right - left) * fraction + effectExtentPx,
-                layout.getLineBottom(line).toFloat() + effectExtentPx,
+                revealLineBottoms[line].toFloat() + effectExtentPx,
                 Path.Direction.CW
             )
         }

@@ -49,7 +49,7 @@ class KaraokeInstallerTest {
     @Before
     fun setUp() {
         root = folder.newFolder("karaoke")
-        store = KaraokeAssetStore(root)
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd atomics"))
         files["m.pte"] = weights
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = serve(request)
@@ -206,6 +206,146 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `upgrading an arm64 device without LSE keeps the model and fetches only the compatible runtime`() {
+        runBlocking {
+            installer().importFiles(
+                listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
+            )
+        }
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+        val oldRuntime = store.runtimeDirectory(ABI).apply { mkdirs() }
+        checkNotNull(store.catalog.librariesFor(ABI)).forEach { File(oldRuntime, it.fileName).writeText("old") }
+        assertTrue(installer().isInstalled(model))
+
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd"))
+        val compatible = KaraokeRuntimeCatalog.baselineArchive
+        assertFalse(installer().isInstalled(model))
+        assertEquals(compatible.sizeBytes, installer().pendingBytes(manifest, model))
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        }
+
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+        assertEquals("/release/${compatible.name}", server.takeRequest().url.encodedPath)
+        assertEquals(1, server.requestCount)
+        assertArrayEquals(weights, store.modelFile(model.file).readBytes())
+        assertFalse(store.isRuntimeInstalled(ABI))
+    }
+
+    @Test
+    fun `an accelerated runtime comes along with the next model download`() {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        val oldRuntime = checkNotNull(store.runtimeDirectory(ABI).parentFile).let { parent ->
+            TwoBuildRuntime.place(parent, ABI, "plain")
+            File(parent, ABI)
+        }
+        val accelerated = TwoBuildRuntime.fastArchive
+        assertEquals(accelerated.sizeBytes + weights.size, installer().pendingBytes(manifest, model))
+        // 加速包拿不到时，原来的运行库还能用，模型照样装上
+        runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        assertEquals("/release/${accelerated.name}", server.takeRequest().url.encodedPath)
+        assertEquals("/release/m.pte", server.takeRequest().url.encodedPath)
+        assertEquals(2, server.requestCount)
+
+        // 模型已经在手机上时，不催着换运行库
+        assertTrue(installer().isInstalled(model))
+        assertEquals(0L, installer().pendingBytes(manifest, model))
+        assertEquals(oldRuntime, checkNotNull(installer().specOf(model)).runtimeDirectory)
+    }
+
+    @Test
+    fun `a damaged accelerated package is replaced by the standard one`() = runBlocking {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        files["fast.zip"] = ByteArray(TwoBuildRuntime.fastZip.size)
+
+        installer().install(manifest, model) { _, _, _ -> }
+
+        assertTrue(installer().isInstalled(model))
+        assertFalse(store.isBestRuntimeInstalled(ABI))
+        assertEquals("plain", File(store.runtimeDirectory(ABI), "libexecutorch.so").readText())
+        assertEquals(emptyList<File>(), File(root, "downloads").listFiles().orEmpty().toList())
+
+        // 发布页恢复之后，装新模型时会再换成加速的那种
+        files["fast.zip"] = TwoBuildRuntime.fastZip
+        store.deleteModel(model.file)
+        installer().install(manifest, model) { _, _, _ -> }
+        assertTrue(store.isBestRuntimeInstalled(ABI))
+    }
+
+    @Test
+    fun `an installed but damaged standard runtime is replaced when the accelerated one cannot be fetched`() = runBlocking {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        TwoBuildRuntime.place(checkNotNull(store.runtimeDirectory(ABI).parentFile), ABI, "damaged")
+
+        installer().install(manifest, model) { _, _, _ -> }
+
+        assertEquals(listOf("fast.zip", "plain.zip", "m.pte"), List(server.requestCount) { server.takeRequest().url.pathSegments.last() })
+        assertEquals("plain", File(store.runtimeDirectory(ABI), "libexecutorch.so").readText())
+    }
+
+    @Test
+    fun `after a failed load only the standard runtime is downloaded`() = runBlocking {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        files["fast.zip"] = TwoBuildRuntime.fastZip
+        installer().install(manifest, model) { _, _, _ -> }
+        val builds = TwoBuildRuntime.catalog.buildsFor(ABI)
+        abandonBuild(checkNotNull(store.runtimeDirectory(ABI).parentFile), builds.first(), builds)
+
+        assertFalse(installer().isInstalled(model))
+        assertEquals(TwoBuildRuntime.plainArchive.sizeBytes, installer().pendingBytes(manifest, model))
+        installer().install(manifest, model) { _, _, _ -> }
+
+        assertEquals(listOf("fast.zip", "m.pte", "plain.zip"), List(server.requestCount) { server.takeRequest().url.pathSegments.last() })
+        assertTrue(installer().isInstalled(model))
+        assertEquals("plain", File(store.runtimeDirectory(ABI), "libexecutorch.so").readText())
+    }
+
+    @Test
+    fun `without any package that can be fetched the model is not downloaded either`() {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        files -= "plain.zip"
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        }
+
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+        assertEquals(listOf("fast.zip", "plain.zip"), List(server.requestCount) { server.takeRequest().url.pathSegments.last() })
+    }
+
+    @Test
+    fun `a full disk is reported at once instead of trying another package`() {
+        val tried = ArrayList<String>()
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking {
+                store.installFirstRuntime(ABI, TwoBuildRuntime.packages) {
+                    tried += it.name
+                    throw KaraokeInstallException(KaraokeInstallFailure.STORAGE)
+                }
+            }
+        }
+
+        assertEquals(KaraokeInstallFailure.STORAGE, error.failure)
+        assertEquals(listOf("fast.zip"), tried)
+    }
+
+    /** 加速包不在发布页上，标准包和模型都在 */
+    private fun twoBuildRelease(): Pair<KaraokeManifest, KaraokeManifestModel> {
+        files["plain.zip"] = TwoBuildRuntime.plainZip
+        val published = parseKaraokeManifest(manifestJson(), KaraokeRuntimeCatalog.RUNTIME_ID) as KaraokeManifestResult.Usable
+        val manifest = published.manifest.copy(runtimePackages = TwoBuildRuntime.packages)
+        return manifest to manifest.models.single()
+    }
+
+    @Test
     fun `a partly downloaded file counts only for what is missing`() {
         files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
         val manifest = runBlocking { installer().refreshManifest() }
@@ -280,30 +420,68 @@ class KaraokeInstallerTest {
     }
 
     @Test
-    fun `deleting a model keeps the files another installed model still uses`() = runBlocking {
+    fun `npu weights shared by two tiers work in both and go only when neither has a version of its own`() = runBlocking {
         val gguf = ByteArray(9_000) { (it * 7).toByte() }
         val heavy = ByteArray(800) { (it * 3).toByte() }
         val npu = """"npu":{${fileEntry("npu.gguf", gguf)},"memoryMb":470}"""
         val json = manifestJson().replace("\"}]}", "\",$npu},{\"id\":\"p\",\"tier\":\"ultra\",${fileEntry("p.pte", heavy)},$npu}]}")
+        stubNpuRuntime()
         installer().importFiles(listOf(json.toByteArray(), weights, heavy, gguf).map { KaraokeImportSource { it.inputStream() } })
         val manifest = checkNotNull(installer().cachedManifest())
         val (light, ultra) = manifest.models
-        val shared = checkNotNull(ultra.npu).file
+        val shared = checkNotNull(light.npu).file
+        assertTrue(installer().isNpuInstalled(light))
+        assertTrue(installer().isNpuInstalled(ultra))
 
+        // 另一个档位装了自己的 CPU 版，它的 NPU 版也要照样能用
         installer().delete(manifest, light)
         assertFalse(store.isInstalled(light.file))
-        assertTrue(store.isInstalled(shared))
+        assertTrue(store.isInstalled(ultra.file))
+        assertTrue(installer().isNpuInstalled(ultra))
 
+        installer().delete(manifest, ultra)
+        assertFalse(store.isInstalled(ultra.file))
+        assertFalse(store.isInstalled(shared))
+
+        // 两个档位都只靠这一份时，删哪个都能删掉
+        installer().importFiles(listOf(KaraokeImportSource { gguf.inputStream() }))
+        assertTrue(store.isInstalled(shared))
         installer().delete(manifest, ultra)
         assertFalse(store.isInstalled(shared))
     }
 
     @Test
+    fun `a replacement with only its npu files keeps the old cpu version as a fallback`() = runBlocking {
+        importNpuWeights()
+        installer().importFiles(listOf(KaraokeImportSource { weights.inputStream() }))
+        stubNpuRuntime()
+        store.catalog.librariesFor(ABI).orEmpty().forEach {
+            File(store.runtimeDirectory(ABI), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
+        }
+        val newerCpu = ByteArray(600) { (it * 11).toByte() }
+        val newerNpu = ByteArray(9_500) { (it * 5).toByte() }
+        files["m2.pte"] = newerCpu
+        files["npu2.gguf"] = newerNpu
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu2.gguf", newerNpu).replace("\"id\":\"m\"", "\"id\":\"m2\"")
+            .replace(fileEntry("m.pte", weights), fileEntry("m2.pte", newerCpu)).toByteArray()
+        val manifest = installer().refreshManifest()
+        val (latest, old) = manifest.models
+
+        installer().installNpu(manifest, latest) { _, _, _ -> }
+        assertTrue(installer().isNpuInstalled(latest))
+        assertTrue(installer().isInstalled(old))
+        assertFalse(installer().isNpuInstalled(old))
+        assertEquals(weights.size + 9_500L, installer().installedFiles(manifest, latest).tierBytes[latest.tier])
+
+        installer().install(manifest, latest) { _, _, _ -> }
+        assertFalse(installer().isInstalled(old))
+        assertEquals(600L + 9_500L, installer().installedFiles(manifest, latest).tierBytes[latest.tier])
+    }
+
+    @Test
     fun `old npu weights keep running until the ones a release replaces them with are installed`() = runBlocking {
         importNpuWeights()
-        KaraokeNpuCatalog.librariesFor("v81").orEmpty().forEach {
-            File(store.npuDirectory("v81"), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
-        }
+        stubNpuRuntime()
         val old = checkNotNull(checkNotNull(installer().cachedManifest()).models.single().npu).file
         val newer = ByteArray(9_500) { (it * 5).toByte() }
         files["npu2.gguf"] = newer
@@ -314,12 +492,71 @@ class KaraokeInstallerTest {
         assertTrue(installer().isNpuInstalled(model))
         assertEquals(store.modelFile(old), installer().specOf(model, onNpu = true)?.npu?.file)
         assertEquals(newer.size.toLong(), installer().pendingNpuBytes(manifest, model))
+        assertEquals(old.sizeBytes, installer().installedFiles(manifest, model).tierBytes[model.tier])
 
         installer().installNpu(manifest, model) { _, _, _ -> }
 
         assertEquals(store.modelFile(checkNotNull(model.npu).file), installer().specOf(model, onNpu = true)?.npu?.file)
         assertFalse(store.isInstalled(old))
         assertEquals(0L, installer().pendingNpuBytes(manifest, model))
+    }
+
+    @Test
+    fun `an old model with only its npu files stays until the one that replaces it is installed`() = runBlocking {
+        importNpuWeights()
+        stubNpuRuntime()
+        val old = checkNotNull(checkNotNull(installer().cachedManifest()).models.single().npu).file
+        val newer = ByteArray(9_500) { (it * 5).toByte() }
+        files["npu2.gguf"] = newer
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu2.gguf", newer)
+            .replace("\"id\":\"m\"", "\"id\":\"m2\"").replace(hash(weights), "cd".repeat(32)).toByteArray()
+
+        val manifest = installer().refreshManifest()
+        val (latest, kept) = manifest.models
+        assertEquals("m2", latest.id)
+        assertFalse(installer().isNpuInstalled(latest))
+        assertTrue(installer().isNpuInstalled(kept))
+
+        installer().installNpu(manifest, latest) { _, _, _ -> }
+
+        assertTrue(installer().isNpuInstalled(latest))
+        assertFalse(store.isInstalled(old))
+        assertFalse(store.isInstalled(latest.file))
+    }
+
+    @Test
+    fun `npu weights a new version still uses are not deleted with the old one`() = runBlocking {
+        importNpuWeights()
+        stubNpuRuntime()
+        val shared = checkNotNull(checkNotNull(installer().cachedManifest()).models.single().npu).file
+        files["m2.pte"] = ByteArray(600) { (it * 11).toByte() }
+        val entry = fileEntry("m2.pte", files.getValue("m2.pte"))
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu.gguf", files.getValue("npu.gguf"))
+            .replace("\"id\":\"m\"", "\"id\":\"m2\"").replace(fileEntry("m.pte", weights), entry).toByteArray()
+
+        // 新版沿用同一份 NPU 权重，旧的那条不用留
+        val manifest = installer().refreshManifest()
+        assertEquals(listOf("m2"), manifest.models.map { it.id })
+        installer().installNpu(manifest, manifest.models.single()) { _, _, _ -> }
+
+        assertTrue(store.isInstalled(shared))
+    }
+
+    @Test
+    fun `the npu version can only be installed when the release has a runtime for the chip`() = runBlocking {
+        importNpuWeights()
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+
+        assertTrue(installer().canInstallNpu(manifest, model))
+        assertFalse(installer().canInstallNpu(manifest.copy(npuPackages = emptyMap()), model))
+        assertFalse(installer().canInstallNpu(manifest, model.copy(npu = null)))
+        stubNpuRuntime()
+        assertTrue(installer().canInstallNpu(manifest.copy(npuPackages = emptyMap()), model))
+    }
+
+    private fun stubNpuRuntime() = KaraokeNpuCatalog.librariesFor("v81").orEmpty().forEach {
+        File(store.npuDirectory("v81"), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
     }
 
     /** 导入带 NPU 版的清单和 NPU 权重，运行库的校验值和应用内置的对不上，装不上 */

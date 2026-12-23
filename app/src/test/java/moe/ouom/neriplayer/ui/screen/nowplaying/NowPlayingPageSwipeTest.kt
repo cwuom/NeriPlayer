@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import androidx.compose.ui.unit.Density
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection.Left
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection.Right
@@ -35,5 +37,14 @@ class NowPlayingPageSwipeTest {
     @Test
     fun `threshold stays at least a quarter of a phone width`() {
         assertTrue(NowPlayingPageSwipeThreshold.value >= 90f)
+    }
+
+    @Test
+    fun `the lyrics button switches between both pages and is absent where both are visible`() {
+        val shown = mutableListOf<Boolean>()
+        nowPlayingLyricsToggle(tabletLandscape = false, isLyricsMode = false, shown::add)?.invoke()
+        nowPlayingLyricsToggle(tabletLandscape = false, isLyricsMode = true, shown::add)?.invoke()
+        assertEquals(listOf(true, false), shown)
+        assertNull(nowPlayingLyricsToggle(tabletLandscape = true, isLyricsMode = false, shown::add))
     }
 }

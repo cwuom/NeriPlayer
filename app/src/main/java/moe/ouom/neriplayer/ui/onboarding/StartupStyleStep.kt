@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 
 @Immutable
@@ -312,7 +313,7 @@ private fun StartupStyleMock() {
                 .clip(tokens.cardShape)
                 .background(
                     Brush.linearGradient(
-                        listOf(colors.primary, colors.tertiary.copy(alpha = 0.9f), colors.secondary)
+                        listOf(colors.primary, lerp(colors.primary, colors.primaryContainer, 0.6f))
                     )
                 )
         ) {
@@ -418,7 +419,7 @@ private fun MockSection(clean: Boolean, content: @Composable ColumnScope.() -> U
         modifier = Modifier
             .fillMaxWidth()
             .clip(tokens.groupShape)
-            .background(if (clean) colors.surfaceContainerLowest else colors.surfaceContainerHigh)
+            .background(if (clean) colors.surfaceContainerLowest else colors.surfaceContainer)
             .then(if (clean) Modifier.border(0.5.dp, colors.outlineVariant, tokens.groupShape) else Modifier)
             .padding(7.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -484,8 +485,8 @@ private fun StartupStyleFeatures(style: UiStyle) {
                 startupStyleFeatures(current).forEach { feature ->
                     Surface(
                         shape = if (clean) CircleShape else RoundedCornerShape(10.dp),
-                        color = if (clean) colors.surfaceContainerHigh else colors.tertiaryContainer,
-                        contentColor = if (clean) colors.onSurface else colors.onTertiaryContainer,
+                        color = if (clean) colors.surfaceContainerHigh else colors.secondaryContainer,
+                        contentColor = if (clean) colors.onSurface else colors.onSecondaryContainer,
                         border = if (clean) BorderStroke(0.5.dp, colors.outlineVariant) else null
                     ) {
                         Row(

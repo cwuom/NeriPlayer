@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP sur réseau local</string>
+    <string name="mcp_desc">Démarrez le service, puis collez le prompt dans une appli IA du même réseau pour l’interroger sur votre écoute.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Démarrage…</string>
+    <string name="mcp_running">MCP local actif</string>
+    <string name="mcp_start">Démarrer le service</string>
+    <string name="mcp_stop">Arrêter le service</string>
+    <string name="mcp_copy_prompt">Copier le prompt</string>
+    <string name="mcp_prompt">Connecte-toi au service MCP de NeriPlayer en Streamable HTTP.\nURL du serveur : %1$s\nEn-tête de requête : Authorization: Bearer %2$s\nAppelle get_listening_stats pour la période demandée (pour une fenêtre glissante, passe un entier positif days, p. ex. days=14 pour les 14 derniers jours, aujourd’hui inclus) et résume mes statistiques d’écoute. N’inclus pas le jeton d’accès dans ta réponse.</string>
+    <string name="mcp_reset">Réinitialiser le jeton</string>
+    <string name="mcp_reset_done">Jeton d’accès réinitialisé</string>
+    <string name="mcp_unavailable">Aucun réseau local. Vérifiez le Wi-Fi ou le partage de connexion.</string>
+    <string name="mcp_failed">Impossible de démarrer le service. Changez de port.</string>
+    <string name="mcp_token_failed">Impossible de lire ou d’enregistrer le jeton. Réessayez.</string>
+    <string name="mcp_share">Partage via MCP</string>
+</resources>

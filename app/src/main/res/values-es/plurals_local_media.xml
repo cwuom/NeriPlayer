@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">Se eliminó %d canción descargada y sus archivos locales</item>
+        <item quantity="other">Se eliminaron %d canciones descargadas y sus archivos locales</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">Eliminando %d canción. Aún se limpian los archivos.</item>
+        <item quantity="other">Eliminando %d canciones. Aún se limpian los archivos.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">%d canción local importada</item>
+        <item quantity="other">%d canciones locales importadas</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Error al importar, %d canción fallida</item>
+        <item quantity="other">Error al importar, %d canciones fallidas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">¿Quitar %d canción de la lista? Podrás deshacerlo justo después.</item>
+        <item quantity="other">¿Quitar %d canciones de la lista? Podrás deshacerlo justo después.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d canción eliminada</item>
+        <item quantity="other">%d canciones eliminadas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d canción restaurada</item>
+        <item quantity="other">%d canciones restauradas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Lista \"%2$s\" eliminada</item>
+        <item quantity="other">%1$d listas eliminadas</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Lista \"%2$s\" restaurada</item>
+        <item quantity="other">%1$d listas restauradas</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Preparando el escaneo, esperando %d segundo</item>
+        <item quantity="other">Preparando el escaneo, esperando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Leyendo el índice de descargas, esperando %d segundo</item>
+        <item quantity="other">Leyendo el índice de descargas, esperando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Leyendo la biblioteca multimedia, esperando %d segundo</item>
+        <item quantity="other">Leyendo la biblioteca multimedia, esperando %d segundos</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Escaneo completado, %d canción</item>
+        <item quantity="other">Escaneo completado, %d canciones</item>
+    </plurals>
+</resources>

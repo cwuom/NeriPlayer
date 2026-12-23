@@ -32,9 +32,19 @@ internal data class AdvancedLyricsPreparationInput(
 
 internal class AdvancedLyricsPreparationCache(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** 同一首歌原来那份歌词的准备状态 */
+    private val replacing: AdvancedLyricsPreparationCache? = null,
     private val build: (AdvancedLyricsPreparationInput) -> SyncedLyrics = ::buildPreparedAdvancedLyrics
 ) {
     private val entries = mutableListOf<AdvancedLyricsPreparationEntry>()
+
+    /** 还没准备好时先显示原来那份歌词的结果，换上逐词时间的瞬间不会闪成空白 */
+    fun shown(entry: AdvancedLyricsPreparationEntry): SyncedLyrics =
+        entry.ready ?: standInFor(entry.input) ?: EmptyAdvancedSyncedLyrics
+
+    private fun standInFor(input: AdvancedLyricsPreparationInput): SyncedLyrics? = replacing?.entries
+        ?.lastOrNull { it.input.showPhoneticAsTranslation == input.showPhoneticAsTranslation && it.ready != null }
+        ?.ready
 
     fun entryFor(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
         entries.firstOrNull { it.input == input }?.let { return it }
@@ -73,7 +83,7 @@ internal fun rememberAdvancedSyncedLyrics(
     val cache = LocalAdvancedLyricsPreparationCache.current ?: localCache
     val entry = remember(cache, input) { cache.entryFor(input) }
     LaunchedEffect(entry) { entry.prepare() }
-    return entry.ready ?: EmptyAdvancedSyncedLyrics
+    return cache.shown(entry)
 }
 
 private fun buildPreparedAdvancedLyrics(input: AdvancedLyricsPreparationInput): SyncedLyrics =

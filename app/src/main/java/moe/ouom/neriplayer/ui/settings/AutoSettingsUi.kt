@@ -56,11 +56,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingInfo
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSectionScope
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSwitchBinding
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSwitchBindings
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
@@ -76,19 +78,11 @@ fun AutoSettingsListItem(
     leadingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val title = autoSettingsString(setting.titleRes) ?: setting.keyName
     val description = autoSettingsString(setting.descriptionRes)
-    val highlightedModifier = modifier.settingsHighlightTarget(
-        targetId = "setting:${setting.keyName}",
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
-    )
+    val highlightedModifier = modifier.settingsHighlightTarget("setting:${setting.keyName}")
     val clickableModifier = if (onClick == null) {
         highlightedModifier
     } else {
@@ -125,19 +119,13 @@ fun AutoSettingsSwitchItems(
     repository: AutoSettingsRepository,
     scope: CoroutineScope,
     sectionScope: AutoSettingsSectionScope,
-    excludedKeys: Set<String> = emptySet(),
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    excludedKeys: Set<String> = emptySet()
 ) {
     AutoSettingsSwitchItems(
         repository = repository,
         scope = scope,
         section = sectionScope.key,
-        excludedKeys = excludedKeys,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        excludedKeys = excludedKeys
     )
 }
 
@@ -146,36 +134,54 @@ fun AutoSettingsSwitchItems(
     repository: AutoSettingsRepository,
     scope: CoroutineScope,
     section: String,
-    excludedKeys: Set<String> = emptySet(),
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    excludedKeys: Set<String> = emptySet()
 ) {
-    val bindings = remember(section, excludedKeys) {
+    val unavailableSettingKeys = rememberUnavailableSettingKeys()
+    val bindings = remember(section, excludedKeys, unavailableSettingKeys) {
         AutoSettingsSwitchBindings.inSection(section)
             .filterNot { it.setting.keyName in unavailableSettingKeys || it.setting.keyName in excludedKeys }
     }
-    bindings.forEach { binding ->
-        key(binding.setting.keyName) {
-            val flow = remember(repository, binding) { binding.read(repository) }
-            val checked by flow.collectAsState(initial = binding.defaultValue)
-            val setting = binding.setting
-            AutoSettingsSwitchItem(
-                checked = checked,
-                titleRes = setting.titleRes,
-                fallbackTitle = setting.keyName,
-                descriptionRes = setting.descriptionRes,
-                iconPainter = autoSettingsIconPainter(setting.iconRes),
-                icon = setting.icon,
-                targetId = "setting:${setting.keyName}",
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished,
-                onCheckedChange = { value ->
-                    scope.launch { binding.write(repository, value) }
-                }
-            )
+    bindings.forEach { binding -> AutoSettingsBoundSwitch(binding, repository, scope) }
+}
+
+/** Exactly these switches, in this order; ones this device has no use for are left out. */
+@Composable
+fun AutoSettingsSwitchItems(
+    repository: AutoSettingsRepository,
+    scope: CoroutineScope,
+    vararg keys: Preferences.Key<Boolean>
+) {
+    val unavailableSettingKeys = rememberUnavailableSettingKeys()
+    val bindings = remember(unavailableSettingKeys, *keys) {
+        keys.map { it.name }.filterNot(unavailableSettingKeys::contains).map { name ->
+            AutoSettingsSwitchBindings.entries.first { it.setting.keyName == name }
         }
+    }
+    bindings.forEach { binding -> AutoSettingsBoundSwitch(binding, repository, scope) }
+}
+
+@Composable
+private fun AutoSettingsBoundSwitch(
+    binding: AutoSettingsSwitchBinding,
+    repository: AutoSettingsRepository,
+    scope: CoroutineScope
+) {
+    val setting = binding.setting
+    key(setting.keyName) {
+        val flow = remember(repository, binding) { binding.read(repository) }
+        val checked by flow.collectAsState(initial = binding.defaultValue)
+        AutoSettingsSwitchItem(
+            checked = checked,
+            titleRes = setting.titleRes,
+            fallbackTitle = setting.keyName,
+            descriptionRes = setting.descriptionRes,
+            iconPainter = autoSettingsIconPainter(setting.iconRes),
+            icon = setting.icon,
+            targetId = "setting:${setting.keyName}",
+            onCheckedChange = { value ->
+                scope.launch { binding.write(repository, value) }
+            }
+        )
     }
 }
 
@@ -207,6 +213,7 @@ private fun autoSettingsIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Layers -> Icons.Outlined.Layers
         AutoSettingIcon.LibraryMusic -> Icons.Outlined.LibraryMusic
         AutoSettingIcon.Palette -> Icons.Outlined.Palette
+        AutoSettingIcon.PlaylistFavorite -> SettingSymbols.PlaylistFavorite
         AutoSettingIcon.PlaylistPlay -> Icons.AutoMirrored.Outlined.PlaylistPlay
         AutoSettingIcon.Public -> Icons.Outlined.Public
         AutoSettingIcon.RecordVoiceOver -> Icons.Outlined.RecordVoiceOver
@@ -240,20 +247,12 @@ private fun AutoSettingsSwitchItem(
     iconPainter: Painter?,
     icon: AutoSettingIcon,
     targetId: String,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val title = autoSettingsString(titleRes) ?: fallbackTitle
     ListItem(
         modifier = Modifier
-            .settingsHighlightTarget(
-                targetId = targetId,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            .settingsHighlightTarget(targetId)
             .settingsItemClickable { onCheckedChange(!checked) },
         leadingContent = {
             AutoSettingsIcon(

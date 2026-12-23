@@ -1,0 +1,144 @@
+package moe.ouom.neriplayer.ui.theme
+
+import android.app.Application
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class NeriThemeAnimationTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `a stable theme reuses the palette on entry and after a seed change`() {
+        var seed by mutableStateOf("A83110")
+        lateinit var shown: ColorScheme
+        lateinit var target: ColorScheme
+        composeRule.setContent {
+            NeriTheme(false, true, false, seed) {
+                val current = MaterialTheme.colorScheme
+                val destination = LocalNeriTargetColorScheme.current
+                SideEffect {
+                    shown = current
+                    target = destination
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertSame(target, shown)
+            seed = "005BB5"
+        }
+        composeRule.runOnIdle { assertSame(target, shown) }
+    }
+
+    @Test
+    fun `interrupted cover colors step along the 420ms tween and settle on the target`() {
+        composeRule.mainClock.autoAdvance = false
+        var seed by mutableStateOf("A83110")
+        var shown = emptyList<Color>()
+        var target = emptyList<Color>()
+        composeRule.setContent {
+            NeriTheme(false, true, false, seed) {
+                val actual = MaterialTheme.colorScheme.roles()
+                val destination = LocalNeriTargetColorScheme.current.roles()
+                SideEffect {
+                    shown = actual
+                    target = destination
+                }
+            }
+        }
+        val initial = composeRule.runOnIdle { shown }
+        composeRule.runOnIdle { seed = "005BB5" }
+        var steps = 0
+        var previous = initial
+        var interrupted = initial
+        repeat(46) { index ->
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.runOnIdle {
+                assertEquals(48, shown.size)
+                if (shown != previous) steps++
+                previous = shown
+                if (index == 15) {
+                    assertNotEquals(initial, shown)
+                    assertNotEquals(target, shown)
+                    interrupted = shown
+                    seed = "00AA58"
+                }
+                // 换目标色时从已经显示的颜色接着走，不会跳回去
+                if (index == 16) assertEquals(interrupted, shown)
+            }
+        }
+        composeRule.runOnIdle { assertEquals(target, shown) }
+        // 逐帧更新会是 40 多次；每一次都要重组整棵界面
+        assertTrue("theme recomposed $steps times", steps in 8..16)
+    }
+
+    @Test
+    fun `a covered theme jumps straight to the new palette`() {
+        composeRule.mainClock.autoAdvance = false
+        var seed by mutableStateOf("A83110")
+        var covered by mutableStateOf(true)
+        val shown = mutableListOf<ColorScheme>()
+        lateinit var target: ColorScheme
+        composeRule.setContent {
+            NeriTheme(false, true, false, seed, colorsHidden = { covered }) {
+                val current = MaterialTheme.colorScheme
+                val destination = LocalNeriTargetColorScheme.current
+                SideEffect {
+                    if (shown.lastOrNull() !== current) shown += current
+                    target = destination
+                }
+            }
+        }
+        composeRule.runOnIdle { seed = "005BB5" }
+        runFrames(30)
+        composeRule.runOnIdle {
+            assertSame(target, shown.last())
+            assertEquals("no steps in between", 2, shown.size)
+            covered = false
+        }
+        // 露出来以后只是换了可见状态，颜色不能重新跑一遍
+        runFrames(30)
+        composeRule.runOnIdle {
+            assertEquals(2, shown.size)
+            seed = "00AA58"
+        }
+        runFrames(40)
+        composeRule.runOnIdle {
+            assertSame(target, shown.last())
+            assertTrue(shown.size > 4)
+        }
+    }
+
+    private fun runFrames(count: Int) = repeat(count) {
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    private fun ColorScheme.roles() = listOf(
+        primary, onPrimary, primaryContainer, onPrimaryContainer, inversePrimary, secondary, onSecondary,
+        secondaryContainer, onSecondaryContainer, tertiary, onTertiary, tertiaryContainer, onTertiaryContainer,
+        background, onBackground, surface, onSurface, surfaceVariant, onSurfaceVariant, surfaceTint,
+        inverseSurface, inverseOnSurface, error, onError, errorContainer, onErrorContainer, outline,
+        outlineVariant, scrim, surfaceBright, surfaceDim, surfaceContainer, surfaceContainerHigh,
+        surfaceContainerHighest, surfaceContainerLow, surfaceContainerLowest, primaryFixed, primaryFixedDim,
+        onPrimaryFixed, onPrimaryFixedVariant, secondaryFixed, secondaryFixedDim, onSecondaryFixed,
+        onSecondaryFixedVariant, tertiaryFixed, tertiaryFixedDim, onTertiaryFixed, onTertiaryFixedVariant
+    )
+}

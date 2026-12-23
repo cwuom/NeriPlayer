@@ -10,6 +10,10 @@ internal object SyncArchiveManifestWireGuard {
         else validateOriginal(raw, 0, raw.size)
     }
 
+    fun validateV5(raw: ByteArray) {
+        walk(raw, 0, raw.size, 3) { start, end -> validateHeader(raw, start, end) }
+    }
+
     private fun validateOriginal(raw: ByteArray, start: Int, end: Int) {
         walk(raw, start, end, 2) { headerStart, headerEnd -> validateHeader(raw, headerStart, headerEnd) }
     }

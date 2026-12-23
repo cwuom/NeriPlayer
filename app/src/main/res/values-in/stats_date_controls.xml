@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Sepanjang waktu</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">%1$d hari terakhir</item>
+    </plurals>
+    <string name="stats_custom_dates">Pilih tanggal</string>
+    <string name="stats_previous_period">Periode sebelumnya</string>
+    <string name="stats_next_period">Periode berikutnya</string>
+    <string name="stats_overview_tab">Ringkasan</string>
+    <string name="stats_tracks_tab">Peringkat lagu</string>
+    <string name="stats_top_duration">Waktu dengar terbanyak</string>
+    <string name="stats_recent_counts">Jumlah putar lagu yang baru diputar</string>
+    <string name="stats_first_counts">Jumlah putar lagu paling awal</string>
+    <string name="stats_jump_to_date">Lompat ke tanggal</string>
+    <string name="stats_date_start">Tanggal mulai</string>
+    <string name="stats_date_end">Tanggal akhir</string>
+    <string name="stats_date_single">Tanggal</string>
+    <string name="stats_date_choose">Pilih tanggal</string>
+    <string name="stats_date_keyboard">Ketik tanggal</string>
+    <string name="stats_date_calendar">Buka kalender</string>
+    <string name="stats_date_previous_month">Bulan sebelumnya</string>
+    <string name="stats_date_next_month">Bulan berikutnya</string>
+    <string name="stats_date_format_example">Contoh: %1$s</string>
+    <string name="stats_date_invalid">Tanggal tidak valid</string>
+    <string name="stats_date_too_early">Pilih tanggal %1$s atau sesudahnya</string>
+    <string name="stats_date_future">Tanggal tidak boleh di masa depan</string>
+    <string name="stats_date_reversed">Tanggal akhir tidak boleh sebelum tanggal mulai</string>
+    <string name="stats_date_missing_start">Masukkan tanggal mulai dulu</string>
+</resources>

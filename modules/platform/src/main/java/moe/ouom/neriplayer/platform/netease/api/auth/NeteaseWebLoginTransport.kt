@@ -279,7 +279,7 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
 
     private fun okhttp3.Response.readBodyText(): String {
         val responseBody = body
-        val encoding = header("Content-Encoding")?.lowercase(Locale.getDefault())
+        val encoding = header("Content-Encoding")?.lowercase(Locale.ROOT)
         val bytes = when (encoding) {
             "br" -> BrotliInputStream(responseBody.byteStream()).use { it.readBytesLimited(NETEASE_QR_MAX_RESPONSE_BYTES) }
             "gzip" -> GZIPInputStream(responseBody.byteStream()).use { it.readBytesLimited(NETEASE_QR_MAX_RESPONSE_BYTES) }

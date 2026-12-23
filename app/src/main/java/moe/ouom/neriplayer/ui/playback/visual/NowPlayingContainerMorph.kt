@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.playback.visual
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -48,14 +47,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val MorphOpenDamping = 0.9f
 private const val MorphOpenStiffness = 260f
+// 再往前收手，整屏大小的卡片会在最后一帧跳几个像素
+private const val MorphSettled = 0.9995f
 private const val MorphCloseDurationMillis = 250
-private const val MorphSettleFrames = 2
 /** On close the card dissolves into the returning mini player instead of covering it. */
 private const val CloseCardFadeSpan = 0.2f
 /** On open the card fades in over the capsule so the mini player content cross-fades away. */
@@ -80,9 +81,7 @@ internal class NowPlayingMorphState(initiallyVisible: Boolean) {
 }
 
 /**
- * Mounts the page on open and keeps it until the close morph lands. The open spring waits two
- * frames so the page's first (heavy) composition is drawn before the clock starts. While the
- * morph runs the shared artwork is handed to [NowPlayingContainerMorph] via [flight].
+ * 播放页保留到收起动画结束，过渡中由 [NowPlayingContainerMorph] 接管共享封面
  */
 @Composable
 internal fun rememberNowPlayingMorphState(
@@ -111,8 +110,9 @@ internal fun rememberNowPlayingMorphState(
             state.mounted = true
             if (state.progress.value < 1f) {
                 linked?.beginLinked(latestArtwork())
-                if (state.progress.value <= 0f) repeat(MorphSettleFrames) { withFrameNanos { } }
-                state.progress.animateTo(1f, spring(MorphOpenDamping, MorphOpenStiffness, 0.001f))
+                // 先让播放器完成首次布局，animateTo 自己还会等待一帧才启动弹簧
+                if (state.progress.value <= 0f) withFrameNanos { }
+                state.progress.animateTo(1f, spring(MorphOpenDamping, MorphOpenStiffness))
             }
             linked?.endLinked()
             // a back gesture scrubs the close morph; commit continues it, cancel springs back
@@ -153,16 +153,12 @@ internal fun NowPlayingContainerMorph(
     val progress = morph.progress
     val progressState = remember(progress) { progress.asState() }
     val startColor = { flight?.miniPlayerContainerColor ?: Color.Unspecified }
-    LaunchedEffect(flight) {
-        snapshotFlow { progress.value }.collect { flight?.nowPlayingMorphProgress = it }
-    }
     DisposableEffect(flight, progressState) {
         val owner = flight
         owner?.nowPlayingMorphProgressState = progressState
         onDispose {
             if (owner != null && owner.nowPlayingMorphProgressState === progressState) {
                 owner.nowPlayingMorphProgressState = null
-                owner.nowPlayingMorphProgress = 0f
             }
         }
     }
@@ -175,9 +171,11 @@ internal fun NowPlayingContainerMorph(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { geometry.origin = it.positionInWindow() }
+            // 卡片和飞行封面逐帧更新，单独录制以免连带重绘外层场景
+            .graphicsLayer()
             .drawBehind {
                 val p = progress.value.coerceIn(0f, 1f)
-                if (p >= 0.999f) return@drawBehind
+                if (p >= MorphSettled) return@drawBehind
                 val scrim = MorphScrimAlpha * p
                 if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
                 val card = geometry.card(p, size, capsuleInWindow())
@@ -204,7 +202,7 @@ internal fun NowPlayingContainerMorph(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
-                    if (p >= 0.999f) {
+                    if (p >= MorphSettled) {
                         geometry.scale = 1f
                         geometry.translation = Offset.Zero
                         return@graphicsLayer

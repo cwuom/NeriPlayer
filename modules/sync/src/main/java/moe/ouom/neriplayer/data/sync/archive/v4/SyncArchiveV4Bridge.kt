@@ -2,7 +2,6 @@
 
 package moe.ouom.neriplayer.data.sync.archive.v4
 
-import java.io.Closeable
 import java.io.File
 import java.io.InputStream
 import java.security.DigestInputStream
@@ -18,6 +17,8 @@ import moe.ouom.neriplayer.data.sync.archive.SyncArchiveManifest
 import moe.ouom.neriplayer.data.sync.archive.SyncArchiveObject
 import moe.ouom.neriplayer.data.sync.archive.SyncArchiveRef
 import moe.ouom.neriplayer.data.sync.archive.SyncArchiveWorkspace
+import moe.ouom.neriplayer.data.sync.archive.SyncLoadedArchive
+import moe.ouom.neriplayer.data.sync.archive.SyncLoadedLegacy
 import moe.ouom.neriplayer.data.sync.archive.SyncPreparedArchive
 import moe.ouom.neriplayer.data.sync.archive.compact.SyncArchiveCompactRecords
 
@@ -86,7 +87,7 @@ internal class SyncArchiveV4Bridge(private val directory: File, private val orig
     }
 
     suspend fun load(content: ByteArray, verifyRemote: Boolean, fetch: suspend (String) -> Result<ByteArray>,
-        cachedRemoteVerifier: ((String, ByteArray) -> Boolean)? = null, checkActive: () -> Unit): Loaded {
+        cachedRemoteVerifier: ((String, ByteArray) -> Boolean)? = null, checkActive: () -> Unit): SyncLoadedArchive {
         val manifest = SyncArchiveV4Format.readManifest(content)
         val reader = SyncArchiveV4TreeReader(objects, fetch, verifyRemote, cachedRemoteVerifier)
         val main = reader.read(manifest.main)
@@ -109,8 +110,7 @@ internal class SyncArchiveV4Bridge(private val directory: File, private val orig
             }
             require(digestFile(mainFile, checkActive) == manifest.mainRawHash &&
                 digestFile(legacyFile, checkActive) == manifest.legacyRawHash) { "Sync unpacked stream checksum mismatch" }
-            return Loaded(manifest.original, reader.paths.toSet(), mainFile::inputStream,
-                legacyFile.takeIf { manifest.original.legacyLyrics != null }, workspace)
+            return loaded(manifest.original, reader.paths.toSet(), mainFile::inputStream, legacyFile, workspace)
         } catch (failure: Throwable) {
             try { workspace.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             throw failure
@@ -131,7 +131,15 @@ internal class SyncArchiveV4Bridge(private val directory: File, private val orig
         return hex(digest.digest())
     }
 
-    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+    fun loaded(manifest: SyncArchiveManifest, paths: Set<String>, main: () -> InputStream, legacy: File?,
+        workspace: SyncArchiveWorkspace): SyncLoadedArchive {
+        val source = manifest.legacyLyrics?.let {
+            SyncLoadedLegacy(it.hash, it.recordCount, it.rawDataBytes, requireNotNull(legacy), it)
+        }
+        return SyncLoadedArchive(manifest.header, manifest.recordCount, manifest.rawDataBytes, paths, main, source, workspace)
+    }
+
+    private fun hex(bytes: ByteArray): String = SyncArchiveCodec.hex(bytes)
 
     private fun localLeaves(root: SyncArchiveRef?): List<SyncArchiveRef> {
         return localRefs(root).filter { !it.index }
@@ -159,14 +167,4 @@ internal class SyncArchiveV4Bridge(private val directory: File, private val orig
     internal fun newWorkspace(): SyncArchiveWorkspace = SyncArchiveWorkspace.create(directory)
 
     internal fun openLegacy(root: SyncArchiveRef): InputStream = SyncArchiveInputStream(localLeaves(root), originalCache)
-
-    internal class Loaded(
-        val manifest: SyncArchiveManifest,
-        val paths: Set<String>,
-        val main: () -> InputStream,
-        val legacy: File?,
-        private val workspace: SyncArchiveWorkspace
-    ) : Closeable {
-        override fun close() { workspace.close() }
-    }
 }

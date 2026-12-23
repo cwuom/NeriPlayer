@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -135,19 +135,16 @@ internal fun SettingsPersonalizationHomeCard(
     internationalEnabled: Boolean,
     homeStartAvailable: Boolean,
     state: AppHomeCardsSettingsState,
-    actions: HomeSectionSettingsActions,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    actions: HomeSectionSettingsActions
 ) {
     val layout = state.homeSectionLayout(internationalEnabled, actions)
-    PersonalizationCardContainer {
+    Column(Modifier.fillMaxWidth()) {
         MiuixSettingsSectionIntro(
             title = stringResource(CoreCommonR.string.settings_personalization_home_section),
             description = stringResource(layout.descriptionRes)
         )
         HomeReorderableColumn(items = layout.editor.order, onReorder = layout.editor.reorder) { index, id, isDragging ->
-            HomeSectionSettingsRow(layout, index, id, isDragging, actions, highlightTargetId, highlightPulse, onHighlightFinished)
+            HomeSectionSettingsRow(layout, index, id, isDragging, actions)
         }
 
         LazyAnimatedVisibility(visible = !homeStartAvailable) {
@@ -167,16 +164,13 @@ private fun ReorderableColumnScope.HomeSectionSettingsRow(
     index: Int,
     id: String,
     isDragging: Boolean,
-    actions: HomeSectionSettingsActions,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    actions: HomeSectionSettingsActions
 ) {
     val row = layout.rows.getValue(id)
     val title = stringResource(row.titleRes)
     val children = row.children
     val expansion = remember(id) { mutableStateOf(false) }
-    if (children is HomeFeedKinds) RevealFeedOnSearch(expansion, highlightTargetId, highlightPulse)
+    if (children is HomeFeedKinds) RevealFeedOnSearch(expansion)
     ReorderableItem {
         ReorderDragLift(isDragging) {
             SettingsHomeCardSwitch(
@@ -185,28 +179,22 @@ private fun ReorderableColumnScope.HomeSectionSettingsRow(
                 expanded = expansion.value,
                 onToggleExpanded = if (children != null) ({ expansion.value = !expansion.value }) else null,
                 targetId = layout.targetPrefix + id,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished,
                 leadingExtra = { HomeReorderHandleIcon(title, layout.editor.order, index, layout.editor.reorder) }
             )
         }
     }
     when (val openChildren = children.takeIf { expansion.value }) {
         is HomeSubSections -> HomeSubSectionList(id, openChildren, actions)
-        is HomeFeedKinds -> HomeFeedKindSwitches(openChildren, highlightTargetId, highlightPulse, onHighlightFinished)
+        is HomeFeedKinds -> HomeFeedKindSwitches(openChildren)
         null -> Unit
     }
 }
 
 @Composable
-private fun RevealFeedOnSearch(
-    expansion: MutableState<Boolean>,
-    highlightTargetId: String?,
-    highlightPulse: Int
-) {
-    if (highlightPulse > 0 && highlightTargetId in internationalHomeFeedKindTargets.values) {
-        LaunchedEffect(highlightTargetId, highlightPulse) {
+private fun RevealFeedOnSearch(expansion: MutableState<Boolean>) {
+    val highlight = LocalSettingsHighlight.current
+    if (internationalHomeFeedKindTargets.values.any(highlight::isOn)) {
+        LaunchedEffect(highlight) {
             expansion.value = true
         }
     }
@@ -214,10 +202,7 @@ private fun RevealFeedOnSearch(
 
 @Composable
 private fun HomeFeedKindSwitches(
-    kinds: HomeFeedKinds,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    kinds: HomeFeedKinds
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 28.dp)) {
         kinds.rows.forEach { row ->
@@ -227,7 +212,7 @@ private fun HomeFeedKindSwitches(
                 onCheckedChange = row::setVisible,
                 toggleFromRow = true,
                 modifier = Modifier.settingsHighlightTarget(
-                    internationalHomeFeedKindTargets.getValue(row.kind), highlightTargetId, highlightPulse, onHighlightFinished
+                    internationalHomeFeedKindTargets.getValue(row.kind)
                 )
             )
         }
@@ -306,19 +291,11 @@ private fun SettingsHomeCardSwitch(
     expanded: Boolean,
     onToggleExpanded: (() -> Unit)?,
     targetId: String,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
     leadingExtra: @Composable () -> Unit
 ) {
     ListItem(
         modifier = Modifier
-            .settingsHighlightTarget(
-                targetId = targetId,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            .settingsHighlightTarget(targetId)
             .then(if (onToggleExpanded == null) Modifier.settingsItemClickable { onCheckedChange(!checked) } else Modifier),
         leadingContent = {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

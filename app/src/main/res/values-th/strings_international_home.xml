@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">เนื้อหาและการค้นพบ</string>
+    <string name="youtube_featured_playlists">เพลย์ลิสต์แนะนำ</string>
+    <string name="youtube_community_playlists">เพลย์ลิสต์จากชุมชน</string>
+    <string name="youtube_home_no_items">ไม่มีรายการตรงกับการตั้งค่าเนื้อหาของคุณ</string>
+    <string name="youtube_explore_no_playlists">ไม่มีเพลย์ลิสต์ให้แสดง ลองค้นหา</string>
+    <string name="international_home_all">ทั้งหมด</string>
+    <string name="international_home_offline">โหมดออฟไลน์</string>
+    <string name="international_home_disabled">ปิด YouTube Music อยู่</string>
+    <string name="international_home_open_general">เปิดการตั้งค่าทั่วไป</string>
+    <string name="international_home_no_category">ไม่พบรายการที่ตรงกันในคำแนะนำที่โหลดมา</string>
+    <string name="international_home_no_history">ไม่มีการฟังล่าสุด</string>
+    <string name="youtube_sign_in">เข้าสู่ระบบ YouTube</string>
+    <string name="home_feed_failed_title">โหลดคำแนะนำไม่ได้</string>
+    <string name="home_feed_empty_title">ยังไม่มีคำแนะนำ</string>
+    <string name="home_feed_offline_hint">ปิดโหมดออฟไลน์เพื่อดูคำแนะนำออนไลน์</string>
+    <string name="home_feed_disabled_hint">เปิด YouTube ในการตั้งค่าเพื่อดูคำแนะนำ</string>
+    <string name="home_feed_retry">ลองอีกครั้ง</string>
+</resources>

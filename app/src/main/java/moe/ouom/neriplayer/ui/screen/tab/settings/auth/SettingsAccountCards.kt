@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.Button
+import moe.ouom.neriplayer.ui.component.control.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import coil.compose.AsyncImage
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsCardFallbackColor
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
@@ -69,12 +71,10 @@ internal fun SettingsAccountCardsContent(
     onLogin: (SettingsAccountPlatform) -> Unit,
     onManageSaved: (SettingsAccountPlatform) -> Unit,
     modifier: Modifier = Modifier,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     suppressInactiveNavigationSurface: Boolean = false,
     fallbackColor: Color? = null
 ) {
+    val highlight = LocalSettingsHighlight.current
     Column(
         modifier = modifier.fillMaxWidth().testTag("settingsAccountCards"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -84,17 +84,9 @@ internal fun SettingsAccountCardsContent(
                 account = account,
                 onLogin = { onLogin(account.platform) },
                 onManageSaved = { onManageSaved(account.platform) },
-                targetId = if (index == 0 && highlightTargetId == "page:Accounts") {
+                targetId = if (index == 0 && highlight.targetId == "page:Accounts") {
                     "page:Accounts"
-                } else when (account.platform) {
-                    SettingsAccountPlatform.Netease -> "manual:netease_login"
-                    SettingsAccountPlatform.Bilibili -> "manual:bili_login"
-                    SettingsAccountPlatform.YouTube -> "manual:youtube_login"
-                    SettingsAccountPlatform.QqMusic -> null
-                },
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished,
+                } else account.platform.loginSearchTarget,
                 suppressInactiveNavigationSurface = suppressInactiveNavigationSurface,
                 fallbackColor = fallbackColor
             )
@@ -108,16 +100,13 @@ private fun SettingsAccountCard(
     onLogin: () -> Unit,
     onManageSaved: () -> Unit,
     targetId: String?,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?,
     suppressInactiveNavigationSurface: Boolean,
     fallbackColor: Color?
 ) {
     val supported = account.platform != SettingsAccountPlatform.QqMusic
     val key = account.platform.key
     val highlightModifier = if (targetId != null) {
-        Modifier.settingsHighlightTarget(targetId, highlightTargetId, highlightPulse, onHighlightFinished)
+        Modifier.settingsHighlightTarget(targetId)
     } else Modifier
     SettingsAccountCardSurface(
         modifier = Modifier.testTag("settingsAccountCard:$key"),
@@ -129,7 +118,9 @@ private fun SettingsAccountCard(
         fallbackColor = fallbackColor
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val inlineActions = maxWidth >= (560f * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+            // 没登录时只有一个按钮，手机上也放得下
+            val inlineWidth = if (account.hasSavedAuthorization) 560f else 260f
+            val inlineActions = maxWidth >= (inlineWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
             if (inlineActions && supported) {
                 Row(
                     modifier = Modifier.fillMaxWidth().testTag("settingsAccountInline:$key"),
@@ -179,7 +170,7 @@ internal fun SettingsAccountCardSurface(
             role = AdvancedGlassRole.SettingsSection,
             modifier = Modifier.fillMaxWidth(),
             shape = cardShape,
-            fallbackColor = fallbackColor ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            fallbackColor = fallbackColor ?: settingsCardFallbackColor,
             tintColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             suppressInactiveNavigationSurface = suppressInactiveNavigationSurface
         ) {
@@ -242,7 +233,7 @@ private fun SettingsAccountIdentity(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                SettingsAccountAuthorization(account)
+                if (account.hasSavedAuthorization) SettingsAccountAuthorization(account)
             } else {
                 Text(
                     text = stringResource(CoreCommonR.string.common_coming_soon),
@@ -264,34 +255,26 @@ private fun SettingsAccountAuthorization(account: SettingsAccountCardUiState) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(6.dp).clip(CircleShape).background(
-                if (account.hasSavedAuthorization) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         )
         Text(
-            text = stringResource(
-                if (account.hasSavedAuthorization) CoreCommonR.string.settings_account_authorization_saved
-                else CoreCommonR.string.settings_account_authorization_missing
-            ),
+            text = stringResource(CoreCommonR.string.settings_account_authorization_saved),
             modifier = Modifier.testTag("settingsAccountAuthorization:${account.platform.key}"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-    if (account.hasSavedAuthorization) {
-        val detail = if (!account.authorizationComplete) {
-            stringResource(CoreCommonR.string.settings_account_authorization_incomplete)
-        } else account.savedAtLabel?.let {
-            stringResource(CoreCommonR.string.settings_account_last_updated, it)
-        }
-        if (detail != null) {
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    val detail = if (!account.authorizationComplete) {
+        stringResource(CoreCommonR.string.settings_account_authorization_incomplete)
+    } else account.savedAtLabel?.let {
+        stringResource(CoreCommonR.string.settings_account_last_updated, it)
+    }
+    if (detail != null) {
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

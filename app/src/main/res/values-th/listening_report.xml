@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">สร้างรายงานการฟัง</string>
+    <string name="report_month">รายงานการฟังรายเดือน</string>
+    <string name="report_year">รายงานการฟังรายปี</string>
+    <string name="report_period">%1$s ถึง %2$s</string>
+    <string name="report_summary">คุณฟังไป %1$s รวม %2$s, %3$s และ %4$s</string>
+    <string name="report_favorite">เพลงที่คุณฟังมากที่สุดคือ %1$s</string>
+    <string name="report_tracks">เพลงตามเวลาฟัง</string>
+    <string name="report_artists">ศิลปินตามเวลาฟัง</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">ยอดรวมนับรวมประวัติเก่าที่ไม่มีวันที่ แต่จำนวนวันที่ฟังไม่นับรวม</string>
+    <string name="report_summary_without_days">คุณฟังไป %1$s รวม %2$s และ %3$s</string>
+    <string name="report_at_least">อย่างน้อย %1$s</string>
+    <string name="report_old">ประวัติเก่าบางรายการไม่มีวันที่และไม่ได้นับรวมในนี้</string>
+    <string name="report_export">ส่งออก Markdown</string>
+    <string name="report_saved">บันทึกรายงานแล้ว</string>
+    <string name="report_save_failed">บันทึกรายงานไม่ได้ ลองอีกครั้ง</string>
+    <plurals name="report_active_days">
+        <item quantity="other">ฟัง %d วัน</item>
+    </plurals>
+    <string name="report_day">รายงานการฟังรายวัน</string>
+    <string name="report_week">รายงานการฟังรายสัปดาห์</string>
+    <string name="report_range">รายงานการฟัง</string>
+    <string name="report_all">รายงานการฟังตลอดกาล</string>
+    <string name="stats_custom_days">กำหนดจำนวนวันเอง</string>
+    <string name="stats_days_count">จำนวนวัน (1–%1$d)</string>
+    <string name="report_active_day_average">เฉลี่ยต่อวันที่ฟัง: %1$s</string>
+    <string name="report_play_average">เฉลี่ยต่อการเล่น: %1$s</string>
+    <string name="report_peak_weekdays">วันที่ฟังมากที่สุด: %1$s</string>
+    <string name="report_active_day_average_partial">เฉลี่ยต่อวันที่ฟังซึ่งทราบวันที่: %1$s</string>
+    <string name="report_peak_weekdays_partial">วันที่ฟังมากสุดจากรายการที่มีวันที่: %1$s</string>
+    <string name="report_peak_hours">ช่วงเวลาที่ฟังมากที่สุด: %1$s</string>
+    <string name="report_peak_hours_partial">ชั่วโมงที่ฟังมากสุดจากรายการที่มีเวลา: %1$s</string>
+    <string name="report_first_track_listen">การฟังครั้งแรกสุดที่บันทึกไว้ของเพลงที่ตรงกัน: %1$s</string>
+</resources>

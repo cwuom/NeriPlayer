@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.floating
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -127,6 +129,76 @@ class FloatingLyricsPreviewLayoutTest {
             val bounds = node.fetchSemanticsNode().boundsInRoot
             assertTrue(bounds.top >= previewBounds.top && bounds.bottom <= previewBounds.bottom)
         }
+    }
+
+    @Test
+    fun `wrapped preview with short lyrics keeps each line height and scales only the row gap`() {
+        val preferences = mutableStateOf(FloatingLyricsPreferences(
+            fontSizeSp = 16f, showTranslation = true, sentenceCount = 1,
+            longLineMode = FLOATING_LYRICS_LONG_LINE_WRAP
+        ))
+        composeRule.setContent {
+            MaterialTheme { FloatingLyricsLines(preferences.value, Modifier.width(360.dp)) }
+        }
+        val lyric = composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_floating_lyrics_preview_line))
+        val translation = composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_floating_lyrics_preview_translation))
+        val defaultLyric = lyric.fetchSemanticsNode().boundsInRoot
+        val defaultTranslation = translation.fetchSemanticsNode().boundsInRoot
+        val translationLayout = previewTextLayout(CoreCommonR.string.settings_floating_lyrics_preview_translation)
+        assertEquals(1, previewTextLayout(CoreCommonR.string.settings_floating_lyrics_preview_line).lineCount)
+        assertEquals(1, translationLayout.lineCount)
+        val fontSizePx = with(translationLayout.layoutInput.density) {
+            translationLayout.layoutInput.style.fontSize.toPx()
+        }
+        val metrics = Paint().apply {
+            textSize = fontSizePx
+            typeface = Typeface.DEFAULT
+        }.fontMetrics
+        val expectedAdjustment = (metrics.descent - metrics.ascent - fontSizePx).coerceAtLeast(0f)
+
+        composeRule.runOnIdle { preferences.value = preferences.value.copy(lineSpacingScale = 2f) }
+        val spacedLyric = lyric.fetchSemanticsNode().boundsInRoot
+        val spacedTranslation = translation.fetchSemanticsNode().boundsInRoot
+        assertEquals(defaultLyric.height, spacedLyric.height, 1f)
+        assertEquals(defaultTranslation.height, spacedTranslation.height, 1f)
+        val defaultGap = defaultTranslation.top - defaultLyric.bottom
+        val spacedGap = spacedTranslation.top - spacedLyric.bottom
+        assertEquals(expectedAdjustment, spacedGap - defaultGap, 1f)
+    }
+
+    @Test
+    fun `wrapped preview baseline spacing follows the native font leading adjustment`() {
+        val preferences = mutableStateOf(FloatingLyricsPreferences(
+            fontSizeSp = 28f, showTranslation = false, sentenceCount = 1,
+            longLineMode = FLOATING_LYRICS_LONG_LINE_WRAP
+        ))
+        composeRule.setContent {
+            MaterialTheme { FloatingLyricsLines(preferences.value, Modifier.width(150.dp)) }
+        }
+        val resource = CoreCommonR.string.settings_floating_lyrics_preview_line
+        val defaultLayout = previewTextLayout(resource)
+        assertTrue(defaultLayout.lineCount > 1)
+        val defaultGap = defaultLayout.getLineBaseline(1) - defaultLayout.getLineBaseline(0)
+        val fontSizePx = with(defaultLayout.layoutInput.density) { defaultLayout.layoutInput.style.fontSize.toPx() }
+        val metrics = Paint().apply {
+            textSize = fontSizePx
+            typeface = Typeface.DEFAULT_BOLD
+        }.fontMetrics
+        val expectedAdjustment = (metrics.descent - metrics.ascent - fontSizePx).coerceAtLeast(0f)
+
+        composeRule.runOnIdle { preferences.value = preferences.value.copy(lineSpacingScale = 2f) }
+        val spacedLayout = previewTextLayout(resource)
+        val spacedGap = spacedLayout.getLineBaseline(1) - spacedLayout.getLineBaseline(0)
+        assertTrue(spacedGap > defaultGap)
+        assertEquals(expectedAdjustment, spacedGap - defaultGap, 2f)
+        assertEquals(defaultLayout.lineCount, spacedLayout.lineCount)
+    }
+
+    private fun previewTextLayout(resource: Int): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.onAllNodesWithText(context.getString(resource), useUnmergedTree = true)
+            .onFirst().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single()
     }
 
     private fun showPreview() = mutableStateOf(FloatingLyricsPreferences(

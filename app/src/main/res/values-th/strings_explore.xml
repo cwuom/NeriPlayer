@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">ค้นหาเพลง วิดีโอ หรือครีเอเตอร์ใน Bilibili</string>
+    <string name="explore_offline_disabled">คุณออฟไลน์อยู่ หน้าสำรวจจะกลับมาเมื่อเชื่อมต่ออีกครั้ง</string>
+    <string name="tag_all">ทั้งหมด</string>
+    <string name="tag_pop">ป๊อป</string>
+    <string name="tag_soundtrack">เพลงประกอบ</string>
+    <string name="tag_chinese">จีน</string>
+    <string name="tag_nostalgia">ย้อนวันวาน</string>
+    <string name="tag_rock">ร็อก</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">ตะวันตก</string>
+    <string name="tag_fresh">สดชื่น</string>
+    <string name="tag_night">กลางคืน</string>
+    <string name="tag_children">เด็ก</string>
+    <string name="tag_folk">โฟล์ก</string>
+    <string name="tag_japanese">ญี่ปุ่น</string>
+    <string name="tag_romantic">โรแมนติก</string>
+    <string name="tag_study">อ่านหนังสือ</string>
+    <string name="tag_korean">เกาหลี</string>
+    <string name="tag_work">ทำงาน</string>
+    <string name="tag_electronic">อิเล็กทรอนิกส์</string>
+    <string name="tag_cantonese">กวางตุ้ง</string>
+    <string name="tag_dance">เต้น</string>
+    <string name="tag_sad">เศร้า</string>
+    <string name="tag_game">เกม</string>
+    <string name="tag_afternoon_tea">จิบชายามบ่าย</string>
+    <string name="tag_healing">ฮีลใจ</string>
+    <string name="tag_rap">แร็ป</string>
+    <string name="tag_light_music">เพลงบรรเลงเบาๆ</string>
+    <string name="explore_exit_selection">ออกจากการเลือก</string>
+    <string name="explore_select_all">เลือกทั้งหมด</string>
+    <string name="explore_deselect_all">ยกเลิกการเลือกทั้งหมด</string>
+    <string name="explore_export_to_playlist">ส่งออกไปยังเพลย์ลิสต์</string>
+</resources>

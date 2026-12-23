@@ -49,7 +49,7 @@ class InternationalHomeContentTest {
         render { state.copy(youtubeHomeEnabled = true, loadingMoreYouTubeHome = true) }
         compose.onNodeWithText("Loading").assertExists()
         compose.onNodeWithText("Load more", ignoreCase = true).assertDoesNotExist()
-        compose.onNodeWithText("No recommendations match", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("No matches in the recommendations", substring = true).assertDoesNotExist()
     }
 
     @Test fun matchingShelvesAppearWhileLaterPagesAreStillLoading() {
@@ -74,7 +74,7 @@ class InternationalHomeContentTest {
             ytMusicHomeShelves = HomeSectionState(items = listOf(shelf)), youTubeHomeLoadMoreError = UiText.Literal("Connection failed")) }
         compose.onNodeWithTag("internationalHomeSpotlight").assertExists()
         compose.onNodeWithText("Connection failed").assertExists()
-        compose.onNodeWithText("Tap to Retry").performClick()
+        compose.onNodeWithText("Retry").performClick()
         assertEquals("retry-page", action)
     }
 
@@ -128,6 +128,27 @@ class InternationalHomeContentTest {
         assertEquals("30:" + tracks.joinToString(",") { it.title }, action)
     }
 
+    @Test fun aRegionNoticeIsShownWithASignInStep() {
+        val notice = "In your area, YouTube Music is only available to Premium members."
+        val blocked = state.copy(youtubeHomeEnabled = true, youTubeSignInHelps = true,
+            ytMusicHomeShelves = HomeSectionState(error = UiText.Literal(notice)))
+        render { blocked }
+
+        compose.onNodeWithText(notice).assertExists()
+        compose.onNodeWithText("Sign in to YouTube").performClick()
+        assertEquals("sign-in", action)
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals("refresh", action)
+    }
+
+    @Test fun ordinaryFailuresOfferOnlyARetry() {
+        render { state.copy(youtubeHomeEnabled = true, ytMusicHomeShelves = HomeSectionState(error = UiText.Literal("offline"))) }
+
+        compose.onNodeWithText("Sign in to YouTube").assertDoesNotExist()
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals("refresh", action)
+    }
+
     private fun render(kind: InternationalHomeKind? = null, ui: () -> HomeUiState) {
         compose.setContent {
             val snapshot = ui()
@@ -138,8 +159,9 @@ class InternationalHomeContentTest {
                 loadingText = "Loading", registerKey = { it },
                 onSongClick = { songs, index -> action = "$index:" + songs.joinToString(",") { it.name } })
             LazyVerticalGrid(columns = GridCells.Fixed(2)) {
-                addInternationalHome(env, shelves, InternationalHomeFeed(shelves, snapshot.internationalHomeLayout, kind), {}, { action = "refresh" },
-                    { action = "retry-page" }, { action = "settings" })
+                addInternationalHome(env, shelves, InternationalHomeFeed(shelves, snapshot.internationalHomeLayout, kind), {},
+                    InternationalHomeActions(onRetry = { action = "refresh" }, onRetryContinuation = { action = "retry-page" },
+                        onEnableYouTube = { action = "settings" }, onSignIn = { action = "sign-in" }))
             }
         }
     }

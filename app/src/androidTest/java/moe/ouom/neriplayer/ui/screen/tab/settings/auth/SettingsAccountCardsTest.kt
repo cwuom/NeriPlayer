@@ -30,9 +30,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -43,21 +49,23 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
+import moe.ouom.neriplayer.ui.settings.SettingsHighlight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class SettingsAccountCardsTest {
@@ -92,6 +100,8 @@ class SettingsAccountCardsTest {
         val login = bounds("settingsAccountLogin:netease")
         assertTrue(login.top > bounds("settingsAccountNickname:netease", true).bottom)
         assertInside(login, netease)
+        // 没登录的账号只有一个按钮，放在同一行
+        composeRule.onNodeWithTag("settingsAccountInline:youtube", true).assertIsDisplayed()
         composeRule.onNodeWithTag("settingsAccountLogin:youtube").assertIsDisplayed()
         capture("accounts-phone")
     }
@@ -128,6 +138,25 @@ class SettingsAccountCardsTest {
             assertInside(bounds(action), bounds("settingsAccountCard:netease"))
         }
         capture("accounts-narrow-large-font")
+    }
+
+    @Test
+    fun neteasePlaylistSyncRequiresNeteaseSignIn() {
+        val signedIn = mutableStateOf(false)
+        renderFixture(440, 760, 1f) {
+            SettingsPlatformSyncCard(neteaseSignedIn = signedIn.value, biliSignedIn = false)
+        }
+        val row = composeRule.onNodeWithTag("settingsNeteasePlaylistSync")
+        row.assertIsDisplayed().assertIsNotEnabled()
+            .assertTextContains(string(CoreCommonR.string.settings_play_history_sync_sign_in_required))
+        row.onChildren().filterToOne(isToggleable()).assertIsNotEnabled()
+        capture("playlist-sync-signed-out")
+
+        composeRule.runOnIdle { signedIn.value = true }
+        row.assertIsDisplayed().assertIsEnabled()
+            .assertTextContains(string(CoreCommonR.string.settings_netease_playlist_sync_desc))
+        row.onChildren().filterToOne(isToggleable()).assertIsEnabled()
+        capture("playlist-sync-signed-in")
     }
 
     @Test
@@ -171,14 +200,14 @@ class SettingsAccountCardsTest {
         val completed = AtomicInteger(0)
         val accounts = fixtureAccounts()
         renderFixture(380, 300, 1f) {
-            SettingsAccountCardsContent(
-                accounts = accounts,
-                onLogin = { loginCalls.add(it) },
-                onManageSaved = { managementCalls.add(it) },
-                highlightTargetId = target.value,
-                highlightPulse = pulse.value,
-                onHighlightFinished = { completed.incrementAndGet() }
-            )
+            val highlight = SettingsHighlight(target.value, pulse.value, onFinished = { completed.incrementAndGet() })
+            CompositionLocalProvider(LocalSettingsHighlight provides highlight) {
+                SettingsAccountCardsContent(
+                    accounts = accounts,
+                    onLogin = { loginCalls.add(it) },
+                    onManageSaved = { managementCalls.add(it) }
+                )
+            }
         }
         val targets = listOf(
             "manual:youtube_login" to "youtube",
@@ -346,8 +375,7 @@ class SettingsAccountCardsTest {
         }
         composeRule.onNodeWithTag("settingsAccountNickname:bilibili", true)
             .assertTextEquals(string(CoreCommonR.string.settings_account_sign_in_hint))
-        composeRule.onNodeWithTag("settingsAccountAuthorization:bilibili", true)
-            .assertTextEquals(string(CoreCommonR.string.settings_account_authorization_missing))
+        composeRule.onNodeWithTag("settingsAccountAuthorization:bilibili", true).assertDoesNotExist()
         composeRule.onNodeWithTag("settingsAccountAvatar:bilibili", true).assertDoesNotExist()
     }
 

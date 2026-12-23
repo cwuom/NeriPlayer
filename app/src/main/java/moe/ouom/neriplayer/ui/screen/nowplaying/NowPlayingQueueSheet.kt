@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +32,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,13 +66,8 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
-import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
@@ -347,7 +341,8 @@ internal fun NowPlayingQueueSheet(
     offlineMode: Boolean,
     allowQueueReorder: Boolean,
     onDismissRequest: () -> Unit,
-    onOpenCurrentPlaybackSource: (() -> Unit)? = null
+    onOpenCurrentPlaybackSource: (() -> Unit)? = null,
+    exportFeedback: QueueExportFeedback? = null
 ) {
     val context = LocalContext.current
     val screenScope = rememberCoroutineScope()
@@ -355,7 +350,6 @@ internal fun NowPlayingQueueSheet(
     val dislikedSongRepo = remember { AppContainer.dislikedSongRepo }
     val dislikedKeys by dislikedSongRepo.dislikedKeysFlow
         .collectAsStateWithLifecycle(initialValue = emptySet())
-    val snackbarHostState = remember { SnackbarHostState() }
     val playerPlaylists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val queueDisplayRevision by PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
     val allLocalPlaylists by localPlaylistRepo.playlists.collectAsStateWithLifecycle(
@@ -753,11 +747,6 @@ internal fun NowPlayingQueueSheet(
                         .padding(end = 20.dp, bottom = 20.dp)
                 )
             }
-
-            NeriOverlaySnackbarHost(
-                hostState = snackbarHostState,
-                applyNavigationBarsPadding = false
-            )
         }
     }
 
@@ -778,51 +767,14 @@ internal fun NowPlayingQueueSheet(
     }
 
     if (showExportSheet) {
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_export_to_local),
-            playlists = allLocalPlaylists.filterNot {
-                LocalFilesPlaylist.isSystemPlaylist(it, context)
-            },
-            selectedCount = selectedSongs.size,
+        NowPlayingQueueExportSheet(
+            songs = selectedSongs,
+            playlists = allLocalPlaylists,
+            repository = localPlaylistRepo,
+            scope = screenScope,
+            feedback = exportFeedback,
             onDismissRequest = { showExportSheet = false },
-            onCreateAndExport = { name ->
-                val songs = selectedSongs
-                screenScope.launchLocalPlaylistMutation(
-                    operation = "createPlaylistFromNowPlayingQueue",
-                    onResult = { result ->
-                        screenScope.showPlaylistBatchExportCreatedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = localPlaylistRepo,
-                            result = result
-                        )
-                    }
-                ) {
-                    localPlaylistRepo.createPlaylistWithSongs(name, songs)
-                }
-                showExportSheet = false
-                dismissQueue()
-            },
-            onExportToPlaylist = { playlist ->
-                val songs = selectedSongs
-                screenScope.launchLocalPlaylistMutation(
-                    operation = "exportSongsFromNowPlayingQueue",
-                    onResult = { result ->
-                        screenScope.showPlaylistBatchExportAddedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = localPlaylistRepo,
-                            targetPlaylistId = playlist.id,
-                            targetPlaylistName = playlist.name,
-                            result = result
-                        )
-                    }
-                ) {
-                    localPlaylistRepo.addSongsToPlaylistWithResult(playlist.id, songs)
-                }
-                showExportSheet = false
-                dismissQueue()
-            }
+            onExported = ::dismissQueue
         )
     }
 }

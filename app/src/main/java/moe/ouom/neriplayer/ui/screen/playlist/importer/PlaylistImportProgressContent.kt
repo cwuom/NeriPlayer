@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportProgress
@@ -56,7 +57,7 @@ internal fun PlaylistImportProgressContent(
     ) {
         Box(contentAlignment = Alignment.Center) {
             ImportProgressRing(fraction = progress.fraction, modifier = Modifier.size(148.dp))
-            ImportRollingText(
+            RollingText(
                 text = stringResource(AppR.string.playlist_import_count_progress, progress.done, progress.total),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
             )

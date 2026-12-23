@@ -26,7 +26,10 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.espresso.Espresso.pressBack
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -41,6 +44,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingControlPlacement
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -89,6 +93,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             SettingsRepository(context).apply {
                 setNowPlayingImmersiveMode(true)
                 setNowPlayingToolbarDockEnabled(true)
+                setNowPlayingToolbarItems(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER)
                 setUiDensityScale(1f)
             }
         }
@@ -249,14 +254,14 @@ class NowPlayingPortraitImmersiveLayoutTest {
             composeRule.waitForIdle()
             // 播放页的提示会排队到更多面板挂载 host 后才显示
             button(CoreCommonR.string.nowplaying_more_options).performTouchInput { click() }
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).assertIsDisplayed()
+            button(CoreCommonR.string.local_song_open_details).assertIsDisplayed()
             composeRule.onNodeWithText(label(CoreCommonR.string.nowplaying_immersive_mode_on))
                 .assertDoesNotExist()
             composeRule.onNodeWithText(label(CoreCommonR.string.nowplaying_immersive_mode_off))
                 .assertDoesNotExist()
             assertEquals("长按切换沉浸模式不能触发播放或暂停", wasPlaying, PlayerManager.isPlayingFlow.value)
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).performNativeBack()
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).assertDoesNotExist()
+            button(CoreCommonR.string.local_song_open_details).performNativeBack()
+            composeRule.onNodeWithContentDescription(label(CoreCommonR.string.local_song_open_details)).assertDoesNotExist()
         }
     }
 
@@ -360,7 +365,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             val toolbarButtons = listOf(CoreCommonR.string.playlist_queue, CoreCommonR.string.sleep_timer_short,
                 CoreCommonR.string.playlist_add_to).map(::button)
             toolbarButtons.forEach { assertFullyVisible(it, viewport) }
-            assertFullyVisible(composeRule.onNodeWithTag("nowPlayingLyricsAction"), viewport)
+            composeRule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
             val playbackBottom = (playbackButtons + primary).maxOf { it.getUnclippedBoundsInRoot().bottom }
             val toolbarTop = toolbarButtons.minOf { it.getUnclippedBoundsInRoot().top }
             assertTrue("播放控件不能与底部工具栏重叠: playbackBottom=$playbackBottom toolbarTop=$toolbarTop",
@@ -368,8 +373,10 @@ class NowPlayingPortraitImmersiveLayoutTest {
 
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
             composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_close))
-                .assertIsDisplayed().performTouchInput { click() }
+            pressBack()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
+            }
             val back = button(CoreCommonR.string.action_back)
             assertFullyVisible(back, viewport)
             back.performTouchInput { click() }
@@ -409,7 +416,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
                                     Box(Modifier.fillMaxSize().testTag(ViewportTag)) {
                                         NowPlayingScreen(
                                             onNavigateUp = { backCallbacks++ },
-                                            showLyricsScreen = false,
+                                            showLyricsScreen = { false },
                                             onShowLyricsScreenChange = {},
                                             onEnterAlbum = {},
                                             lyricBlurEnabled = false,

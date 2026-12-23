@@ -42,7 +42,7 @@ class AppNavigationVisibilityComposeTest {
         composeRule.setContent {
             navController = rememberNavController()
             val owner = LocalLifecycleOwner.current
-            val currentVisibility = rememberAppNavigationVisibility(navController, owner)
+            val currentVisibility = rememberAppNavigationVisibility(navController, owner).value
             SideEffect {
                 hostOwner = owner
                 visibility = currentVisibility

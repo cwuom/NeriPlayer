@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import moe.ouom.neriplayer.ui.component.control.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.data.config.ConfigExportOptions
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsConfigExportOptionsDialog
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
 
@@ -97,7 +98,7 @@ internal fun SafeModeExportCard(
                         onShowMessage(
                             composeResources.getString(
                                 AppR.string.safe_mode_export_failed,
-                                error.message ?: error.javaClass.simpleName
+                                composeResources.describeFailure(error)
                             ),
                             SnackbarDuration.Long
                         )
@@ -141,7 +142,7 @@ internal fun SafeModeExportCard(
                         cancelConfigExport()
                         if (error is CancellationException) throw error
                         onShowMessage(
-                            composeResources.getString(AppR.string.safe_mode_export_failed, error.javaClass.simpleName),
+                            composeResources.getString(AppR.string.safe_mode_export_failed, composeResources.describeFailure(error)),
                             SnackbarDuration.Long
                         )
                     }

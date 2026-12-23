@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsWrappedLayout
+import moe.ouom.neriplayer.core.player.lyrics.floating.resolveFloatingLyricsLineSpacingAdjustmentPx
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -240,8 +241,9 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         get() {
             // 缩小行距时只压缩字体行高超出字号的部分，避免直接压缩整行高度。
             val metrics = lyricFontMetrics()
-            val naturalSpacing = (metrics.descent - metrics.ascent - fillPaint.textSize).coerceAtLeast(0f)
-            return naturalSpacing * (lineSpacingScale - DEFAULT_LYRIC_LINE_SPACING_SCALE)
+            return resolveFloatingLyricsLineSpacingAdjustmentPx(
+                metrics.descent - metrics.ascent, fillPaint.textSize, lineSpacingScale
+            )
         }
 
     fun setPlaybackActive(active: Boolean) {

@@ -29,7 +29,7 @@ fun refresh() {
 - 票据按对象身份区分，不复用数字，不序列化到磁盘或网络。
 - 票据读取跨线程可见，但 `isCurrent` 检查与状态写入不是原子操作，状态提交须遵守主线程约束或加锁。
 - 它只做代次判断，不取消协程、不去重、不提交状态。
-- 按歌曲分组和手动优先级用 `SongMetadataRequestCoordinator`，搜索去重用 `ManualSearchRequestCoordinator`。
+- 搜索去重用 `ManualSearchRequestCoordinator`。
 
 调用示例见 [`CommentViewModel`](../app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/CommentViewModel.kt) 和 [`NowPlayingViewModel`](../app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/NowPlayingViewModel.kt)。
 

@@ -19,8 +19,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomePageGroups
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomeGroups
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.buildSettingsSearchEntries
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.resolveSettingsSearchHighlightTarget
@@ -38,7 +39,11 @@ import java.util.Locale
 @Config(sdk = [32], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsSearchLocaleTest {
-    @get:Rule
+    // 海外模式会按登录状态隐藏同步设置，登录信息来自 AppContainer
+    @get:Rule(order = 0)
+    val app = SettingsAppRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
@@ -63,7 +68,7 @@ class SettingsSearchLocaleTest {
     fun languageAndContentSearchFindsEachAvailableControlOnItsCard() {
         val controls = mapOf(
             CoreCommonR.string.language_setting_title to "manual:language",
-            CoreCommonR.string.settings_internationalization to "manual:internationalization",
+            CoreCommonR.string.settings_content_region to "manual:content_region",
             AppR.string.youtube_content_language to "manual:youtube_content_language",
             AppR.string.youtube_content_country to "manual:youtube_content_country"
         )
@@ -71,8 +76,8 @@ class SettingsSearchLocaleTest {
             AppR.string.youtube_content_hide_explicit to "manual:youtube_content_hide_explicit",
             AppR.string.youtube_content_hide_videos to "manual:youtube_content_hide_videos"
         )
-        assertEquals(1, SettingsHomePageGroups.flatten().count { it == SettingsPage.Language })
-        assertTrue(SettingsPage.Content !in SettingsHomePageGroups.flatten())
+        assertEquals(1, SettingsHomeGroups.flatMap { it.pages }.count { it == SettingsPage.Language })
+        assertTrue(SettingsPage.Content !in SettingsHomeGroups.flatMap { it.pages })
         for (locale in listOf("en", "zh")) {
             val resources = resourcesFor(locale)
             for (international in listOf(false, true)) {

@@ -22,6 +22,7 @@ internal fun logMigrationStarted(request: ManagedMigrationRequest, attempt: Int)
 internal fun logMigrationResult(workId: String, result: MigrationResult) {
     val message = "下载目录迁移处理结束: workId=$workId, moved=${result.movedFiles}, skipped=${result.skippedFiles}, " +
         "cleanupFailed=${result.cleanupFailedFiles}, cleanupRetryable=${result.cleanupRetryableFailedFiles}, " +
+        "retainedSources=${result.retainedSourceFiles}, " +
         "canSwitch=${result.canSwitchDirectory}"
     if (result.canReleasePreviousPermission) NPLogger.i(TAG, message) else NPLogger.w(TAG, message)
 }

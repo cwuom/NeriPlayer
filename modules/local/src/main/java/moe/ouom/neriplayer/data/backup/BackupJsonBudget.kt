@@ -10,9 +10,9 @@ import java.io.StringReader
 import java.io.Writer
 
 internal data class BackupJsonLimits(
-    // 歌单备份导出保留歌词全文，读取时按堆余量传入累计预算
-    val maxMetadataBytes: Long? = null,
-    val maxMetadataObjects: Long = 65_536,
+    // 读取后留在内存里的文字，相同内容只算一次；恢复时按可用内存传入，导出不受限制
+    val maxRetainedTextBytes: Long? = null,
+    val maxMetadataObjects: Long = 1_048_576,
     val maxTokenCharacters: Long = 10L * 1024 * 1024,
     val maxStatisticsRecordCharacters: Long = 10L * 1024 * 1024,
     val maxStatisticsRecordObjects: Long = 65_536,
@@ -20,7 +20,7 @@ internal data class BackupJsonLimits(
 ) {
     init {
         listOfNotNull(
-            maxMetadataBytes?.let { it to "metadata byte" },
+            maxRetainedTextBytes?.let { it to "retained text byte" },
             maxMetadataObjects to "metadata object",
             maxTokenCharacters to "token character",
             maxStatisticsRecordCharacters to "statistics record character",
@@ -94,8 +94,6 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
     private var metadataField = false
     private var statisticsField = false
     private var metadataValue = false
-    private var metadataBytes = 0L
-    private var previousMetadataHighSurrogate = false
     private var metadataObjects = 0L
     private var rootFields = 0L
     private var rootNameCharacters = 0L
@@ -108,7 +106,6 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
         tokens.finishScalarAt(character)
         beginRootValue(character)
         statistics.accept(character, false, depth)
-        countMetadata(character)
         if (character == '"') beginString()
         else if (isStructural(character)) acceptStructure(character)
         else if (!character.isWhitespace()) tokens.scalarCharacter()
@@ -116,7 +113,6 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
 
     private fun acceptStringCharacter(character: Char) {
         statistics.accept(character, true, depth)
-        countMetadata(character)
         if (rootName != null) countRootNameCharacter()
         if (tokens.stringCharacter(character)) {
             rootName?.let { name ->
@@ -151,18 +147,6 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
         rootPosition = RootPosition.AFTER_VALUE
     }
 
-    /** 只为启用了字节预算的元数据原始 JSON 值累计大小，忽略字符串之外的空白 */
-    private fun countMetadata(character: Char) {
-        val limit = limits.maxMetadataBytes ?: return
-        if (!metadataValue) return
-        if (!tokens.inString && character.isWhitespace()) return
-        if (!tokens.inString && depth == 1 && (character == ',' || character == '}')) return
-        val size = utf8Size(character, previousMetadataHighSurrogate)
-        if (metadataBytes > limit - size) throw IOException("Backup metadata byte budget exceeded")
-        metadataBytes += size
-        previousMetadataHighSurrogate = character.isHighSurrogate()
-    }
-
     private fun acceptStructure(character: Char) {
         when (character) {
             '{' -> beginObject()
@@ -192,7 +176,7 @@ private class BackupJsonBudget(private val limits: BackupJsonLimits) {
 
     private fun beginObject() {
         if (metadataValue) {
-            if (metadataObjects == limits.maxMetadataObjects) throw IOException("Backup metadata object budget exceeded")
+            if (metadataObjects == limits.maxMetadataObjects) throw backupExceedsMemory("Backup metadata object budget exceeded")
             metadataObjects++
         }
         if (depth == 0) rootPosition = RootPosition.NAME

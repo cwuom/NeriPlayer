@@ -22,13 +22,9 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.navigation
  * File: moe.ouom.neriplayer.ui.screen.tab.settings.navigation/SettingsNavigationSearch
  */
 
-import moe.ouom.neriplayer.ui.settings.SettingGlyphIcon
-import moe.ouom.neriplayer.ui.settings.SettingGlyph
-import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.settings.settingGlyphForTarget
-import moe.ouom.neriplayer.ui.settings.settingGlyphFor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,18 +34,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.IconButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,19 +53,27 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassScene
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsPageGroupCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomePageGroups
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsHomeGroups
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsSearchEntry
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
+import moe.ouom.neriplayer.ui.settings.SettingGlyph
+import moe.ouom.neriplayer.ui.settings.SettingGlyphIcon
+import moe.ouom.neriplayer.ui.settings.settingGlyphFor
+import moe.ouom.neriplayer.ui.settings.settingGlyphForTarget
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 internal data class PendingSettingsSearchNavigation(
     val page: SettingsPage,
@@ -79,12 +83,13 @@ internal data class PendingSettingsSearchNavigation(
 
 internal fun isForwardSettingsPageTransition(
     initialPage: SettingsPage?,
-    targetPage: SettingsPage?
+    targetPage: SettingsPage?,
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage
 ): Boolean {
     if (targetPage == null) return false
     if (initialPage == null) return true
-    if (targetPage.backTargetPage() == initialPage) return true
-    if (initialPage.backTargetPage() == targetPage) return false
+    if (backTargetOf(targetPage) == initialPage) return true
+    if (backTargetOf(initialPage) == targetPage) return false
     return targetPage.ordinal >= initialPage.ordinal
 }
 
@@ -126,17 +131,35 @@ private fun LazyListScope.settingsHomeSearchResultsItem(navigation: SettingsNavi
 }
 
 private fun LazyListScope.settingsHomePageGroupItems(navigation: SettingsNavigationState) {
-    SettingsHomePageGroups.forEachIndexed { groupIndex, pages ->
+    SettingsHomeGroups.forEachIndexed { groupIndex, group ->
         item(key = "settings_group_$groupIndex") {
-            MiuixSettingsPageGroupCard(
-                pages = pages,
-                onPageClick = { page -> navigation.activePage = page },
-                selectedPage = settingsHomeSelectedPage(navigation.activePage),
-                modifier = Modifier.animateItem()
-            )
+            Column(Modifier.animateItem()) {
+                SettingsHomeGroupTitle(stringResource(group.titleRes))
+                MiuixSettingsPageGroupCard(
+                    pages = group.pages,
+                    onPageClick = { page -> navigation.activePage = page },
+                    selectedPage = settingsHomeSelectedPage(navigation.activePage)
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun SettingsHomeGroupTitle(title: String) {
+    Text(
+        text = title,
+        modifier = Modifier
+            .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp)
+            .semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = settingsGroupTitleColor
+    )
+}
+
+private val settingsGroupTitleColor: Color
+    @Composable @ReadOnlyComposable
+    get() = with(MaterialTheme.colorScheme) { if (NeriDesign.isClean) onSurfaceVariant else primary }
 
 @Composable
 internal fun SettingsPageScaffold(
@@ -154,6 +177,7 @@ internal fun SettingsPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (splitLayout) {
@@ -162,7 +186,9 @@ internal fun SettingsPageHost(
             content(activePage)
         }
     } else {
-        SettingsStackedPageHost(activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, content)
+        SettingsStackedPageHost(
+            activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, backTargetOf, content
+        )
     }
 }
 
@@ -172,6 +198,7 @@ private fun SettingsStackedPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    backTargetOf: (SettingsPage) -> SettingsPage?,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (shouldUseTabletSettingsTransitions(LocalConfiguration.current.smallestScreenWidthDp)) {
@@ -180,6 +207,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            backTargetOf = backTargetOf,
             content = content
         )
     } else {
@@ -188,6 +216,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            backTargetOf = backTargetOf,
             content = content
         )
     }

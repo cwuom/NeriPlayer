@@ -283,6 +283,12 @@ internal class ManagedDownloadStorageCoreMetadata(
                     metadataEntry.name,
                     finalMetadataName
                 )
+        if (root is moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle.FileRoot) {
+            // 上次独占创建写到一半被杀留下的半截文件先清掉，不然下面会把它当成别的歌占着名字
+            moe.ouom.neriplayer.core.download.storage.commit.recoverInterruptedExclusiveCreate(
+                java.io.File(root.dir, finalMetadataName)
+            )
+        }
         val existingLookup = this.metadata.findExactEntryInRoot(
             context = context,
             root = root,

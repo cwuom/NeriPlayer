@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMedia
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailUrl
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
+import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val TAG = "NERI-YTCreatorVM"
 
@@ -108,7 +109,7 @@ class YouTubeMusicCreatorDetailViewModel(
                     loading = false,
                     error = feedbackText(
                         CoreCommonR.string.youtube_creator_load_failed,
-                        error.message ?: error.javaClass.simpleName
+                        failureReason(error)
                     )
                 )
             }
@@ -203,7 +204,7 @@ class YouTubeMusicCreatorDetailViewModel(
         return feedbackText(
             CoreCommonR.string.youtube_creator_items_load_failed,
             sectionTitle,
-            error.message ?: error.javaClass.simpleName
+            failureReason(error)
         )
     }
 }

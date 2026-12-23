@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -67,6 +70,10 @@ internal fun shouldUseShortPortraitToolbar(compactPortrait: Boolean, windowHeigh
 // 首次测量前 maxValue 为 Int.MAX_VALUE，此时不能让滚动容器抢走播放器手势
 internal fun hasMeasuredPortraitOverflow(maxScrollPx: Int): Boolean =
     maxScrollPx in 1 until Int.MAX_VALUE
+
+@Composable
+internal fun rememberHasMeasuredPortraitOverflow(scroll: ScrollState): Boolean =
+    remember(scroll) { derivedStateOf { hasMeasuredPortraitOverflow(scroll.maxValue) } }.value
 
 internal fun isNowPlayingPhoneLandscape(
     isLandscape: Boolean,
@@ -645,7 +652,7 @@ internal fun NowPlayingPortraitLayout(
         modifier = modifier
             .testTag(if (fillCover) "nowPlayingImmersivePortraitLayout" else "nowPlayingPhonePortraitLayout")
             .fillMaxSize()
-            .verticalScroll(scroll, enabled = hasMeasuredPortraitOverflow(scroll.maxValue)),
+            .verticalScroll(scroll, enabled = rememberHasMeasuredPortraitOverflow(scroll)),
         content = {
             Box { topBar() }
             Box(Modifier.testTag(if (fillCover) "nowPlayingImmersiveCover" else "nowPlayingPhonePortraitCover")) {

@@ -133,10 +133,7 @@ class AppUpdateSettingsComposeTest {
             MaterialTheme {
                 AppUpdateChannelSetting(
                     channel = channel,
-                    onChannelChange = { changes += it },
-                    highlightTargetId = null,
-                    highlightPulse = 0,
-                    onHighlightFinished = null
+                    onChannelChange = { changes += it }
                 )
             }
         }

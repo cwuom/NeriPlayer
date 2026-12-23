@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -20,6 +22,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.collectAsStateWithLifecycleCompat
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
@@ -57,14 +60,18 @@ internal fun shouldLoadSettingsAccountProfiles(
     activePage: SettingsPage?
 ): Boolean = screenActive && settingsVisible && activePage == SettingsPage.Accounts
 
+/** Recomposes its reader only when the answer changes, not on every change of [settingsVisible]. */
+internal fun accountProfilesActiveState(
+    screenActive: Boolean,
+    settingsVisible: () -> Boolean,
+    activePage: SettingsPage?
+): State<Boolean> = derivedStateOf { shouldLoadSettingsAccountProfiles(screenActive, settingsVisible(), activePage) }
+
 @Composable
 internal fun SettingsLoginExpandedContent(
     controller: SettingsAccountAuthController,
     onOpenMusicServers: () -> Unit,
-    isActive: Boolean = true,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    isActive: Boolean = true
 ) {
     val biliVm = controller.biliVm
     val youtubeVm = controller.youtubeVm
@@ -116,8 +123,10 @@ internal fun SettingsLoginExpandedContent(
         youtubeVm.refreshAuthHealth()
     }
 
+    val international = rememberIsInternational()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsAccountCardsContent(
+        RegionalAccountCards(
+            international = international,
             accounts = listOf(
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.Netease,
@@ -146,18 +155,13 @@ internal fun SettingsLoginExpandedContent(
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,
-            onManageSaved = controller.actions::openPlatformSavedAuthorization,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
         SettingsPlatformSyncCard(
-            neteaseSignedIn = netease.hasSavedCookies,
-            biliSignedIn = bili.hasSavedCookies,
+            neteaseSignedIn = neteaseAuthorization.neteaseSignedIn,
+            biliSignedIn = biliAuthorization.biliSignedIn,
             serverConfigured = serverConfigured,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
+            hideSignedOutPlatforms = international
         )
         SettingsMusicServerCard(onOpenMusicServers)
     }

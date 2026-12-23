@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Toàn thời gian</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">%1$d ngày qua</item>
+    </plurals>
+    <string name="stats_custom_dates">Chọn ngày</string>
+    <string name="stats_previous_period">Kỳ trước</string>
+    <string name="stats_next_period">Kỳ sau</string>
+    <string name="stats_overview_tab">Tổng quan</string>
+    <string name="stats_tracks_tab">Xếp hạng bài hát</string>
+    <string name="stats_top_duration">Nghe lâu nhất</string>
+    <string name="stats_recent_counts">Số lượt phát của bài nghe gần đây</string>
+    <string name="stats_first_counts">Số lượt phát của bài nghe sớm nhất</string>
+    <string name="stats_jump_to_date">Chuyển đến ngày</string>
+    <string name="stats_date_start">Ngày bắt đầu</string>
+    <string name="stats_date_end">Ngày kết thúc</string>
+    <string name="stats_date_single">Ngày</string>
+    <string name="stats_date_choose">Chọn ngày</string>
+    <string name="stats_date_keyboard">Nhập ngày</string>
+    <string name="stats_date_calendar">Mở lịch</string>
+    <string name="stats_date_previous_month">Tháng trước</string>
+    <string name="stats_date_next_month">Tháng sau</string>
+    <string name="stats_date_format_example">Ví dụ: %1$s</string>
+    <string name="stats_date_invalid">Ngày không hợp lệ</string>
+    <string name="stats_date_too_early">Chọn ngày từ %1$s trở đi</string>
+    <string name="stats_date_future">Ngày không được ở tương lai</string>
+    <string name="stats_date_reversed">Ngày kết thúc phải từ ngày bắt đầu trở đi</string>
+    <string name="stats_date_missing_start">Hãy nhập ngày bắt đầu trước</string>
+</resources>

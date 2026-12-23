@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.api.sync.webdav
 
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.api.sync.testing.SyncHttpFixture
 import moe.ouom.neriplayer.data.model.sync.transport.WebDavConcurrencyToken
 import org.junit.Assert.assertArrayEquals
@@ -48,6 +49,23 @@ class WebDavApiClientTest {
             assertNull(snapshot.version.lastModified)
             assertFalse(snapshot.version.hasConditionToken())
         }
+    }
+
+    @Test
+    fun `listing object ETags covers the manifest directory and skips query views`() = runBlocking {
+        val name = "neriplayer-sync-v4-${"a".repeat(64)}.zst"
+        val listing = """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/$name</d:href><d:propstat>
+            <d:prop><d:resourcetype/><d:getetag>opaque</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status>
+            </d:propstat></d:response></d:multistatus>""".toByteArray()
+        val fixture = SyncHttpFixture(directoryContent = listing)
+        val manifest = "https://example.test/dav/neriplayer-sync-v3.manifest"
+        assertEquals(mapOf(name to "opaque"), api(fixture).listArchiveETags(manifest, null).getOrThrow())
+        assertEquals("https://example.test/dav/", fixture.requests.single().url.toString())
+        assertEquals("PROPFIND", fixture.requests.single().method)
+        val query = SyncHttpFixture()
+        assertEquals(emptyMap<String, String>(), api(query).listArchiveETags("$manifest?view=1", null).getOrThrow())
+        assertTrue(query.requests.isEmpty())
+        assertTrue(api(SyncHttpFixture(directoryStatus = 500)).listArchiveETags(manifest, null).isFailure)
     }
 
     @Test

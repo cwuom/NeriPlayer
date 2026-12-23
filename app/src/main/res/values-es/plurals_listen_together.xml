@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="one">Anfitrión sin conexión. La sala se cierra en unos %1$d minuto.</item>
+        <item quantity="other">Anfitrión sin conexión. La sala se cierra en unos %1$d minutos.</item>
+    </plurals>
+</resources>

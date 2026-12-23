@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideLyricsContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideLyricsPreferences
@@ -53,6 +55,7 @@ class NowPlayingWideLyricsRenderingTest {
 
     private val fullPage = mutableStateOf(false)
     private val advancedEnabled = mutableStateOf(false)
+    private val lineSpacingScale = mutableStateOf(1f)
     private val seeks = mutableListOf<Long>()
     private val readingLine = LyricEntry("Tablet lyrics fixture", 6_000L, 10_000L)
     private val lines = listOf(LyricEntry("Previous fixture line", 1_000L, 5_000L), readingLine)
@@ -114,6 +117,27 @@ class NowPlayingWideLyricsRenderingTest {
         verifyTabletReadingStyle(1280.dp)
     }
 
+    @Test
+    fun wideTabletLyricsRespectLineSpacingForBothRenderers() {
+        render(1280.dp)
+        val previous = composeRule.onNodeWithText(lines.first().text, useUnmergedTree = true)
+        val next = composeRule.onNodeWithText(readingLine.text, useUnmergedTree = true)
+        for (advanced in listOf(false, true)) {
+            composeRule.runOnIdle {
+                advancedEnabled.value = advanced
+                lineSpacingScale.value = 0.5f
+            }
+            val fontSize = assertFullReadingStyle(advanced).layoutInput.style.fontSize
+            val compact = next.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y -
+                previous.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+            composeRule.runOnIdle { lineSpacingScale.value = 2f }
+            val spacious = next.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y -
+                previous.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+            assertTrue("advanced=$advanced, compact=$compact, spacious=$spacious", spacious > compact)
+            assertEquals(fontSize, assertFullReadingStyle(advanced).layoutInput.style.fontSize)
+        }
+    }
+
     private fun verifyTabletReadingStyle(width: Dp) {
         render(width)
         // 同一渲染器在切换页面状态前后样式和尺寸不变
@@ -164,38 +188,40 @@ class NowPlayingWideLyricsRenderingTest {
     ) {
         composeRule.setContent {
             MaterialTheme {
-                Box(Modifier.requiredSize(width, height).testTag("pane")) {
-                    NowPlayingWideLyrics(
-                        fullPage = fullPage.value,
-                        compactHeight = phone,
-                        phoneLandscape = phone,
-                        availableWidth = width,
-                        content = NowPlayingWideLyricsContent(
-                            lyrics = lyrics,
-                            translatedLyrics = emptyList(),
-                            phoneticLyrics = emptyList(),
-                            plainTranslatedLyrics = emptyList(),
-                            rawLyrics = null,
-                            rawTranslatedLyrics = null,
-                            synced = NowPlayingSyncedLyricContent(
-                                lyrics, null, false, "tablet-rendering-fixture", 0L
-                            )
-                        ),
-                        preferences = NowPlayingWideLyricsPreferences(
-                            advancedEnabled = advancedEnabled.value,
-                            showSecondary = false,
-                            usePhonetic = false,
-                            fontScales = LyricFontScales(0.9f, 1.1f, 1.3f, 1.5f),
-                            blurEnabled = false,
-                            blurAmount = 0f
-                        ),
-                        playback = NowPlayingSyncedLyricPlayback(
-                            position, 1_500L, false, 1f
-                        ),
-                        lowPowerRendering = true,
-                        actions = NowPlayingSyncedLyricActions({}, {}),
-                        onSeekTo = { seeks += it }
-                    )
+                CompositionLocalProvider(LocalLyricLineSpacingScale provides lineSpacingScale.value) {
+                    Box(Modifier.requiredSize(width, height).testTag("pane")) {
+                        NowPlayingWideLyrics(
+                            fullPage = fullPage.value,
+                            compactHeight = phone,
+                            phoneLandscape = phone,
+                            availableWidth = width,
+                            content = NowPlayingWideLyricsContent(
+                                lyrics = lyrics,
+                                translatedLyrics = emptyList(),
+                                phoneticLyrics = emptyList(),
+                                plainTranslatedLyrics = emptyList(),
+                                rawLyrics = null,
+                                rawTranslatedLyrics = null,
+                                synced = NowPlayingSyncedLyricContent(
+                                    lyrics, null, false, "tablet-rendering-fixture", 0L
+                                )
+                            ),
+                            preferences = NowPlayingWideLyricsPreferences(
+                                advancedEnabled = advancedEnabled.value,
+                                showSecondary = false,
+                                usePhonetic = false,
+                                fontScales = LyricFontScales(0.9f, 1.1f, 1.3f, 1.5f),
+                                blurEnabled = false,
+                                blurAmount = 0f
+                            ),
+                            playback = NowPlayingSyncedLyricPlayback(
+                                position, 1_500L, false, 1f
+                            ),
+                            lowPowerRendering = true,
+                            actions = NowPlayingSyncedLyricActions({}, {}),
+                            onSeekTo = { seeks += it }
+                        )
+                    }
                 }
             }
         }

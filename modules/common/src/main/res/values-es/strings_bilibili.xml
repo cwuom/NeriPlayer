@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Letra de subtítulos CC de Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Usa los subtítulos como letra. Requiere sesión en Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Pista de subtítulos CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">También puedes cambiarlo en Más opciones</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Subtítulos de IA como alternativa</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Usa subtítulos automáticos si no hay otros</string>
+</resources>

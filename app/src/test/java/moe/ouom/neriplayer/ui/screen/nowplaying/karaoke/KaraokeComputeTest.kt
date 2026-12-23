@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
@@ -25,6 +28,7 @@ class KaraokeComputeTest {
         assertEquals(CoreCommonR.string.karaoke_compute_npu_desc, note(KaraokeCompute.NPU, installed))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_missing, note(KaraokeCompute.AUTO, missing))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_not_offered, note(KaraokeCompute.NPU, missing.copy(offered = false)))
+        assertEquals(CoreCommonR.string.karaoke_compute_npu_not_offered, note(KaraokeCompute.AUTO, missing.copy(offered = false)))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_failed, note(KaraokeCompute.NPU, installed.copy(issue = KaraokeNpuIssue.FAILED)))
         assertEquals(CoreCommonR.string.karaoke_compute_npu_memory, note(KaraokeCompute.AUTO, installed.copy(issue = KaraokeNpuIssue.LOW_MEMORY)))
     }
@@ -39,13 +43,59 @@ class KaraokeComputeTest {
 
     @Test
     fun `choosing the cpu hides everything about the npu`() {
-        val broken = installed.copy(install = KaraokeInstallState.NotInstalled, issue = KaraokeNpuIssue.FAILED)
+        val broken = installed.copy(install = KaraokeInstallState.NotInstalled, active = false, issue = KaraokeNpuIssue.FAILED)
         val onCpu = stateOf(KaraokeCompute.CPU, broken)
 
         assertEquals(CoreCommonR.string.karaoke_compute_cpu_desc, karaokeComputeNote(onCpu))
         assertFalse(karaokeNpuIssueShown(onCpu))
         assertFalse(karaokeOffersNpuDownload(onCpu))
         assertTrue(karaokeOffersNpuDownload(stateOf(KaraokeCompute.AUTO, broken)))
+    }
+
+    @Test
+    fun `choosing the cpu before its files are there says the npu is still used`() {
+        assertEquals(CoreCommonR.string.karaoke_compute_cpu_missing, note(KaraokeCompute.CPU, installed))
+        assertEquals(CoreCommonR.string.karaoke_compute_cpu_desc, note(KaraokeCompute.CPU, installed.copy(active = false)))
+    }
+
+    @Test
+    fun `a model that is not installed yet has only one download button`() {
+        val missing = stateOf(KaraokeCompute.AUTO, installed.copy(install = KaraokeInstallState.NotInstalled, active = false))
+
+        assertTrue(karaokeOffersNpuDownload(missing))
+        assertFalse(karaokeOffersNpuDownload(missing.copy(install = KaraokeInstallState.NotInstalled)))
+    }
+
+    @Test
+    fun `setup explains an npu failure that left no usable model`() {
+        val failed = stateOf(KaraokeCompute.AUTO, installed.copy(active = false, issue = KaraokeNpuIssue.FAILED))
+
+        assertEquals(CoreCommonR.string.karaoke_setup_npu_failed, karaokeSetupText(failed))
+        assertEquals(CoreCommonR.string.karaoke_setup_description, karaokeSetupText(stateOf(KaraokeCompute.AUTO, KaraokeNpuState())))
+    }
+
+    @Test
+    fun `setup lets the cpu be chosen before anything is installed`() {
+        val missing = stateOf(KaraokeCompute.AUTO, installed.copy(install = KaraokeInstallState.NotInstalled, active = false))
+            .copy(install = KaraokeInstallState.Failed(KaraokeInstallFailure.CORRUPTED))
+
+        assertTrue(karaokeSetupOffersCompute(missing))
+        assertTrue(karaokeSetupOffersCompute(missing.copy(settings = KaraokeSettings(compute = KaraokeCompute.CPU))))
+        assertFalse(karaokeSetupOffersCompute(missing.copy(install = KaraokeInstallState.Importing)))
+        assertFalse(karaokeSetupOffersCompute(missing.copy(npu = missing.npu.copy(offered = false))))
+        // NPU 出过错时下载的已经是 CPU 版
+        assertFalse(karaokeSetupOffersCompute(missing.copy(npu = missing.npu.copy(issue = KaraokeNpuIssue.FAILED))))
+    }
+
+    @Test
+    fun `setup offers the npu again after choosing the cpu when only the npu files are there`() {
+        val failed = stateOf(KaraokeCompute.CPU, installed.copy(active = false, issue = KaraokeNpuIssue.FAILED))
+        val model = KaraokeModelInfo("m", KaraokeModelTier.STANDARD, sizeBytes = 7L, installed = true, gigaMacsPerSecond = 4.6f)
+
+        assertTrue(karaokeSetupOffersNpuRetry(failed.copy(models = listOf(model))))
+        assertEquals(CoreCommonR.string.karaoke_setup_npu_failed, karaokeSetupText(failed.copy(models = listOf(model))))
+        assertFalse(karaokeSetupOffersNpuRetry(failed.copy(models = listOf(model.copy(installed = false)))))
+        assertFalse(karaokeSetupOffersNpuRetry(stateOf(KaraokeCompute.CPU, installed).copy(models = listOf(model))))
     }
 
     @Test
@@ -70,5 +120,5 @@ class KaraokeComputeTest {
     private fun note(compute: KaraokeCompute, npu: KaraokeNpuState) = karaokeComputeNote(stateOf(compute, npu))
 
     private fun stateOf(compute: KaraokeCompute, npu: KaraokeNpuState) =
-        KaraokeUiState(settings = KaraokeSettings(compute = compute), npu = npu)
+        KaraokeUiState(settings = KaraokeSettings(compute = compute), install = KaraokeInstallState.Installed, npu = npu)
 }

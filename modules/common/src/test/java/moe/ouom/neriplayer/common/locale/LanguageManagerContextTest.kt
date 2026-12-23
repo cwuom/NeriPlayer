@@ -44,7 +44,9 @@ class LanguageManagerContextTest {
             "en" to Language.ENGLISH,
             "" to Language.SYSTEM,
             null to Language.SYSTEM,
-            "fr" to Language.SYSTEM
+            "zh-Hant" to Language.CHINESE_TRADITIONAL,
+            "fr" to Language.FRENCH,
+            "ar" to Language.SYSTEM
         )
 
         cases.forEach { (code, language) ->
@@ -53,16 +55,15 @@ class LanguageManagerContextTest {
     }
 
     @Test
-    fun `display names come from the language string resources`() {
+    fun `languages show their own name and only system default is translated`() {
         val context = mock(Context::class.java)
-        `when`(context.getString(CoreCommonR.string.language_display_chinese)).thenReturn("简体中文")
-        `when`(context.getString(CoreCommonR.string.language_display_english)).thenReturn("English")
-        `when`(context.getString(CoreCommonR.string.language_display_system)).thenReturn("Follow system")
+        `when`(context.getString(CoreCommonR.string.language_display_system)).thenReturn("System default")
 
-        assertEquals(
-            listOf("简体中文", "English", "Follow system"),
-            Language.entries.map { it.getDisplayName(context) }
-        )
+        assertEquals("System default", Language.SYSTEM.getDisplayName(context))
+        assertEquals("简体中文", Language.CHINESE.getDisplayName(context))
+        assertEquals("繁體中文", Language.CHINESE_TRADITIONAL.getDisplayName(context))
+        assertEquals("Deutsch", Language.GERMAN.getDisplayName(context))
+        assertEquals(Language.entries.size, Language.entries.map { it.getDisplayName(context) }.toSet().size)
     }
 
     @Test

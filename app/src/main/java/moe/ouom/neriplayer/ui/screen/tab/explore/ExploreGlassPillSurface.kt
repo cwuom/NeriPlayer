@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,7 +51,7 @@ internal fun ExploreGlassPillSurface(
             Surface(
                 modifier = Modifier
                     .clip(ExplorePillShape)
-                    .indication(interactionSource, ripple()),
+                    .indication(interactionSource, LocalIndication.current),
                 shape = ExplorePillShape,
                 color = Color.Transparent,
                 contentColor = contentColor,

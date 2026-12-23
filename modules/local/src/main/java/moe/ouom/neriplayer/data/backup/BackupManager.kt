@@ -74,7 +74,11 @@ class BackupManager internal constructor(
     private val context: Context,
     private val jsonLimits: BackupJsonLimits = BackupJsonLimits(),
     private val heapHeadroomBytes: () -> Long = {
-        Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
+        Runtime.getRuntime().run {
+            // 已经没人用、还没回收的对象也会算进已用内存，先回收一次再看余量
+            gc()
+            maxMemory() - (totalMemory() - freeMemory())
+        }
     },
     private val playlistRepository: (Context) -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(it) },
     private val historyRepository: (Context) -> PlayHistoryRepository = { PlayHistoryRepository.getInstance(it) },
@@ -101,8 +105,8 @@ class BackupManager internal constructor(
         private const val TAG = "BackupManager"
         private const val BACKUP_FILE_PREFIX = "neriplayer_backup"
         private const val BACKUP_FILE_EXTENSION = ".json"
-        private const val HEAP_ALLOWANCE_PER_METADATA_BYTE = 8L
-        private const val HEAP_ALLOWANCE_PER_METADATA_OBJECT = 1024L
+        private const val HEAP_ALLOWANCE_PER_TEXT_BYTE = 3L
+        private const val HEAP_ALLOWANCE_PER_METADATA_OBJECT = 2048L
     }
 
     private data class PlaylistLookup(
@@ -163,6 +167,7 @@ class BackupManager internal constructor(
                 BackupMetadataMapper.toSyncPlaylist(playlist, context)
             }
             val syncStorage = storageFactory(context)
+            syncStorage.compactLegacyLyrics()
             val lyricOverrides = syncStorage.getLyricOverrides()
             val legacyLyricCandidates = syncStorage.getLegacyLyricCandidates()
             val recentPlays = historyRepo.syncSnapshot()
@@ -468,8 +473,9 @@ class BackupManager internal constructor(
                 } else {
                     val existingDescriptor = lookup.descriptors.getOrNull(index)
                     when {
-                        existingDescriptor != null && importedSystemDescriptor != null ->
-                            existingDescriptor.id == importedSystemDescriptor.id
+                        // 普通歌单可能恰好和某种语言里的系统歌单同名，不能并进去
+                        existingDescriptor != null || importedSystemDescriptor != null ->
+                            existingDescriptor?.id == importedSystemDescriptor?.id
 
                         else ->
                             existing.id == importedPlaylist.id || existing.name == importedPlaylist.name
@@ -529,13 +535,13 @@ class BackupManager internal constructor(
         restoreLimits()
     )
 
-    /** 给解码后的字符串、对象和后续合并留出空间，同时约束体积很小的对象 */
+    /** 文字只算去重后的大小，余下的空间留给对象、后续合并和分批写库 */
     private fun restoreLimits(): BackupJsonLimits {
         val headroom = heapHeadroomBytes()
-        val metadataBytes = (headroom / HEAP_ALLOWANCE_PER_METADATA_BYTE).coerceAtLeast(1L)
+        val textBytes = (headroom / HEAP_ALLOWANCE_PER_TEXT_BYTE).coerceAtLeast(1L)
         val metadataObjects = (headroom / HEAP_ALLOWANCE_PER_METADATA_OBJECT).coerceAtLeast(1L)
         return jsonLimits.copy(
-            maxMetadataBytes = minOf(jsonLimits.maxMetadataBytes ?: metadataBytes, metadataBytes),
+            maxRetainedTextBytes = minOf(jsonLimits.maxRetainedTextBytes ?: textBytes, textBytes),
             maxMetadataObjects = minOf(jsonLimits.maxMetadataObjects, metadataObjects)
         )
     }

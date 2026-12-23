@@ -123,7 +123,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * Background of a frosted card: its slice of [snapshot], blurred and saturated, under a
  * translucent [frostTint]. Until a snapshot arrives, or without one, it is a plain [solidColor]
- * fill, and it crossfades into the frost so the card never pops
+ * fill, and it crossfades into the frost so the card never pops.
+ *
+ * A card that is scaled while it opens passes [restOrigin], its final place on screen: following the
+ * moving bounds instead would redraw and blur the slice again on every frame
  */
 @Composable
 internal fun BoxScope.FrostedCardBackground(
@@ -131,7 +134,8 @@ internal fun BoxScope.FrostedCardBackground(
     shape: Shape,
     solidColor: Color,
     frostTint: Color,
-    blurRadius: Dp
+    blurRadius: Dp,
+    restOrigin: (() -> Offset)? = null
 ) {
     val frost by animateFloatAsState(
         targetValue = if (snapshot != null) 1f else 0f,
@@ -142,7 +146,10 @@ internal fun BoxScope.FrostedCardBackground(
     Box(
         Modifier
             .matchParentSize()
-            .onGloballyPositioned { originOnScreen = it.positionOnScreen() }
+            .then(
+                if (restOrigin != null) Modifier
+                else Modifier.onGloballyPositioned { originOnScreen = it.positionOnScreen() }
+            )
             .clip(shape)
     ) {
         if (snapshot != null) {
@@ -156,7 +163,7 @@ internal fun BoxScope.FrostedCardBackground(
                         alpha = frost
                     }
                     .drawBehind {
-                        val cardOrigin = originOnScreen
+                        val cardOrigin = restOrigin?.invoke() ?: originOnScreen
                         if (!cardOrigin.isSpecified) return@drawBehind
                         val offset = snapshot.originOnScreen - cardOrigin
                         val scale = 1f / snapshot.downscale

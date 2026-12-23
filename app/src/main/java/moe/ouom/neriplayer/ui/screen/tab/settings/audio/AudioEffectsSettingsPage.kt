@@ -23,9 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.FilterChip
+import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -119,7 +119,7 @@ internal fun AudioEffectsSettingsPage(usbExclusive: Boolean, modifier: Modifier 
         }
         CompositionLocalProvider(LocalAudioEffectsSectionEnabled provides sectionEnabled) {
             key(output, settings.perOutputEnabled, output.deviceKey in settings.deviceProfiles) {
-                AudioEffectsSectionContent(section, settings, profile, route, soundState, usbExclusive, editor)
+                AudioEffectsSectionContent(section, settings, profile, output, soundState, usbExclusive, editor)
             }
         }
         if (section.resettable) {
@@ -159,7 +159,7 @@ private fun AudioEffectsSectionContent(
     section: AudioEffectsSection,
     settings: AudioEffectsSettings,
     profile: AudioEffectsProfile,
-    route: AudioOutputRoute,
+    output: AudioEffectsOutput,
     soundState: PlaybackSoundState,
     usbExclusive: Boolean,
     editor: AudioEffectsEditor
@@ -169,7 +169,10 @@ private fun AudioEffectsSectionContent(
         AudioEffectsSection.PRESETS -> MiuixSettingsSectionCard { AudioEffectsPresetCard(settings, profile, editor) }
         AudioEffectsSection.EQUALIZER -> {
             MiuixSettingsSectionCard { AudioEffectsEqualizerCard(sound, settings, editor) }
-            MiuixSettingsSectionCard { AudioEffectsCorrectionCard(sound, editor) }
+            MiuixSettingsSectionCard {
+                val name = output.displayName?.let { deviceBindingLabel(output.route, it) }.orEmpty()
+                AudioEffectsCorrectionCard(sound, editor, name)
+            }
         }
         AudioEffectsSection.TONE -> {
             MiuixSettingsSectionCard { AudioEffectsToneCard(sound, editor) }
@@ -179,7 +182,7 @@ private fun AudioEffectsSectionContent(
         AudioEffectsSection.DYNAMICS -> MiuixSettingsSectionCard { AudioEffectsDynamicsCard(sound, editor) }
         AudioEffectsSection.SPEAKER -> MiuixSettingsSectionCard { AudioEffectsSpeakerCard(settings, editor) }
         AudioEffectsSection.SPEED -> MiuixSettingsSectionCard { AudioEffectsSpeedCard(soundState, settings, usbExclusive, editor) }
-        AudioEffectsSection.ADVANCED -> MiuixSettingsSectionCard { AudioEffectsAdvancedCard(settings, route, editor) }
+        AudioEffectsSection.ADVANCED -> MiuixSettingsSectionCard { AudioEffectsAdvancedCard(settings, output.route, editor) }
     }
 }
 

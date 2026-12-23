@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -46,7 +45,7 @@ import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import moe.ouom.neriplayer.ui.component.control.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +78,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private const val STARTUP_DEVICE_SCAN_MILLIS = 1_500
 
@@ -179,7 +179,7 @@ private fun StartupDeviceScanCard(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier
@@ -368,7 +368,7 @@ private fun StartupRecommendationBanner(recommendation: StartupMotionRecommendat
             Icon(
                 startupMotionPresetIcon(recommendation.preset),
                 contentDescription = null,
-                tint = colors.primary,
+                tint = if (clean) colors.primary else colors.onPrimaryContainer,
                 modifier = Modifier.size(28.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -429,12 +429,13 @@ private fun StartupPresetCard(
         label = "startup_preset_corner"
     )
     val shape = if (clean) ContinuousRoundedCornerShape(20.dp) else RoundedCornerShape(corner)
+    val resting = onboardingOptionColor()
     val container by animateColorAsState(
         targetValue = when {
             selected && clean -> colors.primary.copy(alpha = 0.12f)
             selected -> colors.secondaryContainer
             clean -> colors.surfaceContainerHigh
-            else -> colors.surfaceContainerLow
+            else -> resting
         },
         animationSpec = tween(240),
         label = "startup_preset_container"
@@ -460,7 +461,7 @@ private fun StartupPresetCard(
                 Icon(
                     startupMotionPresetIcon(preset),
                     contentDescription = null,
-                    tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                    tint = startupSelectedInk(selected, if (selected) colors.primary else colors.onSurfaceVariant),
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(Modifier.weight(1f))
@@ -480,7 +481,7 @@ private fun StartupPresetCard(
                 text = startupMotionPresetLabel(preset),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
+                color = startupSelectedInk(selected, colors.onSurface),
                 maxLines = 1
             )
             Text(
@@ -492,7 +493,7 @@ private fun StartupPresetCard(
                     }
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
+                color = startupSelectedInk(selected, colors.onSurfaceVariant)
             )
         }
     }
@@ -610,7 +611,7 @@ private fun StartupMotionFineTune(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column {
             Row(

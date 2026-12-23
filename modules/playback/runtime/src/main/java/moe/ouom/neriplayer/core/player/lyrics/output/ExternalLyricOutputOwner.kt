@@ -44,7 +44,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.settings.XiaomiSuperIslandSettings
-import moe.ouom.neriplayer.lyrics.offset.resolveEffectiveLyricOffsetMs
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
@@ -96,6 +96,9 @@ internal interface ExternalLyricOutputPort {
 
     /** 服务器歌曲自动匹配到的在线歌词来源，用于套用该来源的默认偏移 */
     fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference?
+
+    /** 给逐行歌词补上逐字时间；没有开启或者对不上时返回 null，歌词没缓存完时会等 */
+    suspend fun alignedLyrics(song: SongItem, lyrics: List<LyricEntry>, lyricOffsetMs: () -> Long): AlignedLyrics?
 }
 
 /**
@@ -130,6 +133,9 @@ internal class ExternalLyricOutputOwner(
         private set
     @Volatile
     private var translatedLyrics: List<LyricEntry> = emptyList()
+    /** 补过逐字时间的歌词，以及还没有跟着调整的翻译；两者谁先到都可以 */
+    private var alignedLyrics: AlignedLyrics? = null
+    private var loadedTranslations: List<LyricEntry> = emptyList()
     @Volatile
     private var translationMatchesByIndex: Map<Int, LyricEntry> = emptyMap()
     private val mutableLyricLine = MutableStateFlow<String?>(null)
@@ -155,11 +161,7 @@ internal class ExternalLyricOutputOwner(
         lyricsLoadJob = null
         translationLoadJob?.cancel()
         translationLoadJob = null
-        lyrics = emptyList()
-        preferredLyricSource = null
-        lyricsFromPreferredResult = false
-        translatedLyrics = emptyList()
-        translationMatchesByIndex = emptyMap()
+        forgetLyrics()
         lyricsSongKey = song?.stableKey()
         clearLine()
         onLiveSurfaceSongChanged()
@@ -180,10 +182,7 @@ internal class ExternalLyricOutputOwner(
             )
 
             synchronized(monitor) {
-                val currentSong = port.currentSong()
-                if (!shouldProvideLyricLine() || currentSong?.sameIdentityAs(song) != true ||
-                    !colorOsLyricTimelineOwner.isCurrent(request)
-                ) return@launch
+                if (!shouldProvideLyricLine() || !isStillShowing(song, request)) return@launch
 
                 lyricsSongKey = songKey
                 lyrics = sortedLyrics
@@ -196,7 +195,40 @@ internal class ExternalLyricOutputOwner(
                     startTranslationLoad(song, songKey)
                 }
             }
+            showAlignedLyrics(song, sortedLyrics, request)
         }
+    }
+
+    /** 加载期间没有换歌，也没有重新加载过歌词 */
+    private fun isStillShowing(song: SongItem, request: ColorOsLyricRequest): Boolean =
+        port.currentSong()?.sameIdentityAs(song) == true && colorOsLyricTimelineOwner.isCurrent(request)
+
+    /** 逐行歌词先照常显示，逐字时间算好以后再换上 */
+    private suspend fun showAlignedLyrics(song: SongItem, plain: List<LyricEntry>, request: ColorOsLyricRequest) {
+        val aligned = port.alignedLyrics(song, plain) {
+            // 等待期间用户可能调过偏移
+            lyricOffsetMs(port.currentSong()?.takeIf { it.sameIdentityAs(song) } ?: song)
+        } ?: return
+        currentCoroutineContext().ensureActive()
+        synchronized(monitor) {
+            if (!isStillShowing(song, request)) return
+            alignedLyrics = aligned
+            lyrics = aligned.lyrics
+            showTranslations(loadedTranslations)
+            publishColorOsLyricTimeline(song)
+            updateLine(port.playbackPositionMs())
+            if (isRealtimeCadenceActive()) port.requestProgressRefresh()
+        }
+    }
+
+    private fun showTranslations(loaded: List<LyricEntry>) {
+        loadedTranslations = loaded
+        val shown = alignedLyrics?.follow(loaded) ?: loaded
+        translatedLyrics = shown
+        translationMatchesByIndex = matchTranslationsToLineIndices(
+            lines = lyrics,
+            translations = shown.filter { it.text.isNotBlank() }
+        )
     }
 
     fun syncTranslatedLyrics(song: SongItem?): Unit = synchronized(monitor) {
@@ -236,13 +268,13 @@ internal class ExternalLyricOutputOwner(
         val request = lyricRequest
         val skipPreferredSource = !lyricsFromPreferredResult
         translationLoadJob = port.ioScope.launch {
-            val loadedTranslations = loadTranslatedLyrics(
+            val translations = loadTranslatedLyrics(
                 song,
                 skipPreferredSource = skipPreferredSource
             )
                 .sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
-            NPLogger.d("NERI-PlayerManager", "external translated lyrics loaded: id=${song.id}, lines=${loadedTranslations.size}")
+            NPLogger.d("NERI-PlayerManager", "external translated lyrics loaded: id=${song.id}, lines=${translations.size}")
 
             synchronized(monitor) {
                 val currentSong = port.currentSong()
@@ -254,11 +286,7 @@ internal class ExternalLyricOutputOwner(
                     request == null || !colorOsLyricTimelineOwner.isCurrent(request)
                 ) return@launch
 
-                translatedLyrics = loadedTranslations
-                translationMatchesByIndex = matchTranslationsToLineIndices(
-                    lines = lyrics,
-                    translations = loadedTranslations.filter { it.text.isNotBlank() }
-                )
+                showTranslations(translations)
                 publishColorOsLyricTimeline(song)
                 updateLine(port.playbackPositionMs())
             }
@@ -304,21 +332,9 @@ internal class ExternalLyricOutputOwner(
         }
     }
 
-    private fun lyricOffsetMs(song: SongItem): Long {
-        val offsets = port.lyricDefaultOffsets
-        return resolveEffectiveLyricOffsetMs(
-            lyricSource = song.matchedLyricSource,
-            cloudMusicDefaultOffsetMs = offsets.cloudMusicMs,
-            qqMusicDefaultOffsetMs = offsets.qqMusicMs,
-            userLyricOffsetMs = song.userLyricOffsetMs,
-            kugouDefaultOffsetMs = offsets.kugouMs,
-            lrclibDefaultOffsetMs = offsets.lrclibMs,
-            amllTtmlDefaultOffsetMs = offsets.amllTtmlMs,
-            preferredLyricSource = preferredLyricSource,
-            biliCcSubtitleDefaultOffsetMs = offsets.biliCcSubtitleMs,
-            isBiliCcSubtitleLyrics = port.isBiliCcSubtitleLyricsActive(song),
-        )
-    }
+    private fun lyricOffsetMs(song: SongItem): Long = port.lyricDefaultOffsets.effectiveFor(
+        song, preferredLyricSource, isBiliCcSubtitleLyrics = port.isBiliCcSubtitleLyricsActive(song)
+    )
 
     /** 当前歌曲外部歌词的下一行距离；歌词不属于当前歌曲时返回 null */
     fun msUntilNextLine(positionMs: Long): Long? {
@@ -412,8 +428,7 @@ internal class ExternalLyricOutputOwner(
     }
 
     private fun clearFloatingTranslatedLyricLine() {
-        translatedLyrics = emptyList()
-        translationMatchesByIndex = emptyMap()
+        forgetTranslations()
         if (mutableTranslatedLyricLine.value != null) {
             mutableTranslatedLyricLine.value = null
         }
@@ -469,12 +484,22 @@ internal class ExternalLyricOutputOwner(
         lyricsLoadJob = null
         translationLoadJob?.cancel()
         translationLoadJob = null
+        forgetLyrics()
+        lyricsSongKey = null
+    }
+
+    private fun forgetLyrics() {
         lyrics = emptyList()
+        alignedLyrics = null
         preferredLyricSource = null
         lyricsFromPreferredResult = false
+        forgetTranslations()
+    }
+
+    private fun forgetTranslations() {
+        loadedTranslations = emptyList()
         translatedLyrics = emptyList()
         translationMatchesByIndex = emptyMap()
-        lyricsSongKey = null
     }
 
     /** 厂商歌词输出随播放器会话初始化和释放，避免保留已取消的协程作用域及上首歌词 */

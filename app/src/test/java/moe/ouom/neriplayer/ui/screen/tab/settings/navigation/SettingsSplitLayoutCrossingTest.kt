@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.navigation
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -25,9 +27,12 @@ class SettingsSplitLayoutCrossingTest {
     private lateinit var navigation: SettingsNavigationState
     private val reselectRequests = MainTabReselectRequests()
 
-    private fun render(initialSplit: Boolean) {
+    private fun render(
+        initialSplit: Boolean,
+        setContent: (@Composable () -> Unit) -> Unit = composeRule::setContent
+    ) {
         splitLayout = initialSplit
-        composeRule.setContent {
+        setContent {
             navigation = rememberSettingsNavigationState(
                 listState = rememberLazyListState(),
                 dynamicColor = false,
@@ -68,6 +73,79 @@ class SettingsSplitLayoutCrossingTest {
             navigation.navigateBackFromPage { returns++ }
             assertEquals(3, consumed)
             assertEquals(1, returns)
+        }
+    }
+
+    @Test
+    fun `a page opened by a row goes back to that row's page and one from the home goes home`() {
+        render(initialSplit = false)
+        composeRule.runOnIdle {
+            navigation.activePage = SettingsPage.Lyrics
+            navigation.openPage(SettingsPage.Ai)
+            assertEquals(SettingsPage.Lyrics, navigation.backTarget)
+            navigation.navigateBack()
+            assertEquals(SettingsPage.Lyrics, navigation.activePage)
+            navigation.navigateBack()
+            assertNull(navigation.activePage)
+
+            navigation.activePage = SettingsPage.Ai
+            assertNull(navigation.backTarget)
+            assertEquals(true, navigation.canNavigateBack)
+        }
+    }
+
+    @Test
+    fun `tapping a row twice does not make the page go back to itself`() {
+        render(initialSplit = false)
+        composeRule.runOnIdle {
+            navigation.activePage = SettingsPage.Lyrics
+            navigation.openPage(SettingsPage.Ai)
+            navigation.openPage(SettingsPage.Ai)
+
+            assertEquals(SettingsPage.Lyrics, navigation.backTarget)
+        }
+    }
+
+    @Test
+    fun `a row never replaces the fixed parent of a page`() {
+        render(initialSplit = false)
+        composeRule.runOnIdle {
+            navigation.activePage = SettingsPage.Ai
+            navigation.openPage(SettingsPage.LyricOffsets)
+
+            assertEquals(SettingsPage.Lyrics, navigation.backTarget)
+        }
+    }
+
+    @Test
+    fun `split view offers Back only when a row opened the page`() {
+        render(initialSplit = true)
+        composeRule.runOnIdle {
+            navigation.activePage = SettingsPage.Lyrics
+            navigation.openPage(SettingsPage.Ai)
+            assertEquals(true, navigation.showSplitDetailBackButton)
+            assertEquals(true, navigation.canNavigateBack)
+
+            navigation.activePage = SettingsPage.Ai
+            assertEquals(false, navigation.showSplitDetailBackButton)
+            assertEquals(false, navigation.canNavigateBack)
+        }
+    }
+
+    @Test
+    fun `where a page was opened from survives a restored screen`() {
+        val restoration = StateRestorationTester(composeRule)
+        render(initialSplit = false, setContent = restoration::setContent)
+        composeRule.runOnIdle {
+            navigation.activePage = SettingsPage.Lyrics
+            navigation.openPage(SettingsPage.Ai)
+        }
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.runOnIdle {
+            assertEquals(SettingsPage.Ai, navigation.activePage)
+            assertEquals(SettingsPage.Lyrics, navigation.backTarget)
         }
     }
 

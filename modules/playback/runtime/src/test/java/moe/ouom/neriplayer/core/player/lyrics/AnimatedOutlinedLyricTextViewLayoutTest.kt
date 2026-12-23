@@ -3,10 +3,13 @@ package moe.ouom.neriplayer.core.player.lyrics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
+import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsWrappedLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -76,12 +79,46 @@ class AnimatedOutlinedLyricTextViewLayoutTest {
         measure(view, 180)
         assertEquals(defaultHeight, view.measuredHeight)
 
+        view.setLyricText("one", revealAnimationEnabled = false)
+        measure(view, 180)
+        val singleWrappedLineHeight = view.measuredHeight
+        view.setLineSpacingScale(0.5f)
+        measure(view, 180)
+        assertEquals(singleWrappedLineHeight, view.measuredHeight)
+        view.setLineSpacingScale(2f)
+        measure(view, 180)
+        assertEquals(singleWrappedLineHeight, view.measuredHeight)
+
         view.setWrapLongLines(false)
         measure(view, 180)
         val singleLineHeight = view.measuredHeight
-        view.setLineSpacingScale(2f)
+        view.setLineSpacingScale(0.5f)
         measure(view, 180)
         assertEquals(singleLineHeight, view.measuredHeight)
+    }
+
+    @Test
+    fun `compressed wrapped reveal keeps descenders visible after full reveal`() {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 64f
+            color = Color.WHITE
+        }
+        val layout = FloatingLyricsWrappedLayout(
+            "gggggggg\nI", 500, paint, alignmentFactor = 0f, lineSpacingAdjustmentPx = -12f
+        )
+        assertEquals(2, layout.lineCount)
+        val unclipped = Bitmap.createBitmap(500, layout.heightPx, Bitmap.Config.ARGB_8888)
+        val revealed = Bitmap.createBitmap(500, layout.heightPx, Bitmap.Config.ARGB_8888)
+        try {
+            layout.draw(Canvas(unclipped), paint)
+            val canvas = Canvas(revealed)
+            layout.clipReveal(canvas, progress = 1f, effectExtentPx = 0f)
+            layout.draw(canvas, paint)
+            assertTrue("Full reveal must preserve every glyph with compressed spacing", unclipped.sameAs(revealed))
+        } finally {
+            unclipped.recycle()
+            revealed.recycle()
+        }
     }
 
     private fun newView() = AnimatedOutlinedLyricTextView(context).apply {

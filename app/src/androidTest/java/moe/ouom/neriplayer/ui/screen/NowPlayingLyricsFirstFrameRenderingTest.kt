@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.screen
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -352,7 +356,7 @@ class NowPlayingLyricsFirstFrameRenderingTest {
                 composeRule.mainClock.currentTime to artworkBounds(captures.resolve("frame-00.png"))
             )
 
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("lyricsScreenContent").performTouchInput { swipeRight() }
             repeat(48) { index ->
                 composeRule.mainClock.advanceTimeBy(16L)
                 composeRule.waitForIdle()
@@ -366,6 +370,9 @@ class NowPlayingLyricsFirstFrameRenderingTest {
             Log.i(Tag, evidence)
             captures.resolve("widths.txt").writeText(evidence)
             assertTrue("必须确实从歌词小封面展开回播放页: $evidence", widths.last() > widths.first() * 2)
+            // 点击后以 16 ms 为一步，三步内就应看见封面开始展开
+            val firstExpansion = widths.indexOfFirst { it > widths.first() + 2 }
+            assertTrue("封面开始展开过晚: $evidence", firstExpansion in 1..3)
             assertTrue("封面展开不能倒退或抖动: $evidence", widths.zipWithNext().all { (a, b) -> b >= a - 2 })
             // 按实际行程取完整步，避开启动等待和最后一步被端点截短造成的假减速
             val middleSpeed = averageSpeedInTravelWindow(frames, 0.20f, 0.60f)
@@ -458,9 +465,9 @@ class NowPlayingLyricsFirstFrameRenderingTest {
     private fun recordOrdinaryReturns() {
         composeRule.mainClock.autoAdvance = false
         repeat(3) {
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").performClick()
+            composeRule.onRoot().performTouchInput { swipeLeft() }
             replayPageTransition()
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").performClick()
+            composeRule.onNodeWithTag("lyricsScreenContent").performTouchInput { swipeRight() }
             replayPageTransition()
         }
     }
@@ -520,7 +527,7 @@ class NowPlayingLyricsFirstFrameRenderingTest {
                                 Box(Modifier.fillMaxSize().background(Color.Black).testTag(ViewportTag)) {
                                     NowPlayingScreen(
                                         onNavigateUp = {},
-                                        showLyricsScreen = lyricsVisible,
+                                        showLyricsScreen = { lyricsVisible },
                                         onShowLyricsScreenChange = { lyricsVisible = it },
                                         onEnterAlbum = {},
                                         lyricBlurEnabled = false,

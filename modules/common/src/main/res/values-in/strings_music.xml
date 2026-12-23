@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Artis tidak dikenal</string>
+    <string name="music_get_detail_failed">Tidak bisa mengambil detail</string>
+    <string name="music_edit_info">Edit info lagu</string>
+    <string name="music_edit_cover">Edit sampul</string>
+    <string name="music_edit_title">Edit judul</string>
+    <string name="music_edit_artist">Edit artis</string>
+    <string name="music_cover_url">URL sampul</string>
+    <string name="music_cover_url_hint">Masukkan URL gambar sampul</string>
+    <string name="music_auto_fill">Isi otomatis</string>
+    <string name="music_auto_fill_custom_title">Judul lagu kustom</string>
+    <string name="music_auto_fill_custom_title_hint">Masukkan judul lagu untuk pencarian isi otomatis</string>
+    <string name="music_save_changes">Simpan</string>
+    <string name="music_select_result">Pilih hasil pencarian</string>
+    <string name="music_edit_lyrics">Edit lirik</string>
+    <string name="music_auto_fill_select">Pilih isian</string>
+    <string name="music_auto_fill_lyrics">Isi lirik</string>
+    <string name="music_auto_fill_cover">Isi sampul</string>
+    <string name="music_auto_fill_title">Isi judul</string>
+    <string name="music_auto_fill_artist">Isi artis</string>
+    <string name="cover_download_unavailable">Tidak ada sampul untuk diunduh</string>
+    <string name="cover_download_success">Sampul disimpan: %s</string>
+    <string name="cover_download_failed">Tidak bisa menyimpan sampul: %s</string>
+    <string name="music_cover_import_failed">Tidak bisa mengimpor gambar terpilih</string>
+    <string name="cover_download_permission_required">Beri izin penyimpanan sebelum menyimpan sampul</string>
+    <string name="cover_preview_unavailable">Tidak ada sampul untuk dipratinjau</string>
+    <string name="cover_preview_title">Gambar sampul</string>
+    <string name="cover_preview_image_content_description">Sampul lagu ukuran penuh</string>
+    <string name="cover_preview_image_content_description_named">Sampul ukuran penuh untuk %s</string>
+    <string name="cover_preview_zoom_hint">Cubit untuk zoom · Seret untuk menjelajah</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Reset zoom</string>
+    <string name="music_view_album">Lihat album %s</string>
+</resources>

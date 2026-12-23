@@ -74,10 +74,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 @Composable
 internal fun XiaomiSuperIslandLyricsSetting(
     autoSettingsRepository: AutoSettingsRepository,
-    settingsRepository: SettingsRepository,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    settingsRepository: SettingsRepository
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,9 +132,6 @@ internal fun XiaomiSuperIslandLyricsSetting(
                 )
             }
         },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { openConfiguration() }
     )
 

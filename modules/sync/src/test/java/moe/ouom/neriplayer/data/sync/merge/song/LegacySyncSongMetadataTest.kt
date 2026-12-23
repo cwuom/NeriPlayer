@@ -36,8 +36,8 @@ class LegacySyncSongMetadataTest {
     fun `payload keys distinguish ambiguous concatenation and nullable metadata`() {
         val first = SyncSong(id = 1, name = "ab", artist = "c")
         val second = first.copy(name = "a", artist = "bc")
-        assertNotEquals(syncSongPayloadKey(first), syncSongPayloadKey(second))
-        assertEquals(syncSongPayloadKey(first), syncSongPayloadKey(first.copy(coverUrl = "")))
-        assertNotEquals(syncSongPayloadKey(first), syncSongPayloadKey(first.copy(customName = "title")))
+        assertNotEquals(0, SyncPayloadOrder.songs.compare(first, second))
+        assertEquals(0, SyncPayloadOrder.songs.compare(first, first.copy(coverUrl = "")))
+        assertNotEquals(0, SyncPayloadOrder.songs.compare(first, first.copy(customName = "title")))
     }
 }

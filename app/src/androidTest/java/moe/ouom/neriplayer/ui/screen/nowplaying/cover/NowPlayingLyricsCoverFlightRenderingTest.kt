@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -84,6 +87,8 @@ class NowPlayingLyricsCoverFlightRenderingTest {
     private lateinit var flight: NowPlayingLyricsCoverFlight
     private var hostBoundsInRoot: Rect? = null
     private var slotBoundsInRoot: Rect? = null
+    private var artworkMeasures = 0
+    private var showPlaceholder by mutableStateOf(false)
     private var coverBoundsInRoot: Rect? = null
     private var lyricsBoundsInRoot: Rect? = null
     private var headerScale = Float.NaN
@@ -117,6 +122,38 @@ class NowPlayingLyricsCoverFlightRenderingTest {
             }
         }
         advance(1_024L)
+    }
+
+    @Test
+    fun movingArtworkScalesWithoutMeasuringTheImageAtEveryIntermediateSize() {
+        diagnosticName = "image-measures"
+        composeRule.runOnIdle { lyricsVisible = true }
+        advance(1_024L)
+        val start = composeRule.runOnIdle {
+            lyricsVisible = false
+            artworkMeasures
+        }
+        val frames = captureFrames(16, diagnosticName, "returning")
+        val widths = frames.mapNotNull { it.pixelBounds?.width }.distinct()
+        assertTrue("expected a continuous cover transition, widths=$widths", widths.size > 8)
+        val measurements = composeRule.runOnIdle { artworkMeasures - start }
+        assertTrue("image measured $measurements times in ${frames.size} frames", measurements <= 2)
+    }
+
+    @Test
+    fun missingArtworkKeepsItsMusicNoteAtTheSameSizeDuringReturn() {
+        diagnosticName = "placeholder"
+        composeRule.runOnIdle {
+            showPlaceholder = true
+            lyricsVisible = true
+        }
+        advance(1_024L)
+        composeRule.runOnIdle { lyricsVisible = false }
+        val heights = captureFrames(16, diagnosticName, "returning")
+            .filter { it.drawsFlight }
+            .map { requireNotNull(it.pixelBounds).height }
+        assertTrue("expected the note throughout the transition, heights=$heights", heights.size >= 10)
+        assertTrue("note changed size, heights=$heights", heights.max() - heights.min() < 3f)
     }
 
     @Test
@@ -502,8 +539,19 @@ class NowPlayingLyricsCoverFlightRenderingTest {
                 }
             }
             NowPlayingLyricsCoverFlightLayer(flight) { modifier ->
+                if (showPlaceholder) {
+                    MaterialTheme(colorScheme = lightColorScheme(primaryContainer = Color.Black, onPrimaryContainer = Color.Red)) {
+                        Box(modifier) { NowPlayingCoverPlaceholder(flight) }
+                    }
+                    return@NowPlayingLyricsCoverFlightLayer
+                }
                 Box(
                     modifier.onGloballyPositioned { slotBoundsInRoot = it.boundsInRoot() }
+                        .layout { measurable, constraints ->
+                            artworkMeasures++
+                            val child = measurable.measure(constraints)
+                            layout(child.width, child.height) { child.place(0, 0) }
+                        }
                         .background(Color.Red)
                 )
             }

@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.sync.store.state.SyncDeletionGenerationChangedEx
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 
 internal class SyncLyricOverrideLookup(private val files: SyncDeletionStateStorage) {
@@ -19,7 +20,7 @@ internal class SyncLyricOverrideLookup(private val files: SyncDeletionStateStora
         val candidates = linkedSetOf<SyncSong>()
         visitRecords(checkActive) { song ->
             if (hasUnconfirmedLegacyLyrics(song) && (identityKey == null || song.identity().stableKey() == identityKey)) {
-                candidates += song.copy(lyricSyncRevision = 0L)
+                candidates += SyncLyricTexts.share(song.copy(lyricSyncRevision = 0L))
             }
         }
         candidates.toList()

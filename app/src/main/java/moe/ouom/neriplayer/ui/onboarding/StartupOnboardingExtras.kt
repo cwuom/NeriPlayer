@@ -1,21 +1,12 @@
 package moe.ouom.neriplayer.ui.onboarding
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,12 +26,12 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Tune
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import moe.ouom.neriplayer.ui.component.control.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +74,7 @@ internal val OnboardingControlShape: Shape
 internal fun OnboardingGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = OnboardingCardShape,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    color: Color = onboardingCardColor(),
     content: @Composable BoxScope.() -> Unit
 ) {
     AdvancedGlassSurface(
@@ -92,9 +83,10 @@ internal fun OnboardingGlassSurface(
         shape = shape,
         fallbackColor = color,
         tintColor = color,
-        suppressInactiveNavigationSurface = true,
-        content = content
-    )
+        suppressInactiveNavigationSurface = true
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
+    }
 }
 
 internal fun shouldConfirmStartupPlaybackSourceFallback(
@@ -157,7 +149,7 @@ internal fun StartupPlaybackSourceContent(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -198,17 +190,6 @@ internal fun StartupPlaybackSourceContent(
             )
         }
     }
-    Spacer(Modifier.height(14.dp))
-    ControlSection(
-        title = stringResource(AppR.string.onboarding_playback_sources_detail_title),
-        description = stringResource(AppR.string.onboarding_playback_sources_detail_desc)
-    ) {
-        Text(
-            text = stringResource(AppR.string.onboarding_playback_sources_detail_bullets),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
 
     if (showConfirmation) {
         AlertDialog(
@@ -239,88 +220,69 @@ internal fun StartupPlaybackSourceContent(
     }
 }
 
+private class LearningGuide(val icon: ImageVector, @param:StringRes val title: Int, @param:StringRes val body: Int)
+
+private val LearningGuides = listOf(
+    LearningGuide(
+        Icons.Filled.PlayArrow,
+        AppR.string.onboarding_learning_now_playing_title, AppR.string.onboarding_learning_now_playing_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.LibraryMusic,
+        AppR.string.onboarding_learning_lyrics_title, AppR.string.onboarding_learning_lyrics_desc
+    ),
+    LearningGuide(
+        Icons.AutoMirrored.Outlined.QueueMusic,
+        AppR.string.onboarding_learning_playlist_selection_title, AppR.string.onboarding_learning_playlist_selection_desc
+    ),
+    LearningGuide(
+        Icons.AutoMirrored.Outlined.PlaylistAdd,
+        AppR.string.onboarding_learning_download_title, AppR.string.onboarding_learning_download_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.CloudSync,
+        AppR.string.onboarding_learning_backup_title, AppR.string.onboarding_learning_backup_desc
+    ),
+    LearningGuide(
+        Icons.Filled.SpeakerGroup,
+        AppR.string.onboarding_learning_listen_together_title, AppR.string.onboarding_learning_listen_together_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.Tune,
+        AppR.string.onboarding_learning_queue_title, AppR.string.onboarding_learning_queue_desc
+    )
+)
+
 @Composable
 internal fun StartupLearningGuideContent() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LearningGuideItem(
-            icon = Icons.Filled.PlayArrow,
-            title = stringResource(AppR.string.onboarding_learning_now_playing_title),
-            body = stringResource(AppR.string.onboarding_learning_now_playing_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.LibraryMusic,
-            title = stringResource(AppR.string.onboarding_learning_lyrics_title),
-            body = stringResource(AppR.string.onboarding_learning_lyrics_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.AutoMirrored.Outlined.QueueMusic,
-            title = stringResource(AppR.string.onboarding_learning_playlist_selection_title),
-            body = stringResource(AppR.string.onboarding_learning_playlist_selection_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
-            title = stringResource(AppR.string.onboarding_learning_download_title),
-            body = stringResource(AppR.string.onboarding_learning_download_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.CloudSync,
-            title = stringResource(AppR.string.onboarding_learning_backup_title),
-            body = stringResource(AppR.string.onboarding_learning_backup_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Filled.SpeakerGroup,
-            title = stringResource(AppR.string.onboarding_learning_listen_together_title),
-            body = stringResource(AppR.string.onboarding_learning_listen_together_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.Tune,
-            title = stringResource(AppR.string.onboarding_learning_queue_title),
-            body = stringResource(AppR.string.onboarding_learning_queue_desc)
-        )
+    OnboardingGlassSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            LearningGuides.forEach { LearningGuideRow(it) }
+        }
     }
 }
 
 @Composable
-private fun LearningGuideItem(
-    icon: ImageVector,
-    title: String,
-    body: String
-) {
+private fun LearningGuideRow(guide: LearningGuide) {
     val colors = MaterialTheme.colorScheme
-    OnboardingGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Surface(
-                modifier = Modifier.size(42.dp),
-                shape = OnboardingControlShape,
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null)
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
+        StartupIconTile(guide.icon, size = 38.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(guide.title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface
+            )
+            Text(
+                text = stringResource(guide.body),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
         }
     }
 }
@@ -337,7 +299,7 @@ private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier
@@ -350,24 +312,7 @@ private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tile by animateColorAsState(
-                targetValue = if (option.enabled) colors.primary else colors.primaryContainer,
-                animationSpec = tween(320),
-                label = "startup_update_tile"
-            )
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(tile, OnboardingControlShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SystemUpdate,
-                    contentDescription = null,
-                    tint = if (option.enabled) colors.onPrimary else colors.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            StartupIconTile(Icons.Rounded.SystemUpdate, active = option.enabled)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(AppR.string.onboarding_update_title),
@@ -399,41 +344,15 @@ private fun PermissionGuidanceItem(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tile by animateColorAsState(
-                targetValue = if (granted) colors.primary else colors.primaryContainer,
-                animationSpec = tween(320),
-                label = "startup_permission_tile"
-            )
             // 授权后图标位换成对勾, 卡片本身就能看出状态
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(tile, OnboardingControlShape),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = granted,
-                    transitionSpec = {
-                        (fadeIn(tween(200)) + scaleIn(spring(0.5f, 500f), initialScale = 0.5f))
-                            .togetherWith(fadeOut(tween(120)))
-                    },
-                    label = "startup_permission_icon"
-                ) { isGranted ->
-                    Icon(
-                        imageVector = if (isGranted) Icons.Rounded.Check else icon,
-                        contentDescription = null,
-                        tint = if (isGranted) colors.onPrimary else colors.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            StartupIconTile(if (granted) Icons.Rounded.Check else icon, active = granted)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -463,38 +382,6 @@ private fun PermissionGuidanceItem(
                     maxLines = 1
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ControlSection(
-    title: String,
-    description: String,
-    content: @Composable () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    OnboardingGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-            content()
         }
     }
 }

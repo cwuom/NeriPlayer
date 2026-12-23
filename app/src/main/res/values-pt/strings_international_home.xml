@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Conteúdo e descobertas</string>
+    <string name="youtube_featured_playlists">Playlists em destaque</string>
+    <string name="youtube_community_playlists">Playlists da comunidade</string>
+    <string name="youtube_home_no_items">Nada corresponde às suas configurações de conteúdo</string>
+    <string name="youtube_explore_no_playlists">Nenhuma playlist. Tente buscar.</string>
+    <string name="international_home_all">Tudo</string>
+    <string name="international_home_offline">Modo offline</string>
+    <string name="international_home_disabled">YouTube Music está desativado</string>
+    <string name="international_home_open_general">Abrir configurações gerais</string>
+    <string name="international_home_no_category">Nada nas recomendações carregadas até agora.</string>
+    <string name="international_home_no_history">Nada ouvido recentemente</string>
+    <string name="youtube_sign_in">Entrar no YouTube</string>
+    <string name="home_feed_failed_title">Falha ao carregar recomendações</string>
+    <string name="home_feed_empty_title">Ainda não há recomendações</string>
+    <string name="home_feed_offline_hint">Desative o modo offline para ver recomendações online.</string>
+    <string name="home_feed_disabled_hint">Ative o YouTube em Configurações para ver recomendações</string>
+    <string name="home_feed_retry">Tentar de novo</string>
+</resources>
