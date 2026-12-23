@@ -8,13 +8,6 @@ internal class StartedQueue {
     @Volatile
     private var keys: Set<String>? = null
 
-    /** [play] 返回有没有真的放起来。没有放起来就不会有对应的播放命令，记号留着会认错用户之后点的歌单 */
-    inline fun start(songs: List<SongItem>, play: () -> Boolean) {
-        // 播放命令在 play 里面就发出去了，记号要先做好
-        mark(songs)
-        if (!play()) forget()
-    }
-
     /** 只认一次，用户之后再点同一个歌单仍然算用户点的 */
     fun take(songs: List<SongItem>): Boolean {
         val started = keys ?: return false
@@ -22,6 +15,7 @@ internal class StartedQueue {
         return keysOf(songs) == started
     }
 
+    /** 真的要放起来时才能做记号，播放命令随后就发出去。没有放起来的留着记号，会认错用户之后点的歌单 */
     fun mark(songs: List<SongItem>) {
         keys = keysOf(songs)
     }

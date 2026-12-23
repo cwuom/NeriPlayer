@@ -106,12 +106,34 @@ class PlaylistSwitchHeartbeatTest {
         assertEquals(listOf(1L, 101L, 102L, 2L, 3L), fixture.queueIds())
     }
 
+    @Test
+    fun `whoever starts a playlist hears about it only once it really starts`() = runTest {
+        val fixture = Fixture(this)
+        var starts = 0
+        fun start() = fixture.commands.playPlaylistImpl(fixture.other, 0, onStarting = { starts++ })
+        fixture.blocked = true
+        assertFalse(start())
+        fixture.blocked = false
+        fixture.asksAboutVolume = true
+        assertFalse(start())
+        assertEquals("the user has not said yes", 0, starts)
+
+        fixture.confirmed()
+        assertEquals(1, starts)
+        assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
+        fixture.asksAboutVolume = false
+        assertTrue(start())
+        assertEquals(2, starts)
+    }
+
     private class Fixture(private val scope: TestScope) {
         val original = listOf(song(1L), song(2L), song(3L))
         val other = listOf(song(11L), song(12L), song(13L))
         private val recommendations = listOf(song(101L), song(102L))
 
         var blocked = false
+        var asksAboutVolume = false
+        var confirmed: () -> Unit = {}
         var selections = 0
         var selectionGate: CompletableDeferred<Unit>? = null
 
@@ -197,7 +219,7 @@ class PlaylistSwitchHeartbeatTest {
                     commandSource: PlaybackCommandSource,
                     bypassWarning: Boolean,
                     continuePlayback: () -> Unit,
-                ) = false
+                ) = (asksAboutVolume && !bypassWarning).also { if (it) confirmed = continuePlayback }
             },
         )
 

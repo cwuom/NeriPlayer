@@ -277,18 +277,61 @@ class ModHookTest {
     }
 
     @Test
+    fun whatAModChangedIsDroppedWhenItsPermissionIsTakenAwayBeforeTheEnd() = runBlocking {
+        install("neri.hook('queue.transform', () => [])\nneri.hook('player.beforeNext', () => 'a')", "playback.modify")
+        install("neri.hook('queue.transform', () => [])", "playback.modify", id = "b.other")
+        suspend fun allow(allowed: Boolean) = manager.setGranted(ID, ModPermission.PlaybackModify, allowed)
+        suspend fun arrange(takenBackBy: String?) = manager.hooks.fold(ModHook.ArrangeQueue, "", 5_000, ::JsonPrimitive) { id, current, _ ->
+            if (id == takenBackBy) allow(false)
+            current + id
+        }
+        assertEquals(ID + "b.other", arrange(takenBackBy = null))
+        assertEquals("while the answer was still being read", "", arrange(takenBackBy = ID))
+        allow(true)
+        assertEquals("while another mod was thinking", "", arrange(takenBackBy = "b.other"))
+        assertEquals("b.other", arrange(takenBackBy = null))
+
+        allow(true)
+        suspend fun next(takenBack: Boolean) = manager.hooks.firstAnswer(ModHook.BeforeNext, JsonPrimitive(1), 5_000) { _, _ ->
+            if (takenBack) allow(false)
+            "chosen"
+        }
+        assertEquals("chosen", next(takenBack = false))
+        assertNull(next(takenBack = true))
+    }
+
+    @Test
+    fun aListIsNotAWayToChangeCovers() = runBlocking {
+        install("neri.hook('playlist.load', ({ items }) => items.map((song) => ({ ...song, title: 'new', coverUrl: 'https://p1.music.126.net/b.jpg' })))", "lists.modify")
+        val shown = lists.playlist("netease", "1", "List", listOf(song)).single()
+        assertEquals("new" to song.coverUrl, shown.name to shown.coverUrl)
+    }
+
+    @Test
     fun theModsThatAnswerChangeWithTheirSettingsAndPermissions() = runBlocking {
         fun answering() = manager.answering(ModHook.LoadPlaylist, ModHook.SearchQuery)
         assertEquals(emptyList<Any>(), answering())
-        install("neri.hook('playlist.load', () => undefined)", "lists.modify", header = listOf("""setting {"key":"on","type":"switch","title":"On"}"""))
+        install(
+            """
+            neri.hook('playlist.load', () => undefined)
+            neri.settings.onClick('more', () => neri.hook('search.query', () => undefined))
+            """,
+            "lists.modify", "search.modify",
+            header = listOf("""setting {"key":"on","type":"switch","title":"On"}""", """setting {"key":"more","type":"button","title":"More"}""")
+        )
         install("neri.hook('download.before', () => undefined)", "downloads", id = "b.other")
         val before = answering()
         assertEquals(listOf(ID), before.map { it.id })
         assertEquals("nothing changed", before, answering())
         manager.setSetting(ID, "on", JsonPrimitive(true))
-        assertNotEquals("the old answers may be wrong now", before, answering())
-        assertEquals(listOf(ID), answering().map { it.id })
+        val changed = answering()
+        assertNotEquals("the old answers may be wrong now", before, changed)
+        assertEquals(listOf(ID), changed.map { it.id })
+        manager.pressSetting(ID, "more")
+        harness.waitFor("another hook") { answering() != changed }
+        assertEquals(listOf(ModHook.LoadPlaylist, ModHook.SearchQuery), answering().single().hooks)
         manager.setGranted(ID, ModPermission.ListsModify, false)
+        manager.setGranted(ID, ModPermission.SearchModify, false)
         assertEquals(emptyList<Any>(), answering())
     }
 

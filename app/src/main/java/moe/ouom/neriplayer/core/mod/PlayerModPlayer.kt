@@ -73,7 +73,7 @@ internal object PlayerModPlayer : ModPlayer {
 
     val started = StartedQueue()
 
-    private fun start(songs: List<SongItem>, index: Int) = started.start(songs) { PlayerScriptPort.startQueue(songs, index) }
+    private fun start(songs: List<SongItem>, index: Int) = PlayerScriptPort.startQueue(songs, index) { started.mark(songs) }
 
     private suspend inline fun onMain(crossinline action: () -> Unit) = withContext(Dispatchers.Main) { action() }
 }
