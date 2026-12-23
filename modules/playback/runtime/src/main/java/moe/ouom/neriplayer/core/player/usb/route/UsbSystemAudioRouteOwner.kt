@@ -185,6 +185,7 @@ internal class UsbSystemAudioRouteOwner(
         val state = port.snapshot()
         if (!canResetSystemAudio(state, routeGeneration, reason)) return false
         if (!state.hasResetMedia()) {
+            if (transition.toggleActive) port.finishToggle("usb_system_audio_reset_no_media:$reason")
             if (resumePlayback) port.resumeInterruptedPlayback("system_audio_reset_no_media:$reason")
             return true
         }

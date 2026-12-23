@@ -32,7 +32,8 @@ internal class UsbRouteTransitionOwner(
 
     /** 关闭独占后要接着播；只属于当前这次关闭，超时、取消或释放结束就作废 */
     @Volatile
-    private var resumeAfterDisable = false
+    var resumeAfterDisable = false
+        private set
 
     var recoveryAttempts = initialRecoveryAttempts
         private set
@@ -70,8 +71,10 @@ internal class UsbRouteTransitionOwner(
     /** 独占已经在关闭时，把“接着播”并入这次关闭；没有进行中的关闭则返回 false */
     fun joinDisableWithResume(): Boolean {
         val disabling = systemAudioReleaseInProgress || toggleActive && toggleReason == "usb_exclusive_disabled"
-        if (disabling) resumeAfterDisable = true
-        return disabling
+        if (!disabling) return false
+        resumeAfterDisable = true
+        if (!toggleActive) beginSettingToggle(hasMediaToReconfigure = true, enabled = false)
+        return true
     }
 
     fun takeResumeAfterDisable(): Boolean {
@@ -114,14 +117,9 @@ internal class UsbRouteTransitionOwner(
     }
 
     fun clearToggle() {
-        unlockToggle()
-        cancelResumeAfterDisable()
-    }
-
-    /** 只放开切换锁；播放器里没有媒体时，续播请求要留给还没结束的系统输出释放 */
-    fun unlockToggle() {
         toggleActive = false
         toggleReason = ""
+        resumeAfterDisable = false
         toggleJob?.cancel()
         toggleJob = null
     }

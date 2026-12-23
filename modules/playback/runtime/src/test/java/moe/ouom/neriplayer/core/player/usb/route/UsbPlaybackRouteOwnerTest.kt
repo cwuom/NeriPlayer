@@ -17,6 +17,7 @@ import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -169,21 +170,46 @@ class UsbPlaybackRouteOwnerTest {
     }
 
     @Test
-    fun `turning USB off without loaded media still continues the remembered playback`() = runTest {
+    fun `continuing without loaded media keeps the controls locked until playback resumes`() = runTest {
         val fixture = fixture()
-        `when`(fixture.systemPort.snapshot()).thenReturn(
-            UsbSystemAudioSnapshot(false, true, 0, false, 0, 0L, false, false, 1)
-        )
-        `when`(fixture.systemPort.interruptedPositionMs()).thenReturn(500L)
-        fixture.port.current = fixture.port.current.copy(hasMediaItem = false, mediaItemCount = 0)
+        fixture.removeMedia(interruptedPositionMs = 500L)
         fixture.transition.beginUiToggle(false, resumePlayback = true)
 
         fixture.owner.changeSetting(false)
-        assertFalse(fixture.transition.toggleActive)
+        assertTrue(fixture.transition.toggleActive)
         advanceTimeBy(700L)
         runCurrent()
 
-        verify(fixture.systemPort).continueOnSystemAudio(500L)
+        val order = inOrder(fixture.systemPort)
+        order.verify(fixture.systemPort).finishToggle("usb_system_audio_reset_no_media:idle:usb_exclusive_disabled")
+        order.verify(fixture.systemPort).continueOnSystemAudio(500L)
+    }
+
+    @Test
+    fun `withdrawn continuation without loaded media unlocks the controls and stays paused`() = runTest {
+        val fixture = fixture()
+        fixture.removeMedia(interruptedPositionMs = 500L)
+        fixture.transition.beginUiToggle(false, resumePlayback = true)
+
+        fixture.owner.changeSetting(false)
+        fixture.transition.cancelResumeAfterDisable()
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort).finishToggle("usb_system_audio_reset_no_media:idle:usb_exclusive_disabled")
+        verify(fixture.systemPort, never()).continueOnSystemAudio(anyLong())
+    }
+
+    @Test
+    fun `turning USB off from settings without loaded media unlocks the controls at once`() = runTest {
+        val fixture = fixture()
+        fixture.removeMedia(interruptedPositionMs = null)
+        fixture.transition.beginUiToggle(false)
+
+        fixture.owner.changeSetting(false)
+
+        assertFalse(fixture.transition.toggleActive)
+        assertTrue(fixture.port.events.contains("preparing:false:usb_toggle_no_media"))
     }
 
     @Test
@@ -405,6 +431,14 @@ class UsbPlaybackRouteOwnerTest {
         val native: RecordingNativePort,
         val systemPort: UsbSystemAudioRoutePort
     ) {
+        fun removeMedia(interruptedPositionMs: Long?) {
+            `when`(systemPort.snapshot()).thenReturn(
+                UsbSystemAudioSnapshot(false, true, 0, false, 0, 0L, false, false, 1)
+            )
+            `when`(systemPort.interruptedPositionMs()).thenReturn(interruptedPositionMs)
+            port.current = port.current.copy(hasMediaItem = false, mediaItemCount = 0)
+        }
+
         fun initializeSystemPlayer(resetSucceeds: Boolean = true) {
             `when`(systemPort.snapshot()).thenReturn(
                 UsbSystemAudioSnapshot(false, true, 1, true, 0, 0L, false, false, 1)

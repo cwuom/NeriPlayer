@@ -80,24 +80,26 @@ class UsbRouteTransitionOwnerTest {
         assertTrue(owner.joinDisableWithResume())
         owner.finishSystemAudioRelease()
         assertFalse(owner.takeResumeAfterDisable())
+        owner.clearToggle()
         assertFalse(owner.joinDisableWithResume())
     }
 
     @Test
-    fun `resume wish outlives an unlock without media but not the release itself`() = runTest {
+    fun `joining a release without media locks the controls until it ends`() = runTest {
         val owner = UsbRouteTransitionOwner(backgroundScope, {})
-        owner.beginUiToggle(false, resumePlayback = true)
         owner.beginSystemAudioRelease()
         owner.launchSystemAudioRelease { delay(650L) }
-        owner.unlockToggle()
         assertFalse(owner.toggleActive)
-        assertTrue(owner.takeResumeAfterDisable())
 
         assertTrue(owner.joinDisableWithResume())
+        assertTrue(owner.toggleActive)
+        assertEquals("usb_exclusive_disabled", owner.toggleReason)
+        assertTrue(owner.resumeAfterDisable)
+
         advanceTimeBy(700L)
         runCurrent()
         assertFalse(owner.systemAudioReleaseInProgress)
-        assertFalse(owner.takeResumeAfterDisable())
+        assertFalse(owner.resumeAfterDisable)
     }
 
     @Test
