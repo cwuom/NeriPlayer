@@ -229,7 +229,7 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 
 1. Under Settings → Accounts → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
-3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
+3. Open Library → Music servers, pick a profile, and browse or search albums, songs, artists, playlists, and favorites. Open an artist to see their albums. Playlists include your own and those other users share with you; Favorites are the songs starred on the server.
 4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
 6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.

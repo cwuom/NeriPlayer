@@ -30,13 +30,14 @@ internal val serverArtistSummarySaver = mapSaver<ServerArtist?>(
 
 internal val serverAlbumSummarySaver = mapSaver<ServerAlbum?>(
     save = { album -> album?.let { mapOf("profileId" to it.profileId, "id" to it.id,
-        "name" to it.name, "artist" to it.artist, "coverUrl" to it.coverUrl, "songCount" to it.songCount) }.orEmpty() },
+        "name" to it.name, "artist" to it.artist, "coverUrl" to it.coverUrl, "songCount" to it.songCount,
+        "playlist" to it.playlist) }.orEmpty() },
     restore = { saved ->
         val profileId = saved.savedNonBlankString("profileId")
         val id = saved.savedNonBlankString("id")
         if (profileId == null || id == null) null else ServerAlbum(profileId, id,
             saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(), saved.savedString("coverUrl"),
-            saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0)
+            saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0, saved["playlist"] == true)
     }
 )
 

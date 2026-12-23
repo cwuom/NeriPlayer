@@ -136,14 +136,19 @@ sealed class LibrarySelectedItem : Parcelable {
         val name: String,
         val artist: String,
         val coverUrl: String?,
-        val songCount: Int
+        val songCount: Int,
+        val playlist: Boolean = false
     ) : LibrarySelectedItem() {
-        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount)
+        constructor(album: MusicServerAlbum) : this(
+            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount, album.playlist
+        )
+
+        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount, playlist)
 
         override fun saveState() = hashMapOf(
             SAVED_TYPE_KEY to "serverAlbum", "profileId" to profileId, "albumId" to albumId,
             "name" to name, "artist" to artist, "coverUrl" to coverUrl, "songCount" to songCount
-        )
+        ).apply { if (playlist) put("playlist", true) }
     }
     @Parcelize
     data class ServerArtist(
@@ -528,9 +533,7 @@ internal fun LibraryHostScreen(
                             onTabChange = { selectedTab = it },
                             onServerAlbumClick = { album ->
                                 skipDetailCloseAnimation = false
-                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                    album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                ))
+                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                             },
                             onServerArtistClick = { artist ->
                                 skipDetailCloseAnimation = false
@@ -741,9 +744,7 @@ internal fun LibraryHostScreen(
                                     onBack = { closeSelectedDetail() },
                                     onAlbumClick = { album ->
                                         creatorParents = creatorParents + current
-                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                        ))
+                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                                     },
                                     offlineMode = offlineMode
                                 )
