@@ -13,13 +13,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -235,7 +238,9 @@ class ModPageScreenTest {
         )
         show(ready()) { Row { ModBarButtons(ModBars.HOME) } }
         rule.onNodeWithContentDescription("报告", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("3", useUnmergedTree = true).assertIsDisplayed()
+        // 一处是给读屏的，后一处是画出来的角标。数字和按钮一起念，不是另外一项
+        rule.onAllNodesWithText("3", useUnmergedTree = true).assertCountEquals(2).onLast().assertIsDisplayed()
+        rule.onNodeWithText("3").assertContentDescriptionEquals("报告").assertHasClickAction()
         rule.onNodeWithContentDescription("报告", useUnmergedTree = true).performClick()
         verify(fake.mods).pressBar("a.b", "报告")
         rule.onNodeWithText("清单").assertDoesNotExist()
