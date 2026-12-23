@@ -64,9 +64,10 @@ internal fun LibrarySelectionHeader(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            Row(
+            // 两个按钮要能各自换行，否则较长的“取消全选”会把删除按钮挤没
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 HapticTextButton(enabled = toggleEnabled, onClick = onToggleAll) {
                     Text(

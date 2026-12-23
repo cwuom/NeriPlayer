@@ -20,7 +20,7 @@
     <string name="startup_crash_report_title_anr">Letzter ANR erkannt</string>
     <string name="startup_crash_report_desc">Die App ist zuletzt abgestürzt oder eingefroren. Hier ein Auszug des Protokolls.\nDatei: %1$s</string>
     <string name="startup_crash_report_truncated">Zeigt die ersten 64 KB. Kopiere oder exportiere das volle Protokoll.</string>
-    <string name="storage_full_not_saved">Speicher voll. Deine letzte Änderung wurde nicht gespeichert.</string>
+    <string name="storage_full_not_saved">Speicher voll. Letzte Änderung nicht gespeichert.</string>
     <string name="safe_mode_title">Abgesicherter Modus</string>
     <string name="safe_mode_subtitle">Die App ist zuletzt abgestürzt oder eingefroren und startete im abgesicherten Modus.</string>
     <string name="safe_mode_database_newer">Deine Daten stammen aus einer neueren App-Version. Nichts ist verloren: Installiere die neueste Version, um sie zu öffnen.</string>

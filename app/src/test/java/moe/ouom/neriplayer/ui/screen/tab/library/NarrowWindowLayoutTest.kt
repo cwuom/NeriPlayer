@@ -73,6 +73,27 @@ class NarrowWindowLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "fr-rFR-w600dp-h800dp-mdpi")
+    fun `a long deselect label never squeezes out the delete button`() {
+        val taps = mutableListOf<String>()
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 2f)) {
+                MaterialTheme {
+                    Box(Modifier.width(300.dp)) {
+                        LibrarySelectionHeader(3, true, true, { taps += "exit" }, { taps += "all" }, { taps += "delete" })
+                    }
+                }
+            }
+        }
+        val resources = ApplicationProvider.getApplicationContext<Application>().resources
+        val delete = rule.onNodeWithText(resources.getString(CoreCommonR.string.common_delete_selected))
+        val toggle = rule.onNodeWithText(resources.getString(CoreCommonR.string.action_deselect_all))
+        assertTrue(delete.getUnclippedBoundsInRoot().run { width >= 48.dp && top >= toggle.getUnclippedBoundsInRoot().bottom })
+        delete.performClick()
+        rule.runOnIdle { assertEquals(listOf("delete"), taps) }
+    }
+
+    @Test
     fun `long dialog messages can be scrolled to the end`() {
         val message = (1..60).joinToString("\n") { "line $it" }
         rule.setContent { MaterialTheme { Box(Modifier.width(200.dp).height(120.dp)) { DialogMessage(message) } } }

@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -107,17 +108,25 @@ class ExploreSearchHeaderStateTest {
     }
 
     @Test
-    fun headerTallerThanTheWindowStaysBelowTheSearchField() {
+    fun headerTallerThanTheWindowStaysBelowTheSearchFieldAndLeavesRoomToScroll() {
         composeRule.setContent {
-            Column(Modifier.size(300.dp, 100.dp)) {
+            header = rememberExploreCollapsingHeaderState()
+            Column(Modifier.size(300.dp, 200.dp)) {
                 Box(Modifier.size(300.dp, 60.dp))
-                Box(Modifier.testTag(HEADER_TAG).exploreCollapsingHeader(rememberExploreCollapsingHeaderState())) {
+                Box(Modifier.testTag(HEADER_TAG).exploreCollapsingHeader(header)) {
                     Box(Modifier.size(300.dp, 180.dp))
                 }
+                Box(Modifier.testTag(LIST_TAG).fillMaxWidth().weight(1f))
             }
         }
 
-        composeRule.onNodeWithTag(HEADER_TAG).assertTopPositionInRootIsEqualTo(60.dp).assertHeightIsEqualTo(40.dp)
+        composeRule.onNodeWithTag(HEADER_TAG).assertTopPositionInRootIsEqualTo(60.dp).assertHeightIsEqualTo(84.dp)
+        composeRule.onNodeWithTag(LIST_TAG).assertHeightIsEqualTo(56.dp)
+
+        composeRule.runOnIdle {
+            header.connection.onPreScroll(Offset(0f, -header.heightPx.toFloat()), NestedScrollSource.UserInput)
+        }
+        composeRule.onNodeWithTag(LIST_TAG).assertHeightIsEqualTo(140.dp)
     }
 
     private fun assertHeaderExpands(next: SearchContent, initial: SearchContent = SearchContent()) {
@@ -155,5 +164,6 @@ class ExploreSearchHeaderStateTest {
 
     private companion object {
         const val HEADER_TAG = "explore-search-header"
+        const val LIST_TAG = "explore-search-list"
     }
 }
