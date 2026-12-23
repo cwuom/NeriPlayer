@@ -62,7 +62,7 @@
     <string name="mod_action_update">업데이트</string>
     <string name="mod_installed">\"%1$s\" 설치됨</string>
     <string name="mod_installed_with_error">\"%1$s\"을(를) 설치했지만 실행하지 못했습니다. 자세한 내용은 로그를 확인하세요</string>
-    <string name="mod_url_hint">스크립트 파일의 https 링크를 입력하세요. 먼저 권한을 보여 주며, 확인하기 전에는 아무것도 실행하지 않습니다</string>
+    <string name="mod_url_hint">모드의 https 링크를 입력하세요. ZIP과 .js 파일 모두 됩니다. 먼저 권한을 보여 주며, 확인하기 전에는 아무것도 실행하지 않습니다</string>
     <string name="mod_url_load">불러오기</string>
     <string name="mod_url_must_be_https">https 링크만 지원합니다</string>
     <string name="mod_load_failed">완료할 수 없습니다: %1$s</string>
