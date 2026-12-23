@@ -141,7 +141,7 @@ The second parameter of `load` is the page. Functions inside blocks get it too:
 | `page.state` | Room for your own values, gone when the page closes. A good place for the selected tab |
 | `page.interval(milliseconds, run)` | Runs regularly while the page can be seen and stops when the user leaves or locks the screen. At least 250 milliseconds |
 | `page.cleanup(run)` | Runs before the page loads again and when it closes |
-| `page.back()` | Closes the page |
+| `page.back()` | Closes the page. In a [dialog](./guide_EN.md#blocks-inside-a-dialog) it can be `page.back(answer)` |
 | `page.params`, `page.id`, `page.closed` | The params it was opened with, its id, whether it is closed |
 
 ```js
@@ -188,6 +188,8 @@ await neri.ui.openPage('artist', { artist })                                   /
 ```
 
 Pages stack up and Back returns to the one before. The `params` are part of the address of the page, which survives when the system closes the app. So they take texts, numbers, arrays and objects only, at most 8,000 characters. A mod can only open its own pages. `openPage` does not interrupt the user while the app is in the background or when the user did not just tap something.
+
+For a small question there is no need to open a page. The same blocks can go [into a dialog](./guide_EN.md#blocks-inside-a-dialog).
 
 ## 7. Title bar buttons
 

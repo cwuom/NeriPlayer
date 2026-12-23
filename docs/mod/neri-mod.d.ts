@@ -21,7 +21,7 @@ declare namespace Neri {
     | 'source.comments' | 'source.comment' | 'source.likeComment' | 'source.link' | 'source.open' | 'source.similar' | 'source.radio' | 'source.played'
     | 'account.update'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.coverMotion' | 'ui.schedule'
-    | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
+    | 'ui.toast' | 'ui.snackbar' | 'ui.dialog' | 'ui.dialog.blocks' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
     | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
@@ -770,11 +770,35 @@ declare namespace Neri {
     items?: (string | number | DialogItem)[]
     /** 写法和 @setting 一样，不能用 button，最多 20 项 */
     fields?: (Setting | ChoiceField | { type: 'heading'; title: string })[]
+    /**
+     * 页面的内容块，写法和 load 返回的一样，还要有权限 ui.page。写了 id 的控件和 fields 一样合成回答，
+     * page.back(回答) 由脚本自己关掉。一个模组同时只能开一个这样的弹窗
+     */
+    blocks?: PageBlocks | ((page: Page) => PageContent | Promise<PageContent>)
     /** 换掉确认按钮，最多两个，第一个是主按钮 */
     buttons?: (string | DialogButton)[]
     confirm?: string
     cancel?: string
   }
+
+  /** 屏幕底部的提示条，所有模组一共只显示一条，按先后排队 */
+  interface Snackbar {
+    /** 最多 200 个字，前面会带上模组的名字 */
+    text: string
+    icon?: 'mod' | DialogIcon
+    /** 图标的颜色，没写图标时自带一个 */
+    tone?: 'normal' | 'success' | 'warning' | 'error'
+    action?: SnackbarAction
+    /** short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒 */
+    duration?: 'short' | 'long' | number
+  }
+
+  /** 点了以后运行 onClick，或者打开自己的一页，或者打开网页（要有 ui.share，先给用户看网址） */
+  type SnackbarAction = { /** 最多 20 个字 */ title: string } & (
+    | { onClick(): unknown }
+    | { page: string; params?: Record<string, Json>; onClick?(): unknown }
+    | { url: string; onClick?(): unknown }
+  )
 
   interface Progress {
     title: string
@@ -1230,8 +1254,8 @@ declare namespace Neri {
     /** 只改一块内容里的几项。那一块要写 id */
     update(id: string, change: Record<string, unknown>): Promise<void>
     open(page: string, params?: Record<string, Json>): Promise<void>
-    /** 关掉这一页 */
-    back(): Promise<void>
+    /** 关掉这一页。在弹窗里可以带上回答，不带时 neri.ui.dialog 得到 null */
+    back(answer?: Json): Promise<void>
     /** 页面看得见的时候每隔一段时间运行一次，重新载入时停下。返回的函数用来提前停下 */
     interval(milliseconds: number, run: () => unknown): () => void
     /** 重新载入之前和页面关掉时执行 */
@@ -1574,6 +1598,11 @@ declare namespace Neri {
     }
     readonly ui: {
       toast(message: string): Promise<void>
+      /**
+       * 得到它是怎么没的：点了按钮、划掉了或者应用没开在眼前、时间到了。
+       * 一个模组最多排 4 条，每小时最多 120 条，超过时报错
+       */
+      snackbar(definition: string | Snackbar): Promise<'action' | 'dismissed' | 'timeout'>
       /**
        * 用户关掉时得到 null。dialog、copy、open、share 和 show 只能在用户点了这个模组的菜单、按钮或者做了它接手的手势以后用，
        * 动作结束一分钟后或用户关掉弹窗以后就不能再用

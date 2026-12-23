@@ -7,6 +7,7 @@
     {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
     {"name": "neri.ui", "zh": "外观和提示", "en": "Looks and messages"},
     {"name": "neri.ui.toast", "call": "(message)", "insert": "('$0')", "needs": "ui.toast", "zh": "弹出一行提示", "en": "Show a short message"},
+    {"name": "neri.ui.snackbar", "call": "(snackbar)", "insert": "({\n  text: '$0',\n})", "args": ["Snackbar"], "needs": "ui.toast", "zh": "屏幕底部的提示条，能带图标、颜色和一个按钮，不挡住别的操作。得到它是怎么没的：action 是点了按钮，dismissed 是划掉了或者应用没开在眼前，timeout 是时间到了", "en": "A bar at the bottom of the screen with an icon, a tone and one button. Nothing else is blocked. Resolves to how it ended: action when the button was tapped, dismissed when it was swiped away or the app is not on screen, timeout when the time was up"},
     {"name": "neri.ui.dialog", "call": "(dialog)", "insert": "({\n  title: '$0',\n})", "args": ["Dialog"], "needs": "ui.dialog", "zh": "弹窗：问一句话、从列表里选一项或填一张表单，可以是居中的弹窗或底部面板，能带图标、图片和几个按钮。用户关掉时得到 null。只能在用户点了菜单或按钮以后用", "en": "Ask a question, offer a list or show a form, as a dialog or a bottom sheet, with an icon, a picture and several buttons. Resolves to null when closed. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.progress", "call": "(progress)", "insert": "({\n  title: '$0',\n})", "args": ["Progress"], "returns": "ProgressHandle", "needs": "ui.dialog", "zh": "进度弹窗，马上返回，用得到的对象更新和关闭。用户点了取消以后 update 返回 false。点的那次动作做完时自动关掉", "en": "A progress dialog. Returns at once an object to update and close it. update returns false once the user cancelled. Closes by itself when the tapped action is over"},
     {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
@@ -564,9 +565,24 @@
       {"name": "image", "insert": "'https://$0'", "shape": "DialogImage", "zh": "图片地址，规则和封面一样：主机要写在 @permission network 后面，平台歌曲自己的封面除外", "en": "Address of a picture. Covers follow the same rule: list the host after @permission network, except for covers of platform songs"},
       {"name": "items", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogItem[]", "zh": "列表，点一项就得到它的 value。可以直接写文字。很长时会有搜索框", "en": "A list. Tapping one resolves to its value. Plain texts work too. Long lists get a search box"},
       {"name": "fields", "insert": "[\n  { key: '$0', type: 'text', title: '' },\n]", "shape": "DialogField[]", "zh": "表单，得到 { key: 内容 }", "en": "A form. Resolves to { key: value }"},
+      {"name": "blocks", "call": "(page)", "returns": "PageContent", "needs": "ui.page", "insert": "blocks: (page) => [\n  { type: 'text', text: '$0' },\n]", "zh": "把页面的内容块放进弹窗，也可以直接写数组。写了 id 的控件就是回答的一部分，page.back(回答) 由脚本自己关掉", "en": "Blocks of a page inside the dialog, a plain array works too. Controls with an id are part of the answer, and page.back(answer) closes it from the script"},
       {"name": "buttons", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogButton[]", "zh": "换掉确认按钮，最多两个，第一个是主按钮。得到按钮的 value，有表单时得到 { button, values }", "en": "Replace the confirm button, at most two, the first is the main one. Resolves to the value of the button, or to { button, values } with a form"},
       {"name": "confirm", "insert": "'$0'", "zh": "确认按钮的文字", "en": "Label of the confirm button"},
       {"name": "cancel", "insert": "'$0'", "zh": "取消按钮的文字", "en": "Label of the cancel button"}
+    ]},
+    "Snackbar": {"members": [
+      {"name": "text", "insert": "'$0'", "zh": "显示的文字，最多 200 个字，前面会带上模组的名字", "en": "The text, at most 200 characters. The name of the mod is put in front"},
+      {"name": "icon", "words": "#icons", "zh": "左边的图标，写法和弹窗的 icon 一样", "en": "Icon at the start, written like the icon of a dialog"},
+      {"name": "tone", "values": ["normal", "success", "warning", "error"], "zh": "图标的颜色，没写图标时自带一个", "en": "Color of the icon. Brings its own icon when none is given"},
+      {"name": "action", "insert": "{ title: '$0', onClick: async () => {} }", "shape": "SnackbarAction", "zh": "右边的按钮，只能有一个", "en": "The button at the end, only one"},
+      {"name": "duration", "values": ["short", "long"], "zh": "停留多久：short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒", "en": "How long it stays: short is 4 seconds, long is 8, or 1500 to 15000 milliseconds"}
+    ]},
+    "SnackbarAction": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的字，最多 20 个字", "en": "Label, at most 20 characters"},
+      {"name": "onClick", "call": "()", "insert": "onClick: async () => {\n  $0\n}", "zh": "点了以后做什么。算作用户的操作，所以里面可以弹窗", "en": "What a tap does. It counts as an action of the user, so it may open a dialog"},
+      {"name": "page", "insert": "'$0'", "zh": "点了打开自己的哪一页", "en": "Which page of yours a tap opens"},
+      {"name": "params", "insert": "{ $0 }", "zh": "带给那一页的参数", "en": "Parameters for that page"},
+      {"name": "url", "insert": "'https://$0'", "needs": "ui.share", "zh": "点了打开这个网页，先给用户看网址", "en": "Web page a tap opens, after showing its address"}
     ]},
     "DialogItem": {"members": [
       {"name": "title", "insert": "'$0'", "zh": "显示的文字", "en": "Text to show"},
@@ -1209,7 +1225,7 @@
       {"name": "show", "call": "(content)", "args": ["PageContent"], "insert": "([\n  $0\n])", "zh": "换掉整页内容，写法和 load 返回的一样", "en": "Replace all content, written like the result of load"},
       {"name": "update", "call": "(id, change)", "args": ["", "PageBlock"], "insert": "('$0', {})", "zh": "只改一块内容里的几项，不影响别的", "en": "Change a few fields of one block and leave the rest alone"},
       {"name": "open", "call": "(page, params)", "insert": "('$0')", "zh": "打开自己的另一页", "en": "Open another page of your own"},
-      {"name": "back", "call": "()", "insert": "()", "zh": "关掉这一页", "en": "Close this page"},
+      {"name": "back", "call": "(answer)", "insert": "()", "zh": "关掉这一页。在弹窗里可以带上回答", "en": "Close this page. Inside a dialog it may bring the answer"},
       {"name": "interval", "call": "(milliseconds, run)", "insert": "(1000, async () => {\n  $0\n})", "zh": "页面看得见的时候每隔多少毫秒做一次", "en": "Runs every so many milliseconds while the page can be seen"},
       {"name": "cleanup", "call": "(run)", "insert": "(() => {\n  $0\n})", "zh": "重新载入之前和页面关掉时执行", "en": "Runs before the page loads again and when it closes"}
     ]},
@@ -1302,14 +1318,14 @@
       {"name": "source.liked"}, {"name": "source.save"}, {"name": "source.savedAlbums"}, {"name": "source.savedArtists"}, {"name": "source.comments"}, {"name": "source.comment"}, {"name": "source.likeComment"},
       {"name": "source.link"}, {"name": "source.open"}, {"name": "source.similar"}, {"name": "source.radio"}, {"name": "source.played"}, {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"},
       {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "account.update"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"}, {"name": "menu"}, {"name": "ui.background"},
-      {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.sheet"},
-      {"name": "ui.progress"}, {"name": "ui.share"}, {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"},
-      {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"}, {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
-      {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"}, {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"},
-      {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"},
-      {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"},
-      {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"},
-      {"name": "audio.channels"}, {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}
+      {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.snackbar"}, {"name": "ui.dialog"},
+      {"name": "ui.dialog.blocks"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"}, {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"},
+      {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"}, {"name": "history"}, {"name": "downloads"}, {"name": "collect"},
+      {"name": "platform.collections"}, {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"}, {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"},
+      {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "audio.chain"},
+      {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"},
+      {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"},
+      {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

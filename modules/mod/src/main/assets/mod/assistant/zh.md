@@ -69,6 +69,8 @@
 | 要做几秒以上的事情没有任何反应 | 用 `neri.ui.progress` 显示进度，每一步都 `await`，`update` 返回 `false` 时马上停下 |
 | 用几个连着的弹窗问一件事 | 关掉一个就不能再弹下一个。一次问完：选项用 `choice`，几种做法用 `buttons`，找不回来的操作写 `tone: 'danger'` |
 | 在 `neri.on`、定时器或最外层打开弹窗、复制、分享 | 这些只能写在菜单的 `onClick`、`neri.settings.onClick` 或者写了 `replace` 的手势里，提醒用户请用 `neri.ui.toast` |
+| 只写 `toast('已删除')`，用户没法反悔 | `neri.ui.snackbar({ text: '已删除', action: { title: '撤销', onClick } })`，返回 `action`、`dismissed` 或 `timeout` |
+| 一步一步的设置用好几个弹窗 | `neri.ui.dialog({ title, blocks: (page) => [ … ] })` 里放页面的内容块，用 `page.update` 边点边变，写了 `id` 的控件合成回答，要加权限 `ui.page` |
 | `playback.resolve` 里不看 `reason`，每首歌都联网 | 只想补上放不了的歌时，先写 `if (reason !== 'unavailable') return` |
 | 歌曲缺 `id`，或者用列表里的序号当 `id` | `id` 用平台自己的固定编号，转成字符串；还要有 `title`，时长 `durationMs` 是毫秒 |
 | 只写了接口的主机，图片或播放地址在另一个主机 | 封面和播放地址的主机也要写进 `@permission network` |

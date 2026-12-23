@@ -170,6 +170,10 @@ When a permission is off, `ModBroker` asks `ModQuestions` whether the user may b
 
 `ModDialogReader` checks every part of a dialog before the screen gets it. Counts, text lengths, icon paths and image addresses are limited, and anything it does not know is an error. The screen only draws what was checked, and the app always adds the mod's name and a button to close. Progress dialogs take the same way. `ProgressOperations` answers an update only after 80 milliseconds and the script merges what comes in between, so thousands of updates in a loop do not slow the app down. The dialog closes by itself when the tapped action ends, when the mod stops, or after a minute without an update.
 
+`ModAskDesk` decides whose turn it is: one question at a time, in the order they came. A dialog with blocks has buttons, and tapping one may lead to another question. It could never be asked if it had to wait for the dialog to close, so further questions of the same mod appear on top of it.
+
+The user has to recognise a permission question at a glance. A mod can copy its title, its buttons and its content, but three things only the app can draw. The line "from the mod" below the title of every dialog does not scroll with the content, and no name is long enough to push it away. The permission question says "NeriPlayer is asking you this, not the mod". And no snackbar is shown while it is open, so the words of the app never mix with those of a mod.
+
 ### How the editor stays smooth
 
 Tokens, completion, checks and the outline are worked out on a background thread and carry a revision number. The screen only accepts results that match the current text. Colors are applied only to the few dozen lines on screen, so each keystroke costs the same in a file of six thousand lines as in one of sixty. Icons, starting points and the API reference ship with the app and are read when they are first needed.

@@ -1045,6 +1045,27 @@ Menu items appear in the More menu on the player page, and in the menu of each s
 
 If `onClick` fails for a reason the app knows, it tells the user in the language of the interface: which permission is missing, which platform they are not signed in to, that the mod is not running, that it did not respond in time, that the sign-in has expired, or that it was just renewed and they should try again. For any other error it shows 'Mod "name" could not complete this action'. Nothing is shown when `error.code` is `declined`, because the user knows that they said no. The reason is always written to the log of the mod. [Buttons in the settings](#buttons) work the same way.
 
+### Snackbars
+
+Permission: `ui.toast`. For a chance to undo something or to have a look. When there is nothing to tap, `neri.ui.toast` is enough.
+
+```js
+const end = await neri.ui.snackbar({
+  text: `Removed ${songs.length} songs`,
+  icon: 'QueueMusic',                      // optional, written like the icon of a dialog
+  tone: 'success',                         // normal, success, warning or error. Sets the color of the icon
+  action: { title: 'Undo', onClick: () => neri.library.add(id, songs) },
+  duration: 'long',                        // short is 4 seconds, long is 8, or 1500 to 15000 milliseconds
+})
+```
+
+It appears at the bottom of the screen above the mini player, also over an open page, the player page, sheets and dialogs, and does not block anything else. The mod's name is put in front of the text. It stays longer when the user has asked Android for more time to read.
+
+- **Result**: `end` is `'action'` (the button was tapped), `'dismissed'` (it was swiped away, or the app is not on screen) or `'timeout'` (the time was up). While the app is in the background nothing is shown, and you get `'dismissed'` at once.
+- **Button**: only one, with at most 20 characters. Give it `onClick`, `page` (one of your own pages, with `params` if you like) or `url` (a web page, which needs `ui.share` and shows the address first). Tapping it counts as an action of the user, so `onClick` may open a dialog.
+- **Queue**: only one is on screen for all mods together. They come in order, the next one when the last one is gone. At most 4 of one mod can wait, and a mod can show 120 an hour. More than that throws an error. While the user answers a permission question, snackbars wait.
+- It works in playback events and timers too, but do not use it to announce every song.
+
 ### Gestures on the player page
 
 Permission: `ui.gesture`.
@@ -1134,6 +1155,35 @@ if (answer?.button === 'remove') await remove(answer.values.songs)
 - **Icons**: besides a name you can write a path or `{ layers: […] }`, like in `neri.ui.icon`. The built-in names are `MusicNote`, `Album`, `Headphones`, `GraphicEq`, `Mic`, `Radio`, `Speaker`, `Piano`, `Nightlife`, `LibraryMusic`, `QueueMusic`, `Lyrics`, `PlayCircle`, `Equalizer`, `Podcasts`, `Home`, `Cottage`, `Explore`, `Search`, `Public`, `Settings`, `Tune`, `Extension`, `Code`, `Terminal`, `Storage`, `Cloud`, `Download`, `Link`, `Translate`, `Subtitles`, `FilterAlt`, `SwapHoriz`, `History`, `Timer`, `Person`, `Folder`, `Bookmark`, `Build`, `Info`, `Warning`, `CheckCircle`, `Add`, `Delete`, `Edit`, `Share`, `Sync`, `Palette`, `Brush`, `Wallpaper`, `Image`, `Favorite`, `Star`, `WbSunny`, `DarkMode`, `AcUnit`, `WaterDrop`, `Air`, `Bolt`, `LocalFireDepartment`, `Eco`, `LocalFlorist`, `Park`, `Landscape`, `Waves`, `Celebration`, `Cake`, `CardGiftcard`, `EmojiEvents`, `SportsEsports`, `Casino`, `Coffee`, `Icecream`, `Pets`, `RocketLaunch`, `Flight`, `Sailing`, `Anchor`, `Diamond`, `Lightbulb`, `Mood`. The icon library of the editor shows what they look like.
 
 A mistake throws an error that says what is wrong. You never get half a dialog.
+
+#### Blocks inside a dialog
+
+Permissions: `ui.dialog` and `ui.page`. `blocks` puts the blocks of a [page](./pages_EN.md) into a dialog or a sheet. They can change while the user taps, and a list can keep loading.
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',
+  title: 'Add to which playlist?',
+  confirm: 'Add',
+  blocks: (page) => [
+    {
+      type: 'select', id: 'playlist', title: 'Playlist',
+      options: playlists.map((it) => ({ title: it.title, value: it.id })),
+      onChange: async (id) => page.update('about', { text: `It has ${(await neri.library.songs(id)).length} songs` }),
+    },
+    { type: 'text', id: 'about', text: 'Pick a playlist first' },
+  ],
+})
+if (answer?.playlist) await neri.library.add(answer.playlist, song)
+```
+
+- `blocks` is an array or a function. The function gets the same `page` as a page does, with `update`, `refresh`, `interval` and `state`. It may be async: until the content is there a ring turns and the confirm button stays off, and when loading fails the user can try again.
+- **Answer**: switches, sliders, inputs, tabs and selects with an `id` of their own become `{ id: value }`, together with the values of `fields`. With `buttons` it is `{ button, values }`. Without such controls you get `true`.
+- **Closing it yourself**: `page.back(answer)` closes the dialog and hands over the answer, or `null` when you give none. This does not count as the user saying no, so another dialog may follow.
+- `onClick` of a button may ask something with an ordinary dialog, which appears on top. A mod can have one dialog with `blocks` open at a time.
+- When the user opens one of your pages or plays a song from inside, the dialog closes first and you get `null`.
+
+`title`, `message`, `fields`, `items` and `buttons` work together with it as usual. The blocks come below the message and above the form.
 
 ### Progress
 

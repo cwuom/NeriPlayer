@@ -45,6 +45,7 @@ internal val MOD_TRACE_TITLES: Map<String, ModTraceTitle> = mapOf(
     "account.expire" to ModTraceTitle(CoreCommonR.string.mod_trace_account_expire),
     "ui.homeSections" to ModTraceTitle(CoreCommonR.string.mod_trace_home_sections),
     "ui.toast" to ModTraceTitle(CoreCommonR.string.mod_trace_toast),
+    "ui.snackbar" to ModTraceTitle(CoreCommonR.string.mod_trace_toast),
     "ui.dialog" to ModTraceTitle(CoreCommonR.string.mod_trace_dialog),
     "ui.copy" to ModTraceTitle(CoreCommonR.string.mod_trace_copy),
     "ui.open" to ModTraceTitle(CoreCommonR.string.mod_trace_open, CoreCommonR.string.mod_trace_open_of),

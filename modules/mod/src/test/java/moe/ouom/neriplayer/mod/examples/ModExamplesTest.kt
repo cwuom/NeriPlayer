@@ -709,8 +709,7 @@ class ModExamplesTest {
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
             ModPermission.DownloadsWrite to "neri.downloads.delete",
-            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button(",
-            ModPermission.Home to "neri.ui.home("
+            ModPermission.Page to "page) =>", ModPermission.Bar to "neri.ui.button(", ModPermission.Home to "neri.ui.home("
         )
     }
 }

@@ -55,7 +55,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `metadata.modify` | Medium | Change the title, artist and cover shown for the current song, and decide what notifications, the lock screen and car displays say. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
 | `downloads` | Medium | Refuse to download certain songs, correct the title and artist written into the file and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
 | `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
-| `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
+| `ui.toast` | Low | Show messages, or a bar with a button at the bottom of the screen. Both include the mod's name | The call throws an error |
 | `ui.dialog` | Low | Open a window or show progress after the user tapped its menu item or button, with the mod's name on it and a button to close it that cannot be removed | The call throws an error |
 | `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. Change the text the user shares with a song. It cannot read the clipboard | The call throws an error and the hook is not called |
 | `ui.background` | Low | Adjust or replace the dynamic background | No effect |

@@ -69,6 +69,8 @@
 | Work of more than a few seconds with nothing on the screen | Show it with `neri.ui.progress`, `await` every step, and stop as soon as `update` returns `false` |
 | Asking one thing with several dialogs in a row | Closing one ends it, the next cannot open. Ask everything at once: `choice` for options, `buttons` for ways to go on, `tone: 'danger'` for what cannot be undone |
 | Opening a dialog, copying or sharing in `neri.on`, a timer or at the top level | Only in `onClick` of a menu item, in `neri.settings.onClick` or in a gesture with `replace`. Use `neri.ui.toast` to tell the user something |
+| Only `toast('Deleted')`, so the user cannot take it back | `neri.ui.snackbar({ text: 'Deleted', action: { title: 'Undo', onClick } })`. It gives `action`, `dismissed` or `timeout` |
+| Several dialogs for settings that depend on each other | Blocks of a page in `neri.ui.dialog({ title, blocks: (page) => [ … ] })`, changed with `page.update` while the user taps. Controls with an `id` form the answer. Needs `ui.page` too |
 | `playback.resolve` that ignores `reason` and uses the network for every song | To fill in songs that cannot be played, start with `if (reason !== 'unavailable') return` |
 | Songs without `id`, or with their position in the list as `id` | `id` is the permanent id on the platform, as text. `title` is required too, and `durationMs` is in milliseconds |
 | Only the host of the API in the header while pictures or streams come from another one | The hosts of covers and streams belong in `@permission network` as well |
