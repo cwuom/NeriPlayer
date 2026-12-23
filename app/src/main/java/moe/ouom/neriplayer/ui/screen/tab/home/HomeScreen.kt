@@ -103,6 +103,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.buildLocalPlaylistUsageLookup
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
@@ -117,6 +118,7 @@ import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModHome
+import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -365,6 +367,7 @@ fun HomeScreen(
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
         ) {
             val homeActions: @Composable RowScope.() -> Unit = {
+                ModBarButtons(ModBars.HOME)
                 if (isInternational) {
                     HapticIconButton(onClick = onOpenLanguageSettings) {
                         Icon(Icons.Outlined.Language, stringResource(CoreCommonR.string.settings_page_language))
@@ -373,11 +376,7 @@ fun HomeScreen(
                 HapticIconButton(
                     enabled = !offlineMode && (!isInternational || (ui.youtubeHomeEnabled && internationalLayout.hasOnlineSections)),
                     onClick = {
-                        if (isInternational) {
-                            vm.refreshYtMusicHome()
-                        } else {
-                            vm.refreshNeteaseHome()
-                        }
+                        if (isInternational) vm.refreshYtMusicHome() else vm.refreshNeteaseHome()
                     }
                 ) {
                     Icon(

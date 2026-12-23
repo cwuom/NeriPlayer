@@ -20,7 +20,38 @@ data class ModContributions(
     val server: ModServerSpec? = null,
     val audio: List<ModSoundNode> = emptyList(),
     val live: ModLiveSpec? = null,
-    val ui: ModUiContributions = ModUiContributions()
+    val ui: ModUiContributions = ModUiContributions(),
+    val gestures: List<ModGesture> = emptyList(),
+    val pages: List<ModPageSpec> = emptyList(),
+    val buttons: List<ModBarButton> = emptyList(),
+    val tabs: List<ModPageTab> = emptyList()
+)
+
+/** 模组自己的一个页面。内容要打开以后才由脚本给出 */
+@Serializable
+data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
+
+/** 要打开的页面和交给它的参数。[playlist] 不为空时打开的是自己音源里的一个歌单 */
+@Serializable
+data class ModPageTarget(
+    val page: String = "", val params: JsonObject = JsonObject(emptyMap()), val playlist: JsonObject? = null
+)
+
+/** 顶栏上的按钮。[page] 为空时由脚本处理点击；[badge] 是空文字时只显示一个小圆点 */
+@Serializable
+data class ModBarButton(
+    val id: String,
+    val place: String,
+    val title: String,
+    val icon: ModIcon? = null,
+    val badge: String? = null,
+    val page: ModPageTarget? = null
+)
+
+/** 直接显示一个页面的标签，[title] 省略时用页面的标题 */
+@Serializable
+data class ModPageTab(
+    val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null
 )
 
 /** 应用开着的时候每隔 [hours] 小时做一次的事 */
@@ -115,6 +146,7 @@ data class ModUiContributions(
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
     val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null,
     val schedule: List<ModScheduledLayer> = emptyList()
 )
 
@@ -130,7 +162,8 @@ data class ModScheduledLayer(
     val effects: Map<String, ModEffect> = emptyMap(),
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
-    val theme: ModTheme? = null
+    val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null
 ) {
     /** [today] 的格式是 `yyyy-MM-dd` */
     fun isActive(today: String): Boolean = dates.any { today in it }
@@ -156,6 +189,36 @@ data class ModTheme(val color: String, val followCover: Boolean = false) {
         val HEX = Regex("[0-9A-F]{6}")
     }
 }
+
+/**
+ * 换歌时播放页的封面怎样过渡
+ *
+ * [poses] 有内容时按它画，否则用 [style] 说的那一套。[always] 为假时只管手指拖动，为真时按按钮和自动切歌也这样过渡
+ */
+@Serializable
+data class ModCoverMotion(
+    val style: String? = null,
+    val always: Boolean = false,
+    val stiffness: Float? = null,
+    val damping: Float? = null,
+    val top: String? = null,
+    val poses: List<ModCoverPose> = emptyList()
+)
+
+/** 封面离中间 [at] 张远时的样子，1 是后一首，-1 是前一首。[x]、[y] 以封面的边长为单位 */
+@Serializable
+data class ModCoverPose(
+    val at: Float,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotate: Float = 0f,
+    val rotateX: Float = 0f,
+    val rotateY: Float = 0f,
+    val alpha: Float = 1f,
+    val pivotX: Float = 0.5f,
+    val pivotY: Float = 0.5f
+)
 
 /** 省略的字段保持应用默认值。[shader] 为空时只调整内置背景的参数 */
 @Serializable

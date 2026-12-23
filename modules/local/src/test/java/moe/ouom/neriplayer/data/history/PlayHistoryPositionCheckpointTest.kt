@@ -139,6 +139,28 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
+    fun `ticks of a song a mod holds back keep the position but not a new time`() = runTest {
+        Fixture(this).use { fixture ->
+            val play = fixture.repository.withhold(song(2))
+            fixture.checkpoint(2, 60_000L, now = 10L)
+            fixture.checkpoint(2, 75_000L, now = 25L)
+
+            val held = listOf(entry(2).copy(resumePositionMs = 75_000L), entry(1))
+            assertEquals(held, fixture.repository.syncSnapshot())
+            assertEquals(held, store.readIfRoomPrimary())
+
+            fixture.repository.withhold(song(3))
+            fixture.checkpoint(3, 5_000L, now = 26L)
+            assertEquals("a new song stays out", held, fixture.repository.syncSnapshot())
+
+            fixture.repository.record(song(2), now = 30L, withheldPlay = play)
+            fixture.checkpoint(2, 90_000L, now = 40L)
+            assertEquals(listOf(40L, 1L), fixture.repository.syncSnapshot().map { it.playedAt })
+            assertEquals(90_000L, fixture.repository.rememberedPlaybackPosition(song(2)))
+        }
+    }
+
+    @Test
     fun `a row missing from the database is written again in full`() = runTest {
         Fixture(this).use { fixture ->
             rows.deleteAll()

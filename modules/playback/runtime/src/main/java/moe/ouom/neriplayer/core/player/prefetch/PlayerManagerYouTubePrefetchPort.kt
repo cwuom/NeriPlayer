@@ -15,7 +15,8 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
 
     override fun isApplicationInitialized(): Boolean = PlayerManager.isApplicationInitialized()
 
-    override fun preferredQuality(): String = PlayerManager.trafficAwarePlaybackQuality.effectiveYouTubeQuality()
+    override fun preferredQuality(): String =
+        PlayerManager.trafficAwarePlaybackQuality.run { readForNextSong(::effectiveYouTubeQuality) }
 
     override fun isYouTubeTrack(song: SongItem): Boolean = PlayerManager.isYouTubeMusicTrack(song)
 
@@ -24,7 +25,10 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
 
     override fun playableCacheKeys(videoId: String, preferredQuality: String): List<String> {
         // 这时正式播放不用别的音质的缓存，预取也不能因为有它就跳过
-        if (PlayerManager.songUrlResolver.modsGoFirst(youTubeSong(videoId))) {
+        val modsGoFirst = PlayerManager.trafficAwarePlaybackQuality.readForNextSong {
+            PlayerManager.songUrlResolver.modsGoFirst(youTubeSong(videoId))
+        }
+        if (modsGoFirst) {
             return listOf(cacheKey(videoId, preferredQuality))
         }
         val others = PlayerManager.trafficAwarePlaybackQuality.otherPlayableQualities(

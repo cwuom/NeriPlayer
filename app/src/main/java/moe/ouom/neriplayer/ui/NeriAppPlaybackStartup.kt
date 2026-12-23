@@ -245,7 +245,7 @@ internal fun rememberAppPlaybackStartup(
 
         val historyRecorder = PlayerStartupHistoryRecorder(
             currentSongFlow = PlayerManager.currentSongFlow,
-            recordSong = AppContainer.playHistoryRepo::record,
+            recordSong = { AppContainer.mods.remember(it, AppContainer.playHistoryRepo) },
             startupSongToSkip = PlayerManager.currentSongFlow.value
         )
         launch {

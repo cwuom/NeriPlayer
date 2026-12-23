@@ -52,15 +52,18 @@ internal class ModAttention(private val now: () -> Long) {
     /** [silent] 表示不经用户回答就会生效 */
     fun require(modId: String, silent: Boolean) {
         if (silent) refuseWhileTried(modId)
-        val trying = isUsing(modId, ModTrigger.Trial)
-        // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
-        if (isRunning(modId, ModTrigger.Tap) || (!trying && mayShow(modId, ModTrigger.Tap))) return
+        if (isTapped(modId)) return
         if (!silent && mayShow(modId, ModTrigger.Trial)) return
+        val trying = isUsing(modId, ModTrigger.Trial)
         throw ModRefusedException(
             if (trying && silent) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
-            else "this only works right after the user tapped a menu item or a button of this mod"
+            else "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         )
     }
+
+    /** 真的有人刚点过，不是 AI 工具在试。点过以后留给用户的那一分钟，也不能被 AI 的试运行借去用 */
+    fun isTapped(modId: String): Boolean =
+        isRunning(modId, ModTrigger.Tap) || (!isUsing(modId, ModTrigger.Trial) && mayShow(modId, ModTrigger.Tap))
 
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
@@ -115,6 +118,9 @@ internal class ModAttention(private val now: () -> Long) {
     /** 正在运行，用户也没有关掉它的弹窗 */
     private fun isRunning(modId: String, trigger: ModTrigger): Boolean =
         uses.getValue(trigger)[modId].let { it != null && it.running > 0 && !it.dismissed }
+
+    /** 用户点的那一次还没有运行完，也没有被他关掉 */
+    fun isRunning(modId: String): Boolean = ModTrigger.entries.any { isRunning(modId, it) }
 
     /** 正在运行或者刚运行完，关掉了弹窗也算 */
     private fun isUsing(modId: String, trigger: ModTrigger): Boolean =

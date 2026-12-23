@@ -285,7 +285,7 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
     private fun expected(): Expected {
         val frame = top ?: return NONE
         if (frame.returning) return Expected(frames.asReversed().firstNotNullOfOrNull(ScriptFrame::returns))
-        val wanted = frame.expected ?: frame.entry?.let { argument(it.args.getOrNull(frame.argument), frame.call?.first) } ?: value(frame)
+        val wanted = frame.expected ?: frame.entry?.let { argument(it, frame) } ?: value(frame)
         return if (frame.arrowed) Expected(wanted.returns) else wanted
     }
 
@@ -294,9 +294,12 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
         return Expected(member.shape, member.input, member.returns, options = member.values.map { ApiEntry(it) } + api.words(member.words))
     }
 
-    private fun argument(kind: String?, first: String?): Expected = when {
+    private fun argument(entry: ApiEntry, frame: ScriptFrame): Expected = argument(entry.args.getOrNull(frame.argument), frame.call?.first, entry.shape)
+
+    /** 既能写一个词，也能写成对象时，[orShape] 是对象的写法 */
+    private fun argument(kind: String?, first: String?, orShape: String?): Expected = when {
         kind.isNullOrEmpty() -> NONE
-        kind.startsWith("#") -> Expected(options = api.words(kind), list = kind)
+        kind.startsWith("#") -> Expected(orShape, options = api.words(kind), list = kind)
         kind == "@lx" -> Expected(input = "LxRequest")
         kind[0] == '@' && api.shape(kind.drop(1)) != null -> Expected(input = kind.drop(1))
         kind.startsWith("@") -> {

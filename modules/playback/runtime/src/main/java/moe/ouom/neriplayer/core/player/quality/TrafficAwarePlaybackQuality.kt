@@ -1,21 +1,68 @@
 package moe.ouom.neriplayer.core.player.quality
 
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.model.playback.forSource
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataBiliAudioQuality
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataNeteaseAudioQuality
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataYouTubeAudioQuality
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.traffic.currentTrafficNetworkType
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.mods.ModQualityChoice
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 
 internal class TrafficAwarePlaybackQuality(
     private val engine: PlayerEngineHandles,
     private val playerPreferences: PlayerPreferencesOwner,
-    private val qualityOwner: PlaybackQualityOwner
+    private val qualityOwner: PlaybackQualityOwner,
+    private val casting: () -> Boolean = { DlnaCastManager.isCastingActive() },
+    modGate: () -> ModGate? = { PlayerDependencies.repositories.modGate }
 ) {
+    private val chosenByMods = ModQualityChoice(modGate)
+
+    /** 正在替别的歌做准备。模组选的音质只管正在放的这一首，不能用到下一首身上 */
+    private val preparing = ThreadLocal<Boolean>()
+
+    /** 提前准备下一首时，在 [prepare] 里问到的都是照设置会用的音质 */
+    suspend fun <T> forNextSong(prepare: suspend () -> T): T = withContext(preparing.asContextElement(true)) { prepare() }
+
+    fun <T> readForNextSong(read: () -> T): T {
+        val before = preparing.get()
+        preparing.set(true)
+        return try {
+            read()
+        } finally {
+            preparing.set(before)
+        }
+    }
+
+    /** 用户自己选了音质，模组给这首歌选的不再算数。返回刚才用的是不是模组选的 */
+    fun forgetModChoice(): Boolean = chosenByMods.forget()
+
+    /** 投屏时不问模组，本机播放时得到的回答也不能带过去 */
+    private fun chosenByMod(source: PlaybackAudioSource): String? =
+        if (preparing.get() == true || casting()) null else chosenByMods.keyFor(source, qualityOwner.preferredKeys.value)
+
+    /** 正在放的这首歌用的是模组选的音质，不是用户的设置 */
+    fun isChosenByMod(source: PlaybackAudioSource): Boolean = chosenByMod(source) != null
+
+    /** 开始放 [song] 之前调用。[asks] 为 false 时只清掉上一首留下的选择 */
+    suspend fun chooseFor(song: SongItem, asks: Boolean) {
+        if (!engine.isApplicationInitialized()) return
+        chosenByMods.choose(song, asks, qualityOwner.preferredKeys.value, ::usualQuality) { engine.application.currentTrafficNetworkType() }
+    }
+
+    private fun usualQuality(source: PlaybackAudioSource): String =
+        resolveTrafficAwareQuality(source, qualityOwner.preferredKeys.value.forSource(source).orEmpty())
+
     fun effectiveNeteaseQuality(): String {
         return resolveTrafficAwareQuality(
             source = PlaybackAudioSource.NETEASE,
@@ -81,6 +128,7 @@ internal class TrafficAwarePlaybackQuality(
         if (!engine.isApplicationInitialized()) {
             return defaultQuality
         }
+        chosenByMod(source)?.let { return it }
         val networkType = engine.application.currentTrafficNetworkType()
         if (networkType == TrafficNetworkType.WIFI) {
             return defaultQuality

@@ -49,6 +49,10 @@ internal class PlaybackMediaItems(
         return qualities.flatMap { quality -> cacheKeysFor(song, source, quality) }.distinct() - primaryKey
     }
 
+    /** 模组专门给这首歌选了音质 */
+    internal fun isQualityChosenByMod(song: SongItem): Boolean =
+        trafficAwarePlaybackQuality.isChosenByMod(platformSourceOf(song))
+
     /** 同一首歌、同一档音质会因开关或取流方式存在不同键名下，先试现在用的那个 */
     private fun cacheKeysFor(song: SongItem, source: PlaybackAudioSource, quality: String): List<String> = when (source) {
         // 换源开关只改网易云的键名，两边存的都是同一份官方音频，开关切换后不必重新下载

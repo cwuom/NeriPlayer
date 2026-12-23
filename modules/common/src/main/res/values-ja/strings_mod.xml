@@ -560,6 +560,7 @@
     <string name="mod_consent_more">他%1$d曲</string>
     <string name="mod_permission_vibrate">振動</string>
     <string name="mod_permission_vibrate_desc">クリック、鼓動、徐々に強まる振動など、手に伝わる感触を出します。1回は最長1秒で、振動し続けることはできません</string>
+    <string name="mod_reference_feel">タップして体感</string>
     <string name="mod_permission_volume">音量の変更</string>
     <string name="mod_permission_volume_desc">スマホのメディア音量を読み取り、変更できます。上げるときは1秒に小さく1段階ずつで、急に大きくなることはありません</string>
     <string name="mod_consent_title">Mod「%1$s」が権限を求めています</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">これらはオフです。Modが確認を求めることもありません</string>
     <string name="mod_muted_option">このModのオプション</string>
     <string name="mod_muted_restore">再び確認する</string>
+    <string name="mod_dialog_search">選択肢を検索</string>
+    <string name="mod_dialog_pick_least">%1$d件以上選んでください</string>
+    <string name="mod_dialog_picked">%1$d件選択中</string>
+    <string name="mod_dialog_picked_of">%1$d件選択中（最大%2$d件）</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">スマホの状態の把握</string>
+    <string name="mod_permission_device_desc">Wi-Fiとモバイル通信のどちらを使っているか、充電中か、アプリを開いているか、ダークモードかがわかります。Wi-Fiの名前と電池残量はわかりません</string>
+    <string name="mod_permission_history">「最近の再生」に残す曲の決定</string>
+    <string name="mod_permission_history_desc">曲を「最近の再生」に加える前に毎回Modに確認し、Modはその曲を残さないようにできます。すでにある記録を見ることも変えることもできません</string>
+    <string name="mod_permission_gesture">再生画面のジェスチャーの引き継ぎ</string>
+    <string name="mod_permission_gesture_desc">再生画面、アートワーク、歌詞でのダブルタップ、長押し、スワイプ、アートワークのドラッグを、アプリの代わりにModが処理できます。どのジェスチャーをしたかは伝わりますが、指の位置は伝わりません</string>
+    <string name="mod_pages_title">ページ</string>
+    <string name="mod_page_gone">このページは利用できなくなりました。Modがオフか、ページの追加が許可されていない可能性があります</string>
+    <string name="mod_page_failed">このページを開けません</string>
+    <string name="mod_page_more_failed">残りを読み込めません</string>
+    <string name="mod_page_preview">ページを開く</string>
+    <string name="mod_permission_page">ページの追加</string>
+    <string name="mod_permission_page_desc">独自のページを持てます。内容はModが決め、表示はアプリが行います。タイトルはModが書いたものなので、他のアプリのパスワードは絶対に入力しないでください</string>
+    <string name="mod_permission_bar">ホーム、ライブラリ、「探索」への項目の追加</string>
+    <string name="mod_permission_bar_desc">これらの画面のタイトルバーにボタンを、ライブラリと「探索」にタブを追加できます。多すぎる分はメニューにまとめられ、アプリ自体のボタンが押し出されることはありません</string>
+    <string name="mod_page_password_note">入力した内容は%1$sに渡されます。他のアプリのパスワードは入力しないでください</string>
 </resources>

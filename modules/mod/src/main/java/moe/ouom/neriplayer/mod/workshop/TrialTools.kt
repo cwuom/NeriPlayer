@@ -25,10 +25,12 @@ internal val trialTools = listOf(
     WorkshopTool(
         "mod_run",
         "Run one part of a shared mod and return its result, how long it took and what it logged. mod_list names the parts, " +
-            "for example source.search, menu.<id>, button.<key>, lyrics.load or server.GET /path, which reaches the handler without opening a port. " +
+            "for example source.search, menu.<id>, button.<key>, page.<id>, bar.<id>, gesture.<area>.<kind>, lyrics.load or server.GET /path, which reaches the handler without opening a port. " +
             "audio.chain checks the sound effects and gives their " +
             "frequency response without touching what is playing. Use input to try other situations. " +
-            "An event such as player.track returns null once every listener has finished, its errors are in the log.",
+            "An event such as player.track returns null once every listener has finished, its errors are in the log. " +
+            "page.<id> loads a page and lists its blocks; input {\"params\":{...}} opens it with params, and {\"tap\":\"title or id\",\"value\":...} then " +
+            "taps something or changes a control and shows the page afterwards.",
         readOnly = false, reachesNetwork = true, fields = listOf(
             ID, Field("part", STRING, required = true),
             Field(

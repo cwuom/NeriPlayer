@@ -560,6 +560,7 @@
     <string name="mod_consent_more">%1$d de plus</string>
     <string name="mod_permission_vibrate">Vibration</string>
     <string name="mod_permission_vibrate_desc">Clics, battement de cœur, montée progressive et autres sensations au toucher. Une seconde au maximum, sans pouvoir vibrer en continu</string>
+    <string name="mod_reference_feel">Toucher pour ressentir</string>
     <string name="mod_permission_volume">Régler le volume</string>
     <string name="mod_permission_volume_desc">Peut lire et modifier le volume multimédia du téléphone. Il monte d’un petit cran par seconde, jamais brusquement</string>
     <string name="mod_consent_title">Le mod « %1$s » demande une autorisation</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Ces éléments sont désactivés, et le mod ne les demande plus</string>
     <string name="mod_muted_option">Une option de ce mod</string>
     <string name="mod_muted_restore">Redemander</string>
+    <string name="mod_dialog_search">Rechercher une option</string>
+    <string name="mod_dialog_pick_least">Choisissez-en au moins %1$d</string>
+    <string name="mod_dialog_picked">Sélection : %1$d</string>
+    <string name="mod_dialog_picked_of">Sélection : %1$d sur %2$d au maximum</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">Connaître l’état du téléphone</string>
+    <string name="mod_permission_device_desc">Sait si vous utilisez le Wi-Fi ou les données mobiles, si le téléphone est en charge, si l’appli est ouverte et si le thème est sombre. Il ne connaît ni le nom du Wi-Fi ni le niveau de batterie</string>
+    <string name="mod_permission_history">Décider de ce que garde Récents</string>
+    <string name="mod_permission_history_desc">Consulté avant l’ajout d’un titre à Récents, il peut l’en écarter. Il ne peut ni voir ni modifier ce qui s’y trouve déjà</string>
+    <string name="mod_permission_gesture">Prendre le contrôle des gestes de l’écran de lecture</string>
+    <string name="mod_permission_gesture_desc">Les doubles appuis, appuis longs, balayages et glissements de la pochette sur l’écran de lecture, la pochette et les paroles peuvent être gérés par lui à la place de l’appli. Il sait quel geste vous avez fait, pas où était votre doigt</string>
+    <string name="mod_pages_title">Pages</string>
+    <string name="mod_page_gone">Cette page n’est plus disponible. Le mod est peut-être désactivé, ou n’est plus autorisé à ajouter des pages</string>
+    <string name="mod_page_failed">Impossible d’ouvrir cette page</string>
+    <string name="mod_page_more_failed">Impossible de charger la suite</string>
+    <string name="mod_page_preview">Ouvrir la page</string>
+    <string name="mod_permission_page">Ajouter des pages</string>
+    <string name="mod_permission_page_desc">Peut avoir ses propres pages. Le mod décide de leur contenu et l’appli les dessine. Les titres des pages sont écrits par le mod : n’y saisissez jamais le mot de passe d’une autre appli</string>
+    <string name="mod_permission_bar">Ajouter des entrées à l’accueil, à la bibliothèque et à Explorer</string>
+    <string name="mod_permission_bar_desc">Peut placer des boutons dans la barre de titre de ces pages et des onglets dans la bibliothèque et Explorer. Ceux en trop vont dans un menu et n’évincent jamais les boutons de l’appli</string>
+    <string name="mod_page_password_note">Ce que vous saisissez est transmis à %1$s. Ne saisissez pas le mot de passe d’une autre appli</string>
 </resources>

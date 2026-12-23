@@ -123,7 +123,7 @@ A mod can read the queue and the playlists, and hand songs back to be played or 
 
 ### Sign-ins of mods and their renewal
 
-`ModAccounts` keeps the `session` of every mod, encrypted with the system keystore. The screens and the snapshots only hold the account name and its state. When a script meets credentials that are no longer valid, it throws `neri.account.expired()`. The renewal itself is arranged by `neri.js` in the isolated process: only one runs at a time, and afterwards the interrupted function runs again. When the main process stores the new `session`, it checks which sign-in it was renewed from. If the user has signed out or switched accounts in the meantime, it is dropped, so an old account cannot come back.
+`ModAccounts` keeps the `session` of every mod, encrypted with the system keystore. The screens and the snapshots only hold the account name and its state. When a script meets credentials that are no longer valid, it throws `neri.account.expired()`. The renewal itself is arranged by `neri.js` in the isolated process: only one runs at a time, and afterwards the interrupted function runs again. `create`, `add` and `remove` of a source do not run again. The call that broke off may already have written a part, so it fails with `account-renewed` and the user taps once more. When the main process stores the new `session`, it checks which sign-in it was renewed from. If the user has signed out or switched accounts in the meantime, it is dropped, so an old account cannot come back.
 
 Signing in on a web page uses `ModWebLoginActivity`, which runs in its own process, `:mod_web_login`. The cookies of a `WebView` are shared by the whole process. Next to the platform sign-ins of the app they would see each other, and only a separate process can be cleared without side effects. The cookies returned to the mod are picked by the hosts written out in the manifest.
 
@@ -132,18 +132,25 @@ Signing in on a web page uses `ModWebLoginActivity`, which runs in its own proce
 `AccountLibrary` in `:platform` gives the playlists, the search and the changes of the three platforms one common shape. In front of it, `PlatformOperations` checks permissions, amounts and which platform a song belongs to. The rules live on the app's side, so a script cannot get around them:
 
 - Changes are made one at a time and never sent again. Without an answer nobody knows whether the platform made the change, and sending it again could add a song twice. The script should read again and then decide.
-- Removing songs and taking back likes cannot be undone. So `ModAttention` is asked first whether the user has just tapped the mod, and then the app opens its own dialog.
-- Every change is written to the log of the mod.
+- Removing songs and taking back likes cannot be undone. So `ModAttention` is asked first whether the user has just tapped the mod, and then the app opens its own dialog. The playlist has to be the user's own and every song has to be in it. The titles and the playlist name in the dialog are read from the account again, not taken from the script.
+- A run started by an AI tool cannot write. `ModAttention.requirePerson` refuses before anything is done, also for writes in scheduled tasks and hooks.
+- Each mod can make up to 6000 lookups and 4000 changes an hour. `ModAllowance` counts them, and what was used comes back over time. A script that does not stop cannot slow down other mods, and the platform is less likely to take the user's account for a robot.
+- The clients put what the platform answered into their error messages, and that may contain account details. So `accountRequest` keeps only the part up to the status code.
+- Every change is written to the log of the mod, also one that was not finished.
+
+When the local favorites sync both ways with NetEase, removing a favorite takes back the like in the account. So `SongOperations` first uses `ModLibrary.syncedRemoval` to find the songs this affects and then shows the same dialog.
 
 Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
 
 ### Scheduled tasks
 
-`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other.
+`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other, and a slow one does not hold up the rest.
 
 ### Asked for when needed
 
 When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. If the user agrees only after that call has timed out or was given up, the permission is turned on but the request itself is no longer carried out. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
+
+`ModDialogReader` checks every part of a dialog before the screen gets it. Counts, text lengths, icon paths and image addresses are limited, and anything it does not know is an error. The screen only draws what was checked, and the app always adds the mod's name and a button to close. Progress dialogs take the same way. `ProgressOperations` answers an update only after 80 milliseconds and the script merges what comes in between, so thousands of updates in a loop do not slow the app down. The dialog closes by itself when the tapped action ends, when the mod stops, or after a minute without an update.
 
 ### How the editor stays smooth
 
@@ -160,7 +167,7 @@ Example: a NetEase song cannot be played and an LX script supplies the address.
 1. The player ends up without an address and calls `ModAudio.replace`. If there is no usable script and no mod has registered `playback.resolve`, it stops here. This step only reads memory.
 2. `LxAudio` lists every way to ask (script × platform × quality), with the song's own platform and the wanted quality first. When the first one is silent for 1.5 seconds, the next one is asked as well. Once there is an answer, the rest are cancelled. A second request for a song that is already being looked up waits for the same result.
 3. `ModRuntime` looks for a running session of the script. If there is none, it reads the script, verifies its SHA-256, binds the isolated process and sends the start message.
-4. The isolated process creates an engine and runs `core.js`, `web.js`, `lx.js` and the user's script in that order. Ordinary mods run `core.js` and `neri.js` instead.
+4. The isolated process creates an engine and runs `core.js`, `web.js`, `lx.js` and the user's script in that order. Ordinary mods run `core.js`, `pages.js` and `neri.js` instead.
 5. The main process sends `lx.request` with the song. When the script needs the network, the request goes back to the main process, passes `ModBroker` and is sent by `ModHttp`.
 6. The script returns an address. The main process checks that its host is within the granted range and passes it to the player.
 7. When the script has not been used for a while, its session closes: normally after 2 minutes, and after 10 minutes when LX sources are preferred, so that it does not restart between songs. When no session is left, the isolated process ends as well.

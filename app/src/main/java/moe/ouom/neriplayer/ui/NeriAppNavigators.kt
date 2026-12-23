@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.navigation.NavHostController
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectDispatcher
 import moe.ouom.neriplayer.ui.navigation.isMainTabReselect
 import moe.ouom.neriplayer.ui.navigation.mainTabDetailContentOffsetEasing
+import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
 import moe.ouom.neriplayer.ui.navigation.neteaseAlbumSourceRoute
 import moe.ouom.neriplayer.ui.navigation.neteasePlaylistSourceRoute
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabLayerTransitionState
@@ -166,6 +168,16 @@ internal class AppDetailNavigator(
         navController.navigate(neteasePlaylistSourceRoute(playlist)) {
             launchSingleTop = true
         }
+    }
+
+    /** 连点两下只打开一次。同一个模组的另一页要叠上去，不能替换现在这页 */
+    fun navigateToModPage(link: ModPageLink) {
+        // 就在这一页上时，播放页可能正盖着它
+        nowPlaying.showLyrics = false
+        nowPlaying.show = false
+        val opened = navController.currentBackStackEntry?.arguments?.getString("link")
+        if (opened == link.encode()) return
+        navController.navigate(modPageSourceRoute(link))
     }
 
     fun navigateToPlaybackSourceRoute(route: String) {

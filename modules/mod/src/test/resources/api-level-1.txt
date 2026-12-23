@@ -12,6 +12,7 @@ neri.on
 neri.hook
 neri.source
 neri.menu
+neri.gesture
 neri.http
 neri.http.fetch
 neri.storage
@@ -116,16 +117,24 @@ neri.collect
 neri.ui
 neri.ui.toast
 neri.ui.dialog
+neri.ui.progress
 neri.ui.copy
 neri.ui.open
 neri.ui.share
 neri.ui.vibrate
+neri.ui.haptics
+neri.ui.show
 neri.ui.background
 neri.ui.effect
+neri.ui.coverMotion
 neri.ui.text
 neri.ui.icon
 neri.ui.theme
 neri.ui.schedule
+neri.ui.page
+neri.ui.openPage
+neri.ui.button
+neri.ui.tab
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -156,6 +165,17 @@ feature library.changed
 feature library.favorite
 feature download.finished
 feature settings.changed
+feature player.error
+feature player.seeked
+feature player.mode
+feature player.quality
+feature output.changed
+feature volume.changed
+feature timer.changed
+feature network.changed
+feature power.changed
+feature app.visible
+feature app.theme
 feature playback.resolve
 feature lyrics.load
 feature search.results
@@ -168,6 +188,13 @@ feature recommend.results
 feature metadata.load
 feature cover.load
 feature download.before
+feature queue.ending
+feature player.recover
+feature playback.quality
+feature history.record
+feature notification.text
+feature share.text
+feature download.tags
 feature source.search
 feature source.url
 feature source.lyric
@@ -191,9 +218,12 @@ feature ui.effect
 feature ui.text
 feature ui.icon
 feature ui.theme
+feature ui.coverMotion
 feature ui.schedule
 feature ui.toast
 feature ui.dialog
+feature ui.sheet
+feature ui.progress
 feature ui.share
 feature http
 feature storage
@@ -219,6 +249,11 @@ feature bytes
 feature zlib
 feature url
 feature server
+feature gesture
+feature ui.show
+feature ui.page
+feature ui.button
+feature ui.tab
 feature audio.chain
 feature audio.gain
 feature audio.peak
@@ -276,6 +311,11 @@ permission downloads.read
 permission downloads.write
 permission ui.vibrate
 permission player.volume
+permission device.state
+permission history.modify
+permission ui.gesture
+permission ui.page
+permission ui.bar
 
 setting switch
 setting select

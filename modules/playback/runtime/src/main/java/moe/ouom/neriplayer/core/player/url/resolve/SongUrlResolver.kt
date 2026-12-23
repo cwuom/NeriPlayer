@@ -63,9 +63,10 @@ internal class SongUrlResolver(
             listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
         )
 
-    /** 联网播放这首歌要先听模组的；一起听听众先等房主的音源，这时不算 */
+    /** 联网播放这首歌要先听模组的，音源和音质都算；一起听听众先等房主的音源，这时不换源 */
     internal fun modsGoFirst(song: SongItem): Boolean =
-        song.isModSong() || (!defersNeteaseAlternateSources() && mods.goesFirst(song))
+        song.isModSong() || playbackMediaItems.isQualityChosenByMod(song) ||
+            (!defersNeteaseAlternateSources() && mods.goesFirst(song))
 
     internal suspend fun resolveSongUrl(
         song: SongItem,

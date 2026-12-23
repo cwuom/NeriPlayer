@@ -560,6 +560,7 @@
     <string name="mod_consent_more">Ещё %1$d</string>
     <string name="mod_permission_vibrate">Вибрация</string>
     <string name="mod_permission_vibrate_desc">Щелчки, биение сердца, нарастание и другие ощутимые отклики. Не дольше одной секунды, вибрировать непрерывно мод не может</string>
+    <string name="mod_reference_feel">Нажмите, чтобы почувствовать</string>
     <string name="mod_permission_volume">Изменение громкости</string>
     <string name="mod_permission_volume_desc">Может узнавать и менять громкость мультимедиа на телефоне. Повышает её на один небольшой шаг в секунду, резко громко не станет</string>
     <string name="mod_consent_title">Мод «%1$s» запрашивает разрешение</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Всё это выключено, и мод об этом больше не спрашивает</string>
     <string name="mod_muted_option">Опция этого мода</string>
     <string name="mod_muted_restore">Снова спрашивать</string>
+    <string name="mod_dialog_search">Поиск вариантов</string>
+    <string name="mod_dialog_pick_least">Выберите не меньше %1$d</string>
+    <string name="mod_dialog_picked">Выбрано: %1$d</string>
+    <string name="mod_dialog_picked_of">Выбрано: %1$d, максимум: %2$d</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">Сведения о состоянии телефона</string>
+    <string name="mod_permission_device_desc">Знает, используете ли вы Wi-Fi или мобильную сеть, заряжается ли телефон, открыто ли приложение и тёмное ли оформление. Не узнаёт ни название сети Wi-Fi, ни уровень заряда</string>
+    <string name="mod_permission_history">Выбор того, что попадает в «Недавние»</string>
+    <string name="mod_permission_history_desc">Приложение спрашивает его перед добавлением трека в «Недавние», и мод может его не пропустить. Уже сохранённые записи он не видит и не меняет</string>
+    <string name="mod_permission_gesture">Перехват жестов на экране плеера</string>
+    <string name="mod_permission_gesture_desc">Мод может вместо приложения обрабатывать двойные нажатия, удержания, смахивания и перетаскивание обложки на экране плеера, обложке и тексте песни. Он узнаёт, какой жест вы сделали, но не где был палец</string>
+    <string name="mod_pages_title">Страницы</string>
+    <string name="mod_page_gone">Эта страница больше недоступна. Возможно, мод выключен или больше не может добавлять страницы</string>
+    <string name="mod_page_failed">Не удалось открыть страницу</string>
+    <string name="mod_page_more_failed">Не удалось загрузить остальное</string>
+    <string name="mod_page_preview">Открыть страницу</string>
+    <string name="mod_permission_page">Добавление страниц</string>
+    <string name="mod_permission_page_desc">Может иметь собственные страницы. Их содержимое определяет мод, а рисует приложение. Заголовки пишет мод, поэтому никогда не вводите там пароль от другого приложения</string>
+    <string name="mod_permission_bar">Добавление элементов на Главную, в медиатеку и «Обзор»</string>
+    <string name="mod_permission_bar_desc">Может добавлять кнопки в верхнюю панель этих страниц и вкладки в медиатеку и «Обзор». Лишние уходят в меню и никогда не вытесняют кнопки приложения</string>
+    <string name="mod_page_password_note">Введённое получит «%1$s». Не вводите пароль от другого приложения</string>
 </resources>

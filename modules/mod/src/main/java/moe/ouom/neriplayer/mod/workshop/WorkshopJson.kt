@@ -34,6 +34,7 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
     mod.halt?.let { put("stoppedBecause", mod.haltMessage) }
     put("parts", strings(workshop.bench.parts(mod)))
     put("looks", strings(looks(mod.contributions)))
+    entries(mod.contributions).takeIf { it.isNotEmpty() }?.let { put("pageEntries", strings(it)) }
     val (granted, denied) = mod.manifest.permissions.partition { id -> ModPermission.find(id)?.let(mod::isGranted) == true }
     put("grantedPermissions", strings(granted))
     put("deniedPermissions", strings(denied))
@@ -43,10 +44,15 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
 }
 
 private fun looks(declared: ModContributions): List<String> = with(declared.ui) {
-    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }) +
+    listOfNotNull("background".takeIf { background != null }, "theme".takeIf { theme != null }, "cover motion".takeIf { coverMotion != null }) +
         effects.map { (id, effect) -> "effect $id on ${effect.slot}" } + icons.keys.map { "icon $it" } +
         texts.keys.map { "text $it" } + schedule.map { look -> "schedule " + look.dates.joinToString { if (it.from == it.to) it.from else "${it.from}..${it.to}" } }
 }
+
+/** 用户从哪里能打开它的页面 */
+private fun entries(declared: ModContributions): List<String> =
+    declared.buttons.map { button -> "button ${button.id} in ${button.place}" + button.page?.let { " opens page ${it.page}" }.orEmpty() } +
+        declared.tabs.map { "tab ${it.id} in ${it.place} shows page ${it.page.page}" }
 
 internal fun problems(found: List<ScriptProblem>): JsonArray = buildJsonArray {
     found.forEach { problem ->

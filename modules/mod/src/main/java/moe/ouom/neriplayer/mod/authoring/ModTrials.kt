@@ -20,15 +20,17 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.live.LiveSamples
+import moe.ouom.neriplayer.mod.manifest.GestureKind
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径`、`audio.chain`、`audio.listen` 或钩子的名字 */
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`gesture.地方.手势`、`task.标识`、`server.GET /路径`、`audio.chain`、`audio.listen`、`page.标识`、`bar.标识` 或钩子的名字 */
 class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
-    enum class Kind { Source, Menu, Button, Task, Sound, Hook, Event, Server, Live }
+    enum class Kind { Source, Menu, Button, Gesture, Task, Sound, Hook, Event, Server, Live, Page, Bar }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
@@ -63,6 +65,9 @@ class ModTrials(
             declared.menu.map { ModTrial("menu.${it.id}", it.title, ModTrial.Kind.Menu) } +
             mod.manifest.settings.filter { it.type == ModSettingType.Button }
                 .map { ModTrial("button.${it.key}", it.title, ModTrial.Kind.Button) } +
+            declared.gestures.mapNotNull(GestureSpot::of).map { ModTrial(it.handler, "${it.area.id} ${it.kind.id}", ModTrial.Kind.Gesture) } +
+            declared.pages.map { ModTrial("page.${it.id}", it.title, ModTrial.Kind.Page) } +
+            declared.buttons.filter { it.page == null }.map { ModTrial("bar.${it.id}", it.title, ModTrial.Kind.Bar) } +
             declared.tasks.map { ModTrial("task.${it.id}", it.id, ModTrial.Kind.Task) } +
             declared.server?.routes?.ifEmpty { listOf("GET /") }.orEmpty().map { ModTrial("server.$it", it, ModTrial.Kind.Server) } +
             listOf(ModTrial(SOUND, SOUND, ModTrial.Kind.Sound)).filter { declared.audio.isNotEmpty() } +
@@ -122,11 +127,20 @@ class ModTrials(
         ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
         ModTrial.Kind.Live -> playSamples(modId, given, trigger)
         ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+        ModTrial.Kind.Gesture -> gesture(modId, trial, given, trigger)
+        ModTrial.Kind.Bar -> JsonNull.also { manager.pressBar(modId, trial.key.removePrefix("bar."), trigger) }
+        ModTrial.Kind.Page -> manager.pages.look(modId, trial.key.removePrefix("page."), given, trigger)
         else -> {
             val song = chosen(modId, given) ?: playing ?: sampleSong
             if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
             else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
         }
+    }
+
+    private suspend fun gesture(modId: String, trial: ModTrial, given: JsonObject, trigger: ModTrigger): JsonElement {
+        val spot = checkNotNull(manager.find(modId)?.contributions?.gestures?.mapNotNull(GestureSpot::of)?.find { it.handler == trial.key })
+        val direction = (given["direction"] as? JsonPrimitive)?.content ?: "next"
+        return manager.runGesture(modId, spot, direction.takeIf { spot.kind == GestureKind.Drag }, trigger)
     }
 
     /** 写了平台和编号的，和模组自己把歌交给应用时一样认 */
