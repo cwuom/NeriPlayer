@@ -2,10 +2,8 @@ package moe.ouom.neriplayer.mod
 
 import java.io.File
 import java.io.IOException
-import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,12 +25,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
@@ -48,7 +43,6 @@ import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModAttention
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
-import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPlatforms
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
@@ -97,6 +91,7 @@ import moe.ouom.neriplayer.mod.runtime.ModRuntime
 import moe.ouom.neriplayer.mod.runtime.ModRuntimeEvents
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.runtime.ModTasks
+import moe.ouom.neriplayer.mod.runtime.boot
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.pack.AssetOperations
 import moe.ouom.neriplayer.mod.pack.ModCode
@@ -105,9 +100,6 @@ import moe.ouom.neriplayer.mod.pack.ModWords
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.pack.StoredCode
 import moe.ouom.neriplayer.mod.sandbox.IsolateScript
-import moe.ouom.neriplayer.mod.sandbox.ModIsolate
-import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
-import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.sound.ModSound
 import moe.ouom.neriplayer.mod.sound.SoundOperations
@@ -126,32 +118,6 @@ import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
-import okhttp3.OkHttpClient
-
-/** 模组登录会话的加密存储，由宿主提供 */
-interface ModSessionVault {
-    fun read(modId: String): String?
-
-    /** 没能写进磁盘时抛出 IOException。退出登录要等它确认，不能只是界面上看起来退出了 */
-    fun write(modId: String, session: String?)
-}
-
-class ModEnvironment internal constructor(
-    val directory: File,
-    val scope: CoroutineScope,
-    val httpClient: OkHttpClient,
-    val services: ModHostServices,
-    val vault: ModSessionVault,
-    val appVersion: String,
-    val language: () -> String,
-    val readRuntimeScript: (String) -> String,
-    val bundle: BundledMods,
-    internal val connector: SandboxConnector,
-    val now: () -> Long,
-    val clock: () -> Clock = Clock::systemDefaultZone,
-    val tunnelled: () -> Boolean = { false },
-    val ports: ModPorts = ModPorts.Local
-)
 
 /** 模组系统对应用其余部分的唯一门面 */
 class ModManager internal constructor(private val environment: ModEnvironment) {
@@ -847,43 +813,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     private suspend fun loadBoot(modId: String): IsolateBoot = withContext(Dispatchers.IO) {
         val mod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
-        val code = code(mod)
-        val script = code.script
-        val runtimeScripts = if (mod.manifest.kind == ModKind.Lx) LX_RUNTIME else MOD_RUNTIME
-        IsolateBoot(
-            bootJson = bootJson(mod, code).toString(),
-            scripts = runtimeScripts.map { IsolateScript("neri:$it", environment.readRuntimeScript(it)) } +
-                IsolateScript(PackPaths.ENTRY, script),
-            // 洛雪脚本不是模块，按模块执行会多出严格模式，有些就跑不起来了
-            files = code.importable().takeIf { mod.manifest.kind == ModKind.Neri }
-        )
-    }
-
-    private fun bootJson(mod: InstalledMod, code: ModCode): JsonObject = buildJsonObject {
-        val manifest = mod.manifest
-        put("hostApi", ModManifestParser.API_LEVEL)
-        put("api", manifest.api)
-        put("appVersion", environment.appVersion)
-        put("language", environment.language())
-        put("minimumInterval", ModIsolate.MINIMUM_INTERVAL_MILLIS)
-        putJsonObject("mod") {
-            put("id", manifest.id)
-            put("name", manifest.name)
-            put("version", manifest.version)
-        }
-        put("settings", JsonObject(settingValues(mod.id)))
-        if (mod.isPackage) {
-            putJsonArray("files") { mod.files.forEach(::add) }
-            putJsonObject("words") { ModWords.read(code, environment.language()).forEach { (key, text) -> put(key, text) } }
-        }
-        if (manifest.kind == ModKind.Lx) putJsonObject("script") {
-            put("name", manifest.name)
-            put("description", manifest.description)
-            put("version", manifest.version)
-            put("author", manifest.author)
-            put("homepage", manifest.homepage)
-            put("rawScript", code.script)
-        }
+        environment.boot(mod, code(mod), settingValues(modId))
     }
 
     private fun settingValues(modId: String): Map<String, JsonPrimitive> {
@@ -987,8 +917,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
         /** 闲置后第一帧要先把脚本启动起来 */
         private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
-        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "surfaces.js", "source.js", "neri.js")
-        private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000
         private const val BUSY_IDLE_MILLIS = 10L * 60 * 1000
