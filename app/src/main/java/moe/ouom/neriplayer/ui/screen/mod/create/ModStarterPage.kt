@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
 import moe.ouom.neriplayer.ui.screen.mod.ModRow
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModAssistantDialog
+import moe.ouom.neriplayer.ui.screen.mod.editor.packageOf
 import moe.ouom.neriplayer.ui.screen.mod.editor.rememberAnswerPaster
 import moe.ouom.neriplayer.ui.screen.mod.icon.wide
 import moe.ouom.neriplayer.ui.screen.mod.modPermissionIcon
@@ -119,7 +120,7 @@ private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, M
     item(key = "assistant") {
         var asking by remember { mutableStateOf(false) }
         ModShortcutCard(Icons.Outlined.Forum, CoreCommonR.string.mod_create_assistant, CoreCommonR.string.mod_create_assistant_desc) { asking = true }
-        if (asking) ModAssistantDialog(context = null, onAnswer = { source -> onStart(nameOf(source), ModPackage.ofScript(source)) }) { asking = false }
+        if (asking) ModAssistantDialog(context = null, onAnswer = { startWith(it, onStart) }) { asking = false }
     }
     item(key = "mcp") {
         var connecting by remember { mutableStateOf(false) }
@@ -127,9 +128,16 @@ private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, M
         if (connecting) ListeningMcpDialog(AppContainer.settingsRepo) { connecting = false }
     }
     item(key = "paste") {
-        val paste = rememberAnswerPaster { source -> onStart(nameOf(source), ModPackage.ofScript(source)) }
+        val paste = rememberAnswerPaster { startWith(it, onStart) }
         ModShortcutCard(Icons.Outlined.ContentPaste, CoreCommonR.string.mod_create_paste, CoreCommonR.string.mod_create_paste_desc, paste)
     }
+}
+
+/** AI 的回答里没有代码时返回 false */
+private fun startWith(answer: String, onStart: (String, ModPackage) -> Unit): Boolean {
+    val code = packageOf(answer) ?: return false
+    onStart(nameOf(code.script), code)
+    return true
 }
 
 @Composable
