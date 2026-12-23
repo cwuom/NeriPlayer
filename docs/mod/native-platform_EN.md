@@ -314,7 +314,7 @@ const toCard = (user) => ({
 })
 ```
 
-`badge` is the small mark next to the name, and you choose the words. With `expiresAt` the app removes it when the time comes, so an expired membership is not shown forever. It is in milliseconds. If your server sends a date as text, convert it with `Date.parse()`. When people renew their membership somewhere else, `neri.account.update()` puts in the new one. The example does this whenever Library is opened, because that request is sent anyway.
+`badge` is the small mark next to the name, and you choose the words. With `expiresAt` the app removes it when the time comes, so an expired membership is not shown forever. Both milliseconds and a date such as `2027-01-02T00:00:00Z` work. When people renew their membership somewhere else, `neri.account.update()` puts in the new one. The example does this whenever Library is opened, because that request is sent anyway.
 
 Without a sign-in, `playlists` returns an empty list and does not throw. The app can tell that a sign-in is needed and shows the button for it.
 

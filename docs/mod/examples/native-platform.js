@@ -134,7 +134,7 @@ const toCard = (user) => ({
   avatarUrl: user.photo,
   detail: `${user.followers} 位粉丝`,
   badge: user.plan?.name ?? null,
-  // 毫秒。写成日期文字的不认，标记就一直不会消失
+  // 毫秒，或者 '2027-01-02T00:00:00Z' 这样的日期。到了以后应用自己把标记拿掉
   expiresAt: user.plan?.until ?? null,
 })
 
