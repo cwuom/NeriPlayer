@@ -116,6 +116,7 @@ neri.downloads.delete
 neri.collect
 neri.ui
 neri.ui.toast
+neri.ui.snackbar
 neri.ui.dialog
 neri.ui.progress
 neri.ui.copy
@@ -221,7 +222,9 @@ feature ui.theme
 feature ui.coverMotion
 feature ui.schedule
 feature ui.toast
+feature ui.snackbar
 feature ui.dialog
+feature ui.dialog.blocks
 feature ui.sheet
 feature ui.progress
 feature ui.share

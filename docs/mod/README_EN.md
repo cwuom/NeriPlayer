@@ -79,6 +79,7 @@ The mods that come with the app are written with the same API, and [their source
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
 | [playlist-helper.js](./examples/playlist-helper.js) | Sheets, choices, forms, progress, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
+| [add-with-undo.js](./examples/add-with-undo.js) | Blocks of a page inside a dialog that change while you choose, and a snackbar with a chance to undo | Add menu items, Show dialogs, Pages, Show messages, See and change playlists |
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
@@ -131,6 +132,8 @@ The mods that come with the app are written with the same API, and [their source
 | Double taps, long presses and swipes on the player page and the lyrics, dragging the cover | `neri.gesture` | `ui.gesture` |
 | Open the player, the cover in full screen, the lyrics or the queue after a tap | `neri.ui.show` | None |
 | Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
+| Switches, lists, charts and other blocks inside a dialog that change while the user taps | `blocks` of `neri.ui.dialog`, see the [guide](./guide_EN.md#blocks-inside-a-dialog) | `ui.dialog`, `ui.page` |
+| Show a bar with a button at the bottom of the screen, for example "Undo" | `neri.ui.snackbar`, see the [guide](./guide_EN.md#snackbars) | `ui.toast` |
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
 | Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
 | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |

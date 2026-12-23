@@ -429,8 +429,8 @@
     },
     {
      "name": "neri.ui.dialog",
-     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }，其中 type 是 choice 的字段可以多选，得到数组。写了 buttons 就得到所点按钮的 value，同时有表单时是 { button, values }。style 是 sheet 时从底部升起。模组的名字一直写在上面，关闭按钮也一直都在：用户关掉时一律得到 null，这一次点击就不能再弹下一个。选项一共最多 500 个，字段最多 20 个，按钮最多两个。写错的值会报错，并说出是哪一个。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }, where a field of type choice can take several picks and gives a list. With buttons: the value of the tapped button, or { button, values } together with a form. style sheet rises from the bottom. The name of the mod and a way to close are always there. Closing always gives null, and that tap cannot open another one. At most 500 options in all, 20 fields and two buttons. A wrong value throws an error that names it.}}",
-     "code": "const pick = await neri.ui.dialog({\n  style: 'sheet',\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', detail: '{{适合睡前|Good before sleep}}', icon: 'DarkMode', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', icon: 'Celebration', value: 'loud' },\n  ],\n})\nconsole.log(pick)",
+     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }，其中 type 是 choice 的字段可以多选，得到数组。写了 buttons 就得到所点按钮的 value，同时有表单时是 { button, values }。写了 blocks 时中间是页面的内容块，能边点边变，还要有权限 ui.page；写了 id 的控件和表单一样合成回答，脚本也可以用 page.back(回答) 自己关掉。style 是 sheet 时从底部升起。模组的名字一直写在上面，关闭按钮也一直都在：用户关掉时一律得到 null，这一次点击就不能再弹下一个。选项一共最多 500 个，字段最多 20 个，按钮最多两个。写错的值会报错，并说出是哪一个。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }, where a field of type choice can take several picks and gives a list. With buttons: the value of the tapped button, or { button, values } together with a form. With blocks: blocks of a page in the middle, which may change while the user taps and also need ui.page. Controls with an id form the answer like a form does, and the script can close it with page.back(answer). style sheet rises from the bottom. The name of the mod and a way to close are always there. Closing always gives null, and that tap cannot open another one. At most 500 options in all, 20 fields and two buttons. A wrong value throws an error that names it.}}",
+     "code": "const pick = await neri.ui.dialog({\n  style: 'sheet',\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', detail: '{{适合睡前|Good before sleep}}', icon: 'DarkMode', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', icon: 'Celebration', value: 'loud' },\n  ],\n})\nif (pick) console.log(await neri.ui.dialog({\n  title: '{{听多久|For how long}}',\n  blocks: (page) => [\n    {\n      type: 'slider', id: 'minutes', title: '{{分钟|Minutes}}', min: 10, max: 90, step: 10, value: 40,\n      onChange: (value) => page.update('about', { text: `{{大约 ${value / 5} 首|About ${value / 5} songs}}` }),\n    },\n    { type: 'text', id: 'about', text: '{{大约 8 首|About 8 songs}}' },\n  ],\n}))",
      "run": true
     },
     {
@@ -443,6 +443,12 @@
      "name": "neri.ui.toast",
      "more": "{{最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。播放事件和定时器里也能用。|At most 200 characters. The name of the mod is put in front, so the user knows who sent it. Works in events and timers too.}}",
      "code": "await neri.ui.toast('{{已完成|Done}}')",
+     "run": true
+    },
+    {
+     "name": "neri.ui.snackbar",
+     "more": "{{想让用户马上能反悔或者去看一眼时用它，只是说一声就用 toast。文字最多 200 个字，前面带上模组的名字。所有模组一共只显示一条，按先后排队，一个模组最多排 4 条，每小时最多 120 条。应用没开在眼前时不显示，马上得到 dismissed。按钮写 onClick、page 或 url 里的一个，点了以后还能接着弹窗或打开页面。播放事件和定时器里也能用。|For a chance to undo or to have a look. Use toast when there is nothing to tap. At most 200 characters, with the name of the mod in front. Only one is on screen for all mods together, the others wait in order: at most 4 of one mod, and 120 an hour. When the app is not on screen nothing is shown and the answer is dismissed at once. The button takes one of onClick, page and url, and a dialog or a page may follow it. Works in events and timers too.}}",
+     "code": "const end = await neri.ui.snackbar({\n  text: '{{移出了 3 首|Removed 3 songs}}',\n  icon: 'QueueMusic',\n  tone: 'success',\n  action: { title: '{{撤销|Undo}}', onClick: () => neri.ui.toast('{{放回去了|They are back}}') },\n  duration: 'long',\n})\nconsole.log(end)",
      "run": true
     },
     {

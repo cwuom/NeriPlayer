@@ -864,6 +864,27 @@ await neri.ui.toast('已完成')
 
 `onClick` 出错时，应用知道原因的会用界面的语言直接告诉用户：缺哪项权限，没有登录哪个平台，模组没有在运行，没有按时回应，登录过期了，或者登录刚刚续好、请再试一次。别的错误显示“模组「名字」没能完成这个操作”。`error.code` 是 `declined` 时什么都不显示，因为用户知道是自己没同意。不管哪一种，原因都写进模组的日志。[设置里的按钮](#按钮)也一样。
 
+### 提示条
+
+权限：`ui.toast`。想让用户马上能反悔，或者去看一眼时用它；只是说一声用 `neri.ui.toast` 就够了。
+
+```js
+const end = await neri.ui.snackbar({
+  text: `移出了 ${songs.length} 首`,
+  icon: 'QueueMusic',                      // 可以不写，写法和弹窗的图标一样
+  tone: 'success',                         // normal、success、warning、error，决定图标的颜色
+  action: { title: '撤销', onClick: () => neri.library.add(id, songs) },
+  duration: 'long',                        // short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒
+})
+```
+
+它出现在屏幕底部、迷你播放器上面，打开着页面、播放页、面板和弹窗时也看得见，不挡住别的操作。前面带着模组的名字，用户在系统里要求多留点时间时停留得更久。
+
+- **结果**：`end` 是 `'action'`（点了按钮）、`'dismissed'`（划掉了，或者应用没开在眼前）或者 `'timeout'`（时间到了）。应用在后台时不显示，马上得到 `'dismissed'`。
+- **按钮**：只能有一个，最多 20 个字。写 `onClick`、`page`（打开自己的一页，可以带 `params`）或者 `url`（打开网页，要有 `ui.share`，先给用户看网址）。点了它就算用户刚操作过，`onClick` 里可以接着弹窗。
+- **排队**：所有模组一共只显示一条，按先后来，前一条没了才轮到下一条。一个模组最多排 4 条，每小时最多 120 条，超过时报错。用户在回答权限询问时，提示条等他答完再出来。
+- 播放事件和定时器里也能用，但不要拿它播报每一首歌。
+
 ### 播放页上的手势
 
 权限：`ui.gesture`。
@@ -953,6 +974,35 @@ if (answer?.button === 'remove') await remove(answer.values.songs)
 - **图标**：除了名字，也可以像 `neri.ui.icon` 那样写路径或者 `{ layers: […] }`。自带的名字有 `MusicNote`、`Album`、`Headphones`、`GraphicEq`、`Mic`、`Radio`、`Speaker`、`Piano`、`Nightlife`、`LibraryMusic`、`QueueMusic`、`Lyrics`、`PlayCircle`、`Equalizer`、`Podcasts`、`Home`、`Cottage`、`Explore`、`Search`、`Public`、`Settings`、`Tune`、`Extension`、`Code`、`Terminal`、`Storage`、`Cloud`、`Download`、`Link`、`Translate`、`Subtitles`、`FilterAlt`、`SwapHoriz`、`History`、`Timer`、`Person`、`Folder`、`Bookmark`、`Build`、`Info`、`Warning`、`CheckCircle`、`Add`、`Delete`、`Edit`、`Share`、`Sync`、`Palette`、`Brush`、`Wallpaper`、`Image`、`Favorite`、`Star`、`WbSunny`、`DarkMode`、`AcUnit`、`WaterDrop`、`Air`、`Bolt`、`LocalFireDepartment`、`Eco`、`LocalFlorist`、`Park`、`Landscape`、`Waves`、`Celebration`、`Cake`、`CardGiftcard`、`EmojiEvents`、`SportsEsports`、`Casino`、`Coffee`、`Icecream`、`Pets`、`RocketLaunch`、`Flight`、`Sailing`、`Anchor`、`Diamond`、`Lightbulb`、`Mood`。编辑器的图标库里看得到它们的样子。
 
 写错的地方会直接报错，说清楚哪里不对，不会显示半个弹窗。
+
+#### 在弹窗里放内容块
+
+权限：`ui.dialog` 和 `ui.page`。`blocks` 把[页面](./pages.md)的内容块放进弹窗或面板，点了马上能变，列表能一直往下取。
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',
+  title: '放进哪个歌单',
+  confirm: '放进去',
+  blocks: (page) => [
+    {
+      type: 'select', id: 'playlist', title: '歌单',
+      options: playlists.map((it) => ({ title: it.title, value: it.id })),
+      onChange: async (id) => page.update('about', { text: `里面有 ${(await neri.library.songs(id)).length} 首` }),
+    },
+    { type: 'text', id: 'about', text: '先选一个歌单' },
+  ],
+})
+if (answer?.playlist) await neri.library.add(answer.playlist, song)
+```
+
+- `blocks` 可以是数组，也可以是函数。函数拿到的 `page` 和页面里的一样，有 `update`、`refresh`、`interval`、`state`；它可以是异步的，内容还没来时显示转圈，确认按钮也点不了，没取到时能重试。
+- **回答**：自己写了 `id` 的开关、滑块、输入框、标签和选择合成 `{ id: 内容 }`，和 `fields` 的内容放在一起；写了 `buttons` 时是 `{ button, values }`。没有这样的控件就得到 `true`。
+- **自己关掉**：`page.back(回答)` 关掉弹窗并交出回答，不写回答时得到 `null`。这样关掉不算用户拒绝，还能接着弹下一个。
+- 按钮的 `onClick` 里可以再弹一个普通的弹窗问一句，它叠在上面。带 `blocks` 的弹窗一个模组同时只能开一个。
+- 从里面打开自己的一页或者放一首歌时，弹窗先收起来，得到 `null`。
+
+`title`、`message`、`fields`、`items` 和 `buttons` 照常能一起用，内容块在说明文字下面、表单上面。
 
 ### 进度
 
