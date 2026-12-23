@@ -2,17 +2,28 @@
 
 package moe.ouom.neriplayer.core.player.playback
 
+import android.app.Application
+import android.content.Context
+import android.os.Looper
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
+import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
+import moe.ouom.neriplayer.core.player.lyrics.floating.island.SideLyricsIslandView
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,8 +33,13 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowWindowManagerImpl
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import java.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +101,34 @@ class PlayerManagerBufferedSeekTest {
             manager.seekTo(350_000L)
 
             assertNotNull(manager.urlRefresh.inFlightSemantics())
+        }
+    }
+
+    @Test fun seekingToTheLastReportedPositionStillMovesAPausedIsland() = runTest {
+        withPlayback {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val overlay = FloatingLyricsOverlayManager
+            ShadowSettings.setCanDrawOverlays(true)
+            overlay.initialize(app)
+            try {
+                overlay.updatePreferences(
+                    FloatingLyricsPreferences(enabled = true, sideIsland = FloatingLyricsSideIsland(enabled = true))
+                )
+                overlay.updateContent(FloatingLyricsContent(songKey = "song", lyric = "这一句"))
+                overlay.updateLyricClock(120_000L, isPlaying = true, speed = 1f)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+                overlay.updateLyricClock(120_000L, isPlaying = false, speed = 1f)
+                val windows = Shadow.extract<ShadowWindowManagerImpl>(app.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                val island = windows.views.single() as SideLyricsIslandView
+                assertEquals(124_000L, island.clock.positionAt(SystemClock.elapsedRealtime()))
+
+                manager.seekTo(120_000L)
+
+                assertEquals(120_000L, manager.playbackPositionFlow.value)
+                assertEquals(120_000L, island.clock.positionAt(SystemClock.elapsedRealtime()))
+            } finally {
+                overlay.release()
+            }
         }
     }
 
