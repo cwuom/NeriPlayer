@@ -24,6 +24,10 @@ neri.settings.get
 neri.settings.all
 neri.settings.onChange
 neri.settings.onClick
+neri.settings.request
+neri.permissions
+neri.permissions.state
+neri.permissions.request
 neri.account
 neri.account.session
 neri.account.state
@@ -77,6 +81,8 @@ neri.audio.clear
 neri.audio.state
 neri.audio.listen
 neri.audio.listenState
+neri.player.volume
+neri.player.setVolume
 neri.library
 neri.library.playlists
 neri.library.songs
@@ -113,6 +119,7 @@ neri.ui.dialog
 neri.ui.copy
 neri.ui.open
 neri.ui.share
+neri.ui.vibrate
 neri.ui.background
 neri.ui.effect
 neri.ui.text
@@ -203,6 +210,10 @@ feature history
 feature downloads
 feature collect
 feature platform.collections
+feature permissions
+feature settings.request
+feature ui.vibrate
+feature player.volume
 feature crypto
 feature bytes
 feature zlib
@@ -263,6 +274,8 @@ permission ui.text
 permission history.read
 permission downloads.read
 permission downloads.write
+permission ui.vibrate
+permission player.volume
 
 setting switch
 setting select

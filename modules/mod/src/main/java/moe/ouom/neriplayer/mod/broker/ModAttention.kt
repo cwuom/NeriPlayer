@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 谁让模组运行这一次的 */
@@ -12,7 +13,10 @@ internal enum class ModTrigger {
     Tap,
 
     /** AI 工具在试运行，没有人碰过手机。可以弹窗，因为每个弹窗都等用户回答，但不能动剪贴板和分享 */
-    Trial
+    Trial;
+
+    /** 缺权限时可以问的人。试运行不问，不然 AI 工具能一遍遍地让权限询问跳出来 */
+    fun caller(): ModCaller? = if (this == Tap) ModCaller(tapped = true) else null
 }
 
 /**

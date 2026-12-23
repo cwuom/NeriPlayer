@@ -34,7 +34,7 @@
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
   ])
@@ -642,6 +642,14 @@
       onClick: (key, handler) => {
         handlers.set(`button.${requireText(key, 'setting key')}`, () => requireFunction(handler, 'handler')())
       },
+      /** 请用户打开一个 type 是 switch 的设置项，返回它现在是不是开着 */
+      request: (key, reason) => call('settings.request', { key: String(key), reason: String(reason ?? '') }),
+    },
+    permissions: {
+      /** 'granted' 开着，'denied' 关着，'blocked' 关着而且用户选了不再提示 */
+      state: (id) => call('permissions.state', { id: String(id) }),
+      /** 请用户打开一项权限，返回它现在是不是开着。不该问的时候不会弹出来，直接返回 false */
+      request: (id, reason) => call('permissions.request', { id: String(id), reason: String(reason ?? '') }),
     },
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
@@ -713,6 +721,9 @@
       playSongs: (songs, index = 0) => call('player.playSongs', { songs: listOf(songs), index: Math.trunc(Number(index)) }),
       enqueue: (songs, options = {}) => call('player.enqueue', { songs: listOf(songs), next: options.next === true }),
       skipTo: (index) => call('player.skipTo', { index: Math.trunc(Number(index)) }),
+      /** 媒体音量，0 到 1 */
+      volume: () => call('player.volume'),
+      setVolume: (value) => call('player.setVolume', { value: Number(value) }),
     },
     audio: {
       chain: setChain,
@@ -748,6 +759,7 @@
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
       share: (text) => call('ui.share', { text: String(text) }),
+      vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
       background: (definition) => {
         ui.background = definition ?? null
         publish()

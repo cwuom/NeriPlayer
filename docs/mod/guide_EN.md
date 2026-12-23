@@ -146,7 +146,7 @@ neri.settings.onClick('clear', async () => {
 })
 ```
 
-Once the user has tapped the button, the function can use [dialogs and sharing](#dialogs).
+Once the user has tapped the button, the function can use [dialogs and sharing](#dialogs), or [ask them to turn on a switch](#asking-for-a-permission-or-an-option).
 
 ## 4. Network access
 
@@ -433,6 +433,10 @@ await neri.player.setSpeed(1.25)    // 0.25 to 4
 await neri.player.playSongs(songs, 0)              // replace the queue and start at this song
 await neri.player.enqueue(song, { next: true })    // right after the current song. Without next, at the end
 await neri.player.skipTo(3)
+
+// Permission: player.volume
+const volume = await neri.player.volume()          // the media volume, 0 to 1
+await neri.player.setVolume(volume / 2)            // returns the volume now
 ```
 
 Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called. `playedMs` is the time really played, without pauses and seeking, so it suits statistics.
@@ -442,6 +446,8 @@ The times in `lyrics.line` and `lyrics.word` are positions in the song and inclu
 `audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result. It describes the whole song. To follow the sound of the moment use `neri.audio.listen`, see [Moving with the sound](./audio-live_EN.md).
 
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
+
+This is the volume the volume keys change. Phones change it in steps, so the result may differ a little from what you passed. Lowering always works. Raising adds at most a tenth, once per second for all mods together, and a change that comes too soon has no effect and returns the volume as it was. To go up a lot, add a step every second or so. Every change goes to the log. While the music plays on another device the call fails.
 
 ### The user's playlists
 
@@ -791,6 +797,46 @@ Dialogs, copying, sharing and opening pages need the user to have just tapped a 
 
 One tap can run for at most 5 minutes, including the time spent waiting for the user.
 
+### Asking for a permission or an option
+
+The user can turn off any permission. When they tapped your menu item or button and it needs one that is off, the app asks them once and goes on after a yes. You write no code for this.
+
+To explain why first, or when you need several, ask ahead:
+
+```js
+if (!await neri.permissions.request('player.volume', 'To turn the volume down slowly')) return
+await neri.player.setVolume(0.2)
+```
+
+You can ask for a switch of your own in the same way. It only works for settings whose `type` is `switch`:
+
+```js
+if (await neri.settings.request('notify', 'To tell you when it is done')) await neri.ui.toast('Done')
+```
+
+Both resolve to whether the item is on now, and show nothing when it already is. The app draws the dialog and describes the permission in its own words. Your reason is shown apart from that, up to 120 characters.
+
+- You can only ask for permissions listed in the manifest. Others fail at once.
+- The first two times the user can allow or refuse. From the third time on they can also choose not to be asked again, and then only they can turn it on, from the details page of the mod.
+- The question appears only while the user waits for you: after a tap on a menu item or button, or on a page of your source (search, playlists, Explore, sign-in). In the latter case each item is asked for once until the app is closed.
+- Events, hooks, scheduled tasks, stream addresses and lyrics never ask. The call fails when the permission is off, and `request` resolves to `false`.
+- After a refusal nothing else is asked for the same tap. No answer within a minute counts as a refusal.
+- `network.lan` is never asked for automatically, so request it yourself.
+
+`neri.permissions.state('player.volume')` only looks: `granted` is on, `denied` is off, and `blocked` is off with the user having chosen not to be asked again.
+
+### Vibration
+
+Permission: `ui.vibrate`. Resolves to whether the phone vibrated.
+
+```js
+await neri.ui.vibrate()              // click, like a button. Also tick, confirm, heavy
+await neri.ui.vibrate(40)            // 40 milliseconds
+await neri.ui.vibrate([60, 80, 60])  // on, off, on
+```
+
+At most 1 second in 9 parts at a time, and 3 seconds within any 10. Beyond that it resolves to `false`. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
+
 ## 10. Icons
 
 Permission: `ui.icon`. Feature name: `ui.icon`.
@@ -1000,7 +1046,7 @@ Users see the same page, so do only what your `@description` says. It holds no c
 { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
 ```
 
-**When a permission is not allowed.** The matching call throws an error whose `error.code` is `denied:` followed by the permission name.
+**When a permission is not allowed.** After a tap on a menu item or button the app [asks the user once](#asking-for-a-permission-or-an-option). When they refuse, or nobody is waiting, the matching call throws an error whose `error.code` is `denied:` followed by the permission name.
 
 ```js
 try {
@@ -1032,6 +1078,9 @@ try {
 | The sound that is playing | At most 30 frames a second, 128 bands and 256 waveform points, see [Moving with the sound](./audio-live_EN.md) |
 | Messages | 200 characters |
 | Dialogs | 500 items, or 20 fields |
+| Reason for asking for a permission | 120 characters |
+| Vibration | 1 second in 9 parts at a time, 3 seconds within 10 |
+| Volume | Raised by at most a tenth, once per second. 10 changes per second in total |
 | Songs handed to the app at a time | 5000 |
 | Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name |
 | Scheduled tasks | 10, every 0.5 to 720 hours |

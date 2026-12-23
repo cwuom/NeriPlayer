@@ -45,6 +45,8 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 internal fun ModAskHost(mods: AppMods = AppContainer.mods) {
     val ask by mods.screen.ask.collectAsStateWithLifecycle()
     ask?.let { ModAskDialog(it) }
+    val consent by mods.screen.consent.collectAsStateWithLifecycle()
+    consent?.let { ModConsentDialog(it) }
 }
 
 /** 样子由应用来画，并且始终写明来自哪个模组，模组没法装成应用自己的提示 */

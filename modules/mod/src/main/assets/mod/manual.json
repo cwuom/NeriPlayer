@@ -363,6 +363,12 @@
      "more": "{{最多 10 万个字符。只能在用户点了菜单或按钮以后用。|At most 100,000 characters. Only after the user tapped a menu item or a button.}}",
      "code": "const { song } = await neri.player.current()\nif (song) await neri.ui.share(`${song.title} - ${song.artist}`)",
      "run": true
+    },
+    {
+     "name": "neri.ui.vibrate",
+     "more": "{{返回有没有震：用户在应用里关掉了震动、手机不会震，或者刚才震得太多时是 false。一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒。系统里关掉触摸震动时也不会震。|Resolves to whether it vibrated: false when the user turned vibration off in the app, the phone cannot vibrate, or there was too much of it just now. At most 1 second in up to 9 parts, and 3 seconds within 10. Stays still when touch vibration is off in the system.}}",
+     "code": "await neri.ui.vibrate('confirm')\nawait neri.ui.vibrate(40)\nawait neri.ui.vibrate([60, 80, 60])",
+     "run": true
     }
    ]
   },
@@ -527,6 +533,18 @@
      "name": "neri.audio.state",
      "more": "{{reason 是没有起作用的原因：none 没有声明，permission 没有权限，full 几个模组加起来太多，idle 没有在播放，offload 声音还由芯片直接解码、马上会换过来，usb 正在用 USB 独占或比特完美输出，cast 正在投放，format 这种格式处理不了，overload 太占处理器已经关掉，unavailable 设备不支持。|reason says why it is not working: none nothing declared, permission not granted, full too many nodes from all mods, idle nothing is playing, offload the chip still decodes by itself and will change over soon, usb exclusive or bit-perfect USB output, cast playing on another device, format cannot be handled, overload switched off because it took too much processor time, unavailable on this device.}}",
      "code": "neri.audio.chain([{ type: 'width', width: 1.3, monoBelow: 120 }])\n\nneri.menu({\n  id: 'check',\n  title: '{{声音效果怎么样了|Check the sound effects}}',\n  onClick: async () => {\n    const { active, reason, cpu } = await neri.audio.state()\n    neri.ui.toast(active ? `{{正在处理|Working}}, ${cpu.toFixed(1)}%` : `{{没有起作用|Not working}}: ${reason}`)\n  },\n})"
+    },
+    {
+     "name": "neri.player.volume",
+     "more": "{{和音量键调的是同一个音量。正在投到别的设备播放时会报错。|The same volume the volume keys change. Fails while the music is playing on another device.}}",
+     "code": "console.log(await neri.player.volume())",
+     "run": true
+    },
+    {
+     "name": "neri.player.setVolume",
+     "more": "{{手机的音量是一格一格的，所以返回的数和传进去的可能差一点。调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。每次调整都写进日志。|Phones change the volume in steps, so the result may differ a little from what you passed. Raising adds at most a tenth, once per second for all mods together. A change that comes too soon has no effect and returns the volume as it was. Every change goes to the log.}}",
+     "code": "const before = await neri.player.volume()\nconst now = await neri.player.setVolume(before / 2)\nconsole.log(`${before} -> ${now}`)",
+     "run": true
     }
    ]
   },
@@ -731,6 +749,40 @@
      "header": [
       "setting {\"key\":\"clear\",\"type\":\"button\",\"title\":\"{{清空记录|Clear records}}\"}"
      ]
+    },
+    {
+     "name": "neri.settings.request",
+     "more": "{{只能用在 type 是 switch 的设置项。已经开着就直接返回 true。什么时候会弹出来、用户可以怎么选，和 neri.permissions.request 一样。|Only for settings of type switch. Resolves to true at once when it is already on. When the question appears and what the user can answer is the same as for neri.permissions.request.}}",
+     "code": "if (await neri.settings.request('notify', '{{做完以后告诉你|To tell you when it is done}}')) console.log('on')",
+     "header": [
+      "setting {\"key\":\"notify\",\"type\":\"switch\",\"title\":\"{{完成后提示我|Tell me when done}}\",\"default\":false}"
+     ],
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "consent",
+   "title": "{{请求权限|Asking for permissions}}",
+   "about": "{{看一项权限开着没有，请用户打开它|See whether a permission is on and ask the user for it}}",
+   "topics": [
+    {
+     "name": "neri.permissions.state",
+     "more": "{{只看，不会打扰用户。blocked 说明用户选了不再提示，再请求也不会弹出来，只能由用户在模组的详情页里打开。|Only looks and never disturbs the user. blocked means the user chose not to be asked again. Another request shows nothing, and only the user can turn it on from the page of the mod.}}",
+     "code": "console.log(await neri.permissions.state('player.volume'))",
+     "header": [
+      "permission player.volume"
+     ],
+     "run": true
+    },
+    {
+     "name": "neri.permissions.request",
+     "more": "{{只能要清单中写过的权限。不写它也行：用户正在用你的模组、用到的权限关着时，应用会自动问一次，同意以后接着做。想先说明原因，或者一次要用好几个时才提前问。|Only for permissions listed in the header. You can also leave it out: when the user is using your mod and it needs a permission that is off, the app asks once and goes on after a yes. Ask ahead to explain why, or when several are needed.}}\n\n{{弹窗的样子和权限的说明都是应用的，reason 单独显示，最多 120 个字。前两次用户可以选同意或拒绝，第三次起还可以选不再提示。只有用户正在等你的时候才会弹：点了你的菜单或按钮，或者打开了你的音源的页面。事件、钩子、定时任务里一律直接返回 false。同一次点击里被拒绝以后不会接着问别的。局域网权限不会自动问，要用它请自己请求。|The app draws the dialog and describes the permission in its own words. Your reason is shown apart from that, up to 120 characters. The first two times the user can allow or refuse, from the third on also choose not to be asked again. The question appears only while the user waits for you: after a tap on a menu item or button, or on a page of your source. Events, hooks and tasks get false at once. After a refusal nothing else is asked for the same tap. The home network permission is never asked automatically, so request it yourself.}}",
+     "code": "const agreed = await neri.permissions.request('player.volume', '{{把音量慢慢调小|To turn the volume down slowly}}')\nif (agreed) await neri.player.setVolume(0.2)",
+     "header": [
+      "permission player.volume"
+     ],
+     "run": true
     }
    ]
   },
@@ -1312,6 +1364,12 @@
     {
      "name": "@permission downloads.write",
      "more": "{{有了它也要每次都由用户在应用的弹窗里同意。|Even with it the user agrees to every download and deletion in a dialog of the app.}}"
+    },
+    {
+     "name": "@permission ui.vibrate"
+    },
+    {
+     "name": "@permission player.volume"
     }
    ]
   }

@@ -146,7 +146,7 @@ neri.settings.onClick('clear', async () => {
 })
 ```
 
-用户点了按钮以后，函数里可以用[弹窗和分享](#弹窗)。
+用户点了按钮以后，函数里可以用[弹窗和分享](#弹窗)，也可以[请他打开一个开关](#请用户打开权限或选项)。
 
 ## 4. 联网
 
@@ -433,6 +433,10 @@ await neri.player.setSpeed(1.25)    // 0.25 到 4
 await neri.player.playSongs(songs, 0)              // 换掉播放队列，从第几首开始
 await neri.player.enqueue(song, { next: true })    // 排在正在播放的后面，不写 next 就加到最后
 await neri.player.skipTo(3)
+
+// 权限：player.volume
+const volume = await neri.player.volume()          // 媒体音量，0 到 1
+await neri.player.setVolume(volume / 2)            // 返回调完以后的音量
 ```
 
 事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。`playedMs` 是真正听了多久，暂停和拖动不算，适合做统计。
@@ -442,6 +446,8 @@ await neri.player.skipTo(3)
 `audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。它说的是整首歌；想跟着此刻的声音走，用 `neri.audio.listen`，见[跟着声音动起来](./audio-live.md)。
 
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
+
+音量和音量键调的是同一个，手机上是一格一格的，所以返回的数和传进去的可能差一点。调低随时可以；调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。想调高很多就隔一秒多加一次。每次调整都写进日志。正在投到别的设备播放时会报错。
 
 ### 用户的歌单
 
@@ -791,6 +797,46 @@ const opened = await neri.ui.open('https://example.com/')   // 先给用户看�
 
 点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 
+### 请用户打开权限或选项
+
+用户可以关掉任何一项权限。他点了你的菜单或按钮，而你用到的权限关着时，应用会自动问他一次，同意以后接着做，你不用写任何代码。
+
+想先说明原因，或者一次要用好几项，就提前问：
+
+```js
+if (!await neri.permissions.request('player.volume', '把音量慢慢调小')) return
+await neri.player.setVolume(0.2)
+```
+
+自己的开关也可以这样问，只能用在 `type` 是 `switch` 的设置项：
+
+```js
+if (await neri.settings.request('notify', '做完以后告诉你')) await neri.ui.toast('已完成')
+```
+
+两个函数都返回这一项现在是不是开着，已经开着就不会弹出来。弹窗的样子和权限的说明都由应用决定，你写的原因单独显示，最多 120 个字。
+
+- 只能要清单里写过的权限，没写的直接报错。
+- 前两次用户可以选同意或拒绝，第三次起还可以选不再提示。选了以后只能由他自己在模组的详情页里打开。
+- 用户正在等你的时候才会弹：点了菜单或按钮，或者打开了你的音源的页面（搜索、歌单、探索、登录）。后一种情况下，同一项从打开应用到关掉只问一次。
+- 事件、钩子、定时任务、取播放地址和歌词时都不会弹，权限关着就直接报错。`request` 在这些地方返回 `false`。
+- 同一次点击里被拒绝以后，不会再问第二项。一分钟没有回答算拒绝。
+- `network.lan` 不会自动问，要用它请自己请求。
+
+`neri.permissions.state('player.volume')` 只看不问：`granted` 是开着，`denied` 是关着，`blocked` 是关着而且用户选了不再提示。
+
+### 震动
+
+权限：`ui.vibrate`。返回有没有震。
+
+```js
+await neri.ui.vibrate()              // click，像按下按钮。另有 tick、confirm、heavy
+await neri.ui.vibrate(40)            // 40 毫秒
+await neri.ui.vibrate([60, 80, 60])  // 震、停、震
+```
+
+一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒，超过时返回 `false`。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+
 ## 10. 图标
 
 权限：`ui.icon`。能力名：`ui.icon`。
@@ -1000,7 +1046,7 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
 ```
 
-**权限没给时怎么办。** 对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
+**权限没给时怎么办。** 用户点了菜单或按钮时应用会先[问他一次](#请用户打开权限或选项)。他拒绝，或者没有人在等时，对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
 
 ```js
 try {
@@ -1032,6 +1078,9 @@ try {
 | 正在播放的声音 | 每秒最多 30 帧，128 段频谱，256 个波形点，见[跟着声音动起来](./audio-live.md) |
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
+| 请求权限的原因 | 120 个字符 |
+| 震动 | 一次 1 秒、9 段；10 秒里 3 秒 |
+| 音量 | 调高一次最多十分之一，每秒 1 次；一共每秒 10 次 |
 | 一次交给应用的歌 | 5000 首 |
 | 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符 |
 | 定时任务 | 10 件，间隔 0.5 到 720 小时 |

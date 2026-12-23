@@ -17,6 +17,7 @@
 - `sandbox`：独立进程里运行脚本的一侧，不含任何权限判断
 - `runtime`：主进程这一侧的会话、超时、闲置关闭和日志
 - `broker`：核对权限，代模组联网和存取数据。**所有权限都只在这里判断**
+- `consent`：权限或选项关着时，决定要不要问用户，记住问过几次
 - `store`：安装信息、脚本文件和动效试运行记录
 - `audio`：把模组的歌曲、播放地址和歌词转换成应用的模型，兼容洛雪音源
 - `ui`：把各个模组的背景、动效、图标、主题色和文字合成一份
@@ -53,6 +54,7 @@
 - `sandbox`: the side that runs scripts in a separate process. It makes no permission decisions
 - `runtime`: sessions, timeouts, idle shutdown and logs on the main-process side
 - `broker`: checks permissions, and performs requests and storage for mods. **Permissions are decided here and nowhere else**
+- `consent`: decides whether to ask the user about a permission or option that is off, and remembers how often it did
 - `store`: installation records, script files and the ledger of effects on trial
 - `audio`: converts songs, stream addresses and lyrics from mods into the app's models, including LX Music sources
 - `ui`: merges backgrounds, effects, icons, theme colors and texts from all mods

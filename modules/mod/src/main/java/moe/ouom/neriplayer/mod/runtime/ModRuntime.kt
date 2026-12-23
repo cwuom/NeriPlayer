@@ -5,6 +5,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,7 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
@@ -52,6 +54,9 @@ class ModCallException(
     /** 出错的是脚本的第几行，从 1 开始 */
     val line: Int? = null
 ) : IOException(message) {
+    /** 写进日志时跟在说明后面，编辑器认得这种写法 */
+    internal val place: String get() = line?.let { "\n    at mod.js:$it" }.orEmpty()
+
     /** 缺的是哪项权限 */
     val missing: ModPermission? get() = after(DENIED)?.let(ModPermission::find)
 
@@ -135,13 +140,16 @@ internal class ModRuntime(
         withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
-    /** [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉 */
+    /**
+     * [caller] 是正等着结果的人，没有人等时为空，这次调用引出的请求就不会弹出询问。
+     * [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉
+     */
     suspend fun invoke(
-        modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
+        modId: String, name: String, value: JsonElement, timeoutMillis: Long, caller: ModCaller? = null, ownRequests: Boolean = false
     ): JsonElement {
         val cause = TraceCause(name, trial = currentCoroutineContext()[TraceTrial] != null)
         return traces.call(modId, cause, value) {
-            withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests, cause) }
+            withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, Call(cause, caller), ownRequests) }
                 ?: throw ModTimeoutException("no answer within ${timeoutMillis / 1000} s")
         }
     }
@@ -253,8 +261,7 @@ internal class ModRuntime(
 
     private inner class Session(val modId: String, val sandbox: Sandbox) : IsolateOutbox {
         val started = CompletableDeferred<Unit>()
-        private val calls = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
-        private val causes = ConcurrentHashMap<Int, TraceCause>()
+        private val calls = ConcurrentHashMap<Int, Call>()
         private val requests = ConcurrentHashMap<Long, Request>()
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
@@ -266,7 +273,7 @@ internal class ModRuntime(
 
         fun close(cause: IOException) {
             started.completeExceptionally(cause)
-            calls.values.forEach { it.completeExceptionally(cause) }
+            calls.values.forEach { it.answer.completeExceptionally(cause) }
             calls.clear()
             cancelRequests()
             traces.sessionEnded(modId)
@@ -281,24 +288,21 @@ internal class ModRuntime(
             sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
         }
 
-        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean, cause: TraceCause): JsonElement {
+        suspend fun invoke(name: String, value: JsonElement, call: Call, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
-            val answer = CompletableDeferred<JsonElement>()
-            calls[id] = answer
-            causes[id] = cause
+            calls[id] = call
             try {
                 sandbox.deliver(modId, "invoke", buildJsonObject {
                     put("id", id)
                     put("name", name)
                     put("value", value)
                 }.toString())
-                return answer.await()
+                return call.answer.await()
             } catch (left: CancellationException) {
                 if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
                 throw left
             } finally {
                 calls.remove(id)
-                causes.remove(id)
                 touch()
             }
         }
@@ -345,7 +349,7 @@ internal class ModRuntime(
         }
 
         private fun reply(message: JsonObject) {
-            val answer = calls.remove(message.long("id")?.toInt() ?: return) ?: return
+            val answer = calls.remove(message.long("id")?.toInt() ?: return)?.answer ?: return
             if (message.primitive("ok")?.booleanOrNull == true) {
                 answer.complete(message["value"] ?: JsonNull)
             } else {
@@ -366,7 +370,9 @@ internal class ModRuntime(
             }
             val input = message["value"] ?: JsonNull
             val cause = causeOf(message)
-            val job = scope.launch(start = CoroutineStart.LAZY) {
+            // 编号由脚本带回来，它最多只能指向这个模组自己还没答完的调用
+            val caller = message.long("call")?.toInt()?.let(calls::get)?.caller
+            val job = scope.launch(caller ?: EmptyCoroutineContext, start = CoroutineStart.LAZY) {
                 try {
                     val permission = broker.permissionOf(operation)
                     settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input) }, null)
@@ -399,8 +405,8 @@ internal class ModRuntime(
 
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
         private fun causeOf(message: JsonObject): TraceCause? {
-            val call = message.long("call") ?: return causes.values.singleOrNull()
-            return causes[call.toInt()]
+            val call = message.long("call") ?: return calls.values.singleOrNull()?.cause
+            return calls[call.toInt()]?.cause
         }
 
         private fun isCurrent(): Boolean = sessions[modId] === this
@@ -419,6 +425,11 @@ internal class ModRuntime(
 
     /** [call] 是发出这个请求的那次调用，0 表示不属于任何一次 */
     private class Request(val job: Job, val call: Int)
+
+    /** 还没有答完的一次调用 */
+    private class Call(val cause: TraceCause, val caller: ModCaller?) {
+        val answer = CompletableDeferred<JsonElement>()
+    }
 
     private companion object {
         const val TAG = "ModRuntime"

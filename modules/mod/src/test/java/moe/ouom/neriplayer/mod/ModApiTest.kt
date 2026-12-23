@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -103,6 +104,20 @@ class ModApiTest {
         harness.install(neri("neri.ui.dialog('打扰一下').catch((error) => console.log(error.message))", *permissions))
         harness.waitFor("the refusal") { "right after the user tapped" in harness.log(ID) }
         assertTrue(host.dialogs.isEmpty())
+    }
+
+    @Test
+    fun theLogSaysWhyATapDidNothing() = runBlocking {
+        val code = "neri.menu({ id: 'go', title: '看', onClick: () => { throw new Error('nothing here') } })\n" +
+            "neri.settings.onClick('open', () => missing.name)\nneri.settings.onClick('stop', () => { throw Object.assign(new Error('no'), { code: 'declined' }) })"
+        val buttons = listOf("open", "stop").map { """setting {"key":"$it","type":"button","title":"做"}""" }
+        harness.install(neri(code, "permission ui.menu", *buttons.toTypedArray()))
+        assertThrows(ModCallException::class.java) { runBlocking { manager.runMenuItem(ID, "go", host.song) } }
+        for (key in listOf("open", "stop")) assertThrows(ModCallException::class.java) { runBlocking { manager.pressSetting(ID, key) } }
+        val log = harness.log(ID).lines()
+        assertEquals(listOf("menu.go failed: nothing here", "    at mod.js:9"), log.take(2))
+        assertTrue(log.toString(), log[2].startsWith("button.open failed: ") && "missing" in log[2] && log[3] == "    at mod.js:10")
+        assertEquals("the user knows that they said no", 4, log.size)
     }
 
     @Test

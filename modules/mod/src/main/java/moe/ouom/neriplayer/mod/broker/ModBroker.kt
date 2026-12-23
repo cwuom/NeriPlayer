@@ -41,14 +41,16 @@ internal class Operation(
  * 模组请求进入应用的唯一入口
  *
  * 每次调用都重新读取当前授权，不缓存结论：用户关掉一项权限后，下一次请求立即被拒绝。
- * 隔离进程发来的任何内容都不可信，包括它声称的权限
+ * 隔离进程发来的任何内容都不可信，包括它声称的权限。
+ * [ask] 在权限关着时问用户要不要打开，不该问的时候由它自己拒绝
  */
 internal class ModBroker(
     private val current: (modId: String) -> InstalledMod?,
     private val http: ModHttp,
     private val data: ModPrivateData,
     more: List<Map<String, Operation>>,
-    private val moved: (modId: String, url: HttpUrl) -> Unit = { _, _ -> }
+    private val moved: (modId: String, url: HttpUrl) -> Unit = { _, _ -> },
+    private val ask: suspend (InstalledMod, ModPermission) -> Boolean = { _, _ -> false }
 ) {
     private val operations: Map<String, Operation> = more.fold(dataOperations(), Map<String, Operation>::plus)
 
@@ -71,12 +73,18 @@ internal class ModBroker(
 
     suspend fun handle(modId: String, operation: String, input: JsonElement): JsonElement {
         val target = operations[operation] ?: throw IOException("unknown operation: $operation")
-        val mod = current(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
-        if (target.permission != null && !mod.isGranted(target.permission)) {
-            throw ModDeniedException(target.permission, "permission ${target.permission.id} is not granted")
+        val permission = target.permission
+        var mod = running(modId)
+        // 用户答应以后要重新读一次，等他回答的工夫里模组可能更新过或停用了
+        if (permission != null && !mod.isGranted(permission) && ask(mod, permission)) mod = running(modId)
+        if (permission != null && !mod.isGranted(permission)) {
+            throw ModDeniedException(permission, "permission ${permission.id} is not granted")
         }
         return target.run(mod, input)
     }
+
+    private fun running(modId: String): InstalledMod =
+        current(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
 
     private fun store(mod: InstalledMod, input: JsonElement): JsonElement {
         val key = input.text("key")

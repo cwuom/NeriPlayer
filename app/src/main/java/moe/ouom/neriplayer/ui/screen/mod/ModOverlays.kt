@@ -62,10 +62,12 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
     }
 }
 
+private val askedWhenUsed = setOf(ModPermission.Vibrate, ModPermission.Volume)
+
 /**
  * 安装页默认勾选哪些权限
  *
- * 高风险的不替用户勾。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
+ * 高风险的不替用户勾，震动和音量等真的用到时再问。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
  * 缺一项就完全不能用，所以默认勾上，同时写明它能访问任意网址
  */
 internal fun defaultModGrants(preview: ModInstallPreview): Set<ModPermission> {
@@ -74,7 +76,7 @@ internal fun defaultModGrants(preview: ModInstallPreview): Set<ModPermission> {
     return when {
         installed != null -> requested.filterTo(HashSet(), installed::isGranted) - preview.newPermissions
         preview.manifest.kind == ModKind.Lx -> requested
-        else -> requested.filterTo(HashSet()) { modPermissionRisk(preview.manifest, it) != ModPermissionRisk.High }
+        else -> requested.filterTo(HashSet()) { it !in askedWhenUsed && modPermissionRisk(preview.manifest, it) != ModPermissionRisk.High }
     }
 }
 

@@ -261,6 +261,8 @@ LX Music sources ve Festivals açık, diğerleri kapalı gelir, istediğinizi a�
 
 Bir güncelleme yeni izin isterse önce size sorulur.
 
+Bir modu kullanırken kapalı bir izne ihtiyaç duyarsa uygulama size sorar. İki kez reddettikten sonra "Don't ask again" (Bir daha sorma) seçeneği de çıkar. Yeniden sorulmasını isterseniz modun sayfasında "Ask again" (Yeniden sor) düğmesine dokunun.
+
 **Bir moda güvenip güvenmemek**
 
 - Yalnızca görünümü değiştiren bir modun ağ iznine ihtiyacı yoktur

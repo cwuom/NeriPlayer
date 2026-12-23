@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -108,6 +110,8 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.HistoryRead -> Icons.Outlined.History
     ModPermission.DownloadsRead -> Icons.Outlined.DownloadDone
     ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
+    ModPermission.Vibrate -> Icons.Outlined.Vibration
+    ModPermission.Volume -> Icons.AutoMirrored.Outlined.VolumeUp
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */

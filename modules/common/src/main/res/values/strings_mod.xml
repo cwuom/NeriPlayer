@@ -558,4 +558,20 @@
     <string name="mod_consent_start_downloads">下载 %1$d 首歌？</string>
     <string name="mod_consent_download">下载</string>
     <string name="mod_consent_more">还有 %1$d 首</string>
+    <string name="mod_permission_vibrate">震动</string>
+    <string name="mod_permission_vibrate_desc">让手机短短地震一下。一次最长 1 秒，也不能一直震个不停</string>
+    <string name="mod_permission_volume">调整音量</string>
+    <string name="mod_permission_volume_desc">读取和调整手机的媒体音量。调高时每秒只能加一小格，不会突然变得很响</string>
+    <string name="mod_consent_title">模组「%1$s」想要一项权限</string>
+    <string name="mod_consent_title_option">模组「%1$s」想打开它的一个选项</string>
+    <string name="mod_consent_option">模组自己写的选项</string>
+    <string name="mod_consent_reason">模组的说明</string>
+    <string name="mod_consent_later">以后随时可以在这个模组的详情页里更改</string>
+    <string name="mod_consent_never_note">选「不再提示」以后，要到这个模组的详情页里才能打开</string>
+    <string name="mod_consent_agree">同意</string>
+    <string name="mod_consent_refuse">拒绝</string>
+    <string name="mod_consent_never">不再提示</string>
+    <string name="mod_muted_note">这些都关着，模组用到时也不会再弹窗问你</string>
+    <string name="mod_muted_option">模组的选项</string>
+    <string name="mod_muted_restore">恢复询问</string>
 </resources>

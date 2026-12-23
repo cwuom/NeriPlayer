@@ -149,7 +149,11 @@ class ModTrials(
         }
         val permission = if (served) ModPermission.Server else hook?.permission ?: ModPermission.Source
         val method = if (served) ModManager.SERVER_REQUEST else trial.key
-        return manager.call(modId, method, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)
+        // 钩子和事件平时没有人在等，试运行时也不问，看到的才和真正运行时一样
+        val caller = if (trial.kind == ModTrial.Kind.Source) trigger.caller() else null
+        return manager.call(
+            modId, method, JsonObject(input + given), permission, caller = caller, ownRequests = trigger == ModTrigger.Trial
+        )
     }
 
     /** 直接把请求交给脚本，不经过端口。[text] 填进路径里的第一个参数，路径没有参数时当作请求内容 */

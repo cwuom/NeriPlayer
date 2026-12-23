@@ -73,7 +73,7 @@ internal class ModLiveFeed(
         }
     }
 
-    private fun lineOf(error: IOException) = (error as? ModCallException)?.line?.let { "\n    at mod.js:$it" }.orEmpty()
+    private fun lineOf(error: IOException) = (error as? ModCallException)?.place.orEmpty()
 
     private class GaveUp : Exception()
 

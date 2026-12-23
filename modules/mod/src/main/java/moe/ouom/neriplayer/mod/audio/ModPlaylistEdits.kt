@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -60,7 +61,7 @@ class ModPlaylistEdits(private val manager: ModManager, private val catalog: Mod
         ModSongFacts(song.customName ?: song.name, song.customArtist ?: song.artist, song.album, song.durationMs)
 
     private suspend fun call(modId: String, method: String, input: JsonObjectBuilder.() -> Unit): JsonElement =
-        manager.call(modId, method, buildJsonObject(input), ModPermission.Source, WRITE_MILLIS)
+        manager.call(modId, method, buildJsonObject(input), ModPermission.Source, WRITE_MILLIS, ModCaller(tapped = false))
 
     private companion object {
         const val WRITE_MILLIS = 60_000L

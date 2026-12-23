@@ -10,6 +10,7 @@
     {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
+    {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "needs": "ui.vibrate", "zh": "让手机震一下，也可以写毫秒数，或者 [震, 停, 震] 各多少毫秒", "en": "Vibrate. Also takes a length in ms, or [on, off, on] in ms"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
     {"name": "neri.ui.text", "call": "(language, entries)", "insert": "('zh', {\n  $0\n})", "args": ["#languages"], "needs": "ui.text", "zh": "替换界面文字，键是应用里的字符串名", "en": "Replace interface text. Keys are the app's string names"},
@@ -28,6 +29,10 @@
     {"name": "neri.settings.all", "call": "()", "zh": "全部设置", "en": "All settings"},
     {"name": "neri.settings.onChange", "call": "(listener)", "insert": "(($0) => {\n  \n})", "zh": "用户改了设置以后重新登记外观", "en": "Runs when the user changes a setting"},
     {"name": "neri.settings.onClick", "call": "(key, handler)", "insert": "('$0', async () => {\n  \n})", "args": ["#settings"], "zh": "用户点了 type 是 button 的设置项", "en": "Runs when the user taps a setting of type button"},
+    {"name": "neri.settings.request", "call": "(key, reason?)", "insert": "('$0', '')", "args": ["#settings"], "zh": "请用户打开一个开关设置项，返回它现在是不是开着", "en": "Ask the user to turn on a switch setting. Resolves to whether it is on"},
+    {"name": "neri.permissions", "zh": "看一项权限开着没有，或者请用户打开它", "en": "See whether a permission is on, or ask the user for it"},
+    {"name": "neri.permissions.state", "call": "(id)", "insert": "('$0')", "args": ["#permissions"], "zh": "granted 开着，denied 关着，blocked 关着而且用户选了不再提示", "en": "granted, denied, or blocked when the user chose not to be asked again"},
+    {"name": "neri.permissions.request", "call": "(id, reason?)", "insert": "('$0', '')", "args": ["#permissions"], "zh": "请用户打开清单中写过的权限，返回它现在是不是开着", "en": "Ask the user for a permission listed in the header. Resolves to whether it is on"},
     {"name": "neri.player", "zh": "播放器", "en": "The player"},
     {"name": "neri.player.current", "call": "()", "returns": "PlayerState", "needs": "player.read", "zh": "正在播放的歌和进度", "en": "The current song and position"},
     {"name": "neri.player.queue", "call": "()", "returns": "Queue", "needs": "player.read", "zh": "播放队列和正在播放的序号", "en": "The queue and the index of the current song"},
@@ -44,6 +49,8 @@
     {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
     {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
     {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
+    {"name": "neri.player.volume", "call": "()", "needs": "player.volume", "zh": "媒体音量，0 到 1", "en": "The media volume, 0 to 1"},
+    {"name": "neri.player.setVolume", "call": "(value)", "needs": "player.volume", "zh": "调整媒体音量，0 到 1。调低随时可以，调高每秒最多加一小格。返回调完以后的音量", "en": "Set the media volume, 0 to 1. Lowering always works, raising takes one small step per second. Resolves to the volume now"},
     {"name": "neri.audio", "zh": "处理正在播放的声音：均衡、混响、压缩、声场等。由应用在底层计算，脚本不参与", "en": "Shape the sound that is playing: tone, reverb, dynamics, stereo. The app computes it natively, no script runs meanwhile"},
     {"name": "neri.audio.chain", "call": "(nodes)", "insert": "([\n  { type: '$0' },\n])", "args": ["AudioNode[]"], "needs": "audio.effects", "zh": "声明一条效果链，声音按顺序经过每个环节。重启以后仍然有效，传空数组取消", "en": "Declare the chain of effects the sound passes through, in order. It survives a restart. An empty list removes it"},
     {"name": "neri.audio.set", "call": "(id, params)", "insert": "('$0', {  })", "args": ["", "AudioParams"], "needs": "audio.effects", "zh": "平滑地改一个环节的参数，只改正在响的，不保存", "en": "Glide the parameters of one node. This only changes the live sound and is not saved"},
@@ -851,6 +858,7 @@
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
+      {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"},
       {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
     ],
@@ -909,7 +917,13 @@
       {"name": "ui.text", "zh": "界面文字", "en": "Interface text"},
       {"name": "history.read", "zh": "读取收听记录和统计", "en": "Read the listening history and statistics"},
       {"name": "downloads.read", "zh": "读取下载了哪些歌", "en": "Read which songs are downloaded"},
-      {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"}
+      {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"},
+      {"name": "ui.vibrate", "zh": "震动", "en": "Vibrate"},
+      {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"}
+    ],
+    "#vibrations": [
+      {"name": "tick", "zh": "最轻的一下", "en": "The lightest"}, {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"},
+      {"name": "confirm", "zh": "做成了一件事", "en": "Something worked"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"}
     ],
     "#slots": [
       {"name": "nav.home", "zh": "首页", "en": "Home"}, {"name": "nav.explore", "zh": "探索", "en": "Explore"}, {"name": "nav.library", "zh": "媒体库", "en": "Library"},

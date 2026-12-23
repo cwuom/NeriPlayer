@@ -79,6 +79,7 @@ The mods that come with the app are written with the same API, and [their source
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
+| [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 | [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
 | [night-listening.js](./examples/night-listening.js) | Sound effects: clear at low volume, with bass, compression, reverb and crossfeed, and a comparison with the original | Shape the sound, Add menu items, Show messages |
@@ -103,6 +104,7 @@ The mods that come with the app are written with the same API, and [their source
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |
+| Read and change the media volume | `neri.player.volume()`, `neri.player.setVolume()` | `player.volume` |
 | Open a port for browsers, shortcuts and other devices | [`neri.server.listen`](./server_EN.md) | `server`, plus `server.lan` for the local network |
 | Change the sound: bass, reverb, compression, stereo width, echoes | [`neri.audio`](./audio-effects_EN.md) | `audio.effects` |
 | Read and tidy local playlists and favorites, including saved playlists, albums and artists | `neri.library` | `library.read`, `library.write` |
@@ -116,6 +118,8 @@ The mods that come with the app are written with the same API, and [their source
 | Add actions to the menu of a song | `neri.menu` | `ui.menu` |
 | Ask a question, or show a list or a form after a tap | `neri.ui.dialog` | `ui.dialog` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
+| Make the phone vibrate | `neri.ui.vibrate` | `ui.vibrate` |
+| Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
 | Change the navigation bar icons and add a small ornament next to the home title | `neri.ui.icon` | `ui.icon` |

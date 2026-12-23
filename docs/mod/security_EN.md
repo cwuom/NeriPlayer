@@ -16,6 +16,7 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
 | Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
+| Asking for permissions | When a permission is off and the user is using this mod, the app asks once in a dialog. The app draws it and describes the permission in its own words. The mod can only add one sentence that is marked as its own. Only what the manifest lists can be asked for, and from the third time on the user can choose not to be asked again. Nothing is asked when nobody is waiting, and an AI tool can neither make the question appear nor answer it. Every other confirmation stays, for example before songs leave a platform playlist |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
 | Visibility | The app records every request in the **Activity** of the mod: which permission it used, which site it reached, which playlist it changed, what was refused. A mod can neither read nor change it |
 
@@ -23,7 +24,7 @@ Turning off a permission takes effect immediately. Requests that are already und
 
 ## Permissions
 
-Permissions marked "High" are not ticked for the user at install time.
+Permissions marked "High", and those for vibration and volume, are not ticked for the user at install time.
 
 | Permission | Risk | With it, the mod can | Without it |
 |---|---|---|---|
@@ -61,6 +62,8 @@ Permissions marked "High" are not ticked for the user at install time.
 | `ui.icon` | Low | Change the navigation bar icons and add a small ornament next to the home title | No effect |
 | `ui.theme` | Low | Change the theme color | No effect |
 | `ui.text` | High | Change interface text | No effect |
+| `ui.vibrate` | Low | Make the phone vibrate, 1 second at a time and 3 seconds within any 10 | The call fails |
+| `player.volume` | Medium | Read and change the media volume. It rises by at most one small step per second, and every change is logged | The call fails |
 
 `ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
@@ -174,7 +177,7 @@ Some services only support sending the username and password with every request 
 
 - Download from the author's own page. Do not install files forwarded by others.
 - Read the permissions and hosts carefully. If a lyrics mod asks for account sign-in, do not install it.
-- If you are unsure about a permission, leave it unticked. You can turn it on later on the mod details page when you need it.
+- If you are unsure about a permission, leave it unticked. The app asks you when the mod needs it, and you can turn it on at any time on the mod details page.
 - To find out what a mod really does, tap **Source code** on the mod details page and read it. If edited code needs more permissions, you are asked to confirm again when you save.
 - If a mod crashes the app, the next launch opens in Safe Mode. There you can disable all mods at once. Their data is kept.
 

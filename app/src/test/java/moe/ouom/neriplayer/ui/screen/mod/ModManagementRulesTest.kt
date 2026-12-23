@@ -42,6 +42,7 @@ class ModManagementRulesTest {
         val grants = defaultModGrants(preview("storage", "ui.text", "playback.modify", "network api.example.com"))
         assertEquals(setOf(ModPermission.Storage, ModPermission.Network), grants)
         assertFalse(ModPermission.Network in defaultModGrants(preview("network *")))
+        assertEquals("asked for when used", setOf(ModPermission.Menu), defaultModGrants(preview("ui.menu", "ui.vibrate", "player.volume")))
     }
 
     @Test

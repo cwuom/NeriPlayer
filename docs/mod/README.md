@@ -79,6 +79,7 @@ neri.menu({
 | [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
 | [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
+| [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
 | [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
 | [night-listening.js](./examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
@@ -103,6 +104,7 @@ neri.menu({
 | 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |
+| 读取和调整媒体音量 | `neri.player.volume()`、`neri.player.setVolume()` | `player.volume` |
 | 开放一个端口，让浏览器、快捷指令和其他设备访问 | [`neri.server.listen`](./server.md) | `server`，开给局域网时加 `server.lan` |
 | 改变声音：低音、混响、压缩、声场、回声 | [`neri.audio`](./audio-effects.md) | `audio.effects` |
 | 读取和整理本地歌单、收藏，包括收藏的歌单、专辑和歌手 | `neri.library` | `library.read`、`library.write` |
@@ -116,6 +118,8 @@ neri.menu({
 | 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
 | 用户点了以后弹出确认、列表或表单 | `neri.ui.dialog` | `ui.dialog` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
+| 让手机震一下 | `neri.ui.vibrate` | `ui.vibrate` |
+| 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |
 | 换导航栏图标，在首页标题旁加小装饰 | `neri.ui.icon` | `ui.icon` |

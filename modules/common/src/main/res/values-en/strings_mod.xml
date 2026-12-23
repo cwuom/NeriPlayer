@@ -558,4 +558,20 @@
     <string name="mod_consent_start_downloads">Download songs (%1$d)?</string>
     <string name="mod_consent_download">Download</string>
     <string name="mod_consent_more">%1$d more</string>
+    <string name="mod_permission_vibrate">Vibrate</string>
+    <string name="mod_permission_vibrate_desc">Can make the phone vibrate briefly. One second at most, and it cannot keep vibrating</string>
+    <string name="mod_permission_volume">Change the volume</string>
+    <string name="mod_permission_volume_desc">Can read and change the media volume of the phone. It goes up by one small step per second, never suddenly loud</string>
+    <string name="mod_consent_title">The mod “%1$s” asks for a permission</string>
+    <string name="mod_consent_title_option">The mod “%1$s” wants to turn on one of its options</string>
+    <string name="mod_consent_option">The option, in the mod’s words</string>
+    <string name="mod_consent_reason">In the mod’s words</string>
+    <string name="mod_consent_later">You can change this at any time on the mod’s page</string>
+    <string name="mod_consent_never_note">After “Don’t ask again” you can only turn it on from the mod’s page</string>
+    <string name="mod_consent_agree">Allow</string>
+    <string name="mod_consent_refuse">Don’t allow</string>
+    <string name="mod_consent_never">Don’t ask again</string>
+    <string name="mod_muted_note">These are off, and the mod no longer asks for them</string>
+    <string name="mod_muted_option">An option of this mod</string>
+    <string name="mod_muted_restore">Ask again</string>
 </resources>

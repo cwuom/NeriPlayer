@@ -6,7 +6,7 @@
 - An idle script is closed after 2 minutes, or 10 if it listens to events. Global variables can disappear at any time, so whatever has to last belongs in `neri.storage`.
 - Looks (background, effects, icons, texts, theme colour) are declarations that the app draws. They do not need a running script, and no timer should drive them.
 - Arguments and return values travel as JSON. Functions, `Map`s and class instances cannot be returned.
-- The user decides about every permission and can take it back. A call without it throws an error whose `error.code` is `denied:<permission>`.
+- The user decides about every permission and can take it back. After a tap on a menu item or button that needs a permission which is off, the app asks once and goes on after a yes. When the user refuses, or in events, hooks and tasks, the call throws an error whose `error.code` is `denied:<permission>`.
 - Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items, buttons and tasks of `neri.every`. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
 
 <!-- rules -->
@@ -18,6 +18,7 @@
 - List every permission the code uses in the header, and none it does not. Name the hosts after `@permission network` instead of using `*`.
 - Call `neri.source`, `neri.menu`, `neri.hook` and `neri.ui.*` at the top level, not after something asynchronous.
 - No network requests or slow work at the top level.
+- To explain why, or when one action needs several permissions, ask first with `neri.permissions.request(permission, reason)`. Stop when it gives `false`, and do not ask again and again. For a switch of your own use `neri.settings.request`.
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
 - A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
 - In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
@@ -80,6 +81,7 @@
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
 | Changing `uniforms` again and again in `neri.audio.listen` to draw a spectrum | Declare `uniform shader spectrum;` in the shader and read `spectrum.eval(float2(x * 64.0, 0.5)).r`. The script does not have to run |
+| Calling `neri.player.setVolume` in a loop to get loud at once | It rises by one small step per second. Use the returned number to see how far it got, and add the next step 1.1 seconds later |
 | Half transparent white as `half4(1, 1, 1, 0.5)` | Colours are premultiplied: `half4(0.5)`. Return `half4(0)` where nothing is drawn so the page stays visible |
 | `@setting` JSON over several lines, or with typographic quotes | One line, plain ASCII punctuation |
 | An empty `catch {}` | Let the error through or write it to `console.warn`, or nobody will know what broke |

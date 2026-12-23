@@ -21,6 +21,7 @@ declare namespace Neri {
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
     | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
+    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -29,6 +30,7 @@ declare namespace Neri {
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
     | 'history.read' | 'downloads.read' | 'downloads.write'
+    | 'ui.vibrate' | 'player.volume'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -831,6 +833,17 @@ declare namespace Neri {
       onChange(listener: (values: Events['settings.changed']) => unknown): () => void
       /** 用户点了 type 是 button 的设置项 */
       onClick(key: string, handler: () => unknown): void
+      /** 请用户打开一个 type 是 switch 的设置项，返回它现在是不是开着。规则和 permissions.request 一样 */
+      request(key: string, reason?: string): Promise<boolean>
+    }
+    readonly permissions: {
+      /** granted 开着，denied 关着，blocked 关着而且用户选了不再提示。不会打扰用户 */
+      state(id: Permission): Promise<'granted' | 'denied' | 'blocked'>
+      /**
+       * 请用户打开一项清单里写过的权限，返回它现在是不是开着。reason 是给用户看的理由，最多 120 个字。
+       * 只有用户正在等你时才会弹出来，事件、钩子和定时任务里直接返回 false
+       */
+      request(id: Permission, reason?: string): Promise<boolean>
     }
     readonly account: {
       /** 登录或续期时存下的 session，没有登录时是 null */
@@ -918,6 +931,10 @@ declare namespace Neri {
       /** next 为 true 时排在正在播放的后面，否则加到最后。返回加进去的数量 */
       enqueue(songs: Songs, options?: { next?: boolean }): Promise<number>
       skipTo(index: number): Promise<void>
+      /** 媒体音量，0 到 1，和音量键调的是同一个 */
+      volume(): Promise<number>
+      /** 调高时每秒最多加一小格。返回调完以后的音量 */
+      setVolume(value: number): Promise<number>
     }
     /** 处理正在播放的声音，由应用在底层计算 */
     readonly audio: {
@@ -968,6 +985,11 @@ declare namespace Neri {
       /** 先给用户看网址，返回用户有没有同意 */
       open(url: string): Promise<boolean>
       share(text: string): Promise<void>
+      /**
+       * 名字、毫秒数，或者 [震, 停, 震…] 各多少毫秒，不写是 click。一次总共最长 1 秒，最多 9 段。
+       * 返回有没有震，用户关掉了震动或者震得太多时是 false
+       */
+      vibrate(pattern?: 'tick' | 'click' | 'confirm' | 'heavy' | number | number[]): Promise<boolean>
       /** 传 null 取消 */
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */

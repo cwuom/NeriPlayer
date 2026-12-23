@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.ModScriptLoader
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -51,6 +52,15 @@ internal class ModsViewModel(
 
     private val messageQueue = Channel<UiText>(Channel.BUFFERED)
     val messages = messageQueue.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            manager.agreedOptions.collect { modId ->
+                val saved = manager.settings(modId)
+                if (modId == settingsOwner) mutableSettings.update { it + saved }
+            }
+        }
+    }
 
     fun openFile(uri: Uri) = load { manager.inspect(loader.fromFile(uri)) }
 
@@ -86,6 +96,9 @@ internal class ModsViewModel(
     fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         viewModelScope.launch { manager.setGranted(modId, permission, granted) }
     }
+
+    /** 撤销“不再提示” */
+    fun askAgain(modId: String, wish: ModWish) = manager.askAgain(modId, wish)
 
     fun setLxMode(modId: String, mode: LxMode) = manager.setLxMode(modId, mode)
 

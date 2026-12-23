@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.mod.examples
 
 import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -15,6 +18,7 @@ import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -398,6 +402,28 @@ class ModExamplesTest {
     }
 
     @Test
+    fun gentleFadeAsksFirstAndPutsTheVolumeBack() = runBlocking {
+        val mod = install("gentle-fade.js") { it.replace("* 60000", "* 12").replace("STEP_UP_MS = 1100", "STEP_UP_MS = 1") }
+        val host = harness.services
+        host.consent = { harness.clock.addAndGet(1_000L); ModConsentAnswer.Allow }
+        manager.pressSetting(mod.id, "feel")
+        assertEquals(listOf("vibrate:Confirm"), host.calls.toList())
+        assertEquals("the option stays on", JsonPrimitive(true), manager.settings(mod.id)["vibrate"])
+        manager.setGranted(mod.id, ModPermission.PlayerControl, false)
+        val clock = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
+        manager.pressSetting(mod.id, "start")
+        clock.cancel()
+        assertEquals(listOf("setting:vibrate", "player.control"), host.consents.map { it.wish.key })
+        assertEquals(listOf("pause", "vibrate:Tick"), host.calls.drop(1))
+        assertEquals("the volume is back", 9, host.volume)
+        manager.setGranted(mod.id, ModPermission.Volume, false)
+        host.consent = { ModConsentAnswer.Deny }
+        manager.pressSetting(mod.id, "start")
+        assertEquals("a refusal ends it", 2, host.calls.size - 1)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
         harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
@@ -440,9 +466,10 @@ class ModExamplesTest {
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
+            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
             ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
-            ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:"
+            ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
             ModPermission.DownloadsWrite to "neri.downloads.delete"
         )

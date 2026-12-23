@@ -271,6 +271,8 @@ They come with the app. LX Music sources and Festivals are on by default, the ot
 
 If an update asks for more permissions, it waits for your answer first.
 
+While you use a mod and it needs a permission that is off, the app asks whether to allow it. After refusing twice you can also choose "Don't ask again". To be asked again, open the page of the mod and tap "Ask again".
+
 **How to judge a mod**
 
 - A mod that only changes the look does not need network access. If it asks for it, find out why

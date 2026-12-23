@@ -6,7 +6,7 @@
 - 没有事做 2 分钟就关掉，订阅了事件的是 10 分钟。所以全局变量随时会清空，要留下的内容必须存进 `neri.storage`。
 - 外观（背景、动效、图标、文字、主题色）是一份声明，由应用来画，不需要脚本一直运行，也不要用定时器去驱动。
 - 函数的参数和返回值都会转成 JSON，不能返回函数、`Map` 或类的实例。
-- 每项权限都由用户决定给不给，也能随时收回。没给时调用会抛出错误，`error.code` 是 `denied:权限名`。
+- 每项权限都由用户决定给不给，也能随时收回。用户点了菜单或按钮、用到的权限关着时，应用会自动问一次，同意以后接着做。拒绝了，或者在事件、钩子、定时任务里，调用会抛出错误，`error.code` 是 `denied:权限名`。
 - 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单、按钮和 `neri.every` 的任务 5 分钟；钩子从 3 秒到 15 秒不等，看各自的说明。到时间没有回答就当作没有改。
 
 <!-- rules -->
@@ -18,6 +18,7 @@
 - 用到的每一项权限都要写进清单，用不到的不要写。联网时在 `@permission network` 后面写明主机，不要用 `*`。
 - `neri.source`、`neri.menu`、`neri.hook`、`neri.ui.*` 写在最外层，直接执行，不要放在异步操作之后。
 - 最外层不要联网，也不要做耗时的计算。
+- 要说明原因或一次要用几项权限时，先用 `neri.permissions.request(权限, 原因)` 问，返回 `false` 就停下，不要反复问。自己的开关用 `neri.settings.request`。
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay` 这类每首歌都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform` 或者 `neri.player`。
@@ -80,6 +81,7 @@
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |
 | 为了画频谱，在 `neri.audio.listen` 里不停改 `uniforms` | 着色器里声明 `uniform shader spectrum;`，读 `spectrum.eval(float2(x * 64.0, 0.5)).r`，脚本不用运行 |
+| 循环调用 `neri.player.setVolume` 想一下子调到很响 | 每秒只能加一小格，用返回的数判断到了没有，隔 1.1 秒再加一次 |
 | 半透明的白色写成 `half4(1, 1, 1, 0.5)` | 颜色要先乘透明度：`half4(0.5)`。没有内容的地方返回 `half4(0)`，不要盖住整个页面 |
 | `@setting` 的 JSON 分成几行，或者用了中文引号和逗号 | 一行写完，标点一律用英文的 |
 | 出错时用空的 `catch {}` 吞掉 | 让错误抛出去，或者写进 `console.warn`，否则谁都不知道哪里坏了 |

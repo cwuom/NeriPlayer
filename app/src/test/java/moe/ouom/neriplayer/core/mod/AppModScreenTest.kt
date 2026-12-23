@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -15,12 +16,20 @@ import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -56,6 +65,23 @@ class AppModScreenTest {
         shown()?.reply(null)
         assertNull(second.await())
         assertNull(shown())
+    }
+
+    @Test
+    fun aPermissionQuestionWaitsForTheDialogBeforeIt() = runTest(dispatcher) {
+        val question = ModConsent(InstalledMod(ModManifest("a.b", ModKind.Neri, "Test"), ""), ModWish.Permission(ModPermission.Volume), "", false)
+        val dialog = async { screen.ask("a", ModDialog("first")) }
+        val asking = async { screen.consent(question) }
+        assertNull(screen.consent.value)
+        shown()?.reply(null)
+        assertSame(question, screen.consent.value?.question)
+        screen.consent.value?.reply(ModConsentAnswer.Allow)
+        assertEquals(ModConsentAnswer.Allow, asking.await())
+        val ignored = async { screen.consent(question) }
+        advanceTimeBy(60_001L)
+        assertNull("nobody answered", screen.consent.value)
+        assertEquals(ModConsentAnswer.Deny, ignored.await())
+        assertNull(dialog.await())
     }
 
     @Test
