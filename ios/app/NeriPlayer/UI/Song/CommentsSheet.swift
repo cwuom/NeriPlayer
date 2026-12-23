@@ -153,6 +153,7 @@ private struct CommentList<Header: View>: View {
             ForEach(feed.comments, id: \.id) { comment in
                 CommentRow(song: song, comment: comment, open: open.map { open in { open(comment) } }, reply: canWrite ? { begin(comment) } : nil)
                     .onAppear { if comment.id == feed.comments.last?.id { Task { await feed.more() } } }
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 52 }
             }
             footer.frame(maxWidth: .infinity).listRowSeparator(.hidden)
         }

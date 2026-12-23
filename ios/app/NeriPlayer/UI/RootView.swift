@@ -95,7 +95,8 @@ private struct OfflineNotice: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .background(Color(.secondarySystemGroupedBackground))
+        // 连状态栏一起铺满，下面的页面有颜色时也看得出这是单独的一条
+        .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .top)
     }
 }
 

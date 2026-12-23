@@ -26,7 +26,7 @@ struct TogetherSettingsPage: View {
                     }
                 } footer: { Text("和朋友同步听同一首歌，也能从播放页的菜单里打开") }
             }
-            Section { TogetherGroupPicker(group: $group) }
+            Section { TogetherGroupPicker(group: $group) }.listSectionSpacing(14)
             if group == .lan {
                 Section("昵称") { LanNameField(name: $lanName) }.disabled(app.lan.isActive)
                 if !app.lan.isActive || app.lan.state.isHost { LanRulesSection(rules: app.lan.state.rules) }

@@ -29,7 +29,7 @@ struct TogetherSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TogetherGroupPicker(group: $group) }
+                Section { TogetherGroupPicker(group: $group) }.listSectionSpacing(14)
                 if group == .lan {
                     LanSections()
                 } else {
@@ -37,6 +37,7 @@ struct TogetherSheet: View {
                     if let room = app.together.room { RoomSections(room: room) } else { LobbySections() }
                 }
             }
+            .contentMargins(.top, 8, for: .scrollContent)
             .animation(Motion.gentle, value: app.isListeningTogether)
             .navigationTitle("一起听")
             .navigationBarTitleDisplayMode(.inline)
