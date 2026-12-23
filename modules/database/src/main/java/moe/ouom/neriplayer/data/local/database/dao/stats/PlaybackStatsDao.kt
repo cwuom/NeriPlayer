@@ -38,6 +38,14 @@ data class PlaybackStatsRankRow(
     val trackCount: Long, val groupCount: Long
 )
 
+/** 某一天听过的一首歌。[day] 是当地日期，形如 `2026-12-23` */
+data class PlaybackStatsRecordRow(
+    val day: String, val identityKey: String, val totalListenMs: Long, val playCount: Long,
+    val firstPlayedAt: Long, val lastPlayedAt: Long
+)
+
+data class PlaybackStatsDayRow(val day: String, val trackCount: Long, val totalListenMs: Long, val playCount: Long)
+
 data class PlaybackStatsWeekdayRow(
     val weekday: Int, val activeDays: Long, val totalListenMs: Long, val playCount: Long,
     val earliestRecordedLocalDate: String?
@@ -65,6 +73,12 @@ interface PlaybackStatsDao {
 
     @RawQuery
     suspend fun queryHourlyListening(query: SupportSQLiteQuery): List<PlaybackStatsHourRow>
+
+    @RawQuery
+    suspend fun queryRecords(query: SupportSQLiteQuery): List<PlaybackStatsRecordRow>
+
+    @RawQuery
+    suspend fun queryDays(query: SupportSQLiteQuery): List<PlaybackStatsDayRow>
 
     @Query("DELETE FROM playback_stat_hour WHERE epoch_started_at < :epoch")
     suspend fun clearHoursBeforeEpoch(epoch: Long)

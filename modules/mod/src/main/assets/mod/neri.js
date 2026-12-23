@@ -36,6 +36,7 @@
     'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
+    'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
   ])
 
   const listeners = new Map()
@@ -570,6 +571,33 @@
 
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
   const listOf = (songs) => (Array.isArray(songs) ? songs : songs?.items ?? [songs])
+  /** 给的是一首歌时只还一个结果，给一组就还一组 */
+  const forEachSong = async (operation, songs) => {
+    const wanted = listOf(songs)
+    const found = wanted.length ? await call(operation, { songs: wanted }) : []
+    return Array.isArray(songs) || songs?.items ? found : found[0] ?? null
+  }
+
+  // 一页一页读到底。read 收到上一页的 next，第一次是 undefined
+  const MAX_COLLECTED = 100_000
+  const collect = async (read) => {
+    requireFunction(read, 'read')
+    const items = []
+    let after
+    for (;;) {
+      const page = await read(after)
+      if (!Array.isArray(page?.items)) throw new TypeError('read must return a page with items')
+      for (const item of page.items) items.push(item)
+      if (page.next == null) return items
+      if (page.next === after) throw new Error('read returned the same page twice, pass after on to the call')
+      if (items.length > MAX_COLLECTED) throw new Error(`more than ${MAX_COLLECTED} entries, handle them page by page instead`)
+      after = page.next
+    }
+  }
+  const history = (operation) => (query = {}) => call(operation, { ...query })
+  /** 歌单、专辑或歌手，只留下应用要的几项 */
+  const collectionOf = ({ platform, kind, id, title, creator, songCount, coverUrl }) =>
+    ({ platform: String(platform), kind: String(kind), id: String(id), title, creator, songCount, coverUrl })
   const hmac = (algorithm, key, data) =>
     bytes.toString(bytes.native(`hmac.${algorithm}`, null, bytes.toBytes(key), bytes.toBytes(data)), 'hex')
 
@@ -641,7 +669,30 @@
       add: (platform, id, songs) => call('platform.add', { platform: String(platform), id: String(id), songs: listOf(songs) }),
       remove: (platform, id, songs) => call('platform.remove', { platform: String(platform), id: String(id), songs: listOf(songs) }),
       setLiked: (platform, song, liked) => call('platform.setLiked', { platform: String(platform), song, liked: Boolean(liked) }),
+      /** 这个平台能读哪几样，collections 和 tracks 的第二个参数从里面选 */
+      offers: (platform) => call('platform.offers', { platform: String(platform) }),
+      collections: (platform, what) => call('platform.collections', { platform: String(platform), what: String(what) }),
+      tracks: (platform, what) => call('platform.tracks', { platform: String(platform), what: String(what) }),
+      songsOf: (collection) => call('platform.songsOf', collectionOf(collection)),
+      song: (platform, id) => call('platform.song', { platform: String(platform), id: String(id) }),
+      lyrics: (song) => call('platform.lyrics', { platform: String(song.source), id: String(song.id) }),
     },
+    history: {
+      summary: history('history.summary'),
+      records: history('history.records'),
+      songs: history('history.songs'),
+      artists: history('history.artists'),
+      albums: history('history.albums'),
+      days: history('history.days'),
+      of: (songs) => forEachSong('history.of', songs),
+    },
+    downloads: {
+      list: (query = {}) => call('downloads.list', { ...query }),
+      has: (songs) => forEachSong('downloads.has', songs),
+      start: (songs) => call('downloads.start', { songs: listOf(songs) }),
+      delete: (songs) => call('downloads.delete', { songs: listOf(songs) }),
+    },
+    collect,
     songs: {
       /** 在 candidates 里找最像的一首，返回 { index, score, sure }，都不像时为 null */
       closest: (song, candidates) => call('songs.closest', { song, candidates: listOf(candidates) }),
@@ -682,6 +733,14 @@
       create: (title, songs = []) => call('library.create', { title: String(title), songs: listOf(songs) }),
       add: (id, songs) => call('library.add', { id: String(id), songs: listOf(songs) }),
       remove: (id, songs) => call('library.remove', { id: String(id), songs: listOf(songs) }),
+      rename: (id, title) => call('library.rename', { id: String(id), title: String(title) }),
+      reorder: (id, songs) => call('library.reorder', { id: String(id), songs: listOf(songs) }),
+      delete: (id) => call('library.delete', { id: String(id) }),
+      saved: (kind) => call('library.saved', { kind: kind ?? null }),
+      isSaved: (collection) => call('library.isSaved', collectionOf(collection)),
+      savedSongs: (collection) => call('library.savedSongs', collectionOf(collection)),
+      save: (collection) => call('library.save', collectionOf(collection)),
+      unsave: (collection) => call('library.unsave', collectionOf(collection)),
     },
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),

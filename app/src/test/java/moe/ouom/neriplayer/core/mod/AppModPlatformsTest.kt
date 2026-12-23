@@ -41,8 +41,10 @@ class AppModPlatformsTest {
     private val platforms = AppModPlatforms(
         ApplicationProvider.getApplicationContext(),
         listOf(
-            AppModPlatform("netease") { library },
-            AppModPlatform("youtube", { youtube }) { error("must not be created") }
+            AppModPlatform("netease", shelf = { error("not asked for") }) { library },
+            AppModPlatform("youtube", { youtube }, { error("must not be created") }) {
+                error("must not be created")
+            }
         )
     )
 

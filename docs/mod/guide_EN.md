@@ -460,7 +460,7 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                        // permission: library.read. Only says that something changed
 ```
 
-These are the local playlists only. For those in accounts on other platforms see [Accounts of the built-in platforms](#accounts-of-the-built-in-platforms). The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
+These are the local playlists only. For those in accounts on other platforms see [Accounts of the built-in platforms](#accounts-of-the-built-in-platforms). The one with `favorites: true` holds the favorite songs. For renaming, sorting and deleting see [below](#changing-a-whole-playlist-saving-playlists-albums-and-artists).
 
 ```js
 neri.on('library.favorite', ({ song, favorite }) => {})     // permission: library.read. A song was added to or removed from the favorites
@@ -534,6 +534,91 @@ Wherever a song is needed you can pass one of three things:
 - A song whose platform ID you know: `{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`. `source` can be `netease`, `bilibili` (`id` is the av number, and the part goes into `partId`) or `youtube`.
 
 Songs that are not recognized are skipped, and the call fails when none is. At most 5000 songs at a time.
+
+### Changing a whole playlist, saving playlists, albums and artists
+
+```js
+// permission: library.write
+const name = await neri.library.rename(id, 'For driving')  // returns the name in use. Long names are cut, repeated ones get a number
+await neri.library.reorder(id, songs)                      // these songs come first, the others follow and none gets lost
+await neri.library.delete(id)                              // the app asks the user each time
+
+// permission: library.read. What is saved in the library, kept on the phone
+const saved = await neri.library.saved('artist')           // everything without an argument, or playlist or album
+const known = await neri.library.isSaved(item)
+const kept = await neri.library.savedSongs(item)           // the songs kept when it was saved, without going online
+
+// permission: library.write. Saving playlists and albums also needs platform.read
+await neri.library.save(item)
+await neri.library.unsave(item)
+```
+
+A saved item is `{ platform, kind, id, title, creator, songCount, coverUrl, editable: false }`, where `kind` is `playlist`, `album` or `artist`. Hand back what the app gave you, or write your own with `platform`, `kind`, `id` and `title`. This only changes the library on the phone, never what is saved in a platform account.
+
+The favorites and the local files playlist belong to the app and can neither be renamed nor deleted. Deleting only works after the user tapped a menu item or a button, and the call throws when the user says no. The app itself cannot change the cover or the description of a playlist, so there is no function for it.
+
+### What else a platform account can show
+
+```js
+// permission: platform.read
+const offers = await neri.platform.offers('netease')                  // what this platform can list
+const lists = await neri.platform.collections('netease', 'playlists') // saved playlists of other people
+const songs = await neri.platform.songsOf(lists[0])
+const today = await neri.platform.tracks('netease', 'daily')          // a ready-made list of songs
+const one = await neri.platform.song('netease', '186016')             // null when there is none
+const words = await neri.platform.lyrics(one)                         // { lyric, translated, romanized } or null
+```
+
+| What you can read | `netease` | `bilibili` | `youtube` |
+|---|---|---|---|
+| `collections` with `playlists` | Saved playlists | Followed folders and collections | Part of `neri.platform.playlists`, not told apart |
+| `collections` with `albums` | Saved albums | None | The app cannot read them |
+| `collections` with `artists` | Followed artists | The app cannot read followed uploaders | Followed artists |
+| `collections` with `recommended` | Recommended playlists | None | Playlists on Home |
+| `tracks` | `daily` picks, `cloud` files | `later`, the watch-later list | None |
+| `lyrics` | Yes | No | Yes |
+
+Asking for something a platform does not have throws and names what it can list. You get a complete list or an error, never a shortened one, so it is safe to compare lists. The app has no way to read what was recently played on the platforms themselves, so look at the listening history below. Results never contain user ids, phone numbers or sign-in details.
+
+### Listening history
+
+Permission: `history.read`. Read only, nothing can be changed or deleted. For a complete example see [listening-report.js](./examples/listening-report.js).
+
+```js
+const total = await neri.history.summary({ days: 30 })
+// { songs, artists, albums, plays, listenMs, activeDays, firstAt, weekdays, hours, undated }
+
+const page = await neri.history.records({ from: '2026-01-01', to: '2026-01-31' })
+// { items: [{ day, song, plays, listenMs, firstAt, lastAt }], next }
+
+const top = await neri.history.songs({ days: 365, sort: 'plays', limit: 20 })    // sort: plays, time, recent, first
+const artists = await neri.history.artists({ days: 365, sort: 'time' })          // { items: [{ name, songs, plays, listenMs, coverUrl }], next }
+const albums = await neri.history.albums()
+const days = await neri.collect((after) => neri.history.days({ days: 365, after }))
+const plays = await neri.history.of(song)                                        // null when never played. A list gives a list
+```
+
+- Name a period with `days` (the last few days, including today) or with `from` and `to`, both included. Without them you get everything.
+- Except for `summary` and `of`, you get one page at a time, 100 entries unless you say otherwise and 500 at most. Pass `next` on as `after`. `null` means there is no more. `neri.collect` reads every page for you and also works with `neri.downloads.list`.
+- A song has one entry per day, there is no finer log. Some very old records have no day. `undated` is `true` then, and numbers by day add up to less.
+- The database does the sums, so do not read every record to add them up. Each mod can read 1200 times an hour.
+- A trial run in the editor or by an AI tool gets made-up sample records. AI tools can see what you write to the log, so do not print real records.
+
+### Downloaded songs
+
+```js
+// permission: downloads.read
+const page = await neri.downloads.list({ query: 'Jay Chou' })  // latest first, also one page at a time
+// { items: [{ song, sizeBytes, format, downloadedAt }], next, songs, sizeBytes }, the last two count everything that matches
+const there = await neri.downloads.has(song)
+await neri.player.playSongs(page.items.map((it) => it.song))   // the app uses the downloaded files by itself
+
+// permission: downloads.write. The app lists the songs and asks the user each time
+const started = await neri.downloads.start(songs)              // up to 200, songs you already have are skipped
+const deleted = await neri.downloads.delete(songs)             // up to 500, the files are gone for good
+```
+
+A mod does not know where the files are and cannot read them. Downloading and deleting only work after the user tapped a menu item or a button, and the call throws when the user says no. The user picks the download quality in the settings.
 
 ## 8. Hooks: stepping in before the app acts
 
@@ -952,6 +1037,9 @@ try {
 | Scheduled tasks | 10, every 0.5 to 720 hours |
 | Sign-in | 80 characters for the account name, 65536 for a renewed `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
 | [Sound effects](./audio-effects_EN.md) | 16 nodes per mod, 2 of them reverbs, and 32 nodes for all mods together |
+| Listening history and downloads | 500 entries per page; 500 songs per lookup; `neri.collect` reads up to 100,000 entries |
+| Reads per hour | 1200 for the listening history; 600 for `collections`, `tracks`, `songsOf`, `song` and `lyrics` together |
+| Downloading and deleting | 200 songs per download, 500 per deletion |
 | Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
 | Activity | The latest 200 entries, plus up to 60 changes, refusals, new sites and permission changes. At most 100 are written to disk |

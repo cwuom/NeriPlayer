@@ -15,10 +15,14 @@ import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.library.AccountLibrary
+import moe.ouom.neriplayer.platform.library.AccountShelf
 import moe.ouom.neriplayer.platform.library.BiliAccountLibrary
 import moe.ouom.neriplayer.platform.library.NeteaseAccountLibrary
 import moe.ouom.neriplayer.platform.library.YouTubeAccountLibrary
+import moe.ouom.neriplayer.platform.library.biliAccountShelf
 import moe.ouom.neriplayer.platform.library.closestSong
+import moe.ouom.neriplayer.platform.library.neteaseAccountShelf
+import moe.ouom.neriplayer.platform.library.youTubeAccountShelf
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
@@ -30,27 +34,39 @@ internal val ModPlatformNames = mapOf(
     ModSongs.SOURCE_YOUTUBE to CoreCommonR.string.lyrics_match_source_youtube_music
 )
 
-/** 模组眼里的一个内置平台。[library] 用到时才取，没有模组来问就不创建客户端 */
+/** 模组眼里的一个内置平台。[library] 和 [shelf] 用到时才取，没有模组来问就不创建客户端 */
 internal class AppModPlatform(
-    val id: String, val available: () -> Boolean = { true }, val library: () -> AccountLibrary
+    val id: String, val available: () -> Boolean = { true }, val shelf: () -> AccountShelf,
+    val library: () -> AccountLibrary
 )
 
 internal fun builtInPlatforms(
     netease: () -> NeteaseClient, bilibili: () -> BiliClient, youtube: () -> YouTubeMusicClient
 ): List<AppModPlatform> = listOf(
-    AppModPlatform(ModSongs.SOURCE_NETEASE) { NeteaseAccountLibrary(netease()) },
-    AppModPlatform(ModSongs.SOURCE_BILIBILI) { BiliAccountLibrary(bilibili()) },
-    AppModPlatform(ModSongs.SOURCE_YOUTUBE, YouTubeFeatureGate::isEnabled) { YouTubeAccountLibrary(youtube()) }
+    AppModPlatform(ModSongs.SOURCE_NETEASE, shelf = { neteaseAccountShelf(netease()) }) {
+        NeteaseAccountLibrary(netease())
+    },
+    AppModPlatform(ModSongs.SOURCE_BILIBILI, shelf = { biliAccountShelf(bilibili()) }) {
+        BiliAccountLibrary(bilibili())
+    },
+    AppModPlatform(
+        ModSongs.SOURCE_YOUTUBE, YouTubeFeatureGate::isEnabled,
+        shelf = { youTubeAccountShelf(youtube()) }
+    ) { YouTubeAccountLibrary(youtube()) }
 )
+
+/** 用户没有开的平台当作没有 */
+internal fun List<AppModPlatform>.named(id: String): AppModPlatform {
+    val usable = filter { it.available() }
+    return usable.firstOrNull { it.id == id }
+        ?: throw IOException("there is no platform called $id, use one of ${usable.joinToString { it.id }}")
+}
 
 /** 把用户登录的内置平台账号交给模组用。模组拿到的只有歌单和歌曲，登录凭据留在各平台的客户端里 */
 internal class AppModPlatforms(private val context: Context, private val known: List<AppModPlatform>) : ModPlatforms {
-    /** 用户没有开的平台当作没有 */
-    private val platforms get() = known.filter { it.available() }
-
     override suspend fun all(): List<ModPlatform> {
         val strings = LanguageManager.applyLanguage(context)
-        return platforms.map { ModPlatform(it.id, strings.getString(ModPlatformNames.getValue(it.id)), it.library().signedIn) }
+        return known.filter { it.available() }.map { ModPlatform(it.id, strings.getString(ModPlatformNames.getValue(it.id)), it.library().signedIn) }
     }
 
     override suspend fun playlists(platform: String): List<ModPlatformPlaylist> = account(platform).playlists().map {
@@ -84,8 +100,7 @@ internal class AppModPlatforms(private val context: Context, private val known: 
 
     private fun account(id: String): AccountLibrary = library(id).also { if (!it.signedIn) throw ModSignedOutException(id) }
 
-    private fun library(id: String): AccountLibrary = platforms.firstOrNull { it.id == id }?.library?.invoke()
-        ?: throw IOException("there is no platform called $id, use one of ${platforms.joinToString { it.id }}")
+    private fun library(id: String): AccountLibrary = known.named(id).library()
 
     private fun ModSongFacts.asCandidate() = ImportTrackCandidate(title, artist, album, durationMs)
 }

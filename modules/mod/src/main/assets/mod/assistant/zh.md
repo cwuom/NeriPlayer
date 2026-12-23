@@ -28,6 +28,9 @@
 - 跨平台找同一首歌用 `neri.platform.match`，一次最多 200 首，只采用 `sure` 为 `true` 的。
 - 每隔一段时间做的事用 `neri.every`，写在最外层，里面不能弹窗。同步歌单优先用它加一个“现在同步”按钮，不要靠事件。
 - 开放端口用 `neri.server.listen`。会改动东西的路由用 `POST`，对象放在 `{ json }` 里返回，网页里的歌名用 `textContent`。用户没有要求时不要写 `lan: true` 和 `open: true`。
+- 统计听歌用 `neri.history`，不要自己监听播放事件去数。求和、排名让它算好，不要把所有记录读出来自己加。读到底用 `neri.collect`。
+- 收听记录、歌单和下载的歌是用户的隐私：不写进日志，不申请 `network`，除非用户要的就是把它们发到别处。
+- `neri.library.delete`、`neri.downloads.start`、`neri.downloads.delete` 每次都由应用请用户确认，只能写在菜单或按钮里，自己不用再弹一次一样的问题。
 - 名字、说明、注释和提示用用户的语言写。
 
 <!-- chat -->
@@ -71,6 +74,8 @@
 | 在事件或 `neri.every` 里 `neri.platform.remove`、取消喜欢 | 只能放在菜单的 `onClick` 或 `neri.settings.onClick` 里，用户不同意时会抛出错误 |
 | 用 `setInterval` 每隔几小时做一次 | 脚本闲置就会关掉，定时器跟着没了。用 `neri.every` |
 | 凭证失效时 `throw new Error('请重新登录')` | `throw neri.account.expired()`，应用才知道要续期 |
+| `const songs = await neri.history.songs()` 当数组用 | 一次只给一页：`const { items, next } = …`，要全部时 `await neri.collect((after) => neri.history.songs({ after }))` |
+| 按平台写死 `neri.platform.collections` 能读的内容 | 先用 `neri.platform.offers` 看这个平台有没有，没有的会抛出错误 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |

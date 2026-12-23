@@ -377,6 +377,27 @@ class ModExamplesTest {
     }
 
     @Test
+    fun listeningReportCountsTheYearAndFindsUnheardDownloads() = runBlocking {
+        val mod = install("listening-report.js")
+        val host = harness.services
+        manager.pressSetting(mod.id, "report")
+        val report = host.dialogs.single().message
+        assertTrue(report, "听了 0.8 小时，5 首歌，4 天有音乐" in report && "最常听《听过 0》，9 次" in report && "3 月听得最多，一天里最常在 23 点" in report)
+        assertTrue(host.calls.first(), host.calls.first().endsWith("常听:听过 0,听过 1,听过 2,听过 3,听过 4"))
+        host.data.files += host.data.heard.first()
+        host.answer = JsonPrimitive("keep")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals("5 首下载了还没听过", host.dialogs.last().title)
+        assertEquals("create:还没听过:下载 0,下载 1,下载 2,下载 3,下载 4", host.calls.takeLast(2).first())
+        host.answer = JsonPrimitive("delete")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals(listOf("deleteFiles:下载 0,下载 1,下载 2,下载 3,下载 4", "toast:听歌报告:删掉了 5 首"), host.calls.takeLast(2))
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals("toast:听歌报告:下载的歌都听过了", host.calls.last())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
         harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
@@ -422,6 +443,8 @@ class ModExamplesTest {
             ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:"
+            ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
+            ModPermission.DownloadsWrite to "neri.downloads.delete"
         )
     }
 }

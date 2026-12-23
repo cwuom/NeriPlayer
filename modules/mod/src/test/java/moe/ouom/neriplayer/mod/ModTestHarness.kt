@@ -161,7 +161,8 @@ internal class FakeServices {
     /** 播放器说效果链现在怎么样 */
     var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
     val live = SteadySound()
-    val all = ModHostServices(player, library, screen, platforms, live = live) { sound }
+    val data = FakeUserData(calls) { answer != null }
+    val all = ModHostServices(player, library, screen, platforms, data.all, live) { sound }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }

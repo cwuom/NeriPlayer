@@ -38,8 +38,11 @@ Permissions marked "High" are not ticked for the user at install time.
 | `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to | No playback events are received, and the matching calls throw an error |
 | `audio.read` | Medium | Know how loud the playing sound is at each moment, how much there is of each pitch, and where the beats are. There is no recording and no access to the microphone, but it is enough to guess which song is playing | No frame arrives, and `neri.audio.listenState()` throws an error |
 | `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
-| `library.read` | Medium | Read the local playlists, the favorites and the songs in them | The matching calls throw an error |
-| `library.write` | High | Create playlists, and add or remove songs in playlists and favorites. It cannot delete or rename a playlist | The matching calls throw an error |
+| `library.read` | Medium | Read the local playlists and the songs in them, and the saved songs, playlists, albums and artists | The matching calls throw an error |
+| `library.write` | High | Create, rename and sort playlists, add or remove songs in playlists and favorites, and save or remove playlists, albums and artists. Deleting a playlist only works after the user tapped it, and the app asks each time | The matching calls throw an error |
+| `history.read` | High | Read the whole listening history and its statistics: what was played, on which day, how often and for how long. It cannot change or delete anything | `neri.history` throws an error |
+| `downloads.read` | Medium | Know which songs are downloaded, how large the files are and when they were downloaded. It does not learn where the files are and cannot read them | The matching calls throw an error |
+| `downloads.write` | High | Download songs and delete downloaded files. Only after the user tapped it, and the app lists the songs and asks each time | The matching calls throw an error |
 | `platform.read` | High | Read the playlists the user created in accounts on the built-in platforms and the songs in them, and search there. It never gets the sign-in details | `neri.platform` throws an error |
 | `platform.write` | High | Create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. Removing songs and taking back likes only works after the user tapped the mod, and the app asks every time | The matching calls throw an error |
 | `playback.modify` | High | Swap the stream address for another one before playback, skip songs, choose the next one and rearrange the queue | The hooks are not called |
@@ -88,11 +91,12 @@ It stays on this device and is not part of backups or sync. It normally lives in
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify` or `downloads` and can also use the network can send the listening history, playlists and searches it sees to its hosts.
+- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify`, `downloads`, `history.read` or `downloads.read` and can also use the network can send the listening history, playlists, downloads and searches it sees to its hosts. `history.read` covers everything ever played, so look twice at that one.
 - When users sign in on a web page, the mod does not see the password they type. The cookies it receives afterwards still let it use that platform as the user.
 - A mod that has `platform.read` and can use the network can send the playlists of platform accounts to its hosts.
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account.
 - A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back.
+- AI tools connected to the app can see what a mod writes to its log. During a trial run the listening history is replaced with made-up records, but playlists and downloads are not.
 - A mod with `playback.modify` can play audio that does not match the song title.
 - A mod with `server` can hand everything it can see to whoever connects, and let them control everything it can control. That is anyone who has the key. When the mod declares that no key is needed (`open: true`), it is any app on this phone and, with `server.lan`, any device in the network. The page of the mod keeps warning about it, but the app does not turn it off for the user.
 - The port uses plain http. Someone able to listen in the same network can see the content and the key. Open it to the local network only where you trust it, and renew the key on the page of the mod if it may have leaked.
@@ -116,6 +120,8 @@ Please start new mods from [safe-template.js](./examples/safe-template.js). It d
 **Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only when it gives `true`. The tidy-up in [playlist-helper.js](./examples/playlist-helper.js) shows how.
 
 **Write only the differences to platform accounts.** Read both sides, work out which songs are missing, show them to the user, and write after the user agrees. Then read again to confirm, and do not repeat the whole batch after an error. Leave removals off by default and let the user turn them on. See [playlist-sync.js](./examples/playlist-sync.js) for how this is written.
+
+**Keep mods that see private data offline.** Statistics and tidying up downloads work without `network`, and users can tell at a glance that nothing can be sent away. See [listening-report.js](./examples/listening-report.js).
 
 **List only the hosts you need.** A domain can include a port. `*.example.com` matches all subdomains but not `example.com` itself.
 

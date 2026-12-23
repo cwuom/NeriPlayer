@@ -28,6 +28,9 @@
 - To find the same song on another platform use `neri.platform.match`, up to 200 songs at once, and only take results with `sure: true`.
 - For something that repeats, use `neri.every` at the top level. It cannot open dialogs. To sync playlists prefer it, together with a "Sync now" button, over events.
 - Open a port with `neri.server.listen`. Use `POST` for routes that change something, return objects inside `{ json }`, and put titles into pages with `textContent`. Leave out `lan: true` and `open: true` unless the user asked for them.
+- Build listening statistics with `neri.history` instead of counting playback events yourself. Let it do the sums and rankings, do not read every record to add them up. Use `neri.collect` to read all pages.
+- The listening history, playlists and downloads are private: do not write them to the log and do not ask for `network`, unless sending them somewhere is what the user wants.
+- The app asks the user each time for `neri.library.delete`, `neri.downloads.start` and `neri.downloads.delete`. Use them in menu items or buttons only, and do not ask the same question yourself first.
 - Write names, descriptions, comments and messages in the user's language.
 
 <!-- chat -->
@@ -71,6 +74,8 @@
 | `neri.platform.remove` or taking back a like in an event or in `neri.every` | Only in `onClick` of a menu item or in `neri.settings.onClick`. It throws when the user does not agree |
 | `setInterval` for something every few hours | An idle script is closed and its timers are gone. Use `neri.every` |
 | `throw new Error('Please sign in again')` when the credentials have expired | `throw neri.account.expired()`, or the app does not know that it should renew |
+| Using `const songs = await neri.history.songs()` as an array | You get one page: `const { items, next } = …`. For everything use `await neri.collect((after) => neri.history.songs({ after }))` |
+| Hard-coding what `neri.platform.collections` can read per platform | Look at `neri.platform.offers` first. Asking for something a platform does not have throws |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |

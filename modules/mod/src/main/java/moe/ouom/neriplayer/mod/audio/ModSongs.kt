@@ -87,7 +87,7 @@ object ModSongs {
         else -> song.album
     }
 
-    private fun publicCover(url: String?): String? = url?.takeIf {
+    internal fun publicCover(url: String?): String? = url?.takeIf {
         val host = it.toHttpUrlOrNull()?.host ?: return@takeIf false
         host != ServerSongRef.RESOURCE_HOST
     }?.let(ModMedia::withoutFragment)

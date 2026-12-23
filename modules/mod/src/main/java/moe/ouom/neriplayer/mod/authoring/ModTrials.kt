@@ -42,7 +42,7 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
 /**
  * 不离开编辑器就能运行模组的某一部分
  *
- * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的。登录要由用户在应用的表单里填，
  * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
  */
 class ModTrials(
@@ -103,22 +103,26 @@ class ModTrials(
     ): ModTrialResult {
         val started = nanoTime()
         return try {
-            val answer = when (trial.kind) {
-                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
-                // 只算给人看，正在响的声音不受影响
-                ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
-                ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
-                ModTrial.Kind.Live -> playSamples(modId, given)
-                else -> {
-                    val song = chosen(modId, given) ?: playing ?: sampleSong
-                    if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-                    else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
-                }
-            }
+            val answer = manager.rehearsals.during(modId) { answer(modId, trial, text, playing, given, trigger) }
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {
             ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.line)
+        }
+    }
+
+    private suspend fun answer(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
+    ): JsonElement = when (trial.kind) {
+        ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
+        // 只算给人看，正在响的声音不受影响
+        ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
+        ModTrial.Kind.Live -> playSamples(modId, given)
+        ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+        else -> {
+            val song = chosen(modId, given) ?: playing ?: sampleSong
+            if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
+            else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
         }
     }
 

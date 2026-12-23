@@ -5,12 +5,13 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
+import moe.ouom.neriplayer.mod.broker.data.ModUserData
 import moe.ouom.neriplayer.mod.live.ModLive
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
 class ModHostServices(
-    val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms,
-    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }, val live: ModLive = ModLive.None
+    val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms, val data: ModUserData,
+    val live: ModLive = ModLive.None, val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }
 ) {
     /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
     internal suspend fun everySong(): List<SongItem> =

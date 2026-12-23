@@ -77,6 +77,7 @@ The mods that come with the app are written with the same API, and [their source
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
 | [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
+| [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 | [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
@@ -104,7 +105,10 @@ The mods that come with the app are written with the same API, and [their source
 | Control playback and change the queue | `neri.player` | `player.control` |
 | Open a port for browsers, shortcuts and other devices | [`neri.server.listen`](./server_EN.md) | `server`, plus `server.lan` for the local network |
 | Change the sound: bass, reverb, compression, stereo width, echoes | [`neri.audio`](./audio-effects_EN.md) | `audio.effects` |
-| Read and tidy local playlists and favorites | `neri.library` | `library.read`, `library.write` |
+| Read and tidy local playlists and favorites, including saved playlists, albums and artists | `neri.library` | `library.read`, `library.write` |
+| Build listening statistics and reports | `neri.history` | `history.read` |
+| See downloaded songs, download and delete | `neri.downloads` | `downloads.read`, `downloads.write` |
+| Read saved playlists, albums, artists and daily picks of a platform account | `neri.platform.collections`, `neri.platform.tracks` | `platform.read` |
 | Read the user's playlists on the built-in platforms, search there, find the same song | `neri.platform` | `platform.read` |
 | Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |
 | Do something every few hours | `neri.every` | None |
@@ -121,7 +125,7 @@ The mods that come with the app are written with the same API, and [their source
 
 When several mods change the same thing, the one turned on last wins.
 
-A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, delete a playlist, remove songs from a platform account without the user's consent, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
+A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, change or delete the listening history, download songs or delete downloads or playlists without the user confirming it, remove songs from a platform account without the user's consent, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
 
 ## Publishing
 

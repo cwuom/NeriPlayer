@@ -315,9 +315,9 @@
     <string name="mod_icon_problem_kind">这个图标里有渐变、图片、文字或旋转变换，没法变成单色图标。换一个简单些的</string>
     <string name="mod_icon_problem_size">这个图标太复杂了，最多 4000 个字符。换一个简单些的，或者先用 SVGOMG 这类工具压缩</string>
     <string name="mod_permission_library_read">查看本地歌单</string>
-    <string name="mod_permission_library_read_desc">读取你的歌单、收藏和里面的歌曲</string>
+    <string name="mod_permission_library_read_desc">读取你的歌单和里面的歌曲，还有收藏的歌曲、歌单、专辑和歌手</string>
     <string name="mod_permission_library_write">修改本地歌单</string>
-    <string name="mod_permission_library_write_desc">可以新建歌单，往歌单和收藏里添加或移出歌曲。不能删除歌单</string>
+    <string name="mod_permission_library_write_desc">可以新建歌单、改名和排序，往歌单和收藏里添加或移出歌曲，收藏或取消收藏歌单、专辑和歌手。删除歌单每次都会先问你</string>
     <string name="mod_permission_dialog">显示弹窗</string>
     <string name="mod_permission_dialog_desc">在你点了它的菜单或按钮以后弹出窗口，写明模组的名字</string>
     <string name="mod_permission_share">复制、分享和打开网页</string>
@@ -354,7 +354,7 @@
     <string name="mod_refused_play">模组「%1$s」跳过了《%2$s》</string>
     <string name="mod_refused_download">模组「%1$s」没让下载《%2$s》</string>
     <string name="mod_permission_platform_read">查看平台账号</string>
-    <string name="mod_permission_platform_read_desc">可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里建的歌单和歌曲，并在这些平台上搜索。拿不到登录凭据</string>
+    <string name="mod_permission_platform_read_desc">可以看到你在网易云音乐、哔哩哔哩和 YouTube Music 账号里的歌单、收藏的专辑和歌手、每日推荐和稍后再看，并在这些平台上搜索。能联网的模组可以把这些发出去。拿不到登录凭据</string>
     <string name="mod_permission_platform_write">修改平台账号</string>
     <string name="mod_permission_platform_write_desc">可以在这些账号里新建歌单、添加歌曲和点喜欢，改动会直接出现在对应的平台上。移出歌曲和取消喜欢每次都会先问你</string>
     <string name="mod_login_way_web">网页</string>
@@ -545,4 +545,17 @@
     <string name="mod_trace_problem_unasked">你没有点过它，它不能自己做</string>
     <string name="mod_trace_problem_outside">这个网站不在它说明过的名单里</string>
     <string name="mod_trace_problem_permission">没有「%1$s」权限</string>
+    <string name="mod_permission_history_read">查看收听记录</string>
+    <string name="mod_permission_history_read_desc">可以看到你听过的每一首歌、听了多少次和多久，以及是哪一天听的。能联网的模组可以把这些发出去。只能看，不能修改或删除</string>
+    <string name="mod_permission_downloads_read">查看下载的歌曲</string>
+    <string name="mod_permission_downloads_read_desc">可以看到你下载了哪些歌、文件多大和什么时候下载的，看不到文件在哪里。能联网的模组可以把这份名单发出去</string>
+    <string name="mod_permission_downloads_write">下载和删除歌曲</string>
+    <string name="mod_permission_downloads_write_desc">可以替你下载歌曲，或者删掉已经下载的文件。每次都会先列出歌曲问你</string>
+    <string name="mod_consent_delete_playlist">删除歌单“%1$s”？</string>
+    <string name="mod_consent_delete_playlist_note">里面有 %1$d 首歌。其他同步的设备上也会删除，已经下载的文件会留着</string>
+    <string name="mod_consent_delete_downloads">删除 %1$d 首下载的歌曲？</string>
+    <string name="mod_consent_delete_downloads_note">文件会从手机上删掉，不能恢复</string>
+    <string name="mod_consent_start_downloads">下载 %1$d 首歌？</string>
+    <string name="mod_consent_download">下载</string>
+    <string name="mod_consent_more">还有 %1$d 首</string>
 </resources>

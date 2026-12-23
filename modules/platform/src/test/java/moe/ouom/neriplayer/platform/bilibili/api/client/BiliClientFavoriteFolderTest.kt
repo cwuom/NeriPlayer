@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.bilibili.api.client
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
@@ -103,6 +104,10 @@ class BiliClientFavoriteFolderTest {
             listOf("1", "2", "2", "3"),
             http.requestsTo(COLLECTED_LIST_PATH).map { it.url.queryParameter("up_mid") }
         )
+        assertEquals(listOf(2001L), client.getUserCollectedFavFolders(1L, requireAll = true).map { it.mediaId })
+        for (mid in listOf(2L, 3L)) {
+            assertTrue(runCatching { client.getUserCollectedFavFolders(mid, requireAll = true) }.exceptionOrNull() is IOException)
+        }
     }
 
     @Test

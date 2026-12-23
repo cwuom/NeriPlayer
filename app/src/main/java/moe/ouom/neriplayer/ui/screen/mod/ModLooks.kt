@@ -24,9 +24,12 @@ import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -102,6 +105,9 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Icon -> Icons.Outlined.EmojiSymbols
     ModPermission.Theme -> Icons.Outlined.Palette
     ModPermission.Text -> Icons.Outlined.TextFields
+    ModPermission.HistoryRead -> Icons.Outlined.History
+    ModPermission.DownloadsRead -> Icons.Outlined.DownloadDone
+    ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */
@@ -112,7 +118,8 @@ private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
     ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects,
-    ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
+    ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
+    ModPermission.HistoryRead, ModPermission.DownloadsWrite
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */

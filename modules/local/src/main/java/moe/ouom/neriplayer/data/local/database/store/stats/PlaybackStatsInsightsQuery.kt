@@ -53,7 +53,7 @@ internal suspend fun PlaybackStatsRoomStore.readInsights(query: PlaybackStatsQue
 
 private fun addSaturated(a: Long, b: Long): Long = if (Long.MAX_VALUE - a < b) Long.MAX_VALUE else a + b
 
-private fun PlaybackStatsRankRow.toRank(totalMs: Long) = PlaybackStatsRank(
+internal fun PlaybackStatsRankRow.toRank(totalMs: Long) = PlaybackStatsRank(
     name = name, trackCount = trackCount, totalListenMs = totalListenMs, totalPlayCount = totalPlayCount,
     share = if (totalMs > 0) (totalListenMs.toDouble() / totalMs).coerceIn(0.0, 1.0) else 0.0, coverUrl = coverUrl
 )
@@ -102,8 +102,11 @@ private const val ALBUM_MEMBERS_SQL = """
     )
 """
 
-private fun insightRankingQuery(filtered: String, args: List<Any>, artist: Boolean, limit: Int): SimpleSQLiteQuery {
+internal fun insightRankingQuery(
+    filtered: String, args: List<Any>, artist: Boolean, limit: Int, offset: Int = 0, byPlays: Boolean = false
+): SimpleSQLiteQuery {
     val members = if (artist) ARTIST_MEMBERS_SQL else ALBUM_MEMBERS_SQL
+    val order = if (byPlays) "totalPlayCount DESC, totalListenMs DESC" else "totalListenMs DESC, totalPlayCount DESC"
     val query = """
         WITH RECURSIVE selected AS ($filtered), $members,
         grouped AS (
@@ -114,9 +117,9 @@ private fun insightRankingQuery(filtered: String, args: List<Any>, artist: Boole
         )
         SELECT name, trackCount, totalPlayCount, coverUrl, ${saturatedSum()} AS totalListenMs,
             (SELECT COUNT(*) FROM grouped) AS groupCount
-        FROM grouped ORDER BY totalListenMs DESC, totalPlayCount DESC, name COLLATE NOCASE, groupKey LIMIT ?
+        FROM grouped ORDER BY $order, name COLLATE NOCASE, groupKey LIMIT ? OFFSET ?
     """.trimIndent()
-    return SimpleSQLiteQuery(query, (args + limit).toTypedArray())
+    return SimpleSQLiteQuery(query, (args + limit + offset).toTypedArray())
 }
 
 private fun weekdayQuery(filtered: String, args: List<Any>, bounds: List<Any>, firstListenAt: Long?): SimpleSQLiteQuery {

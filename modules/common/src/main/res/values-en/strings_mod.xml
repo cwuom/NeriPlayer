@@ -315,9 +315,9 @@
     <string name="mod_icon_problem_kind">This icon contains gradients, pictures, text or transforms and cannot become a single-color icon. Try a simpler one</string>
     <string name="mod_icon_problem_size">This icon is too detailed. The limit is 4,000 characters. Try a simpler one, or shrink it first with a tool such as SVGOMG</string>
     <string name="mod_permission_library_read">See your playlists</string>
-    <string name="mod_permission_library_read_desc">Reads your playlists, favorites and the songs in them</string>
+    <string name="mod_permission_library_read_desc">Reads your playlists and the songs in them, and your favorite songs, playlists, albums and artists</string>
     <string name="mod_permission_library_write">Change your playlists</string>
-    <string name="mod_permission_library_write_desc">Can create playlists, and add or remove songs in playlists and favorites. It cannot delete a playlist</string>
+    <string name="mod_permission_library_write_desc">Can create, rename and reorder playlists, add or remove songs in playlists and favorites, and save or remove playlists, albums and artists. You are asked every time before a playlist is deleted</string>
     <string name="mod_permission_dialog">Show dialogs</string>
     <string name="mod_permission_dialog_desc">Opens a window labelled with the mod’s name after you tap its menu item or button</string>
     <string name="mod_permission_share">Copy, share and open pages</string>
@@ -354,7 +354,7 @@
     <string name="mod_refused_play">Mod \"%1$s\" skipped \"%2$s\"</string>
     <string name="mod_refused_download">Mod \"%1$s\" did not let \"%2$s\" be downloaded</string>
     <string name="mod_permission_platform_read">See your platform accounts</string>
-    <string name="mod_permission_platform_read_desc">Can see the playlists and songs in the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. It never gets your sign-in details</string>
+    <string name="mod_permission_platform_read_desc">Can see the playlists, saved albums and artists, daily picks and watch-later list of the NetEase, Bilibili and YouTube Music accounts you signed in to, and search there. A mod that can go online could send this away. It never gets your sign-in details</string>
     <string name="mod_permission_platform_write">Change your platform accounts</string>
     <string name="mod_permission_platform_write_desc">Can create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. You are asked every time before songs are removed or unliked</string>
     <string name="mod_login_way_web">Web page</string>
@@ -545,4 +545,17 @@
     <string name="mod_trace_problem_unasked">You had not tapped it, so it may not do this on its own</string>
     <string name="mod_trace_problem_outside">This site is not on the list it asked for</string>
     <string name="mod_trace_problem_permission">Not allowed: “%1$s”</string>
+    <string name="mod_permission_history_read">Read your listening history</string>
+    <string name="mod_permission_history_read_desc">Sees every song you played, how often, how long and on which day. A mod that can go online could send this away. It can only read, not change or delete anything</string>
+    <string name="mod_permission_downloads_read">See downloaded songs</string>
+    <string name="mod_permission_downloads_read_desc">Sees which songs you downloaded, how large the files are and when you downloaded them, but not where the files are. A mod that can go online could send this list away</string>
+    <string name="mod_permission_downloads_write">Download and delete songs</string>
+    <string name="mod_permission_downloads_write_desc">Can download songs for you or delete downloaded files. You see the list of songs and are asked every time</string>
+    <string name="mod_consent_delete_playlist">Delete the playlist “%1$s”?</string>
+    <string name="mod_consent_delete_playlist_note">Songs in it: %1$d. It is also deleted on your other synced devices. Downloaded files stay</string>
+    <string name="mod_consent_delete_downloads">Delete downloaded songs (%1$d)?</string>
+    <string name="mod_consent_delete_downloads_note">The files are deleted from your phone and cannot be restored</string>
+    <string name="mod_consent_start_downloads">Download songs (%1$d)?</string>
+    <string name="mod_consent_download">Download</string>
+    <string name="mod_consent_more">%1$d more</string>
 </resources>

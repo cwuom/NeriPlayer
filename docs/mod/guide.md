@@ -460,7 +460,7 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                    // 权限：library.read。只说有改动，内容要重新读
 ```
 
-这里只有本地歌单，各平台账号里的歌单见[内置平台的账号](#内置平台的账号)。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
+这里只有本地歌单，各平台账号里的歌单见[内置平台的账号](#内置平台的账号)。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。改名、排序和删除见[下面](#改动整个歌单收藏歌单专辑和歌手)。
 
 ```js
 neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read。收藏或取消收藏了一首歌
@@ -534,6 +534,91 @@ neri.every({
 - 知道平台编号的歌：`{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`。`source` 可以是 `netease`、`bilibili`（`id` 是 av 号，分 P 写在 `partId`）和 `youtube`。
 
 认不出来的会跳过，一首都认不出来时报错。一次最多 5000 首。
+
+### 改动整个歌单，收藏歌单、专辑和歌手
+
+```js
+// 权限：library.write
+const name = await neri.library.rename(id, '开车时听')    // 返回最后用的名字，太长会截短，重名会加数字
+await neri.library.reorder(id, songs)                    // 给的歌排到最前，没提到的跟在后面，一首也不会少
+await neri.library.delete(id)                            // 每次都由应用请用户确认
+
+// 权限：library.read。收藏在媒体库里的，存在手机上
+const saved = await neri.library.saved('artist')         // 不写参数是全部，也可以写 playlist 或 album
+const known = await neri.library.isSaved(item)
+const kept = await neri.library.savedSongs(item)         // 收藏时记下的歌，不联网
+
+// 权限：library.write，收藏歌单和专辑还要有 platform.read
+await neri.library.save(item)
+await neri.library.unsave(item)
+```
+
+一项收藏是 `{ platform, kind, id, title, creator, songCount, coverUrl, editable: false }`，`kind` 是 `playlist`、`album` 或 `artist`。把应用给的原样交回来，或者自己写一个，`platform`、`kind`、`id` 和 `title` 必须有。这里只改手机上的媒体库，不会动平台账号里的收藏。
+
+“我喜欢的音乐”和“本地文件”是应用自带的，不能改名也不能删除。删除只能在用户点了菜单或按钮以后做，用户不同意时调用会抛出错误。歌单的封面和简介应用自己也不能改，所以没有对应的接口。
+
+### 平台账号里还能读什么
+
+```js
+// 权限：platform.read
+const offers = await neri.platform.offers('netease')                  // 这个平台能读哪几样
+const lists = await neri.platform.collections('netease', 'playlists') // 收藏的别人的歌单
+const songs = await neri.platform.songsOf(lists[0])
+const today = await neri.platform.tracks('netease', 'daily')          // 现成的一组歌
+const one = await neri.platform.song('netease', '186016')             // 没有时是 null
+const words = await neri.platform.lyrics(one)                         // { lyric, translated, romanized } 或 null
+```
+
+| 能读什么 | `netease` | `bilibili` | `youtube` |
+|---|---|---|---|
+| `collections` 的 `playlists` | 收藏的歌单 | 订阅的收藏夹和合集 | 混在 `neri.platform.playlists` 里，分不出来 |
+| `collections` 的 `albums` | 收藏的专辑 | 没有 | 应用读不到 |
+| `collections` 的 `artists` | 关注的歌手 | 应用读不到关注的 UP 主 | 关注的歌手 |
+| `collections` 的 `recommended` | 推荐的歌单 | 没有 | 首页推荐的歌单 |
+| `tracks` | `daily` 每日推荐、`cloud` 云盘 | `later` 稍后再看 | 没有 |
+| `lyrics` | 有 | 没有 | 有 |
+
+平台没有的那一项会抛出错误，写明能读哪几样。名单要么给全，要么抛出错误，不会悄悄少一截，所以可以放心拿来比较。各平台自己的“最近播放”应用没有读取的办法，听过什么请看下面的收听记录。结果里没有用户的编号、手机号和登录信息。
+
+### 收听记录
+
+权限：`history.read`。只能读，不能改也不能删。完整例子见 [listening-report.js](./examples/listening-report.js)。
+
+```js
+const total = await neri.history.summary({ days: 30 })
+// { songs, artists, albums, plays, listenMs, activeDays, firstAt, weekdays, hours, undated }
+
+const page = await neri.history.records({ from: '2026-01-01', to: '2026-01-31' })
+// { items: [{ day, song, plays, listenMs, firstAt, lastAt }], next }
+
+const top = await neri.history.songs({ days: 365, sort: 'plays', limit: 20 })    // sort：plays、time、recent、first
+const artists = await neri.history.artists({ days: 365, sort: 'time' })          // { items: [{ name, songs, plays, listenMs, coverUrl }], next }
+const albums = await neri.history.albums()
+const days = await neri.collect((after) => neri.history.days({ days: 365, after }))
+const plays = await neri.history.of(song)                                        // 没听过是 null，给一组歌就返回一组
+```
+
+- 时间范围写 `days`（最近几天，包括今天），或者写 `from` 和 `to`，头尾都算。都不写是全部。
+- 除了 `summary` 和 `of`，都是一次一页，默认 100 条，最多 500 条。`next` 传给下一次的 `after`，是 `null` 就到底了。`neri.collect` 会替你一页一页读完，`neri.downloads.list` 也能用它。
+- 同一首歌一天只有一条，没有更细的时刻表。很早以前的一部分记录不知道是哪一天的，这时 `undated` 是 `true`，按天算出来的数字会少一些。
+- 汇总由数据库算，不要为了求和把所有记录读出来。每个模组每小时最多读 1200 次。
+- 在编辑器里试运行，或者由 AI 工具试运行时，应用给的是编出来的示例记录。写进日志的内容 AI 工具看得到，所以不要把真实的记录打印出来。
+
+### 下载的歌
+
+```js
+// 权限：downloads.read
+const page = await neri.downloads.list({ query: '周杰伦' })   // 最近下载的在前，也是一次一页
+// { items: [{ song, sizeBytes, format, downloadedAt }], next, songs, sizeBytes }，后两项是全部符合的
+const there = await neri.downloads.has(song)
+await neri.player.playSongs(page.items.map((it) => it.song))  // 应用自己会用下载好的文件
+
+// 权限：downloads.write，每次都由应用列出歌曲请用户确认
+const started = await neri.downloads.start(songs)             // 最多 200 首，已经有的会跳过
+const deleted = await neri.downloads.delete(songs)            // 最多 500 首，文件从手机上删掉，找不回来
+```
+
+模组不知道文件在哪里，也读不到文件的内容。下载和删除只能在用户点了菜单或按钮以后做，用户不同意时调用会抛出错误。下载用的音质由用户在设置里决定。
 
 ## 8. 钩子：在应用做事之前插一手
 
@@ -952,6 +1037,9 @@ try {
 | 定时任务 | 10 件，间隔 0.5 到 720 小时 |
 | 登录 | 账号名 80 个字符；续期后的 `session` 65536 个字符；二维码内容 1000 字节，5 分钟内有效 |
 | [声音处理](./audio-effects.md) | 每个模组 16 个环节，其中混响 2 个；所有模组一共 32 个 |
+| 收听记录和下载的歌 | 一页 500 条；一次查 500 首；`neri.collect` 最多读 10 万条 |
+| 每小时能读几次 | 收听记录 1200 次；`collections`、`tracks`、`songsOf`、`song` 和 `lyrics` 一共 600 次 |
+| 下载和删除 | 一次下载 200 首，一次删除 500 首 |
 | 复制和分享的文字 | 10 万个字符 |
 | 日志 | 300 行，每行 4096 个字符 |
 | 执行轨迹 | 最近 200 条，另外最多 60 条改动、拒绝、新网站和权限变化；写进磁盘的最多 100 条 |
