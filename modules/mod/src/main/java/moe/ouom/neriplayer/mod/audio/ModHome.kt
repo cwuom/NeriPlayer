@@ -89,9 +89,8 @@ class ModHome internal constructor(
         emptyList()
     })
 
-    /** 以前存的没有写是谁的，只有那以后没有重新登录过的才能接着用 */
-    private fun JsonObject.isFrom(mod: InstalledMod): Boolean =
-        if (SIGN_IN in this) get(SIGN_IN) == JsonPrimitive(mod.signIn) else mod.signedInAt == 0L
+    /** 以前存的没有写是谁的，也就不知道现在还能不能看，重新取一次就有了 */
+    private fun JsonObject.isFrom(mod: InstalledMod): Boolean = get(SIGN_IN) == JsonPrimitive(mod.signIn)
 
     private fun shown(): List<InstalledMod> = installed.value.filter(::hasHome)
 

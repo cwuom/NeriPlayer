@@ -79,9 +79,14 @@ class PageFramesTest {
         val late = frames { account }
         account = "you"
         late.keep(content("[]"))
+        delay(1.5.seconds)
+        assertNull(frames { "me" }.read())
+        val mine = frames { account }.also { it.read() }
+        mine.keep(content("[]"))
         saved()
-        assertNull(frames { "you" }.read())
-        assertNotNull(frames { "me" }.read())
+        late.keep(content("""[{"type":"text","text":"late"}]"""))
+        delay(1.5.seconds)
+        assertEquals("what the new account sees is not replaced", "[]", frames { "you" }.read()?.get("blocks").toString())
     }
 
     @Test

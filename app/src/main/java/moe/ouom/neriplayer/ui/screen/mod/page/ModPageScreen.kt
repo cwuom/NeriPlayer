@@ -31,7 +31,6 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -85,12 +84,16 @@ internal fun rememberModPage(
     return page
 }
 
+/** 页面现在的样子。换了账号就是另一份，换过去的那一帧也不会先画上一个账号的 */
+@Composable
+internal fun ModPageViewModel.shown(): ModPageState = state.let { flow -> key(flow) { flow.collectAsStateWithLifecycle().value } }
+
 /** 单独打开的一个模组页面 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: Boolean, mods: AppMods = AppContainer.mods) {
     val page = rememberModPage(link, mods = mods)
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     LaunchedEffect(state.finished) { if (state.finished) onBack() }
     val listState = rememberLazyListState()
     val barState = rememberTopAppBarState()
@@ -123,7 +126,7 @@ internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
 /** 页面自己的动作。单独打开时在标题栏，当标签用时和刷新排在一起 */
 @Composable
 internal fun RowScope.PageActions(page: ModPageViewModel, shown: Int) {
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val buttons = state.actions.filter { it.action != null }
     ModIconActions(buttons.map { ModIconAction(it.title, it.icon, enabled = it.enabled) { it.action?.let(page::act) } }, shown)
 }
@@ -142,12 +145,12 @@ private fun phaseOf(available: Boolean, state: ModPageState): PagePhase = when {
 internal fun ModPagePane(
     page: ModPageViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier = Modifier, refreshing: Boolean = false, top: Dp = 4.dp
 ) {
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val snackbar = remember { SnackbarHostState() }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            // 换到另一个标签的页面时从头画，正在输入的文字这些不能带过去
-            key(page.link.encode()) { PageContent(page, state, listState, snackbar, offlineMode, top) }
+            // 换到另一个标签的页面，或者换了账号时从头画，正在输入的文字这些不能带过去
+            key(page.link.encode(), page.state) { PageContent(page, state, listState, snackbar, offlineMode, top) }
         }
         ModRefreshLine(refreshing)
         NeriSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter), bottomPadding = LocalMiniPlayerHeight.current)
