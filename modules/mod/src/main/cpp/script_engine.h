@@ -41,6 +41,9 @@ public:
     ) = 0;
 };
 
+/** 模组由几个文件组成时，每个文件都是一个模块，用标准的 import 和 export 互相引用 */
+enum class Grammar { kScript, kModule };
+
 enum class Outcome { kOk, kScriptError, kInterrupted, kOutOfMemory };
 
 struct Result {
@@ -70,8 +73,9 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
+    /** [compileOnly] 只检查语法。模块会连着它引用的文件一起检查，但一行都不执行 */
     Result evaluate(const std::u16string& source, const std::string& fileName, int64_t budgetMillis,
-                    bool compileOnly = false);
+                    bool compileOnly = false, Grammar grammar = Grammar::kScript);
     Result dispatch(const std::u16string& type, const std::u16string* payload, int64_t budgetMillis);
 
     /** 可从任意线程调用，正在执行的脚本会在下一个中断检查点停下 */
@@ -89,11 +93,17 @@ private:
     static JSValue hostBytes(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
     static JSValue setDispatcher(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
 
+    static char* resolveModule(JSContext* context, const char* importer, const char* name, void* opaque);
+    static JSModuleDef* loadModule(JSContext* context, const char* path, void* opaque);
+    static JSModuleDef* defaultExport(JSContext* context, const char* path, JSValue value);
+
     bool installGlobals();
     void beginTurn(int64_t budgetMillis);
     bool turnExpired() const;
     bool exceededLimits(Result& result) const;
     Result finishTurn(JSValue value);
+    Result finishModule(JSValue promise);
+    JSValue compile(const std::u16string& source, const char* fileName, int flags);
     bool drainJobs(Result& failure);
     bool reportUnhandledRejections();
     Result takeException();

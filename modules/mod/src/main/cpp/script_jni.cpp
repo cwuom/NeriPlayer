@@ -8,6 +8,7 @@
 namespace {
 
 using neri::script::Engine;
+using neri::script::Grammar;
 using neri::script::HostBridge;
 using neri::script::Outcome;
 using neri::script::Result;
@@ -232,9 +233,10 @@ Java_moe_ouom_neriplayer_mod_engine_NativeScriptEngine_nativeCreate(
 JNIEXPORT void JNICALL
 Java_moe_ouom_neriplayer_mod_engine_NativeScriptEngine_nativeEvaluate(
     JNIEnv* env, jclass, jlong handle, jstring source, jstring fileName, jlong budgetMillis,
-    jboolean compileOnly) {
+    jboolean compileOnly, jboolean isModule) {
     deliver(env, session(handle)->engine->evaluate(
-        fromJava(env, source), toNarrow(env, fileName), budgetMillis, compileOnly == JNI_TRUE));
+        fromJava(env, source), toNarrow(env, fileName), budgetMillis, compileOnly == JNI_TRUE,
+        isModule == JNI_TRUE ? Grammar::kModule : Grammar::kScript));
 }
 
 JNIEXPORT jstring JNICALL

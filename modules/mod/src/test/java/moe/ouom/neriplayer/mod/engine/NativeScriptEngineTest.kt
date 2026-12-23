@@ -9,8 +9,11 @@ import org.junit.Before
 import org.junit.Test
 
 class NativeScriptEngineTest {
+    /** 模组里的其他文件 */
+    private val files = HashMap<String, String>()
     private val host = object : ScriptHost {
         override fun call(method: String, payload: String?): String? = when (method) {
+            "module" -> files[payload] ?: throw IllegalArgumentException("no file '$payload'")
             "fail" -> throw IllegalStateException("host 😀 %s")
             else -> payload
         }
@@ -109,6 +112,49 @@ class NativeScriptEngineTest {
         engine.close()
         engine.cancel()
         assertThrows(IllegalStateException::class.java) { engine.dispatch("x", null, 100) }
+    }
+
+    /** 每个文件只执行一次，路径从引用它的那个文件算起 */
+    @Test
+    fun filesImportEachOther() = engine {
+        files += mapOf(
+            "lib/a.js" to "import { twice } from './math/twice.js'; import data from '../data/list.json'; globalThis.loads = (globalThis.loads ?? 0) + 1; export const sum = twice(data[1])",
+            "lib/math/twice.js" to "import { base } from '/lib/base.js'; export const twice = (n) => n * 2 + base",
+            "lib/base.js" to "import '../lib/a.js'; export const base = 1",
+            "data/list.json" to "[1, 20]", "words.txt" to "你好 😀"
+        )
+        it.evaluate(
+            "import { sum } from './lib/a.js'; import './lib/base.js'; import words from './words.txt'\n" +
+                "__neri_dispatcher(() => [sum, words, globalThis.loads].join())",
+            "mod.js", 2_000, isModule = true
+        )
+        assertEquals("41,你好 😀,1", it.dispatch("x", null, 1_000))
+    }
+
+    @Test
+    fun importsStayInsideTheModAndSayWhatIsWrong() {
+        fun failure(source: String, checkOnly: Boolean = true): String = engine {
+            assertThrows(ScriptException::class.java) {
+                if (checkOnly) it.check(source, "lib/deep/x.js", 2_000, isModule = true) else it.evaluate(source, "lib/deep/x.js", 2_000, isModule = true)
+            }.message.orEmpty()
+        }
+        files += mapOf("lib/broken.js" to "export const a = 1\nexport const b = = 2", "bad.json" to "{ nope }", "throws.js" to "\n\nthrow new Error('at start')", "words.js" to "")
+        assertTrue(failure("import '../../../etc/passwd'"), "outside of this mod" in failure("import '../../../etc/passwd'"))
+        assertTrue("only files of this mod" in failure("import 'https://example.com/x.js'"))
+        assertTrue("write it as './lodash'" in failure("import 'lodash'"))
+        assertTrue("no file 'lib/deep/y.js'" in failure("import './y.js'"))
+        assertTrue(failure("import '../broken.js'"), "lib/broken.js:2" in failure("import '../broken.js'"))
+        assertTrue(failure("import '/bad.json'"), "bad.json" in failure("import '/bad.json'"))
+        assertTrue("missing" in failure("import { missing } from '/words.js'", checkOnly = false))
+        assertTrue(failure("import '/throws.js'", checkOnly = false), "throws.js:3" in failure("import '/throws.js'", checkOnly = false))
+        assertTrue("waiting for something" in failure("await new Promise(() => {})", checkOnly = false))
+    }
+
+    /** 没有等待任何东西的顶层 await 在这一轮就能做完 */
+    @Test
+    fun aSettledAwaitAtTheTopIsFine() = engine {
+        it.evaluate("const value = await Promise.resolve('ready'); __neri_dispatcher(() => value)", "mod.js", 2_000, isModule = true)
+        assertEquals("ready", it.dispatch("x", null, 1_000))
     }
 
     @Test
