@@ -395,7 +395,7 @@ When people have to choose or fill in something, use `neri.ui.dialog`. It needs 
 
 ## Trying it out
 
-While you write, **Try it** in the editor calls a single method and shows what it returned and which requests it sent. Once installed, **Log** on the details page of the mod contains the output of `console.log` and what the app left out, such as a cover whose host is not on the network list.
+While you write, **Try it** in the editor calls a single method and shows what it returned and how long it took. Once installed, two things on the details page of the mod help most: **Log** contains the output of `console.log` and errors nobody caught, and **Activity** shows when the app called which method, which requests it sent, and how often it renewed the sign-in.
 
 You have to create the situations that do not happen every day. The easiest way is a temporary line in `api()`, such as `if (path.includes('/file')) throw refuse('plan')`, which you delete afterwards. Try at least these:
 
