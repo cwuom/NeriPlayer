@@ -343,7 +343,8 @@ internal fun MiuixSettingsSlider(
         colors = SliderDefaults.colors(
             thumbColor = MaterialTheme.colorScheme.primary,
             activeTrackColor = MaterialTheme.colorScheme.primary,
-            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            // 弹窗里的卡片和 surfaceContainerHighest 几乎一个颜色，用透明的灰，垫在哪里都看得见
+            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
             activeTickColor = if (showTicks) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f) else Color.Transparent,
             inactiveTickColor = if (showTicks) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f) else Color.Transparent,
             disabledActiveTickColor = if (showTicks) Color.Unspecified else Color.Transparent,
