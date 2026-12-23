@@ -70,7 +70,7 @@
     {"name": "neri.player.setSpeed", "call": "(speed)", "insert": "(1.0)", "needs": "player.control", "zh": "播放速度，0.25 到 4", "en": "Playback speed, 0.25 to 4"},
     {"name": "neri.player.startRadio", "call": "(song?)", "insert": "($0)", "needs": "player.control", "zh": "开始自己音源的无限漫游，放完了接着挑。给一首歌就从它开始放相近的", "en": "Start the endless radio of your own source. With a song it plays similar ones from there"},
     {"name": "neri.player.stopRadio", "call": "()", "needs": "player.control", "zh": "结束自己开始的漫游，正在放的歌不停", "en": "End the radio of your source. The current song keeps playing"},
-    {"name": "neri.player.radio", "call": "()", "returns": "string", "needs": "player.control", "zh": "自己的漫游在不在放：off、starting 或 playing", "en": "Whether your radio is on: off, starting or playing"},
+    {"name": "neri.player.radio", "call": "()", "needs": "player.control", "zh": "自己的漫游在不在放：off、starting 或 playing", "en": "Whether your radio is on: off, starting or playing"},
     {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
     {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
     {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
