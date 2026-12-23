@@ -42,8 +42,10 @@ fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(
  */
 fun settleModCrash(context: Context, report: ModCrashReport?): ModCrashOutcome = ModCrashRecovery(modsDirectory(context)).settle(report)
 
-/** 用户看过上次的崩溃，决定照常启动 */
-fun forgetModCrash(context: Context) = ModCrashRecovery(modsDirectory(context)).forget()
+/** 用户看过上次的崩溃，决定照常启动。模组系统已经在运行时，那份记录说的是这一次，要留着 */
+fun forgetModCrash(context: Context) {
+    if (!ModCrashWatch.isOpen) ModCrashRecovery(modsDirectory(context)).forget()
+}
 
 /** [report] 那次崩溃时正好在起作用、现在还开着的模组的名字。没有报告的那次用空的名字 */
 fun modsSuspectedIn(context: Context, report: String): List<String> = ModCrashRecovery(modsDirectory(context)).suspects(report)
