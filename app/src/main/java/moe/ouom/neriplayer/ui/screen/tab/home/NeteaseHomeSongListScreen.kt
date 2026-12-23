@@ -309,8 +309,8 @@ fun NeteaseHomeSongListScreen(
                 onToggleSelectAll = {
                     selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
                 },
-                canExport = selectedIds.isNotEmpty(),
-                onExport = { showExportSheet = true }
+                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                selectedSongs = { songs.filter { it.id in selectedIds } }
             )
         },
         beforeList = {

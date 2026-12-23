@@ -1,7 +1,9 @@
 {
   "effect": ["mod.js", "i18n/en.json", "i18n/zh.json", "looks/light.agsl"],
+  "home": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/blocks.js"],
   "login": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/login.js", "lib/server.js"],
   "page": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/blocks.js", "lib/notes.js"],
+  "platform": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/api.js", "lib/convert.js"],
   "playlist": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/put-into.js", "lib/save-queue.js"],
   "server": ["mod.js", "i18n/en.json", "i18n/zh.json", "web/index.html"],
   "sound": ["mod.js", "i18n/en.json", "i18n/zh.json", "lib/nodes.js"],

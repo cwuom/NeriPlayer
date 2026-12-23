@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.model.playback
 
+import moe.ouom.neriplayer.data.model.extension.ModAction
+
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -56,8 +58,21 @@ sealed class SongUrlResult {
         val isNeteaseLocalFallback: Boolean = false,
         val isPreviewClip: Boolean = false,
         val fallbackCandidates: List<PlaybackUrlCandidate> = emptyList(),
-        val deferredNeteaseAutoBiliCandidateId: String? = null
+        val deferredNeteaseAutoBiliCandidateId: String? = null,
+        /** 和 [noticeMessage] 一起出现的按钮 */
+        val noticeAction: ModAction? = null,
+        /** 来源说了地址能用多久时才有，是开机以来的时间 */
+        val expiresAtMs: Long? = null,
+        /** 地址里只列出分片的那些，声音不在这个文件里 */
+        val playlistUrls: Set<String> = emptySet()
     ) : SongUrlResult() {
+        /** 只留下整个文件的地址，一个也没有时返回 null */
+        fun withoutPlaylists(): Success? {
+            if (playlistUrls.isEmpty()) return this
+            val files = playbackUrls().filterNot(playlistUrls::contains)
+            return copy(url = files.firstOrNull() ?: return null, candidateUrls = files.drop(1), playlistUrls = emptySet())
+        }
+
         fun playbackUrls(): List<String> = buildList {
             add(url)
             addAll(candidateUrls)

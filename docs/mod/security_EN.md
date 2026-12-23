@@ -55,8 +55,8 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `lists.modify` | Medium | See what is in the playlists and recommendations the user opens, and hide, reorder or relabel items. Saved playlists stay as they are | The hooks are not called |
 | `metadata.modify` | Medium | Change the title, artist and cover shown for the current song, and decide what notifications, the lock screen and car displays say. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
 | `downloads` | Medium | Refuse to download certain songs, correct the title and artist written into the file and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
-| `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
-| `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
+| `ui.menu` | Low | Add actions to the menus of songs, playlists, albums and artists, and learn which one was tapped | The menu items do not appear |
+| `ui.toast` | Low | Show messages, or a bar with a button at the bottom of the screen. Both include the mod's name | The call throws an error |
 | `ui.dialog` | Low | Open a window or show progress after the user tapped its menu item or button, with the mod's name on it and a button to close it that cannot be removed | The call throws an error |
 | `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. Change the text the user shares with a song. It cannot read the clipboard | The call throws an error and the hook is not called |
 | `ui.background` | Low | Adjust or replace the dynamic background | No effect |
@@ -70,9 +70,10 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `history.modify` | Low | Keep a song out of Recent. It cannot see existing entries | The hook is not called |
 | `ui.gesture` | High | Know which gesture the user made on the player page, the cover or the lyrics, or handle it instead of the app. It does not learn where the finger was | The app handles the gesture as usual |
 | `ui.page` | Low | Add pages of its own. The mod writes the content and the app draws it. Below a password field the app says which mod gets the text | Pages do not open, and buttons and tabs that lead to them do not appear |
-| `ui.bar` | Low | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | Buttons and tabs do not appear |
+| `ui.bar` | Low | Put buttons, tabs and cards into the app's own pages. When the user opens a playlist, album, artist or the More menu of the player and it has a card, the mod learns which one it is | Buttons, tabs and cards do not appear |
+| `ui.home` | High | Replace Home with a page of its own, or change the order of the parts of Home and hide some. The user can go back to the app's own Home at any time, from the top right corner of Home or in Settings, and this button cannot be removed | Home stays the app's own |
 
-`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
+`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. `ui.home` is high risk because Home is the first thing people see in the app. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
 ## How sign-ins and accounts are isolated
 
@@ -104,6 +105,7 @@ Isolation does not solve everything. The app cannot stop the following, and the 
 - A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify`, `downloads`, `history.read`, `history.modify`, `ui.share` or `downloads.read` and can also use the network can send the listening history, playlists, downloads and searches it sees to its hosts. `history.read` covers everything ever played, so look twice at that one.
 - When users sign in on a web page, the mod does not see the password they type. The cookies it receives afterwards still let it use that platform as the user.
 - A mod that has `platform.read` and can use the network can send the playlists of platform accounts to its hosts.
+- A music source sees what users do with its songs: which one is played, comments written through it, and pasted links to its own sites. Liked songs and how long each was played reach it only after the user turns that on in the account card, and only for its own songs.
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account, so each mod can make up to 4000 changes and 6000 lookups an hour, where changing one song counts as one change.
 - A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back. When the user has turned on two-way sync of favorites with NetEase, NetEase songs it adds to the favorites are liked in the account at the next sync, and nobody is asked about that.
 - AI tools connected to the app can see what a mod writes to its log. During a trial run the listening history is replaced with made-up records, but playlists and downloads are not. The script is started separately for the trial, so it has no records left in variables from normal use, and timers set during the trial never get the real ones either. What the mod itself saved in `neri.storage` during normal use is not replaced.

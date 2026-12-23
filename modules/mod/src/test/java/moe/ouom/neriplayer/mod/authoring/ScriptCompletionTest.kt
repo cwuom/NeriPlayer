@@ -109,7 +109,8 @@ class ScriptCompletionTest {
         assertEquals(listOf("id", "title", "icon", "sources", "onClick"), labels("neri.menu({|"))
         assertEquals("used keys are gone", listOf("title", "icon", "sources", "onClick"), labels("neri.menu({ id: 'a', |})"))
         assertEquals(
-            listOf("title", "message", "style", "icon", "image", "items", "fields", "buttons", "confirm", "cancel"), labels("await neri.ui.dialog({|")
+            listOf("title", "message", "style", "icon", "image", "items", "fields", "blocks", "buttons", "confirm", "cancel"),
+            labels("await neri.ui.dialog({|")
         )
         assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ items: [{|"))
         assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ fields: [{ options: [{|"))
@@ -209,7 +210,8 @@ class ScriptCompletionTest {
         val names = listOf(
             "Song", "SongInput", "PlaylistInput", "Stream", "Lyrics", "LoginField", "Source", "PlayerState", "RequestOptions", "Response",
             "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished",
-            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task"
+            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task",
+            "AlbumInput", "ArtistInput", "SourceTarget", "CommentInput", "AccountCard"
         )
         for (name in names) {
             val body = types.substringAfter("  interface $name {\n").substringBefore("\n  }")

@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +60,8 @@ enum class PlaybackSourceType {
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
     modifier: Modifier = Modifier,
-    modName: String? = null
+    modName: String? = null,
+    modIcon: ImageVector? = null
 ) {
     Row(
         modifier = modifier
@@ -121,7 +123,7 @@ fun PlaybackSourceBadge(
                     style = MaterialTheme.typography.labelSmall)
             }
             PlaybackSourceType.MOD -> {
-                Icon(imageVector = Icons.Outlined.Extension,
+                Icon(imageVector = modIcon ?: Icons.Outlined.Extension,
                     contentDescription = null, modifier = Modifier.size(16.dp))
                 Text(modName ?: stringResource(CoreCommonR.string.mod_source),
                     // 名字由模组作者起，可能很长，不能盖住封面

@@ -83,6 +83,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.CommentListStatus
+import moe.ouom.neriplayer.ui.viewmodel.CommentReplyState
 import moe.ouom.neriplayer.ui.viewmodel.CommentUiState
 import moe.ouom.neriplayer.ui.viewmodel.CommentViewModel
 import moe.ouom.neriplayer.util.format.formatPlayCount
@@ -176,6 +177,21 @@ internal fun CommentSheetSurface(
         },
         content = content
     )
+}
+
+/** 一层楼展开以后，回复下面的那一行 */
+@Composable
+private fun CommentReplyFooter(thread: CommentReplyState, offlineMode: Boolean, modifier: Modifier, onLoad: () -> Unit) = Box(modifier) {
+    when {
+        thread.loading -> CommentLoadingMoreRow()
+        thread.error != null -> CommentLoadMoreErrorRow(thread.error, onLoad)
+        thread.hasMore -> HapticTextButton(onClick = onLoad, enabled = !offlineMode, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(AppR.string.comment_more_replies))
+        }
+        thread.comments.isEmpty() -> Text(
+            stringResource(AppR.string.comment_empty_replies), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall
+        )
+    }
 }
 
 /**
@@ -319,7 +335,8 @@ internal fun CommentSheetContent(
                         val thread = ui.replyThreads[comment.id]
                         val replyEnabled = !offlineMode && !ui.isSending
                         // 一级评论与楼中楼共用同一个点赞可用性判断 (真机反馈 #3)
-                        val likeEnabled = !ui.isRefreshing && !ui.isCheckingCache && !ui.isLoadingMore && !ui.isSending && ui.pendingSort == null
+                        val canReply = ui.source?.canWrite != false
+                        val likeEnabled = ui.source?.canLike != false && !ui.isRefreshing && !ui.isCheckingCache && !ui.isLoadingMore && !ui.isSending && ui.pendingSort == null
                         item(key = "${comment.platform.name}:${comment.id}", contentType = "comment") {
                             CommentItem(
                                 comment = comment,
@@ -333,6 +350,7 @@ internal fun CommentSheetContent(
                                 repliesExpanded = thread?.expanded == true,
                                 hasReplyThread = thread != null,
                                 replyEnabled = replyEnabled,
+                                canReply = canReply,
                                 likingIds = ui.likingIds,
                                 onLikeReply = onLike,
                                 onTimestampClick = onTimestampClick,
@@ -345,6 +363,7 @@ internal fun CommentSheetContent(
                                     comment = reply,
                                     rootId = comment.id,
                                     replyEnabled = replyEnabled,
+                                    showReplyAction = canReply,
                                     onReply = requestReply,
                                     // 楼中楼展开时逐条淡入并把下方内容平滑推开
                                     modifier = Modifier
@@ -358,20 +377,7 @@ internal fun CommentSheetContent(
                                 )
                             }
                             item(key = "reply-footer:${comment.id}", contentType = "reply-footer") {
-                                Box(Modifier.animateItem()) {
-                                when {
-                                    thread.loading -> CommentLoadingMoreRow()
-                                    thread.error != null -> CommentLoadMoreErrorRow(thread.error) { onLoadReplies(comment.id) }
-                                    thread.hasMore -> HapticTextButton(
-                                        onClick = { onLoadReplies(comment.id) }, enabled = !offlineMode,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text(stringResource(AppR.string.comment_more_replies)) }
-                                    thread.comments.isEmpty() -> Text(
-                                        stringResource(AppR.string.comment_empty_replies), Modifier.padding(16.dp),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                }
+                                CommentReplyFooter(thread, offlineMode, Modifier.animateItem()) { onLoadReplies(comment.id) }
                             }
                         }
                     }

@@ -44,6 +44,8 @@ import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModRepeat
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.ModSnackbar
+import moe.ouom.neriplayer.mod.broker.ModSnackbarEnd
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
 import moe.ouom.neriplayer.mod.broker.ModVolume
@@ -59,6 +61,7 @@ import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.ModIsolate
@@ -114,7 +117,12 @@ internal class FakeServices {
     private val cancelled = MutableStateFlow(0)
     fun cancel() { cancelled.value++ }
 
+    /** 正在放的和接着要放的 */
+    @Volatile
+    var upcoming = emptyList<SongItem>()
+
     val player = object : ModPlayer {
+        override fun upcoming() = this@FakeServices.upcoming
         override suspend fun state() = this@FakeServices.state
         override suspend fun queue() = this@FakeServices.queue
         override suspend fun lyrics() = this@FakeServices.lyrics
@@ -168,6 +176,11 @@ internal class FakeServices {
     @Volatile
     var onScreen = true
 
+    /** 屏幕底部的提示条，和它们各自是怎么没的 */
+    val snackbars = CopyOnWriteArrayList<ModSnackbar>()
+    var snackbarEnd: suspend (ModSnackbar) -> ModSnackbarEnd = { ModSnackbarEnd.Timeout }
+    var sections = listOf(ModHomeSection("continue", "继续播放", true), ModHomeSection("radar", "私人雷达", false))
+
     val screen = object : ModScreen {
         override val visible: Boolean get() = onScreen
         override suspend fun consent(question: ModConsent): ModConsentAnswer {
@@ -175,6 +188,11 @@ internal class FakeServices {
             return consent.invoke(question)
         }
         override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
+        override suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd {
+            snackbars += snackbar
+            return snackbarEnd(snackbar)
+        }
+        override suspend fun homeSections() = sections
         override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? {
             dialogs += dialog
             if (nobodyAnswers) try { awaitCancellation() } finally { calls += "closed:${dialog.title}" }
@@ -193,7 +211,7 @@ internal class FakeServices {
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
         override fun show(page: AppPage) { calls += "show:${page.id}" }
-        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.params}" }
+        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.album ?: target.artist ?: target.params}" }
         override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean =
             (answer != null).also { calls += "confirm:${removal.platform}:${removal.playlist}:${removal.songs.joinToString(",")}" }
     }

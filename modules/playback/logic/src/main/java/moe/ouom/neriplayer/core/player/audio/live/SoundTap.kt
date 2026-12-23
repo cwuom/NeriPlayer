@@ -193,12 +193,18 @@ class SoundTap(private val nanoTime: () -> Long = System::nanoTime) {
         val lastUs = endUs
         val last = end
         val perSecond = rate
-        if (filled != ring?.session || before % 2 != 0 || before != version || lastUs == UNKNOWN) return -1
+        if (!isWhole(before) || lastUs == UNKNOWN) return -1
         val position = position()
         if (position == UNKNOWN) return -1
         // 倍速很高时输出缓冲比这里存得久，只能取还留着的最早一段
         val oldest = maxOf(start, last - KEPT + LONGEST_WINDOW)
         return (last - (lastUs - position) * perSecond / MICROS).coerceIn(minOf(oldest, last), last)
+    }
+
+    /** 从 [before] 到现在没有写进新的声音，这中间读到的几个数才对得上 */
+    private fun isWhole(before: Int): Boolean {
+        val current = ring ?: return false
+        return filled == current.session && before == version && before % 2 == 0
     }
 
     /** 正在放出来的时刻，还不知道时是 [UNKNOWN] */

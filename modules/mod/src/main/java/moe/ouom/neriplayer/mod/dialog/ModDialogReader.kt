@@ -17,9 +17,12 @@ import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.audio.PackedPictures
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.SvgPath
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -33,6 +36,9 @@ import moe.ouom.neriplayer.mod.ui.ModColors
  */
 internal class ModDialogReader(private val readGlyphs: () -> List<ModGlyph>) {
     fun dialog(mod: InstalledMod, input: JsonElement): ModDialog = DialogReading(mod, input, readGlyphs).dialog()
+
+    /** 图标的名字、路径或者图层，没写时为空 */
+    fun icon(value: JsonElement?): ModIcon? = IconReading(readGlyphs).drawnOrNull(value)
 
     fun progress(mod: InstalledMod, input: JsonElement): ModProgress = DialogReading(mod, input, readGlyphs).progress()
 
@@ -48,7 +54,7 @@ internal class ModDialogReader(private val readGlyphs: () -> List<ModGlyph>) {
 
 private class DialogReading(private val mod: InstalledMod, input: JsonElement, readGlyphs: () -> List<ModGlyph>) {
     private val source = input as? JsonObject ?: throw IOException(NO_TITLE)
-    private val glyphs by lazy(LazyThreadSafetyMode.NONE) { readGlyphs().associateBy(ModGlyph::key) }
+    private val icons = IconReading(readGlyphs)
 
     fun dialog(): ModDialog {
         val items = source.list("items").map(::item)
@@ -57,8 +63,15 @@ private class DialogReading(private val mod: InstalledMod, input: JsonElement, r
         return ModDialog(
             title = title(), message = source.words("message", MAX_MESSAGE_CHARS).orEmpty(), items = items, fields = fields,
             confirm = source.words("confirm", MAX_BUTTON_CHARS).orEmpty(), cancel = source.words("cancel", MAX_BUTTON_CHARS).orEmpty(),
-            style = style(), icon = icon(source["icon"]), image = source["image"].given()?.let(::image), buttons = buttons(), owner = mod.manifest
+            style = style(), icon = icon(source["icon"]), image = source["image"].given()?.let(::image), buttons = buttons(), owner = mod.manifest, page = page()
         )
+    }
+
+    /** 内容块由脚本里的一页交出来，所以也要能显示页面 */
+    private fun page(): ModPageTarget? {
+        val page = (source["page"] as? JsonObject)?.words("page") ?: return null
+        if (!mod.isGranted(ModPermission.Page)) throw ModDeniedException(ModPermission.Page, "a dialog with blocks needs the permission ui.page")
+        return ModPageTarget(page)
     }
 
     fun progress() = ModProgress(
@@ -167,13 +180,33 @@ private class DialogReading(private val mod: InstalledMod, input: JsonElement, r
 
     private fun icon(value: JsonElement?): ModDialogIcon? {
         val given = value.given() ?: return null
-        return if (given == JsonPrimitive(OWN_ICON)) ModDialogIcon.Own else ModDialogIcon.Drawn(drawn(given))
+        return if (given == JsonPrimitive(OWN_ICON)) ModDialogIcon.Own else ModDialogIcon.Drawn(icons.drawn(given))
     }
 
-    private fun rowIcon(value: JsonElement?): ModIcon? = value.given()?.let(::drawn)
+    private fun rowIcon(value: JsonElement?): ModIcon? = icons.drawnOrNull(value)
+
+    private companion object {
+        const val NO_TITLE = "a dialog needs a title"
+        const val HEADING = "heading"
+        const val OWN_ICON = "mod"
+        const val MAX_TITLE_CHARS = 100
+        const val MAX_MESSAGE_CHARS = 4_000
+        const val MAX_ITEMS = 500
+        const val MAX_FIELDS = 20
+        const val MAX_BUTTONS = 2
+        const val MAX_BUTTON_CHARS = 20
+    }
+}
+
+private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+
+private class IconReading(readGlyphs: () -> List<ModGlyph>) {
+    private val glyphs by lazy(LazyThreadSafetyMode.NONE) { readGlyphs().associateBy(ModGlyph::key) }
+
+    fun drawnOrNull(value: JsonElement?): ModIcon? = value.given()?.let(::drawn)
 
     /** 应用自带图标的名字、一段路径，或者 `neri.ui.icon` 那样的图层 */
-    private fun drawn(value: JsonElement): ModIcon {
+    fun drawn(value: JsonElement): ModIcon {
         val icon = if (value is JsonPrimitive) named(value.content) else try {
             json.decodeFromJsonElement<ModIcon>(value)
         } catch (_: SerializationException) {
@@ -194,18 +227,8 @@ private class DialogReading(private val mod: InstalledMod, input: JsonElement, r
         layer.path.length <= MAX_PATH_CHARS && SvgPath.parse(layer.path) != null && layer.color.let { it == null || ModColors.parse(it) != null }
 
     private companion object {
-        const val NO_TITLE = "a dialog needs a title"
-        const val HEADING = "heading"
-        const val OWN_ICON = "mod"
-        const val MAX_TITLE_CHARS = 100
-        const val MAX_MESSAGE_CHARS = 4_000
-        const val MAX_ITEMS = 500
-        const val MAX_FIELDS = 20
-        const val MAX_BUTTONS = 2
-        const val MAX_BUTTON_CHARS = 20
         const val MAX_PATH_CHARS = 4_096
         val iconName = Regex("[A-Za-z]{2}[A-Za-z0-9]*")
-        val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
     }
 }
 

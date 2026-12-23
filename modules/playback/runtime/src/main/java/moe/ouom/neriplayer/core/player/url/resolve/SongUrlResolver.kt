@@ -333,7 +333,7 @@ internal class SongUrlResolver(
             initialListenTogetherFallback != null ||
             suppressListenTogetherResolverErrors
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
-        // 模组的歌重跑一遍只查内存，这样提示说的是模组的问题，不是网易云的
+        // 模组的歌要再问一次：为什么放不了是模组说的，预取时没有提示过
         val result = if (prefetchConfirmedFailure && !song.isModSong()) {
             netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
         } else retrySongUrlResolution(
@@ -354,9 +354,8 @@ internal class SongUrlResolver(
             } else null
             when {
                 replaced != null -> replaced
-                song.isModSong() -> mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects) { kind ->
-                    retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1)
-                }
+                song.isModSong() ->
+                    mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects, retryBudget, retryNumber = retryAttempt + 1)
                 isYouTubeTrack -> youtube.getYouTubeMusicAudioUrl(
                     song = song,
                     suppressError = suppressError,
@@ -379,7 +378,8 @@ internal class SongUrlResolver(
                     allowLocalFallback = !shouldDeferNeteaseAlternateSources,
                     allowAutoBiliFallback = !shouldDeferNeteaseAlternateSources,
                     deferAutoBiliAlternates = deferNeteaseAutoBiliAlternates && !listenTogetherGate.isActive(),
-                    retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) }
+                    retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) },
+                    limited = { retryBudget.limit = it }
                 )
             }
         }

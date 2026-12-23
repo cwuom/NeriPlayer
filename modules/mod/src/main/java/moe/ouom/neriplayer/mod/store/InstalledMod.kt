@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.mod.store
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModManifest
@@ -14,6 +16,22 @@ enum class ModHalt {
     /** 反复超时或占满内存，由应用停用，用户重新打开开关即可再试 */
     @SerialName("faulty")
     Faulty
+}
+
+/** 用户为一个音源单独选的音质，存的是档位的编号。留空的跟着应用的音质设置走 */
+@Serializable
+data class ModQualityPicks(val stream: String? = null, val cellular: String? = null, val download: String? = null) {
+    fun of(use: ModQualityUse): String? = when (use) {
+        ModQualityUse.Stream -> stream
+        ModQualityUse.Cellular -> cellular
+        ModQualityUse.Download -> download
+    }
+
+    fun with(use: ModQualityUse, level: String?): ModQualityPicks = when (use) {
+        ModQualityUse.Stream -> copy(stream = level)
+        ModQualityUse.Cellular -> copy(cellular = level)
+        ModQualityUse.Download -> copy(download = level)
+    }
 }
 
 /** 洛雪源什么时候参与播放 */
@@ -50,6 +68,9 @@ data class InstalledMod(
     val accountAt: Long = 0L,
     /** 续不上了，要用户重新登录一次 */
     val accountExpired: Boolean = false,
+    val accountCard: ModAccountCard = ModAccountCard(),
+    /** 用户打开了的同步，见 [moe.ouom.neriplayer.mod.source.ModSync] */
+    val synced: Set<String> = emptySet(),
     val lxMode: LxMode = LxMode.Fallback,
     /** 随应用附带，不能卸载；改过源码后 [edited] 为 true，可以恢复原版 */
     val bundled: Boolean = false,
@@ -68,6 +89,9 @@ data class InstalledMod(
     val sizeBytes: Long = 0L,
     /** 用户选了“不再提示”的，自己打开它或在详情页恢复以前都不再问 */
     val muted: Set<String> = emptySet(),
+    val quality: ModQualityPicks = ModQualityPicks(),
+    /** 想要首页的模组按它从小到大排队，0 是还没排上，-1 是用户把首页要回去了，见 ModHomes */
+    val homeTurn: Long = 0L,
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null,
     /** 设置改过几次。改过以后，这个模组之前的回答就不一定对了 */

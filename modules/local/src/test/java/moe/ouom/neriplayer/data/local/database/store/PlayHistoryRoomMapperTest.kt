@@ -5,6 +5,8 @@ import moe.ouom.neriplayer.data.local.database.store.stats.toDomain
 import moe.ouom.neriplayer.data.history.toPlayedEntry
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModArtistLink
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +31,15 @@ class PlayHistoryRoomMapperTest {
         assertEquals(reference, restored.mediaUri)
         assertEquals("netease", restored.channelId)
         assertEquals("42", restored.audioId)
+    }
+
+    @Test
+    fun `history still knows the artist and album pages of a mod`() {
+        val info = ModSongInfo(listOf(ModArtistLink("7", "Artist")), "album")
+        val song = SongItem(
+            id = -1L, name = "Song", artist = "Artist", album = "Album", albumId = 0L, durationMs = 1_000L, coverUrl = null, modInfo = info
+        )
+        assertEquals(info, mapper.toDomain(mapper.toEntities(listOf(song.toPlayedEntry(100L)))).single().toSongItem().modInfo)
     }
 
     @Test

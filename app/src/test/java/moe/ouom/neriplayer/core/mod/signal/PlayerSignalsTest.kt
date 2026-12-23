@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
@@ -18,10 +19,13 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.mod.audio.ModQuality
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.hook.ModNetwork
 import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
+import moe.ouom.neriplayer.mod.manifest.ModQualityLevel
+import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -79,6 +83,18 @@ class PlayerSignalsTest {
         assertEquals(ModQuality.Standard, qualityOf(song, info.copy(source = PlaybackAudioSource.BILIBILI, qualityKey = "low")).quality)
         assertNull(qualityOf(song, info.copy(qualityKey = null)).quality)
         assertNull("a file has no levels", qualityOf(song, info.copy(source = PlaybackAudioSource.LOCAL)).quality)
+    }
+
+    @Test
+    fun ownLevelsOfAModAreToldWithTheirNearestCommonOne() {
+        val source = ModSourceSpec("Demo", listOf("exhigh", "master"), levels = listOf(ModQualityLevel("master", "Master", like = "hires")))
+        val master = ModLevels.of(source).find("master")
+        val limit = PlaybackLimit(PlaybackLimit.Kind.Preview, message = "60 s")
+        val info = PlaybackAudioInfo(PlaybackAudioSource.MOD, qualityKey = "mod:master", codecLabel = "FLAC", limit = limit)
+        val told = qualityOf(song, info, master)
+        assertEquals(ModQuality.HiRes to "master", told.quality to told.level)
+        assertEquals(limit, told.limit)
+        assertNull(qualityOf(song, PlaybackAudioInfo(PlaybackAudioSource.NETEASE, qualityKey = "exhigh")).level)
     }
 
     @Test
