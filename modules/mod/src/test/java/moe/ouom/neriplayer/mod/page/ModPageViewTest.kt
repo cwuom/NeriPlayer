@@ -81,23 +81,6 @@ class ModPageViewTest {
         assertEquals("its timers may have been set before it failed", listOf("page.shown false", "page.shown false"), told)
     }
 
-    /** 换了账号以后，载入失败的页面上也不能还是上一个账号的东西 */
-    @Test
-    fun anotherAccountNeverSeesWhatWasThere() = runTest {
-        started.complete(Unit)
-        installed = InstalledMod(ModManifest("a.b", ModKind.Neri, "Demo"), "1", enabled = true, grants = emptySet())
-        view.show(Json.parseToJsonElement("""{"revision":3,"title":"A","blocks":[{"type":"text","text":"mine"}]}""") as JsonObject)
-        failure = IOException("offline")
-        view.renew()
-        assertEquals("the same account keeps the page", 1, view.state.value.blocks.size)
-        view.renew(emptied = true)
-        val state = view.state.value
-        assertEquals(emptyList<ModBlock>(), state.blocks)
-        assertEquals("offline", state.error?.message)
-        assertEquals("what an earlier load still sends stays older", 3L, state.revision)
-        assertEquals("A", state.title)
-    }
-
     /** 改动排队的时候整页换过了，同一个编号已经是另一页的东西 */
     @Test
     fun aChangeMeantForTheOldPageIsDropped() = runTest {

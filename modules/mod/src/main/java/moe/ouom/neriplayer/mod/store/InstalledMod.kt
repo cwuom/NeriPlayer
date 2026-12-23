@@ -112,12 +112,18 @@ data class InstalledMod(
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
 
-    /** 哪个版本、哪个账号。有一样换了，从它那里取到的内容就不再算数 */
-    val contentOwner: String get() = "$sha256/$accountName/$signedInAt"
+    /** 用户哪一次登录的账号，没有登录时为空。续期和改昵称都还是同一个 */
+    val signIn: Long? get() = signedInAt.takeIf { accountName != null }
 
-    /** 换上了新的版本，它还没说自己有什么。以前安装的没有记着版本，什么都没有的才算 */
-    val awaitsStart: Boolean
-        get() = running && if (declaredBy.isEmpty()) contributions == ModContributions() else declaredBy != sha256
+    /** 哪个版本、哪个账号。有一样换了，从它那里取到的内容就不再算数 */
+    val contentOwner: String get() = "$sha256/$signIn"
+
+    /** 换上了新的版本，它还没说自己有什么 */
+    val awaitsStart: Boolean get() = running && declaredBy != sha256
+
+    /** 以前的记录没有写是哪个版本说的，那时只有启动好过的才会有内容 */
+    internal fun withDeclarer(): InstalledMod =
+        if (declaredBy.isEmpty() && contributions != ModContributions()) copy(declaredBy = sha256) else this
 
     /** 有别的文件，是一个包 */
     val isPackage: Boolean get() = files.isNotEmpty()

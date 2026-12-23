@@ -98,6 +98,21 @@ class LibraryModTabReturnTest {
         rule.runOnIdle { tabs.chooseEarly(1) { selected = it } }
     }
 
+    /** 刚打开应用时用户排的顺序还没读出来，这时已经滑到了别处 */
+    @Test
+    fun `a swipe before the first order is known is kept`() {
+        selected = null
+        tabs = order(builtIn, loaded = false)
+        rule.setContent { Library() }
+        rule.onNodeWithTag("pages").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.FAVORITE, selected)
+        rule.runOnIdle { tabs = order(listOf(LibraryTab.NETEASE, LibraryTab.LOCAL, LibraryTab.FAVORITE), loaded = true) }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.FAVORITE, selected)
+        assertEquals(LibraryTab.FAVORITE, tabs.tabs[pager.currentPage])
+    }
+
     @Test
     fun `a tap is left to the pager once everything is known`() {
         order(builtIn, loaded = true).chooseEarly(1) { selected = it }

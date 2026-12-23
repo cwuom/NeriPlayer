@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.mod.audio.ModAlbum
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModHome
+import moe.ouom.neriplayer.mod.audio.ModHomeContent
 import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.audio.ModListType
 import moe.ouom.neriplayer.mod.manifest.ModContributions
@@ -78,8 +79,10 @@ class HomeModSectionsTest {
         "Daily", ModItems(listOf(song(1), song(2, "Not here"))), id = "daily", type = ModListType.Songs, more = true
     )
     private val albums = ModExploreSection("New albums", ModItems(albums = listOf(ModAlbum("a.b", "9", "First album"))), id = "new, 1", type = ModListType.Albums)
-    private val sections = homeModSections(listOf(mod), mapOf("a.b" to listOf(songs, albums)))
+    private val sections = homeModSections(listOf(mod), given(songs, albums))
     private val opened = mutableListOf<ModPageTarget>()
+
+    private fun given(vararg sections: ModExploreSection) = mapOf("a.b" to ModHomeContent(null, sections.toList()))
     private val opener = ModOpener(null) { _, target -> opened += target }
     private val played = mutableListOf<List<Long>>()
 
@@ -127,18 +130,18 @@ class HomeModSectionsTest {
     @Test
     fun onlyRunningModsThatOfferHomeAreShown() {
         assertEquals(listOf("mod:a.b:daily", "mod:a.b:new%2C+1"), sections.map { it.key })
-        assertTrue(homeModSections(listOf(mod.copy(enabled = false)), mapOf("a.b" to listOf(songs))).isEmpty())
-        assertEquals("a section without a title is called like its mod", "Demo", homeModSections(listOf(mod), mapOf("a.b" to listOf(songs.copy(title = "")))).single().title)
+        assertTrue(homeModSections(listOf(mod.copy(enabled = false)), given(songs)).isEmpty())
+        assertEquals("a section without a title is called like its mod", "Demo", homeModSections(listOf(mod), given(songs.copy(title = ""))).single().title)
     }
 
     /** 自带的部分全关了时没有首页标签，刚装的音源没有存着的内容，也要有人去问它 */
     @Test
     fun aSourceNobodyAskedYetBringsHomeBack() {
         val home = mock(ModHome::class.java)
-        val answers = MutableStateFlow(emptyMap<String, List<ModExploreSection>>())
+        val answers = MutableStateFlow(emptyMap<String, ModHomeContent>())
         `when`(home.sections).thenReturn(answers)
         `when`(fake.manager.home).thenReturn(home)
-        runBlocking { doAnswer { answers.value = mapOf("a.b" to listOf(songs)) }.`when`(home).refresh(force = false) }
+        runBlocking { doAnswer { answers.value = given(songs) }.`when`(home).refresh(force = false) }
         fake.installed.value = emptyList()
         var offline by mutableStateOf(true)
         var held: Boolean? = null

@@ -19,13 +19,25 @@ import moe.ouom.neriplayer.mod.store.ModStore
 /**
  * 接管首页的页面最后画出来的样子
  *
- * 打开应用时先画它，脚本准备好了再换上新的，启动不会因为模组变慢。[stamp] 说明是哪一版、哪个账号的哪一页，对不上就不用。
+ * 打开应用时先画它，脚本准备好了再换上新的，启动不会因为模组变慢。[account] 是现在登录着的账号，[page] 是哪一版的哪一页，对不上就不用。
  * 脚本里的函数存不下来，它们的编号换成谁也不认识的，点到时应用会重新载入这一页。和模组的数据放在一起，卸载时跟着删掉
  */
-internal class PageFrames(private val store: ModStore, private val modId: String, private val stamp: () -> String, private val scope: CoroutineScope) {
+internal class PageFrames(
+    private val store: ModStore, private val modId: String, private val account: () -> String, private val scope: CoroutineScope,
+    private val page: () -> String
+) {
     private val waiting = AtomicReference<Pair<String, JsonObject>?>()
 
+    @Volatile
+    private var owner: String? = null
+
+    /** 从现在起画的都属于正登录着的账号。只认第一次：换了账号会另开一页，之前问到一半的不能算到新的头上 */
+    fun begin() {
+        if (owner == null) owner = account()
+    }
+
     suspend fun read(): JsonObject? = withContext(Dispatchers.IO) {
+        begin()
         try {
             store.readObject(modId, ModFile.Home).takeIf { it["stamp"] == JsonPrimitive(stamp()) }
         } catch (_: IOException) {
@@ -33,10 +45,11 @@ internal class PageFrames(private val store: ModStore, private val modId: String
         }
     }
 
+    private fun stamp(): String = "$owner/${page()}"
+
     /** 连着换几次时只存最后的样子 */
     fun keep(content: JsonObject) {
-        // 写之前可能换了账号，这份内容仍然属于原来那个
-        if (waiting.getAndSet(stamp() to content) != null) return
+        if (owner == null || waiting.getAndSet(stamp() to content) != null) return
         scope.launch(Dispatchers.IO) {
             delay(SETTLE)
             val (stamp, last) = waiting.getAndSet(null) ?: return@launch

@@ -57,8 +57,9 @@ class ModLikes(
             .eachWhilePresent { follow(it, playing, visible) }
     }
 
-    private fun accountOf(mod: InstalledMod): Account? =
-        if (mod.syncs(ModSync.Likes)) Account(mod.id, mod.accountName.orEmpty(), mod.offers("liked")) else null
+    /** 两台服务器上可能有同名的账号。认错了的话，那边没有的歌会从应用的收藏里拿掉，所以用户填的服务器也算在名字里 */
+    private fun accountOf(mod: InstalledMod): Account? = if (!mod.syncs(ModSync.Likes)) null else
+        Account(mod.id, (listOf(mod.accountName.orEmpty()) + mod.serverHosts).joinToString("\n"), mod.offers("liked"))
 
     private suspend fun follow(account: Account, playing: Flow<SongItem?>, visible: Flow<Boolean>) = coroutineScope {
         val sync = LikeSync(Platform(account.modId), favorites, Book(account)) { tell(account.modId, it) }
