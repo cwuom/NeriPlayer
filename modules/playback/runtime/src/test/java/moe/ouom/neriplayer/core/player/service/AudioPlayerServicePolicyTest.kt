@@ -284,9 +284,9 @@ class AudioPlayerServicePolicyTest {
     }
 
     @Test
-    fun `audio focus loss does not pause the independent DAC path`() {
-        assertFalse(shouldPauseUsbExclusiveForFocusChange(AudioManager.AUDIOFOCUS_LOSS))
-        assertFalse(
+    fun `audio focus loss pauses the independent DAC path but ducking does not`() {
+        assertTrue(shouldPauseUsbExclusiveForFocusChange(AudioManager.AUDIOFOCUS_LOSS))
+        assertTrue(
             shouldPauseUsbExclusiveForFocusChange(
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
             )

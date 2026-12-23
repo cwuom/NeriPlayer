@@ -203,6 +203,8 @@ internal class PlayerRuntimeSession(
         return SleepTimerManager(
             scope = mainScope,
             onTimerExpired = {
+                // 切换期间普通暂停会被锁拒绝，先撤掉续播，否则定时到点后又响起来
+                usbRouteTransitionOwner.cancelResumeAfterDisable()
                 port.pauseForSleepTimer()
                 sleepTimerManager.cancel()
             },
