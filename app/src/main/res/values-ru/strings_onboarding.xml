@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Нажмите или смахните мини-плеер вверх, чтобы увидеть изменения</string>
     <string name="onboarding_preview_hint_lyrics_desc">Нажмите мини-плеер, чтобы увидеть изменения на странице текста</string>
     <string name="onboarding_preview_hint_open">Открыть</string>
+    <string name="onboarding_preview_button_notice">%1$s: доступно после завершения настройки</string>
     <string name="onboarding_controls_preview_lyric_1">Всю ночь шумел восточный ветер</string>
     <string name="onboarding_controls_preview_lyric_2">И мысли, как река, текут к востоку</string>
     <string name="onboarding_controls_preview_lyric_3">Сколько печали вмещает сердце</string>

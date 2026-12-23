@@ -62,6 +62,9 @@
     <string name="storage_desc_server_browse_cache">Списки исполнителей, альбомов и треков сервера, без аудио</string>
     <string name="server_tab_artists">Исполнители</string>
     <string name="server_search_artists_hint">Поиск исполнителей</string>
+    <string name="server_tab_playlists">Плейлисты</string>
+    <string name="server_tab_favorites">Избранное</string>
+    <string name="server_search_playlists_hint">Поиск плейлистов</string>
     <string name="server_search_artist_albums_hint">Поиск альбомов исполнителя</string>
     <string name="server_explore_all">Все серверы</string>
     <string name="server_explore_filter">Фильтр серверов</string>

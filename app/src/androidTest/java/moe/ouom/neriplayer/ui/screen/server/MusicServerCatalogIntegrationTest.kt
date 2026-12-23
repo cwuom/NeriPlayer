@@ -218,15 +218,16 @@ class MusicServerCatalogIntegrationTest {
         assertEquals("catalog must not repeat source identities", identity.size, identity.distinct().size)
         assertTrue("catalog must have a successful persistence timestamp", page.savedAtMs > 0L)
         when (category) {
-            ServerLibraryCategory.ALBUMS -> assertTrue(page.albums.all { it.profileId == profileId })
-            ServerLibraryCategory.SONGS -> assertTrue(page.songs.all { ServerSongRef.from(it)?.profileId == profileId })
+            ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS ->
+                assertTrue(page.albums.all { it.profileId == profileId })
+            ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> assertTrue(page.songs.all { ServerSongRef.from(it)?.profileId == profileId })
             ServerLibraryCategory.ARTISTS -> assertTrue(page.artists.all { it.profileId == profileId })
         }
     }
 
     private fun catalogIdentity(page: ServerBrowsePage, category: ServerLibraryCategory): List<String> = when (category) {
-        ServerLibraryCategory.ALBUMS -> page.albums.map { it.id }
-        ServerLibraryCategory.SONGS -> page.songs.map { it.stableKey() }
+        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> page.albums.map { it.id }
+        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> page.songs.map { it.stableKey() }
         ServerLibraryCategory.ARTISTS -> page.artists.map { it.id }
     }
 

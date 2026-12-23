@@ -62,6 +62,9 @@
     <string name="storage_desc_server_browse_cache">服务器歌手、专辑目录和曲目快照，不包含离线音频。</string>
     <string name="server_tab_artists">歌手</string>
     <string name="server_search_artists_hint">搜索歌手</string>
+    <string name="server_tab_playlists">歌单</string>
+    <string name="server_tab_favorites">喜欢</string>
+    <string name="server_search_playlists_hint">搜索歌单</string>
     <string name="server_search_artist_albums_hint">搜索此歌手的专辑</string>
     <string name="server_explore_all">全部服务器</string>
     <string name="server_explore_filter">筛选服务器</string>

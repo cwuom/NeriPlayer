@@ -63,10 +63,13 @@ internal val PlaybackToolbarItem.icon: ImageVector
         PlaybackToolbarItem.LYRICS -> Icons.Outlined.Lyrics
     }
 
-/** [onLyrics] 为空表示歌词已经一直显示在旁边，工具栏不再放歌词按钮。 */
+/**
+ * [onLyrics] 为空表示歌词已经一直显示在旁边，工具栏不再放歌词按钮。
+ * [previewNotice] 只在引导的示例播放页里有值：除了切换歌词，其余按钮都改为说明用途，不执行真实操作。
+ */
 internal class PlaybackToolbarActions(
     items: List<PlaybackToolbarItem>,
-    val enabled: Boolean,
+    private val previewNotice: ((Int) -> Unit)?,
     val sleepTimerActive: () -> Boolean,
     val onQueue: () -> Unit,
     val onSleepTimer: () -> Unit,
@@ -78,8 +81,14 @@ internal class PlaybackToolbarActions(
     val lyricsShown: Boolean = false
 ) {
     val items = if (onLyrics == null) items - PlaybackToolbarItem.LYRICS else items
+    val enabled: Boolean get() = previewNotice == null
 
-    fun action(item: PlaybackToolbarItem): () -> Unit = when (item) {
+    fun action(item: PlaybackToolbarItem): () -> Unit {
+        if (previewNotice != null && item != PlaybackToolbarItem.LYRICS) return { previewNotice(item.titleRes) }
+        return realAction(item)
+    }
+
+    private fun realAction(item: PlaybackToolbarItem): () -> Unit = when (item) {
         PlaybackToolbarItem.QUEUE -> onQueue
         PlaybackToolbarItem.TIMER -> onSleepTimer
         PlaybackToolbarItem.OUTPUT -> onVolume
@@ -161,14 +170,11 @@ internal fun RowScope.PlaybackToolbarButtons(
     actions.items.forEach { item ->
         key(item) {
             val modifier = slot.nowPlayingToolbarElement("btn_" + item.id, sharedScope, visibility)
-            if (item == PlaybackToolbarItem.KARAOKE) {
-                KaraokeToolbarButton(iconSize, activeColor, normalColor, modifier, actions.enabled)
+            // 卡拉 OK 按钮自己会开关人声分离，示例播放页只借用它的图标
+            if (item == PlaybackToolbarItem.KARAOKE && actions.enabled) {
+                KaraokeToolbarButton(iconSize, activeColor, normalColor, modifier)
             } else {
-                HapticIconButton(
-                    onClick = actions.action(item),
-                    modifier = modifier,
-                    enabled = actions.enabled
-                ) {
+                HapticIconButton(onClick = actions.action(item), modifier = modifier) {
                     PlaybackToolbarIcon(item, iconSize, actions, activeColor, normalColor)
                 }
             }

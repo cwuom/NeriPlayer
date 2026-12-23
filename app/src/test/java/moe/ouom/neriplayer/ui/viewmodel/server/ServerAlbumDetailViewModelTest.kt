@@ -93,6 +93,25 @@ class ServerAlbumDetailViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    @Test fun `opening a playlist after an album with the same id loads the playlist songs`() = runTest(dispatcher) {
+        val playlist = album.copy(playlist = true)
+        val playlistKey = key.copy(kind = "playlist")
+        `when`(repository.playlistKey(profile.id, album.id)).thenReturn(playlistKey)
+        doReturn(ServerBrowsePage(songs = songs)).`when`(repository).browse(key, false)
+        doReturn(ServerBrowsePage(songs = songs.reversed())).`when`(repository).browse(playlistKey, false)
+        val vm = ServerAlbumDetailViewModel(repository)
+        try {
+            vm.start(album)
+            runCurrent()
+            assertEquals(songs, vm.state.value.songs)
+            vm.start(playlist)
+            assertTrue(vm.state.value.songs.isEmpty())
+            runCurrent()
+            assertEquals(playlist, vm.state.value.album)
+            assertEquals(songs.reversed(), vm.state.value.songs)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     @Test fun `cached album is visible while a successful refresh replaces its songs`() = runTest(dispatcher) {
         `when`(repository.cached(key)).thenReturn(ServerBrowsePage(songs = songs, savedAtMs = 1L))
         lateinit var response: Continuation<ServerBrowsePage>

@@ -62,6 +62,9 @@
     <string name="storage_desc_server_browse_cache">サーバーのアーティスト、アルバム、曲の一覧（音声なし）</string>
     <string name="server_tab_artists">アーティスト</string>
     <string name="server_search_artists_hint">アーティストを検索</string>
+    <string name="server_tab_playlists">プレイリスト</string>
+    <string name="server_tab_favorites">お気に入り</string>
+    <string name="server_search_playlists_hint">プレイリストを検索</string>
     <string name="server_search_artist_albums_hint">このアーティストのアルバムを検索</string>
     <string name="server_explore_all">すべてのサーバー</string>
     <string name="server_explore_filter">サーバーを絞り込み</string>
