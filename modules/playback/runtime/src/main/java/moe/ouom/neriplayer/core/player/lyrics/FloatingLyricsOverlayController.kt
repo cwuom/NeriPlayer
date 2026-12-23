@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -30,6 +31,7 @@ import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_TRANSLATION_STYLE_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsColorHex
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsPositionX
@@ -38,6 +40,9 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsWidth
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_LONG_LINE_WRAP
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_PREVIEW_ALPHA_SCALE
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
+import moe.ouom.neriplayer.core.player.lyrics.floating.LyricClock
+import moe.ouom.neriplayer.core.player.lyrics.floating.island.SideIslandLine
+import moe.ouom.neriplayer.core.player.lyrics.floating.island.SideLyricsIslandWindow
 import kotlin.math.roundToInt
 
 private const val CONTENT_UPDATE_COALESCE_MS = 16L
@@ -64,6 +69,10 @@ internal class FloatingLyricsOverlayController {
     private var longPressDragController: FloatingLyricsLongPressDragController? = null
     private var longPressDragInProgress = false
     private var positionChangeListener: ((Float, Float, Boolean) -> Unit)? = null
+    private var sideIsland: SideLyricsIslandWindow? = null
+    private var sideIslandCoverColor: Int? = null
+    private var lyricClock = LyricClock()
+    private var sideIslandChangeListener: ((FloatingLyricsSideIsland) -> Unit)? = null
     private var temporarilyHidden = false
     private var contentUpdateScheduled = false
     private val contentUpdateRunnable = Runnable {
@@ -117,6 +126,7 @@ internal class FloatingLyricsOverlayController {
                 runOnMain {
                     rootView?.requestLayout()
                     scheduleLayoutUpdate()
+                    sideIsland?.onConfigurationChanged()
                 }
             }
 
@@ -131,6 +141,26 @@ internal class FloatingLyricsOverlayController {
     fun setPositionChangeListener(listener: ((Float, Float, Boolean) -> Unit)?) {
         runOnMain {
             positionChangeListener = listener
+        }
+    }
+
+    fun setSideIslandChangeListener(listener: ((FloatingLyricsSideIsland) -> Unit)?) {
+        runOnMain {
+            sideIslandChangeListener = listener
+        }
+    }
+
+    fun setSideIslandCoverColor(color: Int?) {
+        runOnMain {
+            sideIslandCoverColor = color
+            sideIsland?.setCoverColor(color)
+        }
+    }
+
+    fun updateLyricClock(positionMs: Long, isPlaying: Boolean, speed: Float) {
+        runOnMain {
+            lyricClock = lyricClock.next(positionMs, isPlaying, speed, SystemClock.elapsedRealtime())
+            sideIsland?.setClock(lyricClock)
         }
     }
 
@@ -150,6 +180,7 @@ internal class FloatingLyricsOverlayController {
                 removeOverlay()
                 return@runOnMain
             }
+            if (showSideIsland()) return@runOnMain
             val needsInitialText = rootView == null
             ensureOverlay()
             updateOverlayStyle()
@@ -207,6 +238,8 @@ internal class FloatingLyricsOverlayController {
             startedActivityCount = 0
             playbackActive = false
             positionChangeListener = null
+            sideIslandChangeListener = null
+            sideIsland = null
             temporarilyHidden = false
             displayedContent = FloatingLyricsContent()
             pendingContent = FloatingLyricsContent()
@@ -236,11 +269,34 @@ internal class FloatingLyricsOverlayController {
                 removeOverlay()
                 return@runOnMain
             }
+            if (showSideIsland()) return@runOnMain
             ensureOverlay()
             updateOverlayStyle()
             updateOverlayText()
             scheduleLayoutUpdate()
         }
+    }
+
+    private fun showSideIsland(): Boolean {
+        val app = application
+        val manager = windowManager
+        if (!preferences.sideIsland.enabled || app == null || manager == null) {
+            sideIsland?.hide()
+            return false
+        }
+        removeTextOverlay()
+        val island = sideIsland ?: SideLyricsIslandWindow(app, manager, ::persistSideIsland).also {
+            it.setCoverColor(sideIslandCoverColor)
+            it.setClock(lyricClock)
+            sideIsland = it
+        }
+        island.show(SideIslandLine.from(displayedContent), preferences.sideIsland)
+        return true
+    }
+
+    private fun persistSideIsland(state: FloatingLyricsSideIsland) {
+        preferences = preferences.copy(sideIsland = state)
+        sideIslandChangeListener?.invoke(state)
     }
 
     private fun shouldShowOverlay(): Boolean {
@@ -591,6 +647,11 @@ internal class FloatingLyricsOverlayController {
     }
 
     private fun removeOverlay() {
+        sideIsland?.hide()
+        removeTextOverlay()
+    }
+
+    private fun removeTextOverlay() {
         val manager = windowManager
         val view = rootView
         if (manager != null && view != null) {

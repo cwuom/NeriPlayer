@@ -15,7 +15,10 @@ class AndroidRuntimeCompatibilityTest {
     @Test
     fun `no prefix opens a whole package or the entire framework`() {
         prefixes.forEach { prefix ->
-            assertTrue("prefix must name a class: $prefix", prefix.startsWith("Landroid/"))
+            assertTrue(
+                "prefix must name a framework class: $prefix",
+                prefix.startsWith("Landroid/") || prefix.startsWith("Lcom/android/internal/")
+            )
             assertFalse("package-wide prefix: $prefix", prefix.endsWith("/"))
             assertTrue("prefix must name a class: $prefix", prefix.substringAfterLast('/').first().isUpperCase())
         }
@@ -35,6 +38,9 @@ class AndroidRuntimeCompatibilityTest {
             "android.os.ServiceManager",
             // FlymeStatusBarLyricSupport private ticker flags
             "android.app.Notification",
+            // SideIslandBlur
+            "android.view.ViewRootImpl",
+            "com.android.internal.graphics.drawable.BackgroundBlurDrawable",
         ).forEach { className ->
             assertTrue("$className lost its exemption", isExempted(className))
         }
