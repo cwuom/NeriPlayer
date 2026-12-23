@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">รายการศิลปิน อัลบั้ม และเพลงจากเซิร์ฟเวอร์ ไม่รวมเสียง</string>
     <string name="server_tab_artists">ศิลปิน</string>
     <string name="server_search_artists_hint">ค้นหาศิลปิน</string>
+    <string name="server_tab_playlists">เพลย์ลิสต์</string>
+    <string name="server_tab_favorites">รายการโปรด</string>
+    <string name="server_search_playlists_hint">ค้นหาเพลย์ลิสต์</string>
     <string name="server_search_artist_albums_hint">ค้นหาอัลบั้มของศิลปินนี้</string>
     <string name="server_explore_all">ทุกเซิร์ฟเวอร์</string>
     <string name="server_explore_filter">กรองเซิร์ฟเวอร์</string>
