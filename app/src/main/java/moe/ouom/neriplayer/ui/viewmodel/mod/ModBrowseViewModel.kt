@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -26,6 +27,10 @@ internal sealed interface ModBrowseRequest {
     data class Songs(val playlist: ModPlaylist) : ModBrowseRequest
 }
 
+/** 歌单列表和打开着的歌单 */
+private fun ModBrowseRequest?.showsPlaylistsOf(modId: String): Boolean =
+    this == ModBrowseRequest.Playlists(modId) || this is ModBrowseRequest.Songs && playlist.modId == modId
+
 internal data class ModBrowseState(
     val request: ModBrowseRequest? = null,
     val sections: List<ModExploreSection> = emptyList(),
@@ -41,7 +46,8 @@ internal data class ModBrowseState(
 
 /** 浏览一个模组音源：探索、搜索、歌单列表和歌单内容共用同一套翻页与出错处理 */
 internal class ModBrowseViewModel(
-    private val catalog: ModCatalog = AppContainer.mods.catalog, private val lists: ModLists = AppContainer.mods.lists
+    private val catalog: ModCatalog = AppContainer.mods.catalog, private val lists: ModLists = AppContainer.mods.lists,
+    edited: Flow<String> = AppContainer.mods.editedPlaylists
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ModBrowseState())
     val state = mutableState.asStateFlow()
@@ -51,6 +57,12 @@ internal class ModBrowseViewModel(
 
     /** 来源给过的歌，被模组拿掉的也算 */
     private val found = HashSet<String?>()
+
+    init {
+        viewModelScope.launch {
+            edited.collect { modId -> if (state.value.request.showsPlaylistsOf(modId)) refresh() }
+        }
+    }
 
     fun show(request: ModBrowseRequest?) {
         if (request == state.value.request) return

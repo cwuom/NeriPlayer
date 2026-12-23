@@ -17,6 +17,7 @@ class MusicServerEntrySelectionTest {
         assertEquals(artist, roundTrip(serverArtistSummarySaver, artist))
         assertEquals(album, roundTrip(serverAlbumSummarySaver, album))
         assertEquals(album.copy(coverUrl = null), roundTrip(serverAlbumSummarySaver, album.copy(coverUrl = null)))
+        assertEquals(album.copy(playlist = true), roundTrip(serverAlbumSummarySaver, album.copy(playlist = true)))
         assertEquals(artist.copy(coverUrl = "opaque-cover"), roundTrip(serverArtistSummarySaver, artist.copy(coverUrl = "opaque-cover")))
         assertEquals(artist.copy(fallbackCoverUrl = "last-song-cover"),
             roundTrip(serverArtistSummarySaver, artist.copy(fallbackCoverUrl = "last-song-cover")))

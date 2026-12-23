@@ -83,6 +83,7 @@ import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstr
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
@@ -408,7 +409,7 @@ object AppContainer {
         val platforms = AppLxPlatforms({ searchManager }, { qqMusicSearchApi }, { kugouLyricsClient }) { query, offset, limit ->
             neteaseClient.searchSongsCancellable(query, limit, offset)
         }
-        AppMods(application, scope, platforms, modMedia)
+        AppMods(application, scope, platforms, builtInPlatforms({ neteaseClient }, { biliClient }, { youtubeMusicClient }), modMedia)
     }
 
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理

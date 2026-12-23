@@ -46,6 +46,10 @@ data class InstalledMod(
     val installedAt: Long = 0L,
     val updateNotice: ModUpdateNotice? = null,
     val accountName: String? = null,
+    /** 登录或上一次续期的时刻，也用来认出换过账号 */
+    val accountAt: Long = 0L,
+    /** 续不上了，要用户重新登录一次 */
+    val accountExpired: Boolean = false,
     val lxMode: LxMode = LxMode.Fallback,
     /** 随应用附带，不能卸载；改过源码后 [edited] 为 true，可以恢复原版 */
     val bundled: Boolean = false,
@@ -59,7 +63,9 @@ data class InstalledMod(
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null,
     /** 设置改过几次。改过以后，这个模组之前的回答就不一定对了 */
-    @Transient val settingsRevision: Int = 0
+    @Transient val settingsRevision: Int = 0,
+    /** 正在登录的那个服务器，登录完就没有了。不写盘，登录到一半应用被关掉也不会多留下一个能访问的服务器 */
+    @Transient val signingInHosts: List<String> = emptyList()
 ) {
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
@@ -73,7 +79,7 @@ data class InstalledMod(
     /** 用户在登录表单里亲手填写的服务器也算白名单，但仍然要有联网权限 */
     fun allowedHosts(): List<NetworkRule> =
         if (!isGranted(ModPermission.Network)) emptyList()
-        else (manifest.networkHosts + serverHosts).mapNotNull(NetworkRule::parse)
+        else (manifest.networkHosts + serverHosts + signingInHosts).mapNotNull(NetworkRule::parse)
 }
 
 data class ModGroup(val running: Boolean, val grants: Set<String>)

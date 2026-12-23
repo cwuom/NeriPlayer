@@ -136,14 +136,19 @@ sealed class LibrarySelectedItem : Parcelable {
         val name: String,
         val artist: String,
         val coverUrl: String?,
-        val songCount: Int
+        val songCount: Int,
+        val playlist: Boolean = false
     ) : LibrarySelectedItem() {
-        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount)
+        constructor(album: MusicServerAlbum) : this(
+            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount, album.playlist
+        )
+
+        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount, playlist)
 
         override fun saveState() = hashMapOf(
             SAVED_TYPE_KEY to "serverAlbum", "profileId" to profileId, "albumId" to albumId,
             "name" to name, "artist" to artist, "coverUrl" to coverUrl, "songCount" to songCount
-        )
+        ).apply { if (playlist) put("playlist", true) }
     }
     @Parcelize
     data class ServerArtist(
@@ -167,16 +172,17 @@ sealed class LibrarySelectedItem : Parcelable {
         val playlistId: String,
         val title: String,
         val description: String,
-        val coverUrl: String?
+        val coverUrl: String?,
+        val editable: Boolean
     ) : LibrarySelectedItem() {
         constructor(playlist: ModPlaylist) :
-            this(playlist.modId, playlist.id, playlist.title, playlist.description, playlist.coverUrl)
+            this(playlist.modId, playlist.id, playlist.title, playlist.description, playlist.coverUrl, playlist.editable)
 
-        fun playlist() = ModPlaylist(modId, playlistId, title, description, coverUrl)
+        fun playlist() = ModPlaylist(modId, playlistId, title, description, coverUrl, editable = editable)
 
         override fun saveState() = hashMapOf(
             SAVED_TYPE_KEY to "modPlaylist", "modId" to modId, "playlistId" to playlistId,
-            "title" to title, "description" to description, "coverUrl" to coverUrl
+            "title" to title, "description" to description, "coverUrl" to coverUrl, "editable" to editable
         )
     }
     @Parcelize
@@ -528,9 +534,7 @@ internal fun LibraryHostScreen(
                             onTabChange = { selectedTab = it },
                             onServerAlbumClick = { album ->
                                 skipDetailCloseAnimation = false
-                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                    album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                ))
+                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                             },
                             onServerArtistClick = { artist ->
                                 skipDetailCloseAnimation = false
@@ -741,9 +745,7 @@ internal fun LibraryHostScreen(
                                     onBack = { closeSelectedDetail() },
                                     onAlbumClick = { album ->
                                         creatorParents = creatorParents + current
-                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                        ))
+                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                                     },
                                     offlineMode = offlineMode
                                 )

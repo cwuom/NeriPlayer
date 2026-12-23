@@ -25,9 +25,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.mod.broker.ModBroker
+import moe.ouom.neriplayer.mod.broker.ModDeclinedException
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.ModSignedOutException
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
@@ -39,10 +42,38 @@ import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 /** 模组代码自身报告的失败，[message] 来自脚本，只能当普通文本展示 */
 class ModCallException(
     message: String,
-    val missing: ModPermission? = null,
+    /** 脚本里 error.code 的值。应用自己给出的那几种由界面换成用户看得懂的话 */
+    val code: String? = null,
     /** 出错的是脚本的第几行，从 1 开始 */
     val line: Int? = null
-) : IOException(message)
+) : IOException(message) {
+    /** 缺的是哪项权限 */
+    val missing: ModPermission? get() = after(DENIED)?.let(ModPermission::find)
+
+    /** 哪个内置平台还没有登录 */
+    val signedOut: String? get() = after(SIGNED_OUT)
+
+    private fun after(prefix: String): String? = code?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)
+
+    companion object {
+        internal const val DENIED = "denied:"
+        internal const val SIGNED_OUT = "signed-out:"
+
+        // 下面几个和 neri.js 里的一致
+        const val EXPIRED = "account-expired"
+        const val RENEWED = "account-renewed"
+        const val DECLINED = "declined"
+
+        /** 模组没有写明原因时的说明，写了的话照它写的显示 */
+        const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
+    }
+}
+
+/** 模组没有在运行：被关掉、卸载了，或者隔离进程没了 */
+class ModStoppedException(message: String = "mod is not running") : IOException(message)
+
+/** 模组没有按时回答 */
+class ModTimeoutException(message: String) : IOException(message)
 
 internal interface ModRuntimeEvents {
     /** 模组声明的接入点，启动完成或运行中变化时触发 */
@@ -102,7 +133,7 @@ internal class ModRuntime(
     suspend fun invoke(
         modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
     ): JsonElement = withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests) }
-        ?: throw IOException("no answer within ${timeoutMillis / 1000} s")
+        ?: throw ModTimeoutException("no answer within ${timeoutMillis / 1000} s")
 
     suspend fun emit(modId: String, name: String, value: JsonElement) = ready(modId).emit(name, value)
 
@@ -136,13 +167,14 @@ internal class ModRuntime(
         sessions[modId]?.cancelRequests()
     }
 
-    val activeModIds: Set<String> get() = sessions.keys.toSet()
+    // 不用 toSet：它先看数量再取，唯一的一个正好在这中间关掉时会抛出异常
+    val activeModIds: Set<String> get() = HashSet(sessions.keys)
 
     private suspend fun ready(modId: String): Session {
         val session = sessions[modId] ?: lifecycle.withLock { sessions[modId] ?: launchSession(modId) }
         session.touch()
         withTimeoutOrNull(START_TIMEOUT_MILLIS) { session.started.await() }
-            ?: throw IOException("mod did not finish starting")
+            ?: throw ModTimeoutException("mod did not finish starting")
         return session
     }
 
@@ -178,7 +210,7 @@ internal class ModRuntime(
 
     private fun retire(session: Session, reason: String) {
         if (!sessions.remove(session.modId, session)) return
-        session.close(IOException("mod was stopped: $reason"))
+        session.close(ModStoppedException("mod was stopped: $reason"))
         session.sandbox.stop(session.modId)
     }
 
@@ -197,7 +229,7 @@ internal class ModRuntime(
     private fun onSandboxDied() {
         scope.launch {
             lifecycle.withLock {
-                sessions.values.forEach { it.close(IOException("mod sandbox died")) }
+                sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
@@ -299,10 +331,10 @@ internal class ModRuntime(
             if (message.primitive("ok")?.booleanOrNull == true) {
                 answer.complete(message["value"] ?: JsonNull)
             } else {
-                // 脚本没有处理的越权错误会原样传回来，界面据此告诉用户该打开哪一项
-                val missing = message.primitive("code")?.contentOrNull?.removePrefix(DENIED)?.let(ModPermission::find)
+                // 脚本没有处理的错误会原样传回来，界面据此告诉用户该打开哪一项、登录哪个平台
+                val code = message.primitive("code")?.contentOrNull?.takeIf(String::isNotEmpty)
                 val line = message.long("line")?.toInt()?.takeIf { it > 0 }
-                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", missing, line))
+                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, line))
             }
         }
 
@@ -317,9 +349,11 @@ internal class ModRuntime(
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     settle(id, broker.handle(modId, operation, message["value"] ?: JsonNull), null)
-                } catch (error: IOException) {
-                    settle(id, null, error)
-                } catch (error: IllegalArgumentException) {
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // 应用这边出的差错也只算这一次请求失败，不能因为一个模组就整个退出
+                    if (error !is IOException) NPLogger.w(TAG, "$operation failed", error)
                     settle(id, null, error)
                 }
             }
@@ -351,7 +385,7 @@ internal class ModRuntime(
                 put("ok", error == null)
                 if (error == null) put("value", value ?: JsonNull)
                 else put("error", error.message ?: error.javaClass.simpleName)
-                if (error is ModDeniedException) put("code", DENIED + error.permission.id)
+                codeOf(error)?.let { put("code", it) }
             }.toString())
         }
     }
@@ -360,6 +394,7 @@ internal class ModRuntime(
     private class Request(val job: Job, val call: Int)
 
     private companion object {
+        const val TAG = "ModRuntime"
         const val START_TIMEOUT_MILLIS = 20_000L
         const val REAP_INTERVAL_MILLIS = 30_000L
 
@@ -368,7 +403,6 @@ internal class ModRuntime(
         const val CHECK_TIMEOUT_MILLIS = 10_000L
         const val CHECK_KEEP_MILLIS = 60_000L
         const val MAX_CONCURRENT_REQUESTS = 32
-        const val DENIED = "denied:"
         val json = Json { ignoreUnknownKeys = true }
 
         fun parse(payload: String?): JsonObject =
@@ -378,5 +412,12 @@ internal class ModRuntime(
         fun JsonObject.primitive(name: String): JsonPrimitive? = this[name] as? JsonPrimitive
 
         fun JsonObject.long(name: String): Long? = primitive(name)?.longOrNull
+
+        fun codeOf(error: Throwable?): String? = when (error) {
+            is ModDeniedException -> ModCallException.DENIED + error.permission.id
+            is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
+            is ModDeclinedException -> ModCallException.DECLINED
+            else -> null
+        }
     }
 }

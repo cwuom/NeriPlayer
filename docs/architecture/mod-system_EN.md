@@ -108,6 +108,26 @@ A mod can read the queue and the playlists, and hand songs back to be played or 
 
 `ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
 
+### Sign-ins of mods and their renewal
+
+`ModAccounts` keeps the `session` of every mod, encrypted with the system keystore. The screens and the snapshots only hold the account name and its state. When a script meets credentials that are no longer valid, it throws `neri.account.expired()`. The renewal itself is arranged by `neri.js` in the isolated process: only one runs at a time, and afterwards the interrupted function runs again. When the main process stores the new `session`, it checks which sign-in it was renewed from. If the user has signed out or switched accounts in the meantime, it is dropped, so an old account cannot come back.
+
+Signing in on a web page uses `ModWebLoginActivity`, which runs in its own process, `:mod_web_login`. The cookies of a `WebView` are shared by the whole process. Next to the platform sign-ins of the app they would see each other, and only a separate process can be cleared without side effects. The cookies returned to the mod are picked by the hosts written out in the manifest.
+
+### Accounts of the built-in platforms
+
+`AccountLibrary` in `:platform` gives the playlists, the search and the changes of the three platforms one common shape. In front of it, `PlatformOperations` checks permissions, amounts and which platform a song belongs to. The rules live on the app's side, so a script cannot get around them:
+
+- Changes are made one at a time and never sent again. Without an answer nobody knows whether the platform made the change, and sending it again could add a song twice. The script should read again and then decide.
+- Removing songs and taking back likes cannot be undone. So `ModAttention` is asked first whether the user has just tapped the mod, and then the app opens its own dialog.
+- Every change is written to the log of the mod.
+
+Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
+
+### Scheduled tasks
+
+`ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other.
+
 ### How the editor stays smooth
 
 Tokens, completion, checks and the outline are worked out on a background thread and carry a revision number. The screen only accepts results that match the current text. Colors are applied only to the few dozen lines on screen, so each keystroke costs the same in a file of six thousand lines as in one of sixty. Icons, starting points and the API reference ship with the app and are read when they are first needed.

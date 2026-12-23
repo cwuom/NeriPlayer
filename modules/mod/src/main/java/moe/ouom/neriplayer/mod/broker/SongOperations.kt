@@ -16,7 +16,9 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 播放器和歌单。歌曲一律经过 [book]，模组拿不到也编不出本地路径 */
-internal class SongOperations(private val services: ModHostServices, private val book: ModSongBook) {
+internal class SongOperations(
+    private val services: ModHostServices, private val book: ModSongBook, private val attention: ModAttention
+) {
     private val player = services.player
     private val library = services.library
 
@@ -90,7 +92,10 @@ internal class SongOperations(private val services: ModHostServices, private val
 
     private fun libraryWriting() = mapOf(
         "library.setFavorite" to Operation(ModPermission.LibraryWrite) { mod, input ->
-            done { library.setFavorite(song(mod, input), input.flag("favorite")) }
+            val song = song(mod, input)
+            val favorite = input.flag("favorite")
+            if (favorite) requireSynced(mod, null) else confirmSynced(mod, null, listOf(song))
+            done { library.setFavorite(song, favorite) }
         },
         "library.create" to Operation(ModPermission.LibraryWrite) { mod, input ->
             val title = input.text("title").trim().take(MAX_TITLE_CHARS).ifEmpty { throw IOException("a playlist needs a title") }
@@ -98,12 +103,26 @@ internal class SongOperations(private val services: ModHostServices, private val
             JsonPrimitive(library.create(title, songs).toString())
         },
         "library.add" to Operation(ModPermission.LibraryWrite) { mod, input ->
-            JsonPrimitive(library.add(playlist(input), songs(mod, input)))
+            val id = playlist(input)
+            requireSynced(mod, id)
+            JsonPrimitive(library.add(id, songs(mod, input)))
         },
         "library.remove" to Operation(ModPermission.LibraryWrite) { mod, input ->
-            done { library.remove(playlist(input), songs(mod, input)) }
+            val id = playlist(input)
+            val songs = songs(mod, input)
+            confirmSynced(mod, id, songs)
+            done { library.remove(id, songs) }
         }
     )
+
+    /** 只能改本地歌单的模组，不能借着双向同步悄悄改平台账号 */
+    private suspend fun confirmSynced(mod: InstalledMod, playlistId: Long?, songs: List<SongItem>) {
+        library.syncedRemoval(playlistId, songs)?.let { attention.confirm(mod, services.screen, it) }
+    }
+
+    private suspend fun requireSynced(mod: InstalledMod, playlistId: Long?) {
+        if (library.isSynced(playlistId)) attention.requirePerson(mod.id)
+    }
 
     private fun read(answer: suspend () -> JsonElement) = Operation(ModPermission.PlayerRead) { _, _ -> answer() }
 
@@ -139,11 +158,11 @@ internal class SongOperations(private val services: ModHostServices, private val
         put("romanized", romanized)
     }
 
-    private companion object {
-        const val MAX_SONGS = 5_000
-        const val MAX_TITLE_CHARS = 100
-        const val MIN_SPEED = 0.25f
-        const val MAX_SPEED = 4f
+    internal companion object {
+        private const val MAX_SONGS = 5_000
+        private const val MAX_TITLE_CHARS = 100
+        private const val MIN_SPEED = 0.25f
+        private const val MAX_SPEED = 4f
         const val UNKNOWN_SONG = "unknown song: pass a song the app gave you, or one of your own source"
     }
 }

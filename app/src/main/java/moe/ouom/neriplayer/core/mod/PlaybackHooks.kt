@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.hook.ClimaxSpan
 import moe.ouom.neriplayer.mod.hook.ModPlayback
@@ -45,6 +46,7 @@ import moe.ouom.neriplayer.mod.hook.SungLine
 import moe.ouom.neriplayer.mod.hook.SungWord
 import moe.ouom.neriplayer.mod.hook.reportAnalysis
 import moe.ouom.neriplayer.mod.hook.reportCompleted
+import moe.ouom.neriplayer.mod.hook.reportFavorite
 import moe.ouom.neriplayer.mod.hook.reportLibrary
 import moe.ouom.neriplayer.mod.hook.reportLine
 import moe.ouom.neriplayer.mod.hook.reportQueue
@@ -57,17 +59,26 @@ private const val SETTLE_MILLIS = 1_000L
 private const val QUEUE_QUIET_MILLIS = 300L
 private const val LIBRARY_QUIET_MILLIS = 1_000L
 
+/** 一下子变了很多首的是同步或导入，不逐首报 */
+private const val MAX_FAVORITE_CHANGES = 20
+
+/** 某一刻的全部本地歌单，[favorites] 是收藏里的歌 */
+internal class PlaylistSnapshot(val playlists: List<LocalPlaylist>, val favorites: List<SongItem>)
+
 /** 放一个队列时，换歌和播放命令紧挨着来，等这么一下就只问一次 */
 private const val TOGETHER_MILLIS = 50L
 
 private const val START_QUEUE = "PLAY_PLAYLIST"
 
 /** 跟着播放器走的钩子和事件。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
-internal suspend fun followPlaybackHooks(manager: ModManager, playback: ModPlayback, playlists: () -> Flow<*>): Unit = coroutineScope {
+internal suspend fun followPlaybackHooks(
+    manager: ModManager, playback: ModPlayback, playlists: () -> Flow<PlaylistSnapshot>
+): Unit = coroutineScope {
     val arranging = Mutex()
     launch { manager.whileWanted(ModHook.TrackCompleted) { PlayerScriptPort.completedSongs.collect(manager::reportCompleted) } }
     launch { manager.whileWanted(ModHook.QueueChanged) { reportQueueChanges(manager) } }
     launch { manager.whileWanted(ModHook.LibraryChanged) { reportLibraryChanges(manager, playlists()) } }
+    launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(playlists(), manager::reportFavorite) } }
     launch { manager.whileWanted(ModHook.LyricLine, ModHook.LyricWord) { reportLyrics(manager) } }
     launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
     launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback, arranging) } }
@@ -91,6 +102,26 @@ private suspend fun reportQueueChanges(manager: ModManager) =
 @OptIn(FlowPreview::class)
 private suspend fun reportLibraryChanges(manager: ModManager, playlists: Flow<*>) =
     playlists.drop(1).debounce(LIBRARY_QUIET_MILLIS).collect { manager.reportLibrary() }
+
+/** 歌单从磁盘读出来之前是空的，读出来的那一次不算收藏 */
+@OptIn(FlowPreview::class)
+internal suspend fun reportFavoriteChanges(playlists: Flow<PlaylistSnapshot>, report: suspend (SongItem, Boolean) -> Unit) {
+    val favorites = playlists.filter { it.playlists.isNotEmpty() }.map { it.favorites }.distinctUntilChanged()
+    // 从读出来的那一刻比起，之后马上收藏的也算
+    var before = favorites.first()
+    favorites.debounce(LIBRARY_QUIET_MILLIS).collect { now ->
+        val changes = favoriteChanges(before, now)
+        before = now
+        if (changes.size <= MAX_FAVORITE_CHANGES) changes.forEach { (song, favorite) -> report(song, favorite) }
+    }
+}
+
+/** 哪些歌新收藏了，哪些取消了。只换了顺序或改了歌名的不算 */
+internal fun favoriteChanges(before: List<SongItem>, now: List<SongItem>): List<Pair<SongItem, Boolean>> {
+    val old = before.associateBy(SongItem::stableKey)
+    val new = now.associateBy(SongItem::stableKey)
+    return (new - old.keys).values.map { it to true } + (old - new.keys).values.map { it to false }
+}
 
 private suspend fun reportLyrics(manager: ModManager) {
     var last: PlayingLyricLine? = null

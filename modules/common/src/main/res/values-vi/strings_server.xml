@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">Danh sách nghệ sĩ, album và bài hát từ máy chủ, không gồm âm thanh</string>
     <string name="server_tab_artists">Nghệ sĩ</string>
     <string name="server_search_artists_hint">Tìm nghệ sĩ</string>
+    <string name="server_tab_playlists">Danh sách phát</string>
+    <string name="server_tab_favorites">Yêu thích</string>
+    <string name="server_search_playlists_hint">Tìm danh sách phát</string>
     <string name="server_search_artist_albums_hint">Tìm album của nghệ sĩ này</string>
     <string name="server_explore_all">Mọi máy chủ</string>
     <string name="server_explore_filter">Lọc máy chủ</string>

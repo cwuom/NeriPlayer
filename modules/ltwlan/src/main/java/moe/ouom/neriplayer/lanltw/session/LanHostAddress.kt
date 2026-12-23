@@ -32,7 +32,8 @@ suspend fun lanHostAddress(connectivity: ConnectivityManager?): String {
         .firstNotNullOfOrNull { it.inetAddresses.toList().lanIpv4() }.orEmpty()
 }
 
-internal fun isLanTetherInterface(name: String): Boolean =
+/** Wi-Fi、有线和热点的接口。蜂窝和隧道的名字都不在里面 */
+fun isLanTetherInterface(name: String): Boolean =
     tetherInterface.matches(name)
 
 private val tetherInterface = Regex("(ap|softap|swlan|wlan|eth|ap_br_wlan)[0-9]+")

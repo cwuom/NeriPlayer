@@ -26,8 +26,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
+/** 按 ID 打开的一组服务器歌曲；[playlist] 为真时是歌单，[artist] 存放歌单所有者 */
 data class ServerAlbum(val profileId: String, val id: String, val name: String,
-                       val artist: String, val coverUrl: String?, val songCount: Int)
+                       val artist: String, val coverUrl: String?, val songCount: Int,
+                       val playlist: Boolean = false)
 
 data class ServerArtist(val profileId: String, val id: String, val name: String,
                         val coverUrl: String?, val albumCount: Int, val fallbackCoverUrl: String? = null) {
@@ -70,10 +72,15 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             ServerLibraryCategory.ALBUMS -> "catalog-albums"
             ServerLibraryCategory.SONGS -> "catalog-songs"
             ServerLibraryCategory.ARTISTS -> "catalog-artists"
+            ServerLibraryCategory.PLAYLISTS -> PLAYLIST_CATALOG_KIND
+            ServerLibraryCategory.FAVORITES -> FAVORITE_CATALOG_KIND
         })
 
     fun artistAlbumsKey(profileId: String, artistId: String): ServerBrowseKey =
         browseKey(profileId, size = CATALOG_PAGE_SIZE).copy(kind = "artist", value = artistId)
+
+    fun playlistKey(profileId: String, playlistId: String): ServerBrowseKey =
+        browseKey(profileId).copy(kind = PLAYLIST_KIND, value = playlistId)
 
     suspend fun cached(key: ServerBrowseKey): ServerBrowsePage? = withContext(Dispatchers.IO) {
         requireRevision(key)
@@ -103,6 +110,8 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                     ServerBrowsePage(songs = songs, artistArtwork = artwork)
                 }
                 ServerLibraryCategory.ARTISTS -> ServerBrowsePage(artists = fetchArtists(profileId))
+                ServerLibraryCategory.PLAYLISTS -> ServerBrowsePage(albums = fetchPlaylists(profileId))
+                ServerLibraryCategory.FAVORITES -> ServerBrowsePage(songs = fetchFavorites(profileId))
             }
             requireRevision(key)
             NPLogger.i(TAG, "服务器目录加载完成: category=$category, force=$refresh, albums=${page.albums.size}, songs=${page.songs.size}, artists=${page.artists.size}")
@@ -154,6 +163,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         val result = browseCache.fetch(key, force || legacyArtwork) {
             val page = when (key.kind) {
                 "album" -> ServerBrowsePage(songs = fetchAlbumSongs(key.profileId, key.value))
+                PLAYLIST_KIND -> ServerBrowsePage(songs = fetchPlaylistSongs(key.profileId, key.value))
                 "search", "songs" -> fetchSearch(key.profileId, key.value, key.offset, key.size)
                 "search-albums" -> fetchAlbumSearch(key.profileId, key.value, key.offset, key.size).let {
                     ServerBrowsePage(albums = it, hasMore = it.size == key.size)
@@ -233,6 +243,19 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     private suspend fun fetchAlbumSongs(profileId: String, albumId: String): List<SongItem> =
         call(profileId, "getAlbum", mapOf("id" to albumId)).requiredEntity("album", albumId)
             .collectionRows("song").map { mapSong(profileId, it) }
+
+    private suspend fun fetchPlaylists(profileId: String): List<ServerAlbum> =
+        call(profileId, "getPlaylists").requiredCollection("playlists").collectionRows("playlist")
+            .map { mapPlaylist(profileId, it) }.distinctBy { it.id }
+
+    /** 保留服务器顺序；同一首歌重复出现时只留第一次，与其他平台歌单一致 */
+    private suspend fun fetchPlaylistSongs(profileId: String, playlistId: String): List<SongItem> =
+        call(profileId, "getPlaylist", mapOf("id" to playlistId)).requiredEntity("playlist", playlistId)
+            .collectionRows("entry").distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+
+    private suspend fun fetchFavorites(profileId: String): List<SongItem> =
+        call(profileId, "getStarred2").requiredCollection("starred2").collectionRows("song")
+            .distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
 
     suspend fun search(profileId: String, query: String, offset: Int, size: Int = 30): List<SongItem> =
         browse(browseKey(profileId, query = query, offset = offset, size = size,
@@ -464,6 +487,12 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             json.optString("artist"), cover(profileId, json), json.optInt("songCount"))
     }
 
+    private fun mapPlaylist(profileId: String, json: JSONObject): ServerAlbum {
+        val id = json.getString("id")
+        return ServerAlbum(profileId, id, json.optString("name", id), json.optString("owner"),
+            cover(profileId, json), json.optInt("songCount"), playlist = true)
+    }
+
     private fun mapArtist(profileId: String, json: JSONObject): ServerArtist {
         val id = json.getString("id")
         return ServerArtist(profileId, id, json.optString("name", id),
@@ -478,3 +507,8 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else
         (0 until length()).mapNotNull { optJSONObject(it) }
 }
+
+/** 专辑和歌单各自的曲目快照键 */
+fun SubsonicRepository.songsKey(collection: ServerAlbum): ServerBrowseKey =
+    if (collection.playlist) playlistKey(collection.profileId, collection.id)
+    else browseKey(collection.profileId, albumId = collection.id)

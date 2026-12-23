@@ -412,7 +412,7 @@ class ModHookTest {
         const val ID = "com.example.hooks"
         val EVENTS = setOf(
             "player.track", "player.state", "player.finished", "player.completed", "queue.changed", "lyrics.line", "lyrics.word",
-            "audio.analysis", "library.changed", "download.finished"
+            "audio.analysis", "library.changed", "library.favorite", "download.finished"
         )
     }
 }

@@ -29,15 +29,22 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.account.ModAccounts
 import moe.ouom.neriplayer.mod.audio.ModSongBook
+import moe.ouom.neriplayer.mod.broker.AccountOperations
 import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModAttention
 import moe.ouom.neriplayer.mod.broker.ModBroker
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
+import moe.ouom.neriplayer.mod.broker.ModPlatforms
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
 import moe.ouom.neriplayer.mod.broker.ModTrigger
+import moe.ouom.neriplayer.mod.broker.PlatformOperations
+import moe.ouom.neriplayer.mod.broker.ScreenOperations
+import moe.ouom.neriplayer.mod.broker.SongOperations
 import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.broker.withinStorage
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
@@ -55,10 +62,14 @@ import moe.ouom.neriplayer.mod.runtime.ModHooks
 import moe.ouom.neriplayer.mod.runtime.ModLogs
 import moe.ouom.neriplayer.mod.runtime.ModRuntime
 import moe.ouom.neriplayer.mod.runtime.ModRuntimeEvents
+import moe.ouom.neriplayer.mod.runtime.ModStoppedException
+import moe.ouom.neriplayer.mod.runtime.ModTasks
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.ModIsolate
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
+import moe.ouom.neriplayer.mod.server.ModPorts
+import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -93,7 +104,8 @@ class ModEnvironment internal constructor(
     internal val connector: SandboxConnector,
     val now: () -> Long,
     val clock: () -> Clock = Clock::systemDefaultZone,
-    val tunnelled: () -> Boolean = { false }
+    val tunnelled: () -> Boolean = { false },
+    val ports: ModPorts = ModPorts.Local
 )
 
 /** 模组系统对应用其余部分的唯一门面 */
@@ -105,12 +117,23 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val faults = ModFaultPolicy(environment.now)
     private val data = PrivateData()
     private val attention = ModAttention(environment.now)
+    private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
 
     /** 交给模组的歌都从这里出去，模组交回来时才认得出是哪一首 */
     internal val book = ModSongBook(environment.services.library::rebuild)
 
+    internal val platforms: ModPlatforms get() = environment.services.platforms
+
     val logs = ModLogs(environment.now)
     val mods: StateFlow<List<InstalledMod>> get() = registry.mods
+    val accounts: ModAccounts = ModAccounts(registry, environment.vault, logs, environment.now) { modId, method, input, timeout ->
+        call(modId, method, input, ModPermission.Account, timeout)
+    }
+
+    /** 模组开放的端口。请求在这里再核对一次授权，端口还没来得及关上时也进不去 */
+    val servers: ModServers = ModServers(environment.vault, environment.ports, logs::append) { modId, request ->
+        call(modId, SERVER_REQUEST, request, ModPermission.Server)
+    }
 
     /** 任何一个模组的状态变化都会递增 */
     val revision: Int get() = registry.revision
@@ -119,8 +142,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         scope = scope,
         connector = environment.connector,
         broker = ModBroker(
-            registry::find, environment.services,
-            ModHttp(environment.httpClient, LocalConnections(environment.tunnelled)), data, book, attention
+            registry::find, ModHttp(environment.httpClient, LocalConnections(environment.tunnelled)), data,
+            listOf(
+                AccountOperations(accounts).all,
+                SongOperations(environment.services, book, attention).all,
+                PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
+                ScreenOperations(environment.services.screen, attention).all,
+                servers.operations
+            )
         ),
         events = RuntimeEvents(),
         loadBoot = ::loadBoot,
@@ -225,6 +254,35 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         null
     }
 
+    /** 一直运行，每隔几小时做一次的事到了时候就去做。没有模组登记时不占任何东西 */
+    suspend fun keepTasks() {
+        awaitLoaded()
+        withContext(Dispatchers.IO) { tasks.load() }
+        withContext(Dispatchers.IO) {
+            tasks.follow(registry.mods) { modId, taskId ->
+                logs.append(modId, 'i', "task $taskId started")
+                runCatchingMod(modId) { runTask(modId, taskId) }
+            }
+        }
+    }
+
+    /** 一直运行，模组开放的端口随着开关和授权打开、关上。没有模组声明端口时不占任何东西 */
+    suspend fun keepServers() {
+        awaitLoaded()
+        withContext(Dispatchers.IO) { servers.follow(registry.mods) }
+    }
+
+    /** 立即做一次，编辑器里试运行也用它。[trigger] 为空表示到了时间自己做的 */
+    internal suspend fun runTask(modId: String, taskId: String, trigger: ModTrigger? = null): JsonElement {
+        // 排到它的时候模组可能刚被停用
+        if (registry.find(modId)?.running != true) throw ModStoppedException()
+        return runtime.invoke(modId, "task.$taskId", JsonNull, ACTION_TIMEOUT_MILLIS, ownRequests = trigger == ModTrigger.Trial)
+    }
+
+    /** 整个 [action] 都算在 [trigger] 头上，包括任务和钩子这些平时没人看着的 */
+    internal suspend fun <T> during(modId: String, trigger: ModTrigger, action: suspend () -> T): T =
+        attention.during(modId, trigger, action)
+
     /** 冷启动时点播放可能早于索引读完，等一下比误报“模组不存在”好 */
     suspend fun awaitLoaded() = loaded.await()
 
@@ -289,7 +347,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     suspend fun source(modId: String): String = withContext(Dispatchers.IO) {
-        readScript(registry.find(modId) ?: throw IOException("mod is not installed"))
+        readScript(registry.find(modId) ?: throw ModStoppedException("mod is not installed"))
     }
 
     /** 上一次更新之前的源码，没有更新过时为空 */
@@ -360,6 +418,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             grants = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id),
             serverHosts = previous?.serverHosts.orEmpty(),
             accountName = previous?.accountName,
+            accountAt = previous?.accountAt ?: 0L,
+            accountExpired = previous?.accountExpired == true,
             lxMode = previous?.lxMode ?: LxMode.Fallback,
             installedAt = environment.now(),
             bundled = previous?.bundled == true,
@@ -408,9 +468,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return
         runtime.stop(modId, "uninstalled")
-        // 先删登录信息，删不掉就不卸载，不然再也没有地方能清掉它
-        withContext(Dispatchers.IO) { environment.vault.write(modId, null) }
-        registry.remove(modId)
+        // 端口的密钥和登录信息一样，删不掉就不卸载
+        withContext(Dispatchers.IO) { servers.forget(modId) }
+        accounts.forget(modId)
         logs.clear(modId)
         withContext(Dispatchers.IO) {
             store.delete(modId)
@@ -456,7 +516,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 开发时清掉或换掉存下的内容，和模组自己存一样有大小限制 */
     suspend fun changeStorage(modId: String, change: (JsonObject) -> JsonObject) = withContext(Dispatchers.IO) {
-        if (registry.find(modId) == null) throw IOException("mod is not installed")
+        if (registry.find(modId) == null) throw ModStoppedException("mod is not installed")
         data.update(modId) { change(it).withinStorage() }
     }
 
@@ -473,8 +533,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     internal suspend fun call(
         modId: String, method: String, value: JsonElement, permission: ModPermission, timeoutMillis: Long, trigger: ModTrigger
     ): JsonElement {
-        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
-        if (!mod.isGranted(permission)) throw IOException("permission ${permission.id} is not granted")
+        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
+        if (!mod.isGranted(permission)) throw ModDeniedException(permission, "permission ${permission.id} is not granted")
         return runtime.invoke(modId, method, value, timeoutMillis, ownRequests = trigger == ModTrigger.Trial)
     }
 
@@ -491,7 +551,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun pressSetting(modId: String, key: String) = pressSetting(modId, key, ModTrigger.Tap)
 
     internal suspend fun pressSetting(modId: String, key: String, trigger: ModTrigger) {
-        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
+        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
         if (mod.manifest.settings.none { it.key == key && it.type == ModSettingType.Button }) throw IOException("there is no button $key")
         // 刚改的设置先存好，按钮里读到的才是新值
         settingWrites.withLock {}
@@ -515,25 +575,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 模组交回来的歌对应到应用里真正的那几首，认不出来的不在结果里 */
     internal suspend fun songsOf(modId: String, values: List<JsonElement>): List<SongItem> =
         registry.find(modId)?.let { book.find(it, values, environment.services::everySong) }.orEmpty()
-
-    /** [serverHosts] 是登录表单里的服务器地址，用户亲手填写即视为允许该模组访问 */
-    suspend fun login(modId: String, values: Map<String, String>, serverHosts: List<String>): String {
-        registry.change(modId) { it.copy(serverHosts = serverHosts) }
-        val payload = buildJsonObject {
-            putJsonObject("values") { values.forEach { (key, value) -> put(key, value) } }
-        }
-        val account = call(modId, "source.login", payload, ModPermission.Account) as? JsonObject
-        val name = (account?.get("name") as? JsonPrimitive)?.content ?: throw IOException("login returned no account")
-        withContext(Dispatchers.IO) { environment.vault.write(modId, (account["session"] ?: JsonNull).toString()) }
-        registry.change(modId) { it.copy(accountName = name.take(MAX_ACCOUNT_CHARS)) }
-        return name
-    }
-
-    suspend fun logout(modId: String) {
-        runCatchingMod(modId) { call(modId, "source.logout", JsonNull, ModPermission.Account, LOGOUT_TIMEOUT_MILLIS) }
-        withContext(Dispatchers.IO) { environment.vault.write(modId, null) }
-        registry.change(modId) { it.copy(accountName = null, serverHosts = emptyList()) }
-    }
 
     /** 用户刚装上或刚打开时运行一次。脚本一启动就报错的话直接停用，界面上能看到原因 */
     private suspend fun tryOut(modId: String) {
@@ -561,7 +602,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     private suspend fun loadBoot(modId: String): IsolateBoot = withContext(Dispatchers.IO) {
-        val mod = registry.find(modId) ?: throw IOException("mod is not installed")
+        val mod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
         val script = readScript(mod)
         val runtimeScripts = if (mod.manifest.kind == ModKind.Lx) LX_RUNTIME else MOD_RUNTIME
         IsolateBoot(
@@ -617,13 +658,16 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 logs.append(modId, 'e', "invalid declaration: ${error.message}")
                 return
             }
+            if (contributions.tasks != registry.find(modId)?.contributions?.tasks) {
+                ModTasks.problems(contributions.tasks).forEach { logs.append(modId, 'w', it) }
+            }
             registry.change(modId) { it.copy(contributions = contributions) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
             registry.change(modId) { it.copy(updateNotice = json.decodeFromJsonElement<ModUpdateNotice>(notice)) }
 
-        override fun onLog(modId: String, level: Char, message: String) = logs.append(modId, level, message)
+        override fun onLog(modId: String, level: Char, message: String) = logs.append(modId, level, servers.hideKey(modId, message))
 
         override fun onFault(modId: String, failure: ScriptFailure, message: String) {
             logs.append(modId, 'e', message)
@@ -640,21 +684,17 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override fun update(modId: String, change: (JsonObject) -> JsonObject) = synchronized(lock) {
             store.writeObject(modId, ModFile.Data, change(store.readObject(modId, ModFile.Data)))
         }
-
-        override fun session(modId: String): JsonElement =
-            environment.vault.read(modId)?.let(json::parseToJsonElement) ?: JsonNull
     }
 
     companion object {
         const val CALL_TIMEOUT_MILLIS = 20_000L
+        internal const val SERVER_REQUEST = "server.request"
         private const val ACTION_TIMEOUT_MILLIS = 5L * 60 * 1000
         private val MOD_RUNTIME = listOf("core.js", "web.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
-        private const val LOGOUT_TIMEOUT_MILLIS = 5_000L
         private const val IDLE_MILLIS = 2L * 60 * 1000
         private const val BUSY_IDLE_MILLIS = 10L * 60 * 1000
-        private const val MAX_ACCOUNT_CHARS = 80
         private const val MAX_HALT_CHARS = 500
     }
 }

@@ -7,7 +7,7 @@
 - 外观（背景、动效、图标、文字、主题色）是一份声明，由应用来画，不需要脚本一直运行，也不要用定时器去驱动。
 - 函数的参数和返回值都会转成 JSON，不能返回函数、`Map` 或类的实例。
 - 每项权限都由用户决定给不给，也能随时收回。没给时调用会抛出错误，`error.code` 是 `denied:权限名`。
-- 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单和按钮 5 分钟；钩子从 3 秒到 15 秒不等，看各自的说明。到时间没有回答就当作没有改。
+- 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单、按钮和 `neri.every` 的任务 5 分钟；钩子从 3 秒到 15 秒不等，看各自的说明。到时间没有回答就当作没有改。
 
 <!-- rules -->
 ## 规则
@@ -21,7 +21,13 @@
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay` 这类每首歌都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform` 或者 `neri.player`。
-- 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。
+- 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。平台支持的话优先写 `web` 或 `qr`，用户不用把密码交给模组。
+- 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
+- `neri.platform` 是用户在应用里登录的平台账号，`neri.library` 是手机里的歌单，`neri.source` 的 `add`、`remove` 是模组自己的平台，不要混用。
+- 往账号里写内容之前先读两边，只写有差别的部分，列给用户看并得到同意。写入不会重试，也可能只成功一部分，写完重新读一遍再记下结果。移出歌曲默认不做，而且只能在用户点了按钮以后做。
+- 跨平台找同一首歌用 `neri.platform.match`，一次最多 200 首，只采用 `sure` 为 `true` 的。
+- 每隔一段时间做的事用 `neri.every`，写在最外层，里面不能弹窗。同步歌单优先用它加一个“现在同步”按钮，不要靠事件。
+- 开放端口用 `neri.server.listen`。会改动东西的路由用 `POST`，对象放在 `{ json }` 里返回，网页里的歌名用 `textContent`。用户没有要求时不要写 `lan: true` 和 `open: true`。
 - 名字、说明、注释和提示用用户的语言写。
 
 <!-- chat -->
@@ -59,6 +65,12 @@
 | `neri.on('player.track', …)` 里改播放结果 | 事件只是通知，要改结果用 `neri.hook` |
 | 用定时器反复读 `neri.player.current()` 来对歌词 | 用 `neri.on('lyrics.line')` 和 `neri.on('lyrics.word')`，时刻已经算好，也不费电 |
 | `neri.on('player.finished')` 里放下一首 | 用 `neri.hook('player.beforeNext')`，提前问好，两首歌之间不会断开 |
+| `library.favorite` 或 `library.changed` 里直接写回去，两边来回触发 | 模组自己的改动也会送来事件。先读一遍，已经是想要的样子就不写 |
+| `neri.platform.add` 传别的平台的歌 | 先用 `neri.platform.match` 换成那个平台的歌，一首不对整个调用都失败 |
+| 写入出错就整批重发 | 没有收到回答不等于没写进去。先用 `neri.platform.songs` 重新读，只补还缺的 |
+| 在事件或 `neri.every` 里 `neri.platform.remove`、取消喜欢 | 只能放在菜单的 `onClick` 或 `neri.settings.onClick` 里，用户不同意时会抛出错误 |
+| 用 `setInterval` 每隔几小时做一次 | 脚本闲置就会关掉，定时器跟着没了。用 `neri.every` |
+| 凭证失效时 `throw new Error('请重新登录')` | `throw neri.account.expired()`，应用才知道要续期 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |
@@ -74,6 +86,7 @@
 - 最外层没有联网，没有等待，登记的内容都会直接执行到。
 - 断网、返回错误、内容为空、用户关掉弹窗、权限没给，这几种情况都不会卡住，也不会弹出看不懂的话。
 - 从头再运行一遍也没有问题：没有靠全局变量记住东西，重复登记不会出现两份。
+- 改动账号和歌单的部分：再运行一次什么都不会多写，移出歌曲之前一定问过用户。
 - 用户要的每一点都做到了，没有加他没要的功能。
 
 <!-- answer -->

@@ -215,7 +215,8 @@ private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedIte
     val albumId = saved.savedNonBlankString("albumId") ?: return null
     return LibrarySelectedItem.ServerAlbum(
         profileId, albumId, saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(),
-        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0
+        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0,
+        saved["playlist"] == true
     )
 }
 
@@ -224,7 +225,7 @@ private fun restoreModPlaylistItem(saved: Map<String, Any?>): LibrarySelectedIte
     val playlistId = saved.savedNonBlankString("playlistId") ?: return null
     return LibrarySelectedItem.ModSongs(
         modId, playlistId, saved.savedString("title").orEmpty(), saved.savedString("description").orEmpty(),
-        saved.savedString("coverUrl")
+        saved.savedString("coverUrl"), editable = saved["editable"] != false
     )
 }
 

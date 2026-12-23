@@ -13,23 +13,25 @@
 
   const EVENTS = [
     'player.track', 'player.state', 'player.finished', 'player.completed', 'queue.changed', 'lyrics.line', 'lyrics.word',
-    'audio.analysis', 'library.changed', 'download.finished', 'settings.changed',
+    'audio.analysis', 'library.changed', 'library.favorite', 'download.finished', 'settings.changed',
   ]
   const HOOKS = [
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
   ]
-  const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore']
+  const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore', 'create', 'add', 'remove']
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
-    'source.login', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
   ])
 
   const listeners = new Map()
   const hooks = new Map()
   const menu = new Map()
+  const tasks = new Map()
+  let server = null
   const settings = { ...boot.settings }
   const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
@@ -43,9 +45,11 @@
       name: source.name,
       qualities: source.qualities,
       methods: SOURCE_METHODS.filter((name) => typeof source.methods[name] === 'function'),
-      login: source.login && { hint: source.login.hint, fields: source.login.fields },
+      login: source.login,
     },
     menu: [...menu.values()],
+    tasks: [...tasks].map(([id, hours]) => ({ id, hours })),
+    server,
     ui,
   })
   let publishing = false
@@ -131,26 +135,140 @@
     publish()
   }
 
-  // ---------- 音源 ----------
-  const registerSource = (definition) => {
-    if (source) throw new Error('a mod can only register one source')
-    const login = definition.login && {
-      hint: String(definition.login.hint ?? ''),
-      fields: definition.login.fields.map((field) => ({
+  const call = (operation, value) => core.request(operation, value).promise
+
+  // ---------- 登录态 ----------
+  // 到了时间先续上再用；对方说登录失效时续一次，把没做成的事重做一遍。同时来的请求等的是同一次续期
+  const HOUR = 60 * 60 * 1000
+  const EXPIRED = 'account-expired'
+  const expired = (message = 'the sign-in has expired, please sign in again') => Object.assign(new Error(message), { code: EXPIRED })
+  let refresh = null
+  let refreshHours = 0
+  let dueAt = null
+  let renewing = null
+  /** reason 是模组自己抛出的那一个，里面的说明要原样给用户看 */
+  const giveUp = async (state, reason = expired()) => {
+    if (state) await call('account.expire', { at: state.at })
+    throw reason
+  }
+  const renewOnce = async () => {
+    const state = await call('account.state')
+    if (!state || !refresh) return giveUp(state)
+    let next
+    try {
+      next = await refresh(await call('account.session'))
+    } catch (error) {
+      if (error?.code !== EXPIRED) throw error
+      return giveUp(state, error)
+    }
+    if (next == null) return giveUp(state)
+    if (!('session' in Object(next))) throw new TypeError('login.refresh must return { session } or null')
+    dueAt = await call('account.save', { at: state.at, name: next.name ?? null, session: next.session ?? null }) + refreshHours * HOUR
+    return next.session
+  }
+  const renew = () => {
+    renewing ??= renewOnce().finally(() => { renewing = null })
+    return renewing
+  }
+  const keepFresh = async () => {
+    if (!refreshHours) return
+    if (dueAt === null) {
+      try {
+        dueAt = ((await call('account.state'))?.at ?? Infinity) + refreshHours * HOUR
+      } catch (error) {
+        // 用户没给登录的权限时，不登录也能做的事照常做
+        if (error?.code === 'denied:account') return
+        throw error
+      }
+    }
+    if (Date.now() < dueAt) return
+    try {
+      await renew()
+    } catch (error) {
+      if (error?.code === EXPIRED) throw error
+      // 只是这会儿没续上，旧的多半还能用，过一阵再试
+      console.warn('the sign-in could not be renewed yet:', error)
+      dueAt = Date.now() + HOUR / 4
+    }
+  }
+  /** 写入的方法 again 为 false：断在半路的那一次说不定已经写进去了，重做会写两遍，所以续好以后让用户自己再试 */
+  const signedIn = (run, again = true) => async (input) => {
+    await keepFresh()
+    let reason
+    try {
+      return await run(input)
+    } catch (error) {
+      if (error?.code !== EXPIRED) throw error
+      reason = error
+    }
+    try {
+      await renew()
+    } catch (error) {
+      throw error?.code === EXPIRED ? reason : error
+    }
+    if (!again) throw Object.assign(new Error('the sign-in was renewed, please try again'), { code: 'account-renewed' })
+    // 等回答的时候用户可能换了账号，说失效的是现在这一个，不是换上来的那个
+    const state = await call('account.state')
+    try {
+      return await run(input)
+    } catch (error) {
+      return error?.code === EXPIRED ? giveUp(state, error) : Promise.reject(error)
+    }
+  }
+  const accountOf = (account, what) => {
+    if (typeof account?.name !== 'string' || !account.name.trim()) throw new Error(`${what} must return { name } with the name of the account`)
+    return { name: account.name, session: account.session ?? null }
+  }
+  const registerLogin = (definition) => {
+    const { submit, qr, web, logout } = definition
+    if (!submit && !qr && !web) throw new TypeError('login needs submit, qr or web')
+    if (definition.refresh != null) refresh = requireFunction(definition.refresh, 'login.refresh')
+    refreshHours = refresh ? Math.max(0, Number(definition.refreshHours ?? 0)) : 0
+    const enter = (name, run) => handlers.set(name, async (input) => {
+      dueAt = null
+      return run(input)
+    })
+    if (submit) enter('source.login', async ({ values }) => accountOf(await requireFunction(submit, 'login.submit')(values), 'login.submit'))
+    if (qr) {
+      requireFunction(qr.create, 'login.qr.create')
+      requireFunction(qr.check, 'login.qr.check')
+      enter('source.login.qr', async () => {
+        const code = await qr.create()
+        return typeof code === 'string' ? { text: code, ticket: code } : { ticket: code.text, ...code }
+      })
+      enter('source.login.check', async (ticket) => {
+        const answer = await qr.check(ticket)
+        return typeof answer === 'object' && answer !== null ? accountOf(answer, 'login.qr.check') : answer ?? 'waiting'
+      })
+    }
+    if (web) enter('source.login.web', async (page) => accountOf(await requireFunction(web.finish, 'login.web.finish')(page), 'login.web.finish'))
+    enter('source.logout', () => logout?.())
+    return {
+      hint: String(definition.hint ?? ''),
+      form: Boolean(submit),
+      qr: Boolean(qr),
+      web: web ? { url: requireText(web.url, 'login.web.url'), done: [web.done ?? []].flat().map(String) } : null,
+      fields: (definition.fields ?? []).map((field) => ({
         key: requireText(field.key, 'login field key'),
         title: String(field.title ?? field.key),
         type: ['text', 'password', 'server'].includes(field.type) ? field.type : 'text',
         placeholder: String(field.placeholder ?? ''),
       })),
     }
+  }
+
+  // ---------- 音源 ----------
+  const registerSource = (definition) => {
+    if (source) throw new Error('a mod can only register one source')
+    const login = definition.login ? registerLogin(definition.login) : null
     source = {
       name: requireText(definition.name, 'source name'),
       qualities: (definition.qualities ?? []).map(String),
       methods: definition,
       login,
     }
-    const bind = (name, call) => {
-      if (typeof definition[name] === 'function') handlers.set(`source.${name}`, call)
+    const bind = (name, run, again = true) => {
+      if (typeof definition[name] === 'function') handlers.set(`source.${name}`, login ? signedIn(run, again) : run)
     }
     bind('search', ({ query, page }) => definition.search(query, page))
     bind('url', async ({ song, quality }) => {
@@ -164,15 +282,105 @@
     bind('playlists', () => definition.playlists())
     bind('playlist', ({ id, page }) => definition.playlist(id, page))
     bind('explore', () => definition.explore())
-    if (login) {
-      requireFunction(definition.login.submit, 'login.submit')
-      handlers.set('source.login', async ({ values }) => {
-        const account = await definition.login.submit(values)
-        if (typeof account?.name !== 'string') throw new Error('login.submit must return { name }')
-        return { name: account.name, session: account.session ?? null }
-      })
-      handlers.set('source.logout', () => definition.login.logout?.())
+    bind('create', ({ title }) => definition.create(title), false)
+    bind('add', ({ id, songs }) => definition.add(id, songs), false)
+    bind('remove', ({ id, songs }) => definition.remove(id, songs), false)
+    publish()
+  }
+
+  // ---------- 每隔几小时做一次 ----------
+  const every = ({ id, hours, run }) => {
+    requireText(id, 'task id')
+    requireFunction(run, 'run')
+    if (!(Number(hours) > 0)) throw new TypeError('hours must be a positive number')
+    tasks.set(id, Number(hours))
+    handlers.set(`task.${id}`, () => run())
+    publish()
+  }
+
+  // ---------- 开放端口 ----------
+  // 监听、密钥和来源检查都在应用里，这里只收到合格的请求。没有请求时脚本可以不在运行
+  const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+  const routeOf = ([name, run]) => {
+    const [method, path] = name.split(' ')
+    if (!METHODS.includes(method) || !path?.startsWith('/')) throw new TypeError(`routes look like 'GET /now' or 'POST /songs/:id': ${name}`)
+    const names = []
+    const pattern = path.split('/').map((part) => {
+      if (!part.startsWith(':')) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      names.push(part.slice(1))
+      return '([^/]+)'
+    }).join('/')
+    return { name, method, names, pattern: new RegExp(`^${pattern}$`), run: requireFunction(run, name) }
+  }
+  const refused = (status, message) => Object.assign(new Error(message), { status })
+  const textOf = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? 'null')
+  const requestOf = (message, params) => {
+    const text = () => message.body ?? bytes.toString(bytes.from(message.bodyBase64, 'base64'))
+    return {
+      method: message.method,
+      path: message.path,
+      query: Object.fromEntries(new URLSearchParams(message.query)),
+      headers: message.headers,
+      remote: message.remote,
+      params,
+      text,
+      json: () => {
+        try {
+          return JSON.parse(text())
+        } catch {
+          throw refused(400, 'the body is not JSON')
+        }
+      },
+      form: () => Object.fromEntries(new URLSearchParams(text())),
+      bytes: () => bytes.from(message.bodyBase64 ?? message.body, message.bodyBase64 == null ? 'utf8' : 'base64'),
     }
+  }
+  const CONTENT = {
+    json: (value) => ({ type: 'application/json; charset=utf-8', body: JSON.stringify(value) }),
+    text: (value) => ({ type: 'text/plain; charset=utf-8', body: String(value) }),
+    html: (value) => ({ type: 'text/html; charset=utf-8', body: String(value) }),
+    bytes: (value) => ({ type: 'application/octet-stream', bodyBase64: bytes.toString(value, 'base64') }),
+  }
+  const answerOf = (value) => {
+    if (value == null) return { status: 204 }
+    if (typeof value === 'string') return { status: 200, ...CONTENT.text(value) }
+    const answer = { status: value.status ?? 200, headers: { ...value.headers } }
+    if (value.stream != null) return { ...answer, stream: String(value.stream), first: value.data === undefined ? null : textOf(value.data) }
+    const kind = Object.keys(CONTENT).find((name) => value[name] !== undefined)
+    if (kind) return { ...answer, ...CONTENT[kind](value[kind]), ...(value.type && { type: String(value.type) }) }
+    if (value.status !== undefined) return answer
+    throw new TypeError('a route returns text, { json }, { html }, { text }, { bytes, type }, { stream }, { status } or nothing')
+  }
+  const listen = ({ port, lan, open, origins, routes, onRequest }) => {
+    if (!Number.isInteger(Number(port)) || port < 1024 || port > 65535) throw new TypeError('port must be a whole number from 1024 to 65535')
+    // 写明了的路径先于带参数的
+    const table = Object.entries({ ...routes }).map(routeOf).sort((a, b) => a.names.length - b.names.length)
+    if (onRequest != null) requireFunction(onRequest, 'onRequest')
+    if (!table.length && !onRequest) throw new TypeError('listen needs routes or onRequest')
+    const allowed = [origins ?? []].flat().map((origin) => {
+      if (!/^https?:\/\/[^/?#\s*]+$/i.test(origin)) throw new TypeError(`origins look like 'https://example.com': ${origin}`)
+      return origin.toLowerCase()
+    })
+    const routeFor = (method, path) => {
+      for (const route of table) {
+        const found = route.method === method && route.pattern.exec(path)
+        if (found) return { run: route.run, params: Object.fromEntries(route.names.map((name, index) => [name, found[index + 1]])) }
+      }
+      return null
+    }
+    handlers.set('server.request', async (message) => {
+      try {
+        // 没有单独写 HEAD 的，交给 GET 那一个
+        const route = routeFor(message.method, message.path) ?? (message.method === 'HEAD' ? routeFor('GET', message.path) : null)
+        if (route) return answerOf(await route.run(requestOf(message, route.params)))
+        return onRequest ? answerOf(await onRequest(requestOf(message, {}))) : { status: 404, ...CONTENT.text('there is nothing here') }
+      } catch (error) {
+        // 请求本身有问题时把原因告诉对方，其他错误只写进日志
+        if (!(error?.status >= 400 && error.status < 500)) throw error
+        return { status: error.status, ...CONTENT.text(error.message) }
+      }
+    })
+    server = { port: Number(port), lan: lan === true, open: open === true, origins: allowed, routes: table.map(({ name }) => name) }
     publish()
   }
 
@@ -269,7 +477,6 @@
     return { ...definition, items }
   }
 
-  const call = (operation, value) => core.request(operation, value).promise
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
   const listOf = (songs) => (Array.isArray(songs) ? songs : songs?.items ?? [songs])
   const hmac = (algorithm, key, data) =>
@@ -289,6 +496,18 @@
     hook,
     source: registerSource,
     menu: addMenuItem,
+    every,
+    server: {
+      listen,
+      stop: () => {
+        server = null
+        publish()
+      },
+      /** { port, local, lan, open, problem }，没有开放端口时为 null */
+      address: async () => server && call('server.address', { port: server.port }),
+      /** 把 data 发给所有听着 { stream: channel } 的连接，返回发给了几个 */
+      push: (channel, data) => call('server.push', { channel: String(channel), data: textOf(data) }),
+    },
     http: { fetch },
     storage: {
       get: (key) => call('storage.get', { key: String(key) }),
@@ -308,6 +527,33 @@
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
       session: () => call('account.session'),
+      /** { name, at, expired }，未登录时为 null */
+      state: () => call('account.state'),
+      /** 立即续一次，返回新的 session */
+      renew,
+      /** 抛出它，应用会先续期再重试一次，create、add 和 remove 只续期不重试 */
+      expired,
+      /** 带着有效的 session 做一件事，失效时自动续期重试。音源的方法本来就是这样，菜单和事件里才需要它 */
+      use: (run) => signedIn(async () => requireFunction(run, 'run')(await call('account.session')))(),
+    },
+    platform: {
+      list: () => call('platform.list'),
+      playlists: (platform) => call('platform.playlists', { platform: String(platform) }),
+      songs: (platform, id) => call('platform.songs', { platform: String(platform), id: String(id) }),
+      search: (platform, query) => call('platform.search', { platform: String(platform), query: String(query) }),
+      match: async (platform, songs) => {
+        const wanted = listOf(songs)
+        const found = wanted.length ? await call('platform.match', { platform: String(platform), songs: wanted }) : []
+        return Array.isArray(songs) || songs?.items ? found : found[0] ?? null
+      },
+      create: (platform, title) => call('platform.create', { platform: String(platform), title: String(title) }),
+      add: (platform, id, songs) => call('platform.add', { platform: String(platform), id: String(id), songs: listOf(songs) }),
+      remove: (platform, id, songs) => call('platform.remove', { platform: String(platform), id: String(id), songs: listOf(songs) }),
+      setLiked: (platform, song, liked) => call('platform.setLiked', { platform: String(platform), song, liked: Boolean(liked) }),
+    },
+    songs: {
+      /** 在 candidates 里找最像的一首，返回 { index, score, sure }，都不像时为 null */
+      closest: (song, candidates) => call('songs.closest', { song, candidates: listOf(candidates) }),
     },
     player: {
       current: () => call('player.current'),
