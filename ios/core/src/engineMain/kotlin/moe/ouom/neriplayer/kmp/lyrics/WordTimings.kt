@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.engine.lyrics.CalibrationRules
+import moe.ouom.neriplayer.engine.lyrics.WordCalibration
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.net.NeriException
@@ -15,7 +17,6 @@ import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
 import moe.ouom.neriplayer.lyrics.align.LyricPronouncer
-import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
 import moe.ouom.neriplayer.lyrics.align.measureLyricShift
 import moe.ouom.neriplayer.lyrics.align.planLyricAlignment
@@ -65,6 +66,9 @@ class WordTimes internal constructor(internal val alignment: LyricAlignment, int
     val totalLines: Int get() = alignment.lines.size
 }
 
+/** 换上时间以后的歌词。[isShifted] 表示自带的逐字时间没有换，只是整份挪到和歌声同步 */
+class RetimedLyrics internal constructor(val lyrics: Lyrics, val isShifted: Boolean)
+
 /** 逐字时间的规划、存取和合并。规则和安卓是同一份代码，听歌和查读音由应用那边做 */
 class WordTimings internal constructor(private val database: Database, private val now: () -> Long) {
     fun request(lyrics: Lyrics): TimingRequest = TimingRequest(lyrics)
@@ -109,16 +113,22 @@ class WordTimings internal constructor(private val database: Database, private v
     }
 
     /**
-     * 换上听出来的时间
+     * 换上听出来的时间。返回空时继续用歌词自带的：整份挪不准，又没听清多少行
      *
      * 对齐已经把歌词放到了唱的那一刻，所以记下第一次换上时的偏移 [offsetMs]，用户以后再调，就在它的基础上整体移动
      */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun apply(request: TimingRequest, times: WordTimes, song: String, model: String, offsetMs: Long): Lyrics = guarded {
-        val starting = times.offsetMs ?: offsetMs.also {
-            database.transaction { execute("UPDATE word_timings SET offset_ms = ? WHERE id = ?", it, id(request, song, model)) }
+    suspend fun apply(
+        request: TimingRequest, times: WordTimes, song: String, model: String, offsetMs: Long, calibration: WordCalibration = WordCalibration.ALL_WORDS
+    ): RetimedLyrics? = guarded {
+        val retimed = withContext(Dispatchers.Default) {
+            CalibrationRules.apply(times.alignment, request.entries, calibration) { times.offsetMs ?: offsetMs }
+                ?.let { RetimedLyrics(request.retimed(it.lyrics.lyrics), it.shiftOnly) }
+        } ?: return@guarded null
+        if (times.offsetMs == null) {
+            database.transaction { execute("UPDATE word_timings SET offset_ms = ? WHERE id = ?", offsetMs, id(request, song, model)) }
         }
-        withContext(Dispatchers.Default) { request.retimed(applyLyricAlignment(request.entries, times.alignment, starting).lyrics) }
+        retimed
     }
 
     /** 现在显示的歌词用多少总偏移才和歌声同步；前后错开得不一样时返回空。[isReplaced] 表示显示的已经是听出来的时间 */
@@ -131,17 +141,19 @@ class WordTimings internal constructor(private val database: Database, private v
         database.transaction { execute("UPDATE word_timings SET offset_ms = NULL WHERE id = ?", id(request, song, model)) }
     }
 
-    /** 自带逐字时间的歌词，用户有没有选按歌声重新校准 */
+    /** 这份歌词听完以后怎么改。没有逐字时间的都补上；自带的看用户对它的选择，没选过时看 [always] 这个总开关 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun isRetimed(request: TimingRequest): Boolean = guarded {
-        database.use { queryOne("SELECT 1 FROM retimed_lyrics WHERE fingerprint = ?", request.fingerprint) { true } } ?: false
+    suspend fun calibration(request: TimingRequest, always: Boolean): WordCalibration = guarded {
+        if (!request.hasWords) return@guarded WordCalibration.ALL_WORDS
+        val keeps = database.use { queryOne("SELECT keeps FROM retimed_lyrics WHERE fingerprint = ?", request.fingerprint) { it.getLong(0) != 0L } }
+        CalibrationRules.choose(isRetimed = keeps == false, isKept = keeps == true, always = always)
     }
 
+    /** 自带逐字时间的歌词，用户选了按歌声重新校准，或者 [retimed] 为假时留着原来的 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun setRetimed(request: TimingRequest, isOn: Boolean) = guarded {
+    suspend fun choose(request: TimingRequest, retimed: Boolean) = guarded {
         database.transaction {
-            if (!isOn) return@transaction execute("DELETE FROM retimed_lyrics WHERE fingerprint = ?", request.fingerprint)
-            execute("INSERT OR REPLACE INTO retimed_lyrics(fingerprint, chosen_at) VALUES (?, ?)", request.fingerprint, now())
+            execute("INSERT OR REPLACE INTO retimed_lyrics(fingerprint, chosen_at, keeps) VALUES (?, ?, ?)", request.fingerprint, now(), if (retimed) 0L else 1L)
             execute("DELETE FROM retimed_lyrics WHERE fingerprint IN (SELECT fingerprint FROM retimed_lyrics ORDER BY chosen_at DESC LIMIT -1 OFFSET ?)", MAX_STORED)
         }
     }

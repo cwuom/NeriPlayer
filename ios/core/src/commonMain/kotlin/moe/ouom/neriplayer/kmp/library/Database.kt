@@ -323,6 +323,10 @@ internal class Database(
                 "ALTER TABLE local_songs ADD COLUMN album_artist TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE local_songs ADD COLUMN year INTEGER NOT NULL DEFAULT 0",
                 "UPDATE local_songs SET modified_at = 0"
+            ),
+            listOf(
+                // 为 1 时用户要留着歌词自带的时间，始终校准开着也不动它；一份歌词只记最后一次的选择
+                "ALTER TABLE retimed_lyrics ADD COLUMN keeps INTEGER NOT NULL DEFAULT 0"
             )
         )
     }

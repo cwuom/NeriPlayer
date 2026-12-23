@@ -106,7 +106,7 @@ struct SettingEntry: Identifiable {
         .init("Wi‑Fi 下的音质", .playback), .init("移动网络下的音质", .playback), .init("用本地的歌顶上", .playback), .init("网易云自动换源", .playback),
         .init("自动跳过标注的片段", .playback), .init("记忆长视频播放进度", .playback), .init("播放页底栏", .playback), .init("定时到点后播完这首再停", .playback),
         .init("均衡器", .sound), .init("耳机校正", .sound), .init("音量平衡", .sound),
-        .init("歌词翻译", .lyrics), .init("歌词大小", .lyrics), .init("歌名位置显示歌词", .lyrics), .init("锁屏和灵动岛歌词", .lyrics), .init("看歌词时屏幕常亮", .lyrics), .init("歌词来源", .lyrics), .init("默认提前显示", .lyrics),
+        .init("歌词翻译", .lyrics), .init("歌词大小", .lyrics), .init("歌名位置显示歌词", .lyrics), .init("锁屏和灵动岛歌词", .lyrics), .init("看歌词时屏幕常亮", .lyrics), .init("歌词来源", .lyrics), .init("自动对齐逐字歌词", .lyrics), .init("始终校准逐字歌词", .lyrics), .init("默认提前显示", .lyrics),
         .init("情绪优先用本机分析", .recommend), .init("不喜欢名单", .dislikes, in: SettingsPage.recommend.title),
         .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together),
         .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
