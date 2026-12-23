@@ -98,7 +98,8 @@ abstract class BoundedHttpServer(
             limits.remove(client)?.cancel(false)
         }
 
-        override fun closeAll() = open.toList().forEach(ClientHandler::close)
+        /** 边看边关。`toList` 先看数量再取，最后一个连接正好在这中间结束时会抛出异常 */
+        override fun closeAll() = open.forEach(ClientHandler::close)
 
         fun close() {
             closeAll()
