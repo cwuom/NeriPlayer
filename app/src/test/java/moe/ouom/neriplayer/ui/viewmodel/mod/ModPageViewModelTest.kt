@@ -76,7 +76,7 @@ class ModPageViewModelTest {
     @Test
     fun anotherAccountGetsAPageOfItsOwn() = run { page ->
         val mine = fake.mod().copy(accountName = "me", signedInAt = 1L)
-        val next = List(3) { mock(ModPageView::class.java).also { `when`(it.state).thenReturn(MutableStateFlow(ModPageState("$it"))) } }
+        val next = List(3) { index -> mock(ModPageView::class.java).also { `when`(it.state).thenReturn(MutableStateFlow(ModPageState("$index"))) } }
         `when`(fake.pages.open(fake.link.modId, fake.link.target)).thenReturn(next[0], next[1], next[2])
         fake.state.value = ModPageState("signed out")
         fake.installed.value = listOf(mine)
