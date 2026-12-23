@@ -227,7 +227,8 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
         canvas.restore()
     }
 
-    /** 横向滚动时代码会移到行号下面，到行号那里就裁掉 */
+    /** 横向滚动时代码会移到行号下面，到行号那里就裁掉。它只从 [onDraw] 里调用 */
+    @SuppressLint("WrongCall")
     private fun drawCode(canvas: Canvas, palette: ModCodeColors?) {
         canvas.save()
         canvas.clipRect(sidewaysOffset() + gutter + 6 * density, windowTop.toFloat(), width.toFloat(), windowBottom.toFloat())
