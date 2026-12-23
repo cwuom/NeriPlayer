@@ -182,6 +182,8 @@ class ScriptMovesTest {
         assertNull(jump("mod.js", "import { a } from './lib/a.js'\nz.a|"))
         assertNull(jump("mod.js", "import { a } from './lib/none.js'\na|"))
         assertNull(jump("mod.js", "'|'"))
+        assertNull("no file of the mod", jump("mod.js", "'./lib/n|one.js'"))
+        assertNull("far too long for a path", jump("mod.js", "'./|${"a".repeat(PackPaths.MAX_CHARS)}.js'"))
         assertNull(jump("mod.js", "const b = 1 |"))
     }
 

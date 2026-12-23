@@ -106,6 +106,18 @@ class ScriptProjectTest {
     }
 
     @Test
+    fun aHalfWrittenImportIsNoImport() {
+        val unfinished = listOf(
+            "import", "import {", "import a", "import * as", "import * as a", "import a from", "import a from 5", "import('", "import(`./\${x}.js`)", "import.meta.url",
+            "export *", "export * as", "export * as a", "export * from"
+        )
+        for (text in unfinished) assertEquals(text, emptyList<ScriptImport>(), links(text).imports)
+        val named = links("export * as all from './b.js'")
+        assertEquals(listOf(setOf("all"), setOf("all"), emptySet()), listOf(named.exports, named.brought, named.passesOn))
+        assertEquals(mapOf("all" to ScriptLinks.ALL, "x" to ScriptLinks.DEFAULT), links("import x, * as all from './b.js'").imports.single().bindings)
+    }
+
+    @Test
     fun wrongImportsAreExplainedAndRepaired() {
         val project = project(
             entry("import { a, bee } from './lib/x'\nimport nothing from './lib/x.js'\nimport list from './data.json'\nimport image from './a.png'\nimport y from './y.js'\nimport { deep } from './lib/x.js'\nconsole.log(a, bee, nothing, list, image, y, deep)"),

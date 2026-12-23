@@ -54,7 +54,7 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         return ScriptLinks(imports, exports, passesOn, brought)
     }
 
-    private fun peek(): String? = tokens.getOrNull(at)?.text
+    private fun peek(ahead: Int = 0): String? = tokens.getOrNull(at + ahead)?.text
 
     private fun import() = when (peek()) {
         "." -> Unit
@@ -70,12 +70,14 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
 
     /** 引号里的路径。写到一半还没有路径时什么都不记 */
     private fun source(names: List<ScriptMention>, bindings: Map<String, String> = emptyMap()): String? {
-        val token = tokens.getOrNull(at)?.takeIf { it.style == ScriptStyle.Text && it.text.length > 1 && it.text[0] != '`' } ?: return null
+        val token = tokens.getOrNull(at)?.takeIf(::isPath) ?: return null
         at++
         val path = token.text.substring(1).removeSuffix(token.text.take(1))
         imports += ScriptImport(path, token.start + 1, names, bindings)
         return path
     }
+
+    private fun isPath(token: Token): Boolean = token.style == ScriptStyle.Text && token.text.length > 1 && token.text[0] != '`'
 
     /** `import` 和路径之间的部分：`a`、`* as a`、`{ a, b as c }`，以及它们的组合 */
     private fun clause(): List<ScriptMention> {
@@ -90,7 +92,7 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
                 }
                 token.text == "*" -> {
                     at += 2
-                    tokens.getOrNull(at)?.let { bindings[it.text] = ScriptLinks.ALL }
+                    bindings[peek().orEmpty()] = ScriptLinks.ALL
                 }
                 token.text == "from" || token.text == "," -> Unit
                 token.style == ScriptStyle.Name -> {
@@ -144,14 +146,13 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
     }
 
     private fun all() {
-        val name = tokens.getOrNull(at + 2)?.text.takeIf { tokens.getOrNull(at + 1)?.text == "as" }
+        val name = if (peek(1) == "as") peek(2) else null
+        at += if (name == null) 2 else 4
+        val path = source(emptyList())
         if (name != null) {
             exports += name
             brought += name
-        }
-        at += if (name == null) 2 else 4
-        val path = source(emptyList()) ?: return
-        if (name == null) passesOn += path
+        } else if (path != null) passesOn += path
     }
 
     /** `const a = 1, b = 2`，也认 `const { a, b } = c`。读到这一句结束为止 */

@@ -60,23 +60,27 @@ internal class ScriptImporter(private val text: String, tokens: ScriptTokens, pr
     /** [what] 是 `import` 和路径之间的部分 */
     fun include(what: String, file: String): ScriptEdit = insert("import $what$quote${PackPaths.relative(path, file)}$quote")
 
-    private fun extend(name: String, file: String): ScriptEdit? = links.imports.filter { PackPaths.resolve(path, it.path) == file }.firstNotNullOfOrNull { link ->
-        val start = startOf(link) ?: return@firstNotNullOfOrNull null
-        val close = text.lastIndexOf('}', link.offset).takeIf { it > start } ?: return@firstNotNullOfOrNull null
-        val end = text.substring(start, close).trimEnd().length + start
+    private fun extend(name: String, file: String): ScriptEdit? {
+        val end = links.imports.filter { PackPaths.resolve(path, it.path) == file }.firstNotNullOfOrNull(::endOfNames) ?: return null
         val written = when (text[end - 1]) {
             '{' -> " $name "
             ',' -> " $name"
             else -> ", $name"
         }
-        ScriptEdit(end, end, written, path)
+        return ScriptEdit(end, end, written, path)
+    }
+
+    /** 花括号里最后一个名字后面。这一句没有花括号时为空 */
+    private fun endOfNames(link: ScriptImport): Int? {
+        val start = startOf(link) ?: return null
+        val close = text.lastIndexOf('}', link.offset)
+        return if (close > start) text.substring(start, close).trimEnd().length + start else null
     }
 
     /** 这一句从哪里开始。只认写在行首的 `import`，代码中间的 `import()` 和 `export … from` 都不是 */
     private fun startOf(link: ScriptImport): Int? {
-        val start = text.lastIndexOf("\nimport", link.offset).let { if (it < 0 && text.startsWith("import")) 0 else it + 1 }
-        if (!text.startsWith("import", start) || text.getOrNull(start + "import".length).let { it == null || it.isJavaIdentifierPart() }) return null
-        return start.takeIf { STATEMENT.matches(text.substring(start, link.offset)) }
+        val start = text.lastIndexOf("\nimport", link.offset - 1) + 1
+        return if (STATEMENT.matches(text.substring(start, link.offset))) start else null
     }
 
     private fun insert(line: String): ScriptEdit {
@@ -95,6 +99,6 @@ internal class ScriptImporter(private val text: String, tokens: ScriptTokens, pr
         val DECLARING = setOf("const", "let", "var", "function", "class")
 
         /** 从 `import` 到路径前面的引号。中间出现括号或者分号，说明隔着别的代码 */
-        val STATEMENT = Regex("""import\s*[^;()=]*?['"]""")
+        val STATEMENT = Regex("""import(?![\w$])[^;()=]*['"]""")
     }
 }

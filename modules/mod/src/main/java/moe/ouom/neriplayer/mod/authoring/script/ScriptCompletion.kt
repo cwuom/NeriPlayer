@@ -34,17 +34,19 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
     /** [around] 是同一个模组里别的文件，只有一个文件时为空 */
     internal fun suggest(text: String, reading: ScriptReading, caret: Int, explicit: Boolean, around: ScriptSurroundings?): List<ScriptSuggestion> {
-        val place = reading.place
-        val request = around?.let { import(text, caret, it) } ?: when (place) {
+        val request = around?.let { import(text, caret, it) } ?: request(reading.place, text, reading, caret, around)
+        if (request == null || (!explicit && request.isIdle)) return emptyList()
+        return request.ranked()
+    }
+
+    private fun request(place: ScriptPlace, text: String, reading: ScriptReading, caret: Int, around: ScriptSurroundings?): Request? =
+        when (place) {
             ScriptPlace.Nowhere -> null
             is ScriptPlace.Header -> header(text, reading, caret, around)
             is ScriptPlace.Quoted -> Request(text, place.from, caret, quoted(place, reading, around), joined = if (place.list == ScriptApi.FILES) PATH_JOINERS else WORD_JOINERS)
             is ScriptPlace.Word -> Request(text, place.from, caret, words(place, reading) + offers(place, text, reading, caret, around))
             else -> Request(text, place.from, caret, candidates(place, reading))
         }
-        if (request == null || (!explicit && request.isIdle)) return emptyList()
-        return request.ranked()
-    }
 
     private fun candidates(place: ScriptPlace, reading: ScriptReading): Sequence<Candidate> = when (place) {
         is ScriptPlace.Member -> members(place, reading)

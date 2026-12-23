@@ -13,15 +13,14 @@ fun extractFiles(answer: String): Map<String, String> {
     val blocks = AnswerReader(answer).read()
     if (blocks.all { it.path == null }) return emptyMap()
     return buildMap {
-        for (block in blocks) {
-            // 别的都写了路径，带着清单的那一段就是入口
-            val path = block.path ?: PackPaths.ENTRY.takeIf { block.text.trimStart().startsWith("/*") && "@neri" in block.text } ?: continue
-            put(path, block.text.trimEnd() + "\n")
-        }
+        for (block in blocks) block.target?.let { put(it, block.text.trimEnd() + "\n") }
     }
 }
 
-private class AnswerBlock(val path: String?, val text: String)
+private class AnswerBlock(val path: String?, val text: String) {
+    /** 别的都写了路径，带着清单的那一段就是入口 */
+    val target: String? get() = path ?: PackPaths.ENTRY.takeIf { text.trimStart().startsWith("/*") && "@neri" in text }
+}
 
 private class AnswerReader(answer: String) {
     private val lines = answer.lines()
