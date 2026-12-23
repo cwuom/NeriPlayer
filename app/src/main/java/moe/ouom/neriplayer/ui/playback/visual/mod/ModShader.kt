@@ -173,6 +173,7 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
                 // 编译的时候显卡驱动也可能出错。这时还没有画到屏幕上，和真的在画分开记
                 val active = shader ?: withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
                 ModCrashWatch.during(ModWork.Shader, effect.modId) {
+                    ModCrashWatch.settle()
                     shader = active
                     active.animate(patience) { watch.finish(effect, passed = true) }
                 }
@@ -189,6 +190,11 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val ready = shader ?: return null
+    // 页面停在后面时不再动，但还看得见，也还会重画
+    DisposableEffect(ready) {
+        ModCrashWatch.enter(ModWork.Shader, effect.modId)
+        onDispose { ModCrashWatch.leave(ModWork.Shader, effect.modId) }
+    }
     SideEffect {
         ready.update(effect.effect)
         ready.setAccent(accent)

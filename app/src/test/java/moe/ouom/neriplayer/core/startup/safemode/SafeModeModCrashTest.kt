@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.keepModCrashClues
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.openModCrashClues
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.util.crash.CrashReportStore.CrashOrigin
@@ -96,6 +97,18 @@ class SafeModeModCrashTest {
         assertFalse(SafeModeManager.shouldEnterSafeMode(context))
         SafeModeManager.settleModCrash(context)
         assertFalse("the user has seen it", SafeModeManager.shouldEnterSafeMode(context))
+    }
+
+    /** 实际的顺序：先把模组系统启动起来，再清掉上次的记录 */
+    @Test
+    fun `the last crash is forgotten although the mods are already running`() {
+        File(mods, "running.json").writeText("""{"active":{"view":["a.b"]},"onMain":true,"message":"IllegalStateException: x"}""")
+        SafeModeManager.settleModCrash(context)
+        assertTrue(SafeModeManager.shouldEnterSafeMode(context))
+        openModCrashClues(context)
+        SafeModeManager.restoreNormalStartup(context)
+        SafeModeManager.settleModCrash(context)
+        assertFalse(SafeModeManager.shouldEnterSafeMode(context))
     }
 
     /** 报告没写成时，系统记着应用是怎么退出的 */

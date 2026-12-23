@@ -2,12 +2,18 @@ package moe.ouom.neriplayer.mod.crash
 
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +82,48 @@ class ModCrashWatchTest {
         assertEquals(listOf(true, "RuntimeException: wrapped"), listOf(clues?.onMain, clues?.message))
         ModCrashWatch.join(ModWork.Sound, setOf("e.f"))
         assertEquals("nothing may overwrite it afterwards", clues, files.clues)
+    }
+
+    /** 退出安全模式时模组系统已经启动了，磁盘上那份可能还是上次的 */
+    @Test
+    fun theDecisionAboutTheLastCrashKeepsWhatIsInUseNow() = runTest {
+        val last = ModCrashClues(message = "IllegalStateException: boom")
+        files.clues = last
+        ModCrashWatch.forgetLast(directory)
+        assertNull("no mods are running", files.clues)
+
+        files.clues = last
+        ModCrashWatch.open(files)
+        ModCrashWatch.forgetLast(directory)
+        assertNull("nothing was written since", files.clues)
+
+        ModCrashWatch.join(ModWork.Sound, setOf("a.b"))
+        ModCrashWatch.forgetLast(directory)
+        assertEquals(mapOf(ModWork.Sound to setOf("a.b")), files.clues?.active)
+    }
+
+    /** 音效要等到真的写好了才能开始，别的线程正在写也一样 */
+    @Test
+    fun aRecordStillBeingWrittenIsWaitedFor() = runBlocking {
+        val writing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        ModCrashWatch.open(object : ModCrashFiles(directory) {
+            override var clues: ModCrashClues?
+                get() = super.clues
+                set(value) {
+                    writing.countDown()
+                    go.await()
+                    super.clues = value
+                }
+        })
+        val first = launch(Dispatchers.IO) { ModCrashWatch.join(ModWork.Sound, setOf("a.b")) }
+        withContext(Dispatchers.IO) { writing.await() }
+        val second = async(Dispatchers.IO) { ModCrashWatch.join(ModWork.Sound, setOf("a.b")).let { files.clues?.active } }
+        delay(50)
+        assertFalse("the file is not there yet", second.isCompleted)
+        go.countDown()
+        assertEquals(mapOf(ModWork.Sound to setOf("a.b")), second.await())
+        first.join()
     }
 
     /** 编译器可能带着整个应用一起崩溃，所以要先写下来 */

@@ -73,18 +73,10 @@ class ModCrashRecoveryTest {
         assertEquals(listOf(mod.manifest.name), recovery.suspects(""))
         assertTrue(found(mod.id).switchedOn)
 
-        recovery.close(running = false)
+        recovery.forgetSuspects()
+        files.clues = null
         assertEquals("a later problem is another matter", emptyList<String>(), recovery.suspects(""))
         assertEquals("nothing was in use, so nobody is asked", ModCrashOutcome.None, recovery.settle(null) { true })
-    }
-
-    /** 后台服务已经把模组系统启动了，安全模式才打开 */
-    @Test
-    fun whatIsInUseNowSurvivesTheDecisionAboutTheLastCrash() {
-        val now = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
-        files.clues = now
-        recovery.close(running = true)
-        assertEquals(now, files.clues)
     }
 
     @Test
@@ -125,7 +117,7 @@ class ModCrashRecoveryTest {
         files.clues = shown(other.id)
         repeat(2) { assertEquals("asked until the user decides, or it could crash forever", ModCrashOutcome.Open, recovery.settle(null)) }
         assertEquals(listOf("另一个"), recovery.suspects(""))
-        recovery.close(running = false)
+        files.clues = null
         assertEquals(ModCrashOutcome.None, recovery.settle(null))
         files.clues = shown(other.id).copy(thrownBy = other.id)
         assertEquals("one without a report says nothing about the next", ModCrashOutcome.Settled, recovery.settle(null))
