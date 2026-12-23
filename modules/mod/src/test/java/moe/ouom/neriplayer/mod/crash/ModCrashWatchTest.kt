@@ -111,7 +111,10 @@ class ModCrashWatchTest {
         ModCrashWatch.open(object : ModCrashFiles(directory) {
             override var clues: ModCrashClues?
                 get() = super.clues
-                set(value) = if (full && value != null) throw IOException("no space left") else super.clues = value
+                set(value) {
+                    if (full && value != null) throw IOException("no space left")
+                    super.clues = value
+                }
         })
         ModCrashWatch.join(ModWork.Sound, setOf("a.b"))
         assertEquals("written before the sound starts", mapOf(ModWork.Sound to setOf("a.b")), files.clues?.active)
