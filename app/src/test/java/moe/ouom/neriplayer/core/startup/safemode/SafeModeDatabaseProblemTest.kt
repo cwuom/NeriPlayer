@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -57,6 +58,19 @@ class SafeModeDatabaseProblemTest {
             R.string.safe_mode_database_unreadable,
             safeModeReason(DatabaseVersionState.Unreadable(IllegalStateException("broken")))
         )
+    }
+
+    @Test
+    fun `a database that cannot be opened still gives the user a report to export`() = runBlocking {
+        assertNull(SafeModeManager.readPendingCrashReport(context))
+        writeVersion(NeriUserDataDatabase.FINAL_DB_VERSION + 1)
+        SafeModeManager.databaseProblem(context, recheck = true)
+
+        val report = requireNotNull(SafeModeManager.readPendingCrashReport(context))
+        assertTrue(report.previewContent.contains("supported: ${NeriUserDataDatabase.FINAL_DB_VERSION}"))
+        assertEquals(report.previewContent, SafeModeManager.readFullCrashReport(report.file))
+        assertEquals(report.file, SafeModeManager.readPendingCrashReport(context)?.file)
+        assertFalse("the report must not keep safe mode open", SafeModeCrashReports(context).hasPendingReport())
     }
 
     private fun writeVersion(version: Int) {

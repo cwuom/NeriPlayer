@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.player.service.lyrics
 
+import android.annotation.SuppressLint
 import android.content.Context
-import androidx.core.content.edit
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import kotlinx.coroutines.Dispatchers
@@ -28,10 +28,10 @@ internal object ShizukuXmsfNetworkHelper {
     fun isMarkedBlocked(context: Context): Boolean =
         prefs(context).getBoolean(KEY_BLOCKED, false)
 
-    private fun markBlocked(context: Context, blocked: Boolean) {
-        // commit() on purpose: the marker must be on disk before the firewall rule changes.
-        prefs(context).edit(commit = true) { putBoolean(KEY_BLOCKED, blocked) }
-    }
+    // commit() on purpose: the marker must be on disk before the firewall rule changes.
+    @SuppressLint("UseKtx")
+    private fun markBlocked(context: Context, blocked: Boolean): Boolean =
+        prefs(context).edit().putBoolean(KEY_BLOCKED, blocked).commit()
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -51,12 +51,25 @@ internal object ShizukuXmsfNetworkHelper {
             return false
         }
 
+        return changeNetworking(appContext, uid, enabled)
+    }
+
+    internal suspend fun changeNetworking(
+        appContext: Context,
+        uid: Int,
+        enabled: Boolean,
+        applyRule: (Int, Boolean) -> Unit = ShizukuHook::setPackageNetworkingEnabled
+    ): Boolean {
         return withContext(Dispatchers.IO) {
-            if (!enabled) markBlocked(appContext, true)
+            if (!enabled && !markBlocked(appContext, true)) {
+                // Without the marker a killed process could never restore Xiaomi push.
+                NPLogger.w(TAG, "XMSF stays online because the recovery marker could not be saved")
+                return@withContext false
+            }
             var lastFailure: Throwable? = null
             repeat(MAX_RETRIES) { attempt ->
                 try {
-                    ShizukuHook.setPackageNetworkingEnabled(uid, enabled)
+                    applyRule(uid, enabled)
                     NPLogger.d(TAG, "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid")
                     if (enabled) markBlocked(appContext, false)
                     return@withContext true

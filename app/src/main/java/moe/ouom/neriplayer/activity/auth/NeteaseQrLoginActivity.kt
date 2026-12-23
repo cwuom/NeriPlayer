@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.activity.auth
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -70,7 +71,6 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         const val RESULT_COOKIE = "result_cookie_map_json"
         private const val LOG_TAG = "NERI-NeteaseQrLogin"
         private const val POLL_INTERVAL_MS = 1_000L
-        private const val QR_SIZE_DP = 216
         private const val STATE_QR_SESSION = "netease_qr_session"
     }
 
@@ -78,6 +78,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
     private var foregroundWebLoginToken: AutoCloseable? = null
     private var pollJob: Job? = null
     private var hasReturned = false
+    private var sizes: QrLoginSizes? = null
     private lateinit var qrImage: ImageView
     private lateinit var statusText: TextView
     private lateinit var hintText: TextView
@@ -145,6 +146,11 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        sizes?.fitWindow()
+    }
+
     private fun buildLayout() {
         val root = CoordinatorLayout(this).apply {
             fitsSystemWindows = false
@@ -192,9 +198,6 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(24.dp(), 22.dp(), 24.dp(), 48.dp())
         }
-        val qrCardSizePx = minOf(240.dp(), resources.displayMetrics.widthPixels - 96.dp()).coerceAtLeast(204.dp())
-        val qrImageSizePx = minOf(QR_SIZE_DP.dp(), qrCardSizePx - 24.dp()).coerceAtLeast(180.dp())
-        val actionWidthPx = minOf(420.dp(), resources.displayMetrics.widthPixels - 48.dp()).coerceAtLeast(228.dp())
 
         val titleText = TextView(this).apply {
             text = getString(CoreCommonR.string.netease_qr_login_title)
@@ -218,9 +221,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             setCardBackgroundColor(Color.WHITE)
             useCompatPadding = false
             preventCornerOverlap = true
-            layoutParams = LinearLayout.LayoutParams(qrCardSizePx, qrCardSizePx).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
+            layoutParams = wrapContentCentered()
         }
         qrImage = ImageView(this).apply {
             background = roundedBackground(Color.WHITE, 22.dp())
@@ -228,7 +229,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = false
             setPadding(2.dp(), 2.dp(), 2.dp(), 2.dp())
-            layoutParams = FrameLayout.LayoutParams(qrImageSizePx, qrImageSizePx, Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(0, 0, Gravity.CENTER)
         }
         qrCard.addView(qrImage)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
@@ -283,11 +284,12 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         content.addVerticalSpace(14)
         content.addView(statusText, wrapContentCentered())
         content.addVerticalSpace(10)
-        content.addView(hintText, fixedWidthWrapHeight(actionWidthPx))
+        content.addView(hintText, wrapContentCentered())
         content.addVerticalSpace(16)
-        content.addView(retryButton, fixedWidthWrapHeight(actionWidthPx))
+        content.addView(retryButton, wrapContentCentered())
         content.addVerticalSpace(10)
-        content.addView(webFallbackButton, fixedWidthWrapHeight(actionWidthPx))
+        content.addView(webFallbackButton, wrapContentCentered())
+        sizes = QrLoginSizes(qrCard, qrImage, listOf(hintText, retryButton, webFallbackButton)).also(QrLoginSizes::fitWindow)
 
         val scrollView = ScrollView(this).apply {
             isFillViewport = true
@@ -332,7 +334,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             val session = restored?.let(::resumeSavedSession) ?: createSessionOrNull() ?: return@launch
             hintText.text = getString(automaticHintRes ?: CoreCommonR.string.netease_qr_login_hint)
             val bitmap = withContext(Dispatchers.Default) {
-                createQrBitmap(session.qrContent, QR_SIZE_DP.dp())
+                createQrBitmap(session.qrContent, QR_LOGIN_IMAGE_DP.dp())
             }
             qrImage.setImageBitmap(bitmap)
             setLoadingState(false)
@@ -551,15 +553,6 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-    }
-
-    private fun fixedWidthWrapHeight(widthPx: Int): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
-            widthPx,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
     }
 
     private fun wrapContentCentered(): LinearLayout.LayoutParams {
