@@ -84,7 +84,8 @@ class URI(text: String) {
     }
 
     private companion object {
-        val hostName = Regex("(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.?")
+        /** 有好几段时最后一段要以字母开头，只有一段的不要求，与 Java 相同 */
+        val hostName = Regex("(?:(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\\.?")
         val ipv4 = Regex("(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|$)){4}")
         val brokenEscape = Regex("%(?![0-9A-Fa-f]{2})")
         val pattern = Regex("(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?")
