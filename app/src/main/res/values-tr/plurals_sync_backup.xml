@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">%1$d uygulama ayarı geri yüklendi</item>
+        <item quantity="other">%1$d uygulama ayarı geri yüklendi</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">%1$d Birlikte Dinle ayarı geri yüklendi</item>
+        <item quantity="other">%1$d Birlikte Dinle ayarı geri yüklendi</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">%1$d oturum bilgisi geri yüklendi</item>
+        <item quantity="other">%1$d oturum bilgisi geri yüklendi</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">%1$d senkronizasyon yapılandırması geri yüklendi</item>
+        <item quantity="other">%1$d senkronizasyon yapılandırması geri yüklendi</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">%1$d dakikada bir</item>
+        <item quantity="other">%1$d dakikada bir</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Çalma geçmişini en fazla dakikada bir senkronize et</item>
+        <item quantity="other">Çalma geçmişini en fazla %1$d dakikada bir senkronize et</item>
+    </plurals>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="count_songs_format">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+    <plurals name="playlist_batch_export_confirm_message">
+        <item quantity="one">Экспортировать %1$d трек в «%2$s»?</item>
+        <item quantity="few">Экспортировать %1$d трека в «%2$s»?</item>
+        <item quantity="many">Экспортировать %1$d треков в «%2$s»?</item>
+        <item quantity="other">Экспортировать %1$d трека в «%2$s»?</item>
+    </plurals>
+    <plurals name="playlist_batch_export_success">
+        <item quantity="one">Экспортирован %1$d трек в «%2$s»</item>
+        <item quantity="few">Экспортировано %1$d трека в «%2$s»</item>
+        <item quantity="many">Экспортировано %1$d треков в «%2$s»</item>
+        <item quantity="other">Экспортировано %1$d трека в «%2$s»</item>
+    </plurals>
+</resources>

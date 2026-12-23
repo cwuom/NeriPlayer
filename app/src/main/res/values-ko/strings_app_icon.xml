@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">앱 아이콘</string>
+    <string name="app_icon_search_desc">홈 화면, 알림, 위젯 아이콘</string>
+    <string name="app_icon_change">앱 아이콘 변경</string>
+    <string name="app_icon_classic">클래식</string>
+    <string name="app_icon_classic_desc">NeriPlayer 기본 아이콘</string>
+    <string name="app_icon_sakura">벚꽃</string>
+    <string name="app_icon_sakura_desc">벚꽃빛 분홍 바탕의 Neri 마크</string>
+    <string name="app_icon_minimal">미니멀</string>
+    <string name="app_icon_minimal_desc">음표 위에 선 글자 N</string>
+    <string name="app_icon_wave">리듬</string>
+    <string name="app_icon_wave_desc">N을 그리는 이퀄라이저 막대 다섯 개</string>
+    <string name="app_icon_ribbon">리본</string>
+    <string name="app_icon_ribbon_desc">날개가 두 개의 재생 버튼인 Neri의 리본</string>
+    <string name="app_icon_gold">골드</string>
+    <string name="app_icon_gold_desc">진행 링, 재생 버튼, 고양이</string>
+    <string name="app_icon_vinyl">바이닐</string>
+    <string name="app_icon_vinyl_desc">라벨에 Neri가 있는 레코드</string>
+    <string name="app_icon_cassette">카세트</string>
+    <string name="app_icon_cassette_desc">위에 고양이가 앉은 오래된 테이프</string>
+    <string name="app_icon_ink">먼 산</string>
+    <string name="app_icon_ink_desc">언덕 뒤로 지는 레코드를 바라보는 고양이</string>
+    <string name="app_icon_custom">내 사진</string>
+    <string name="app_icon_custom_desc">갤러리에서 고른 사진</string>
+    <string name="app_icon_note_preset">홈 화면, 시작 화면, 알림, 위젯이 바뀝니다. 홈 화면에서 아이콘이 사라지면 앱 목록에서 다시 추가하세요.</string>
+    <string name="app_icon_note_custom">선택한 사진은 앱, 위젯, 공유 카드에 사용됩니다. Android에서는 홈 화면 아이콘으로 쓸 수 없지만 바로가기는 추가할 수 있습니다.</string>
+    <string name="app_icon_replace_image">사진 변경</string>
+    <string name="app_icon_add_to_home">홈 화면에 추가</string>
+    <string name="app_icon_apply">이 아이콘 사용</string>
+    <string name="app_icon_in_use">사용 중</string>
+    <string name="app_icon_applied">앱 아이콘 변경됨</string>
+    <string name="app_icon_launcher_failed">Android에서 홈 화면 아이콘 변경을 허용하지 않았습니다. 다른 곳에는 모두 적용되었습니다.</string>
+    <string name="app_icon_save_failed">아이콘을 저장할 수 없습니다. 다시 시도하세요.</string>
+    <string name="app_icon_image_failed">이 사진은 사용할 수 없습니다. 다른 사진을 선택하세요.</string>
+    <string name="app_icon_crop_title">아이콘 영역 조정</string>
+    <string name="app_icon_crop_hint">드래그해 이동, 두 손가락으로 확대/축소</string>
+    <string name="app_icon_crop_confirm">사용</string>
+</resources>

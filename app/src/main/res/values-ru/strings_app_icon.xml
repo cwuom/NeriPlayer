@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Значок приложения</string>
+    <string name="app_icon_search_desc">Значок на главном экране, в уведомлениях и виджетах</string>
+    <string name="app_icon_change">Сменить значок</string>
+    <string name="app_icon_classic">Классика</string>
+    <string name="app_icon_classic_desc">Стандартный значок NeriPlayer</string>
+    <string name="app_icon_sakura">Сакура</string>
+    <string name="app_icon_sakura_desc">Знак Neri на вишнёво-розовом</string>
+    <string name="app_icon_minimal">Простой</string>
+    <string name="app_icon_minimal_desc">Буква N, стоящая на ноте</string>
+    <string name="app_icon_wave">Ритм</string>
+    <string name="app_icon_wave_desc">Пять полос эквалайзера в форме N</string>
+    <string name="app_icon_ribbon">Лента</string>
+    <string name="app_icon_ribbon_desc">Бант Neri с крыльями из кнопок воспроизведения</string>
+    <string name="app_icon_gold">Золото</string>
+    <string name="app_icon_gold_desc">Кольцо прогресса, кнопка запуска и кошка</string>
+    <string name="app_icon_vinyl">Винил</string>
+    <string name="app_icon_vinyl_desc">Пластинка с Neri на этикетке</string>
+    <string name="app_icon_cassette">Кассета</string>
+    <string name="app_icon_cassette_desc">Старая кассета с кошкой сверху</string>
+    <string name="app_icon_ink">Холмы</string>
+    <string name="app_icon_ink_desc">Кошка смотрит, как пластинка садится за холмы</string>
+    <string name="app_icon_custom">Свой</string>
+    <string name="app_icon_custom_desc">Картинка из галереи</string>
+    <string name="app_icon_note_preset">Меняется на главном экране, заставке, в уведомлениях и виджетах. Если значок пропал, добавьте его из списка приложений.</string>
+    <string name="app_icon_note_custom">Картинка будет в приложении, виджетах и карточках. Значком на главном экране Android её не сделает, но можно добавить ярлык.</string>
+    <string name="app_icon_replace_image">Сменить картинку</string>
+    <string name="app_icon_add_to_home">На главный экран</string>
+    <string name="app_icon_apply">Использовать значок</string>
+    <string name="app_icon_in_use">Используется</string>
+    <string name="app_icon_applied">Значок изменён</string>
+    <string name="app_icon_launcher_failed">Android не дал сменить значок на главном экране. В остальных местах он изменён.</string>
+    <string name="app_icon_save_failed">Не удалось сохранить значок. Повторите.</string>
+    <string name="app_icon_image_failed">Эта картинка не подходит. Попробуйте другую.</string>
+    <string name="app_icon_crop_title">Область значка</string>
+    <string name="app_icon_crop_hint">Перетаскивайте и масштабируйте щипком</string>
+    <string name="app_icon_crop_confirm">Готово</string>
+</resources>

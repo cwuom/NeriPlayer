@@ -144,16 +144,16 @@ You do not have to come back here for updates: open Settings → About → App u
 
 ## First steps
 
-The app itself is available in English and Chinese.
+The app speaks 15 languages. Change the language under Settings → Language and content.
 
 | What you want | What to do |
 | :--- | :--- |
 | Play the songs on your phone | Open Library → Local → Folders and add a music folder, or scan the whole device. No sign-in needed |
-| Use YouTube Music | Turn on Settings → Language & Content → Internationalization. Public songs play without signing in. Your own library needs an account |
+| Use YouTube Music | Shown by default outside mainland China. Otherwise set Settings → Language and content → Region to International. Public songs play without signing in. Your own library needs an account |
 | Use NetEase Cloud Music or Bilibili | Sign in under Settings → Accounts. Your playlists and favorites appear in Library, and Explore searches everything else |
 | Bring a playlist from somewhere else | Copy the track list (one song per line) or a playlist link, open Library → Local → Playlists, and tap the clipboard icon next to the new playlist row. Songs are matched on NetEase and Bilibili |
 | Connect your own Navidrome | Add the address and account under Settings → Accounts → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
-| Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup & Restore |
+| Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup and restore |
 
 ## What it is like to use
 
@@ -266,7 +266,7 @@ With sync turned on, your playlists, favorites, recent plays, and stats are the 
 - **Records only**: music files are never uploaded
 - **NetEase Cloud Music favorites** can sync both ways too, with a separate switch after you sign in
 
-Turn it on under Settings → Backup & Restore, and update every device to the latest version first. The synced file is not encrypted, so keep it in a private repository. The method is described in the [technical document](./docs/research/data-sync_EN.md).
+Turn it on under Settings → Backup and restore, and update every device to the latest version first. The synced file is not encrypted, so keep it in a private repository. The method is described in the [technical document](./docs/research/data-sync_EN.md).
 
 ### Carry on at your computer
 

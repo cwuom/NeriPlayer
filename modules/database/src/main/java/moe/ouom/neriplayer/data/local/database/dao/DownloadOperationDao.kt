@@ -148,6 +148,13 @@ interface DownloadOperationDao {
         operationIds: List<String>
     ): List<DownloadOperationNetworkPolicyRow>
 
+    /** 自动下载的歌曲只等 WIFI，不算进移动网络确认的数量 */
+    @Query(
+        "SELECT stable_key FROM download_operation WHERE state IN (:states) " +
+            "AND stop_requested_by_user = 0 AND instr(source_hint_json, ',\"wifiOnly\":true,') > 0"
+    )
+    suspend fun findWifiOnlyStableKeys(states: List<String>): List<String>
+
     @Query(
         "UPDATE download_operation SET library_id = :libraryId, state = 'QUEUED', " +
             "updated_at_ms = MAX(updated_at_ms + 1, :updatedAtMs), " +
@@ -771,6 +778,20 @@ interface DownloadOperationDao {
     suspend fun updateRequestPayload(
         operationId: String,
         stableKey: String,
+        sourceHintJson: String,
+        updatedAtMs: Long
+    ): Int
+
+    /** 批次身份同时存在列和载荷里，只清其中一处，下次写入会从另一处读回来 */
+    @Query(
+        "UPDATE download_operation SET batch_id = NULL, batch_generation = NULL, " +
+            "source_hint_json = :sourceHintJson, " +
+            "updated_at_ms = MAX(updated_at_ms + 1, :updatedAtMs) " +
+            "WHERE operation_id = :operationId " +
+            "AND (stop_requested_by_user = 1 OR state = 'STOPPED')"
+    )
+    suspend fun leaveBatchWhileStopped(
+        operationId: String,
         sourceHintJson: String,
         updatedAtMs: Long
     ): Int

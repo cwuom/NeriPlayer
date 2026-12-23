@@ -230,10 +230,19 @@ object AutoSettingsSchema {
             access = SettingAccessMode.KeyOnly
         )
         val internationalizationEnabled = autoSetting(
-            titleRes = CoreCommonR.string.settings_internationalization,
-            descriptionRes = CoreCommonR.string.settings_internationalization_desc,
+            titleRes = CoreCommonR.string.settings_content_region,
+            descriptionRes = CoreCommonR.string.settings_content_region_desc,
             iconRes = CoreCommonR.drawable.ic_i18n
         )
+
+        @AutoSetting(
+            key = "content_region_detection_ready",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 91,
+            access = SettingAccessMode.KeyOnly
+        )
+        val contentRegionDetectionReady = Unit
 
         @AutoSetting(
             order = 100
@@ -1669,6 +1678,15 @@ object AutoSettingsSchema {
             defaultValue = DEFAULT_DOWNLOAD_BILI_AUDIO_QUALITY,
             titleRes = CoreCommonR.string.settings_download_bili_audio_quality,
             iconRes = CoreCommonR.drawable.ic_bilibili
+        )
+
+        @AutoSetting(order = 45)
+        val autoDownloadFavoritesEnabled = autoSwitchSetting(
+            key = "auto_download_favorites_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_auto_download_favorites,
+            descriptionRes = CoreCommonR.string.settings_auto_download_favorites_desc,
+            icon = AutoSettingIcon.PlaylistFavorite
         )
 
         @AutoSetting(order = 50)

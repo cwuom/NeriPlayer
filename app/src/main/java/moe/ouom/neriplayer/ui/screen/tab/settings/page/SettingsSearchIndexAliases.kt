@@ -296,6 +296,7 @@ private val SettingSearchAliases = mapOf(
     "bypass_proxy" to listOf("proxy", "vpn", "direct", "daili"),
     "download_directory_uri" to listOf("folder", "path", "saf", "xiazai mulu"),
     "download_file_name_template" to listOf("filename", "template", "mingming"),
+    "auto_download_favorites_enabled" to listOf("auto download", "liked songs", "offline", "zidong xiazai", "shoucang"),
     "download_metadata_post_processing_enabled" to listOf("taglib", "metadata", "lyrics embed"),
     "standardized_lyric_embedding_enabled" to listOf("lyrics embed", "lrc", "tag"),
     "download_follow_playback_audio_quality" to listOf("download quality", "audio quality", "yin zhi"),

@@ -125,10 +125,11 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 ### ⬇️ Downloads, cache, and storage
 
 - **In-app downloads**: multi-platform audio with resume and startup recovery, 6 concurrent by default (adjustable 1–8).
+- **Auto-download favorites**: turn it on in Settings → Downloads, and songs added to My Favorite Music are downloaded automatically over Wi-Fi. Off by default. When you turn it on, you can choose to download the songs already in the list too.
 - **Custom directory**: SAF directory and filename templates; existing downloads migrate when you switch.
 - **Cache limit**: the audio cache is capped at 1 GB by default.
 - **Keep recent plays**: a 0–1000 track slider keeps recently played songs; the current track is always protected.
-- **Local import cache**: Settings → Storage & Cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
+- **Local import cache**: Settings → Storage and cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
 - **Cover retention**: covers still used by history, statistics, or other records are kept; covers used in the current session are reconsidered after the next cold start.
 
 ### 🔄 Sync, stats, and backup
@@ -149,7 +150,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
-- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme & Display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 
@@ -192,8 +193,8 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### YouTube Music
 
-- Enable international mode in Settings → Language & Content to show YouTube Music recommendations on Home. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
-- You can change the app language at any time. With international mode on, select your content language and region on the same page. Under Content & discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
+- The app uses your SIM card, system language, and time zone to decide whether you are in mainland China. You can also choose under Settings → Language and content → Region. With International selected, Home shows YouTube Music recommendations, and NetEase and Bilibili stay out of the way until you sign in to them. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
+- You can change the app language at any time. With the region set to International, select your content language and region on the same page. Under Content and discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
 - Eligible signed-in sessions renew automatically. Account settings show the renewal status. Network settings support HTTP and SOCKS5 proxies and DNS over HTTPS (DoH).
 - Content access is subject to platform rules and account permissions.
 
@@ -258,7 +259,7 @@ NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remot
 
 ### Usage
 
-1. Open Settings → Backup & Restore.
+1. Open Settings → Backup and restore.
 2. For GitHub, create a Personal Access Token with the `repo` scope.
 3. Validate the token, then create the default private repository or attach an existing one.
 4. Enable automatic sync, or tap Sync now.

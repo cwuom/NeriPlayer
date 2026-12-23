@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.playlist.artist
 
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.localArtistStableKey
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 
@@ -173,6 +174,8 @@ internal fun splitLocalArtistNames(
         .flatMap(::splitSlashSeparatedLocalArtists)
         .map { artist -> artist.trim() }
         .filter { artist -> artist.isNotBlank() }
+        // 换过语言的曲库里会有几种写法的“未知艺术家”，归成一个
+        .map { artist -> if (LocalizedPlaceholders.isUnknownArtist(artist)) unknownArtist else artist }
         .distinctBy { artist -> localArtistStableKey(artist) }
         .ifEmpty { listOf(unknownArtist) }
 }

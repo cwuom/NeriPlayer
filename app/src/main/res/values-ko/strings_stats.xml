@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">재생 통계</string>
+    <string name="stats_previous_page">이전 페이지</string>
+    <string name="stats_next_page">다음 페이지</string>
+    <string name="stats_load_failed">재생 통계를 읽을 수 없습니다. 다시 시도하세요.</string>
+    <string name="stats_play_page">이 페이지 재생</string>
+    <string name="stats_empty">아직 기록이 없습니다\n음악을 재생하면 통계가 표시됩니다</string>
+    <string name="stats_period_empty">이 기간의 재생 통계가 없습니다</string>
+    <string name="stats_period_missing_breakdown">이전 동기화 데이터에는 일별 내역이 없습니다\n다른 기기의 앱을 업데이트하고 다시 동기화하세요</string>
+    <string name="stats_period_compat_notice">이전 데이터로 정확히 알 수 있는 내용만 표시합니다</string>
+    <string name="stats_total_plays">재생 횟수</string>
+    <string name="stats_total_time">청취 시간</string>
+    <string name="stats_track_count">곡 수</string>
+    <string name="stats_top_tracks">많이 재생한 곡</string>
+    <string name="stats_period_day">일</string>
+    <string name="stats_period_week">주</string>
+    <string name="stats_period_month">월</string>
+    <string name="stats_period_year">연</string>
+    <string name="stats_period_all">전체</string>
+    <string name="stats_sort_play_count">재생 횟수순</string>
+    <string name="stats_sort_listen_time">청취 시간순</string>
+    <string name="stats_sort_recent">최근 재생순</string>
+    <string name="stats_sort_first_played">처음 재생순</string>
+    <string name="stats_clear_title">통계 지우기</string>
+    <string name="stats_clear_message">모든 청취 통계를 지울까요? 되돌릴 수 없습니다.</string>
+    <string name="stats_song_first_played">처음 재생</string>
+    <string name="stats_song_total_listen">총 청취</string>
+    <string name="stats_song_play_count_label">재생 횟수</string>
+</resources>

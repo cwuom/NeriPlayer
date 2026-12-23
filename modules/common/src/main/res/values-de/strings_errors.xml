@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Kopiert</string>
+    <string name="toast_copy_truncated">Inhalt zu lang, nur ein Teil wurde kopiert</string>
+    <string name="toast_copy_failed">Kopieren fehlgeschlagen</string>
+    <string name="error_cannot_open_output">Ausgabestream nicht zu öffnen</string>
+    <string name="error_no_play_url">Keine Wiedergabe-URL</string>
+    <string name="toast_cache_clear_error">Fehler beim Leeren: %s</string>
+    <string name="toast_playback_stopped">Mehrere Songs fehlgeschlagen, Wiedergabe gestoppt</string>
+    <string name="toast_save_failed">Speichern fehlgeschlagen: %s</string>
+    <string name="snackbar_cookie_empty">Kein Cookie gefunden. Bist du angemeldet?</string>
+    <string name="snackbar_read_failed">Lesen fehlgeschlagen: %s</string>
+    <string name="error_bilibili_search">Bilibili-Suche fehlgeschlagen: %s</string>
+    <string name="error_netease_search">NetEase-Suche fehlgeschlagen: %s</string>
+    <string name="error_netease_risk_control">NetEase verlangt eine Sicherheitsprüfung (%1$d). Schalte Proxy oder VPN aus oder nutze ein Netz in Festlandchina. Anmelden hilft auch.</string>
+    <string name="error_netease_throttled">Zu viele Anfragen (%1$d). Versuch es später</string>
+    <string name="error_netease_api_code">Server meldet Fehlercode %1$d</string>
+    <string name="error_youtube_search">YouTube-Suche fehlgeschlagen: %s</string>
+    <string name="error_link_recognition">Link nicht erkannt: %s</string>
+    <string name="error_load_playlist">Playlist nicht geladen: %s</string>
+    <string name="error_search_failed">Suche fehlgeschlagen: %s</string>
+    <string name="error_get_user_id">Deine Nutzer-ID fehlt. Importiere den ganzen Cookie samt DedeUserID oder melde dich neu an.</string>
+    <string name="error_api_code">API-Fehlercode=%d</string>
+    <string name="error_missing_node">Knoten %s fehlt</string>
+    <string name="exception_title">App-Fehler</string>
+    <string name="exception_occurred">Eine Ausnahme ist aufgetreten:</string>
+    <string name="exception_source">Quelle: %s</string>
+    <string name="exception_type">Typ: %s</string>
+    <string name="exception_message">Meldung: %s</string>
+    <string name="exception_no_detail">Keine Details</string>
+    <string name="exception_logged">Fehlerdetails wurden protokolliert.</string>
+    <string name="exception_contact">Wenn das öfter passiert, starte die App neu oder kontaktiere den Entwickler.</string>
+    <string name="error_no_app_for_action">Keine App kann diese Aktion ausführen</string>
+</resources>

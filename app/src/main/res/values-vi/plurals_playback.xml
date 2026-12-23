@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="other">%d phút</item>
+    </plurals>
+    <plurals name="nowplaying_song_count_format">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
+    <plurals name="nowplaying_queue_count_format">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
+    <plurals name="settings_playback_idle_shutdown_minutes">
+        <item quantity="other">%1$d phút</item>
+    </plurals>
+</resources>

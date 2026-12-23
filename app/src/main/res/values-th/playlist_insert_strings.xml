@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">ย้ายไปที่…</string>
+    <string name="playlist_insert_title">ย้ายไปยังตำแหน่ง</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">ย้าย %1$d เพลงที่เลือกไปพร้อมกันตามลำดับปัจจุบัน</item>
+    </plurals>
+    <string name="playlist_insert_position_label">ตำแหน่งเริ่มต้นปลายทาง</string>
+    <string name="playlist_insert_position_summary">ตำแหน่งเริ่มต้น: %1$d</string>
+    <string name="playlist_insert_edit_position">แก้ไขตำแหน่ง</string>
+    <string name="playlist_insert_position_hint">ป้อน 1 ถึง %1$d</string>
+    <string name="playlist_insert_position_help">ตำแหน่งในรายการ 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">ป้อนจำนวนเต็มตั้งแต่ 1 ถึง %1$d</string>
+    <string name="playlist_insert_preview_action">ดูตัวอย่างตำแหน่ง</string>
+    <string name="playlist_insert_confirm_action">ยืนยันการย้าย</string>
+    <string name="playlist_insert_preview_title">ลำดับหลังย้าย</string>
+    <string name="playlist_insert_preview_range">เพลงที่เลือกจะอยู่ตำแหน่ง %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">กำลังย้าย · %1$d เพลง</item>
+    </plurals>
+    <string name="playlist_insert_section_before">ก่อนจุดที่แทรก</string>
+    <string name="playlist_insert_section_after">หลังจุดที่แทรก</string>
+    <string name="playlist_insert_at_start">ต้นรายการ</string>
+    <string name="playlist_insert_at_end">ท้ายรายการ</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">ก่อนหน้านี้อีก %1$d เพลง</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">ถัดไปอีก %1$d เพลง</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">รายการที่เลือกเปลี่ยนไป ปิดแล้วเลือกใหม่</string>
+    <string name="playlist_insert_stale">รายการมีการเปลี่ยนแปลง ดูตัวอย่างตำแหน่งอีกครั้ง</string>
+    <string name="playlist_insert_failed">ย้ายเพลงไม่ได้ ลองอีกครั้ง</string>
+    <string name="playlist_insert_success">ย้ายไปตำแหน่งที่ %1$d แล้ว</string>
+    <string name="playlist_insert_undone">เลิกทำการย้ายแล้ว</string>
+    <string name="playlist_insert_undo_stale">รายการเปลี่ยนไปแล้ว จึงเลิกทำการย้ายไม่ได้</string>
+    <string name="playlist_insert_undo_failed">เลิกทำการย้ายไม่ได้</string>
+</resources>

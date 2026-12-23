@@ -16,7 +16,9 @@ data class DownloadExecutionRequest(
     val batchId: String? = null,
     val batchGeneration: Long? = null,
     // 已知无效的成品不能在重试或重启时再次被目录缓存接纳
-    val requiresFreshTransfer: Boolean = false
+    val requiresFreshTransfer: Boolean = false,
+    // 自动下载专用：不沿用用户给其他下载的流量许可，也不为它弹出确认；用户亲自下载时失效
+    val wifiOnly: Boolean = false
 ) {
     init {
         require(normalizeDownloadOperationId(operationId) == operationId) {

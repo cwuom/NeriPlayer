@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Свой фон</string>
+    <string name="background_clear">Убрать</string>
+    <string name="background_blur">Размытие фона</string>
+    <string name="background_opacity">Непрозрачность фона</string>
+</resources>

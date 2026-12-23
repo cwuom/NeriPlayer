@@ -49,7 +49,7 @@ class InternationalHomeContentTest {
         render { state.copy(youtubeHomeEnabled = true, loadingMoreYouTubeHome = true) }
         compose.onNodeWithText("Loading").assertExists()
         compose.onNodeWithText("Load more", ignoreCase = true).assertDoesNotExist()
-        compose.onNodeWithText("No recommendations match", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("No matches in the recommendations", substring = true).assertDoesNotExist()
     }
 
     @Test fun matchingShelvesAppearWhileLaterPagesAreStillLoading() {

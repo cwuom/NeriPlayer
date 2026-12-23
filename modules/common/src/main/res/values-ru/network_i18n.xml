@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Свой прокси</string>
+    <string name="settings_custom_proxy_desc">Для новых запросов, воспроизведения и загрузок. Без авторизации.</string>
+    <string name="network_proxy_off">Выкл.</string>
+    <string name="network_proxy_disabled">Свой прокси выключен</string>
+    <string name="network_proxy_priority">Используется свой прокси.</string>
+    <string name="network_proxy_host">Имя хоста или IP-адрес</string>
+    <string name="network_proxy_port">Порт (1–65535)</string>
+    <string name="settings_dns_over_https">DNS поверх HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Для новых соединений. Не для локальных имён и не за прокси.</string>
+    <string name="network_system_dns">Системный DNS</string>
+    <string name="network_custom_dns">Свой провайдер</string>
+    <string name="network_resolver_url">HTTPS-адрес резолвера</string>
+    <string name="network_webview_proxy_unavailable">WebView не смог использовать прокси. Обновите Android System WebView или выключите свой прокси и «Обход прокси», затем откройте вход снова.</string>
+</resources>

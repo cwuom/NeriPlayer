@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">點按數值輸入</string>
+    <string name="lyric_offset_delay_limit">延後 −5 s</string>
+    <string name="lyric_offset_advance_limit">提前 +5 s</string>
+    <string name="lyric_offset_input_hint">範圍 −5000 至 +5000 ms，按 50 ms 對齊。正值提前，負值延後</string>
+    <string name="lyric_offset_input_invalid">請輸入 −5000 至 +5000 之間的整數</string>
+</resources>

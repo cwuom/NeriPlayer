@@ -2,6 +2,7 @@
 <resources>
     <!-- App update -->
     <plurals name="app_update_notes_more">
-        <item quantity="other">另有 %d 项更新</item>
+        <item quantity="one">%d more change</item>
+        <item quantity="other">%d more changes</item>
     </plurals>
 </resources>

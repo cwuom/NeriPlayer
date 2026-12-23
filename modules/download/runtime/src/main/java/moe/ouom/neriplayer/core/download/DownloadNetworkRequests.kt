@@ -27,10 +27,12 @@ internal data class WifiBoundNetworkPolicySnapshot(
     val durableSongKeys: Set<String>,
     val policyBoundSongKeys: Set<String>,
     val affectedSongKeys: Set<String>,
-    val batchIdentities: List<MobileDataDownloadBatchIdentity>
+    val batchIdentities: List<MobileDataDownloadBatchIdentity>,
+    val wifiOnlySongKeys: Set<String> = emptySet()
 ) {
+    /** 需要用户选择的数量；自动下载的歌曲只等 WIFI，不用问 */
     val taskCount: Int
-        get() = affectedSongKeys.size
+        get() = (affectedSongKeys - wifiOnlySongKeys).size
 }
 
 data class MobileDataDownloadInterruptionRequest(

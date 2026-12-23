@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">未知藝人</string>
+    <string name="music_get_detail_failed">取得詳細資料失敗</string>
+    <string name="music_edit_info">編輯歌曲資訊</string>
+    <string name="music_edit_cover">編輯封面</string>
+    <string name="music_edit_title">編輯標題</string>
+    <string name="music_edit_artist">編輯藝人</string>
+    <string name="music_cover_url">封面連結</string>
+    <string name="music_cover_url_hint">輸入封面圖片連結</string>
+    <string name="music_auto_fill">自動填充</string>
+    <string name="music_auto_fill_custom_title">自訂歌曲名</string>
+    <string name="music_auto_fill_custom_title_hint">輸入用於自動填充搜尋的歌曲名</string>
+    <string name="music_save_changes">儲存修改</string>
+    <string name="music_select_result">選擇搜尋結果</string>
+    <string name="music_edit_lyrics">編輯歌詞</string>
+    <string name="music_auto_fill_select">選擇填充項</string>
+    <string name="music_auto_fill_lyrics">填充歌詞</string>
+    <string name="music_auto_fill_cover">填充封面</string>
+    <string name="music_auto_fill_title">填充標題</string>
+    <string name="music_auto_fill_artist">填充藝人</string>
+    <string name="cover_download_unavailable">目前沒有可下載封面</string>
+    <string name="cover_download_success">封面已儲存：%s</string>
+    <string name="cover_download_failed">封面儲存失敗：%s</string>
+    <string name="music_cover_import_failed">無法匯入所選圖片</string>
+    <string name="cover_download_permission_required">儲存封面前請先授予儲存空間權限</string>
+    <string name="cover_preview_unavailable">目前沒有可預覽封面</string>
+    <string name="cover_preview_title">封面大圖</string>
+    <string name="cover_preview_image_content_description">歌曲封面大圖</string>
+    <string name="cover_preview_image_content_description_named">%s 的封面大圖</string>
+    <string name="cover_preview_zoom_hint">雙指縮放 · 拖曳檢視</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">重設縮放</string>
+    <string name="music_view_album">檢視專輯 %s</string>
+</resources>

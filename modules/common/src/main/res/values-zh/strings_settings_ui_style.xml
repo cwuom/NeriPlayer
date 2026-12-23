@@ -25,8 +25,6 @@
     <string name="settings_home_card_bilibili">哔哩哔哩音乐</string>
     <string name="settings_page_now_playing">播放页</string>
     <string name="settings_page_now_playing_desc">封面、进度条、按钮布局和背景</string>
-    <string name="settings_page_background">背景</string>
-    <string name="settings_page_background_desc">自定义背景图、模糊与透明度</string>
     <string name="settings_page_lyrics">歌词</string>
     <string name="settings_page_lyrics_desc">字号、翻译和歌词来源</string>
     <string name="settings_page_external_lyrics">悬浮与外部歌词</string>

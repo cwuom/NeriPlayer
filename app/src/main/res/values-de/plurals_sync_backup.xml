@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">%1$d App-Einstellung wiederhergestellt</item>
+        <item quantity="other">%1$d App-Einstellungen wiederhergestellt</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">%1$d Einstellung für „Gemeinsam hören“ wiederhergestellt</item>
+        <item quantity="other">%1$d Einstellungen für „Gemeinsam hören“ wiederhergestellt</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">%1$d Anmeldestatus wiederhergestellt</item>
+        <item quantity="other">%1$d Anmeldestatus wiederhergestellt</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">%1$d Sync-Konfiguration wiederhergestellt</item>
+        <item quantity="other">%1$d Sync-Konfigurationen wiederhergestellt</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">Alle %1$d Minute</item>
+        <item quantity="other">Alle %1$d Minuten</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Wiedergabeverlauf höchstens einmal pro Minute synchronisieren</item>
+        <item quantity="other">Wiedergabeverlauf höchstens alle %1$d Minuten synchronisieren</item>
+    </plurals>
+</resources>

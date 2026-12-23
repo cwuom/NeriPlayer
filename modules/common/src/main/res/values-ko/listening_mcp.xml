@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">로컬 네트워크 MCP</string>
+    <string name="mcp_desc">서비스를 시작한 후 같은 네트워크의 AI 앱에 프롬프트를 붙여넣어 청취 기록을 물어보세요.</string>
+    <string name="mcp_port">포트</string>
+    <string name="mcp_starting">시작 중…</string>
+    <string name="mcp_running">로컬 네트워크 MCP 실행 중</string>
+    <string name="mcp_start">서비스 시작</string>
+    <string name="mcp_stop">서비스 중지</string>
+    <string name="mcp_copy_prompt">프롬프트 복사</string>
+    <string name="mcp_prompt">Streamable HTTP로 NeriPlayer MCP 서비스에 연결해 주세요.\n서버 URL: %1$s\n요청 헤더: Authorization: Bearer %2$s\n내가 묻는 기간에 대해 get_listening_stats를 호출하고(이동 기간은 양의 정수 days를 전달하세요. 예: 오늘을 포함한 최근 14일은 days=14) 내 청취 통계를 요약해 주세요. 답변에 액세스 토큰을 포함하지 마세요.</string>
+    <string name="mcp_reset">토큰 재설정</string>
+    <string name="mcp_reset_done">액세스 토큰이 재설정됨</string>
+    <string name="mcp_unavailable">로컬 네트워크가 없습니다. Wi-Fi나 핫스팟을 확인하세요.</string>
+    <string name="mcp_failed">서비스를 시작할 수 없습니다. 다른 포트를 사용해 보세요.</string>
+    <string name="mcp_token_failed">액세스 토큰을 읽거나 저장할 수 없습니다. 다시 시도하세요.</string>
+    <string name="mcp_share">MCP로 공유</string>
+</resources>
