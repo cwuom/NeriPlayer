@@ -85,6 +85,7 @@ class ModPageView internal constructor(
             val answer = call("page.load", LOAD_TIMEOUT_MILLIS) {
                 put("page", page)
                 put("params", params)
+                put("shown", shown)
             }
             if (answer is JsonObject) show(answer)
             content.update { it.copy(ready = true) }

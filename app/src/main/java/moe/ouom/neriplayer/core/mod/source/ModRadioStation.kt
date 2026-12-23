@@ -30,6 +30,7 @@ internal class ModRadioStation(
     fun canStart(mode: ModRadioMode): Boolean = radio.canStart(mode.modId, mode.seed)
 
     fun start(mode: ModRadioMode) {
+        if (accountOf(mode) == null) return
         wanted = mode
         station.start(mode)
     }

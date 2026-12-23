@@ -169,14 +169,14 @@ private fun ModSourcePane(
     } }
 }
 
-/** 登录过期后又登录好了，刚才没取到的再取一次 */
+/** 登录过期后脚本自己续好了，刚才没取到的再取一次。用户重新登录过的算换了账号，那边会自己从头载入 */
 @Composable
 private fun RetryAfterLogin(source: ModSourceEntry, retry: () -> Unit) {
-    var wasExpired by rememberSaveable(source.id) { mutableStateOf(false) }
-    LaunchedEffect(source.id, source.login) {
+    var expiredFor by rememberSaveable(source.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(source.id, source.login, source.owner) {
         val expired = source.login == ModSourceLogin.Expired
-        if (wasExpired && !expired) retry()
-        wasExpired = expired
+        if (!expired && expiredFor == source.owner) retry()
+        expiredFor = source.owner.takeIf { expired }
     }
 }
 

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod.page
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -229,10 +230,10 @@ private fun PagePhoto(block: ImageBlock, scene: PageScene, size: Modifier, outer
     )
 }
 
-/** 虚化的图在外面裁圆角，在里面裁的话圆角也跟着糊了 */
+/** 虚化的图在外面裁圆角，在里面裁的话圆角也跟着糊了。Android 12 以前没有虚化 */
 @Composable @ReadOnlyComposable
 private fun photoShape(box: ViewStyle): Shape = when {
-    box.blur > 0f -> RectangleShape
+    box.blur > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> RectangleShape
     box.corners.isEmpty() -> NeriDesign.tokens.coverLargeShape
     else -> shapeOf(box.corners)
 }

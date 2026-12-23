@@ -231,7 +231,9 @@
       return {
         page,
         keeper,
-        load: async () => {
+        // 被盖住的时候脚本停了定时，回来时换了新内容，新登记的定时要照现在看不看得见来
+        load: async (seen) => {
+          shown = seen
           const next = await load()
           answered = next
           return next
@@ -250,10 +252,10 @@
     }
 
     // 应用打开、下拉刷新和重试时都走这里。脚本重新启动过的话，原来的页面已经不在了，重新建一个
-    handlers.set('page.load', ({ view, page, params, revision }) => {
+    handlers.set('page.load', ({ view, page, params, revision, shown = true }) => {
       if (!views.has(view)) views.set(view, createView(view, page, params, revision))
       views.get(view).keeper.seen(revision)
-      return views.get(view).load()
+      return views.get(view).load(shown)
     })
     // 应用手里的编号可能来自上一次运行，找不到时告诉它重新载入
     const actionOf = ({ view, run, revision }) => {
@@ -337,10 +339,10 @@
     const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
-      // 同一页放在两个位置又都没写编号时，后一个不能顶掉前一个
-      const key = id ?? ((tabs.get(link.page)?.place ?? place) === place ? link.page : `${link.page}.${place}`)
+      // 没写编号时一个位置一个，同一页放在两个位置，后一个不会顶掉前一个。应用按位置分别认编号，一样也没关系
+      const key = id ?? `${link.page} ${place}`
       tabs.set(key, {
-        id: key, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
+        id: id ?? link.page, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
         icon: icon == null ? null : iconOf(icon), page: link, source: source === true,
       })
       publish()

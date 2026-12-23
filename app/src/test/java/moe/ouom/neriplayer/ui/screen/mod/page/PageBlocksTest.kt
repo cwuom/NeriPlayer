@@ -433,7 +433,9 @@ class PageBlocksTest {
         val style = ViewStyle(width = ViewSize(part = 0.5f))
         val pictures = listOf("", "说明").map { ImageBlock("p$it", null, ratio = 1f, caption = it, action = tap(1), box = style) }
         show(*pictures.map { ViewBlock("row${it.key}", ViewLayout.Row, inside = listOf(it), scroll = true) }.toTypedArray())
-        val widths = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.size.width }.takeLast(2)
+        val shown = rule.onAllNodes(hasClickAction() and SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)).fetchSemanticsNodes()
+        val widths = shown.map { it.size.width }
+        assertEquals("$widths", 2, widths.size)
         assertEquals("$widths", widths[0].toFloat(), widths[1].toFloat(), 1f)
     }
 

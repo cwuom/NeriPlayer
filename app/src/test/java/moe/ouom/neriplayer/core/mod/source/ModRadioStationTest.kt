@@ -112,9 +112,12 @@ class ModRadioStationTest {
         val before = listOf(SongItem(5, "from elsewhere", "", "", 0, 0, null))
         port.queue.value = before
         val station = station()
-        val allowed = checkNotNull(mod).copy(grants = setOf("player.control"))
+        val allowed = checkNotNull(mod).let { it.copy(manifest = it.manifest.copy(permissions = setOf("player.control")), grants = setOf("player.control")) }
+        station.start(seeded.copy(byScript = true))
+        assertNull("it was never allowed to", station.state.value.mode)
         mod = allowed
         station.start(seeded.copy(byScript = true))
+        assertTrue(station.state.value.starting)
         mod = allowed.copy(grants = emptySet())
         runCurrent()
         assertEquals("the songs came after the permission was gone", before, port.queue.value)

@@ -283,6 +283,26 @@ class ModPagesTest {
         harness.waitFor("the last cleanup") { harness.log(ID).split("cleaned").size == 3 }
     }
 
+    /** 看不见的时候内容过期了，回来重新载入，新登记的定时也要动起来 */
+    @Test
+    fun timersGoOnAfterThePageWasRenewedWhileHidden() = run(
+        """
+        let loads = 0
+        neri.ui.page({ id: 'a', title: 'A', load: (params, page) => {
+          let ticks = 0
+          const load = ++loads
+          page.interval(1, () => page.update('n', { text: `load ${"$"}{load} tick ${"$"}{++ticks}` }))
+          return [{ type: 'text', id: 'n', text: 'start' }]
+        } })
+        """
+    ) { harness ->
+        val view = harness.open("a")
+        view.setShown(false)
+        view.renew()
+        view.setShown(true)
+        harness.waitFor("the timers of the second load") { view.first<TextBlock>().text.startsWith("load 2 tick") }
+    }
+
     /** 慢的一次还没载入完就换成了新的一次，它后来登记的定时、收尾和改动都不能混进新的页面 */
     @Test
     fun aLoadThatWasReplacedLeavesNothingBehind() = run(
@@ -492,6 +512,7 @@ class ModPagesTest {
     ) { harness ->
         fun placed() = listOf(ModBars.LIBRARY_TAB, ModBars.EXPLORE_TAB).map { place -> ModBars.tabs(harness.manager.mods.value, place).map(PlacedTab::title) }
         assertEquals(listOf(listOf("Here"), listOf("There")), placed())
+        assertEquals("one id each, whatever came first", listOf("a"), harness.manager.mods.value.single().contributions.tabs.map { it.id }.distinct())
         harness.manager.runMenuItem(ID, "less", harness.services.song)
         assertEquals("only its own tab goes away", listOf(listOf("Here"), emptyList()), placed())
     }
