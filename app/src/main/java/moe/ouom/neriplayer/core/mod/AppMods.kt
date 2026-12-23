@@ -8,7 +8,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +64,9 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.AppModStage
 import moe.ouom.neriplayer.ui.viewmodel.mod.modActionFailure
 import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
 import okhttp3.OkHttpClient
+
+/** 新的效果链交出去以后，播放器最多过这么久就换好了 */
+private const val CHAIN_CHANGE_MILLIS = 2_000L
 
 /**
  * 应用里唯一的一套模组系统
@@ -124,9 +129,16 @@ class AppMods internal constructor(
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
         scope.launch(Dispatchers.IO) { keepModCrashClues(context) }
         scope.launch(Dispatchers.Main) {
-            manager.sound.plan.collect {
-                ModCrashWatch.replace(ModWork.Sound, it.chain?.owners.orEmpty())
+            var sounding = emptySet<String>()
+            manager.sound.plan.collectLatest {
+                val owners = it.chain?.owners.orEmpty().toSet()
+                // 换下来的那条还要响一小会儿，这时崩溃的话两条都有可能
+                sounding = sounding + owners
+                ModCrashWatch.replace(ModWork.Sound, sounding)
                 AudioChain.publish(it.chain)
+                delay(CHAIN_CHANGE_MILLIS)
+                sounding = owners
+                ModCrashWatch.replace(ModWork.Sound, sounding)
             }
         }
         scope.launch { followSignals(manager, context) }

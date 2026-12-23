@@ -119,6 +119,7 @@ class ModManifestParserTest {
         assertEquals(ManifestProblem.InvalidId, problem("/**\n * @neri 1\n * @id ${"a".repeat(64)}.b\n */"))
         assertEquals(ManifestProblem.InvalidId, problem("/**\n * @neri 1\n * @id ../../x\n * @name x\n */"))
         assertEquals("the app keeps its own files next to the mods", ManifestProblem.InvalidId, problem("/**\n * @neri 1\n * @id index.json\n * @name x\n */"))
+        assertEquals("a longer one cannot be mistaken for a file", "com.example.json", ModManifestParser.parse("/**\n * @neri 1\n * @id com.example.json\n * @name x\n */").id)
         assertEquals(ManifestProblem.UnknownPermission, problem(neri("", "permission root")))
         assertEquals(ManifestProblem.InvalidHost, problem(neri("", "permission network")))
         assertEquals(ManifestProblem.InvalidHost, problem(neri("", "permission network *.com")))

@@ -33,9 +33,9 @@ class ModCrashRecoveryTest {
 
     private fun found(id: String) = store.readAll().first { it.id == id }
 
-    private fun kotlinCrash(name: String = "crash.log") = ModCrashReport(name, native = false, "Thread: main")
+    private fun kotlinCrash(name: String = "crash.log") = ModCrashReport(name, clock, ModCrashKind.Kotlin, "Thread: main")
 
-    private fun shown(vararg modIds: String) = ModCrashClues(mapOf(ModWork.View to modIds.toSet()), onMain = true, message = "IllegalStateException: boom")
+    private fun shown(vararg modIds: String) = ModCrashClues(mapOf(ModWork.View to modIds.toSet()), inView = true, onMain = true, message = "IllegalStateException: boom")
 
     @Test
     fun theModBehindTheCrashIsTurnedOffAndTheRestStays() {
@@ -69,44 +69,85 @@ class ModCrashRecoveryTest {
         assertEquals("another crash has nothing to do with them", emptyList<String>(), recovery.suspects("earlier.log"))
         assertFalse("opening safe mode again asks nothing new", recovery.settle(kotlinCrash()))
 
-        assertTrue(recovery.disableSuspects())
+        assertEquals(2, recovery.disableSuspects())
         assertEquals(listOf(false, false), store.readAll().map(InstalledMod::enabled))
         assertNull("the user did it, nothing to tell", found(mod.id).halt)
         assertEquals(emptyList<String>(), recovery.suspects("crash.log"))
-        assertFalse(recovery.disableSuspects())
+        assertThrows("nothing was turned off, so nothing may be claimed", IOException::class.java) { recovery.disableSuspects() }
     }
 
-    @Test
-    fun theSameSuspectTwiceWithinMinutesIsTurnedOff() {
+    private val third = mod.copy(manifest = mod.manifest.copy(id = "com.example.third"))
+
+    /** 第一次有两个在场，第二次换了一个，两次都在的只剩 [mod]。[between] 是两次崩溃之间发生的事 */
+    private fun crashTwice(between: () -> Unit = {}): Boolean {
+        store.saveAll(listOf(mod, other, third))
         files.clues = shown(mod.id, other.id)
         assertFalse(recovery.settle(kotlinCrash("1.log")))
         clock += 60_000
-        files.clues = shown(mod.id)
-        assertTrue(recovery.settle(kotlinCrash("2.log")))
-        assertEquals(ModHalt.Crashed, found(mod.id).halt)
-        assertNull(found(other.id).halt)
+        between()
+        files.clues = shown(mod.id, third.id)
+        return recovery.settle(kotlinCrash("2.log"))
+    }
+
+    @Test
+    fun theOnlyOneThereBothTimesIsTurnedOff() {
+        assertTrue(crashTwice())
+        assertEquals(listOf(ModHalt.Crashed, null, null), listOf(mod, other, third).map { found(it.id).halt })
     }
 
     @Test
     fun anOldSuspicionIsWorthNothing() {
-        files.clues = shown(mod.id)
-        recovery.settle(kotlinCrash("1.log"))
-        clock += 3_600_000
-        files.clues = shown(mod.id)
-        assertFalse(recovery.settle(kotlinCrash("2.log")))
+        assertFalse("hours apart", crashTwice { clock += 3_600_000 })
+        assertFalse("something else crashed in between", crashTwice { recovery.settle(ModCrashReport("anr.log", clock, ModCrashKind.Other)) })
+        assertFalse("turned on again by the user", crashTwice { store.saveAll(store.readAll().map { it.copy(activatedAt = clock) }) })
+        assertFalse("updated", crashTwice { store.saveAll(store.readAll().map { it.copy(sha256 = "def") }) })
+    }
+
+    /** 第二天才重新打开，也要按崩溃的时刻算 */
+    @Test
+    fun theTimeOfTheCrashCountsNotTheTimeOfTheNextStart() {
+        store.saveAll(listOf(mod, other, third))
+        val (first, second) = kotlinCrash("1.log") to kotlinCrash("2.log")
+        files.clues = shown(mod.id, other.id)
+        recovery.settle(first)
+        clock += 24 * 3_600_000
+        files.clues = shown(mod.id, third.id)
+        assertTrue(recovery.settle(second))
+    }
+
+    /** 崩溃日志没写成就没有报告，也不会进安全模式，只能靠模组这边记下的 */
+    @Test
+    fun aCrashWithoutAReportIsSettledToo() {
+        files.clues = shown(mod.id, other.id).copy(thrownBy = mod.id)
+        assertTrue(recovery.settle(null))
+        assertEquals(ModHalt.Crashed, found(mod.id).halt)
+        assertNull(files.clues)
+        assertFalse(recovery.settle(null))
+    }
+
+    @Test
+    fun aFullDiskKeepsTheCulpritForSafeMode() {
+        files.clues = shown(mod.id, other.id).copy(thrownBy = mod.id)
+        val full = object : ModStore(folder.root) {
+            override fun saveAll(mods: List<InstalledMod>): Unit = throw IOException("no space left")
+        }
+        assertFalse(ModCrashRecovery(folder.root, full) { clock }.settle(kotlinCrash("1.log")))
         assertTrue(found(mod.id).switchedOn)
+        assertEquals(listOf(mod.manifest.name), recovery.suspects("1.log"))
+        assertEquals(1, recovery.disableSuspects())
+        assertFalse(found(mod.id).enabled)
     }
 
     @Test
     fun aShaderOnTrialIsFoundInTheLedger() {
         EffectLedger(File(folder.root, ModCrashRecovery.EFFECTS)).begin("${mod.id}/background")
-        assertTrue(recovery.settle(nativeReport("RenderThread")))
+        assertTrue(recovery.settle(nativeReport("RenderThread", at = clock)))
         assertEquals("SIGSEGV while its effect was shown", found(mod.id).haltMessage)
     }
 
     @Test
     fun aNormalStartOnlyTidiesUp() {
-        files.clues = shown(mod.id).copy(thrownBy = mod.id)
+        files.clues = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
         assertFalse(recovery.settle(null))
         assertNull("the next crash must not be blamed on this run", files.clues)
         assertTrue(found(mod.id).switchedOn)
@@ -123,7 +164,7 @@ class ModCrashRecoveryTest {
         index.delete()
         File(index, "occupied").mkdirs()
         assertFalse(recovery.settle(kotlinCrash("2.log")))
-        files.suspects = ModSuspects("3.log", setOf(mod.id), clock)
+        files.suspects = ModSuspects("3.log", mapOf(mod.id to mod.sha256), clock)
         assertEquals(emptyList<String>(), recovery.suspects("3.log"))
         assertThrows(IOException::class.java) { recovery.disableSuspects() }
     }

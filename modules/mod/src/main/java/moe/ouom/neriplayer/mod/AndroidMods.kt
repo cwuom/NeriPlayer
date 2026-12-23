@@ -34,7 +34,7 @@ private fun modsDirectory(context: Context) = File(context.filesDir, "mods")
 fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(context))
 
 /**
- * 上次崩溃是模组弄的就先停用它，返回 true 表示可以照常启动了。[report] 为空表示上次没有崩溃，这时只删一个文件
+ * 上次崩溃是模组弄的就先停用它，返回 true 表示可以照常启动了。[report] 为空表示上次没有留下崩溃报告，这时多半只删一个文件
  *
  * 要在模组系统启动之前调用
  */
@@ -43,7 +43,8 @@ fun settleModCrash(context: Context, report: ModCrashReport?): Boolean = ModCras
 /** [report] 那次崩溃时正好在起作用、现在还开着的模组的名字 */
 fun modsSuspectedIn(context: Context, report: String): List<String> = ModCrashRecovery(modsDirectory(context)).suspects(report)
 
-fun disableSuspectedMods(context: Context): Boolean = ModCrashRecovery(modsDirectory(context)).disableSuspects()
+/** 返回停用了几个，一个也没停成时抛出 [java.io.IOException] */
+fun disableSuspectedMods(context: Context): Int = ModCrashRecovery(modsDirectory(context)).disableSuspects()
 
 /** 模组系统运行期间一直不返回，见 [ModCrashWatch] */
 suspend fun keepModCrashClues(context: Context) = ModCrashWatch.keep(modsDirectory(context))

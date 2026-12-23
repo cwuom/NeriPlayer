@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.config.ConfigExportOptions
 import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.checkVersion
+import moe.ouom.neriplayer.mod.crash.ModCrashKind
 import moe.ouom.neriplayer.mod.crash.ModCrashReport
 import moe.ouom.neriplayer.mod.disableSuspectedMods as disableSuspectedModsOffline
 import moe.ouom.neriplayer.mod.modsSuspectedIn
@@ -36,13 +37,13 @@ internal object SafeModeManager {
      */
     fun settleModCrash(context: Context) {
         val report = CrashReportStore.readPendingCrashReport(context)
-        val native = when (report?.origin) {
-            CrashOrigin.Jvm -> false
-            CrashOrigin.Native -> true
-            else -> null
+        val kind = when (report?.origin) {
+            CrashOrigin.Jvm -> ModCrashKind.Kotlin
+            CrashOrigin.Native -> ModCrashKind.Native
+            else -> ModCrashKind.Other
         }
         try {
-            if (!settleModCrash(context, native?.let { ModCrashReport(report?.file?.name.orEmpty(), it, report?.previewContent.orEmpty()) })) return
+            if (!settleModCrash(context, report?.let { ModCrashReport(it.file.name, CrashReportStore.pendingSince(context), kind, it.previewContent) })) return
             NPLogger.w(TAG, "The previous crash was caused by a mod, starting normally without it")
             SafeModeCrashReports(context).clearPendingReport()
         } catch (error: RuntimeException) {
@@ -122,9 +123,11 @@ internal object SafeModeManager {
     suspend fun suspectedMods(context: Context, report: File): List<String> =
         withContext(Dispatchers.IO) { modsSuspectedIn(context, report.name) }
 
-    suspend fun disableSuspectedMods(context: Context) {
-        withContext(Dispatchers.IO) { disableSuspectedModsOffline(context) }
-        NPLogger.w(TAG, "Mods in use during the crash disabled from safe mode")
+    /** 返回停用了几个，一个也没停成时抛出 [java.io.IOException] */
+    suspend fun disableSuspectedMods(context: Context): Int {
+        val disabled = withContext(Dispatchers.IO) { disableSuspectedModsOffline(context) }
+        NPLogger.w(TAG, "Mods in use during the crash disabled from safe mode: $disabled")
+        return disabled
     }
 
     suspend fun resetAppSettings(context: Context) {

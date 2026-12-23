@@ -47,8 +47,8 @@ internal data class ModCrashClues(
 object ModCrashWatch {
     private const val TAG = "ModCrash"
 
-    /** 画模组内容的代码所在的包，正式包的混淆规则里保留了它们的名字 */
-    private val VIEW_PACKAGES = listOf("page", "place", "ask").map { "moe.ouom.neriplayer.ui.screen.mod.$it." }
+    /** 画模组内容块的那些类，都在记着是谁的那一层里面。正式包的混淆规则里保留了它们的名字 */
+    private val VIEW_CLASSES = listOf("Page", "ModPage").map { "moe.ouom.neriplayer.ui.screen.mod.page.$it" }
 
     private class Passed(val modId: String, val error: Throwable)
 
@@ -107,13 +107,15 @@ object ModCrashWatch {
     }
 
     internal fun cluesOf(error: Throwable, onMain: Boolean): ModCrashClues {
-        val causes = error.withCauses()
+        // 内存用完时，正好轮到谁谁就抛出异常，不一定是它占的
+        val causes = error.withCauses().takeUnless { all -> all.any { it is OutOfMemoryError } }.orEmpty()
         return ModCrashClues(
-            active.value.asSets(), passed?.takeIf { it.error in causes }?.modId,
-            causes.any { cause -> cause.stackTrace.any { frame -> VIEW_PACKAGES.any(frame.className::startsWith) } },
+            active.value.asSets(), passed?.takeIf { it.error in causes }?.modId, causes.any { it.inContent() },
             onMain, "${error.javaClass.simpleName}: ${error.message.orEmpty()}"
         )
     }
+
+    private fun Throwable.inContent(): Boolean = stackTrace.any { frame -> VIEW_CLASSES.any(frame.className::startsWith) }
 
     private fun save(target: ModCrashFiles, clues: ModCrashClues?) = try {
         target.clues = clues

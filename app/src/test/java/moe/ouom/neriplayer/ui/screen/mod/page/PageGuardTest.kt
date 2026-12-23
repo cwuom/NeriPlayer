@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
@@ -26,11 +29,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.core.mod.ModAsk
 import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.keepModCrashClues
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskCards
+import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskContent
+import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -95,11 +106,23 @@ class PageGuardTest {
     @Test
     fun anErrorWhileDrawingPassesThroughWithTheName() {
         val error = IllegalStateException("draw")
-        rule.setContent { Box(Modifier.modContent("a.b").size(10.dp).drawBehind { throw error }) }
+        var caught: Throwable? = null
+        // 在外面接住，不然错误会一直传到测试框架那里
+        val outside = Modifier.drawWithContent { runCatching { drawContent() }.onFailure { caught = it } }
+        rule.setContent { Box(outside.modContent("a.b").size(10.dp).drawBehind { throw error }) }
         val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
-        val canvas = Canvas(Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888))
-        val thrown = assertThrows(IllegalStateException::class.java) { rule.runOnUiThread { view.draw(canvas) } }
-        assertEquals("a.b", thrownBy(thrown))
+        rule.runOnUiThread { view.draw(Canvas(Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888))) }
+        assertEquals("draw", caught?.message)
+        assertEquals("a.b", thrownBy(error))
+    }
+
+    /** 弹窗开在别的模组的页面上时，也要分得清是谁的 */
+    @Test
+    fun aDialogCountsAsContentOfTheModThatAsked() {
+        val asked = ModAskState(ModAsk("雪花", ModDialog("", "要继续吗", owner = ModManifest("a.b", ModKind.Neri, "雪花"))))
+        rule.setContent { MaterialTheme { ModAskContent(asked, ModAskCards.Box, rememberLazyListState()) {} } }
+        rule.waitForIdle()
+        assertTrue("\"view\":[\"a.b\"]" in cluesAfter(elsewhere))
     }
 
     private fun thrownBy(error: Throwable) = Regex("\"thrownBy\":\"([^\"]*)\"").find(cluesAfter(error))?.groupValues?.get(1)

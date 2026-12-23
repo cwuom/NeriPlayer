@@ -49,7 +49,7 @@ The comment block at the very top of the file is the manifest. In a mod of sever
 | Tag | Required | Description |
 |---|---|---|
 | `@neri` | Yes | API level, currently `1`. A script without this line is treated as an LX Music (洛雪) source |
-| `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters, and it must not end in `.json` or `.txt`. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
+| `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters. With exactly two segments, the second one must not be `json` or `txt`. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
 | `@name` | Yes | The displayed name |
 | `@version` `@author` `@description` `@homepage` | No | Shown in the list and on the details page. At most 256 characters each |
 | `@update` | No | The https address of new versions, a `.zip` or a `.js`, used when the user taps **Check for updates** |

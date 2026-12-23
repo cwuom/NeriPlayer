@@ -271,13 +271,14 @@ fun SafeModeScreen(
                     )
                 }
 
+                // 多半是来看是不是模组弄的，放在前面不用翻
+                SafeModeModsCard(report?.file, busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
+
                 SafeModeExportCard(
                     busy = busy,
                     playlistsReadable = databaseProblem == null,
                     onShowMessage = ::showMessage
                 )
-
-                SafeModeModsCard(report?.file, busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
 
                 RecoveryActionCard(
                     busy = busy,
@@ -445,11 +446,7 @@ private fun SafeModeModsCard(report: File?, busy: Boolean, onBusyChange: (Boolea
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (suspects.isNotEmpty()) SafeModeSuspects(suspects, enabled = !busy) {
-                turnOff {
-                    val count = suspects.size
-                    SafeModeManager.disableSuspectedMods(context)
-                    resources.getString(CoreCommonR.string.mod_disable_all_done, count)
-                }
+                turnOff { resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableSuspectedMods(context)) }
             }
             OutlinedButton(
                 onClick = { turnOff { resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableAllMods(context)) } },

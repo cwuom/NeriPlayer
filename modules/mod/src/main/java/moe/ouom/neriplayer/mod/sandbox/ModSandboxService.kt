@@ -29,6 +29,7 @@ class ModSandboxService : Service() {
     private val watchdog = TurnWatchdog(HARD_LIMIT_MILLIS, SystemClock::uptimeMillis, onTurn = marks::mark) { stuck ->
         // 先告诉主进程是谁卡住的，它才能只停用这一个，其余模组稍后自动恢复
         runCatching { hosts[stuck]?.fault(ScriptFailure.Interrupted.ordinal, "script stopped responding") }
+        marks.clear()
         Process.killProcess(Process.myPid())
     }
 

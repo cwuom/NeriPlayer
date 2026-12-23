@@ -77,7 +77,7 @@ class SafeModeModCrashTest {
         SafeModeManager.settleModCrash(context)
         assertTrue(SafeModeManager.shouldEnterSafeMode(context))
         assertEquals(listOf("雪花"), SafeModeManager.suspectedMods(context, report))
-        SafeModeManager.disableSuspectedMods(context)
+        assertEquals(1, SafeModeManager.disableSuspectedMods(context))
         assertEquals(emptyList<String>(), SafeModeManager.suspectedMods(context, report))
     }
 

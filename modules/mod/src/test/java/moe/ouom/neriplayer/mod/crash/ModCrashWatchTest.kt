@@ -89,11 +89,23 @@ class ModCrashWatchTest {
             stackTrace = arrayOf(StackTraceElement("moe.ouom.neriplayer.ui.screen.mod.page.PageBlocksKt", "PageGrid", "PageBlocks.kt", 7))
         })
         assertTrue(ModCrashWatch.cluesOf(error, onMain = true).inView)
-        val manager = IllegalStateException().apply {
-            stackTrace = arrayOf(StackTraceElement("moe.ouom.neriplayer.ui.screen.mod.ModListPageKt", "ModRow", "ModListPage.kt", 7))
+        for (own in listOf("ModListPageKt", "place.ModMenuDeskKt", "ask.ModAskBoxKt", "page.ModBarButtonsKt")) {
+            val error = IllegalStateException().apply { stackTrace = arrayOf(StackTraceElement("moe.ouom.neriplayer.ui.screen.mod.$own", "Row", "Row.kt", 7)) }
+            assertFalse("$own is not inside the content of one mod", ModCrashWatch.cluesOf(error, onMain = true).inView)
         }
-        assertFalse("the app's own pages about mods are not content of a mod", ModCrashWatch.cluesOf(manager, onMain = true).inView)
         assertFalse("a cause that points back at itself ends", ModCrashWatch.cluesOf(circular(), onMain = true).inView)
+    }
+
+    /** 谁把内存用完了，和最后是谁没要到，没有关系 */
+    @Test
+    fun runningOutOfMemoryPointsAtNobody() {
+        val error = OutOfMemoryError().apply {
+            stackTrace = arrayOf(StackTraceElement("moe.ouom.neriplayer.ui.screen.mod.page.PageBlocksKt", "PageGrid", "PageBlocks.kt", 7))
+        }
+        ModCrashWatch.enter(ModWork.View, "a.b")
+        ModCrashWatch.passing("a.b", error)
+        val clues = ModCrashWatch.cluesOf(RuntimeException(error), onMain = true)
+        assertEquals(ModCrashClues(mapOf(ModWork.View to setOf("a.b")), onMain = true, message = clues.message), clues)
     }
 
     private fun circular(): Throwable {

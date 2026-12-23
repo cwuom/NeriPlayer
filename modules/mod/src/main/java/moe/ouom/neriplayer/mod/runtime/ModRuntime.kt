@@ -296,8 +296,8 @@ internal class ModRuntime(
     private fun onSandboxDied(running: Set<String>) {
         scope.launch {
             lifecycle.withLock {
-                // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。卡住太久的已经自己报告过，不在这里了
-                sessions.keys.filter(running::contains).forEach { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
+                // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
+                sessions.keys.filter(running::contains).singleOrNull()?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
                 sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
                 sessions.clear()
                 sandbox?.close()

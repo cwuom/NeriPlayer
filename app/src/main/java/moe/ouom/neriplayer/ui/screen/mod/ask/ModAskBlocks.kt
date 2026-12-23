@@ -42,7 +42,6 @@ import moe.ouom.neriplayer.ui.screen.mod.page.PageInset
 import moe.ouom.neriplayer.ui.screen.mod.page.PageMessage
 import moe.ouom.neriplayer.ui.screen.mod.page.PageScene
 import moe.ouom.neriplayer.ui.screen.mod.page.PageSlot
-import moe.ouom.neriplayer.ui.screen.mod.page.modContent
 import moe.ouom.neriplayer.ui.screen.mod.page.pageBlocks
 import moe.ouom.neriplayer.ui.screen.mod.page.pageSlots
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberPageScene
@@ -118,7 +117,7 @@ private fun ModAskPhaseMessage(phase: ModAskPhase, view: ModPageViewModel, state
  */
 @Composable
 internal fun ModAskPageBox(state: ModAskState, page: ModAskPage, list: LazyListState, content: @Composable (ModAskScene) -> Unit) = BoxWithConstraints(
-    Modifier.modContent(page.view.link.modId).fillMaxWidth().then(if (state.dialog.style == ModDialogStyle.Sheet) Modifier.animateContentSize(NeriMotion.smooth()) else Modifier),
+    Modifier.fillMaxWidth().then(if (state.dialog.style == ModDialogStyle.Sheet) Modifier.animateContentSize(NeriMotion.smooth()) else Modifier),
     contentAlignment = Alignment.BottomCenter
 ) {
     val snackbar = remember { SnackbarHostState() }

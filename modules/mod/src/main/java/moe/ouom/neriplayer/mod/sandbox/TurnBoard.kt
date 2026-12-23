@@ -72,6 +72,13 @@ internal class TurnMarks {
         slots.remove(isolate)
     }
 
+    /** 进程马上要因为其中一个结束，是谁已经说过了，正好也在运行的那些不用跟着担 */
+    fun clear() {
+        val board = cells ?: return
+        cells = null
+        for (slot in 0 until board.capacity()) board.put(slot, 0)
+    }
+
     fun mark(isolate: ModIsolate, running: Boolean) {
         val board = cells ?: return
         val slot = slots[isolate] ?: return

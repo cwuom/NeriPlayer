@@ -55,6 +55,18 @@ class CrashReportStoreTest {
     }
 
     @Test
+    fun `the time of the crash is not moved by later entries in the log`() {
+        val baseDir = temporaryFolder.newFolder("external")
+        val context = context(baseDir)
+        assertEquals(0L, CrashReportStore.pendingSince(context))
+        val log = File(crashDirectory(baseDir), "crash_1.log").apply { writeText("boom") }
+        CrashReportStore.markPendingCrash(context, log, CrashOrigin.Jvm)
+        File(crashDirectory(baseDir), FLAG_FILE).setLastModified(5_000)
+        log.appendText("handled later")
+        assertEquals(5_000L, CrashReportStore.pendingSince(context))
+    }
+
+    @Test
     fun `clearing the pending crash removes only the marker`() {
         val baseDir = temporaryFolder.newFolder("external")
         val context = context(baseDir)

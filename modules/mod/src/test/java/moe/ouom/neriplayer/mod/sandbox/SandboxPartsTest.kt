@@ -106,6 +106,12 @@ class SandboxPartsTest {
         assertTrue(board.running().isEmpty())
 
         watchdog.enter(mods.getValue("a.b"))
+        marks.clear()
+        watchdog.enter(mods.getValue("a.b"))
+        assertTrue("whoever got stuck was already named", board.running().isEmpty())
+        marks.cells = memory
+        watchdog.enter(mods.getValue("a.b"))
+        assertEquals(setOf("a.b"), board.running())
         repeat(2) { board.close() }
         assertEquals("nothing is read once the memory is gone", emptySet<String>() to 1, board.running() to released)
     }
