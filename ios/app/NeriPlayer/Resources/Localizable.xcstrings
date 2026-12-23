@@ -14332,7 +14332,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleted \"%@"
+            "value": "Deleted “%@”"
           }
         },
         "zh-Hant": {
@@ -28382,7 +28382,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved \"%@"
+            "value": "Saved “%@”"
           }
         }
       }
@@ -43828,7 +43828,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Created \"%@"
+            "value": "Created “%@”"
           }
         },
         "zh-Hant": {
