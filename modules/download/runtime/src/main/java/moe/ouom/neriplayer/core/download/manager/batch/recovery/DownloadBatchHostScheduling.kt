@@ -582,7 +582,8 @@ internal class DownloadBatchHostScheduling(
         context: Context,
         requests: List<DownloadExecutionRequest>,
         admissionTicket: Long,
-        userInitiated: Boolean
+        userInitiated: Boolean,
+        requiresWifiNetwork: Boolean
     ) {
         if (requests.isEmpty()) return
         var inFlightRequests = emptyList<DownloadExecutionRequest>()
@@ -594,7 +595,9 @@ internal class DownloadBatchHostScheduling(
                     context, admissionTicket, request.song.stableKey(), request.operationId
                 ) && request.operationId !in downloadCancellation.operationIdsOrEmpty(request.song.stableKey())
             }
-            val promoted = admission.promoteUserInitiatedInFlightRequests(context, currentRequests, userInitiated)
+            val promoted = admission.promoteUserInitiatedInFlightRequests(
+                context, currentRequests, userInitiated, requiresWifiNetwork
+            )
             val operationIds = promoted.map(DownloadExecutionRequest::operationId)
             if (!ManagedDownloadDirectoryMutationFence.isActive(context)) {
                 operationIds.chunked(SQLITE_IN_QUERY_CHUNK_SIZE).forEach { ids ->
