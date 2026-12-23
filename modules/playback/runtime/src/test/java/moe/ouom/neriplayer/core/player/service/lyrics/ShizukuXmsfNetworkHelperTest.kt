@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 class ShizukuXmsfNetworkHelperTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val rules = mutableListOf<Boolean>()
+    private var denied: Boolean? = false
 
     @Test
     fun `xiaomi push stays online when the recovery marker cannot be saved`() = runTest {
@@ -37,8 +38,42 @@ class ShizukuXmsfNetworkHelperTest {
         assertEquals(listOf(false, true), rules)
     }
 
+    @Test
+    fun `a restriction set by another app is neither taken over nor lifted`() = runTest {
+        denied = true
+
+        assertTrue(change(context, enabled = false))
+        assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
+        assertTrue(change(context, enabled = true))
+
+        assertTrue(rules.isEmpty())
+    }
+
+    @Test
+    fun `systems that cannot report the current rule are still isolated and restored`() = runTest {
+        denied = null
+
+        assertTrue(change(context, enabled = false))
+        assertTrue(change(context, enabled = true))
+
+        assertEquals(listOf(false, true), rules)
+    }
+
+    @Test
+    fun `our own restriction left by a killed process is lifted`() = runTest {
+        assertTrue(change(context, enabled = false))
+        denied = true
+
+        assertTrue(change(context, enabled = true))
+
+        assertEquals(listOf(false, true), rules)
+        assertFalse(ShizukuXmsfNetworkHelper.isMarkedBlocked(context))
+    }
+
     private suspend fun change(context: Context, enabled: Boolean): Boolean =
-        ShizukuXmsfNetworkHelper.changeNetworking(context, uid = 1_000, enabled) { _, allowed -> rules += allowed }
+        ShizukuXmsfNetworkHelper.changeNetworking(context, uid = 1_000, enabled, isDenied = { denied }) { _, allowed ->
+            rules += allowed
+        }
 
     private class FullDiskContext(base: Context) : ContextWrapper(base) {
         override fun getApplicationContext(): Context = this

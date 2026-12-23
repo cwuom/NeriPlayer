@@ -58,9 +58,16 @@ internal object ShizukuXmsfNetworkHelper {
         appContext: Context,
         uid: Int,
         enabled: Boolean,
+        isDenied: (Int) -> Boolean? = ShizukuHook::isPackageNetworkingDenied,
         applyRule: (Int, Boolean) -> Unit = ShizukuHook::setPackageNetworkingEnabled
     ): Boolean {
         return withContext(Dispatchers.IO) {
+            // The marker means the rule is ours. A restriction set by another app is neither
+            // taken over nor lifted, otherwise the next restore would silently undo it.
+            if (!isMarkedBlocked(appContext) && (enabled || isDenied(uid) == true)) {
+                NPLogger.d(TAG, "XMSF firewall rule left alone for uid=$uid, enabled=$enabled")
+                return@withContext true
+            }
             if (!enabled && !markBlocked(appContext, true)) {
                 // Without the marker a killed process could never restore Xiaomi push.
                 NPLogger.w(TAG, "XMSF stays online because the recovery marker could not be saved")
