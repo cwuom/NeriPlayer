@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.playback.MAX_PLAYBACK_PITCH
+import moe.ouom.neriplayer.data.model.playback.MIN_PLAYBACK_PITCH
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
@@ -44,9 +46,23 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.R as AppR
 
 /** 所有音效修改都按当前输出设备写入对应配置，并由播放器统一防抖保存 */
-internal class AudioEffectsEditor(private val route: AudioOutputRoute, private val deviceKey: String? = null) {
+internal class AudioEffectsEditor(
+    private val route: AudioOutputRoute,
+    private val deviceKey: String? = null,
+    private val update: ((AudioEffectsSettings) -> AudioEffectsSettings) -> Unit = {
+        PlayerManager.updateAudioEffects(transform = it)
+    },
+    private val changeSpeed: (Float, Float?) -> Unit = { speed, pitch ->
+        if (pitch == null) PlayerManager.setPlaybackSpeed(speed)
+        else PlayerManager.setPlaybackSpeedAndPitch(speed, pitch)
+    }
+) {
     fun settings(transform: (AudioEffectsSettings) -> AudioEffectsSettings) {
-        PlayerManager.updateAudioEffects(transform = transform)
+        update(transform)
+    }
+
+    fun speed(value: Float, linked: Boolean) {
+        changeSpeed(value, if (linked) value.coerceIn(MIN_PLAYBACK_PITCH, MAX_PLAYBACK_PITCH) else null)
     }
 
     fun profile(transform: (AudioEffectsProfile) -> AudioEffectsProfile) {
@@ -88,7 +104,7 @@ internal class AudioEffectsEditor(private val route: AudioOutputRoute, private v
             AudioEffectsSection.SPEED -> {
                 val change = current.toggleSpeedSection(enabled, soundState)
                 settings { it.toggleSpeedSection(enabled, soundState).settings }
-                PlayerManager.setPlaybackSpeedAndPitch(change.speed, change.pitch)
+                changeSpeed(change.speed, change.pitch)
             }
             else -> Unit
         }

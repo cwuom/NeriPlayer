@@ -14,6 +14,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performScrollTo
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberPlaybackAudioPanel
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.titleRes
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
@@ -165,6 +169,28 @@ class NowPlayingLyricsToolbarBehaviorTest {
         }
     }
 
+    @Test
+    fun hiddenAudioActionsOpenTheirPanelAfterMoreCloses() {
+        render(wideLandscape = false)
+        val entries = listOf(
+            PlaybackToolbarItem.SPEED to AppR.string.audio_effects_section_switch_speed,
+            PlaybackToolbarItem.AUDIO_EFFECTS to AppR.string.audio_effects_master
+        )
+        entries.forEach { (item, control) ->
+            composeRule.runOnIdle { sheetVisible.value = true }
+            composeRule.onNodeWithText(context.getString(item.titleRes)).performScrollTo().performClick()
+            composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
+            composeRule.onNodeWithText(context.getString(control)).assertIsDisplayed()
+            Espresso.pressBack()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(context.getString(control)).assertDoesNotExist()
+        }
+        composeRule.runOnIdle {
+            assertEquals(CoverPage, currentPage.intValue)
+            assertEquals(2, sheetDismissals)
+        }
+    }
+
     private fun render(
         wideLandscape: Boolean,
         width: Dp = if (wideLandscape) 1280.dp else 360.dp,
@@ -186,15 +212,17 @@ class NowPlayingLyricsToolbarBehaviorTest {
             hasTranslation = true,
             hasPhonetic = true
         )
-        val actions = PlaybackToolbarActions(
-            items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.QUEUE),
-            previewNotice = null,
-            sleepTimerActive = { true },
-            onQueue = {}, onSleepTimer = { timerRequests++ }, onVolume = {},
-            onAddToPlaylist = {}, onShare = {}, onHiddenKaraokePanel = {}, onLyrics = null
-        )
         composeRule.setContent {
             MaterialTheme {
+                val actions = PlaybackToolbarActions(
+                    items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.QUEUE),
+                    previewNotice = null,
+                    sleepTimerActive = { true },
+                    onQueue = {}, onSleepTimer = { timerRequests++ }, onVolume = {},
+                    onAddToPlaylist = {}, onShare = {}, onHiddenKaraokePanel = {},
+                    onAudioPanel = rememberPlaybackAudioPanel(PlaybackSoundState(), enabled = true),
+                    onLyrics = null
+                )
                 FittedTestViewport(width, height) {
                     val forward = currentPage.intValue == CoverPage
                     val pages = Modifier.fillMaxSize().testTag("pages")

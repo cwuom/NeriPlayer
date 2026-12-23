@@ -24,10 +24,8 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
  */
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.currentNowPlayingCoverViewport
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberPlaybackToolbarActions
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -1406,18 +1404,15 @@ fun NowPlayingScreen(
                             val onCoverComment: () -> Unit = secondaryAction(AppR.string.comment_entry) { showCommentSheet = true }
                             val onCoverMoreOptions: () -> Unit = secondaryAction(CoreCommonR.string.nowplaying_more_options) { showMoreOptions = true }
                             val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
-                            val coverToolbarActions = PlaybackToolbarActions(
+                            val coverToolbarActions = rememberPlaybackToolbarActions(
                                 items = toolbarItems,
                                 previewNotice = previewNotice,
-                                sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+                                playback = pagePlayback,
+                                snackbar = snackbarHostState,
                                 onQueue = { showQueueSheet = true },
                                 onSleepTimer = { showSleepTimer = true },
                                 onVolume = { showVolumeSheet = true },
                                 onAddToPlaylist = { showAddSheet = true },
-                                onShare = rememberShareSongAction(
-                                    currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState
-                                ),
-                                onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
                                 onLyrics = nowPlayingLyricsToggle(tabletLandscape, isLyricsMode, onShowLyricsScreenChange),
                                 lyricsShown = isLyricsMode
                             )

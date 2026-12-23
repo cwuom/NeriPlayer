@@ -128,11 +128,16 @@ class SettingsRepositoryTest {
             val repository = SettingsRepository(context)
             val defaults = listOf("queue", "karaoke", "volume", "lyrics", "add")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
-            val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
+            val custom = listOf(
+                PlaybackToolbarItem.SPEED, PlaybackToolbarItem.SHARE,
+                PlaybackToolbarItem.AUDIO_EFFECTS, PlaybackToolbarItem.QUEUE
+            )
             repository.setNowPlayingToolbarItems(custom)
             assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
             val storage = AutoSettingsRepository(context)
-            assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
+            assertEquals("speed,share,audio_effects,queue", storage.nowPlayingToolbarItemsFlow.first())
+            storage.setNowPlayingToolbarItems("speed,unknown,share,audio_effects,speed,queue")
+            assertEquals(custom, repository.nowPlayingToolbarItemsFlow.first())
             storage.setNowPlayingToolbarItems("unknown,share,share,queue,karaoke,volume,lyrics,add,listen_together")
             assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
             storage.setNowPlayingToolbarItems("unknown")

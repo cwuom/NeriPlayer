@@ -112,6 +112,7 @@ class NowPlayingPhoneLandscapeActionsTest {
             onVolume = { clickedActions += "volume" },
             onShare = { clickedActions += "share" },
             onHiddenKaraokePanel = {},
+            onAudioPanel = {},
             onAddToPlaylist = { clickedActions += "add" },
             onLyrics = { clickedActions += "lyrics" }
         )
