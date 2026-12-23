@@ -60,7 +60,7 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search by kind, Explore, Home, artists and albums, Library, editing playlists, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
@@ -95,6 +95,8 @@ The mods that come with the app are written with the same API, and [their source
 | Goal | Use | Permission |
 |---|---|---|
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
+| Search for songs, albums, artists and playlists, browse by tag, open artist and album pages | `searchKinds`, `suggest`, `tags`, `explore`, `artist` and `album` of `neri.source` | `source` |
+| Put recommendations of that platform on Home, where users can move and hide them | `home` of `neri.source` | `source` |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
 | Let users create and edit playlists on that platform from the app | `create`, `add` and `remove` of `neri.source` | `source` |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |

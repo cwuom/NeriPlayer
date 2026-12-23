@@ -60,7 +60,7 @@ neri.menu({
 | 文件 | 演示什么 | 权限 |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
-| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
+| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，分类搜索、探索、首页、歌手和专辑、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
 | [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
@@ -95,6 +95,8 @@ neri.menu({
 | 想做的事 | 用什么 | 权限 |
 |---|---|---|
 | 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
+| 按歌曲、专辑、歌手、歌单搜索，按分类看推荐，打开歌手页和专辑页 | `neri.source` 的 `searchKinds`、`suggest`、`tags`、`explore`、`artist`、`album` | `source` |
+| 把这个平台的推荐放到首页上，用户能移动和隐藏 | `neri.source` 的 `home` | `source` |
 | 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |
 | 让用户在应用里新建、添加、移出这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove` | `source` |
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |

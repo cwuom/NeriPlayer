@@ -2,19 +2,20 @@
  * @neri 1
  * @id com.example.platform
  * @name 示例平台
- * @version 1.0.0
+ * @version 1.1.0
  * @author NeriPlayer
- * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、播放和歌词
+ * @description 完整的音源模板：登录和续期、分类搜索、探索、首页、歌手和专辑、媒体库、改歌单、播放和歌词
  * @permission source
  * @permission network api.example.com www.example.com cdn.example.com
  * @permission account
  * @setting {"key":"region","type":"select","title":"内容地区","default":"cn","options":[{"value":"cn","title":"中国大陆"},{"value":"global","title":"全球"}]}
  */
 
-// 安装后会出现在四个地方：
+// 安装后会出现在五个地方：
 //   设置 → 第三方平台登录：多一张“示例平台”卡片，可以在网页上登录、填写账号，或者扫码
-//   探索：多一个“示例平台”标签，内容来自 explore() 和 search()
-//   媒体库：“模组”标签里列出 playlists() 返回的歌单，还能新建歌单、移出歌曲。任何一首歌的菜单里多一项“添加到示例平台歌单”
+//   探索：多一个“示例平台”标签，内容来自 explore() 和 search()，能按种类搜索、按分类看，点开歌手和专辑
+//   首页：登录以后多出 home() 给的分区，用户能移动和隐藏
+//   媒体库：多一个“示例平台”标签，列出 playlists() 返回的歌单，还能新建歌单、移出歌曲。任何一首歌的菜单里多一项“添加到示例平台歌单”
 //   播放：点任何一首歌时调用 url()，歌词来自 lyric()
 //
 // 下面的接口是虚构的。换成你自己的服务时，改 BASE、上面的主机名单，以及几个 to 开头的转换函数。
@@ -47,10 +48,14 @@ const toSong = (track) => ({
   // id 存进用户的歌单，以后会原样传回 url() 和 lyric()，请用不会变的编号
   id: String(track.id),
   title: track.title,
-  artist: track.artists.map((artist) => artist.name),
-  album: track.album?.title ?? '',
+  // 歌手和专辑带上编号，歌曲菜单里就能打开他们的页面
+  artists: track.artists.map(({ id, name }) => ({ id: String(id), name })),
+  album: track.album ? { id: String(track.album.id), title: track.album.title } : '',
   durationMs: track.duration * 1000,
   coverUrl: track.album?.cover,
+  badges: track.trial ? ['试听'] : [],
+  // 放不了的歌写上原因，点了显示这句话，不会进播放队列
+  disabled: track.removed ? '这首歌已经下架' : null,
 })
 
 /** 登录和续期都得到同样的内容。应用会加密保存 session，密码不要放进去 */
@@ -63,14 +68,38 @@ const toPlaylist = (list) => ({
   description: list.description ?? '',
   coverUrl: list.cover,
   songCount: list.count,
+  creator: list.creator ?? '',
+  playCount: list.plays,
   // 收藏的别人的歌单改不了，写 false 以后应用不会提供添加和移出
   editable: list.mine !== false,
 })
 
-const toPage = (result) => ({ items: result.items.map(toSong), hasMore: result.hasMore === true })
+const toAlbum = (album) => ({
+  id: String(album.id),
+  title: album.title,
+  artist: album.artist ?? '',
+  description: album.description ?? '',
+  coverUrl: album.cover,
+  songCount: album.count,
+  date: album.released ?? '',
+})
+
+const toArtist = (artist) => ({ id: String(artist.id), name: artist.name, coverUrl: artist.avatar, detail: artist.genre ?? '' })
+
+/** 四种内容各有一个转换函数，搜索、歌手页和分区都按种类来取 */
+const CONVERT = { songs: toSong, albums: toAlbum, artists: toArtist, playlists: toPlaylist }
+
+const toPage = (result, type = 'songs') => ({ items: result.items.map((item) => CONVERT[type](item)), hasMore: result.hasMore === true })
+
+/** 首页和探索页的分区。写了 more 的，点标题会用这个 id 调用 exploreMore */
+const toSection = (section) => ({
+  id: String(section.id), title: section.title, type: section.type, more: section.hasMore === true, items: toPage(section, section.type).items,
+})
 
 neri.source({
   name: '示例平台',
+  // 标签和歌曲来源上的图标，24 × 24 的路径
+  icon: 'M12 3L21 8V16L12 21L3 16V8ZM10 9V15L15 12Z',
   qualities: ['standard', 'high', 'lossless', 'hires'],
 
   // 网页、表单和扫码三种登录方式，写平台支持的就行，至少写一种
@@ -116,14 +145,48 @@ neri.source({
     logout: () => api('/logout', { body: {} }),
   },
 
-  search: async (keyword, page) => toPage(await api('/search', { params: { q: keyword, page, size: PAGE_SIZE } })),
+  // 搜索结果上方能切换的种类。kind 是用户选中的那一个，返回对应的内容
+  searchKinds: ['songs', 'albums', 'artists', 'playlists'],
+  search: async (keyword, page, kind) =>
+    toPage(await api('/search', { params: { q: keyword, type: kind, page, size: PAGE_SIZE } }), kind),
+  // 还没有输入时 text 是空的，这时返回热搜
+  suggest: async (text) => (await api('/suggest', { params: { q: text } })).words,
 
-  async explore() {
-    const result = await api('/recommend')
-    return [
-      { title: '推荐歌单', type: 'playlists', items: result.playlists.map(toPlaylist) },
-      { title: '新歌', type: 'songs', items: result.songs.map(toSong) },
-    ]
+  // 探索页上方的分类。没有选时 tag 是 null，还有下一页时滚到底会接着要
+  tags: [{ id: 'pop', title: '流行' }, { id: 'folk', title: '民谣' }, { id: 'classical', title: '古典' }],
+  async explore({ tag, page }) {
+    const result = await api('/explore', { params: { tag: tag ?? '', page } })
+    return { items: result.sections.map(toSection), hasMore: result.hasMore === true }
+  },
+  async exploreMore(section, page) {
+    const result = await api(`/sections/${encodeURIComponent(section)}`, { params: { page, size: PAGE_SIZE } })
+    return toPage(result, result.type)
+  },
+
+  // 放在首页的分区。用户不一定正在用这个平台，所以没登录时返回空的，不要报错
+  async home() {
+    if (!(await neri.account.session())) return []
+    return (await api('/me/daily')).sections.map(toSection)
+  },
+
+  // 歌手页：artist 给头部，artistItems 给下面每个标签的内容
+  async artist(id) {
+    const info = await api(`/artists/${encodeURIComponent(id)}`)
+    return {
+      ...toArtist(info),
+      backdropUrl: info.banner,
+      description: info.bio ?? '',
+      facts: [`${info.fans} 位粉丝`, `${info.songs} 首歌`],
+      tabs: ['songs', 'albums', { id: 'live', title: '现场', type: 'songs' }],
+    }
+  },
+  artistItems: async (id, tab, page) =>
+    toPage(await api(`/artists/${encodeURIComponent(id)}/${tab}`, { params: { page, size: PAGE_SIZE } }), tab === 'albums' ? 'albums' : 'songs'),
+
+  // 专辑和歌单除了歌，还能补全头部的封面、简介和数量
+  async album(id, page) {
+    const result = await api(`/albums/${encodeURIComponent(id)}`, { params: { page, size: PAGE_SIZE } })
+    return { ...toAlbum(result.album), ...toPage(result) }
   },
 
   async playlists() {
@@ -131,8 +194,10 @@ neri.source({
     return (await api('/me/playlists')).items.map(toPlaylist)
   },
 
-  playlist: async (id, page) =>
-    toPage(await api(`/playlists/${encodeURIComponent(id)}`, { params: { page, size: PAGE_SIZE } })),
+  async playlist(id, page) {
+    const result = await api(`/playlists/${encodeURIComponent(id)}`, { params: { page, size: PAGE_SIZE } })
+    return { ...toPlaylist(result.playlist), ...toPage(result) }
+  },
 
   // 有了这三个函数，用户就能在应用里改自己账号的歌单。songs 都是这个音源的歌，别处来的应用已经先用 search 找好了
   create: async (title) => String((await api('/me/playlists', { body: { title } })).id),
