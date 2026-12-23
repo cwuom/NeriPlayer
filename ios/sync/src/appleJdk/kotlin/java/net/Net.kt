@@ -17,13 +17,6 @@ class ConnectException(message: String) : java.io.IOException(message)
 class SocketTimeoutException(message: String) : java.io.IOException(message)
 open class SocketException(message: String) : java.io.IOException(message)
 
-/** 只分得清“跟着系统设置走”和“不走代理” */
-class Proxy private constructor() {
-    companion object {
-        val NO_PROXY = Proxy()
-    }
-}
-
 /** 只拆不改：各部分保持原样，[path] 额外做一次百分号解码 */
 class URI(text: String) {
     val scheme: String?
@@ -121,11 +114,17 @@ class InetSocketAddress private constructor(val hostString: String, val port: In
     }
 }
 
-class Proxy(private val type: Type, private val address: InetSocketAddress) {
+class Proxy private constructor(private val type: Type, private val address: InetSocketAddress?, @Suppress("UNUSED_PARAMETER") direct: Unit) {
+    constructor(type: Type, address: InetSocketAddress) : this(type, address, Unit)
+
     enum class Type { DIRECT, HTTP, SOCKS }
 
     fun type(): Type = type
-    fun address(): InetSocketAddress = address
+    fun address(): InetSocketAddress? = address
+
+    companion object {
+        val NO_PROXY = Proxy(Type.DIRECT, null, Unit)
+    }
 }
 
 object URLEncoder {

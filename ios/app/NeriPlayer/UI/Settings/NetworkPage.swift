@@ -24,6 +24,11 @@ struct NetworkPage: View {
                     LabeledContent { Group { if let dns = settings.network.dns { Text(verbatim: dns.title) } else { Text("系统 DNS") } }.foregroundStyle(.tint) } label: { Text("加密 DNS").foregroundStyle(Color.primary) }
                 }
             } footer: { Text("加密查询网址，不容易被劫持。用代理时由代理来查。局域网里的设备请填 IP 地址或 .local 结尾的名字。") }
+            Section {
+                NavigationLink { DataServerPage().pageBackdrop() } label: {
+                    LabeledContent("局域网 MCP") { Text(app.dataServer.address == nil ? "关闭" : "已开启") }
+                }
+            } footer: { Text("让电脑上的 AI 工具查你的听歌统计") }
         }
         .navigationTitle("网络")
         .navigationBarTitleDisplayMode(.inline)

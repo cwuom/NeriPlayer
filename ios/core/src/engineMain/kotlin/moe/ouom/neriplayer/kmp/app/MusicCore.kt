@@ -245,6 +245,9 @@ class MusicCore internal constructor(
 
     val dislikes: Dislikes = Dislikes(libraryContext, scope)
 
+    /** 让电脑上的 AI 工具查听歌统计 */
+    val listeningData: ListeningDataServer = ListeningDataServer(scope, statistics)
+
     /** 和朋友同步听歌 */
     val together: ListenTogether = ListenTogether(
         scope, player, library, resolveOnline = { song -> withContext(Dispatchers.Default) { resolveOnline(song, playbackOptions.quality(song.platform)) } },

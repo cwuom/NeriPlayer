@@ -11,3 +11,11 @@ modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/queue
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/artwork/*.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/LanMedia3Schedule.kt
 !modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/artwork/LanQueueArtworkBitmapLoader.kt
+# 让 AI 工具查听歌统计的服务
+modules/network/src/main/java/moe/ouom/neriplayer/network/server/BoundedHttpServer.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/ListeningStatsHttpServer.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/ListeningStatsProtocol.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/McpClientConfig.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/McpExtension.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/stats/report/ListeningReport.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/stats/PlaybackStatsModels.kt

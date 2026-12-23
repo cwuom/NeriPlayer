@@ -19,3 +19,14 @@ class Thread(private val task: Runnable, private val name: String = "neri") {
         fun sleep(ms: Long) = NSThread.sleepForTimeInterval(ms / 1000.0)
     }
 }
+
+/** 每条线程各存各的，线程结束时一起放掉 */
+class ThreadLocal<T : Any> {
+    @Suppress("UNCHECKED_CAST")
+    fun get(): T? = slots[this] as T?
+
+    fun set(value: T) { slots[this] = value }
+}
+
+@kotlin.native.concurrent.ThreadLocal
+private val slots = HashMap<Any, Any>()

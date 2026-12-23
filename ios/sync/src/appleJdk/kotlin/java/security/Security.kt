@@ -114,7 +114,12 @@ class MessageDigest private constructor(private val engine: Engine) {
             }
         )
 
-        fun isEqual(left: ByteArray, right: ByteArray): Boolean = left.contentEquals(right)
+        /** 比较口令用，不管在哪一位不同都花一样的时间 */
+        fun isEqual(left: ByteArray, right: ByteArray): Boolean {
+            var difference = left.size xor right.size
+            for (index in left.indices) difference = difference or (left[index].toInt() xor (right.getOrNull(index)?.toInt() ?: 0))
+            return difference == 0
+        }
     }
 }
 

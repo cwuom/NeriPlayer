@@ -79,6 +79,7 @@ private extension AppModel {
         }
         if phase == .active {
             surfaces?.refreshWidgets()
+            Task { await dataServer.resume() }
             surfaces?.updateActivity()
             if isReady { core.sync.syncIfStale() }
             checkFiles()

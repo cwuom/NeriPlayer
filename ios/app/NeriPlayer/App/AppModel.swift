@@ -43,6 +43,7 @@ final class AppModel {
     @ObservationIgnored let lan: LanModel
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
+    @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
     @ObservationIgnored let wallpaper = Wallpaper()
     @ObservationIgnored private(set) var surfaces: SystemSurfaces?
     @ObservationIgnored private let bridge: PlaybackBridge

@@ -11169,6 +11169,16 @@
         }
       }
     },
+    "下一步：发给电脑上的 AI 工具": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: Send It to the AI Tool on Your Computer"
+          }
+        }
+      }
+    },
     "下一首": {
       "localizations": {
         "en": {
@@ -14069,6 +14079,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่แน่ใจ โปรดตรวจสอบ"
+          }
+        }
+      }
+    },
+    "不对局域网开放，用数据线连接电脑，再用 iproxy 转发端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed to the local network. Connect the computer with a cable and forward the port with iproxy."
           }
         }
       }
@@ -25337,6 +25357,104 @@
         }
       }
     },
+    "停止服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止服務"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스 중지"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener servicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar serviço"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter le service"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienst stoppen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma servizio"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hizmeti durdur"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hentikan layanan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng dịch vụ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หยุดบริการ"
+          }
+        }
+      }
+    },
+    "停止服务以后才能改": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the service off to change these"
+          }
+        }
+      }
+    },
     "允许与其他应用同时播放": {
       "localizations": {
         "en": {
@@ -32309,6 +32427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดังและแน่นขึ้นโดยไม่เพี้ยน"
+          }
+        }
+      }
+    },
+    "切到后台又没有在放歌时会暂停，回到应用就恢复。退出应用后要重新开启。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pauses when the app is in the background and nothing is playing, and resumes when you return. Turn it on again after closing the app."
           }
         }
       }
@@ -41521,6 +41649,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เปิดโมโนเมื่อใส่หูฟังข้างเดียว จะได้ยินเสียงทั้งสองข้าง"
+          }
+        }
+      }
+    },
+    "只接受 USB 连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB Only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只允許 USB 連線"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB接続のみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB 연결만"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo conexiones USB"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só conexões USB"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexions USB uniquement"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur USB-Verbindungen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo connessioni USB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только подключения по USB"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca USB bağlantıları"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hanya koneksi USB"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ kết nối USB"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เฉพาะการเชื่อมต่อ USB"
           }
         }
       }
@@ -56901,6 +57117,182 @@
         }
       }
     },
+    "复制客户端配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Client Configuration"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製用戶端設定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クライアント設定をコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클라이언트 구성 복사"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar configuración del cliente"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar configuração do cliente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier la configuration client"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client-Konfiguration kopieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia configurazione client"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать конфигурацию клиента"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstemci yapılandırmasını kopyala"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salin konfigurasi klien"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép cấu hình ứng dụng khách"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คัดลอกการกำหนดค่าไคลเอ็นต์"
+          }
+        }
+      }
+    },
+    "复制提示词": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Prompt"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製提示詞"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロンプトをコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프롬프트 복사"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar prompt"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar prompt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le prompt"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt kopieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia prompt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать промпт"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstemi kopyala"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salin prompt"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép prompt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คัดลอกพรอมต์"
+          }
+        }
+      }
+    },
     "复制歌名": {
       "localizations": {
         "en": {
@@ -65157,6 +65549,94 @@
         }
       }
     },
+    "局域网 MCP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local MCP"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區域網路 MCP"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルネットワークMCP"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 네트워크 MCP"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP en red local"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP na rede local"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP sur réseau local"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP im lokalen Netzwerk"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP in rete locale"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP в локальной сети"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel ağ MCP"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP jaringan lokal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP trong mạng nội bộ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP ในเครือข่ายภายใน"
+          }
+        }
+      }
+    },
     "居中": {
       "localizations": {
         "en": {
@@ -71453,6 +71933,16 @@
         }
       }
     },
+    "已经连上的工具会断开，要重新复制一次提示词或配置给它们。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected tools lose access until you copy the prompt or configuration to them again."
+          }
+        }
+      }
+    },
     "已调整": {
       "localizations": {
         "en": {
@@ -76001,6 +76491,104 @@
           "stringUnit": {
             "state": "translated",
             "value": "เปิดเพื่อปรับเสียงร้องและดนตรีแยกกัน"
+          }
+        }
+      }
+    },
+    "开启后，连着同一个 Wi-Fi 的电脑上，AI 工具就能查你的听歌统计，比如问它“我这周听了什么”。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once on, AI tools on a computer on the same Wi-Fi can look up your listening stats. Ask one “What did I listen to this week?”"
+          }
+        }
+      }
+    },
+    "开启服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟服務"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스 시작"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar servicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar serviço"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer le service"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienst starten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvia servizio"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hizmeti başlat"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mulai layanan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bật dịch vụ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เริ่มบริการ"
           }
         }
       }
@@ -93521,6 +94109,16 @@
         }
       }
     },
+    "提示词可以直接发给 AI，配置用来填进支持 MCP 的软件。里面带着访问令牌，只发给自己的工具。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send the prompt straight to the AI, or paste the configuration into software that supports MCP. Both contain the access token, so share them only with your own tools."
+          }
+        }
+      }
+    },
     "插入到…": {
       "localizations": {
         "en": {
@@ -104977,6 +105575,94 @@
         }
       }
     },
+    "无法连接局域网，请检查 Wi-Fi 或热点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach the local network. Check Wi-Fi or the hotspot."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連上區域網路，請檢查 Wi-Fi 或熱點"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルネットワークがありません。Wi-Fiかテザリングを確認してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 네트워크가 없습니다. Wi-Fi나 핫스팟을 확인하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin red local. Revisa el Wi-Fi o el punto de acceso"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem rede local. Verifique o Wi-Fi ou o hotspot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun réseau local. Vérifiez le Wi-Fi ou le partage de connexion"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein lokales Netzwerk. Prüf WLAN oder Hotspot"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna rete locale. Controlla Wi-Fi o hotspot"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет локальной сети. Проверьте Wi-Fi или точку доступа"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel ağ yok. Wi-Fi veya hotspot'u kontrol edin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak ada jaringan lokal. Periksa Wi-Fi atau hotspot"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có mạng nội bộ. Kiểm tra Wi-Fi hoặc điểm phát sóng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่มีเครือข่ายภายใน ตรวจสอบ Wi-Fi หรือฮอตสปอต"
+          }
+        }
+      }
+    },
     "无需处理": {
       "localizations": {
         "en": {
@@ -111501,6 +112187,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพื่อนชวนคุณฟังด้วยกัน"
+          }
+        }
+      }
+    },
+    "服务启动失败，请检查端口或更换端口后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service couldn't start. Check the port or try another one."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服務啟動失敗，請檢查連接埠或更換連接埠後重試"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サービスを開始できません。別のポートをお試しください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스를 시작할 수 없습니다. 다른 포트를 사용해 보세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar el servicio. Prueba otro puerto"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falha ao iniciar o serviço. Tente outra porta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de démarrer le service. Changez de port"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienst nicht gestartet. Versuch einen anderen Port"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile avviare il servizio. Prova un'altra porta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служба не запустилась. Попробуйте другой порт"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hizmet başlatılamadı. Başka bir bağlantı noktası deneyin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak bisa memulai layanan. Coba port lain"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bật được dịch vụ. Thử cổng khác"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เริ่มบริการไม่ได้ ลองพอร์ตอื่น"
           }
         }
       }
@@ -149785,6 +150559,104 @@
         }
       }
     },
+    "端口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接埠"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "포트"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puerto"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlantı noktası"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cổng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พอร์ต"
+          }
+        }
+      }
+    },
+    "端口填 1024 到 65535 之间的数字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a port number between 1024 and 65535"
+          }
+        }
+      }
+    },
     "端口（1–65535）": {
       "localizations": {
         "en": {
@@ -161401,6 +162273,16 @@
         }
       }
     },
+    "让电脑上的 AI 工具查你的听歌统计": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let AI tools on your computer look up your listening stats"
+          }
+        }
+      }
+    },
     "让耳机听起来像面前的音箱，长时间听更不累": {
       "localizations": {
         "en": {
@@ -162277,6 +163159,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "โทเค็นการเข้าถึง"
+          }
+        }
+      }
+    },
+    "访问令牌已重置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access token reset"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存取權杖已重設"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセストークンをリセットしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "액세스 토큰이 재설정됨"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token de acceso restablecido"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token de acesso redefinido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeton d’accès réinitialisé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriffstoken zurückgesetzt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token di accesso reimpostato"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токен доступа сброшен"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erişim jetonu sıfırlandı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token akses direset"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã đặt lại access token"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รีเซ็ตโทเค็นการเข้าถึงแล้ว"
           }
         }
       }
@@ -163245,6 +164215,95 @@
           "stringUnit": {
             "state": "translated",
             "value": "พิมพ์อะไรสักอย่าง"
+          }
+        }
+      }
+    },
+    "请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：%@\n请求头：Authorization: Bearer %@\n请调用 get_listening_stats，按我指定的时段总结听歌情况。查近几天时请传正整数 days，例如近 14 天传 days=14，包含今天。回复时请勿显示访问令牌。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to the NeriPlayer MCP service using Streamable HTTP.\nServer URL: %1$@\nRequest header: Authorization: Bearer %2$@\nCall get_listening_stats for the period I ask about (for a rolling window pass a positive integer days, e.g. days=14 for the last 14 days including today) and summarize my listening statistics. Do not include the access token in your reply."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請使用 Streamable HTTP 連線 NeriPlayer 的 MCP 服務。\n服務位址：%1$@\n要求標頭：Authorization: Bearer %2$@\n請呼叫 get_listening_stats，依我指定的時段總結聽歌情況。查近幾天時請傳入正整數 days，例如近 14 天傳 days=14，包含今天。回覆時請勿顯示存取權杖。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streamable HTTPでNeriPlayerのMCPサービスに接続してください。\nサーバーURL：%1$@\nリクエストヘッダー：Authorization: Bearer %2$@\n指定する期間についてget_listening_statsを呼び出し（直近の期間はdaysに正の整数を指定。例：days=14で今日を含む直近14日間）、再生統計を要約してください。回答にアクセストークンを含めないでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streamable HTTP로 NeriPlayer MCP 서비스에 연결해 주세요.\n서버 URL: %1$@\n요청 헤더: Authorization: Bearer %2$@\n내가 묻는 기간에 대해 get_listening_stats를 호출하고(이동 기간은 양의 정수 days를 전달하세요. 예: 오늘을 포함한 최근 14일은 days=14) 내 청취 통계를 요약해 주세요. 답변에 액세스 토큰을 포함하지 마세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conéctate al servicio MCP de NeriPlayer mediante Streamable HTTP.\nURL del servidor: %1$@\nEncabezado de solicitud: Authorization: Bearer %2$@\nLlama a get_listening_stats para el periodo que te pida (para un periodo móvil pasa un entero positivo en days, p. ej. days=14 para los últimos 14 días incluido hoy) y resume mis estadísticas de escucha. No incluyas el token de acceso en tu respuesta."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecte-se ao serviço MCP do NeriPlayer usando Streamable HTTP.\nURL do servidor: %1$@\nCabeçalho da requisição: Authorization: Bearer %2$@\nChame get_listening_stats para o período que eu pedir (para uma janela móvel, passe um days inteiro positivo, ex.: days=14 para os últimos 14 dias incluindo hoje) e resuma minhas estatísticas de audição. Não inclua o token de acesso na resposta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecte-toi au service MCP de NeriPlayer en Streamable HTTP.\nURL du serveur : %1$@\nEn-tête de requête : Authorization: Bearer %2$@\nAppelle get_listening_stats pour la période demandée (pour une fenêtre glissante, passe un entier positif days, p. ex. days=14 pour les 14 derniers jours, aujourd’hui inclus) et résume mes statistiques d’écoute. N’inclus pas le jeton d’accès dans ta réponse."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde dich per Streamable HTTP mit dem MCP-Dienst von NeriPlayer.\nServer-URL: %1$@\nRequest-Header: Authorization: Bearer %2$@\nRufe get_listening_stats für den Zeitraum auf, nach dem ich frage (für ein gleitendes Fenster eine positive ganze Zahl days übergeben, z. B. days=14 für die letzten 14 Tage inklusive heute), und fasse meine Hörstatistik zusammen. Gib das Zugriffstoken nicht in deiner Antwort aus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connettiti al servizio MCP di NeriPlayer con Streamable HTTP.\nURL del server: %1$@\nIntestazione della richiesta: Authorization: Bearer %2$@\nChiama get_listening_stats per il periodo che chiedo (per una finestra mobile passa days come intero positivo, per esempio days=14 per gli ultimi 14 giorni compreso oggi) e riassumi le mie statistiche di ascolto. Non includere il token di accesso nella risposta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключись к службе NeriPlayer MCP по Streamable HTTP.\nАдрес сервера: %1$@\nЗаголовок запроса: Authorization: Bearer %2$@\nВызови get_listening_stats за период, о котором я спрошу (для скользящего окна передай целое положительное число days, например days=14 — последние 14 дней, включая сегодня), и подведи итоги моей статистики прослушивания. Не включай токен доступа в ответ."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streamable HTTP kullanarak NeriPlayer MCP hizmetine bağlan.\nSunucu URL'si: %1$@\nİstek başlığı: Authorization: Bearer %2$@\nSorduğum dönem için get_listening_stats çağır (kayan bir pencere için pozitif bir tam sayı days ver, örn. bugün dahil son 14 gün için days=14) ve dinleme istatistiklerimi özetle. Yanıtında erişim jetonuna yer verme."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hubungkan ke layanan MCP NeriPlayer menggunakan Streamable HTTP.\nURL server: %1$@\nHeader permintaan: Authorization: Bearer %2$@\nPanggil get_listening_stats untuk periode yang saya tanyakan (untuk rentang berjalan, berikan bilangan bulat positif days, mis. days=14 untuk 14 hari terakhir termasuk hari ini) lalu rangkum statistik mendengarkan saya. Jangan sertakan token akses dalam balasan Anda."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kết nối đến dịch vụ MCP của NeriPlayer bằng Streamable HTTP.\nURL máy chủ: %1$@\nHeader yêu cầu: Authorization: Bearer %2$@\nGọi get_listening_stats cho khoảng thời gian tôi hỏi (với khoảng trượt, truyền số nguyên dương days, ví dụ days=14 cho 14 ngày gần nhất tính cả hôm nay) rồi tóm tắt thống kê nghe nhạc của tôi. Không đưa access token vào câu trả lời."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เชื่อมต่อกับบริการ MCP ของ NeriPlayer ด้วย Streamable HTTP\nURL เซิร์ฟเวอร์: %1$@\nส่วนหัวคำขอ: Authorization: Bearer %2$@\nเรียก get_listening_stats สำหรับช่วงเวลาที่ฉันถาม (สำหรับช่วงย้อนหลังให้ส่ง days เป็นจำนวนเต็มบวก เช่น days=14 สำหรับ 14 วันล่าสุดรวมวันนี้) แล้วสรุปสถิติการฟังของฉัน อย่าใส่โทเค็นการเข้าถึงในคำตอบ"
           }
         }
       }
@@ -178701,6 +179760,104 @@
           "stringUnit": {
             "state": "translated",
             "value": "รีเซ็ต"
+          }
+        }
+      }
+    },
+    "重置令牌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設權杖"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トークンをリセット"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "토큰 재설정"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer token"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir token"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser le jeton"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token zurücksetzen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reimposta token"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить токен"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetonu sıfırla"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset token"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt lại token"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รีเซ็ตโทเค็น"
+          }
+        }
+      }
+    },
+    "重置令牌？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Token?"
           }
         }
       }

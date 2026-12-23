@@ -10,13 +10,17 @@ import java.net.Listener
 import java.net.Socket
 import java.net.URLDecoder
 import moe.ouom.neriplayer.kmp.jdk.Runnable
+import moe.ouom.neriplayer.kmp.jdk.Thread
+import moe.ouom.neriplayer.kmp.jdk.synchronized
 import platform.darwin.dispatch_queue_create
 
 private const val MAX_HEADER_BYTES = 8 * 1024
 private const val COPY_BYTES = 64 * 1024
 
-/** 名字和行为都照着 NanoHTTPD，只留媒体服务器用到的部分：一条连接答一个请求，不收正文 */
-abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
+/** 名字和行为都照着 NanoHTTPD，只留媒体服务器和听歌数据服务用到的部分：一条连接答一个请求，正文由收的人自己读。[port] 为 0 时由系统挑一个 */
+abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
+    constructor(port: Int) : this(null, port)
+
     enum class Method { GET, PUT, POST, DELETE, HEAD, OPTIONS, TRACE, CONNECT, PATCH }
 
     interface IHTTPSession {
@@ -24,6 +28,8 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
         val uri: String
         /** 名字一律小写 */
         val headers: Map<String, String>
+        /** 从正文开头读起 */
+        val inputStream: InputStream
     }
 
     interface AsyncRunner {
@@ -32,7 +38,20 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
         fun closeAll()
     }
 
-    private lateinit var runner: AsyncRunner
+    /** 每条连接一条线程 */
+    open class DefaultAsyncRunner : AsyncRunner {
+        private val running = LinkedHashSet<ClientHandler>()
+
+        override fun exec(clientHandler: ClientHandler) {
+            synchronized(running) { running += clientHandler }
+            Thread(clientHandler, "neri-http").start()
+        }
+
+        override fun closed(clientHandler: ClientHandler) { synchronized(running) { running -= clientHandler } }
+        override fun closeAll() = synchronized(running) { running.toList() }.forEach { it.close() }
+    }
+
+    private var runner: AsyncRunner = DefaultAsyncRunner()
     private var listener: Listener? = null
     private var readTimeout = 0
 
@@ -46,12 +65,12 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
 
     fun start(timeout: Int, @Suppress("UNUSED_PARAMETER") daemon: Boolean) {
         readTimeout = timeout
-        listener = Listener(dispatch_queue_create("neri.lan-media", null), ::accept) { }
+        listener = Listener(dispatch_queue_create("neri.http", null), ::accept, hostname, port) { }
     }
 
     private fun accept(peer: Int) {
         val socket = Socket(peer)
-        socket.setSoTimeout(readTimeout)
+        socket.soTimeout = readTimeout
         runner.exec(createClientHandler(socket, socket.getInputStream()))
     }
 
@@ -64,6 +83,7 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
     fun newFixedLengthResponse(status: Response.Status, mimeType: String, data: InputStream, totalBytes: Long): Response = Response(status, mimeType, data, totalBytes)
     fun newFixedLengthResponse(status: Response.Status, mimeType: String, text: String): Response =
         text.encodeToByteArray().let { Response(status, mimeType, ByteArrayInputStream(it), it.size.toLong()) }
+    fun newFixedLengthResponse(text: String): Response = newFixedLengthResponse(Response.Status.OK, "text/html", text)
     fun newChunkedResponse(status: Response.Status, mimeType: String, data: InputStream): Response = Response(status, mimeType, data, -1)
 
     open inner class ClientHandler(private val input: InputStream, private val socket: Socket) : Runnable {
@@ -89,8 +109,10 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
 
     open class Response(private val status: Status, private val mimeType: String, private val data: InputStream, private val totalBytes: Long) {
         enum class Status(code: Int, text: String) {
-            OK(200, "OK"), PARTIAL_CONTENT(206, "Partial Content"), BAD_REQUEST(400, "Bad Request"), UNAUTHORIZED(401, "Unauthorized"),
-            NOT_FOUND(404, "Not Found"), METHOD_NOT_ALLOWED(405, "Method Not Allowed"), RANGE_NOT_SATISFIABLE(416, "Requested Range Not Satisfiable"),
+            OK(200, "OK"), ACCEPTED(202, "Accepted"), PARTIAL_CONTENT(206, "Partial Content"), BAD_REQUEST(400, "Bad Request"),
+            UNAUTHORIZED(401, "Unauthorized"), FORBIDDEN(403, "Forbidden"), NOT_FOUND(404, "Not Found"), METHOD_NOT_ALLOWED(405, "Method Not Allowed"),
+            LENGTH_REQUIRED(411, "Length Required"), PAYLOAD_TOO_LARGE(413, "Payload Too Large"), UNSUPPORTED_MEDIA_TYPE(415, "Unsupported Media Type"),
+            RANGE_NOT_SATISFIABLE(416, "Requested Range Not Satisfiable"),
             INTERNAL_ERROR(500, "Internal Server Error"), SERVICE_UNAVAILABLE(503, "Service Unavailable");
 
             val description: String = "$code $text"
@@ -150,7 +172,8 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
                 if (count <= 0) return null
                 size += count
                 val end = headerEnd(bytes, size)
-                if (end > 0) return parse(bytes.decodeToString(0, end))
+                // 正文的开头常常和请求头一起到
+                if (end > 0) return parse(bytes.decodeToString(0, end), Following(ByteArrayInputStream(bytes, end, size - end), input))
                 require(size < bytes.size) { "header is too large" }
             }
         }
@@ -162,7 +185,7 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
             return 0
         }
 
-        internal fun parse(text: String): IHTTPSession {
+        internal fun parse(text: String, body: InputStream = ByteArrayInputStream(ByteArray(0))): IHTTPSession {
             val lines = text.trimEnd().split("\r\n")
             val words = lines.first().split(' ').filter { it.isNotEmpty() }
             require(words.size >= 2) { "malformed request line" }
@@ -173,10 +196,17 @@ abstract class NanoHTTPD(@Suppress("UNUSED_PARAMETER") port: Int) {
                 override val method = method
                 override val uri = uri
                 override val headers = headers
+                override val inputStream = body
             }
         }
 
         private const val CR = '\r'.code.toByte()
         private const val LF = '\n'.code.toByte()
     }
+}
+
+/** 先读完手里已有的，再接着从连接里读 */
+private class Following(private val first: InputStream, private val rest: InputStream) : InputStream() {
+    override fun read(): Int = first.read().let { if (it >= 0) it else rest.read() }
+    override fun read(bytes: ByteArray, offset: Int, length: Int): Int = first.read(bytes, offset, length).let { if (it > 0 || length == 0) it else rest.read(bytes, offset, length) }
 }

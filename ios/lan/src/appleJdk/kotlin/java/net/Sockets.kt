@@ -12,6 +12,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
@@ -43,6 +44,7 @@ import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_NOSIGPIPE
 import platform.posix.SO_RCVTIMEO
+import platform.posix.SO_REUSEADDR
 import platform.posix.TCP_NODELAY
 import platform.posix.accept
 import platform.posix.bind
@@ -63,7 +65,7 @@ class InetSocketAddress(val port: Int)
 internal fun socketFailure(action: String): SocketException = SocketException("$action: ${strerror(errno)?.toKString() ?: errno}")
 
 /** 一条已经接通的连接，读写都会阻塞。别的线程随时可以 [close]，正在读写的那边会立刻报错返回 */
-class Socket internal constructor(private val fd: Int) {
+class Socket internal constructor(private val fd: Int) : java.io.Closeable {
     private var users = 0
     private var closed = false
 
@@ -82,13 +84,16 @@ class Socket internal constructor(private val fd: Int) {
         }
     }
 
-    fun setSoTimeout(milliseconds: Int) = using {
-        memScoped {
-            val limit = alloc<timeval>().apply { tv_sec = (milliseconds / 1000).convert(); tv_usec = (milliseconds % 1000 * 1000).convert() }
-            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, limit.ptr, sizeOf<timeval>().convert())
+    /** 读的时候最多等多少毫秒，0 是一直等 */
+    var soTimeout: Int = 0
+        set(value) = using {
+            field = value
+            memScoped {
+                val limit = alloc<timeval>().apply { tv_sec = (value / 1000).convert(); tv_usec = (value % 1000 * 1000).convert() }
+                setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, limit.ptr, sizeOf<timeval>().convert())
+            }
+            Unit
         }
-        Unit
-    }
 
     private fun receive(bytes: ByteArray, offset: Int, length: Int, flags: Int = 0): Int = using {
         if (length == 0) return 0
@@ -128,7 +133,7 @@ class Socket internal constructor(private val fd: Int) {
 
     fun shutdownOutput() = using { platform.posix.shutdown(fd, SHUT_WR); Unit }
 
-    fun close() {
+    override fun close() {
         // 对方发来的东西没读完就关，系统会直接掐断连接，已经写出去的回答也跟着丢
         runCatching { val rest = ByteArray(4096); while (receive(rest, 0, rest.size, MSG_DONTWAIT) > 0) Unit }
         synchronized(this) {
@@ -150,9 +155,11 @@ internal fun setBlocking(fd: Int, blocks: Boolean) {
     fcntl(fd, F_SETFL, if (blocks) flags and O_NONBLOCK.inv() else flags or O_NONBLOCK)
 }
 
-/** 在系统给的一个没人用的端口上等人连进来，IPv4 和 IPv6 都收。[accepted] 在 [queue] 上收到连接编号，之后归它管 */
-internal class Listener(queue: dispatch_queue_t, private val accepted: (Int) -> Unit, private val failed: (SocketException) -> Unit) {
-    private val fd = listening()
+/** 等人连进来，IPv4 和 IPv6 都收。[host] 是一个 IPv4 地址，不写就在全部网卡上等；[wanted] 为 0 时由系统给一个没人用的端口。[accepted] 在 [queue] 上收到连接编号，之后归它管 */
+internal class Listener(
+    queue: dispatch_queue_t, private val accepted: (Int) -> Unit, host: String? = null, wanted: Int = 0, private val failed: (SocketException) -> Unit
+) {
+    private val fd = listening(host, wanted)
     val port: Int = portOf(fd)
     private val source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd.convert(), 0u, queue)
 
@@ -184,16 +191,28 @@ internal class Listener(queue: dispatch_queue_t, private val accepted: (Int) -> 
     fun close() = dispatch_source_cancel(source)
 
     private companion object {
-        fun listening(): Int {
+        /** 双栈的端口上，IPv4 地址写成 ::ffff:a.b.c.d */
+        fun mapped(host: String): ByteArray {
+            val parts = host.split('.').map { it.toIntOrNull()?.takeIf { part -> part in 0..255 } ?: throw SocketException("bad address") }
+            if (parts.size != 4) throw SocketException("bad address")
+            return ByteArray(16) { if (it < 10) 0 else if (it < 12) -1 else parts[it - 12].toByte() }
+        }
+
+        fun listening(host: String?, port: Int): Int {
+            val octets = host?.let(::mapped)
             val fd = socket(AF_INET6, SOCK_STREAM, 0)
             if (fd < 0) throw socketFailure("socket")
             setOption(fd, IPPROTO_IPV6, IPV6_V6ONLY, 0)
             setBlocking(fd, false)
+            // 刚停下又在同一个端口上开，不用等旧连接过期
+            if (port != 0) setOption(fd, SOL_SOCKET, SO_REUSEADDR)
             memScoped {
                 val address = alloc<sockaddr_in6>().apply {
                     memset(ptr, 0, sizeOf<sockaddr_in6>().convert())
                     sin6_len = sizeOf<sockaddr_in6>().convert()
                     sin6_family = AF_INET6.convert()
+                    sin6_port = (port shl 8 or (port shr 8) and 0xffff).toUShort()
+                    octets?.forEachIndexed { index, octet -> sin6_addr.__u6_addr.__u6_addr8[index] = octet.toUByte() }
                 }
                 if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in6>().convert()) == 0 && listen(fd, 32) == 0) return fd
             }

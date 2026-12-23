@@ -20,8 +20,6 @@ class HttpUrl private constructor(
     val query: String? get() = encodedQuery?.let { URLDecoder.decode(it, "UTF-8") }
     val fragment: String? get() = encodedFragment?.let(::decode)
     val isHttps: Boolean get() = scheme == "https"
-    val username: String get() = decode(credentials.substringBefore('@').substringBefore(':'))
-    val password: String get() = decode(credentials.substringBefore('@').substringAfter(':', ""))
 
     fun newBuilder(): Builder = Builder(this)
 
