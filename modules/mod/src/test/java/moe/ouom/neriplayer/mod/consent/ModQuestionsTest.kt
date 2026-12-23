@@ -271,6 +271,26 @@ class ModQuestionsTest {
         assertEquals(listOf("pause"), host.calls.toList())
     }
 
+    /** 前面还开着别的问题，轮到这一个时发起它的搜索早就不等了 */
+    @Test
+    fun aQueuedQuestionIsDroppedWhenItsCallerHasLeft() = runBlocking {
+        harness.install(script(), basic)
+        val given = CompletableDeferred<Unit>()
+        host.consent = { runBlocking { given.await() }; Allow }
+        val volume = async(Dispatchers.Default) { click("volume") }
+        harness.waitFor("the first question") { asked == listOf("player.volume") }
+        val search = async(Dispatchers.Default) {
+            runCatching { manager.call(ID, "source.search", buildJsonObject { put("query", "a"); put("page", 1) }, ModPermission.Source, 1_000L, ModCaller(tapped = false)) }
+        }
+        assertTrue("${search.await()}", search.await().exceptionOrNull() is ModTimeoutException)
+        given.complete(Unit)
+        volume.await()
+        harness.waitFor("the queued question") { "search denied:player.control" in harness.log(ID) }
+        assertEquals("no second question", listOf("player.volume"), asked)
+        assertTrue(manager.find(ID)!!.isGranted(ModPermission.PlayerVolume))
+        assertFalse(manager.find(ID)!!.isGranted(ModPermission.PlayerControl))
+    }
+
     @Test
     fun questionsQueueUpAndOneAnswerIsEnough() = runBlocking {
         harness.install(script(), basic)

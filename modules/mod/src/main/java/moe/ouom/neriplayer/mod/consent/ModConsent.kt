@@ -68,5 +68,8 @@ class ModCaller internal constructor(
     @Volatile
     internal var left = false
 
+    /** 拒绝过或者已经走了，都不再弹出新的问题。排着队的也算 */
+    internal val finished: Boolean get() = refused || left
+
     internal companion object Key : CoroutineContext.Key<ModCaller>
 }

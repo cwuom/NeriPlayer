@@ -50,7 +50,7 @@ internal class ModQuestions(
 
     private fun mayAsk(modId: String, wish: ModWish, caller: ModCaller): Boolean {
         val mod = registry.find(modId)?.takeIf { it.running && ModWish.find(it.manifest, wish.key) != null } ?: return false
-        if (wish.key in mod.muted || caller.refused || !screen.visible) return false
+        if (wish.key in mod.muted || caller.finished || !screen.visible) return false
         return asked.add(nameOf(modId, wish)) || caller.tapped
     }
 
