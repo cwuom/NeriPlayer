@@ -64,7 +64,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,7 +85,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -100,9 +98,6 @@ import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
-import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
-import moe.ouom.neriplayer.data.playlist.usage.buildLocalPlaylistUsageLookup
-import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
@@ -221,47 +216,13 @@ fun HomeScreen(
                 .orEmpty()
         )
     }
-    val localPlaylistCoverFallbackIds = remember(usageEntries, appContext) {
-        usageEntries.asSequence()
-            .take(HomeContinueEntryLimit)
-            .filter { entry ->
-                entry.source == PlaylistUsageRepository.SOURCE_LOCAL &&
-                    shouldValidateHomeContinueCoverReference(entry.picUrl)
-            }
-            .mapTo(linkedSetOf()) { entry -> resolveLocalPlaylistUsageId(entry, appContext) }
-    }
-    val localPlaylistUsageLookup by produceState(
-        initialValue = emptyMap(),
-        key1 = localPlaylistSnapshotVersion,
-        key2 = localPlaylistCoverFallbackIds,
-        key3 = appContext
-    ) {
-        value = if (localPlaylistCoverFallbackIds.isEmpty()) {
-            emptyMap()
-        } else {
-            withContext(Dispatchers.Default) {
-                buildLocalPlaylistUsageLookup(
-                    playlists = localPlaylists,
-                    context = appContext,
-                    requestedPlaylistIds = localPlaylistCoverFallbackIds,
-                    maxSongsPerPlaylist = HomeLocalPlaylistCoverCandidateLimit
-                )
-            }
-        }
-    }
+    val localPlaylistUsageLookup by rememberLocalPlaylistUsageLookup(usageEntries, localPlaylists, localPlaylistSnapshotVersion)
 
     if (localPlaylistsReady) {
         SyncLocalUsageCards(usageEntries, localPlaylists, localPlaylistSnapshotVersion, downloadedSongs, downloadedPlaybackCoverCandidates)
     }
 
-    val titleOptions = listOf(
-        stringResource(CoreCommonR.string.app_name),
-        stringResource(CoreCommonR.string.home_title_brand_loud),
-        stringResource(CoreCommonR.string.home_title_brand_wave),
-        stringResource(CoreCommonR.string.home_title_brand_call)
-    ).distinct()
-    val titleSeed = rememberSaveable { (0..Int.MAX_VALUE).random() }
-    val appBarTitle = titleOptions[titleSeed % titleOptions.size]
+    val appBarTitle = rememberHomeTitle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         state = topAppBarState,
         // 松手吸附到完全展开或完全收起, 半折叠时大标题会被裁成一道残影; 临界阻尼不回弹
