@@ -14,7 +14,6 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import moe.ouom.neriplayer.mod.audio.ModSongs
-import moe.ouom.neriplayer.mod.audio.PackedPictures
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.SvgPath
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
@@ -25,6 +24,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.pack.PackedPictures
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.ui.ModColors
 

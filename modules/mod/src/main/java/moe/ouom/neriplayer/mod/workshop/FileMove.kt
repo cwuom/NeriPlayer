@@ -1,5 +1,8 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.workshop
 
+import moe.ouom.neriplayer.mod.authoring.ScriptImport
+import moe.ouom.neriplayer.mod.authoring.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.ScriptScanner
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths
 

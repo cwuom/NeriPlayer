@@ -7,9 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModSongs
-import moe.ouom.neriplayer.mod.audio.PackedPictures
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.pack.PackedPictures
 import moe.ouom.neriplayer.mod.page.BlockFields.Companion.LONG_CHARS
 import moe.ouom.neriplayer.mod.store.InstalledMod
 

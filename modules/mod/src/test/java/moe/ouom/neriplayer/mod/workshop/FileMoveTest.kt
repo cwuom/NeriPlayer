@@ -1,5 +1,6 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.workshop
 
+import moe.ouom.neriplayer.mod.authoring.manual.CodeBlocks
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import org.junit.Assert.assertEquals

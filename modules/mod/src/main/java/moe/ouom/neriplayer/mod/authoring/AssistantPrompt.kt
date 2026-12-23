@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
+import moe.ouom.neriplayer.mod.authoring.manual.CodeBlocks
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk

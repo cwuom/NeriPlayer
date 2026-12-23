@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.workshop
 
-import moe.ouom.neriplayer.mod.authoring.CodeBlocks
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModIdentity
 import moe.ouom.neriplayer.mod.authoring.ModStarter
@@ -12,6 +11,7 @@ import moe.ouom.neriplayer.mod.authoring.icon.SvgProblem
 import moe.ouom.neriplayer.mod.authoring.manual.ApiGroup
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
+import moe.ouom.neriplayer.mod.authoring.manual.CodeBlocks
 
 /** 一份随时能读的资料，[read] 到真正要看时才去读 */
 class WorkshopDocument internal constructor(
