@@ -120,8 +120,9 @@ class ModCrashWatchTest {
         withContext(Dispatchers.IO) { writing.await() }
         val second = async(Dispatchers.IO) { ModCrashWatch.join(ModWork.Sound, setOf("a.b")).let { files.clues?.active } }
         delay(50)
-        assertFalse("the file is not there yet", second.isCompleted)
+        val early = second.isCompleted
         go.countDown()
+        assertFalse("the file is not there yet", early)
         assertEquals(mapOf(ModWork.Sound to setOf("a.b")), second.await())
         first.join()
     }
