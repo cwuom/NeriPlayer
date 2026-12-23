@@ -111,7 +111,8 @@ class ModExamplesTest {
             val script = example(file.name).substringAfter("*/")
             if (mod.manifest.kind == ModKind.Lx) continue
             mod.manifest.requestedPermissions.forEach { permission ->
-                assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission) in script)
+                val snackbar = permission == ModPermission.Toast && "neri.ui.snackbar(" in script
+                assertTrue("${file.name} never uses ${permission.id}", snackbar || usage.getValue(permission) in script)
             }
             mod.manifest.settings.forEach { setting ->
                 val use = if (setting.type == ModSettingType.Button) "onClick" else "get"
@@ -701,7 +702,8 @@ class ModExamplesTest {
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
             ModPermission.DownloadsWrite to "neri.downloads.delete",
-            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button("
+            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button(",
+            ModPermission.Home to "neri.ui.home("
         )
     }
 }
