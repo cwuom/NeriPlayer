@@ -651,7 +651,7 @@
     },
     {
      "name": "neri.audio.listenState",
-     "more": "{{reason 是 idle（脚本没有在听）、paused、background、casting 或 unsupported（声音没有经过应用，例如交给芯片解码）。刚开始听的一小会儿也可能是 unsupported。|reason is idle (the script is not listening), paused, background, casting or unsupported (the sound does not pass through the app, for example because a chip decodes it). You may also see unsupported for a moment after starting.}}",
+     "more": "{{reason 是 idle（脚本没有在听）、paused、background、casting、unsupported（声音没有经过应用，例如交给芯片解码）或 failed（函数一直出错，应用不再送了，停下来重新听就会再开始）。刚开始听的一小会儿也可能是 unsupported。|reason is idle (the script is not listening), paused, background, casting, unsupported (the sound does not pass through the app, for example because a chip decodes it) or failed (your function kept failing and the app stopped sending, stop and listen again to restart). You may also see unsupported for a moment after starting.}}",
      "code": "const { live, reason } = await neri.audio.listenState()\nconsole.log(live, reason)",
      "run": true
     }
@@ -682,7 +682,7 @@
     },
     {
      "name": "neri.audio.state",
-     "more": "{{reason 是没有起作用的原因：none 没有声明，permission 没有权限，full 几个模组加起来太多，idle 没有在播放，offload 声音还由芯片直接解码、马上会换过来，usb 正在用 USB 独占或比特完美输出，cast 正在投放，format 这种格式处理不了，overload 太占处理器已经关掉，unavailable 设备不支持。|reason says why it is not working: none nothing declared, permission not granted, full too many nodes from all mods, idle nothing is playing, offload the chip still decodes by itself and will change over soon, usb exclusive or bit-perfect USB output, cast playing on another device, format cannot be handled, overload switched off because it took too much processor time, unavailable on this device.}}",
+     "more": "{{reason 是没有起作用的原因：none 没有声明，permission 没有权限，full 几个模组加起来太多，idle 没有在播放，starting 刚交给播放器还在准备，offload 声音还由芯片直接解码、马上会换过来，usb 正在用 USB 独占或比特完美输出，cast 正在投放，format 这种格式处理不了，overload 太占处理器已经关掉，unavailable 设备不支持。|reason says why it is not working: none nothing declared, permission not granted, full too many nodes from all mods, idle nothing is playing, starting the player is getting ready, offload the chip still decodes by itself and will change over soon, usb exclusive or bit-perfect USB output, cast playing on another device, format cannot be handled, overload switched off because it took too much processor time, unavailable on this device.}}",
      "code": "neri.audio.chain([{ type: 'width', width: 1.3, monoBelow: 120 }])\n\nneri.menu({\n  id: 'check',\n  title: '{{声音效果怎么样了|Check the sound effects}}',\n  onClick: async () => {\n    const { active, reason, cpu } = await neri.audio.state()\n    neri.ui.toast(active ? `{{正在处理|Working}}, ${cpu.toFixed(1)}%` : `{{没有起作用|Not working}}: ${reason}`)\n  },\n})"
     },
     {

@@ -567,7 +567,7 @@
     ]},
     "AudioState": {"members": [
       {"name": "active", "zh": "现在有没有起作用", "en": "Whether it is working right now"},
-      {"name": "reason", "values": ["none", "permission", "full", "idle", "offload", "usb", "cast", "format", "overload", "unavailable"], "zh": "没有起作用的原因，起作用时是 null", "en": "Why it is not working, null when it is"},
+      {"name": "reason", "values": ["none", "permission", "full", "idle", "starting", "offload", "usb", "cast", "format", "overload", "unavailable"], "zh": "没有起作用的原因，起作用时是 null", "en": "Why it is not working, null when it is"},
       {"name": "cpu", "zh": "占用一个处理器核心的百分之几", "en": "Percent of one processor core in use"},
       {"name": "reduction", "zh": "最后的保护压低了多少 dB", "en": "How many dB the final protection takes away"},
       {"name": "nodes", "shape": "AudioNode[]", "zh": "每个环节实际使用的参数", "en": "The parameters each node really uses"},
@@ -716,7 +716,7 @@
     ]},
     "SoundState": {"members": [
       {"name": "live", "zh": "现在听不听得到", "en": "Whether it can be heard now"},
-      {"name": "reason", "values": ["idle", "paused", "background", "casting", "unsupported"], "zh": "听不到的原因，听得到时是 null", "en": "Why it cannot be heard, null when it can"}
+      {"name": "reason", "values": ["idle", "paused", "background", "casting", "unsupported", "failed"], "zh": "听不到的原因，听得到时是 null", "en": "Why it cannot be heard, null when it can"}
     ]},
     "ResolveInput": {"members": [
       {"name": "song", "shape": "Song", "zh": "要播放的歌", "en": "The song to play"},

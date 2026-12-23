@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.live
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.broker.Operation
 import moe.ouom.neriplayer.mod.broker.flag
+import moe.ouom.neriplayer.mod.broker.whole
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModLiveSpec
 import moe.ouom.neriplayer.mod.runtime.ModCallException
@@ -35,8 +37,8 @@ internal class ModLiveFeed(
     private data class Listening(val spec: ModLiveSpec, val sha256: String, val activatedAt: Long)
 
     val all: Map<String, Operation> = mapOf(
-        "audio.listenState" to Operation(ModPermission.AudioRead) { _, input ->
-            val state = sound.state(input.flag("background"))
+        "audio.listenState" to Operation(ModPermission.AudioRead) { mod, input ->
+            val state = if (stopped[mod.id] == input.whole("listener").toInt()) ModLiveState.Failed else sound.state(input.flag("background"))
             buildJsonObject {
                 put("live", state == ModLiveState.Live)
                 put("reason", state.reason?.let(::JsonPrimitive) ?: JsonNull)
@@ -44,12 +46,20 @@ internal class ModLiveFeed(
         }
     )
 
+    /** 不再给哪些模组送，记着是它的第几次听。脚本停下来重新听就是新的一次 */
+    private val stopped = ConcurrentHashMap<String, Int>()
+
     suspend fun follow(mods: Flow<List<InstalledMod>>): Unit = coroutineScope {
         val jobs = HashMap<String, Pair<Listening, Job>>()
         mods.map(::listening).distinctUntilChanged().collect { wanted ->
-            jobs.entries.removeAll { (id, running) -> (wanted[id] != running.first).also { if (it) running.second.cancel() } }
+            jobs.entries.removeAll { (id, running) -> (wanted[id] != running.first).also { if (it) end(id, running.second) } }
             wanted.filterKeys { it !in jobs }.forEach { (id, listening) -> jobs[id] = listening to launch { feed(id, listening.spec) } }
         }
+    }
+
+    private fun end(modId: String, job: Job) {
+        job.cancel()
+        stopped.remove(modId)
     }
 
     private fun listening(mods: List<InstalledMod>): Map<String, Listening> =
@@ -63,7 +73,7 @@ internal class ModLiveFeed(
             sound.listen(spec) { frame ->
                 try {
                     // 听着就要一直占着声音和脚本，不会结束的那一帧不能永远等下去
-                    withTimeoutOrNull(PATIENCE_MILLIS) { deliver(modId, frame.toJson()) }
+                    withTimeoutOrNull(PATIENCE_MILLIS) { deliver(modId, addressed(frame, spec)) }
                         ?: throw GaveUp("one frame was not finished within ${PATIENCE_MILLIS / 60_000} minutes")
                     failures = 0
                 } catch (error: IOException) {
@@ -73,9 +83,13 @@ internal class ModLiveFeed(
                 }
             }
         } catch (end: GaveUp) {
+            stopped[modId] = spec.listener
             log(modId, "audio.listen stopped: ${end.message}")
         }
     }
+
+    /** 写明是送给第几次听的，路上换了人听，脚本就不收 */
+    private fun addressed(frame: ModLiveFrame, spec: ModLiveSpec) = JsonObject(frame.toJson() + ("listener" to JsonPrimitive(spec.listener)))
 
     private fun lineOf(error: IOException) = (error as? ModCallException)?.place.orEmpty()
 
