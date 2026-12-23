@@ -40,7 +40,7 @@
   }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
-    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
@@ -652,11 +652,13 @@
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
       session: () => call('account.session'),
-      /** { name, at, expired }，未登录时为 null */
+      /** { name, at, expired, avatarUrl, detail, badge, expiresAt }，未登录时为 null */
       state: () => call('account.state'),
+      /** 换掉账号卡片上的 avatarUrl、detail、badge 或 expiresAt，没写的那几项不变 */
+      update: sources.update,
       /** 立即续一次，返回新的 session */
       renew: sources.renew,
-      /** 抛出它，应用会先续期再重试一次，create、add 和 remove 只续期不重试 */
+      /** 抛出它，应用会先续期再重试一次，create、add 和 comment 这些写进去的只续期不重试 */
       expired: sources.expired,
       /** 带着有效的 session 做一件事，失效时自动续期重试。音源的方法本来就是这样，菜单和事件里才需要它 */
       use: (run) => sources.signedIn(async () => requireFunction(run, 'run')(await call('account.session')))(),

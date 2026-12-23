@@ -35,6 +35,7 @@ neri.account.state
 neri.account.renew
 neri.account.use
 neri.account.expired
+neri.account.update
 neri.platform
 neri.platform.list
 neri.platform.playlists
@@ -204,11 +205,27 @@ feature source.explore
 feature source.create
 feature source.add
 feature source.remove
+feature source.rename
+feature source.delete
+feature source.like
+feature source.liked
+feature source.save
+feature source.savedAlbums
+feature source.savedArtists
+feature source.comments
+feature source.comment
+feature source.likeComment
+feature source.link
+feature source.open
+feature source.similar
+feature source.radio
+feature source.played
 feature source.login
 feature source.login.qr
 feature source.login.web
 feature source.login.refresh
 feature account.renew
+feature account.update
 feature platform
 feature songs.closest
 feature every

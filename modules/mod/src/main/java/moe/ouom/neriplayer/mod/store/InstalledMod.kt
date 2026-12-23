@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.store
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModManifest
@@ -50,6 +51,9 @@ data class InstalledMod(
     val accountAt: Long = 0L,
     /** 续不上了，要用户重新登录一次 */
     val accountExpired: Boolean = false,
+    val accountCard: ModAccountCard = ModAccountCard(),
+    /** 用户打开了的同步，见 [moe.ouom.neriplayer.mod.source.ModSync] */
+    val synced: Set<String> = emptySet(),
     val lxMode: LxMode = LxMode.Fallback,
     /** 随应用附带，不能卸载；改过源码后 [edited] 为 true，可以恢复原版 */
     val bundled: Boolean = false,
