@@ -106,6 +106,9 @@ internal class SongEditStore(private val context: LibraryContext) {
         }.toMap()
     }
 
+    /** 平台给的歌换成改过的样子 */
+    fun decorate(songs: List<Song>): List<Song> = if (renamed.value.isEmpty()) songs else songs.map(::decorate)
+
     fun decorate(song: Song): Song = renamed.value[song.key]?.let { edit ->
         song.copy(title = edit.title ?: song.title, artist = edit.artist ?: song.artist, coverUrl = edit.coverUrl ?: song.coverUrl)
     } ?: song
@@ -116,29 +119,60 @@ internal class SongEditStore(private val context: LibraryContext) {
     suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
         ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: song
 
+    /** 这些歌里改过的，连同改之前的样子 */
+    suspend fun stored(keys: Collection<String>): Map<String, StoredEdit> = context.database.use {
+        val edited = editedKeys()
+        keys.filter { it in edited }.mapNotNull { key -> storedEdit(key)?.let { key to it } }.toMap()
+    }
+
     /** 返回改过之后的歌。[isQuiet] 时界面不跟着刷新，用在一次改很多首的时候 */
     suspend fun save(song: Song, edit: SongEdit, isQuiet: Boolean = false): Song {
-        val write: Database.Session.() -> Song = {
-            val before = storedEdit(song.key)
-            val changesLyrics = !(before?.edit ?: SongEdit()).sameLyrics(edit)
-            val stored = StoredEdit(
-                edit = edit,
-                title = before?.title ?: song.title, artist = before?.artist ?: song.artist,
-                coverUrl = if (before == null) song.coverUrl else before.coverUrl,
-                lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L
-            )
-            val result = stored.applyTo(song)
-            putEdit(song.key, stored)
-            saveSongs(listOf(result))
-            writeEditToRows(song.key, stored)
-            val time = context.now()
-            execute("UPDATE playlists SET updated_at = ? WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", time, song.key)
-            result
-        }
-        val updated = if (isQuiet) context.editQuietly(write) else context.edit(write)
-        // 只动了歌词的不用管，动了也只换这一首：整张歌单一起补时，每首都重读全部歌词太慢
-        renamed.update { if (edit.hasInfo) it + (song.key to SongEdit(edit.title, edit.artist, edit.coverUrl)) else it - song.key }
+        val updated = context.editQuietly { write(song, edit, storedEdit(song.key)).also { touchPlaylists(listOf(song)) } }
+        remember(mapOf(song.key to edit))
+        if (!isQuiet) context.notifyChanged()
         return updated
+    }
+
+    /** 一批歌一起写，全部写完界面才刷新一次。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
+    suspend fun saveAll(songs: List<Song>, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
+        val saved = LinkedHashMap<String, SongEdit>()
+        val updated = context.editQuietly {
+            songs.map { song ->
+                val before = storedEdit(song.key)
+                val edit = change(song, before)
+                saved[song.key] = edit
+                write(song, edit, before)
+            }.also { touchPlaylists(songs) }
+        }
+        // 界面一刷新就会来问改过的歌名，要先记好
+        remember(saved)
+        context.notifyChanged()
+        return updated
+    }
+
+    private fun Database.Session.write(song: Song, edit: SongEdit, before: StoredEdit?): Song {
+        val changesLyrics = !(before?.edit ?: SongEdit()).sameLyrics(edit)
+        val stored = StoredEdit(
+            edit = edit,
+            title = before?.title ?: song.title, artist = before?.artist ?: song.artist,
+            coverUrl = if (before == null) song.coverUrl else before.coverUrl,
+            lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L
+        )
+        val result = stored.applyTo(song)
+        putEdit(song.key, stored)
+        saveSongs(listOf(result))
+        writeEditToRows(song.key, stored)
+        return result
+    }
+
+    private fun Database.Session.touchPlaylists(songs: List<Song>) {
+        val time = context.now()
+        executeEach("UPDATE playlists SET updated_at = ? WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", songs) { arrayOf(time, it.key) }
+    }
+
+    /** 只动了歌词的不用管，动了也只换这几首：整张歌单一起补时，每首都重读全部歌词太慢 */
+    private fun remember(edits: Map<String, SongEdit>) = renamed.update { known ->
+        known - edits.keys + edits.filterValues { it.hasInfo }.mapValues { (_, edit) -> SongEdit(edit.title, edit.artist, edit.coverUrl) }
     }
 }
 

@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
+import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
 
 /** 在“歌词来源”里能选的偏好 */
@@ -90,6 +91,9 @@ internal class LyricsRepository(
 
     /** 和安卓同一套打分，批量补全用 */
     suspend fun match(request: EditableLyricMatchRequest): List<RankedEditableLyricMatch> = finder.search(request)
+
+    /** 批量补全歌曲信息时，到哪里找歌和歌词 */
+    val songs: SongCompletionSources get() = finder.songs
 
     /** 手上已经有的歌词：改过的、旁边的 [sidecar] 文件，或者以前取过的。不联网，没有时返回空 */
     suspend fun saved(song: Song, sidecar: String?): LyricTexts? = withContext(Dispatchers.Default) {

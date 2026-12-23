@@ -230,6 +230,11 @@ class MusicCore internal constructor(
     /** 给一整张歌单的文件补歌词和封面 */
     val curation: SongCuration = SongCuration(scope, library, lyricsRepository, edits, libraryContext::notifyChanged) { player.state.value.song?.key }
 
+    /** 给一整张列表的在线歌曲补歌名、歌手、封面和歌词 */
+    val completion: SongCompleter = SongCompleter(
+        scope, library, edits, lyricsRepository.songs, prefersWordTimed = { lyricsRepository.preferences.prefersWordTimed }
+    ) { songs -> withContext(mainDispatcher) { player.updateSongs(songs) } }
+
     /** 听着歌声给歌词补上逐字时间 */
     val wordTimings: WordTimings = WordTimings(database, libraryContext.now)
 
@@ -898,6 +903,9 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun forgetRecent(item: RecentCollection) = guarded { collections.forgetRecent(item) }
+
+    /** 平台列表里给的是原始信息，换成这台设备上改过的歌名、歌手和封面 */
+    fun asSaved(songs: List<Song>): List<Song> = edits.decorate(songs)
 
     /** 喜欢、歌单、本地和下载合在一起，再按歌手、专辑和文件夹归类 */
     @Throws(NeriException::class, CancellationException::class)
