@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.kmp.lan.LanOutput
 import moe.ouom.neriplayer.kmp.lan.LanOutputListener
 import moe.ouom.neriplayer.kmp.lan.LanPlatform
 import moe.ouom.neriplayer.kmp.lan.LanSound
+import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.LyricLine
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -162,11 +163,12 @@ class LanTogetherTest {
         /** 给真的设备听的，要是能放的文件 */
         var audio: File? = null
         val opened = mutableListOf<String>()
-        val covers = File(folder, "covers")
+        val covers = File(folder, ROOM_COVERS)
+        val library = Device(name) { 1_790_000_000_000L }.library
         /** 界面那边的能力只能在主线程用，从别处来的在应用里会直接崩溃 */
         val strays = mutableListOf<String>()
         val together: LanTogether = LanTogether(
-            scope, player, Device(name) { 1_790_000_000_000L }.library, resolve = ::resolve,
+            scope, player, library, resolve = ::resolve,
             loadLyrics = { song, _ -> Lyrics(listOf(LyricLine("第一句 ${song.id}", 1_000, 3_000, translation = "first")), isSynced = true) },
             isInCloudRoom = { isInCloud }, deviceName = name, coverDirectory = covers
         ) {}
@@ -389,10 +391,54 @@ class LanTogetherTest {
 
     /** 成员的界面一进房就会来要队列里的小封面，这时房主那边是后台线程在应答 */
     @Test
-    fun guestsAskTheHostForQueueCovers() = rooms(songs = songs(3).map { it.copy(coverUrl = "https://example.invalid/cover/${it.id}.jpg") }) { host, guest ->
+    fun guestsAskTheHostForQueueCovers() = rooms(songs = songs(3).map { it.copy(coverUrl = "https://p1.music.126.net/cover/${it.id}.jpg") }) { host, guest ->
         connect(host, guest)
-        val cover = guest.act { guest.together.thumbnail("https://example.invalid/cover/${host.queue.first()}.jpg") }
+        val cover = guest.act { guest.together.thumbnail("https://p1.music.126.net/cover/${host.queue.first()}.jpg") }
         assertContentEquals(PNG, File(assertNotNull(cover).removePrefix("file://")).readBytes())
+    }
+
+    /** 房间只记得有哪些歌，关掉以后房主还能把随机的顺序还原，也还知道是从哪张歌单来的 */
+    @Test
+    fun hostKeepsTheOriginalOrderAfterTheRoom() = rooms { host, _ ->
+        host.act { host.player.play(songs(6), 2, shuffle = true, playlistId = 7) }
+        open(host)
+        host.act { host.player.append(listOf(song("20"))) }
+        host.waitUntil("加进房间") { "20" in host.queue }
+        host.act { host.together.leave() }
+        host.waitUntil("关掉房间") { !host.state.isActive }
+        val queue = host.act { host.player.current.queue }
+        assertEquals(7, queue.playlistId)
+        assertTrue(queue.shuffled)
+        host.act { host.player.toggleShuffle() }
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "20"), host.queue)
+        assertEquals("3", host.song)
+    }
+
+    @Test
+    fun editedNamesStayInTheRoomAndInTheOwnQueue() = rooms { host, guest ->
+        guest.act { guest.player.play(songs(2), 0, shuffle = false) }
+        connect(host, guest)
+        guest.act { guest.player.updateSong(song("2").copy(title = "改过的名字")) }
+        assertEquals("改过的名字", guest.title)
+        // 房间再发来一次队列，也不会变回去
+        host.act { host.player.append(listOf(song("30"))) }
+        guest.waitUntil("新加的歌") { "30" in guest.queue }
+        assertEquals("改过的名字", guest.title)
+        guest.act { guest.together.leave() }
+        guest.waitUntil("回到自己的队列") { !guest.state.isActive && guest.queue == listOf("1", "2") }
+        assertEquals("改过的名字", guest.player.current.queue.songs[1].title)
+    }
+
+    @Test
+    fun savedSettingsSurviveOpeningTheLobbyFirst() = runBlocking {
+        val phone = Phone("手机", 200_000)
+        phone.library.setValue("lan_together", """{"name":"小明","nudgeMs":120,"rules":{"queue":false}}""")
+        phone.act { phone.together.search() }
+        assertEquals("小明", phone.act { phone.together.load() })
+        phone.waitUntil("上次调好的偏移") { phone.state.nudgeMs == 120 && !phone.state.rules.queue }
+        phone.act { phone.together.stopSearching() }
+        phone.player.close()
+        phone.scope.cancel()
     }
 
     @Test

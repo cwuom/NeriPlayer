@@ -73,11 +73,21 @@ internal fun Database.Session.saveSongs(songs: List<Song>) {
 
 internal fun Database.Session.writeSongRow(song: Song) = writeSongRows(listOf(song))
 
+/** 局域网房间里的封面放在缓存的这个文件夹里，离开房间就删 */
+internal const val ROOM_COVERS = "lan-covers"
+
+/** 房间给的封面存进库里就成了一张打不开的图。库里本来有封面的留着原来那张 */
+private fun Database.Session.withoutRoomCover(song: Song): Song {
+    val cover = song.coverUrl
+    if (cover == null || !cover.startsWith("file://") || "/$ROOM_COVERS/" !in cover) return song
+    return song.copy(coverUrl = query("SELECT payload FROM songs WHERE song_key = ?", song.key, map = ::readSong).firstOrNull()?.coverUrl)
+}
+
 private fun Database.Session.writeSongRows(songs: List<Song>) = executeEach(
     "INSERT INTO songs(song_key, platform, title, artist, album, payload) VALUES (?, ?, ?, ?, ?, ?) " +
         "ON CONFLICT(song_key) DO UPDATE SET title = excluded.title, artist = excluded.artist, " +
         "album = excluded.album, payload = excluded.payload",
-    songs, ::songRow
+    songs.map { withoutRoomCover(it) }, ::songRow
 )
 
 /** 从其他设备同步来的歌只补缺；本机存的可能带着歌手和专辑链接，更完整 */

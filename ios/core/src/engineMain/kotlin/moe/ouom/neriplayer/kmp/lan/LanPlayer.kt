@@ -569,6 +569,7 @@ internal class LanPlayer(
 
         override fun setRepeat(mode: RepeatMode) { queue?.setMode(repeat = mode.toRoom()) }
         override fun setShuffled(isOn: Boolean) { queue?.setMode(shuffled = isOn) }
+        override fun refresh(songs: List<Song>) = songs.forEach(this@LanPlayer.songs::replace)
 
         override fun interrupt() = audioFailure("AUDIO_SUSPENDED")
         override fun sleep() = audioFailure("SLEEP_TIMER")

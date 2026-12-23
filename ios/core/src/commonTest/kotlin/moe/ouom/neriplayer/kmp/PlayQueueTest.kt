@@ -121,4 +121,19 @@ class PlayQueueTest {
         assertEquals(1, shuffled.songs.size)
         assertEquals(listOf(shuffled.current!!.key), shuffled.naturalOrder)
     }
+
+    @Test
+    fun leavingARoomPicksUpWhereTheQueueCameFrom() {
+        val before = five.copy(playlistId = 9).shuffle(Random(1))
+        // 房间里删了一首、加了一首
+        val room = PlayQueue(songs = before.songs.filter { it.id != "4" } + song("9"), index = 0, shuffled = true)
+        val after = room.continuing(before)
+        assertEquals(9, after.playlistId)
+        assertEquals(listOf("1", "2", "3", "5", "9"), after.unshuffle().ids())
+        // 在房间里才打开随机的，原来的顺序就是进去之前的
+        assertEquals(listOf("1", "2", "3", "5", "9"), room.continuing(five).unshuffle().ids())
+        // 换过一批歌就不是那张歌单了
+        val other = PlayQueue(songs = listOf(song("1"), song("7"), song("8")), index = 1)
+        assertEquals(other, other.continuing(before))
+    }
 }

@@ -279,4 +279,14 @@ class LibraryStoreTest {
         assertEquals("", index.albums.single { it.songCount == 1 && it.artist.isEmpty() }.name, "没写专辑的单独一组")
         assertTrue(index.artists.any { it.name == "丁" })
     }
+
+    /** 局域网房间里的封面离开就删了，存进来只会是一张打不开的图 */
+    @Test
+    fun roomCoversAreNeverSaved() = runTest {
+        val store = store()
+        store.recordPlay(song("1").copy(coverUrl = "https://p1.music.126.net/a.jpg"))
+        for (id in listOf("1", "2")) store.recordPlay(song(id).copy(coverUrl = "file:///var/caches/lan-covers/$id.png"))
+        val covers = store.recentlyPlayed(10).associate { it.song.id to it.song.coverUrl }
+        assertEquals(mapOf("1" to "https://p1.music.126.net/a.jpg", "2" to null), covers)
+    }
 }

@@ -31,6 +31,9 @@ internal interface PlaybackDirector {
     fun setRepeat(mode: RepeatMode)
     fun setShuffled(isOn: Boolean)
 
+    /** 这些歌的歌名或封面改了 */
+    fun refresh(songs: List<Song>)
+
     /** 来电、拔耳机：这台设备必须马上停 */
     fun interrupt()
 

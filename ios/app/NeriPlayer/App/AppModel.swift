@@ -164,6 +164,8 @@ final class AppModel {
             return
         }
         knownFavorites = try? await core.localFavoriteKeys()
+        // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
+        await lan.load()
         isReady = true
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()

@@ -26,6 +26,7 @@ import platform.darwin.dispatch_source_create
 import platform.darwin.dispatch_source_set_cancel_handler
 import platform.darwin.dispatch_source_set_event_handler
 import platform.posix.AF_INET6
+import platform.posix.EADDRINUSE
 import platform.posix.EAGAIN
 import platform.posix.ECONNABORTED
 import platform.posix.EINTR
@@ -40,6 +41,8 @@ import platform.posix.MSG_DONTWAIT
 import platform.posix.O_NONBLOCK
 import platform.posix.SHUT_RDWR
 import platform.posix.SHUT_WR
+import platform.posix.SIGPIPE
+import platform.posix.SIG_IGN
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_NOSIGPIPE
@@ -54,13 +57,16 @@ import platform.posix.getsockname
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.setsockopt
+import platform.posix.signal
 import platform.posix.sockaddr_in6
 import platform.posix.socket
 import platform.posix.socklen_tVar
 import platform.posix.strerror
 import platform.posix.timeval
+import platform.posix.usleep
 
-class InetSocketAddress(val port: Int)
+private const val PORT_TRIES = 25
+private const val PORT_RETRY_US = 20_000u
 
 internal fun socketFailure(action: String): SocketException = SocketException("$action: ${strerror(errno)?.toKString() ?: errno}")
 
@@ -191,6 +197,9 @@ internal class Listener(
     fun close() = dispatch_source_cancel(source)
 
     private companion object {
+        // 对方在我们接手之前就掐断的连接，关不掉“写不出去就结束进程”那个选项，只能整个进程都不理这个信号
+        init { signal(SIGPIPE, SIG_IGN) }
+
         /** 双栈的端口上，IPv4 地址写成 ::ffff:a.b.c.d */
         fun mapped(host: String): ByteArray {
             val parts = host.split('.').map { it.toIntOrNull()?.takeIf { part -> part in 0..255 } ?: throw SocketException("bad address") }
@@ -214,7 +223,12 @@ internal class Listener(
                     sin6_port = (port shl 8 or (port shr 8) and 0xffff).toUShort()
                     octets?.forEachIndexed { index, octet -> sin6_addr.__u6_addr.__u6_addr8[index] = octet.toUByte() }
                 }
-                if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in6>().convert()) == 0 && listen(fd, 32) == 0) return fd
+                repeat(PORT_TRIES) {
+                    if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in6>().convert()) == 0 && listen(fd, 32) == 0) return fd
+                    // 刚停下的那个在别的队列上关，晚一点点才真的让出端口
+                    if (port == 0 || errno != EADDRINUSE) throw socketFailure("listen").also { platform.posix.close(fd) }
+                    usleep(PORT_RETRY_US)
+                }
             }
             throw socketFailure("listen").also { platform.posix.close(fd) }
         }

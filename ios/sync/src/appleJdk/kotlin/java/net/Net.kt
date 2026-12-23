@@ -109,6 +109,8 @@ object IDN {
 }
 
 class InetSocketAddress private constructor(val hostString: String, val port: Int) {
+    constructor(port: Int) : this("0.0.0.0", port)
+
     companion object {
         fun createUnresolved(host: String, port: Int): InetSocketAddress = InetSocketAddress(host, port)
     }

@@ -79,7 +79,8 @@ private extension AppModel {
         }
         if phase == .active {
             surfaces?.refreshWidgets()
-            Task { await dataServer.resume() }
+            // 只是拉了一下控制中心的话端口还在，重开会打断正在问的工具
+            if wasInBackground { Task { await dataServer.resume() } }
             surfaces?.updateActivity()
             if isReady { core.sync.syncIfStale() }
             checkFiles()

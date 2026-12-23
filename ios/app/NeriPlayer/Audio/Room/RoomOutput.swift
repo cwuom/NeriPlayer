@@ -8,7 +8,7 @@ import os
 final class RoomOutput: LanOutput {
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "room")
 
-    private let player = AVPlayer()
+    private var player = AVPlayer()
     private let listener: any LanOutputListener
     /// 成员从房主那里取来的声音临时放在这里，和听歌缓存分开
     private let cache: StreamCache
@@ -29,15 +29,7 @@ final class RoomOutput: LanOutput {
 
     init(listener: any LanOutputListener, cache: StreamCache, network: StreamNetwork, claimSession: @escaping () async -> Bool, onClosed: @escaping () -> Void) {
         (self.listener, self.cache, self.network, self.claimSession, self.onClosed) = (listener, cache, network, claimSession, onClosed)
-        #if targetEnvironment(simulator)
-        player.isMuted = !UserDefaults.standard.bool(forKey: "simulatorSound")
-        #endif
-        player.allowsExternalPlayback = false
-        // 什么时候开始由房间定，播放器不能自己多等一会儿
-        player.automaticallyWaitsToMinimizeStalling = false
-        player.sourceClock = CMClockGetHostTimeClock()
-        player.actionAtItemEnd = .pause
-        observations = [player.observe(\.timeControlStatus) { [weak self] _, _ in DispatchQueue.main.async { self?.statusChanged() } }]
+        configure()
         let center = NotificationCenter.default
         tokens = [
             center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
@@ -49,9 +41,32 @@ final class RoomOutput: LanOutput {
                 MainActor.assumeIsolated { self?.stalled(item) }
             },
             center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.fail() }
+                MainActor.assumeIsolated { self?.rebuild() }
             }
         ]
+    }
+
+    private func configure() {
+        #if targetEnvironment(simulator)
+        player.isMuted = !UserDefaults.standard.bool(forKey: "simulatorSound")
+        #endif
+        player.allowsExternalPlayback = false
+        // 什么时候开始由房间定，播放器不能自己多等一会儿
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.sourceClock = CMClockGetHostTimeClock()
+        player.actionAtItemEnd = .pause
+        observations = [player.observe(\.timeControlStatus) { [weak self] _, _ in DispatchQueue.main.async { self?.statusChanged() } }]
+    }
+
+    /// 系统的声音服务重启过，之前的播放器再也放不出声，要换一个新的
+    private func rebuild() {
+        let (volume, hadSound) = (player.volume, item != nil)
+        observations.forEach { $0.invalidate() }
+        clear()
+        player = AVPlayer()
+        player.volume = volume
+        configure()
+        if hadSound { listener.onOutputFailed() }
     }
 
     // MARK: 准备

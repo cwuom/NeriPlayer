@@ -16,6 +16,8 @@ final class LanModel {
     @ObservationIgnored private var subscriptions: [NeriCore.Subscription] = []
     @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var stay = UIBackgroundTaskIdentifier.invalid
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var isSearching = false
     @ObservationIgnored var onNotice: ((LocalizedStringResource, String) -> Void)?
     /// 房主给的歌词换了一份
     @ObservationIgnored var onLyricsChanged: (() -> Void)?
@@ -52,8 +54,10 @@ final class LanModel {
         if subscriptions.count < 2 {
             subscriptions.append(core.observeNearby { [weak self] rooms in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.nearby = rooms } } })
         }
+        isSearching = true
         core.search()
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        isSearching = false
         core.stopSearching()
     }
 
@@ -81,8 +85,13 @@ final class LanModel {
     func sceneChanged(_ phase: ScenePhase) {
         guard phase != .inactive else { return }
         isInBackground = phase == .background
+        // 在后台待久了系统会断掉搜索，回来接着找；还在找的话再叫一次没有影响
+        if !isInBackground, isSearching { core.search() }
         stayAwake()
     }
+
+    /// 退出的消息发到每个人手里要一两秒，得在系统收走时间之前留出来
+    private static let farewell: TimeInterval = 6
 
     /// 在后台有声音时系统不会动我们；一暂停就只剩半分钟左右。先向系统要这段时间，还等不到继续就好好退出，不让大家等一台没反应的设备
     private func stayAwake() {
@@ -94,10 +103,23 @@ final class LanModel {
                     self?.release()
                 }
             }
+            leaving = Task { [weak self] in
+                while !Task.isCancelled {
+                    let left = UIApplication.shared.backgroundTimeRemaining - Self.farewell
+                    guard left > 0 else {
+                        // 真的退出来以后，状态一变就会把时间还给系统
+                        self?.core.onSuspending()
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(min(left, 5)))
+                }
+            }
         } else if !needsTime { release() }
     }
 
     private func release() {
+        leaving?.cancel()
+        leaving = nil
         guard stay != .invalid else { return }
         UIApplication.shared.endBackgroundTask(stay)
         stay = .invalid

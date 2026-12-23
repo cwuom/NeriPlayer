@@ -20,6 +20,8 @@ struct DataServerSettings: Codable, Equatable {
     @ObservationIgnored private let vault: KeychainVault
     @ObservationIgnored private var opened: (host: String, port: Int)?
     @ObservationIgnored private var watching: Task<Void, Never>?
+    /// 每停一次加一，正在开的那次开好以后就知道已经不要了
+    @ObservationIgnored private var stops = 0
 
     init(core: ListeningDataServer, vault: KeychainVault = KeychainVault(service: "moe.ouom.neriplayer.listening-data")) {
         (self.core, self.vault) = (core, vault)
@@ -39,15 +41,18 @@ struct DataServerSettings: Codable, Equatable {
         guard address == nil, !isStarting else { return }
         (isStarting, problem) = (true, nil)
         defer { isStarting = false }
+        let run = stops
         guard let host = settings.usbOnly ? ListeningDataServer.companion.LOOPBACK : try? await core.lanAddress(), !host.isEmpty else {
             problem = .offline
             return
         }
+        guard run == stops else { return }
         _ = token
         if await open(host, settings.port), !settings.usbOnly { watch() }
     }
 
     func stop() {
+        stops += 1
         watching?.cancel()
         (watching, opened, address) = (nil, nil, nil)
         core.stop()
@@ -62,11 +67,18 @@ struct DataServerSettings: Codable, Equatable {
     @discardableResult private func open(_ host: String, _ port: Int) async -> Bool {
         // 钥匙串读不出来时给一个谁也不知道的令牌，不能变成不用令牌
         let read: @Sendable () -> String = { [vault] in vault.read(name: "token") ?? UUID().uuidString }
+        let run = stops
         do {
-            address = try await core.start(host: host, port: Int32(port), token: read)
-            opened = (host, port)
+            let ready = try await core.start(host: host, port: Int32(port), token: read)
+            // 开的工夫用户又关了
+            guard run == stops else {
+                core.stop()
+                return false
+            }
+            (address, opened) = (ready, (host, port))
             return true
         } catch {
+            guard run == stops else { return false }
             stop()
             problem = .failed
             return false

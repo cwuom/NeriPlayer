@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.kmp.lan.LanPlatform
 import moe.ouom.neriplayer.kmp.lan.LanPlayer
 import moe.ouom.neriplayer.kmp.lan.embeddedLyrics
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -95,7 +96,7 @@ class LanTogether internal constructor(
     private val loadLyrics: suspend (Song, embedded: String?) -> Lyrics?,
     private val isInCloudRoom: () -> Boolean,
     private val deviceName: String,
-    private val coverDirectory: File = File(Context.cacheDir, "lan-covers"),
+    private val coverDirectory: File = File(Context.cacheDir, ROOM_COVERS),
     private val onJoined: () -> Unit
 ) {
     @Serializable
@@ -105,6 +106,7 @@ class LanTogether internal constructor(
     private val nearby = MutableStateFlow<List<LanNearbyRoom>>(emptyList())
     private val lyricsVersion = MutableStateFlow(0)
     private var saved = Saved()
+    private var isLoaded = false
     private var platform: LanPlatform? = null
     private var room: LanPlayer? = null
 
@@ -200,13 +202,22 @@ class LanTogether internal constructor(
     /** 读出上次用的名字和偏移，返回名字 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun load(): String = guarded {
-        if (room == null) saved = library.value(KEY)?.let { text -> runCatching { LenientJson.decodeFromString(Saved.serializer(), text) }.getOrNull() } ?: Saved()
+        if (!isLoaded) {
+            val stored = library.value(KEY)?.let { text -> runCatching { LenientJson.decodeFromString(Saved.serializer(), text) }.getOrNull() } ?: Saved()
+            // 读的这一会儿里可能已经改过了，以改的为准
+            if (!isLoaded) {
+                saved = stored
+                isLoaded = true
+                room?.session?.restoreNudge(stored.nudgeMs)
+            }
+        }
         if (!state.value.isActive) state.value = state.value.copy(nudgeMs = saved.nudgeMs, rules = saved.rules)
         saved.name.ifBlank { deviceName.take(MAX_NAME) }
     }
 
     private fun change(edit: (Saved) -> Saved) {
         saved = edit(saved)
+        isLoaded = true
         val text = LenientJson.encodeToString(Saved.serializer(), saved)
         scope.launch { runCatching { library.setValue(KEY, text) } }
     }

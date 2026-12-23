@@ -70,6 +70,9 @@ internal class LanSongs {
         return true
     }
 
+    /** 自己这边改了歌名或封面，之后都用新的 */
+    fun replace(song: Song) { tracks[song.key]?.stableKey?.let { if (it in songs) songs[it] = song } }
+
     private fun remember(song: Song, track: ListenTogetherTrack) {
         while (songs.size >= LIMIT) {
             val (key, oldest) = songs.entries.first()
