@@ -132,6 +132,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -325,6 +327,9 @@ fun DetailScreen(
         return
     }
 
+    // 用户存过的歌名和封面盖在模组改的上面，同样只拿来显示和播放
+    val tracks = rememberWithSavedInfo(ui.tracks)
+
     // 下载进度
     var showDownloadManager by remember { mutableStateOf(false) }
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
@@ -362,7 +367,7 @@ fun DetailScreen(
         selectedIds = if (selectedIds.contains(id)) selectedIds - id else selectedIds + id
     }
     fun clearSelection() { selectedIds = emptySet() }
-    fun selectAll() { selectedIds = ui.tracks.map { it.id }.toSet() }
+    fun selectAll() { selectedIds = tracks.map { it.id }.toSet() }
     fun exitSelection() { selectionMode = false; clearSelection();}
 
     // 收藏歌单
@@ -513,22 +518,14 @@ fun DetailScreen(
                                     }
                                 }
 
-                                if (hasDownloadManagerEntry) {
-                                    HapticIconButton(onClick = { showDownloadManager = true }) {
-                                        Icon(
-                                            Icons.Outlined.Download,
-                                            contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                            tint = chrome.topBarContentColor
-                                        )
-                                    }
-                                }
+                                PlaylistToolActions(tracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                             },
                             windowInsets = WindowInsets.statusBars,
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                         )
                     } else {
                         val allSelected =
-                            selectedIds.size == ui.tracks.size && ui.tracks.isNotEmpty()
+                            selectedIds.size == tracks.size && tracks.isNotEmpty()
                         TopAppBar(
                     title = {
                         Text(
@@ -549,7 +546,7 @@ fun DetailScreen(
                                     onClick = {
                                         if (selectedIds.isNotEmpty()) {
                                             val selectedSongs =
-                                                ui.tracks.filter { it.id in selectedIds }
+                                                tracks.filter { it.id in selectedIds }
                                             showDownloadManager = startMissingSongDownloads(context, selectedSongs)
                                             exitSelection()
                                         }
@@ -594,11 +591,11 @@ fun DetailScreen(
                     val searchContext = rememberPlaylistSearchContext()
                     val displayedTracks = rememberPlaylistSearchResults(
                         query = searchQuery,
-                        items = ui.tracks,
+                        items = tracks,
                         tokens = { song -> song.playlistSearchValues(searchContext) },
                         buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
-                    val trackCount = ui.header?.trackCount ?: ui.tracks.size
+                    val trackCount = ui.header?.trackCount ?: tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
                     val trackCountText = pluralStringResource(
                         CoreCommonR.plurals.playlist_meta_song_count,
@@ -636,13 +633,13 @@ fun DetailScreen(
                     }
                     fun playCollection(shuffle: Boolean) {
                         val startIndex = resolvePlaylistPlaybackStartIndex(
-                            songCount = ui.tracks.size,
+                            songCount = tracks.size,
                             shuffleEnabled = shuffle,
-                            randomIndex = if (ui.tracks.isEmpty()) 0 else Random.nextInt(ui.tracks.size)
+                            randomIndex = if (tracks.isEmpty()) 0 else Random.nextInt(tracks.size)
                         )
                         if (startIndex < 0) return
                         PlayerManager.setShuffle(shuffle)
-                        onSongClick(ui.tracks, startIndex)
+                        onSongClick(tracks, startIndex)
                     }
                     val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
 
@@ -698,7 +695,7 @@ fun DetailScreen(
                                     hasCustomBackground = chrome.hasCustomBackground
                                 ) {
                                         PlaylistModernPlaybackActions(
-                                            songCount = ui.tracks.size,
+                                            songCount = tracks.size,
                                             shuffleEnabled = shuffleEnabled,
                                             repeatMode = repeatMode,
                                             onPlayInOrder = { playCollection(shuffle = false) },
@@ -749,7 +746,7 @@ fun DetailScreen(
                             val loadError = ui.error
                             // 状态块
                             when {
-                                ui.loading && ui.tracks.isEmpty() -> {
+                                ui.loading && tracks.isEmpty() -> {
                                     item {
                                         PlaylistModernListItemSurface(
                                             coverUrl = displayCoverUrl,
@@ -770,7 +767,7 @@ fun DetailScreen(
                                     }
                                 }
 
-                                loadError != null && ui.tracks.isEmpty() -> {
+                                loadError != null && tracks.isEmpty() -> {
                                     item {
                                         PlaylistModernListItemSurface(
                                             coverUrl = displayCoverUrl,
@@ -826,7 +823,7 @@ fun DetailScreen(
                                                         "NERI-UI",
                                                         "tap song index=$index id=${item.id}"
                                                     )
-                                                    val full = ui.tracks
+                                                    val full = tracks
                                                     val itemKey = item.stableKey()
                                                     val pos = full.indexOfFirst { it.stableKey() == itemKey }
                                                     if (pos >= 0) onSongClick(full, pos)
@@ -879,7 +876,7 @@ fun DetailScreen(
                         selectedCount = selectedIds.size,
                         onDismissRequest = { showExportSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = ui.tracks
+                            val songs = tracks
                                 .filter { selectedIds.contains(it.id) }
                             scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNetease",
@@ -891,7 +888,7 @@ fun DetailScreen(
                             )
                         },
                         onExportToPlaylist = { playlist ->
-                            val songs = ui.tracks
+                            val songs = tracks
                                 .filter { selectedIds.contains(it.id) }
                             scope.launchExportToLocalPlaylist(
                                 operation = "exportSongsFromNetease",
@@ -910,29 +907,27 @@ fun DetailScreen(
                         playlists = allPlaylists.filterNot {
                             LocalFilesPlaylist.isSystemPlaylist(it, context)
                         },
-                        selectedCount = ui.tracks.size,
+                        selectedCount = tracks.size,
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = ui.tracks
                             scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNeteaseAll",
                                 context = context,
                                 snackbarHostState = snackbarHostState,
                                 repository = repo,
                                 name = name,
-                                songs = songs
+                                songs = tracks
                             )
                             showExportAllSheet = false
                         },
                         onExportToPlaylist = { playlist ->
-                            val songs = ui.tracks
                             scope.launchExportToLocalPlaylist(
                                 operation = "exportAllSongsFromNetease",
                                 context = context,
                                 snackbarHostState = snackbarHostState,
                                 repository = repo,
                                 target = playlist,
-                                songs = songs
+                                songs = tracks
                             )
                             showExportAllSheet = false
                         }

@@ -27,7 +27,11 @@
     "moe/ouom/neriplayer/platform/lyrics/matching/QQMusicLyricSelection.kt",
     "moe/ouom/neriplayer/platform/lyrics/matching/LyricMatchSupplementalSignals.kt",
     "moe/ouom/neriplayer/platform/youtube/auth/web/YouTubeWebSessionAdapter.kt",
-    "moe/ouom/neriplayer/platform/youtube/api/protocol/PreparedYouTubePlayerRequest.kt"
+    "moe/ouom/neriplayer/platform/youtube/api/protocol/PreparedYouTubePlayerRequest.kt",
+    "moe/ouom/neriplayer/platform/completion/VideoTitleReader.kt",
+    "moe/ouom/neriplayer/platform/completion/VideoTitleText.kt",
+    "moe/ouom/neriplayer/platform/completion/SongVideoMatcher.kt",
+    "moe/ouom/neriplayer/platform/completion/SongTrackSearch.kt"
   ],
   "method_scopes": [
     {
