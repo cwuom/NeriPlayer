@@ -206,7 +206,8 @@ private fun DownloadParallelismSettingItem() {
                         sliderValue = nextValue.toFloat()
                         scope.launch {
                             val saved = saveSafely { repository.setDownloadParallelism(nextValue) }
-                            if (!saved) sliderValue = normalizedValue.toFloat()
+                            // 期间又拖到别处的话，以新的为准
+                            if (!saved && sliderValue == nextValue.toFloat()) sliderValue = normalizedValue.toFloat()
                         }
                     },
                     valueRange = 1f..MAX_DOWNLOAD_PARALLELISM.toFloat(),
