@@ -55,11 +55,13 @@ The app creates and checks the key. There is one per mod, stored encrypted and d
 
 | How | Good for |
 |---|---|
-| `?key=KEY` after the address | Opening it in a browser. The browser remembers it from then on, so requests of the page need no key |
+| `?key=KEY` after the address | Opening it in a browser. The app moves the browser to an address that starts with `/~KEY/`, so requests of the page need no key |
 | The header `Authorization: Bearer KEY` | Command lines, shortcuts, other programs |
-| The cookie the app gives the browser | Automatic, nothing to do |
+| An address that starts with `/~KEY/` | Automatic, nothing to do. The `path` your script gets does not contain this part |
 
 On the page of the mod the user can copy the address with the key, show it as a QR code and renew the key. After that the old address stops working at once and open connections are closed.
+
+Images, scripts and `fetch` in a page may use `api/next` or `/api/next`. The app can tell which page a request came from. The key is part of the address, so do not pass the address on. The browser tells it to the same port only, never to other websites.
 
 When the mod needs the address itself, for example to show it in a dialog, call `await neri.server.address()`:
 
@@ -147,7 +149,7 @@ new EventSource('/events').onmessage = (event) => {
 - **Use `POST` for everything that changes something.** Browsers and chat apps open links in advance. With `GET /next`, songs would be skipped for no visible reason.
 - **Put titles into the page with `textContent`.** They come from the internet. Building `innerHTML` from them lets others write code into your page.
 - Pages of other websites cannot use the port by default. If you need that, name them: `origins: ['https://example.com']`. They send the key in the `Authorization` header. `*` is not supported.
-- The app adds a few headers such as `Cache-Control: no-store`. You cannot set `Set-Cookie`, `Access-Control-…` or `Content-Length` yourself.
+- The app adds a few headers such as `Cache-Control: no-store`. You cannot set `Set-Cookie`, `Referrer-Policy`, `Access-Control-…` or `Content-Length` yourself.
 
 ## When it can be reached
 

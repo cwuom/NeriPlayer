@@ -94,7 +94,8 @@ internal fun SettingsScreen(
             splitLayout = navigation.splitLayout,
             isolateAdvancedGlassTransitions = LocalAdvancedGlassController.current.isEnabled,
             backEnabled = navigation.canNavigateBack,
-            onBack = onBack
+            onBack = onBack,
+            backTargetOf = navigation.backTargetOf
         ) { requestedPage ->
             SettingsPageScaffold(
                 page = requestedPage,
@@ -188,7 +189,8 @@ private fun SettingsDetail(
                 pages.heartbeat, shown == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)
             )
             ModOverlays(pages.mods, shown)
-        }
+        },
+        backTargetOf = navigation.backTargetOf
     ) {
         content(page)
     }

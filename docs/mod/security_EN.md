@@ -81,7 +81,7 @@ Isolation does not solve everything. The app cannot stop the following, and the 
 - A mod with `playback.modify` can play audio that does not match the song title.
 - A mod with `server` can hand everything it can see to whoever connects, and let them control everything it can control. That is anyone who has the key. When the mod declares that no key is needed (`open: true`), it is any app on this phone and, with `server.lan`, any device in the network. The page of the mod keeps warning about it, but the app does not turn it off for the user.
 - The port uses plain http. Someone able to listen in the same network can see the content and the key. Open it to the local network only where you trust it, and renew the key on the page of the mod if it may have leaked.
-- Browser cookies do not tell ports apart. A page from another port of the same phone may be able to use this port with the remembered key. That is why anything that changes something has to use `POST`, where the app checks which page it came from.
+- When a page of the port is open, the key is part of the address in the browser, and whoever sees the whole address can use it. It is not kept in a cookie, because cookies do not tell ports apart and would also reach ports that other apps on the same device opened. If an address leaks, renew the key on the page of the mod.
 
 So please ask only for the permissions you really use, and explain what they are for in `@description`.
 

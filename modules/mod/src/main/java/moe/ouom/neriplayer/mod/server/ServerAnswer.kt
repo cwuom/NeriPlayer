@@ -19,8 +19,10 @@ internal class ServerAnswer(
         private val NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
         private val VALUE = Regex("[\\x20-\\x7E]*")
 
-        /** 连接、长度、跨域和 Cookie 都由应用负责 */
-        private val RESERVED = setOf("connection", "keep-alive", "upgrade", "content-length", "transfer-encoding", "date", "set-cookie")
+        /** 连接、长度、跨域和 Cookie 都由应用负责。网址里有密钥，能告诉谁也由应用决定 */
+        private val RESERVED = setOf(
+            "connection", "keep-alive", "upgrade", "content-length", "transfer-encoding", "date", "set-cookie", "referrer-policy"
+        )
 
         fun read(value: JsonElement): ServerAnswer {
             val answer = value as? JsonObject ?: throw IOException("the handler returned no answer")

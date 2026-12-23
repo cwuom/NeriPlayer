@@ -53,14 +53,16 @@ class ModWebLoginPageTest {
     }
 
     @Test
-    fun otherSitesOpenOnlyOverHttps() {
+    fun pagesOpenOnlyOverHttps() {
         val page = page("example.com", "nas.local")
         assertTrue(page.mayOpen("https://sso.other.com/auth"))
         assertTrue(page.mayOpen("about:blank"))
-        assertTrue("a declared host may be plain", page.mayOpen("http://nas.local/"))
-        for (blocked in listOf("http://other.com/", "intent://scan#Intent;end", "file:///sdcard/a", "javascript:alert(1)", "")) {
+        for (blocked in listOf("http://nas.local/", "http://other.com/", "intent://scan#Intent;end", "file:///sdcard/a", "javascript:alert(1)", "")) {
             assertFalse(blocked, page.mayOpen(blocked))
         }
+        assertEquals("https://example.com/done?a=1", page.secured("http://example.com/done?a=1"))
+        assertEquals("https://nas.local:8080/", page.secured("http://nas.local:8080/"))
+        for (other in listOf("https://example.com/", "intent://scan#Intent;end", "")) assertNull(other, page.secured(other))
     }
 
     @Test

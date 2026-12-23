@@ -324,7 +324,7 @@ login: {
 
 The app opens the page in a window of its own and the user signs in there. The mod does not see the password that is typed. It only receives the result at the end:
 
-- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
+- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. Plain http addresses are opened over https instead. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
 - `url` is the address the page ended on, and `userAgent` is the browser identity it used. Some platforms expect later requests to carry the same one.
 - Without `done`, the user taps **Done** at the top right after signing in.
 

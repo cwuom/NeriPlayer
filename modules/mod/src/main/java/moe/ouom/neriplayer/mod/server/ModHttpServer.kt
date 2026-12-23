@@ -36,7 +36,7 @@ internal class ModHttpServer(
     private val log: (level: Char, message: String) -> Unit,
     private val ask: suspend (JsonObject) -> JsonElement
 ) : BoundedHttpServer(if (lan) ANY else LOOPBACK, spec.port, MAX_CONNECTIONS, limits.readMillis, "mod-server") {
-    private val guard = RequestGuard(spec.port, spec.open, spec.origins.toSet(), key)
+    private val guard = RequestGuard(spec.open, spec.origins.toSet(), key)
     private val requests = Job()
     val streams = EventStreams(MAX_STREAMS) { allow(limits.writeMillis) }
 
@@ -52,10 +52,12 @@ internal class ModHttpServer(
         if (session.method !in METHODS) throw RequestRefused(405, "this method is not supported")
         val headers = session.headers
         if (session.method == Method.OPTIONS && PREFLIGHT in headers) preflight(headers) else {
-            val admission = guard.admit(headers, session.queryParameterString.orEmpty())
-            val request = describe(session, admission.query, readBody(session))
+            val reads = session.method == Method.GET || session.method == Method.HEAD
+            val admission = guard.admit(headers, session.uri, session.queryParameterString.orEmpty(), reads)
+            admission.redirect?.let { return text(307, "").apply { addHeader("Location", it) } }
+            val request = describe(session, admission, readBody(session))
             allow(limits.answerMillis + limits.writeMillis)
-            val response = respond(session, answer("${session.method} ${session.uri}", request), admission)
+            val response = respond(session, answer("${session.method} ${admission.path}", request), admission)
             allow(limits.writeMillis)
             response.apply { admission.addTo(this) }
         }
@@ -90,10 +92,10 @@ internal class ModHttpServer(
         return ByteArray(size.toInt()).also { if (it.isNotEmpty()) DataInputStream(session.inputStream).readFully(it) }
     }
 
-    private fun describe(session: IHTTPSession, query: String, body: ByteArray): JsonObject = buildJsonObject {
+    private fun describe(session: IHTTPSession, admission: Admission, body: ByteArray): JsonObject = buildJsonObject {
         put("method", session.method.name)
-        put("path", session.uri)
-        put("query", query)
+        put("path", admission.path)
+        put("query", admission.query)
         put("remote", session.remoteIpAddress)
         putJsonObject("headers") { session.headers.forEach { (name, value) -> if (name !in PRIVATE_HEADERS) put(name, value) } }
         val text = try {
@@ -141,7 +143,6 @@ internal class ModHttpServer(
     private fun empty(answer: ServerAnswer) = newFixedLengthResponse(status(answer.status), answer.type, ByteArray(0).inputStream(), 0)
 
     private fun Admission.addTo(response: Response) {
-        cookie?.let { response.addHeader("Set-Cookie", it) }
         if (allowedOrigin == null) response.addHeader("Cross-Origin-Resource-Policy", "same-origin") else {
             response.addHeader("Access-Control-Allow-Origin", allowedOrigin)
             response.addHeader("Vary", "Origin")
@@ -152,11 +153,11 @@ internal class ModHttpServer(
         newFixedLengthResponse(status(status), "text/plain; charset=utf-8", it.inputStream(), it.size.toLong())
     }.protect()
 
-    /** 浏览器不要猜类型、不要存下来、不要把带密钥的地址告诉别的网站 */
+    /** 浏览器不要猜类型、不要存下来、不要把带密钥的地址告诉别的网站和端口 */
     private fun Response.protect() = apply {
         addHeader("Cache-Control", "no-store")
         addHeader("X-Content-Type-Options", "nosniff")
-        addHeader("Referrer-Policy", "no-referrer")
+        addHeader("Referrer-Policy", "same-origin")
         addHeader("X-Frame-Options", "SAMEORIGIN")
         closeConnection(true)
     }
@@ -179,6 +180,6 @@ internal class ModHttpServer(
         )
 
         /** 密钥归应用管。后两个是 NanoHTTPD 自己加的，和 remote 重复 */
-        private val PRIVATE_HEADERS = setOf("authorization", "cookie", "remote-addr", "http-client-ip")
+        private val PRIVATE_HEADERS = setOf("authorization", "cookie", "referer", "remote-addr", "http-client-ip")
     }
 }
