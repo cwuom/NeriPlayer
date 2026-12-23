@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -323,9 +324,9 @@ class PageBlocksTest {
                 PageChild(SongsBlock("list", songs.take(1).map { it.copy(name = "单独一首") }, action = tap(9)), withSongs)
             }
         }
-        val bounds = listOf("歌 1", "歌 3", "歌 4").map { rule.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot() }
+        val bounds = listOf("歌 1", "歌 3", "歌 4").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
         assertEquals("three songs share a column", bounds[0].left, bounds[1].left)
-        assertTrue("the edge of the next column can be seen", bounds[2].left > bounds[0].left && bounds[2].left < 411.dp)
+        assertTrue("the next column begins on the screen", bounds[2].left - bounds[0].left in 300.dp..395.dp)
         rule.onNodeWithText("歌 2", useUnmergedTree = true).performClick()
         assertEquals(listOf(1 to 7), played)
         rule.onNodeWithText("单独一首", useUnmergedTree = true).performClick()

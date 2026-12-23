@@ -100,7 +100,7 @@ private fun PageContentBlock(block: ModBlock, scene: PageScene) = when (block) {
     is HeadingBlock -> PageHeading(block, scene)
     is TextBlock -> PageText(block, scene)
     is HeroBlock -> PageHero(block, scene)
-    is ViewBlock -> PageView(block, scene, if (block.bleed) Modifier.fillMaxWidth() else Modifier.padding(horizontal = PageInset))
+    is ViewBlock -> PageView(block, scene, viewSides(block, scene))
     is IconBlock -> PageIcon(block, scene, Modifier.padding(horizontal = PageInset))
     is NoteBlock -> PageNote(block, scene)
     is ImageBlock -> PageImage(block, scene)
@@ -110,6 +110,14 @@ private fun PageContentBlock(block: ModBlock, scene: PageScene) = when (block) {
     is SpaceBlock -> Spacer(Modifier.height(block.size.dp))
     is EmptyBlock -> PageMessage(block.title, block.detail, rememberModIcon(block.icon)) { block.button?.let { PageButton(it, scene) } }
     else -> Unit
+}
+
+/** 平板上内容排在中间，够不到屏幕两边，这时 bleed 就和别的卡片一样宽，带圆角 */
+@Composable
+private fun viewSides(block: ViewBlock, scene: PageScene): Modifier = when {
+    !block.bleed -> Modifier.padding(horizontal = PageInset)
+    scene.width < PageMaxWidth -> Modifier.fillMaxWidth()
+    else -> Modifier.padding(horizontal = PageInset).fillMaxWidth().clip(NeriDesign.tokens.cardShape)
 }
 
 /** 文字比卡片再往里一点，和卡片里的字对齐 */

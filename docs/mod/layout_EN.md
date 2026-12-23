@@ -65,7 +65,7 @@ The `style` of a `text` is usually a name such as `'title'`. To give it a size a
 
 A long text in a `row` pushes the others out. Give it `style: { weight: 1 }`, or cut it with `lines: 1`.
 
-A `view` on the page itself lines up with the other content at both sides. With `bleed: true` it reaches the edges of the screen.
+A `view` on the page itself lines up with the other content at both sides. With `bleed: true` it reaches the edges of the screen. On a tablet, where the content sits in the middle, it is as wide as the other cards and has round corners.
 
 ## 3. Colors
 

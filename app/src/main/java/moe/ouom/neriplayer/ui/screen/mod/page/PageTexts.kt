@@ -156,6 +156,8 @@ internal fun spanLook(span: PageSpan, scheme: ColorScheme, linked: Boolean) = Sp
     fontWeight = if (span.bold) FontWeight.SemiBold else null,
     fontStyle = if (span.italic) FontStyle.Italic else null,
     fontFamily = if (span.code) FontFamily.Monospace else null,
+    // 中文没有等宽字体，不垫底色就看不出这几个字是代码
+    background = if (span.code) scheme.onSurface.copy(alpha = 0.07f) else Color.Unspecified,
     textDecoration = decorationOf(span)
 )
 
