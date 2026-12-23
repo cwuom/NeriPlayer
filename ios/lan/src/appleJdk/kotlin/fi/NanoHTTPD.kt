@@ -9,6 +9,7 @@ import java.io.PrintWriter
 import java.net.Listener
 import java.net.Socket
 import java.net.URLDecoder
+import java.util.concurrent.RejectedExecutionException
 import moe.ouom.neriplayer.kmp.jdk.Runnable
 import moe.ouom.neriplayer.kmp.jdk.Thread
 import moe.ouom.neriplayer.kmp.jdk.synchronized
@@ -74,7 +75,12 @@ abstract class NanoHTTPD(val hostname: String?, private val port: Int) {
     private fun accept(peer: Int) {
         val socket = Socket(peer)
         socket.soTimeout = readTimeout
-        runner.exec(createClientHandler(socket, socket.getInputStream()))
+        try {
+            runner.exec(createClientHandler(socket, socket.getInputStream()))
+        } catch (_: RejectedExecutionException) {
+            // 接的途中服务器自己停了
+            socket.close()
+        }
     }
 
     open fun stop() {
