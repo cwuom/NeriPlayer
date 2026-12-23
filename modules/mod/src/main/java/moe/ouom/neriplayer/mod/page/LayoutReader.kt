@@ -41,7 +41,7 @@ internal fun layoutKinds(): Map<String, BlockKind<*>> = mapOf(
         old.copy(
             layout = new.choice("layout", old.layout, ViewLayout.entries), style = style(new, old.style),
             inside = new["items"]?.let { inside(old.key, it) } ?: old.inside, action = action(new, old.action), longAction = longAction(new, old.longAction),
-            title = new.text("title", old.title), animate = new.flag("animate", old.animate)
+            title = new.text("title", old.title), animate = new.flag("animate", old.animate), bleed = new.flag("bleed", old.bleed)
         )
     }
 )

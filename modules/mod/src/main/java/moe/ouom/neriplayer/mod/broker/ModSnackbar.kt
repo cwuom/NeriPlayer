@@ -1,14 +1,16 @@
 package moe.ouom.neriplayer.mod.broker
 
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import moe.ouom.neriplayer.mod.broker.data.ModQuota
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPermission
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 enum class ModSnackbarTone { Normal, Success, Warning, Error }
 
@@ -62,20 +64,17 @@ internal class SnackbarOperations(
 
         fun read(input: JsonElement, dialogs: ModDialogReader): ModSnackbar = ModSnackbar(
             text = input.text("text").trim().take(MAX_TEXT_CHARS).ifEmpty { throw IOException("a snackbar needs a text") },
-            icon = dialogs.icon(input.field("icon")),
-            action = (input.field("action") as? JsonPrimitive)?.content?.trim()?.take(MAX_ACTION_CHARS)?.ifEmpty { null },
-            millis = millis(input.field("duration")),
-            tone = tone((input.field("tone") as? JsonPrimitive)?.content)
+            icon = dialogs.icon((input as? JsonObject)?.get("icon")),
+            action = input.primitive("action")?.contentOrNull?.trim()?.take(MAX_ACTION_CHARS)?.ifEmpty { null },
+            millis = millis(input.primitive("duration")?.contentOrNull),
+            tone = tone(input.primitive("tone")?.contentOrNull)
         )
 
-        private fun millis(value: JsonElement?): Long {
-            val given = value as? JsonPrimitive ?: return ModSnackbar.SHORT_MILLIS
-            return when (given.content) {
-                "short" -> ModSnackbar.SHORT_MILLIS
-                "long" -> ModSnackbar.LONG_MILLIS
-                else -> given.content.toDoubleOrNull()?.takeIf { it > 0 }?.toLong()?.coerceIn(ModSnackbar.MILLIS)
-                    ?: throw IOException("the duration of a snackbar is short, long or milliseconds")
-            }
+        private fun millis(given: String?): Long = when (given) {
+            null, "short" -> ModSnackbar.SHORT_MILLIS
+            "long" -> ModSnackbar.LONG_MILLIS
+            else -> given.toDoubleOrNull()?.takeIf { it > 0 }?.toLong()?.coerceIn(ModSnackbar.MILLIS)
+                ?: throw IOException("the duration of a snackbar is short, long or milliseconds")
         }
 
         private fun tone(name: String?): ModSnackbarTone =

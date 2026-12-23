@@ -146,7 +146,7 @@ data class IconBlock(
 
 enum class ViewLayout { Column, Row, Stack, Flow }
 
-/** 自由排版的一块。[animate] 时大小、颜色和位置变了会用应用自己的弹簧过渡，不会一下子跳过去 */
+/** 自由排版的一块。[animate] 时大小、颜色和位置变了会用应用自己的弹簧过渡，不会一下子跳过去。[bleed] 时直到屏幕两边 */
 data class ViewBlock(
     override val key: String,
     val layout: ViewLayout = ViewLayout.Column,
@@ -155,7 +155,8 @@ data class ViewBlock(
     val action: ModPageAction? = null,
     val longAction: ModPageAction? = null,
     val title: String = "",
-    val animate: Boolean = false
+    val animate: Boolean = false,
+    val bleed: Boolean = false
 ) : ModHolderBlock {
     override val type get() = "view"
 

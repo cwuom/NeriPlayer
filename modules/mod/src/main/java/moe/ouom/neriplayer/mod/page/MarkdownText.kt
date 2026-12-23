@@ -96,8 +96,22 @@ internal object MarkdownText {
     }
 
     private fun closed(text: String, at: Int, mark: String): String? {
-        val end = text.indexOf(mark, at + mark.length)
-        return if (end <= at + mark.length) null else text.substring(at + mark.length, end)
+        val from = at + mark.length
+        val end = if (mark == "`") text.indexOf(mark, from) else endOf(text, from, mark)
+        return if (end <= from) null else text.substring(from, end)
+    }
+
+    /** 连着写的几个记号从最外面开始用：`**粗 *斜***` 里最后两个是粗体的，单个的也不会去碰中间成对的 */
+    private fun endOf(text: String, from: Int, mark: String): Int {
+        var at = from
+        while (true) {
+            at = text.indexOf(mark, at)
+            if (at < 0) return -1
+            var after = at
+            while (after < text.length && text[after] == mark[0]) after++
+            if (at > from && (mark.length == 2 || after - at != 2)) return after - mark.length
+            at = after
+        }
     }
 
     /** `a * b * c` 和 `snake_case_name` 里的不算记号 */
