@@ -78,11 +78,18 @@ object DeviceRegion {
     fun read(context: Context): RegionSignals {
         val telephony = context.getSystemService(TelephonyManager::class.java)
         return RegionSignals(
-            simCountry = telephony?.simCountryIso.orEmpty(),
-            networkCountry = telephony?.networkCountryIso.orEmpty(),
+            simCountry = countryOrEmpty { telephony?.simCountryIso },
+            networkCountry = countryOrEmpty { telephony?.networkCountryIso },
             systemLocale = DeviceLocale.read(context),
             timeZoneId = TimeZone.getDefault().id
         )
+    }
+
+    /** 平板、车机这类没有蜂窝网络的设备，读取时可能直接抛异常，当作没有这项信息 */
+    private inline fun countryOrEmpty(read: () -> String?): String = try {
+        read().orEmpty()
+    } catch (_: UnsupportedOperationException) {
+        ""
     }
 
     fun refresh(context: Context) {

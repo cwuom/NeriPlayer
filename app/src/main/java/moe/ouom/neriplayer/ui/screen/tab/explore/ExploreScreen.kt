@@ -618,9 +618,11 @@ fun ExploreScreen(
 
     ExploreSearchPagerEffect(pagerState, orderedSearchSources, ui.selectedSearchSource, vm::setSearchSource)
     var browseReady by remember(internationalSetting, youtubeEnabled) { mutableStateOf(false) }
-    LaunchedEffect(internationalSetting, youtubeEnabled) {
+    // 音乐服务器的账号读得慢，读出来后默认来源可能要换成它
+    val defaultSearchSource = orderedSearchSources.first()
+    LaunchedEffect(internationalSetting, youtubeEnabled, defaultSearchSource) {
         if (internationalSetting == null) return@LaunchedEffect
-        vm.applyBrowseDefault(orderedSearchSources.first(), searchQuery)
+        vm.applyBrowseDefault(defaultSearchSource, searchQuery)
         browseReady = true
     }
     LaunchedEffect(browseReady, orderedSearchSources, ui.selectedSearchSource) {

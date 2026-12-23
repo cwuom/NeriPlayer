@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle
 
 /**
  * 没有登录、对海外用户来说只会是空页的标签，null 表示登录状态还没读出来
@@ -35,7 +37,8 @@ internal fun signedOutLibraryTabs(
     bili: Flow<Map<String, String>>
 ): Flow<Set<LibraryTab>> = combine(netease, bili) { neteaseCookies, biliCookies ->
     buildSet {
-        if (neteaseCookies.isEmpty()) add(LibraryTab.NETEASE)
-        if (biliCookies.isEmpty()) add(LibraryTab.BILI)
+        // 旧数据或备份里可能只剩设备信息之类的 Cookie，那也算没登录
+        if (!NeteaseAuthBundle(neteaseCookies).hasLoginCookies()) add(LibraryTab.NETEASE)
+        if (!BiliAuthBundle(biliCookies).hasLoginCookies()) add(LibraryTab.BILI)
     }
 }.distinctUntilChanged()

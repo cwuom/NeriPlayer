@@ -164,6 +164,8 @@ class LibraryTabOrderTest {
             signedOutLibraryTabs(netease, MutableStateFlow(emptyMap())).toList(states)
         }
 
+        // 只剩设备信息的 Cookie 不算登录
+        netease.value = mapOf("deviceId" to "x")
         netease.value = mapOf("MUSIC_U" to "x")
 
         assertEquals(listOf(setOf(NETEASE, BILI), setOf(BILI)), states)

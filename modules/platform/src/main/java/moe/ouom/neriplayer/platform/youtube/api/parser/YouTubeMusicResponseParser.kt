@@ -61,7 +61,7 @@ private val VIDEO_TYPE_LABELS = setOf(
 private val DIGIT_SEPARATORS = Regex("[^0-9]")
 
 private val TRACK_COUNT_PATTERN = Regex(
-    pattern = "([0-9][0-9.,\\u00A0\\u202F]*)\\s*(?:首|曲|集|곡|songs?|tracks?|videos?|episodes?|canci|músicas?|titres?|" +
+    pattern = "([0-9]+(?:[.,\\u00A0\\u202F][0-9]+| [0-9]{3}(?![0-9]))*)\\s*(?:首|曲|集|곡|songs?|tracks?|videos?|episodes?|canci|músicas?|titres?|" +
         "titel|bran[io]|трек|композици|şarkı|lagu|bài hát|เพลง)",
     option = RegexOption.IGNORE_CASE
 )

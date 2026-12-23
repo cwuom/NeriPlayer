@@ -81,6 +81,18 @@ class ContentRegionSettingsTest {
 
     @Test
     @Config(qualifiers = "en-rUS")
+    fun `settings from an older version keep their home page until automatic is chosen`() = withSettings { settings ->
+        useDevice(sim = "cn", timeZone = "Asia/Shanghai")
+        settings.setStartupOnboardingCompleted(true)
+
+        assertEquals(true, settings.internationalizationEnabledFlow.first())
+
+        settings.setContentRegion(ContentRegion.AUTOMATIC)
+        assertEquals(false, settings.internationalizationEnabledFlow.first())
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
     fun `a new install uses the detected region`() = withSettings { settings ->
         useDevice(sim = "cn", timeZone = "Asia/Shanghai")
 

@@ -158,8 +158,8 @@ internal fun SettingsLoginExpandedContent(
             onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
         SettingsPlatformSyncCard(
-            neteaseSignedIn = netease.hasSavedCookies,
-            biliSignedIn = bili.hasSavedCookies,
+            neteaseSignedIn = neteaseAuthorization.neteaseSignedIn,
+            biliSignedIn = biliAuthorization.biliSignedIn,
             serverConfigured = serverConfigured,
             hideSignedOutPlatforms = international
         )

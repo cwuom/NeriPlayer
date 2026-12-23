@@ -461,7 +461,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         startupContentReady: AtomicBoolean
     ) {
         val startupThemeSnapshot = startup.theme
-        var selectedAppLanguage by remember {
+        // 语言也可能是在系统设置里改的，Activity 不会重建
+        val languageChanges by LanguageManager.changes.collectAsStateWithLifecycle()
+        var selectedAppLanguage by remember(languageChanges) {
             mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
         }
         val uiDensityScale by settingsRepository.uiDensityScaleFlow

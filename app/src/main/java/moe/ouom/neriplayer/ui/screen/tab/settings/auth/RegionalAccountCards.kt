@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,7 +62,8 @@ internal fun RegionalAccountCards(
     val searchTarget = LocalSettingsHighlight.current.targetId
     // 从设置搜索跳过来时要找的卡片可能收着，先展开
     val searched = groups.more.any { it.platform.loginSearchTarget == searchTarget }
-    var expanded by rememberSaveable(searched) { mutableStateOf(searched) }
+    var expanded by rememberSaveable { mutableStateOf(searched) }
+    LaunchedEffect(searched) { if (searched) expanded = true }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsAccountCardsContent(
             accounts = groups.primary,

@@ -82,7 +82,7 @@ internal fun SettingsPersonalizationLibraryCard(
             )
         },
         customized = !savedOrder.isNullOrEmpty(),
-        reorderEnabled = savedOrder != null,
+        reorderEnabled = savedOrder != null && signedOutTabs != null,
         onReorder = { reordered ->
             libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
         },

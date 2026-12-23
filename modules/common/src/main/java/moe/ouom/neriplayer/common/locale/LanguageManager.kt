@@ -33,6 +33,10 @@ import androidx.core.content.edit
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * 语言管理工具类
@@ -43,6 +47,7 @@ object LanguageManager {
 
     private const val PREF_NAME = "language_settings"
     private const val KEY_LANGUAGE = "selected_language"
+    private const val KEY_PLATFORM_LANGUAGE_STORED = "platform_language_stored"
 
     /**
      * 支持的语言
@@ -103,6 +108,7 @@ object LanguageManager {
         prefs.edit {
             putString(KEY_LANGUAGE, language.code)
         }
+        languageChanges.update { it + 1 }
         val locale = resolveLocale(context, language)
         NPLogger.i("LanguageManager", "Language set: $language, locale=$locale, previousDefault=${Locale.getDefault()}")
         syncPlatformApplicationLocale(context, language, locale, refresh = true)
@@ -112,6 +118,11 @@ object LanguageManager {
         cachedAppContext = null
         cachedAppLocale = null
     }
+
+    private val languageChanges = MutableStateFlow(0)
+
+    /** 语言每换一次就加一，在应用里选的和在系统设置里改的都算；界面据此重新读取 [getCurrentLanguage] */
+    val changes: StateFlow<Int> = languageChanges.asStateFlow()
 
     private var cachedAppContext: Context? = null
     private var cachedAppLocale: Locale? = null
@@ -189,14 +200,19 @@ object LanguageManager {
 
     private fun adoptPlatformLanguage(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val chosen = context.getSystemService(android.app.LocaleManager::class.java)
-            ?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)
-            ?.let(Language::matching)
-            ?: return
+        val platformLocales = context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales ?: return
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val chosen = when {
+            !platformLocales.isEmpty -> Language.matching(platformLocales[0])
+            // 系统里存过的语言没了，说明用户改回了“系统默认”；从没存过的是刚升级上来，要保留应用里选的语言
+            prefs.getBoolean(KEY_PLATFORM_LANGUAGE_STORED, false) -> Language.SYSTEM
+            else -> null
+        } ?: return
         val saved = getCurrentLanguage(context)
         if (chosen == saved) return
         NPLogger.i("LanguageManager", "Language changed in system settings: $saved -> $chosen")
-        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit { putString(KEY_LANGUAGE, chosen.code) }
+        prefs.edit { putString(KEY_LANGUAGE, chosen.code) }
+        languageChanges.update { it + 1 }
     }
 
     private fun syncPlatformApplicationLocale(
@@ -220,6 +236,12 @@ object LanguageManager {
             localeManager.applicationLocales = locales
         }
         confirmedPlatformLocales = locales
+        // 有的系统会忽略写入，读回来一致才算存进去了，否则下次会误以为用户改回了“系统默认”
+        val stored = !locales.isEmpty && (previous == locales || localeManager.applicationLocales == locales)
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_PLATFORM_LANGUAGE_STORED, false) != stored) {
+            prefs.edit { putBoolean(KEY_PLATFORM_LANGUAGE_STORED, stored) }
+        }
     }
 
     /**

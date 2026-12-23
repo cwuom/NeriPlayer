@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.common.locale
 
+import java.util.Locale
+
 /**
  * 各语言界面里的占位名字
  *
@@ -14,6 +16,11 @@ object LocalizedPlaceholders {
         "Artista sconosciuto", "Неизвестный исполнитель", "Bilinmeyen sanatçı", "Artis tidak dikenal",
         "Không rõ nghệ sĩ", "ไม่ทราบศิลปิน"
     )
+
+    private val unknownArtistKeys = unknownArtists.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+
+    /** [name] 是不是某种语言里的“未知艺术家” */
+    fun isUnknownArtist(name: String): Boolean = name.trim().lowercase(Locale.ROOT) in unknownArtistKeys
 
     /** 对应 local_files */
     val localFiles: Set<String> = setOf(

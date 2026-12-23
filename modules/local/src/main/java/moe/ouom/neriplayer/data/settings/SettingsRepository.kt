@@ -852,15 +852,20 @@ class SettingsRepository(private val context: Context) {
 
     /** 是否按海外用户安排首页、搜索和平台顺序；没有手动选过就看本机信息 */
     val internationalizationEnabledFlow: Flow<Boolean> = combine(
-        contentRegionFlow,
+        dataStoreSettingFlow { it.contentRegion to it.keepsPreviousRegion },
         DeviceRegion.observe(context)
-    ) { region, detectedMainland ->
+    ) { (region, keepsPrevious), detectedMainland ->
         when (region) {
             ContentRegion.MAINLAND_CHINA -> false
             ContentRegion.INTERNATIONAL -> true
-            ContentRegion.AUTOMATIC -> !(detectedMainland ?: DeviceRegion.read(context).isMainlandChina)
+            ContentRegion.AUTOMATIC ->
+                if (keepsPrevious) previouslyInternational()
+                else !(detectedMainland ?: DeviceRegion.read(context).isMainlandChina)
         }
     }.distinctUntilChanged()
+
+    /** 旧版本只看系统语言 */
+    private fun previouslyInternational(): Boolean = DeviceLocale.read(context).language != "zh"
 
     val youtubeEnabledFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.general.youtubeEnabled)
@@ -1873,6 +1878,8 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setContentRegion(region: ContentRegion) {
         context.dataStore.edit {
+            // 亲手选过“自动”，就按新的判断来
+            it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = true
             when (region) {
                 ContentRegion.AUTOMATIC -> it.remove(SettingsKeys.INTERNATIONALIZATION_ENABLED)
                 else -> it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = region == ContentRegion.INTERNATIONAL
@@ -1881,17 +1888,15 @@ class SettingsRepository(private val context: Context) {
     }
 
     /**
-     * 旧版本只看系统语言。已经在用的人升级后如果判断结果变了，就把原来的结果存成手动选择，
-     * 免得首页突然换成另一个平台；新安装的不受影响
+     * 已经在用的人升级后如果判断结果变了，就把原来的结果存成手动选择，
+     * 免得首页突然换成另一个平台；新安装的不受影响。存好之前由 [keepsPreviousRegion] 沿用旧结果
      */
     suspend fun keepContentRegionAfterUpgrade() {
         context.dataStore.edit {
-            if (it[SettingsKeys.CONTENT_REGION_DETECTION_READY] == true) return@edit
+            val keepsPrevious = it.keepsPreviousRegion
             it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = true
-            val existingInstall = it[SettingsKeys.STARTUP_ONBOARDING_COMPLETED] == true
-            if (!existingInstall || it.contentRegion != ContentRegion.AUTOMATIC) return@edit
-            val previous = DeviceLocale.read(context).language != "zh"
-            if (previous == DeviceRegion.read(context).isMainlandChina) {
+            val previous = previouslyInternational()
+            if (keepsPrevious && previous == DeviceRegion.read(context).isMainlandChina) {
                 it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = previous
             }
         }
@@ -1908,6 +1913,12 @@ private val Preferences.contentRegion: ContentRegion
         true -> ContentRegion.INTERNATIONAL
         false -> ContentRegion.MAINLAND_CHINA
     }
+
+/** 旧版本留下的设置（包括刚恢复的旧备份）还没转成新的地区判断 */
+private val Preferences.keepsPreviousRegion: Boolean
+    get() = this[SettingsKeys.CONTENT_REGION_DETECTION_READY] != true &&
+        this[SettingsKeys.STARTUP_ONBOARDING_COMPLETED] == true &&
+        contentRegion == ContentRegion.AUTOMATIC
 
 fun Preferences.toInternationalHomeLayout(): InternationalHomeLayout {
     val sections = InternationalHomeSectionIds.DEFAULT_ORDER

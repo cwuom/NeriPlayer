@@ -91,7 +91,7 @@ private val ALBUM_MEMBERS_SQL = """
         FROM selected
     ),
     albums AS (
-        SELECT identity_key, album_id, source, trim(substr(credits, 1, instr(credits || ' / ', ' / ') - 1)) AS primaryArtist,
+        SELECT identity_key, album_id, source, trim(substr(credits, 1, instr(credits || ' / ', ' / ') - 1)) AS creditedArtist,
             CASE WHEN rawName LIKE 'Bilibili|%' THEN ''
                  WHEN rawName LIKE 'Netease%' AND source = 'netease' THEN trim(substr(rawName, 8), ' -:_|')
                  ELSE rawName END AS name
@@ -102,7 +102,8 @@ private val ALBUM_MEMBERS_SQL = """
             CASE WHEN (source = 'netease' AND album_id > 0) OR (source LIKE 'neri-server://%' AND album_id <> 0)
                  THEN source || ':id:' || album_id
                  ELSE source || ':name:' || quote(lower(name)) || ':artist:' ||
-                      quote(COALESCE(NULLIF(lower(primaryArtist), ''), identity_key)) END AS groupKey
+                      quote(CASE WHEN lower(creditedArtist) IN (${sqlNames(LocalizedPlaceholders.unknownArtists)}) THEN 'unknown artist'
+                           ELSE COALESCE(NULLIF(lower(creditedArtist), ''), identity_key) END) END AS groupKey
         FROM albums WHERE lower(name) NOT IN ('', 'netease', 'bilibili', 'youtube music', 'youtubemusic',
             'local music', 'local_files', '__local_files__', 'qq music', 'unknown album', '本地音乐', '未知专辑',
             ${sqlNames(LocalizedPlaceholders.localFiles)})

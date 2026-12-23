@@ -393,7 +393,8 @@ private fun SongItem.hasLocalScanCover(): Boolean {
 
 private fun String.isMeaningfulMetadata(unknownArtist: String): Boolean {
     val value = trim()
-    return value.isNotBlank() && !value.equals(unknownArtist, ignoreCase = true)
+    return value.isNotBlank() && !value.equals(unknownArtist, ignoreCase = true) &&
+        !LocalizedPlaceholders.isUnknownArtist(value)
 }
 
 private fun String.isMeaningfulAlbum(isLocalFilesAlbum: (String) -> Boolean): Boolean {

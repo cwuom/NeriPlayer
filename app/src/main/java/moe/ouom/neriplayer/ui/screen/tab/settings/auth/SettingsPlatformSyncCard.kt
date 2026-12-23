@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 
 /** [hideSignedOutPlatforms] 为 true 时不显示没登录的网易云和 B 站，海外用户用不上这些开关 */
@@ -57,6 +58,15 @@ internal fun SettingsPlatformSyncCard(
             )
         }
     }
+}
+
+/** 海外用户没登录的平台不显示同步开关，设置搜索里也不该出现 */
+internal fun signedOutSyncSettingKeys(signedOut: Set<LibraryTab>): Set<String> = buildSet {
+    if (LibraryTab.NETEASE in signedOut) {
+        add(AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled.key)
+        add(AutoSettingsSchema.playback.neteasePlaylistSyncEnabled.key)
+    }
+    if (LibraryTab.BILI in signedOut) add(AutoSettingsSchema.playback.biliPlayHistorySyncEnabled.key)
 }
 
 @Composable
