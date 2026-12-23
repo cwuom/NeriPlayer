@@ -465,11 +465,8 @@ internal class DownloadExecutionRoomReadStore(
         var waitsForWifi = false
         val (headers, decodedRequests, nextRetryAtMs) = database.withTransaction {
             val dao = database.downloadOperationDao()
-            waitsForWifi = !onWifi && afterCursor == null &&
-                dao.findWifiOnlyStableKeys(access.PUMP_OPERATION_STATES).isNotEmpty()
-            val page = dao.findSchedulableForPumpAfterCursorHeaders(
+            var page = dao.findSchedulableForPumpAfterCursorHeaders(
                 states = access.PUMP_OPERATION_STATES,
-                onWifi = onWifi,
                 afterQueueOrder = afterCursor?.queueOrder,
                 afterCreatedAtMs = afterCursor?.createdAtMs,
                 afterOperationId = afterCursor?.operationId,
@@ -477,13 +474,29 @@ internal class DownloadExecutionRoomReadStore(
                 limit = boundedLimit
             )
             // 重试截止时间只决定何时唤醒，不能让后面的新任务越过队首
-            val headers = page.takeWhile { isRetryDeadlineReady(it.nextRetryAtMs, nowMs) }
-            blockedByRetry = headers.size < page.size
+            suspend fun decodeReady() = page.takeWhile { isRetryDeadlineReady(it.nextRetryAtMs, nowMs) }
+                .map { header -> header to access.readRequestFromHeader(dao, header) }
+            var decoded = decodeReady()
+            // 先看这一页有没有自动下载的歌曲，没有就不用为了筛选读完整个队列的载荷
+            waitsForWifi = !onWifi && (
+                decoded.any { (_, row) -> row.request?.wifiOnly == true } ||
+                    page.getOrNull(decoded.size)?.let { dao.isWifiOnly(it.operationId) } == true
+                )
+            if (waitsForWifi) {
+                page = dao.findSchedulableWithoutWifiAfterCursorHeaders(
+                    states = access.PUMP_OPERATION_STATES,
+                    afterQueueOrder = afterCursor?.queueOrder,
+                    afterCreatedAtMs = afterCursor?.createdAtMs,
+                    afterOperationId = afterCursor?.operationId,
+                    afterRecoveryPriority = afterCursor?.recoveryPriority,
+                    limit = boundedLimit
+                )
+                decoded = decodeReady()
+            }
+            blockedByRetry = decoded.size < page.size
             Triple(
-                headers,
-                headers.map { header ->
-                    header to access.readRequestFromHeader(dao, header)
-                },
+                decoded.map { it.first },
+                decoded,
                 // 每个 keyset 页都返回最早 retry 截止时间，避免前页没有可调度行时丢失定时器唤醒
                 dao.findEarliestFutureRetryDeadlineForPump(
                     states = access.PUMP_OPERATION_STATES,

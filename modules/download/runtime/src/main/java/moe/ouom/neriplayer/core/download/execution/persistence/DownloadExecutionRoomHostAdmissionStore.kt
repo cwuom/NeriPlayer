@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.withTransaction
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.dao.DownloadOperationDao
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -42,9 +43,7 @@ internal class DownloadExecutionRoomHostAdmissionStore(
             }
             if (operation.state in PUMP_OPERATION_STATES && (
                     (operation.nextRetryAtMs ?: 0L) > nowMs ||
-                        dao.findNextUnadmittedForPump(
-                            PUMP_OPERATION_STATES, HOST_ADMISSION_PROCESS_TOKEN, operationId, onWifi
-                        ) != operationId
+                        !isNextInQueue(dao, operationId, onWifi)
                     )
             ) {
                 return@withTransaction false
@@ -58,6 +57,13 @@ internal class DownloadExecutionRoomHostAdmissionStore(
                 admittedAtMs = nowMs
             ) > 0
         }
+    }
+
+    /** 没有 WIFI 时，排在前面的自动下载不挡住别的下载 */
+    private suspend fun isNextInQueue(dao: DownloadOperationDao, operationId: String, onWifi: Boolean): Boolean {
+        val next = dao.findNextUnadmittedForPump(PUMP_OPERATION_STATES, HOST_ADMISSION_PROCESS_TOKEN)
+        if (next == null || next == operationId || onWifi || !dao.isWifiOnly(next)) return next == operationId
+        return dao.findNextUnadmittedWithoutWifi(PUMP_OPERATION_STATES, HOST_ADMISSION_PROCESS_TOKEN) == operationId
     }
 
     internal suspend fun releaseHostAdmissionsImpl(

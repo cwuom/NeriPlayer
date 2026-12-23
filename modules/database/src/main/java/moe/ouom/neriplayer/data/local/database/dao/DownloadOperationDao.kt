@@ -336,15 +336,24 @@ interface DownloadOperationDao {
     @Query(
         "SELECT operation_id FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
             "AND (host_process_token IS NULL OR host_process_token != :processToken) " +
-            "AND (:onWifi OR operation_id = :operationId OR NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ")) " +
             "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT 1"
     )
-    suspend fun findNextUnadmittedForPump(
-        states: List<String>,
-        processToken: String,
-        operationId: String,
-        onWifi: Boolean
-    ): String?
+    suspend fun findNextUnadmittedForPump(states: List<String>, processToken: String): String?
+
+    /** 要读完整个队列的载荷，只在队首是自动下载的歌曲又没有 WIFI 时使用 */
+    @Query(
+        "SELECT operation_id FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
+            "AND (host_process_token IS NULL OR host_process_token != :processToken) " +
+            "AND NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ") " +
+            "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT 1"
+    )
+    suspend fun findNextUnadmittedWithoutWifi(states: List<String>, processToken: String): String?
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM download_operation " +
+            "WHERE operation_id = :operationId AND " + DOWNLOAD_WIFI_ONLY_SQL + ")"
+    )
+    suspend fun isWifiOnly(operationId: String): Boolean
 
     @Query(
         "UPDATE download_operation SET state = 'RETRYABLE', bytes_written = 0, total_bytes = NULL, " +
@@ -430,12 +439,29 @@ interface DownloadOperationDao {
             "next_retry_at_ms, last_error_code, stop_requested_by_user, created_at_ms, " +
             "updated_at_ms, host_process_token, host_admitted_at_ms, batch_id, batch_generation " +
             "FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
-            "AND (:onWifi OR NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ")) " +
             DOWNLOAD_QUEUE_CURSOR_SQL + "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT :limit"
     )
     suspend fun findSchedulableForPumpAfterCursorHeaders(
         states: List<String>,
-        onWifi: Boolean,
+        afterQueueOrder: Int?,
+        afterCreatedAtMs: Long?,
+        afterOperationId: String?,
+        afterRecoveryPriority: Int?,
+        limit: Int
+    ): List<DownloadOperationHeaderRow>
+
+    /** 要读完整个队列的载荷，只在队首是自动下载的歌曲又没有 WIFI 时使用 */
+    @Query(
+        "SELECT operation_id, stable_key, library_id, state, queue_order, " +
+            "staging_dir_name, bytes_written, total_bytes, retry_count, " +
+            "next_retry_at_ms, last_error_code, stop_requested_by_user, created_at_ms, " +
+            "updated_at_ms, host_process_token, host_admitted_at_ms, batch_id, batch_generation " +
+            "FROM download_operation WHERE " + DOWNLOAD_QUEUE_ELIGIBLE_SQL +
+            "AND NOT (" + DOWNLOAD_WIFI_ONLY_SQL + ") " +
+            DOWNLOAD_QUEUE_CURSOR_SQL + "ORDER BY " + DOWNLOAD_QUEUE_ORDER_SQL + " LIMIT :limit"
+    )
+    suspend fun findSchedulableWithoutWifiAfterCursorHeaders(
+        states: List<String>,
         afterQueueOrder: Int?,
         afterCreatedAtMs: Long?,
         afterOperationId: String?,
