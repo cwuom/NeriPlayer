@@ -73,8 +73,8 @@ internal fun ModAskPageEffects(page: ModAskPage, onClose: (JsonElement?) -> Unit
     val state by page.view.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onClose)
     LifecycleStartEffect(page) {
-        page.view.setShown(true)
-        onStopOrDispose { page.view.setShown(false) }
+        page.view.setShown(page, true)
+        onStopOrDispose { page.view.setShown(page, false) }
     }
     val finished = state.finished
     val leaving = page.next != null
