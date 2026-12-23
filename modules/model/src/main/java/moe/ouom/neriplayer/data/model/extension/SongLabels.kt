@@ -7,6 +7,8 @@ import moe.ouom.neriplayer.data.model.SongItem
  *
  * 改过的歌名、歌手和封面只拿来显示。要存进歌单、播放历史、统计、下载或者上次的播放队列时，先用 [original] 换回原来的，
  * 模组停用以后才不会留下它改过的内容。没有模组改过时是空的，[original] 只看一眼就返回
+ *
+ * 认的是这首歌显示成的样子，不是哪个对象。平台恰好在应用开着时自己把歌名改得和模组一样，那次打开期间存下的仍是改名之前的
  */
 object SongLabels : SongLabelBook(ROOM)
 
