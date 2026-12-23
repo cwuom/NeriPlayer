@@ -81,7 +81,7 @@ data class PagerBlock(
     override val inside: List<ModBlock> get() = pages.flatMap(PagerPage::blocks)
     val index: Int get() = pages.indexOfFirst { it.option.value == value }.coerceAtLeast(0)
     val page: PagerPage? get() = pages.getOrNull(index)
-    override fun with(value: JsonElement) = copy(value = value as? JsonPrimitive)
+    override fun with(value: JsonElement) = copy(value = (value as? JsonPrimitive)?.takeIf { it != JsonNull })
 
     override fun withInside(change: (List<ModBlock>) -> List<ModBlock>): PagerBlock {
         val next = pages.map { page -> change(page.blocks).let { if (it === page.blocks) page else page.copy(blocks = it) } }

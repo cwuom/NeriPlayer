@@ -22,7 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *
  * 都是模组写的，不可信：文字限长，数字和编号合理才收，按钮只能做它本来就做得到的事
  */
-internal class ModAnswers(private val mod: InstalledMod) {
+internal class ModAnswers(private val mod: InstalledMod, private val note: (String) -> Unit = {}) {
     fun preview(value: JsonElement?): ModPreview? = when {
         (value as? JsonPrimitive)?.booleanOrNull == true -> ModPreview()
         value is JsonObject -> ModPreview(value.number("startMs", MAX_SONG_MILLIS), value.number("endMs", MAX_SONG_MILLIS))
@@ -46,6 +46,9 @@ internal class ModAnswers(private val mod: InstalledMod) {
             page != null -> button.copy(page = page, params = params(fields["params"])).takeIf { hasPage(page) }
             url != null -> button.copy(url = url).takeIf { url.length <= MAX_URL_CHARS && url.toHttpUrlOrNull() != null }
             else -> null
+        } ?: run {
+            note("a button was left out: it needs login, page or url, a page that exists, and the permission to open it")
+            null
         }
     }
 

@@ -185,6 +185,19 @@ class ModGesturesTest {
         assertEquals(emptyList<String>() to listOf("tap"), taken())
     }
 
+    /** 等是不是双击的时候换了歌，点的那一行就不是这首的了 */
+    @Test
+    fun `a line of the last song does not move the next one`() {
+        showLyrics(mod.gestures(Lyrics to DoubleTap))
+        touch("lyrics", waitMillis = 0L) { click() }
+        mod.song = "second"
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>() to emptyList<String>(), taken())
+        touch("lyrics") { click() }
+        assertEquals(emptyList<String>() to listOf("seek"), taken())
+    }
+
     @Test
     fun `lyrics still scroll and seek next to replaced gestures`() {
         showLyrics(mod.gestures(Lyrics to DoubleTap, Lyrics to SwipeLeft, Lyrics to TwoFingerSwipeUp))

@@ -54,7 +54,7 @@ internal class ModTraceSummary(entries: List<TraceEntry>) {
         val counts = LinkedHashMap<String, Int>()
         for (entry in entries) {
             val host = entry.subject
-            if (host == null || entry.group != TraceGroup.Network || entry.result == TraceResult.Refused) continue
+            if (host == null || !(entry.reached || entry.kind == TraceKind.Host)) continue
             counts[host] = (counts[host] ?: 0) + if (entry.kind == TraceKind.Host) 0 else entry.count
         }
         sites = counts.toList().sortedByDescending { it.second }

@@ -142,8 +142,8 @@ internal fun QualityOptionsDialog(
     selectedValue: String,
     options: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-    details: Map<String, String?> = emptyMap()
+    details: Map<String, String?> = emptyMap(),
+    onSelect: (String) -> Unit
 ) {
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,

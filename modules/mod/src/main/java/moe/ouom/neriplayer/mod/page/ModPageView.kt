@@ -240,9 +240,11 @@ class ModPageView internal constructor(
             val key = (item["id"] as? JsonPrimitive)?.contentOrNull ?: continue
             val fields = item["change"] as? JsonObject ?: continue
             if (content.value.revision != revision) return
-            if ("value" in fields) edits.forget(key)
             if (content.value.find(key) == null) note("there is no block with the id $key to update")
-            else revise(key) { block -> reader(content.value.blocks.keysBeside(block))?.change(block, fields)?.let(::keepInside) }
+            revise(key, revision) { block ->
+                if ("value" in fields) edits.forget(key)
+                reader(content.value.blocks.keysBeside(block))?.change(block, fields)?.let(::keepInside)
+            }
         }
     }
 
@@ -257,7 +259,9 @@ class ModPageView internal constructor(
         appliedAt = TimeSource.Monotonic.markNow()
     }
 
-    private suspend fun revise(key: String, change: suspend (ModBlock) -> ModBlock?) = applying.withLock {
+    /** 排队的时候整页可能已经换过，[revision] 对不上的就是改给上一页的 */
+    private suspend fun revise(key: String, revision: Long? = null, change: suspend (ModBlock) -> ModBlock?) = applying.withLock {
+        if (revision != null && content.value.revision != revision) return@withLock
         val block = content.value.find(key) ?: return@withLock
         val changed = change(block) ?: return@withLock
         if (changed != block) replace(key) { changed }

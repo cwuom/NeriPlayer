@@ -39,7 +39,7 @@ class ModAudio(
     private val now: () -> Long = System::currentTimeMillis,
     private val network: () -> String? = { null }
 ) : ModAudioProvider {
-    private val streams = ModStreams(media.apply { bind(manager) })
+    private val streams = ModStreams(media.apply { bind(manager) }, ::noting)
     private val lx = LxAudio(manager, LxSongs(platforms, now), streams, now)
 
     private val given = GivenUrls()
@@ -88,7 +88,7 @@ class ModAudio(
                 else -> error
             }
         }
-        ModAnswers(mod).refusal(answer)?.let { throw it }
+        ModAnswers(mod, noting(mod.id)).refusal(answer)?.let { throw it }
         val stream = streams.read(mod, answer, level, levels = levels) { ref.cacheKey(it.key) }
         given.remember(mod.id, stream)
         return stream
@@ -179,6 +179,8 @@ class ModAudio(
         }
         return if (changed === original) null else (changed as JsonObject).text("lyric")
     }
+
+    private fun noting(modId: String): (String) -> Unit = { manager.logs.append(modId, 'w', it) }
 
     private suspend fun <T : Any> attempt(modId: String, what: String, action: suspend () -> T?): T? = try {
         action()

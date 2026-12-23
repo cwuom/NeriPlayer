@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.page
 
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
+import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
@@ -59,6 +60,15 @@ object ModBars {
     /** 能打开的页面 */
     fun pages(mod: InstalledMod): List<ModPageSpec> =
         if (mod.running && mod.isGranted(ModPermission.Page)) mod.contributions.pages else emptyList()
+
+    /** 写了却没有这一页的入口，它们不会出现。写进模组的日志，不然作者只能猜 */
+    internal fun problems(declared: ModContributions): List<String> {
+        val pages = declared.pages.mapTo(HashSet(), ModPageSpec::id)
+        fun missing(what: String, target: ModPageTarget?): String? =
+            target?.takeUnless { it.isNative || it.page in pages }?.let { "$what is not shown, there is no page \"${it.page}\"" }
+        return declared.buttons.mapNotNull { missing("button ${it.id}", it.page) } + declared.tabs.mapNotNull { missing("tab ${it.id}", it.page) } +
+            declared.cards.mapNotNull { missing("card ${it.id}", it.page) } + listOfNotNull(missing("the page for Home", declared.home?.page))
+    }
 
     private fun allowed(mods: List<InstalledMod>) = mods.filter { it.running && it.isGranted(ModPermission.Bar) }
 }

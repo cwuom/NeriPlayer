@@ -134,14 +134,12 @@ internal class ModHapticPlayer(
 
     private fun Vibrator.drawsCurves(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && areEnvelopeEffectsSupported()
 
+    /** 系统对每一点有多长有要求，凑不进模组写的时长时返回 null，由 [wave] 来模仿 */
     private fun Vibrator.envelope(points: List<HapticPoint>): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || !areEnvelopeEffectsSupported()) return null
-        val shortest = envelopeEffectInfo.minControlPointDurationMillis
-        val last = points.last()
+        val whole = endingInSilence(points, envelopeEffectInfo.minControlPointDurationMillis) ?: return null
         val curve = VibrationEffect.BasicEnvelopeBuilder().setInitialSharpness(points.first().sharpness)
-        points.forEach { curve.addControlPoint(it.strength, it.sharpness, it.millis.coerceAtLeast(shortest)) }
-        // 系统要求最后回到静止
-        if (last.strength > 0f) curve.addControlPoint(0f, last.sharpness, shortest)
+        whole.forEach { curve.addControlPoint(it.strength, it.sharpness, it.millis) }
         return curve.build()
     }
 
@@ -154,6 +152,14 @@ internal class ModHapticPlayer(
             if (adjustable) return IntArray(steps.size) { (steps[it] * MAX_AMPLITUDE).roundToInt() }
             val from = steps.max() * PLAIN_FROM
             return IntArray(steps.size) { if (steps[it] > 0f && steps[it] >= from) VibrationEffect.DEFAULT_AMPLITUDE else 0 }
+        }
+
+        /** 系统要求最后回到静止。这一段从最后一点里匀出来，总共还是模组写的那么久，震了多少才算得准 */
+        fun endingInSilence(points: List<HapticPoint>, shortest: Long): List<HapticPoint>? {
+            val last = points.last()
+            val whole = if (last.strength == 0f) points
+            else points.dropLast(1) + last.copy(millis = last.millis - shortest) + HapticPoint(0f, last.sharpness, shortest)
+            return whole.takeIf { all -> all.all { it.millis >= shortest } }
         }
 
         private const val NO_REPEAT = -1

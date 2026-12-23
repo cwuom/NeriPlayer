@@ -32,6 +32,7 @@ internal typealias GestureSender = (spot: GestureSpot, owner: String?, listeners
 internal class ModGestures(
     private val table: GestureTable,
     val canStep: (forward: Boolean) -> Boolean = PlayerScriptPort::canStep,
+    private val playing: () -> String? = { PlayerScriptPort.songKey },
     private val send: GestureSender
 ) {
     private val wanted = GestureArea.entries.associateWith(table::wanted)
@@ -55,12 +56,13 @@ internal class ModGestures(
         return owner != null
     }
 
-    /** 等到确定不是双击再点 */
+    /** 等到确定不是双击再点。等的时候换了歌就不点了，点的是上一首的歌词 */
     fun tapLater(scope: CoroutineScope, waitMillis: Long, tap: () -> Unit) {
         singleTap?.cancel()
+        val song = playing()
         singleTap = scope.launch {
             delay(waitMillis.milliseconds)
-            tap()
+            if (playing() == song) tap()
         }
     }
 

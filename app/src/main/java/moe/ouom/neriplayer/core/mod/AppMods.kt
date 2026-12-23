@@ -131,10 +131,10 @@ class AppMods internal constructor(
     internal fun remember(song: SongItem, history: PlayHistoryRepository) {
         if (!manager.hooks.isActive(ModHook.RecordHistory)) return history.record(song)
         // 长音频边放边记位置，没有回答之前也不能先替它记下
-        history.withhold(song)
+        val play = history.withhold(song)
         // 回答有快有慢，按开始放的时间记，先放的才不会排到后放的前面
         val startedAt = System.currentTimeMillis()
-        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song, startedAt) } }
+        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song, startedAt, play) } }
     }
 
     internal fun nameOf(modId: String): String = manager.find(modId)?.manifest?.name.orEmpty()

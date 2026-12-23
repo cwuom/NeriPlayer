@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.player.quality
 
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.forSource
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataBiliAudioQuality
@@ -22,10 +25,34 @@ internal class TrafficAwarePlaybackQuality(
     private val engine: PlayerEngineHandles,
     private val playerPreferences: PlayerPreferencesOwner,
     private val qualityOwner: PlaybackQualityOwner,
+    private val casting: () -> Boolean = { DlnaCastManager.isCastingActive() },
     modGate: () -> ModGate? = { PlayerDependencies.repositories.modGate },
     private val modAudio: () -> ModAudioProvider? = { PlayerDependencies.repositories.modAudio }
 ) {
     private val chosenByMods = ModQualityChoice(modGate)
+
+    /** 正在替别的歌做准备。模组选的音质只管正在放的这一首，不能用到下一首身上 */
+    private val preparing = ThreadLocal<Boolean>()
+
+    /** 提前准备下一首时，在 [prepare] 里问到的都是照设置会用的音质 */
+    suspend fun <T> forNextSong(prepare: suspend () -> T): T = withContext(preparing.asContextElement(true)) { prepare() }
+
+    fun <T> readForNextSong(read: () -> T): T {
+        val before = preparing.get()
+        preparing.set(true)
+        return try {
+            read()
+        } finally {
+            preparing.set(before)
+        }
+    }
+
+    /** 用户自己选了音质，模组给这首歌选的不再算数。返回刚才用的是不是模组选的 */
+    fun forgetModChoice(): Boolean = chosenByMods.forget()
+
+    /** 投屏时不问模组，本机播放时得到的回答也不能带过去 */
+    private fun chosenByMod(source: PlaybackAudioSource): String? =
+        if (preparing.get() == true || casting()) null else chosenByMods.keyFor(source, qualityOwner.preferredKeys.value)
 
     /** 开始放 [song] 之前调用。[asks] 为 false 时只清掉上一首留下的选择 */
     suspend fun chooseFor(song: SongItem, asks: Boolean) {
@@ -46,7 +73,7 @@ internal class TrafficAwarePlaybackQuality(
     /** 模组的歌可以单独选过音质，其他的和网易云用同一档。钩子刚为这首歌选过时听钩子的 */
     fun effectiveQualityFor(song: SongItem): String {
         val general = effectiveNeteaseQuality()
-        if (!song.isModSong() || chosenByMods.keyFor(PlaybackAudioSource.NETEASE, qualityOwner.preferredKeys.value) != null) return general
+        if (!song.isModSong() || chosenByMod(PlaybackAudioSource.NETEASE) != null) return general
         return modAudio()?.qualityFor(song, general, modQualityUse()) ?: general
     }
 
@@ -83,7 +110,7 @@ internal class TrafficAwarePlaybackQuality(
         if (!engine.isApplicationInitialized()) {
             return defaultQuality
         }
-        chosenByMods.keyFor(source, qualityOwner.preferredKeys.value)?.let { return it }
+        chosenByMod(source)?.let { return it }
         if (usesDefaultQuality()) return defaultQuality
 
         return when (source) {

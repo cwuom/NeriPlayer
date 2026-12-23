@@ -452,12 +452,17 @@ class PlayHistoryRepository private constructor(
         }
     }
 
-    /** 这一首不进最近播放，直到 [record] 记下它。记播放位置时也不会替它补一条，或者把旧的那条顶到最前 */
-    fun withhold(shown: SongItem) = withheld.add(SongLabels.original(shown).identityKey())
+    /**
+     * 这一首不进最近播放，直到 [record] 记下它。记播放位置时也不会替它补一条，或者把旧的那条顶到最前
+     *
+     * 返回这一次播放的编号，准许记下时交给 [record]
+     */
+    fun withhold(shown: SongItem): Long = withheld.add(SongLabels.original(shown).identityKey())
 
-    fun record(shown: SongItem, now: Long = System.currentTimeMillis()) {
+    /** [withheldPlay] 是 [withhold] 给的编号。它可能来得很晚，同一首歌后来又放过的话，不能把那一次的结果盖掉 */
+    fun record(shown: SongItem, now: Long = System.currentTimeMillis(), withheldPlay: Long? = null) {
         val song = SongLabels.original(shown)
-        withheld.remove(song.identityKey())
+        val reachedMs = withheld.release(song.identityKey(), withheldPlay)
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
@@ -469,10 +474,11 @@ class PlayHistoryRepository private constructor(
                 val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
                 val latestEntry = if (existingIndex >= 0) {
                     NPLogger.d("PlayHistoryRepo", "Updating existing entry at index $existingIndex")
-                    current[existingIndex].mergeSongMetadata(song, playedAt = now)
+                    val before = current[existingIndex]
+                    before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) now else maxOf(before.playedAt, now))
                 } else {
                     NPLogger.d("PlayHistoryRepo", "Creating new entry")
-                    song.toPlayedEntry(now)
+                    song.toPlayedEntry(now).copy(resumePositionMs = reachedMs)
                 }
 
                 val updated = buildList {
@@ -529,6 +535,7 @@ class PlayHistoryRepository private constructor(
                     return@withLock
                 }
                 val isWithheld = songIdentityKey in withheld
+                if (existingEntry == null && isWithheld) withheld.keep(songIdentityKey, normalizedPositionMs)
                 if (existingEntry == null && (normalizedPositionMs == 0L || isWithheld)) {
                     return@withLock
                 }

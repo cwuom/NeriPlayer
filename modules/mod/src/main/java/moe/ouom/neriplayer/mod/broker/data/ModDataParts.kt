@@ -76,5 +76,6 @@ private fun JsonPrimitive.whole(range: IntRange): Int? = intOrNull?.takeIf { it 
 
 /** 用户刚点过这个模组才问，而且每次都问。不同意以后，这一次点击不能再问别的，已经在排队的也不问了 */
 internal suspend fun ModAttention.agree(mod: InstalledMod, consent: ModConsent, request: ModConsentRequest) {
+    refuseTrial(mod.id, "download or delete anything")
     ask(mod.id) { Unit.takeIf { consent.ask(mod.manifest.name, request) } } ?: throw ModDeclinedException()
 }

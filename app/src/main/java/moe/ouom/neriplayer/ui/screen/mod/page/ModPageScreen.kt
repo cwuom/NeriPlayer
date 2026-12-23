@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +145,8 @@ internal fun ModPagePane(
     val snackbar = remember { SnackbarHostState() }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            PageContent(page, state, listState, snackbar, offlineMode)
+            // 换到另一个标签的页面时从头画，正在输入的文字这些不能带过去
+            key(page.link.encode()) { PageContent(page, state, listState, snackbar, offlineMode) }
         }
         ModRefreshLine(refreshing)
         NeriSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter), bottomPadding = LocalMiniPlayerHeight.current)

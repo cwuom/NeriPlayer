@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -31,6 +32,9 @@ object PlayerScriptPort {
     fun modQualityChanged() = PlayerManager.scheduleQualityRefresh(PlaybackAudioSource.MOD, "mod_quality_changed")
 
     val queueIndex: Int get() = PlayerManager.currentIndex
+
+    /** 现在是哪一首 */
+    val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()
 
     /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
     val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()

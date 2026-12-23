@@ -13,12 +13,16 @@ internal class GestureFixture {
     /** 前后有没有歌 */
     var canStep = true
 
+    /** 正在放哪一首 */
+    var song = "first"
+
     fun gestures(vararg taken: Pair<GestureArea, GestureKind>, heard: List<Pair<GestureArea, GestureKind>> = emptyList()) = ModGestures(
         GestureTable(
             taken.associate { (area, kind) -> GestureSpot(area, kind) to "owner" },
             heard.associate { (area, kind) -> GestureSpot(area, kind) to listOf("listener") }
         ),
-        canStep = { canStep }
+        canStep = { canStep },
+        playing = { song }
     ) { spot, owner, _, direction ->
         told += listOfNotNull("heard".takeIf { owner == null }, "${spot.area.id}.${spot.kind.id}", direction).joinToString(" ")
     }

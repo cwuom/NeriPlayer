@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.manager.runtime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -94,6 +95,29 @@ class ModDownloadGateTest {
         startAllowedByMods(this, songs, { ticket }, Answers(asksBeforeDownload = true) { true }) { started += it }
         advanceUntilIdle()
         assertEquals("a request made afterwards is a new one", listOf(songs), started)
+    }
+
+    @Test
+    fun `a mod is told how many really started`() = runTest {
+        suspend fun count(gate: ModGate?) = countAllowedByMods(this, songs, { ticket }, gate) { started += it }
+
+        assertEquals(songs.size, count(gate = null))
+        assertEquals(songs.size, count(Answers(asksBeforeDownload = false) { false }))
+        assertEquals(songs.count { it.id % 2 == 0L }, count(Answers(asksBeforeDownload = true) { it.id % 2 == 0L }))
+        assertEquals(listOf(songs, songs, songs.filter { it.id % 2 == 0L }), started)
+        assertEquals("all refused", 0, count(Answers(asksBeforeDownload = true) { false }))
+        assertEquals("all cancelled meanwhile", 0, count(Answers(asksBeforeDownload = true) { true.also { ticket++ } }))
+        assertEquals(3, started.size)
+    }
+
+    @Test
+    fun `the download goes on when nobody waits for the number`() = runTest {
+        val waiting = launch { countAllowedByMods(this@runTest, songs, { ticket }, Answers(asksBeforeDownload = true) { true }) { started += it } }
+        runCurrent()
+        waiting.cancel()
+        advanceUntilIdle()
+
+        assertEquals("the user agreed to it", listOf(songs), started)
     }
 
     @Test
