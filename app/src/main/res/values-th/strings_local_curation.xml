@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">เนื้อเพลงและรูปปก</string>
-    <string name="local_curation_entry">จับคู่เนื้อเพลงและรูปปก</string>
     <string name="local_curation_section_lyrics">เนื้อเพลง</string>
     <string name="local_curation_section_cover">รูปปก</string>
     <string name="local_curation_mode_skip">ข้าม</string>

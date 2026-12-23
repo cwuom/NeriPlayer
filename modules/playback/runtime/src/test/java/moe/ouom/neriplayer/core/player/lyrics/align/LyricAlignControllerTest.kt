@@ -42,6 +42,7 @@ class LyricAlignControllerTest {
 
     private val release by lazy { LyricAlignReleaseServer(folder.root) }
     private val enabled = MutableStateFlow(false)
+    private val alwaysCalibrate = MutableStateFlow(false)
     private val work = RecordingDownloadWork()
 
     /** 总控的方法都在主线程调用，这里用单线程代替 */
@@ -279,6 +280,17 @@ class LyricAlignControllerTest {
         assertTrue(release.requested.isEmpty())
     }
 
+    @Test
+    fun `always calibrating is stored on its own`() = controllerTest { controller ->
+        assertFalse(controller.alwaysCalibrate.first())
+
+        controller.setAlwaysCalibrate(true)
+
+        assertTrue(controller.alwaysCalibrate.first { it })
+        assertTrue(controller.state.first { it.alwaysCalibrate }.alwaysCalibrate)
+        assertFalse(enabled.value)
+    }
+
     private fun controllerTest(
         abi: String? = LyricAlignReleaseServer.ABI,
         body: suspend (LyricAlignController) -> Unit
@@ -294,8 +306,9 @@ class LyricAlignControllerTest {
     private fun newController(abi: String? = LyricAlignReleaseServer.ABI) =
         LyricAlignController(
             scope, Dispatchers.IO, release.installer(abi),
-            BackgroundDownload(ModelDownload.WORD_ALIGNMENT, work) { false }, enabled
-        ) { enabled.value = it }
+            BackgroundDownload(ModelDownload.WORD_ALIGNMENT, work) { false },
+            enabled, { enabled.value = it }, alwaysCalibrate, { alwaysCalibrate.value = it }
+        )
 
     private suspend fun LyricAlignController.awaitInstall(condition: (KaraokeInstallState) -> Boolean) =
         state.first { condition(it.install) }

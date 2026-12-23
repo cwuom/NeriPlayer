@@ -1340,6 +1340,22 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.settings_lyric_word_alignment_desc,
             icon = AutoSettingIcon.Subtitles
         )
+
+        // 跟着上面的开关走，关着时用不上
+        @AutoSetting(
+            key = "lyric_word_alignment_always_calibrate",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 16,
+            ui = SettingUiType.Custom
+        )
+        val wordAlignmentAlwaysCalibrate = autoSwitchSetting(
+            key = "lyric_word_alignment_always_calibrate",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_lyric_always_calibrate,
+            descriptionRes = CoreCommonR.string.settings_lyric_always_calibrate_desc,
+            icon = AutoSettingIcon.Subtitles
+        )
     }
 
     /*
