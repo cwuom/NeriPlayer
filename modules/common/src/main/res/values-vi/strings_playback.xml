@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">Cẩn thận</string>
     <string name="player_loud_volume_risk_high">Rủi ro cao</string>
     <string name="player_loud_volume_risk_critical">Rủi ro rất cao</string>
+    <string name="player_usb_exclusive_blocked_hint">Kiểm tra thiết bị rồi thử lại, hoặc tắt USB độc quyền để phát qua đầu ra hệ thống.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">Tắt và phát tiếp</string>
     <string name="player_shuffle_play">Phát trộn bài</string>
     <string name="player_play_all">Phát tất cả</string>
     <string name="player_play_selected">Phát mục chọn</string>

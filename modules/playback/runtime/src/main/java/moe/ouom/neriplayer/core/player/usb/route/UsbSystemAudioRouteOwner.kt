@@ -45,6 +45,7 @@ internal interface UsbSystemAudioRoutePort {
     fun restoreTransientPlayback(reason: String)
     fun scheduleSinkReconfiguration(reason: String)
     fun resumeInterruptedPlayback(reason: String)
+    fun continueOnSystemAudio(positionMs: Long?)
     fun resetSystemAudioPlayer(mediaItemIndex: Int, positionMs: Long, resumePlayback: Boolean, reason: String): Boolean
     fun clearForcedSystemFallback()
     fun clearInterruptedIntent(reason: String)
@@ -144,9 +145,7 @@ internal class UsbSystemAudioRouteOwner(
             "NERI-UsbExclusive",
             "native close timed out; force system audio reset: reason=${request.reason} closeInFlight=$closeInFlight"
         )
-        transition.finishSystemAudioRelease()
-        resetSystemAudio("native_close_timeout_idle:${request.reason}", request.routeGeneration, false,
-            request.releaseMediaItemIndex, positionMs, false)
+        finishReleaseAndReset("native_close_timeout_idle:${request.reason}", request, positionMs)
     }
 
     private fun resetAfterNativeClosed(request: UsbSystemAudioReleaseRequest, positionMs: Long?) {
@@ -159,12 +158,22 @@ internal class UsbSystemAudioRouteOwner(
             )
             return
         }
-        transition.finishSystemAudioRelease()
         NPLogger.i("NERI-UsbExclusive", "USB exclusive released; rebuild system audio without auto resume: reason=${request.reason}")
-        resetSystemAudio("idle:${request.reason}", request.routeGeneration, false,
-            request.releaseMediaItemIndex, positionMs, false)
+        finishReleaseAndReset("idle:${request.reason}", request, positionMs)
     }
 
+    /** 到这一步才取续播请求，中途的超时或睡眠定时都能撤销它；系统输出没重建成功就保持暂停 */
+    private fun finishReleaseAndReset(resetReason: String, request: UsbSystemAudioReleaseRequest, positionMs: Long?) {
+        val resumeRequested = transition.takeResumeAfterDisable()
+        transition.finishSystemAudioRelease()
+        val ready = resetSystemAudio(resetReason, request.routeGeneration, false,
+            request.releaseMediaItemIndex, positionMs, false)
+        if (!resumeRequested) return
+        NPLogger.i("NERI-UsbExclusive", "continue on system audio after USB release: reason=$resetReason ready=$ready")
+        if (ready) port.continueOnSystemAudio(positionMs)
+    }
+
+    /** 返回系统输出是否可用；没有媒体时不需要重建，也算可用 */
     fun resetSystemAudio(
         reason: String,
         routeGeneration: Long,
@@ -172,16 +181,17 @@ internal class UsbSystemAudioRouteOwner(
         releaseMediaItemIndex: Int? = null,
         releasePositionMs: Long? = null,
         allowWatchdog: Boolean = true
-    ) {
+    ): Boolean {
         val state = port.snapshot()
-        if (!canResetSystemAudio(state, routeGeneration, reason)) return
+        if (!canResetSystemAudio(state, routeGeneration, reason)) return false
         if (!state.hasResetMedia()) {
+            if (transition.toggleActive) port.finishToggle("usb_system_audio_reset_no_media:$reason")
             if (resumePlayback) port.resumeInterruptedPlayback("system_audio_reset_no_media:$reason")
-            return
+            return true
         }
         val index = (releaseMediaItemIndex ?: state.mediaItemIndex).coerceIn(0, state.mediaItemCount - 1)
         val positionMs = (releasePositionMs ?: state.positionMs).coerceAtLeast(0L)
-        resetPlayerWithMedia(reason, routeGeneration, resumePlayback, index, positionMs, allowWatchdog)
+        return resetPlayerWithMedia(reason, routeGeneration, resumePlayback, index, positionMs, allowWatchdog)
     }
 
     private fun canResetSystemAudio(state: UsbSystemAudioSnapshot, routeGeneration: Long, reason: String): Boolean {
@@ -204,17 +214,19 @@ internal class UsbSystemAudioRouteOwner(
         index: Int,
         positionMs: Long,
         allowWatchdog: Boolean
-    ) {
+    ): Boolean {
         transition.cancelSystemAudioWatchdog()
         NPLogger.i(
             "NERI-UsbExclusive",
             "force system audio reset after USB release: reason=$reason index=$index positionMs=$positionMs resume=$resumePlayback"
         )
-        if (port.resetSystemAudioPlayer(index, positionMs, resumePlayback, reason)) {
+        val rebuilt = port.resetSystemAudioPlayer(index, positionMs, resumePlayback, reason)
+        if (rebuilt) {
             completeReset(reason, routeGeneration, resumePlayback, index, positionMs, allowWatchdog)
         } else {
             port.finishToggle("usb_system_audio_reset_failed:$reason")
         }
+        return rebuilt
     }
 
     private fun completeReset(

@@ -42,6 +42,8 @@
     <string name="player_loud_volume_risk_elevated">주의</string>
     <string name="player_loud_volume_risk_high">위험 높음</string>
     <string name="player_loud_volume_risk_critical">위험 매우 높음</string>
+    <string name="player_usb_exclusive_blocked_hint">기기를 확인하고 다시 시도하거나 USB 독점을 끄고 시스템 출력으로 재생하세요.</string>
+    <string name="player_usb_exclusive_turn_off_and_play">끄고 계속 재생</string>
     <string name="player_shuffle_play">셔플 재생</string>
     <string name="player_play_all">모두 재생</string>
     <string name="player_play_selected">선택 항목 재생</string>
