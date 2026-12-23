@@ -26,7 +26,8 @@ package moe.ouom.neriplayer.platform.netease.api.request
 internal fun buildNeteasePlaylistAddTracksParams(
     playlistId: Long,
     songIds: List<Long>,
-    checkToken: String? = null
+    checkToken: String? = null,
+    operation: String = "add"
 ): Map<String, Any> {
     require(playlistId > 0L) { "playlistId must be positive" }
     require(songIds.isNotEmpty()) { "songIds must not be empty" }
@@ -42,7 +43,7 @@ internal fun buildNeteasePlaylistAddTracksParams(
         postfix = "]"
     )
     val params = mutableMapOf<String, Any>(
-        "op" to "add",
+        "op" to operation,
         "pid" to playlistId.toString(),
         "id" to playlistId.toString(),
         "tracks" to idsCsv,

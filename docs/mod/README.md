@@ -11,6 +11,7 @@
 | 本页 | 五分钟写出第一个模组，示例目录，发布方法 |
 | [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
+| [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
 | [neri-mod.d.ts](./neri-mod.d.ts) | 编辑器补全用的类型声明 |
@@ -57,7 +58,7 @@ neri.menu({
 | 文件 | 演示什么 | 权限 |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
-| [platform-source.js](./examples/platform-source.js) | 完整的音源：登录、搜索、探索、媒体库、播放、歌词、设置项 | 音源、联网、账号 |
+| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
 | [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
@@ -72,14 +73,18 @@ neri.menu({
 | [custom-text.js](./examples/custom-text.js) | 替换界面文字 | 界面文字 |
 | [birthday.js](./examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
 | [playlist-helper.js](./examples/playlist-helper.js) | 弹窗、表单、设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
+| [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
+| [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
 
 ## 模组能做什么
 
 | 想做的事 | 用什么 | 权限 |
 |---|---|---|
 | 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
+| 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |
+| 让用户在应用里新建、添加、移出这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove` | `source` |
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
 | 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | 过滤、排序搜索结果，改写要搜的文字 | `neri.hook('search.results')`、`neri.hook('search.query')` | `search.modify` |
@@ -92,7 +97,11 @@ neri.menu({
 | 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |
+| 开放一个端口，让浏览器、快捷指令和其他设备访问 | [`neri.server.listen`](./server.md) | `server`，开给局域网时加 `server.lan` |
 | 读取和整理本地歌单、收藏 | `neri.library` | `library.read`、`library.write` |
+| 读取用户在内置平台账号里的歌单，搜索，找同一首歌 | `neri.platform` | `platform.read` |
+| 往这些账号里建歌单、加歌、点喜欢，在平台之间同步 | `neri.platform` | `platform.write` |
+| 每隔几小时做一件事 | `neri.every` | 不需要 |
 | 新增设置项和按钮 | 清单里的 `@setting` | 不需要 |
 | 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
 | 用户点了以后弹出确认、列表或表单 | `neri.ui.dialog` | `ui.dialog` |
@@ -106,7 +115,7 @@ neri.menu({
 
 同一样东西被几个模组同时修改时，以最后打开的那个为准。
 
-模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，删除歌单，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
+模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，删除歌单，不经用户确认就从平台账号里移出歌曲，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
 
 ## 发布
 

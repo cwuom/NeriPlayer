@@ -11,9 +11,14 @@ import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.mod.manifest.ModWebLogin
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginWay
+import moe.ouom.neriplayer.ui.screen.mod.account.modLoginSources
+import moe.ouom.neriplayer.ui.screen.mod.account.modLoginWays
 import moe.ouom.neriplayer.ui.screen.mod.source.LxSourceNames
+import moe.ouom.neriplayer.ui.screen.mod.source.ModSourceLogin
 import moe.ouom.neriplayer.ui.screen.mod.source.modSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +84,33 @@ class ModManagementRulesTest {
             assertTrue(modMenuEntries(listOf(closed), "netease").isEmpty())
             assertTrue(modSources(listOf(closed), names).isEmpty())
         }
+    }
+
+    @Test
+    fun aSourceSaysWhetherTheUserHasToSignIn() {
+        val names = LxSourceNames("", emptyMap())
+        val source = ModSourceSpec("Demo", methods = listOf("playlists", "add"), login = ModLoginSpec())
+        val mod = installed("source", "account", grants = setOf("source", "account"), contributions = ModContributions(source = source))
+        fun login(mod: InstalledMod) = modSources(listOf(mod), names).single().login
+        val signedIn = mod.copy(accountName = "me")
+        val expired = signedIn.copy(accountExpired = true)
+        assertEquals(ModSourceLogin.Missing, login(mod))
+        assertEquals(ModSourceLogin.NotNeeded, login(signedIn))
+        assertEquals(ModSourceLogin.Expired, login(expired))
+        assertEquals("an account that is not allowed cannot be signed in to", ModSourceLogin.NotNeeded, login(mod.copy(grants = setOf("source"))))
+        assertEquals("songs are only added to an account that works", listOf(signedIn), modPlaylistTargets(listOf(mod, signedIn, expired)))
+        val open = mod.copy(contributions = ModContributions(source = source.copy(login = null)))
+        assertEquals(listOf(open), modPlaylistTargets(listOf(open, open.copy(enabled = false), open.copy(grants = emptySet()))))
+        val readOnly = ModContributions(source = source.copy(login = null, methods = listOf("playlists")))
+        assertTrue(modPlaylistTargets(listOf(open.copy(contributions = readOnly))).isEmpty())
+    }
+
+    @Test
+    fun scanningComesLastAmongTheWaysToSignIn() {
+        val all = ModLoginSpec(qr = true, web = ModWebLogin("https://example.com"))
+        assertEquals(listOf(ModLoginWay.Web, ModLoginWay.Form, ModLoginWay.Code), modLoginWays(all))
+        assertEquals(listOf(ModLoginWay.Form), modLoginWays(ModLoginSpec()))
+        assertEquals(listOf(ModLoginWay.Code), modLoginWays(ModLoginSpec(form = false, qr = true)))
     }
 
     @Test

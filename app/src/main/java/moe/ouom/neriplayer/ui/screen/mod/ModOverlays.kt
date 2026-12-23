@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
+import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.create.ModCreateHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModEditorHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.modLogText

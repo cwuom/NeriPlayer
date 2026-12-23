@@ -105,7 +105,7 @@ class ModStarter internal constructor(val key: String, private val source: Strin
     companion object {
         private val GROUPS = mapOf(
             ModStarterGroup.Music to listOf("source", "login", "lx"),
-            ModStarterGroup.Behaviour to listOf("menu", "playlist", "lyrics", "search", "resolve", "events"),
+            ModStarterGroup.Behaviour to listOf("menu", "playlist", "lyrics", "search", "resolve", "events", "server"),
             ModStarterGroup.Looks to listOf("theme", "background", "effect", "icons", "holiday"),
             ModStarterGroup.Empty to listOf("blank")
         )

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
@@ -46,6 +48,9 @@ import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
+import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
+import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
@@ -82,7 +87,8 @@ internal fun ModExploreTab(
     vm: ModBrowseViewModel = viewModel(key = "mod-explore")
 ) {
     val sources = rememberOrderedModSources(*ModExploreMethods) ?: return
-    ModSourcePane(sources, listState, rows, vm, headerPadding, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)) { source ->
+    val look = ModPaneLook(headerPadding, library = false, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth))
+    ModSourcePane(sources, listState, rows, vm, look) { source ->
         when {
             !active -> vm.state.value.request
             query.isNotBlank() && source.supports("search") -> ModBrowseRequest.Search(source.id, query.trim())
@@ -101,10 +107,13 @@ internal fun ModLibraryTab(
 ) {
     val sources = rememberOrderedModSources(MOD_LIBRARY_METHOD) ?: return
     val rows = ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") }
-    ModSourcePane(sources, listState, rows, vm, ModHeaderPadding, Modifier) { source ->
+    ModSourcePane(sources, listState, rows, vm, ModPaneLook(ModHeaderPadding, library = true)) { source ->
         ModBrowseRequest.Playlists(source.id)
     }
 }
+
+/** [library] 是媒体库那一页，能新建歌单，没登录时也提醒 */
+private class ModPaneLook(val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier)
 
 @Composable
 private fun ModSourcePane(
@@ -112,8 +121,7 @@ private fun ModSourcePane(
     listState: LazyListState,
     rows: ModSongRows,
     vm: ModBrowseViewModel,
-    headerPadding: Dp,
-    modifier: Modifier,
+    look: ModPaneLook,
     request: (ModSourceEntry) -> ModBrowseRequest?
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,15 +133,19 @@ private fun ModSourcePane(
         if (changed) listState.scrollToItem(0)
     }
     var shownAccount by rememberSaveable(selected.id) { mutableStateOf(selected.account) }
-    LaunchedEffect(selected.account) {
-        // 登录或退出后，原来的歌单和推荐都不再属于这个账号
-        if (shownAccount != selected.account) vm.refresh()
+    var wasExpired by rememberSaveable(selected.id) { mutableStateOf(false) }
+    LaunchedEffect(selected.id, selected.account, selected.login) {
+        // 登录或退出后，原来的歌单和推荐都不再属于这个账号。重新登录好了，刚才没取到的也再取一次
+        val expired = selected.login == ModSourceLogin.Expired
+        if (shownAccount != selected.account || wasExpired && !expired) vm.refresh()
         shownAccount = selected.account
+        wasExpired = expired
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val openPlaylist = LocalModPlaylistOpener.current
-    Column(modifier.fillMaxSize()) {
-        ModSourceHeader(sources, selected, headerPadding, onSelect = { selectedId = it.id }, onRefresh = vm::refresh)
+    Column(look.modifier.fillMaxSize()) {
+        ModSourceHeader(sources, selected, look, onSelect = { selectedId = it.id }, onRefresh = vm::refresh)
+        ModSourceLoginNotice(selected, look.library)
         // 固定占位，刷新时列表不会被顶下去
         Box(Modifier.fillMaxWidth().height(4.dp).padding(horizontal = 16.dp)) {
             if (state.loading && state.hasContent && !state.hasMore) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -155,10 +167,12 @@ private fun ModSourcePane(
 private fun ModSourceHeader(
     sources: List<ModSourceEntry>,
     selected: ModSourceEntry,
-    padding: Dp,
+    look: ModPaneLook,
     onSelect: (ModSourceEntry) -> Unit,
     onRefresh: () -> Unit
-) = Row(Modifier.padding(start = padding, end = padding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+) = Row(
+    Modifier.padding(start = look.headerPadding, end = look.headerPadding - 12.dp), verticalAlignment = Alignment.CenterVertically
+) {
     if (sources.size > 1) ModSourceChips(sources, selected, onSelect, Modifier.weight(1f))
     else Text(
         selected.account ?: selected.name,
@@ -168,12 +182,30 @@ private fun ModSourceHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
+    if (look.library && selected.supports("create") && selected.login == ModSourceLogin.NotNeeded) HapticIconButton(onClick = {
+        AppContainer.mods.editPlaylists(selected.id) { create(selected.id) }
+    }) {
+        Icon(
+            Icons.Outlined.Add, stringResource(CoreCommonR.string.playlist_create),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
     HapticIconButton(onClick = onRefresh) {
         Icon(
             Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** 登录过期了在哪一页都提醒，还没登录的只在媒体库提醒 */
+@Composable
+private fun ModSourceLoginNotice(source: ModSourceEntry, library: Boolean) {
+    if (source.login == ModSourceLogin.NotNeeded || source.login == ModSourceLogin.Missing && !library) return
+    val mod = AppContainer.mods.manager.find(source.id) ?: return
+    var signingIn by rememberSaveable(source.id) { mutableStateOf(false) }
+    ModAccountRow(mod, { ModAvatar(mod.id, source.name, 40.dp) }, onLogin = { signingIn = true })
+    if (signingIn) ModLoginDialog(mod) { signingIn = false }
 }
 
 @Composable

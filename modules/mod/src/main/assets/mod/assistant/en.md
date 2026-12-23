@@ -7,7 +7,7 @@
 - Looks (background, effects, icons, texts, theme colour) are declarations that the app draws. They do not need a running script, and no timer should drive them.
 - Arguments and return values travel as JSON. Functions, `Map`s and class instances cannot be returned.
 - The user decides about every permission and can take it back. A call without it throws an error whose `error.code` is `denied:<permission>`.
-- Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items and buttons. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
+- Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items, buttons and tasks of `neri.every`. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
 
 <!-- rules -->
 ## Rules
@@ -21,7 +21,13 @@
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
 - A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
 - In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
-- Never put accounts, passwords or tokens in the code or the log. Use `login` of `neri.source` to sign in.
+- Never put accounts, passwords or tokens in the code or the log. Use `login` of `neri.source` to sign in. Prefer `web` or `qr` if the platform supports them, so the user does not give the mod a password.
+- If a sign-in expires, write `refresh` and `throw neri.account.expired()` when a request gets a 401. The app renews and runs the function again. Do not store the password to sign in again. `refresh` returns `null` only when the platform clearly refuses. Without a network it throws.
+- `neri.platform` is for the accounts the user signed in to in the app, `neri.library` for the playlists on the phone, and `add` and `remove` of `neri.source` for the mod's own platform. Do not mix them up.
+- Before writing to an account, read both sides, write only the differences, and list them for the user to agree. Changes are not retried and may succeed only in part, so read again before you record the result. Leave removals off by default. They only work after the user tapped a button.
+- To find the same song on another platform use `neri.platform.match`, up to 200 songs at once, and only take results with `sure: true`.
+- For something that repeats, use `neri.every` at the top level. It cannot open dialogs. To sync playlists prefer it, together with a "Sync now" button, over events.
+- Open a port with `neri.server.listen`. Use `POST` for routes that change something, return objects inside `{ json }`, and put titles into pages with `textContent`. Leave out `lan: true` and `open: true` unless the user asked for them.
 - Write names, descriptions, comments and messages in the user's language.
 
 <!-- chat -->
@@ -59,6 +65,12 @@
 | Changing the result in `neri.on('player.track', …)` | Events only inform. Use `neri.hook` to change a result |
 | Polling `neri.player.current()` on a timer to follow the lyrics | Use `neri.on('lyrics.line')` and `neri.on('lyrics.word')`. The times are already worked out and it costs little power |
 | Starting the next song in `neri.on('player.finished')` | Use `neri.hook('player.beforeNext')`. It asks ahead of time, so there is no gap between songs |
+| Writing back directly in `library.favorite` or `library.changed`, so that two sides keep triggering each other | Changes by the mod itself send these events too. Read first and write nothing if it is already the way you want it |
+| Passing songs of another platform to `neri.platform.add` | Turn them into songs of that platform with `neri.platform.match` first. One wrong song fails the whole call |
+| Sending the whole batch again after an error | No answer does not mean nothing was written. Read again with `neri.platform.songs` and add only what is missing |
+| `neri.platform.remove` or taking back a like in an event or in `neri.every` | Only in `onClick` of a menu item or in `neri.settings.onClick`. It throws when the user does not agree |
+| `setInterval` for something every few hours | An idle script is closed and its timers are gone. Use `neri.every` |
+| `throw new Error('Please sign in again')` when the credentials have expired | `throw neri.account.expired()`, or the app does not know that it should renew |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
@@ -74,6 +86,7 @@
 - Nothing at the top level uses the network or waits, and every registration is reached directly.
 - No network, an error, an empty answer, a closed dialog and a missing permission neither hang the mod nor show a message nobody understands.
 - Running the file again from the top is fine: nothing relies on global variables and nothing is registered twice.
+- Where accounts and playlists are changed: running it again writes nothing more, and the user is always asked before songs are removed.
 - Everything the user asked for is there, and nothing they did not ask for.
 
 <!-- answer -->

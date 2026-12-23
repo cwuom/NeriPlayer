@@ -11,6 +11,7 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | This page | Your first mod in five minutes, a list of examples, how to publish |
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
+| [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
@@ -57,7 +58,7 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in, search, Explore, Library, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
@@ -72,14 +73,18 @@ The mods that come with the app are written with the same API, and [their source
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
 | [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
+| [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
+| [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
 
 ## What a mod can do
 
 | Goal | Use | Permission |
 |---|---|---|
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
+| Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
+| Let users create and edit playlists on that platform from the app | `create`, `add` and `remove` of `neri.source` | `source` |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |
@@ -92,7 +97,11 @@ The mods that come with the app are written with the same API, and [their source
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |
+| Open a port for browsers, shortcuts and other devices | [`neri.server.listen`](./server_EN.md) | `server`, plus `server.lan` for the local network |
 | Read and tidy local playlists and favorites | `neri.library` | `library.read`, `library.write` |
+| Read the user's playlists on the built-in platforms, search there, find the same song | `neri.platform` | `platform.read` |
+| Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |
+| Do something every few hours | `neri.every` | None |
 | Add settings and buttons | `@setting` in the manifest | None |
 | Add actions to the menu of a song | `neri.menu` | `ui.menu` |
 | Ask a question, or show a list or a form after a tap | `neri.ui.dialog` | `ui.dialog` |
@@ -106,7 +115,7 @@ The mods that come with the app are written with the same API, and [their source
 
 When several mods change the same thing, the one turned on last wins.
 
-A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, delete a playlist, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
+A mod **cannot** do the following, and there is no permission to ask for: read the user's sign-in details for NetEase, Bilibili, YouTube or a music server, read or write files on the phone, read another mod's data, read the clipboard, delete a playlist, remove songs from a platform account without the user's consent, open a dialog when the user has not tapped it, download new code and run it, or change the mod management and permission screens.
 
 ## Publishing
 

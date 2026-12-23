@@ -41,6 +41,8 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
+import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
+import moe.ouom.neriplayer.ui.screen.mod.server.ModServerCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
@@ -56,12 +58,13 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
     if (mod.manifest.settings.isNotEmpty()) modCard("settings") {
         MiuixSettingsSectionIntro(stringResource(CoreCommonR.string.mod_settings_title))
         ModSettingRows(
-            mod.manifest.settings, state.settings, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
+            mod.manifest.settings, state.settings, running = mod.running, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
         ) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
     }
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
     }
+    mod.contributions.server?.let { server -> modCard("server") { ModServerCard(mod, server) } }
     modCard("permissions") { ModPermissions(mod, state) }
     modCard("actions") { ModActions(mod, state) }
 }

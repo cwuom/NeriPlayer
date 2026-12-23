@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.hook
 
-import java.io.IOException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -14,6 +13,7 @@ import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 歌单之类的一张卡片，[id] 在同一组里不重复 */
@@ -94,7 +94,7 @@ class ModLists(private val manager: ModManager) {
         if (items.isEmpty() || !manager.hooks.isActive(hook)) return items
         val timeout = if (hook == ModHook.LoadPlaylist) PLAYLIST_MILLIS else LIST_MILLIS
         return manager.hooks.fold(hook, items, timeout, { current -> question(place, current.map(describe)) }) { modId, current, answer ->
-            val mod = manager.find(modId) ?: throw IOException("mod is not installed")
+            val mod = manager.find(modId) ?: throw ModStoppedException("mod is not installed")
             val chosen = answeredItems(answer) ?: return@fold current
             rebuild(current, describe, chosen) { item, shown, wanted -> change(mod, item, shown, wanted) }
         }

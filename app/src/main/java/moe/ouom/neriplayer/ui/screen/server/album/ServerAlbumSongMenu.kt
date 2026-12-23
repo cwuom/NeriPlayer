@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.server.album
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -11,10 +12,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Refresh
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
-import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
-import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,15 +22,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import android.content.ClipData
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
+import moe.ouom.neriplayer.ui.component.control.IconButton
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
@@ -94,6 +95,7 @@ internal fun ServerAlbumSongMenu(
                     }
                 }
             )
+            ModMenuItems(song) { expanded = false }
         }
     }
 }

@@ -271,7 +271,7 @@ class ModManagerTest {
         harness.install(neri("", "permission storage"))
         harness.vault.write(ID, "{}")
         harness.vault.full = true
-        assertThrows(IOException::class.java) { runBlocking { manager.logout(ID) } }
+        assertThrows(IOException::class.java) { runBlocking { manager.accounts.logout(ID) } }
         assertThrows(IOException::class.java) { runBlocking { manager.uninstall(ID) } }
         assertEquals("the user can try again", ID, manager.find(ID)?.id)
         harness.vault.full = false
@@ -341,14 +341,14 @@ class ModManagerTest {
                 "permission account", "permission source"
             )
         )
-        val wrong = runCatching { manager.login(ID, mapOf("user" to "a", "password" to "b"), emptyList()) }
+        val wrong = runCatching { manager.accounts.login(ID, mapOf("user" to "a", "password" to "b"), emptyList()) }
         assertEquals("wrong password", wrong.exceptionOrNull()?.message)
         assertNull(manager.find(ID)?.accountName)
-        assertEquals("a", manager.login(ID, mapOf("user" to "a", "password" to "secret"), emptyList()))
+        assertEquals("a", manager.accounts.login(ID, mapOf("user" to "a", "password" to "secret"), emptyList()))
         assertEquals("""{"token":"t-a"}""", harness.vault.sessions[ID])
         val query = buildJsonObject { put("query", "q"); put("page", 1) }
         assertTrue("t-a" in manager.call(ID, "source.search", query, ModPermission.Source).toString())
-        manager.logout(ID)
+        manager.accounts.logout(ID)
         assertNull(harness.vault.sessions[ID])
         assertNull(manager.find(ID)?.accountName)
     }

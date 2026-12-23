@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 
 /** 模组没让播放或下载一首歌。[title] 是用户看到的歌名 */
 class ModRefusal(val modName: String, val hook: ModHook, val title: String)
@@ -87,7 +88,7 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
 
     private suspend fun improve(hook: ModHook, song: SongItem, read: (JsonElement) -> JsonObject?): SongItem =
         manager.hooks.fold(hook, song, DETAILS_MILLIS, ::about) { modId, current, answer ->
-            val mod = manager.find(modId) ?: throw IOException("mod is not installed")
+            val mod = manager.find(modId) ?: throw ModStoppedException("mod is not installed")
             val fields = read(answer) ?: return@fold current
             // 换封面的钩子只能换封面
             val allowed = if (hook == ModHook.LoadCover) JsonObject(fields.filterKeys { it == "coverUrl" }) else fields

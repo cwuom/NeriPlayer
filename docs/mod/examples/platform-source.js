@@ -4,17 +4,17 @@
  * @name 示例平台
  * @version 1.0.0
  * @author NeriPlayer
- * @description 完整的音源模板：登录、搜索、探索、媒体库、播放和歌词
+ * @description 完整的音源模板：登录和续期、搜索、探索、媒体库、改歌单、播放和歌词
  * @permission source
- * @permission network api.example.com cdn.example.com
+ * @permission network api.example.com www.example.com cdn.example.com
  * @permission account
  * @setting {"key":"region","type":"select","title":"内容地区","default":"cn","options":[{"value":"cn","title":"中国大陆"},{"value":"global","title":"全球"}]}
  */
 
 // 安装后会出现在四个地方：
-//   设置 → 第三方平台登录：多一张“示例平台”卡片，点登录会弹出 login.fields 描述的表单
+//   设置 → 第三方平台登录：多一张“示例平台”卡片，可以在网页上登录、填写账号，或者扫码
 //   探索：多一个“示例平台”标签，内容来自 explore() 和 search()
-//   媒体库：“模组”标签里列出 playlists() 返回的歌单
+//   媒体库：“模组”标签里列出 playlists() 返回的歌单，还能新建歌单、移出歌曲。任何一首歌的菜单里多一项“添加到示例平台歌单”
 //   播放：点任何一首歌时调用 url()，歌词来自 lyric()
 //
 // 下面的接口是虚构的。换成你自己的服务时，改 BASE、上面的主机名单，以及几个 to 开头的转换函数。
@@ -25,7 +25,7 @@ const PAGE_SIZE = 30
 /** 应用的四个音质档位对应到这个平台自己的写法 */
 const QUALITY = { standard: 'mp3_128', high: 'mp3_320', lossless: 'flac', hires: 'flac_hi' }
 
-/** 统一的请求入口：带上登录后的 token 和地区，非 2xx 一律当作失败 */
+/** 统一的请求入口：带上登录后的 token 和地区，非 2xx 一律当作失败。登录时传 session: null，表示还没有 token */
 async function api(path, { params = {}, body, session } = {}) {
   const account = session === undefined ? await neri.account.session() : session
   const query = Object.entries({ region: neri.settings.get('region'), ...params })
@@ -37,7 +37,8 @@ async function api(path, { params = {}, body, session } = {}) {
     body,
     timeout: 10000,
   })
-  if (response.status === 401) throw new Error('登录已失效，请重新登录')
+  // 登录过才谈得上失效。应用收到 expired() 会调用下面的 refresh，换好以后把刚才的事重做一遍
+  if (response.status === 401) throw account ? neri.account.expired() : new Error('请先登录，或者检查账号和密码')
   if (!response.ok) throw new Error(`服务器返回 ${response.status}`)
   return response.json()
 }
@@ -52,12 +53,18 @@ const toSong = (track) => ({
   coverUrl: track.album?.cover,
 })
 
+/** 登录和续期都得到同样的内容。应用会加密保存 session，密码不要放进去 */
+const toSession = ({ token, refreshToken }) => ({ token, refreshToken })
+const toAccount = (result) => ({ name: result.nickname, session: toSession(result) })
+
 const toPlaylist = (list) => ({
   id: String(list.id),
   title: list.title,
   description: list.description ?? '',
   coverUrl: list.cover,
   songCount: list.count,
+  // 收藏的别人的歌单改不了，写 false 以后应用不会提供添加和移出
+  editable: list.mine !== false,
 })
 
 const toPage = (result) => ({ items: result.items.map(toSong), hasMore: result.hasMore === true })
@@ -66,16 +73,45 @@ neri.source({
   name: '示例平台',
   qualities: ['standard', 'high', 'lossless', 'hires'],
 
+  // 网页、表单和扫码三种登录方式，写平台支持的就行，至少写一种
   login: {
     hint: '使用示例平台的账号登录。密码只用来换取登录凭证，不会保存。',
+
+    // 应用打开这个网页，出现名为 sid 的 Cookie 就算登录好了。只收得到 @permission network 里写过的主机的 Cookie
+    web: {
+      url: 'https://www.example.com/login',
+      done: 'sid',
+      finish: async ({ cookies }) => toAccount(await api('/login/web', { body: { sid: cookies.sid }, session: null })),
+    },
+
     fields: [
       { key: 'user', title: '用户名', type: 'text' },
       { key: 'password', title: '密码', type: 'password' },
     ],
     async submit({ user, password }) {
-      const result = await api('/login', { body: { user, password }, session: null })
-      // 只返回之后要用的内容。应用会加密保存 session，密码不要放进去
-      return { name: result.nickname, session: { token: result.token } }
+      return toAccount(await api('/login', { body: { user, password }, session: null }))
+    },
+
+    qr: {
+      async create() {
+        const { key, url } = await api('/login/qr', { body: {}, session: null })
+        return { text: url, ticket: key, hint: '用示例平台的手机应用扫码' }
+      },
+      // 每 2 秒问一次，回答 'waiting'、'scanned' 或 'expired'，登录好了就返回账号
+      async check(key) {
+        const result = await api(`/login/qr/${encodeURIComponent(key)}`, { session: null })
+        return result.state === 'done' ? toAccount(result) : result.state
+      },
+    },
+
+    // 登录满 20 小时以后，下一次使用前先续期
+    refreshHours: 20,
+    async refresh({ refreshToken }) {
+      const response = await neri.http.fetch(`${BASE}/login/refresh`, { method: 'POST', body: { refreshToken }, timeout: 8000 })
+      // 对方不认了才返回 null，应用会请用户重新登录。断网和服务器出错要抛出来，旧的先留着，过一会儿再试
+      if (response.status === 400 || response.status === 401) return null
+      if (!response.ok) throw new Error(`服务器返回 ${response.status}`)
+      return { session: toSession(response.json()) }
     },
     logout: () => api('/logout', { body: {} }),
   },
@@ -97,6 +133,11 @@ neri.source({
 
   playlist: async (id, page) =>
     toPage(await api(`/playlists/${encodeURIComponent(id)}`, { params: { page, size: PAGE_SIZE } })),
+
+  // 有了这三个函数，用户就能在应用里改自己账号的歌单。songs 都是这个音源的歌，别处来的应用已经先用 search 找好了
+  create: async (title) => String((await api('/me/playlists', { body: { title } })).id),
+  add: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/add`, { body: { tracks: songs.map((song) => song.id) } }),
+  remove: (id, songs) => api(`/playlists/${encodeURIComponent(id)}/remove`, { body: { tracks: songs.map((song) => song.id) } }),
 
   async url(song, quality) {
     const result = await api(`/tracks/${encodeURIComponent(song.id)}/stream`, { params: { quality: QUALITY[quality] } })
