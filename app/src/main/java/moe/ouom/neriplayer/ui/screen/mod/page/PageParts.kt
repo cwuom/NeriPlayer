@@ -54,7 +54,7 @@ internal fun PagePanel(first: Boolean, last: Boolean, content: @Composable Colum
     val top = if (first) radius else 0.dp
     val bottom = if (last) radius else 0.dp
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = PageInset).clip(RoundedCornerShape(top, top, bottom, bottom))
+        Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current).clip(RoundedCornerShape(top, top, bottom, bottom))
             .background(settingsCardFallbackColor).padding(top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp),
         content = content
     )
