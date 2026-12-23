@@ -43,6 +43,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
@@ -86,6 +91,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +112,10 @@ class PageBlocksTest {
 
     private val fake = FakeModPages()
     private val star = ModIcon(listOf(ModIconLayer("M4 4H20V20H4Z")))
+
+    /** 歌曲行找封面时会问本地文件的封面在哪 */
+    @Before
+    fun setUp() = LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
 
     private fun show(vararg blocks: ModBlock, content: @Composable () -> Unit = { ModPageScreen(fake.link, {}, false, fake.mods) }) {
         put(*blocks)

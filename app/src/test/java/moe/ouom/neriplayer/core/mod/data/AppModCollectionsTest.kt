@@ -68,7 +68,7 @@ class AppModCollectionsTest {
             favorites.value += favorite(id, source, browseId, playlistId)
         }.`when`(repository).addFavorite(id, item.title, null, 1, source, browseId, playlistId, item.creator, listOf(song))
         saved.save(item, listOf(song))
-        assertTrue(item.id, saved.all().any { it.sameAs(item) })
+        assertTrue(item.id, saved.all().any { it.platform == item.platform && it.id == item.id })
     }
 
     @Test

@@ -113,7 +113,7 @@ class ModSourceAnswersTest {
         install("throw neri.source.refused({ reason: 'login', message: 'Sign in first' })", login, "account")
         refusal().let { assertEquals("Sign in first" to ModAction(ID, login = true), it.userMessage to it.action) }
 
-        install("neri.account.expired()", login, "account")
+        install("throw neri.account.expired()", login, "account")
         refusal().let { assertEquals("login" to ModAction(ID, login = true), it.reason to it.action) }
     }
 
@@ -123,7 +123,7 @@ class ModSourceAnswersTest {
         install("console.log(quality); if (quality !== 'high') throw neri.source.refused({ reason: 'member', message: quality, tryLower: true }); return 'https://a.example.com/x'", levels)
         val stream = audio.resolve(song, "hires")
         assertEquals("exhigh", stream.quality)
-        assertEquals("master lossless high", harness.log(ID))
+        assertEquals("master\nlossless\nhigh", harness.log(ID))
         assertEquals("the file belongs to the level that was given", ModSongRef(ID, "1").cacheKey("exhigh"), stream.cacheKey)
     }
 
@@ -165,8 +165,9 @@ class ModSourceAnswersTest {
 
     @Test
     fun aBadLevelIdIsSaidAtOnce() = runBlocking {
-        val error = assertThrows(IOException::class.java) { runBlocking { install("return ''", "qualities: [{ id: 'a b', title: 'x' }],") } }
-        assertTrue(error.message, "quality id" in error.message.orEmpty())
+        install("return ''", "qualities: [{ id: 'a b', title: 'x' }],")
+        val said = checkNotNull(harness.manager.find(ID)).haltMessage
+        assertTrue(said, "quality id" in said)
     }
 
     @Test
