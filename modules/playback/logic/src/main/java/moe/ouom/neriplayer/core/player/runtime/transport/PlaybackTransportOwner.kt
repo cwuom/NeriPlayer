@@ -63,7 +63,7 @@ class PlaybackTransportOwner(
     private var lastAutoTrackAdvanceAtMs = 0L
     @Volatile
     private var lastUsbFocusDisruptionAtMs = 0L
-    /** 因短暂失去焦点而暂停时的请求令牌；用户再操作播放会推进令牌，记录随之失效 */
+    /** 因短暂失去焦点而暂停时的请求令牌；用户按暂停、播放或切歌会推进令牌，记录随之失效 */
     @Volatile
     private var shortFocusLossToken: Long? = null
     @Volatile
@@ -222,7 +222,10 @@ class PlaybackTransportOwner(
         }
     }
 
-    /** 播放因短暂失去焦点而停下，且用户之后没有再操作；这期间要保留焦点申请才能收到归还回调 */
+    /**
+     * 播放因短暂失去焦点而停下，且用户之后没有按暂停、播放或切歌；这期间要保留焦点申请才能收到归还回调
+     * 拖动进度只改变接着放的位置，不取消恢复，与系统输出一致
+     */
     fun isAwaitingUsbFocusReturn(): Boolean {
         if (pausingForShortFocusLoss) return true
         val token = shortFocusLossToken ?: return false

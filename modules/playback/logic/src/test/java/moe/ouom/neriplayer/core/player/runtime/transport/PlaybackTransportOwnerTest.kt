@@ -291,6 +291,19 @@ class PlaybackTransportOwnerTest {
     }
 
     @Test
+    fun `moving the position while focus is away keeps the pending USB resume`() = runTest {
+        val port = playingUsbPort()
+        val owner = PlaybackTransportOwner(backgroundScope, port) { 0L }
+        owner.pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+
+        port.transport = port.transport.copy(currentPositionMs = 42_000L)
+
+        assertTrue(owner.isAwaitingUsbFocusReturn())
+        owner.resumeAfterUsbFocusReturn()
+        assertEquals(1, port.focusReturnResumes)
+    }
+
+    @Test
     fun `user commands and output changes cancel the pending USB resume`() = runTest {
         val changes = mapOf<String, RecordingPort.() -> Unit>(
             "user paused or switched song" to { transport = transport.copy(requestToken = transport.requestToken + 1) },
