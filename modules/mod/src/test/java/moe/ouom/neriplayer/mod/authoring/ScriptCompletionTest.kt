@@ -93,8 +93,14 @@ class ScriptCompletionTest {
     fun knowsWhatAnObjectMayContain() {
         assertEquals(listOf("id", "title", "icon", "sources", "onClick"), labels("neri.menu({|"))
         assertEquals("used keys are gone", listOf("title", "icon", "sources", "onClick"), labels("neri.menu({ id: 'a', |})"))
-        assertEquals(listOf("title", "message", "items", "fields", "confirm", "cancel"), labels("await neri.ui.dialog({|"))
-        assertEquals(listOf("title", "detail", "value"), labels("neri.ui.dialog({ items: [{|"))
+        assertEquals(
+            listOf("title", "message", "style", "icon", "image", "items", "fields", "buttons", "confirm", "cancel"), labels("await neri.ui.dialog({|")
+        )
+        assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ items: [{|"))
+        assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ fields: [{ options: [{|"))
+        assertEquals(listOf("dialog", "sheet"), labels("neri.ui.dialog({ style: '|' })"))
+        assertEquals(listOf("QueueMusic"), labels("neri.ui.dialog({ icon: 'Queue|' })"))
+        assertEquals(listOf("update", "close", "cancelled"), labels("const progress = neri.ui.progress('x')\nprogress.|"))
         assertEquals(listOf("items", "index"), labels("const queue = await neri.player.queue()\nqueue.|"))
         assertEquals(listOf("id", "title", "songCount", "favorites"), labels("const [first] = await neri.library.playlists()\nfor (const playlist of []) playlist.|"))
         assertTrue(labels("neri.source({\n  name: 'x',\n  se|\n})").single() == "search")

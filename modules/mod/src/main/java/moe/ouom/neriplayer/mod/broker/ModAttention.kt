@@ -82,6 +82,9 @@ internal class ModAttention(private val now: () -> Long) {
 
     private fun isRunning(modId: String, trigger: ModTrigger): Boolean = (uses.getValue(trigger)[modId]?.running ?: 0) > 0
 
+    /** 用户点的那一次还没有运行完 */
+    fun isRunning(modId: String): Boolean = uses.values.any { (it[modId]?.running ?: 0) > 0 }
+
     private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
         isRunning(modId, trigger) || (uses.getValue(trigger)[modId]?.until ?: Long.MIN_VALUE) >= now()
 

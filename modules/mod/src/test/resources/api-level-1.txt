@@ -116,6 +116,7 @@ neri.collect
 neri.ui
 neri.ui.toast
 neri.ui.dialog
+neri.ui.progress
 neri.ui.copy
 neri.ui.open
 neri.ui.share
@@ -194,6 +195,8 @@ feature ui.theme
 feature ui.schedule
 feature ui.toast
 feature ui.dialog
+feature ui.sheet
+feature ui.progress
 feature ui.share
 feature http
 feature storage

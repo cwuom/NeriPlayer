@@ -574,4 +574,9 @@
     <string name="mod_muted_note">这些都关着，模组用到时也不会再弹窗问你</string>
     <string name="mod_muted_option">模组的选项</string>
     <string name="mod_muted_restore">恢复询问</string>
+    <string name="mod_dialog_search">搜索选项</string>
+    <string name="mod_dialog_pick_least">至少选 %1$d 项</string>
+    <string name="mod_dialog_picked">已选 %1$d 项</string>
+    <string name="mod_dialog_picked_of">已选 %1$d 项，最多 %2$d 项</string>
+    <string name="mod_progress_percent">%1$d%%</string>
 </resources>

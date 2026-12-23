@@ -62,6 +62,8 @@
 | `const data = await fetch(url)` | `const response = await neri.http.fetch(url)`, check `response.ok`, then `response.json()`, which returns the value directly |
 | `const list = neri.storage.get('list')` | `const list = (await neri.storage.get('list')) ?? []`. Storage is asynchronous and gives `null` for a key that was never set |
 | `let count = 0` and adding one on every tap | Keep it in `neri.storage`. Global variables are gone when the script is closed |
+| Work of more than a few seconds with nothing on the screen | Show it with `neri.ui.progress`, `await` every step, and stop as soon as `update` returns `false` |
+| Asking one thing with several dialogs in a row | Closing one ends it, the next cannot open. Ask everything at once: `choice` for options, `buttons` for ways to go on, `tone: 'danger'` for what cannot be undone |
 | Opening a dialog, copying or sharing in `neri.on`, a timer or at the top level | Only in `onClick` of a menu item or in `neri.settings.onClick`. Use `neri.ui.toast` to tell the user something |
 | `playback.resolve` that ignores `reason` and uses the network for every song | To fill in songs that cannot be played, start with `if (reason !== 'unavailable') return` |
 | Songs without `id`, or with their position in the list as `id` | `id` is the permanent id on the platform, as text. `title` is required too, and `durationMs` is in milliseconds |

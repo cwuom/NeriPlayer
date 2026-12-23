@@ -33,7 +33,7 @@
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
-    'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
+    'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
@@ -563,10 +563,70 @@
 
   // ---------- 弹窗 ----------
   // 只写一句话就是确认框；列表里的每一项可以只写文字，点了以后得到的就是这段文字
+  const drawnBy = (icon) => (icon == null || typeof icon === 'string' ? icon : iconOf(icon))
+  const rowsOf = (rows) => (rows ?? []).map((row) =>
+    (typeof row === 'object' && row !== null ? { ...row, icon: drawnBy(row.icon) } : { title: String(row), value: row }))
   const dialogOf = (definition) => {
     if (typeof definition !== 'object' || definition === null) return { title: String(definition) }
-    const items = (definition.items ?? []).map((item) => (typeof item === 'object' && item !== null ? item : { title: String(item), value: item }))
-    return { ...definition, items }
+    const fields = (definition.fields ?? []).map((field) => (field?.type === 'choice' ? { ...field, options: rowsOf(field.options) } : field))
+    return { ...definition, icon: drawnBy(definition.icon), items: rowsOf(definition.items), fields, buttons: rowsOf(definition.buttons) }
+  }
+
+  // ---------- 进度 ----------
+  // 请求挂着多久，弹窗就在多久。撤回请求就是关掉，用户点了取消时应用回答 cancelled
+  const progressOf = (definition) => {
+    const { onCancel, ...look } = dialogOf(definition)
+    let state = 'open'
+    let failure = null
+    let next = null
+    let sending = false
+    const request = core.request('ui.progress', look)
+    request.promise.then((end) => {
+      if (state !== 'open') return
+      state = end
+      if (end === 'cancelled') onCancel?.()
+    }, (error) => {
+      if (state !== 'open') return
+      state = 'closed'
+      failure = error
+    })
+    const send = async () => {
+      sending = true
+      try {
+        while (next && state === 'open') {
+          const step = next
+          next = null
+          // 弹窗还没打开时应用答的是 false，那就再送一次，除非已经有更新的
+          if (!(await call('ui.progress.update', step))) next ??= step
+        }
+      } catch (error) {
+        failure ??= error
+      } finally {
+        sending = false
+      }
+    }
+    return {
+      /** 用户取消以后返回 false，循环里看到就该停下 */
+      update: (value, message) => {
+        if (failure) {
+          const error = failure
+          failure = null
+          throw error
+        }
+        if (state !== 'open') return false
+        next = { ...next, ...(value === undefined ? {} : { value }), ...(message == null ? {} : { message: String(message) }) }
+        if (!sending) send()
+        return true
+      },
+      close: () => {
+        if (state !== 'open') return
+        state = 'closed'
+        core.abort(request.id)
+      },
+      get cancelled() {
+        return state === 'cancelled'
+      },
+    }
   }
 
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
@@ -756,6 +816,7 @@
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),
       dialog: (definition) => call('ui.dialog', dialogOf(definition)),
+      progress: progressOf,
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
       share: (text) => call('ui.share', { text: String(text) }),

@@ -6,7 +6,8 @@
     {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
     {"name": "neri.ui", "zh": "外观和提示", "en": "Looks and messages"},
     {"name": "neri.ui.toast", "call": "(message)", "insert": "('$0')", "needs": "ui.toast", "zh": "弹出一行提示", "en": "Show a short message"},
-    {"name": "neri.ui.dialog", "call": "(dialog)", "insert": "({\n  title: '$0',\n})", "args": ["Dialog"], "needs": "ui.dialog", "zh": "弹窗：问一句话、从列表里选一项或填一张表单。用户关掉时得到 null。只能在用户点了菜单或按钮以后用", "en": "Ask a question, offer a list or show a form. Resolves to null when closed. Only after the user tapped a menu item or a button"},
+    {"name": "neri.ui.dialog", "call": "(dialog)", "insert": "({\n  title: '$0',\n})", "args": ["Dialog"], "needs": "ui.dialog", "zh": "弹窗：问一句话、从列表里选一项或填一张表单，可以是居中的弹窗或底部面板，能带图标、图片和几个按钮。用户关掉时得到 null。只能在用户点了菜单或按钮以后用", "en": "Ask a question, offer a list or show a form, as a dialog or a bottom sheet, with an icon, a picture and several buttons. Resolves to null when closed. Only after the user tapped a menu item or a button"},
+    {"name": "neri.ui.progress", "call": "(progress)", "insert": "({\n  title: '$0',\n})", "args": ["Progress"], "returns": "ProgressHandle", "needs": "ui.dialog", "zh": "进度弹窗，马上返回，用得到的对象更新和关闭。用户点了取消以后 update 返回 false。点的那次动作做完时自动关掉", "en": "A progress dialog. Returns at once an object to update and close it. update returns false once the user cancelled. Closes by itself when the tapped action is over"},
     {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
@@ -418,25 +419,55 @@
     "Dialog": {"members": [
       {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
       {"name": "message", "insert": "'$0'", "zh": "说明文字", "en": "Text below the title"},
-      {"name": "items", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogItem[]", "zh": "列表，点一项就得到它的 value。可以直接写文字", "en": "A list. Tapping one resolves to its value. Plain texts work too"},
+      {"name": "style", "values": ["dialog", "sheet"], "zh": "dialog 在屏幕中间，sheet 从底部升起，适合长列表", "en": "dialog sits in the middle, sheet rises from the bottom and suits long lists"},
+      {"name": "icon", "words": "#icons", "zh": "标题上方的图标：应用自带图标的名字、mod（模组自己的图标），或者一段 SVG 路径", "en": "Icon above the title: the name of a built-in icon, mod for the icon of the mod, or an SVG path"},
+      {"name": "image", "insert": "'https://$0'", "shape": "DialogImage", "zh": "图片地址，规则和封面一样：主机要写在 @permission network 后面，平台歌曲自己的封面除外", "en": "Address of a picture. Covers follow the same rule: list the host after @permission network, except for covers of platform songs"},
+      {"name": "items", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogItem[]", "zh": "列表，点一项就得到它的 value。可以直接写文字。很长时会有搜索框", "en": "A list. Tapping one resolves to its value. Plain texts work too. Long lists get a search box"},
       {"name": "fields", "insert": "[\n  { key: '$0', type: 'text', title: '' },\n]", "shape": "DialogField[]", "zh": "表单，得到 { key: 内容 }", "en": "A form. Resolves to { key: value }"},
+      {"name": "buttons", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogButton[]", "zh": "换掉确认按钮，最多两个，第一个是主按钮。得到按钮的 value，有表单时得到 { button, values }", "en": "Replace the confirm button, at most two, the first is the main one. Resolves to the value of the button, or to { button, values } with a form"},
       {"name": "confirm", "insert": "'$0'", "zh": "确认按钮的文字", "en": "Label of the confirm button"},
       {"name": "cancel", "insert": "'$0'", "zh": "取消按钮的文字", "en": "Label of the cancel button"}
     ]},
     "DialogItem": {"members": [
       {"name": "title", "insert": "'$0'", "zh": "显示的文字", "en": "Text to show"},
       {"name": "detail", "insert": "'$0'", "zh": "第二行小字", "en": "Second line"},
-      {"name": "value", "zh": "选中时得到的内容，省略时是 title", "en": "What the dialog resolves to. The title when left out"}
+      {"name": "value", "zh": "选中时得到的内容，省略时是 title", "en": "What the dialog resolves to. The title when left out"},
+      {"name": "icon", "words": "#icons", "zh": "这一行左边的图标，写法和弹窗的 icon 一样", "en": "Icon at the start of the row, written like the icon of the dialog"},
+      {"name": "type", "values": ["heading"], "zh": "写 heading 就是分组的小标题，点不了", "en": "heading makes it a section title that cannot be tapped"}
+    ]},
+    "DialogButton": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的文字", "en": "Label"},
+      {"name": "value", "zh": "点了以后得到的内容，省略时是 title", "en": "What the dialog resolves to. The title when left out"},
+      {"name": "tone", "values": ["normal", "danger"], "zh": "danger 用警示色，留给找不回来的操作", "en": "danger uses the warning color, for things that cannot be undone"}
+    ]},
+    "DialogImage": {"members": [
+      {"name": "url", "insert": "'https://$0'", "zh": "图片地址", "en": "Address of the picture"},
+      {"name": "shape", "values": ["wide", "square"], "zh": "wide 是 16:9 的横幅，square 是方形，多出来的部分裁掉", "en": "wide is a 16:9 banner, square is a square. The rest is cropped"},
+      {"name": "description", "insert": "'$0'", "zh": "图上是什么，读屏时念出来", "en": "What the picture shows, read aloud by screen readers"}
+    ]},
+    "Progress": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
+      {"name": "message", "insert": "'$0'", "zh": "进度条上面的一行字，最多 200 个字", "en": "The line above the bar, at most 200 characters"},
+      {"name": "value", "zh": "0 到 1，省略或 null 是不知道还要多久", "en": "From 0 to 1. Left out or null means nobody knows how long"},
+      {"name": "icon", "words": "#icons", "zh": "标题上方的图标，写法和弹窗一样", "en": "Icon above the title, as in a dialog"},
+      {"name": "cancel", "insert": "'$0'", "zh": "取消按钮的文字", "en": "Label of the cancel button"},
+      {"name": "onCancel", "call": "()", "insert": "onCancel: () => {\n  $0\n}", "zh": "用户点了取消", "en": "Runs when the user cancels"}
+    ]},
+    "ProgressHandle": {"variables": ["progress"], "members": [
+      {"name": "update", "call": "(value, message?)", "zh": "改进度和文字，value 写 null 是不知道还要多久，undefined 是不变。弹窗已经关掉时返回 false", "en": "Change the bar and the line. null means unknown, undefined keeps the bar. Returns false once the dialog is gone"},
+      {"name": "close", "call": "()", "zh": "关掉弹窗", "en": "Close the dialog"},
+      {"name": "cancelled", "zh": "用户点了取消", "en": "Whether the user cancelled"}
     ]},
     "DialogField": {"members": [
       {"name": "key", "insert": "'$0'", "zh": "结果里的名字", "en": "Name in the result"},
-      {"name": "type", "values": ["switch", "select", "slider", "text"], "zh": "和 @setting 一样", "en": "The same as in @setting"},
+      {"name": "type", "values": ["switch", "select", "slider", "text", "choice", "heading"], "zh": "前四种和 @setting 一样。choice 是可以带说明、能多选的列表，heading 是分组的小标题", "en": "The first four are the same as in @setting. choice is a list with second lines that can take several picks, heading is a section title"},
       {"name": "title", "insert": "'$0'", "zh": "显示的名字", "en": "Label"},
       {"name": "description", "insert": "'$0'", "zh": "说明", "en": "Description"},
       {"name": "default", "zh": "刚打开时的内容", "en": "Initial value"},
-      {"name": "options", "insert": "[{ value: '$0', title: '' }]", "zh": "select 的选项", "en": "Choices of a select"},
-      {"name": "min", "zh": "slider 的最小值", "en": "Lowest value of a slider"},
-      {"name": "max", "zh": "slider 的最大值", "en": "Highest value of a slider"},
+      {"name": "options", "insert": "[{ value: '$0', title: '' }]", "shape": "DialogItem[]", "zh": "select 和 choice 的选项。choice 的写法和 items 一样，可以有 detail、icon 和小标题", "en": "Options of a select or a choice. A choice takes the same rows as items, with detail, icon and headings"},
+      {"name": "multiple", "values": ["true"], "zh": "choice 可以选好几项，得到数组", "en": "Lets a choice take several picks. Resolves to a list"},
+      {"name": "min", "zh": "slider 的最小值，choice 至少选几项", "en": "Lowest value of a slider, fewest picks of a choice"},
+      {"name": "max", "zh": "slider 的最大值，choice 最多选几项", "en": "Highest value of a slider, most picks of a choice"},
       {"name": "step", "zh": "slider 每一格", "en": "Step of a slider"}
     ]},
     "Theme": {"members": [
@@ -855,7 +886,7 @@
       {"name": "playlist.load"}, {"name": "recommend.results"}, {"name": "metadata.load"}, {"name": "cover.load"}, {"name": "download.before"},
       {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"},
       {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
-      {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
+      {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
@@ -924,6 +955,25 @@
     "#vibrations": [
       {"name": "tick", "zh": "最轻的一下", "en": "The lightest"}, {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"},
       {"name": "confirm", "zh": "做成了一件事", "en": "Something worked"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"}
+    ],
+    "#icons": [
+      {"name": "mod", "zh": "模组自己的图标", "en": "The icon of the mod"}, {"name": "MusicNote", "zh": "音符", "en": "Note"}, {"name": "Album", "zh": "唱片", "en": "Album"}, {"name": "Headphones", "zh": "耳机", "en": "Headphones"}, {"name": "GraphicEq", "zh": "频谱", "en": "Spectrum"},
+      {"name": "Mic", "zh": "麦克风", "en": "Microphone"}, {"name": "Radio", "zh": "收音机", "en": "Radio"}, {"name": "Speaker", "zh": "音箱", "en": "Speaker"}, {"name": "Piano", "zh": "钢琴", "en": "Piano"}, {"name": "Nightlife", "zh": "夜场", "en": "Nightlife"},
+      {"name": "LibraryMusic", "zh": "音乐库", "en": "Music library"}, {"name": "QueueMusic", "zh": "播放列表", "en": "Queue"}, {"name": "Lyrics", "zh": "歌词", "en": "Lyrics"}, {"name": "PlayCircle", "zh": "播放", "en": "Play"}, {"name": "Equalizer", "zh": "均衡器", "en": "Equalizer"},
+      {"name": "Podcasts", "zh": "播客", "en": "Podcast"}, {"name": "Home", "zh": "主页", "en": "Home"}, {"name": "Cottage", "zh": "小屋", "en": "Cottage"}, {"name": "Explore", "zh": "指南针", "en": "Compass"}, {"name": "Search", "zh": "搜索", "en": "Search"},
+      {"name": "Public", "zh": "地球", "en": "Globe"}, {"name": "Settings", "zh": "设置", "en": "Settings"}, {"name": "Tune", "zh": "调节", "en": "Tune"}, {"name": "Extension", "zh": "拼图", "en": "Extension"}, {"name": "Code", "zh": "代码", "en": "Code"},
+      {"name": "Terminal", "zh": "终端", "en": "Terminal"}, {"name": "Storage", "zh": "服务器", "en": "Server"}, {"name": "Cloud", "zh": "云", "en": "Cloud"}, {"name": "Download", "zh": "下载", "en": "Download"}, {"name": "Link", "zh": "链接", "en": "Link"},
+      {"name": "Translate", "zh": "翻译", "en": "Translate"}, {"name": "Subtitles", "zh": "字幕", "en": "Subtitles"}, {"name": "FilterAlt", "zh": "过滤", "en": "Filter"}, {"name": "SwapHoriz", "zh": "交换", "en": "Swap"}, {"name": "History", "zh": "历史", "en": "History"},
+      {"name": "Timer", "zh": "计时", "en": "Timer"}, {"name": "Person", "zh": "用户", "en": "Person"}, {"name": "Folder", "zh": "文件夹", "en": "Folder"}, {"name": "Bookmark", "zh": "书签", "en": "Bookmark"}, {"name": "Build", "zh": "扳手", "en": "Tools"},
+      {"name": "Info", "zh": "信息", "en": "Info"}, {"name": "Warning", "zh": "警告", "en": "Warning"}, {"name": "CheckCircle", "zh": "完成", "en": "Done"}, {"name": "Add", "zh": "添加", "en": "Add"}, {"name": "Delete", "zh": "删除", "en": "Delete"},
+      {"name": "Edit", "zh": "编辑", "en": "Edit"}, {"name": "Share", "zh": "分享", "en": "Share"}, {"name": "Sync", "zh": "同步", "en": "Sync"}, {"name": "Palette", "zh": "调色盘", "en": "Palette"}, {"name": "Brush", "zh": "画笔", "en": "Brush"},
+      {"name": "Wallpaper", "zh": "壁纸", "en": "Wallpaper"}, {"name": "Image", "zh": "图片", "en": "Picture"}, {"name": "Favorite", "zh": "爱心", "en": "Heart"}, {"name": "Star", "zh": "星星", "en": "Star"}, {"name": "WbSunny", "zh": "太阳", "en": "Sun"},
+      {"name": "DarkMode", "zh": "月亮", "en": "Moon"}, {"name": "AcUnit", "zh": "雪花", "en": "Snowflake"}, {"name": "WaterDrop", "zh": "水滴", "en": "Drop"}, {"name": "Air", "zh": "风", "en": "Wind"}, {"name": "Bolt", "zh": "闪电", "en": "Lightning"},
+      {"name": "LocalFireDepartment", "zh": "火焰", "en": "Flame"}, {"name": "Eco", "zh": "叶子", "en": "Leaf"}, {"name": "LocalFlorist", "zh": "花", "en": "Flower"}, {"name": "Park", "zh": "树", "en": "Tree"}, {"name": "Landscape", "zh": "山", "en": "Mountains"},
+      {"name": "Waves", "zh": "波浪", "en": "Waves"}, {"name": "Celebration", "zh": "礼花", "en": "Party"}, {"name": "Cake", "zh": "蛋糕", "en": "Cake"}, {"name": "CardGiftcard", "zh": "礼物", "en": "Gift"}, {"name": "EmojiEvents", "zh": "奖杯", "en": "Trophy"},
+      {"name": "SportsEsports", "zh": "手柄", "en": "Gamepad"}, {"name": "Casino", "zh": "骰子", "en": "Dice"}, {"name": "Coffee", "zh": "咖啡", "en": "Coffee"}, {"name": "Icecream", "zh": "冰淇淋", "en": "Ice cream"}, {"name": "Pets", "zh": "爪印", "en": "Paw"},
+      {"name": "RocketLaunch", "zh": "火箭", "en": "Rocket"}, {"name": "Flight", "zh": "飞机", "en": "Plane"}, {"name": "Sailing", "zh": "帆船", "en": "Sailboat"}, {"name": "Anchor", "zh": "船锚", "en": "Anchor"}, {"name": "Diamond", "zh": "钻石", "en": "Diamond"},
+      {"name": "Lightbulb", "zh": "灯泡", "en": "Bulb"}, {"name": "Mood", "zh": "笑脸", "en": "Smile"}
     ],
     "#slots": [
       {"name": "nav.home", "zh": "首页", "en": "Home"}, {"name": "nav.explore", "zh": "探索", "en": "Explore"}, {"name": "nav.library", "zh": "媒体库", "en": "Library"},

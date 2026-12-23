@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.FakeServices
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.audio.ModSongBook
+import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -45,7 +46,7 @@ class ModBrokerTest {
     private val broker = ModBroker(
         { id -> mod?.takeIf { it.id == id } }, ModHttp(OkHttpClient(), LocalConnections { false }), data,
         listOf(
-            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention).all,
+            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention, ModDialogReader { emptyList() }).all,
             PlatformOperations(services.all, book, attention, now::get) { _, message -> services.calls += "log:$message" }.all
         )
     )

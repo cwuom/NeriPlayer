@@ -75,7 +75,7 @@ The mods that come with the app are written with the same API, and [their source
 | [spectrum-bars.js](./examples/spectrum-bars.js) | A spectrum that moves with the sound without running the script | Add visual effects |
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
-| [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
+| [playlist-helper.js](./examples/playlist-helper.js) | Sheets, choices, forms, progress, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
@@ -116,7 +116,8 @@ The mods that come with the app are written with the same API, and [their source
 | Do something every few hours | `neri.every` | None |
 | Add settings and buttons | `@setting` in the manifest | None |
 | Add actions to the menu of a song | `neri.menu` | `ui.menu` |
-| Ask a question, or show a list or a form after a tap | `neri.ui.dialog` | `ui.dialog` |
+| Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
+| Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate | `neri.ui.vibrate` | `ui.vibrate` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |

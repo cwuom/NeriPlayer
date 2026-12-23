@@ -1,13 +1,19 @@
 package moe.ouom.neriplayer.mod
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
+import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
+import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
+import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModCallException
@@ -97,6 +103,75 @@ class ModApiTest {
         assertEquals("确定吗", host.dialogs.first().title)
         assertEquals(listOf("\"甲\"", "2", """{"id":3}"""), host.dialogs.last().items.map { it.answer.toString() })
         assertEquals(listOf("copy:Test:文字", "share:文字", "open:https://example.org/"), host.calls.toList())
+    }
+
+    @Test
+    fun plainTextsBecomeRowsAndButtons() = runBlocking {
+        install(
+            """
+            return neri.ui.dialog({
+              title: '挑几样', style: 'sheet', icon: { path: 'M1 1H2Z', stroke: 2 },
+              fields: [{ key: 'some', type: 'choice', title: '选', multiple: true, options: ['甲', 2], default: [2] }],
+              buttons: ['好', { title: '删掉', value: 0, tone: 'danger' }],
+            })
+            """
+        )
+        click()
+        val dialog = host.dialogs.single()
+        assertEquals(ModDialogStyle.Sheet, dialog.style)
+        assertEquals(2f, (dialog.icon as ModDialogIcon.Drawn).icon.layers.single().stroke)
+        assertEquals(listOf("\"甲\"", "2"), dialog.choices.single().options.map { it.answer.toString() })
+        assertEquals(setOf(1), dialog.choices.single().picked)
+        assertEquals(listOf("\"好\"" to false, "0" to true), dialog.buttons.map { it.answer.toString() to it.danger })
+    }
+
+    @Test
+    fun progressMovesAndClosesWithTheScript() = runBlocking {
+        install(
+            """
+            const progress = neri.ui.progress('搬家')
+            for (let i = 0; i <= 200; i++) if (!progress.update(i / 200, i + ' 首')) throw new Error('closed')
+            while (await neri.storage.get('seen') == null) await new Promise((done) => setTimeout(done, 5))
+            progress.close()
+            return [progress.cancelled, progress.update(1)]
+            """, "permission storage"
+        )
+        val clicked = async(Dispatchers.Default) { click() }
+        harness.waitFor("the last step") { host.progress.value?.step?.value == ModProgressStep(1f, "200 首") }
+        assertEquals("搬家", host.progress.value?.title)
+        manager.changeStorage(ID) { JsonObject(mapOf("seen" to JsonPrimitive(true))) }
+        assertEquals("[false,false]", clicked.await().toString())
+        harness.waitFor("the end") { host.progress.value == null }
+    }
+
+    @Test
+    fun cancellingTellsTheScript() = runBlocking {
+        install(
+            """
+            const told = []
+            const progress = neri.ui.progress({ title: '搬家', onCancel: () => told.push('stop') })
+            while (progress.update(null, '搬')) await new Promise((done) => setTimeout(done, 5))
+            return [progress.cancelled, told]
+            """
+        )
+        val clicked = async(Dispatchers.Default) { click() }
+        harness.waitFor("the dialog") { host.progress.value != null }
+        host.cancel()
+        assertEquals("""[true,["stop"]]""", clicked.await().toString())
+    }
+
+    @Test
+    fun aMistakeInTheProgressReachesTheScript() = runBlocking {
+        install(
+            """
+            const progress = neri.ui.progress({ title: '搬家', icon: 'Nowhere' })
+            for (;;) {
+              try { progress.update(0.5) } catch (error) { return error.message }
+              await new Promise((done) => setTimeout(done, 5))
+            }
+            """
+        )
+        assertEquals("\"unknown icon: Nowhere. The names are in the guide\"", click().toString())
     }
 
     @Test

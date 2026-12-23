@@ -28,7 +28,10 @@ neri.menu({
     const playlists = await neri.library.playlists()
     //zh 用户关掉弹窗时得到 null
     //en Closing the dialog gives null
+    //zh sheet 是从底部升起的面板，适合放一长串。省略时是屏幕中间的弹窗
+    //en sheet rises from the bottom and suits long lists. Without it the dialog is in the middle
     const id = await neri.ui.dialog({
+      style: 'sheet',
       title: '{{放进哪个歌单|Which playlist?}}',
       items: playlists.map(({ id, title, songCount }) => ({ title, detail: `${songCount} {{首|songs}}`, value: id })),
     })

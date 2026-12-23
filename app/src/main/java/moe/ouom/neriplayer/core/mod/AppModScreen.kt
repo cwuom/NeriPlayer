@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,11 +20,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
-import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -32,6 +34,9 @@ import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 /** 等用户回答的一个弹窗，没有回答就是关掉了。[lines] 接在说明后面一行一条，可以有上千条 */
 internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: List<String> = emptyList()) {
     private val answer = CompletableDeferred<JsonElement?>()
+
+    /** 界面放在这里的草稿。转屏时界面会整个重建，填到一半的内容不能跟着没了 */
+    var draft: Any? = null
 
     fun reply(value: JsonElement?) {
         answer.complete(value)
@@ -51,6 +56,17 @@ internal class ModConsentAsk(val question: ModConsent) {
     suspend fun await(): ModConsentAnswer = answer.await()
 }
 
+/** 模组正在做的一件事，在屏幕上放到用户取消或者模组做完 */
+internal class ModWorking(val modName: String, val progress: ModProgress) {
+    private val cancelled = CompletableDeferred<Unit>()
+
+    fun cancel() {
+        cancelled.complete(Unit)
+    }
+
+    suspend fun awaitCancel() = cancelled.await()
+}
+
 /** 模组要显示给用户的内容。同一时间只有一个弹窗，后来的排队 */
 internal class AppModScreen(private val context: Context) : ModScreen {
     private val refusals = ConcurrentHashMap<ModHook, Long>()
@@ -59,6 +75,10 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
     private val deciding = MutableStateFlow<ModConsentAsk?>(null)
     val consent: StateFlow<ModConsentAsk?> = deciding.asStateFlow()
+
+    /** 每个模组最多一个，界面上只画最后开的那个，盖着它的弹窗关掉以后又看得到 */
+    private val works = MutableStateFlow<List<ModWorking>>(emptyList())
+    val working: StateFlow<List<ModWorking>> = works.asStateFlow()
     override val visible: Boolean get() = AppFeedback.isAppVisible
 
     /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
@@ -101,6 +121,16 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         } finally {
             // 模组中途被停用时，还没回答的弹窗也一起收走
             shown.value = null
+        }
+    }
+
+    override suspend fun progress(modName: String, progress: ModProgress) {
+        val work = ModWorking(modName, progress)
+        works.update { it + work }
+        try {
+            work.awaitCancel()
+        } finally {
+            works.update { it - work }
         }
     }
 

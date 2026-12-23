@@ -574,4 +574,9 @@
     <string name="mod_muted_note">These are off, and the mod no longer asks for them</string>
     <string name="mod_muted_option">An option of this mod</string>
     <string name="mod_muted_restore">Ask again</string>
+    <string name="mod_dialog_search">Search options</string>
+    <string name="mod_dialog_pick_least">Pick at least %1$d</string>
+    <string name="mod_dialog_picked">%1$d selected</string>
+    <string name="mod_dialog_picked_of">%1$d of up to %2$d selected</string>
+    <string name="mod_progress_percent">%1$d%%</string>
 </resources>

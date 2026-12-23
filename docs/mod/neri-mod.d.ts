@@ -15,7 +15,7 @@ declare namespace Neri {
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
-    | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
+    | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
     | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
@@ -514,23 +514,107 @@ declare namespace Neri {
     completed: boolean
   }
 
+  /** 应用自带的图标，编辑器的图标库里看得到样子 */
+  type IconName =
+    | 'MusicNote' | 'Album' | 'Headphones' | 'GraphicEq' | 'Mic' | 'Radio' | 'Speaker' | 'Piano' | 'Nightlife'
+    | 'LibraryMusic' | 'QueueMusic' | 'Lyrics' | 'PlayCircle' | 'Equalizer' | 'Podcasts' | 'Home' | 'Cottage' | 'Explore'
+    | 'Search' | 'Public' | 'Settings' | 'Tune' | 'Extension' | 'Code' | 'Terminal' | 'Storage' | 'Cloud' | 'Download'
+    | 'Link' | 'Translate' | 'Subtitles' | 'FilterAlt' | 'SwapHoriz' | 'History' | 'Timer' | 'Person' | 'Folder'
+    | 'Bookmark' | 'Build' | 'Info' | 'Warning' | 'CheckCircle' | 'Add' | 'Delete' | 'Edit' | 'Share' | 'Sync' | 'Palette'
+    | 'Brush' | 'Wallpaper' | 'Image' | 'Favorite' | 'Star' | 'WbSunny' | 'DarkMode' | 'AcUnit' | 'WaterDrop' | 'Air' | 'Bolt'
+    | 'LocalFireDepartment' | 'Eco' | 'LocalFlorist' | 'Park' | 'Landscape' | 'Waves' | 'Celebration' | 'Cake'
+    | 'CardGiftcard' | 'EmojiEvents' | 'SportsEsports' | 'Casino' | 'Coffee' | 'Icecream' | 'Pets' | 'RocketLaunch'
+    | 'Flight' | 'Sailing' | 'Anchor' | 'Diamond' | 'Lightbulb' | 'Mood'
+
+  /** 弹窗里的图标：自带图标的名字，或者和 neri.ui.icon 一样自己画。写错的名字会报错 */
+  type DialogIcon = IconName | (string & {}) | Exclude<Icon, string>
+
   interface DialogItem {
     title: string
     detail?: string
     /** 选中时得到的内容，省略时是 title */
     value?: Json
+    icon?: DialogIcon
+    /** 写 heading 就是分组的小标题，点不了 */
+    type?: 'heading'
   }
 
-  /** 只写 title 是确认框，得到 true；写了 items 是列表，得到选中的 value；写了 fields 是表单，得到 { key: 内容 } */
+  /** 从列表里挑几项。省略 multiple 时只能选一项，得到它的 value；multiple 为 true 时得到数组 */
+  interface ChoiceField {
+    key: string
+    type: 'choice'
+    title: string
+    description?: string
+    options: (string | number | DialogItem)[]
+    multiple?: boolean
+    /** 至少选几项才能确认，单选默认 1，多选默认 0 */
+    min?: number
+    /** 多选时最多选几项 */
+    max?: number
+    /** 一打开就选中的 value，多选时是数组。找不到的当作没选 */
+    default?: Json
+  }
+
+  interface DialogButton {
+    title: string
+    /** 点了以后得到的内容，省略时是 title */
+    value?: Json
+    /** danger 用警示色，留给找不回来的操作 */
+    tone?: 'normal' | 'danger'
+  }
+
+  interface DialogImage {
+    /** 主机要写在 @permission network 后面，平台歌曲自己的封面除外 */
+    url: string
+    /** wide 是 16:9 的横幅，square 是方形，默认 wide */
+    shape?: 'wide' | 'square'
+    /** 图上是什么，读屏时念出来 */
+    description?: string
+  }
+
+  /**
+   * 只写 title 是确认框，得到 true；写了 items 是列表，得到选中的 value；写了 fields 是表单，得到 { key: 内容 }；
+   * 写了 buttons 得到所点按钮的 value，同时有表单时是 { button, values }。
+   * 模组的名字和关闭按钮由应用加上，去不掉
+   */
   interface Dialog {
     title: string
     message?: string
-    /** 最多 500 项 */
+    /** dialog 在屏幕中间，sheet 从底部升起，默认 dialog */
+    style?: 'dialog' | 'sheet'
+    /** mod 是模组自己的图标。有图片时不画图标 */
+    icon?: 'mod' | DialogIcon
+    image?: string | DialogImage
+    /** 加上 choice 的选项一共最多 500 项，很长时会有搜索框 */
     items?: (string | number | DialogItem)[]
     /** 写法和 @setting 一样，不能用 button，最多 20 项 */
-    fields?: Setting[]
+    fields?: (Setting | ChoiceField | { type: 'heading'; title: string })[]
+    /** 换掉确认按钮，最多两个，第一个是主按钮 */
+    buttons?: (string | DialogButton)[]
     confirm?: string
     cancel?: string
+  }
+
+  interface Progress {
+    title: string
+    /** 进度条上面的一行字，最多 200 个字 */
+    message?: string
+    /** 0 到 1，省略或 null 是不知道还要多久 */
+    value?: number | null
+    icon?: 'mod' | DialogIcon
+    cancel?: string
+    onCancel?: () => void
+  }
+
+  interface ProgressHandle {
+    /**
+     * 改进度和文字。value 写 null 是不知道还要多久，写 undefined 是不变。
+     * 用户点了取消或者弹窗已经关掉时返回 false，看到就该停下
+     */
+    update(value?: number | null, message?: string): boolean
+    close(): void
+    /** 用户点了取消 */
+    readonly cancelled: boolean
   }
 
   interface MenuItem {
@@ -981,6 +1065,11 @@ declare namespace Neri {
        * 动作结束一分钟后或用户关掉弹窗以后就不能再用
        */
       dialog(definition: string | Dialog): Promise<any>
+      /**
+       * 进度弹窗，马上返回。点的那次动作做完、模组停下，或者一分钟没有更新时自动关掉，
+       * 所以要等的事情一定要写 await。一个模组同时只有一个，再开一个会换掉前一个
+       */
+      progress(definition: string | Progress): ProgressHandle
       copy(text: string): Promise<void>
       /** 先给用户看网址，返回用户有没有同意 */
       open(url: string): Promise<boolean>

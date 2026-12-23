@@ -757,7 +757,7 @@ await neri.ui.toast('已完成')
 
 ### 弹窗
 
-权限：`ui.dialog`。标题上方会写明来自哪个模组。用户关掉弹窗时一律得到 `null`。
+权限：`ui.dialog`。每个弹窗都写着来自哪个模组，也都有关闭按钮，这两样由应用加上，去不掉。用户关掉弹窗时一律得到 `null`。
 
 ```js
 // 确认：得到 true
@@ -779,6 +779,56 @@ const form = await neri.ui.dialog({
 })
 ```
 
+列表和选项加起来一共最多 500 项，表单最多 20 项。
+
+#### 换个样子
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',                          // 从底部升起的面板。省略时是屏幕中间的弹窗
+  icon: 'QueueMusic',                      // 自带图标的名字，'mod' 是模组自己的图标
+  title: '移出重复的歌',
+  message: '只动这个歌单，别的歌单里还在',
+  fields: [
+    { type: 'heading', title: '通勤' },    // 分组的小标题
+    {
+      key: 'songs', type: 'choice', title: '选中的会移出', multiple: true, min: 1,
+      options: songs.map((song) => ({ title: song.title, detail: song.artist, value: song.id })),
+      default: songs.map((song) => song.id),
+    },
+  ],
+  buttons: [
+    { title: '移出', value: 'remove', tone: 'danger' },   // 第一个是主按钮
+    { title: '另存成歌单', value: 'save' },
+  ],
+})
+if (answer?.button === 'remove') await remove(answer.values.songs)
+```
+
+- **选项**：`choice` 省略 `multiple` 时只能选一项，得到那一项的 `value`；`multiple: true` 时可以选几项，得到数组。`min` 和 `max` 是最少和最多选几项，没选够时按钮点不了。列表很长时应用会自动加上搜索框。`items` 和 `options` 的每一项都可以写 `icon`，写 `type: 'heading'` 就是分组的小标题。
+- **按钮**：`buttons` 换掉确认按钮，最多两个，得到所点那个的 `value`。同时有表单时得到 `{ button, values }`。`tone: 'danger'` 用警示色，留给找不回来的操作。选择多于两个时用 `items`。
+- **图片**：`image: 'https://…'` 是 16:9 的横幅，`image: { url, shape: 'square', description: '专辑封面' }` 是方形。主机要写在 `@permission network` 后面，三个平台歌曲自己的封面除外。大小由应用定，图片裁切后填满；有图片时不画图标。
+- **图标**：除了名字，也可以像 `neri.ui.icon` 那样写路径或者 `{ layers: […] }`。自带的名字有 `MusicNote`、`Album`、`Headphones`、`GraphicEq`、`Mic`、`Radio`、`Speaker`、`Piano`、`Nightlife`、`LibraryMusic`、`QueueMusic`、`Lyrics`、`PlayCircle`、`Equalizer`、`Podcasts`、`Home`、`Cottage`、`Explore`、`Search`、`Public`、`Settings`、`Tune`、`Extension`、`Code`、`Terminal`、`Storage`、`Cloud`、`Download`、`Link`、`Translate`、`Subtitles`、`FilterAlt`、`SwapHoriz`、`History`、`Timer`、`Person`、`Folder`、`Bookmark`、`Build`、`Info`、`Warning`、`CheckCircle`、`Add`、`Delete`、`Edit`、`Share`、`Sync`、`Palette`、`Brush`、`Wallpaper`、`Image`、`Favorite`、`Star`、`WbSunny`、`DarkMode`、`AcUnit`、`WaterDrop`、`Air`、`Bolt`、`LocalFireDepartment`、`Eco`、`LocalFlorist`、`Park`、`Landscape`、`Waves`、`Celebration`、`Cake`、`CardGiftcard`、`EmojiEvents`、`SportsEsports`、`Casino`、`Coffee`、`Icecream`、`Pets`、`RocketLaunch`、`Flight`、`Sailing`、`Anchor`、`Diamond`、`Lightbulb`、`Mood`。编辑器的图标库里看得到它们的样子。
+
+写错的地方会直接报错，说清楚哪里不对，不会显示半个弹窗。
+
+### 进度
+
+权限：`ui.dialog`。要做一会儿的事情用进度弹窗，用户看得到做到哪了，也随时能停。
+
+```js
+const progress = neri.ui.progress({ title: '正在整理', value: 0 })
+for (const [index, playlist] of playlists.entries()) {
+  if (!progress.update(index / playlists.length, playlist.title)) return   // 用户点了取消
+  await tidy(playlist)
+}
+progress.close()
+```
+
+`update` 的第一个参数从 0 到 1，写 `null` 表示不知道还要多久，写 `undefined` 表示不变。更新得再勤也只画最新的，不需要自己控制快慢。用户点了取消以后 `update` 返回 `false`，`progress.cancelled` 变成 `true`，`onCancel` 也会运行；模组看到后要自己停下，应用不会从中间打断它。取消和关掉弹窗一样，这一次点击就算结束。
+
+一个模组同时只有一个进度弹窗，再开一个会换掉前一个。点击触发的函数做完、模组停下，或者一分钟没有更新时，它会自动关掉，所以要等的事情一定要写 `await`。中途可以用 `neri.ui.dialog` 问一句，问的时候进度先让开。
+
 ### 复制、分享和打开网页
 
 权限：`ui.share`。
@@ -793,7 +843,7 @@ const opened = await neri.ui.open('https://example.com/')   // 先给用户看�
 
 ### 只能在用户点了以后用
 
-弹窗、复制、分享和打开网页都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)。那次点击触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
+弹窗、进度、复制、分享和打开网页都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)。那次点击触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
 
 点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 

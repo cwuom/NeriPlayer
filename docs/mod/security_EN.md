@@ -55,7 +55,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `downloads` | Medium | Refuse to download certain songs and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
 | `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
 | `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
-| `ui.dialog` | Low | Open a window after the user tapped its menu item or button, with the mod's name on it | The call throws an error |
+| `ui.dialog` | Low | Open a window or show progress after the user tapped its menu item or button, with the mod's name on it and a button to close it that cannot be removed | The call throws an error |
 | `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. It cannot read the clipboard | The call throws an error |
 | `ui.background` | Low | Adjust or replace the dynamic background | No effect |
 | `ui.effect` | Low | Draw visual effects on the player page and the cover | No effect |
@@ -120,7 +120,7 @@ Please start new mods from [safe-template.js](./examples/safe-template.js). It d
 
 ### Safe ways to handle common cases
 
-**Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only when it gives `true`. The tidy-up in [playlist-helper.js](./examples/playlist-helper.js) shows how.
+**Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only after the user confirms. When many songs are affected, let the user pick them with a `choice`. The tidy-up in [playlist-helper.js](./examples/playlist-helper.js) shows how.
 
 **Write only the differences to platform accounts.** Read both sides, work out which songs are missing, show them to the user, and write after the user agrees. Then read again to confirm, and do not repeat the whole batch after an error. Leave removals off by default and let the user turn them on. See [playlist-sync.js](./examples/playlist-sync.js) for how this is written.
 

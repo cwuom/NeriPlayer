@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -27,7 +29,6 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.mod.broker.ModClosest
 import moe.ouom.neriplayer.mod.broker.ModDevice
-import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
@@ -48,6 +49,8 @@ import moe.ouom.neriplayer.mod.broker.ModVibration
 import moe.ouom.neriplayer.mod.broker.ModVolume
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -100,6 +103,11 @@ internal class FakeServices {
     /** 一连几个弹窗的回答不一样时按顺序放进来，用完了才用 [answer] */
     val answers = ArrayDeque<JsonElement?>()
     val dialogs = CopyOnWriteArrayList<ModDialog>()
+
+    /** 正在显示的进度弹窗，[cancel] 相当于用户点了取消 */
+    val progress = MutableStateFlow<ModProgress?>(null)
+    private val cancelled = MutableStateFlow(0)
+    fun cancel() { cancelled.value++ }
 
     val player = object : ModPlayer {
         override suspend fun state() = this@FakeServices.state
@@ -166,6 +174,15 @@ internal class FakeServices {
             dialogs += dialog
             if (nobodyAnswers) try { awaitCancellation() } finally { calls += "closed:${dialog.title}" }
             return if (answers.isEmpty()) answer else answers.removeFirst()
+        }
+        override suspend fun progress(modName: String, progress: ModProgress) {
+            val before = cancelled.value
+            this@FakeServices.progress.value = progress
+            try {
+                cancelled.first { it > before }
+            } finally {
+                this@FakeServices.progress.compareAndSet(progress, null)
+            }
         }
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }

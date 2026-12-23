@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.account.ModAccounts
 import moe.ouom.neriplayer.mod.audio.ModSongBook
+import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.broker.AccountOperations
 import moe.ouom.neriplayer.mod.broker.DeviceOperations
 import moe.ouom.neriplayer.mod.broker.LocalConnections
@@ -48,6 +49,7 @@ import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.PlatformOperations
+import moe.ouom.neriplayer.mod.broker.ProgressOperations
 import moe.ouom.neriplayer.mod.broker.ScreenOperations
 import moe.ouom.neriplayer.mod.broker.SongOperations
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsals
@@ -59,6 +61,7 @@ import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.consent.ModQuestions
 import moe.ouom.neriplayer.mod.consent.ModSwitches
 import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.live.ModLiveFeed
 import moe.ouom.neriplayer.mod.manifest.ManifestException
@@ -137,6 +140,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 正在试运行的模组，它们拿到的收听记录是编出来的 */
     internal val rehearsals = ModRehearsals()
+    private val dialogs = ModDialogReader { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")) }
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }, ::deliverLive)
 
@@ -176,7 +180,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 AccountOperations(accounts).all,
                 SongOperations(environment.services, book, attention).all,
                 PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
-                ScreenOperations(environment.services.screen, attention).all,
+                ScreenOperations(environment.services.screen, attention, dialogs).all,
+                ProgressOperations(environment.services.screen, attention, dialogs, environment.now).all,
                 servers.operations,
                 SoundOperations { sound }.all,
                 live.all,

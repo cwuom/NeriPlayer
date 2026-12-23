@@ -336,8 +336,14 @@
     },
     {
      "name": "neri.ui.dialog",
-     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }。用户关掉时一律得到 null，这一次点击就不能再弹下一个。最多 500 个选项或 20 个字段。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }. Closing it always gives null, and that tap cannot open another one. At most 500 items or 20 fields.}}",
-     "code": "const pick = await neri.ui.dialog({\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', value: 'loud' },\n  ],\n})\nconsole.log(pick)",
+     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }，其中 type 是 choice 的字段可以多选，得到数组。写了 buttons 就得到所点按钮的 value，同时有表单时是 { button, values }。style 是 sheet 时从底部升起。模组的名字一直写在上面，关闭按钮也一直都在：用户关掉时一律得到 null，这一次点击就不能再弹下一个。选项一共最多 500 个，字段最多 20 个，按钮最多两个。写错的值会报错，并说出是哪一个。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }, where a field of type choice can take several picks and gives a list. With buttons: the value of the tapped button, or { button, values } together with a form. style sheet rises from the bottom. The name of the mod and a way to close are always there. Closing always gives null, and that tap cannot open another one. At most 500 options in all, 20 fields and two buttons. A wrong value throws an error that names it.}}",
+     "code": "const pick = await neri.ui.dialog({\n  style: 'sheet',\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', detail: '{{适合睡前|Good before sleep}}', icon: 'DarkMode', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', icon: 'Celebration', value: 'loud' },\n  ],\n})\nconsole.log(pick)",
+     "run": true
+    },
+    {
+     "name": "neri.ui.progress",
+     "more": "{{要做上几秒的事都应该有进度。马上返回，不用 await。update(0.4, '文字') 改进度，应用每秒最多画十来次，改得再勤也只显示最后一次。用户点了取消以后 update 返回 false，看到就停下，也可以在 onCancel 里收尾。做完了调用 close()；点的那次动作做完、模组停下，或者一分钟没有更新时也会自动关掉，所以要等的事情一定要写 await。一个模组同时只有一个，再开一个会换掉前一个。|Anything that takes more than a few seconds should show progress. It returns at once, without await. update(0.4, 'text') moves the bar. The app draws it about ten times a second and only shows the latest. Once the user cancelled, update returns false: stop there, or clean up in onCancel. Call close() at the end. It also closes when the tapped action is over, when the mod stops, or after a minute without an update, so await the work. A mod has one at a time, a new one replaces it.}}",
+     "code": "const progress = neri.ui.progress({ title: '{{正在整理|Tidying up}}', icon: 'QueueMusic' })\nfor (let i = 1; i <= 10; i++) {\n  if (!progress.update(i / 10, `${i} / 10`)) break\n  await new Promise((done) => setTimeout(done, 100))\n}\nprogress.close()\nconsole.log(progress.cancelled)",
      "run": true
     },
     {

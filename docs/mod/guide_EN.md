@@ -757,7 +757,7 @@ Menu items appear in the More menu on the player page, and in the menu of each s
 
 ### Dialogs
 
-Permission: `ui.dialog`. The name of the mod is written above the title. You always get `null` when the user closes a dialog.
+Permission: `ui.dialog`. Every dialog says which mod it comes from and has a button to close it. The app adds both, and a mod cannot remove them. You always get `null` when the user closes a dialog.
 
 ```js
 // A question: gives true
@@ -779,6 +779,56 @@ const form = await neri.ui.dialog({
 })
 ```
 
+A dialog holds up to 500 items and options together, and up to 20 fields.
+
+#### Other looks
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',                          // rises from the bottom. Left out, it is a dialog in the middle
+  icon: 'QueueMusic',                      // the name of a built-in icon. 'mod' is the mod's own icon
+  title: 'Remove repeated songs',
+  message: 'Only this playlist changes. The songs stay in the others',
+  fields: [
+    { type: 'heading', title: 'Commute' }, // the heading of a group
+    {
+      key: 'songs', type: 'choice', title: 'Selected songs are removed', multiple: true, min: 1,
+      options: songs.map((song) => ({ title: song.title, detail: song.artist, value: song.id })),
+      default: songs.map((song) => song.id),
+    },
+  ],
+  buttons: [
+    { title: 'Remove', value: 'remove', tone: 'danger' },   // the first one is the main button
+    { title: 'Save as playlist', value: 'save' },
+  ],
+})
+if (answer?.button === 'remove') await remove(answer.values.songs)
+```
+
+- **Choices**: without `multiple`, a `choice` lets the user pick one option and gives its `value`. With `multiple: true` they can pick several and you get a list. `min` and `max` are the fewest and most options to pick, and the buttons stay off until enough are picked. The app adds a search field to long lists by itself. Every entry of `items` and `options` can have an `icon`, and `type: 'heading'` makes it the heading of a group.
+- **Buttons**: `buttons` replace the confirm button. There can be two, and you get the `value` of the one that was tapped. Together with a form you get `{ button, values }`. `tone: 'danger'` uses the warning color, keep it for things that cannot be undone. Use `items` for more than two choices.
+- **Pictures**: `image: 'https://…'` is a 16:9 banner, `image: { url, shape: 'square', description: 'Album cover' }` is a square. The host has to be listed after `@permission network`, except for the covers of songs from the three platforms. The app decides the size and crops the picture to fill it. A dialog with a picture has no icon.
+- **Icons**: besides a name you can write a path or `{ layers: […] }`, like in `neri.ui.icon`. The built-in names are `MusicNote`, `Album`, `Headphones`, `GraphicEq`, `Mic`, `Radio`, `Speaker`, `Piano`, `Nightlife`, `LibraryMusic`, `QueueMusic`, `Lyrics`, `PlayCircle`, `Equalizer`, `Podcasts`, `Home`, `Cottage`, `Explore`, `Search`, `Public`, `Settings`, `Tune`, `Extension`, `Code`, `Terminal`, `Storage`, `Cloud`, `Download`, `Link`, `Translate`, `Subtitles`, `FilterAlt`, `SwapHoriz`, `History`, `Timer`, `Person`, `Folder`, `Bookmark`, `Build`, `Info`, `Warning`, `CheckCircle`, `Add`, `Delete`, `Edit`, `Share`, `Sync`, `Palette`, `Brush`, `Wallpaper`, `Image`, `Favorite`, `Star`, `WbSunny`, `DarkMode`, `AcUnit`, `WaterDrop`, `Air`, `Bolt`, `LocalFireDepartment`, `Eco`, `LocalFlorist`, `Park`, `Landscape`, `Waves`, `Celebration`, `Cake`, `CardGiftcard`, `EmojiEvents`, `SportsEsports`, `Casino`, `Coffee`, `Icecream`, `Pets`, `RocketLaunch`, `Flight`, `Sailing`, `Anchor`, `Diamond`, `Lightbulb`, `Mood`. The icon library of the editor shows what they look like.
+
+A mistake throws an error that says what is wrong. You never get half a dialog.
+
+### Progress
+
+Permission: `ui.dialog`. Use a progress dialog for work that takes a while. The user sees how far it is and can stop it at any time.
+
+```js
+const progress = neri.ui.progress({ title: 'Tidying up', value: 0 })
+for (const [index, playlist] of playlists.entries()) {
+  if (!progress.update(index / playlists.length, playlist.title)) return   // the user tapped cancel
+  await tidy(playlist)
+}
+progress.close()
+```
+
+The first argument of `update` goes from 0 to 1. `null` means it is not known how long it will take, `undefined` keeps the bar as it is. However often you update it, only the newest step is drawn, so there is no need to slow down yourself. After the user taps cancel, `update` returns `false`, `progress.cancelled` is `true`, and `onCancel` runs. The mod has to stop by itself then, the app does not interrupt it half-way. Like closing a dialog, cancelling ends this tap.
+
+A mod has one progress dialog at a time, and opening another one replaces it. It closes by itself when the function started by the tap is done, when the mod stops, or after a minute without an update, so always `await` the work. You can ask something with `neri.ui.dialog` in between, the progress steps aside while you do.
+
 ### Copying, sharing and opening pages
 
 Permission: `ui.share`.
@@ -793,7 +843,7 @@ A mod cannot read the clipboard.
 
 ### Only after a tap
 
-Dialogs, copying, sharing and opening pages need the user to have just tapped a menu item or a [button in the settings](#buttons) of this mod. They work while the function started by that tap runs, and for one minute after it ends. Closing a dialog ends it at once, so a second dialog cannot follow. This means they do not work in playback events, in timers or at the top level of the script. Use `neri.ui.toast` to tell the user something there.
+Dialogs, progress, copying, sharing and opening pages need the user to have just tapped a menu item or a [button in the settings](#buttons) of this mod. They work while the function started by that tap runs, and for one minute after it ends. Closing a dialog ends it at once, so a second dialog cannot follow. This means they do not work in playback events, in timers or at the top level of the script. Use `neri.ui.toast` to tell the user something there.
 
 One tap can run for at most 5 minutes, including the time spent waiting for the user.
 

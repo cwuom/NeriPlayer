@@ -62,6 +62,8 @@
 | `const data = await fetch(url)` | `const response = await neri.http.fetch(url)`，先看 `response.ok`，再用 `response.json()`（直接返回结果） |
 | `const list = neri.storage.get('list')` | `const list = (await neri.storage.get('list')) ?? []`，存储是异步的，没存过是 `null` |
 | `let count = 0`，每次点击加一 | 存进 `neri.storage`，全局变量会随脚本关闭清空 |
+| 要做几秒以上的事情没有任何反应 | 用 `neri.ui.progress` 显示进度，每一步都 `await`，`update` 返回 `false` 时马上停下 |
+| 用几个连着的弹窗问一件事 | 关掉一个就不能再弹下一个。一次问完：选项用 `choice`，几种做法用 `buttons`，找不回来的操作写 `tone: 'danger'` |
 | 在 `neri.on`、定时器或最外层打开弹窗、复制、分享 | 这些只能写在菜单的 `onClick` 或 `neri.settings.onClick` 里，提醒用户请用 `neri.ui.toast` |
 | `playback.resolve` 里不看 `reason`，每首歌都联网 | 只想补上放不了的歌时，先写 `if (reason !== 'unavailable') return` |
 | 歌曲缺 `id`，或者用列表里的序号当 `id` | `id` 用平台自己的固定编号，转成字符串；还要有 `title`，时长 `durationMs` 是毫秒 |

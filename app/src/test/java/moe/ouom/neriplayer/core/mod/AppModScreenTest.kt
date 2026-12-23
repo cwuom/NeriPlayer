@@ -14,11 +14,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
+import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -97,6 +99,22 @@ class AppModScreenTest {
         val mentioned = (10_000L..20_000L step 1_000L).filter { screen.mayMention(ModHook.BeforePlay, it) }
         assertEquals(listOf(10_000L, 14_000L, 18_000L), mentioned)
         assertTrue("downloads are counted on their own", screen.mayMention(ModHook.BeforeDownload, 18_500L))
+    }
+
+    @Test
+    fun progressStaysUntilItIsOver() = runTest(dispatcher) {
+        fun progress(title: String) =
+            ModProgress(title, icon = null, cancel = "", ModManifest("com.example.dlg", ModKind.Neri, "我的模组"), ModProgressStep(null, ""))
+
+        fun titles() = screen.working.value.map { it.progress.title }
+        val first = async { screen.progress("a", progress("first")) }
+        val second = async { screen.progress("b", progress("second")) }
+        assertEquals(listOf("first", "second"), titles())
+        screen.working.value.last().cancel()
+        second.await()
+        assertEquals(listOf("first"), titles())
+        first.cancel()
+        assertEquals(emptyList<String>(), titles())
     }
 
     @Test

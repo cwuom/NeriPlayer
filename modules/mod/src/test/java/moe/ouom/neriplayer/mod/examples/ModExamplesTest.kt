@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -289,8 +291,14 @@ class ModExamplesTest {
         manager.pressSetting(mod.id, "save")
         assertEquals("create:今天听的:晴天,我的录音", host.calls.takeLast(2).first())
         host.playlists.getValue(1L) += song.copy(id = 6)
+        host.answer = Json.parseToJsonElement("""{"button":"移出歌单","values":{"songs":["0/0"]}}""")
         manager.pressSetting(mod.id, "tidy")
-        assertEquals("remove:1:晴天", host.calls.takeLast(2).first())
+        assertEquals(listOf("remove:1:晴天", "toast:歌单助手:移出了 1 首"), host.calls.takeLast(2))
+        val tidy = host.dialogs.last()
+        assertEquals(ModDialogStyle.Sheet to true, tidy.style to tidy.buttons.single().danger)
+        assertEquals(listOf("歌单 1" to true, "晴天" to false), tidy.choices.single().options.map { it.title to it.heading })
+        assertEquals("everything is picked at first", setOf(1), tidy.choices.single().picked)
+        assertNull("the progress is gone", host.progress.value)
         host.answer = null
         val before = host.calls.size
         click(mod.id, "add")

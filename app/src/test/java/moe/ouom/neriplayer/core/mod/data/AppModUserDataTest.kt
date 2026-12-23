@@ -26,7 +26,7 @@ import moe.ouom.neriplayer.data.stats.history.PlaybackHistorySlice
 import moe.ouom.neriplayer.data.stats.history.PlaybackRecord
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 import moe.ouom.neriplayer.mod.audio.ModSongs
-import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
 import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest

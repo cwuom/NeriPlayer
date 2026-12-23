@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.mod.broker.data.ModUserData
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.live.ModLive
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
@@ -112,6 +114,9 @@ interface ModScreen {
 
     /** 等到用户回答为止，关掉时是 null */
     suspend fun ask(modName: String, dialog: ModDialog): JsonElement?
+
+    /** 一直显示到用户点了取消才返回，协程被取消时收走 */
+    suspend fun progress(modName: String, progress: ModProgress)
     suspend fun copy(modName: String, text: String)
 
     /** 把完整地址给用户看过再打开，返回用户有没有同意 */
