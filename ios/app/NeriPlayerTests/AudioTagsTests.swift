@@ -87,7 +87,7 @@ struct AudioTagsTests {
             #expect(found.coverBytes >= cover.count / 2 && found.lyricBytes > 20)
             // 只有译文不算有歌词
             try FileManager.default.copyItem(at: url, to: copy)
-            #expect(try AudioTags.write([.init(name: "TITLE", value: "晴天"), .init(name: "LYRICS:TRANSLATION", value: "[00:01.00]flower")], cover: nil, to: copy))
+            #expect(try AudioTags.write([.init(name: "TITLE", value: "晴天"), .init(name: "LYRICS", value: ""), .init(name: "LYRICS:TRANSLATION", value: "[00:01.00]flower")], cover: nil, to: copy))
             #expect(try AudioTags.embedded(in: copy)?.lyricBytes == 0)
         }
         let wave = try make("e.caf", kAudioFormatLinearPCM)

@@ -2533,6 +2533,16 @@
         }
       }
     },
+    "%d 首 · %d 个文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d songs · %d folders"
+          }
+        }
+      }
+    },
     "%d 首歌": {
       "localizations": {
         "en": {
@@ -7817,6 +7827,26 @@
         }
       }
     },
+    "· 预计减少 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· about %@ smaller"
+          }
+        }
+      }
+    },
+    "· 预计增加 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· about %@ larger"
+          }
+        }
+      }
+    },
     "“我喜欢的音乐”还是空的": {
       "localizations": {
         "en": {
@@ -8441,6 +8471,16 @@
         }
       }
     },
+    "「%@」里的 %d 首歌曲会移出本地库，音频文件会保留在原来的位置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From “%@”, %d songs leave the local library. The audio files stay where they are."
+          }
+        }
+      }
+    },
     "一共听了": {
       "localizations": {
         "en": {
@@ -8701,182 +8741,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "พร้อมแล้ว"
-          }
-        }
-      }
-    },
-    "一声梧叶一声秋": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One leaf, one autumn sound"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一聲梧葉一聲秋"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "桐の葉ひとつ、秋の音"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "잎새 하나에 가을 소리 하나"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una hoja, un rumor de otoño"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uma folha cai, um som de outono"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une feuille, un son d’automne"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Blatt, ein Klang von Herbst"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una foglia, un suono d'autunno"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Лист упал — и осень слышна"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bir yaprak, bir güz sesi"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sehelai daun, sebunyi musim gugur"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Một chiếc lá rơi, một tiếng thu"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ใบไม้ร่วงหนึ่งใบ เสียงสารทหนึ่งครา"
-          }
-        }
-      }
-    },
-    "一点芭蕉一点愁": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One banana leaf, one quiet ache"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一點芭蕉一點愁"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "芭蕉の葉ひとつ、静かな憂い"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "파초 잎 하나에 시름 하나"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una hoja de plátano, una pena callada"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uma folha de bananeira, uma dor calada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une feuille de bananier, une peine discrète"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Bananenblatt, ein leiser Schmerz"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una foglia di banano, una pena quieta"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Шорох дождя и тихая грусть"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bir muz yaprağı, bir ince sızı"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sehelai daun pisang, sebersit pilu"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Một tàu lá chuối, một nỗi buồn"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ใบตองหนึ่งใบ ความหม่นหนึ่งหยด"
           }
         }
       }
@@ -13365,94 +13229,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่ชอบเพลงนี้"
-          }
-        }
-      }
-    },
-    "不如怜取眼前人": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep the one before your eyes"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不如憐取眼前人"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今そばにいる人を大切に"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "눈앞의 사람을 소중히 해"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuida a quien tienes delante"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuide de quem está diante de você"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chéris la personne devant tes yeux"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Halte fest, wer vor dir steht"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ama chi hai davanti agli occhi"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Цени того, кто нынче рядом"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gözünün önündekinin kıymetini bil"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jagalah yang ada di depan mata"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hãy thương người đang trước mắt"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ถนอมคนที่อยู่ตรงหน้าไว้"
           }
         }
       }
@@ -60191,6 +59967,16 @@
         }
       }
     },
+    "将发送验证码到 +%@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A code will be sent to +%@ %@"
+          }
+        }
+      }
+    },
     "将所有应用设置恢复为默认值，不会清除登录状态和 Cookie。": {
       "localizations": {
         "en": {
@@ -67309,6 +67095,28 @@
         }
       }
     },
+    "已选 %d 首": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "One song selected"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d songs selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已选 %lld 个": {
       "localizations": {
         "en": {
@@ -71017,6 +70825,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "เริ่มวิเคราะห์"
+          }
+        }
+      }
+    },
+    "开始分析 · %lld 首": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Analyze one song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Analyze %lld songs"
+                }
+              }
+            }
           }
         }
       }
@@ -75525,94 +75355,6 @@
         }
       }
     },
-    "恰似一江春水向东流": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Like a river in spring, flowing ever east"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comme un fleuve au printemps coulant vers l’est"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie ein Strom im Frühling, der ostwärts fließt"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Как вешняя река течёт всё на восток"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Doğuya akan bir bahar ırmağı gibi"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Como un río en primavera que fluye hacia el este"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Como um rio na primavera a correr para o leste"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Come un fiume a primavera che scorre verso oriente"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "恰似一江春水向東流"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "春の川の流れのように、東へ東へ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "봄 강물처럼 동쪽으로 흘러가네"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bagai sungai musim semi yang mengalir ke timur"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Như dòng sông xuân cuộn về đông"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ดั่งสายน้ำวสันต์ไหลสู่บูรพา"
-          }
-        }
-      }
-    },
     "情歌": {
       "localizations": {
         "en": {
@@ -76225,6 +75967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดีเจ Manyao"
+          }
+        }
+      }
+    },
+    "成功 %d 首，失败 %d 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d done, %d failed"
           }
         }
       }
@@ -97949,94 +97701,6 @@
         }
       }
     },
-    "昨夜小楼又东风": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last night the east wind blew"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "昨夜小樓又東風"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ゆうべ東の風が吹いた"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "어젯밤 동풍이 불어왔어"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anoche sopló el viento del este"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ontem à noite o vento leste soprou"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier soir, le vent d’est a soufflé"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestern Nacht blies der Ostwind"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La notte scorsa soffiava il vento"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всю ночь шумел восточный ветер"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dün gece yine doğudan yel esti"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semalam angin timur berembus"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đêm qua gió đông lại về"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เมื่อคืนลมบูรพาพัดมา"
-          }
-        }
-      }
-    },
     "昨天": {
       "localizations": {
         "en": {
@@ -100065,6 +99729,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "อัปเดตแล้ว %lld เพลง"
+          }
+        }
+      }
+    },
+    "更新于 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated %@"
           }
         }
       }
@@ -139155,6 +138829,16 @@
         }
       }
     },
+    "第 %lld 碟": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disc %lld"
+          }
+        }
+      }
+    },
     "第一次听": {
       "localizations": {
         "en": {
@@ -147349,6 +147033,16 @@
         }
       }
     },
+    "自定义颜色 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom color %@"
+          }
+        }
+      }
+    },
     "自己上传到网易云的歌": {
       "localizations": {
         "en": {
@@ -150953,6 +150647,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ตรวจจับอารมณ์ของเพลง"
+          }
+        }
+      }
+    },
+    "词图写入完成，共 %lld 首": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Lyrics and cover written to one song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Lyrics and covers written to %lld songs"
+                }
+              }
+            }
           }
         }
       }

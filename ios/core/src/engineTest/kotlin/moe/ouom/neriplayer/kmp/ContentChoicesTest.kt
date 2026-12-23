@@ -24,7 +24,8 @@ class ContentChoicesTest {
     private fun row(id: String, type: String, isExplicit: Boolean = false): String {
         val badge = if (isExplicit) ""","badges":[{"musicInlineBadgeRenderer":{"icon":{"iconType":"MUSIC_EXPLICIT_BADGE"}}}]""" else ""
         val watch = """{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"$type"}}}}"""
-        return """{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$id","navigationEndpoint":$watch}]}}}]$badge}}"""
+        val overlay = """{"musicItemThumbnailOverlayRenderer":{"content":{"musicPlayButtonRenderer":{"playNavigationEndpoint":$watch}}}}"""
+        return """{"musicResponsiveListItemRenderer":{"overlay":$overlay,"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$id"}]}}}]$badge}}"""
     }
 
     private val page = """{"contents":[${row("audio", "MUSIC_VIDEO_TYPE_ATV")},${row("clip", "MUSIC_VIDEO_TYPE_OMV")},${row("rude", "MUSIC_VIDEO_TYPE_ATV", isExplicit = true)}]}"""

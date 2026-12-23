@@ -45,7 +45,13 @@ struct WelcomeView: View {
         .interactiveDismissDisabled()
         .haptic(.selection, trigger: step)
         .haptic(.success, trigger: isLeaving) { _, isLeaving in isLeaving }
-        .onAppear { if !steps.contains(step) { step = steps[0] } }
+        .onAppear {
+            if !steps.contains(step) { step = steps[0] }
+            #if DEBUG
+            // 逐页看外观用：simctl launch … -welcome.step 4
+            if let start = WelcomeStep(rawValue: UserDefaults.standard.integer(forKey: "welcome.step")) { step = start }
+            #endif
+        }
         .task(id: step == .privacy && !hasConsented) { await countDown() }
         .alert("尚未连接任何平台", isPresented: $asksAboutAccounts) {
             Button("返回连接", role: .cancel) {}
