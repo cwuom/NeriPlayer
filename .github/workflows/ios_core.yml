@@ -1,0 +1,52 @@
+name: iOS core checks
+
+# iOS 直接编译安卓的一部分源码，这里只在 JVM 上编译和测试共用的核心，不编译界面
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'ios/**'
+      - 'modules/**/*.kt'
+      - 'app/src/main/java/**/*.kt'
+      - '.github/workflows/ios_core.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'modules/**/*.kt'
+      - 'app/src/main/java/**/*.kt'
+      - '.github/workflows/ios_core.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm:
+    name: Shared core on the JVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Compile and test
+        working-directory: ios
+        run: |
+          chmod +x gradlew
+          install -Dm644 ../.github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+          python3 -B ../.github/scripts/retry_on_network_failure.py -- ./gradlew :core:jvmTest --stacktrace

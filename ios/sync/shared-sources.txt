@@ -115,6 +115,7 @@ modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/protocol
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/protocol/YouTubeWebClientVersions.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeCatalogFilter.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/client/YouTubeMusicNotice.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/client/YouTubeMusicPlaylistEdits.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeMusicResponseParser.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/collection/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/parser/BiliUploaderParser.kt
