@@ -73,8 +73,12 @@ object PlayerScriptPort {
         return true
     }
 
-    /** 从 [index] 开始放 [songs]，返回有没有真的放起来。房间不让换歌、交给了别的设备、要先确认音量时都没有 */
-    fun startQueue(songs: List<SongItem>, index: Int): Boolean = PlayerManager.playbackStartCommands.playPlaylistImpl(songs, index)
+    /**
+     * 从 [index] 开始放 [songs]，真的要放之前调用 [onStarting]。房间不让换歌、交给了别的设备时不调用，要先确认音量时等确认了才调用
+     */
+    fun startQueue(songs: List<SongItem>, index: Int, onStarting: () -> Unit) {
+        PlayerManager.playbackStartCommands.playPlaylistImpl(songs, index, onStarting = onStarting)
+    }
 
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
     fun relabel(song: SongItem, shown: SongItem) {
@@ -84,15 +88,15 @@ object PlayerScriptPort {
         if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
     }
 
-    /** 队列里的歌都恢复成模组改之前的样子 */
-    fun restoreLabels() {
+    /** 队列里的歌都换成 [before] 给出的样子，不用换的它原样返回 */
+    fun restoreLabels(before: (SongItem) -> SongItem) {
         PlayerManager.queueStore.projectSongs { songs ->
-            val originals = songs.map(SongLabels::original)
-            if (originals.indices.all { originals[it] === songs[it] }) songs else originals
+            val restored = songs.map(before)
+            if (restored.indices.all { restored[it] === songs[it] }) songs else restored
         }
         val current = PlayerManager.currentSongFlow.value ?: return
-        val original = SongLabels.original(current)
-        if (original !== current) PlayerManager.setCurrentSongForPlayback(original)
+        val restored = before(current)
+        if (restored !== current) PlayerManager.setCurrentSongForPlayback(restored)
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */

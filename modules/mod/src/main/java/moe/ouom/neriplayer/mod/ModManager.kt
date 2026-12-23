@@ -597,8 +597,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 现在会回答 [asked] 的模组。留着答案不再重复问的地方，要在它变了以后重新问 */
-    fun answering(vararg asked: ModHook): List<ModAnswerer> = mods.value.filter { mod -> asked.any { hooks.subscribes(mod.id, it) } }
-        .map { ModAnswerer(it.id, it.sha256, it.grants, it.accountName, it.settingsRevision) }
+    fun answering(vararg asked: ModHook): List<ModAnswerer> = mods.value.mapNotNull { mod ->
+        val answered = asked.filter { hooks.subscribes(mod.id, it) }.ifEmpty { return@mapNotNull null }
+        ModAnswerer(mod.id, mod.sha256, answered, mod.grants, mod.accountName, mod.settingsRevision)
+    }
 
     /** 模组用 `neri.storage` 存下的内容 */
     suspend fun storage(modId: String): JsonObject = withContext(Dispatchers.IO) { data.read(modId) }

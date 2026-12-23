@@ -2,10 +2,12 @@ package moe.ouom.neriplayer.core.mod
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
@@ -32,6 +34,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.`when`
@@ -146,6 +149,28 @@ class PlaybackHooksTest {
     }
 
     @Test
+    fun aQueueThatStartsWithTheSameSongGetsItsNamesCorrectedAgain() = runTest {
+        val songs = MutableSharedFlow<SongItem>()
+        val commands = MutableSharedFlow<PlaybackCommand>()
+        val next = song.copy(id = 2L)
+        val following = launch { corrections.follow(queueStarts(songs, commands), { delay(5) }) { next } }
+        runCurrent()
+        suspend fun start() = commands.emit(PlaybackCommand("PLAY_PLAYLIST", PlaybackCommandSource.LOCAL, queue = listOf(song), currentIndex = 0))
+        songs.emit(song)
+        start()
+        advanceUntilIdle()
+        assertEquals("Song", queue.single().name)
+        assertEquals("this song once and the next one once", 2, asked)
+
+        queue[0] = song
+        start()
+        advanceUntilIdle()
+        assertEquals("the playlist brought the original back", "Song", queue.single().name)
+        assertEquals("the answer is still known", 2, asked)
+        following.cancel()
+    }
+
+    @Test
     fun aGuessedClimaxIsNotHandedOut() {
         val source = InsightSource.entries.first()
         val chorus = TrackChorus(ChorusSpan(60_000L, 80_000L), listOf(ChorusSpan(20_000L, 30_000L)), source)
@@ -200,18 +225,38 @@ class PlaybackHooksTest {
     }
 
     @Test
+    fun onlyWhatWasCorrectedHereIsTakenBack() = runTest {
+        fun taken() = queue.map(corrections::before)
+        // 列表里被别的模组改过名字的歌，这里只在它的基础上换掉名字
+        val fromList = song.copy(name = "1. Song").also { SongLabels.remember(song, it) }
+        val other = song.copy(id = 2L, name = "2. Other").also { SongLabels.remember(song.copy(id = 2L), it) }
+        queue[0] = fromList
+        queue += other
+        corrections.correct(fromList)
+        assertEquals("Song", queue.first().name)
+        assertEquals(listOf(fromList, other), taken())
+        assertEquals("what is saved stays the same", song, SongLabels.original(taken().first()))
+
+        queue[0] = song
+        corrections.correct(song)
+        val edited = SongLabels.edited(queue.first(), queue.first().copy(artist = "Mine"))
+        queue[0] = edited
+        assertEquals("the edit of the user stays", song.name to "Mine", taken().first().let { it.name to it.artist })
+        queue[0] = song
+        assertSame("a list that was loaded again needs nothing", song, taken().first())
+    }
+
+    @Test
     fun onlyTheQueueAModStartedIsRecognised() {
         val started = StartedQueue()
         val songs = List(3) { song.copy(id = it.toLong()) }
-        started.start(songs) { true }
+        started.mark(songs)
         assertTrue("shuffled, but the same songs", started.take(songs.reversed()))
         assertFalse("the user tapped the same playlist afterwards", started.take(songs))
-        started.start(songs) { false }
-        assertFalse("the room did not let it play", started.take(songs))
-        started.start(songs) { true }
+        started.mark(songs)
         assertFalse(started.take(songs.take(1)))
         assertFalse("another queue came first", started.take(songs))
-        started.start(songs) { true }
+        started.mark(songs)
         started.forget()
         assertFalse(started.take(songs))
     }

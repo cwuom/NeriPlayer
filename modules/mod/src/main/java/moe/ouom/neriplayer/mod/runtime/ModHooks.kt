@@ -59,7 +59,8 @@ class ModHooks internal constructor(
     internal fun subscribes(modId: String, hook: ModHook): Boolean = subscribers[hook]?.contains(modId) == true
 
     /**
-     * 依次交给每个订阅者，单个模组失败或超时只跳过它自己
+     * 依次交给每个订阅者，单个模组失败或超时只跳过它自己。后面的模组还在想的时候，前面改过内容的那个被收回了权限，
+     * 就分不清哪些是它改的了，整个回到 [start]
      *
      * [question] 把当前值写成交给模组的样子，[read] 把回答并进当前值，回答的形状不对时原样返回当前值
      */
@@ -72,6 +73,7 @@ class ModHooks internal constructor(
     ): T {
         if (!isActive(hook)) return start
         var current = start
+        val changedBy = ArrayList<String>(2)
         for (modId in subscribers[hook].orEmpty()) {
             if (!subscribes(modId, hook)) continue
             val before = current
@@ -79,8 +81,9 @@ class ModHooks internal constructor(
                 val answer = runtime.invoke(modId, hook.id, question(before), timeoutMillis)
                 if (answer == JsonNull || !subscribes(modId, hook)) before else read(modId, before, answer)
             } ?: before
+            if (current !== before) changedBy += modId
         }
-        return current
+        return if (changedBy.all { subscribes(it, hook) }) current else start
     }
 
     suspend fun transform(
@@ -102,7 +105,8 @@ class ModHooks internal constructor(
             if (!subscribes(modId, hook)) continue
             guarded(modId, hook) {
                 val answer = runtime.invoke(modId, hook.id, value, timeoutMillis)
-                if (answer == JsonNull || !subscribes(modId, hook)) null else read(modId, answer)
+                // 读回答时可能还要去找歌，找完再看一眼
+                if (answer == JsonNull || !subscribes(modId, hook)) null else read(modId, answer)?.takeIf { subscribes(modId, hook) }
             }?.let { return it }
         }
         return null
