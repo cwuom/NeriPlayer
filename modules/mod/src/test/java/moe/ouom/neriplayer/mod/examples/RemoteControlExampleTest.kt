@@ -55,7 +55,12 @@ class RemoteControlExampleTest {
                 assertTrue(""""playing":false""" in stream.body.source().readUtf8Line().orEmpty())
             }
             listOf("/api/toggle", "/api/next", "/api/previous").forEach { path -> request(path, "").use { assertEquals(path, 204, it.code) } }
-            request("/api/seek", """{"positionMs":30000}""").use { assertEquals(204, it.code) }
+            request("/events").use { stream ->
+                stream.body.source().readUtf8Line()
+                request("/api/seek", """{"positionMs":30000}""").use { assertEquals(204, it.code) }
+                stream.body.source().readUtf8Line()
+                assertTrue("the page hears where the song is now", """"positionMs":30000""" in stream.body.source().readUtf8Line().orEmpty())
+            }
             request("/api/seek", """{"positionMs":-1}""").use { assertEquals(400, it.code) }
             assertEquals(listOf("toggle", "next", "previous", "seek:30000"), harness.services.calls.toList())
             assertEquals("a link opened by mistake changes nothing", 404, request("/api/next").use { it.code })
