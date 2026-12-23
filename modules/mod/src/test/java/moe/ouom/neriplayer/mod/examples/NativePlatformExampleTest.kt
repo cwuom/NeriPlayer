@@ -307,7 +307,7 @@ class NativePlatformExampleTest {
         const val SONG = """{"id":1,"title":"晴","artists":[{"id":7,"name":"甲"}],"album":{"id":3,"title":"专辑"},"cover":null,"seconds":200}"""
         const val ALBUM = """{"id":3,"title":"专辑","artists":[{"id":7,"name":"甲"}],"count":10,"date":"2026"}"""
         const val ARTIST = """{"id":8,"name":"乙","albums":2}"""
-        const val USER = """{"name":"小明","photo":"https://img.example.com/me.jpg","followers":12,"plan":{"name":"月度会员","until":"2027-01-02T00:00:00Z"}}"""
+        const val USER = """{"name":"小明","photo":"https://img.example.com/me.jpg","followers":12,"plan":{"name":"月度会员","until":4102444800000}}"""
         fun session(token: String) = """{"token":"$token","renewal":"again","user":$USER}"""
     }
 }
