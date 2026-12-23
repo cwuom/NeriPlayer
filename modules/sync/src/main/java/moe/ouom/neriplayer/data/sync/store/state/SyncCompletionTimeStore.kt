@@ -108,12 +108,12 @@ internal class SyncCompletionTimeStore(
         (previous - versions).forEach { (key, value) -> putValue(key, value) }
     }
 
+    // 同步配置只存这三种值
     private fun SharedPreferences.Editor.putValue(key: String, value: Any?) {
         when (value) {
             is String -> putString(key, value)
             is Long -> putLong(key, value)
             is Boolean -> putBoolean(key, value)
-            is Int -> putInt(key, value)
         }
     }
 
