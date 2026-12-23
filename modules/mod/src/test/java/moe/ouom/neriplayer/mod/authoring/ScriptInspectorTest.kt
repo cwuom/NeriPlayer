@@ -106,6 +106,13 @@ class ScriptInspectorTest {
     }
 
     @Test
+    fun askingForAPermissionOrAnOptionNeedsItInTheHeader() {
+        val text = mod("neri.permissions.request('storage')\nneri.settings.request('bell')")
+        assertEquals(setOf(MissingPermission to "storage", UndeclaredSetting to "bell"), kinds(text).toSet())
+        assertEquals("asking counts as use", emptyList<Any>(), kinds(fixed(text)))
+    }
+
+    @Test
     fun askingWhetherAFeatureExistsNeedsNothing() {
         assertEquals(emptyList<Any>(), kinds(mod("neri.has('player.track')")))
     }

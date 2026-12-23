@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -10,15 +11,20 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.HttpUrl
 
 /** 越权请求。继承 IOException 是因为它可能从 OkHttp 的拦截器里抛出 */
 class ModDeniedException(val permission: ModPermission, message: String) : IOException(message)
 
+/** 权限给了，但这一次不行：用户没有点过它，或者用户看了以后没有同意，后一种时 [byUser] 为 true */
+open class ModRefusedException(message: String, val byUser: Boolean = false) : IOException(message)
+
 /** 问过用户，用户没有同意。脚本据此分得出是用户不想做，不是出了错 */
-internal class ModDeclinedException : IOException("the user did not agree")
+internal class ModDeclinedException : ModRefusedException("the user did not agree", byUser = true)
 
 internal interface ModPrivateData {
     fun read(modId: String): JsonObject
@@ -37,18 +43,21 @@ internal class Operation(
  * 模组请求进入应用的唯一入口
  *
  * 每次调用都重新读取当前授权，不缓存结论：用户关掉一项权限后，下一次请求立即被拒绝。
- * 隔离进程发来的任何内容都不可信，包括它声称的权限
+ * 隔离进程发来的任何内容都不可信，包括它声称的权限。
+ * [ask] 在权限关着时问用户要不要打开，不该问的时候由它自己拒绝
  */
 internal class ModBroker(
     private val current: (modId: String) -> InstalledMod?,
     private val http: ModHttp,
     private val data: ModPrivateData,
-    more: List<Map<String, Operation>>
+    more: List<Map<String, Operation>>,
+    private val moved: (modId: String, url: HttpUrl) -> Unit = { _, _ -> },
+    private val ask: suspend (InstalledMod, ModPermission) -> Boolean = { _, _ -> false }
 ) {
     private val operations: Map<String, Operation> = more.fold(dataOperations(), Map<String, Operation>::plus)
 
     private fun dataOperations() = mapOf(
-        "http.fetch" to Operation(ModPermission.Network) { mod, input -> http.fetch(NetworkScope.of(mod), input) },
+        "http.fetch" to Operation(ModPermission.Network) { mod, input -> http.fetch(NetworkScope.of(mod), input) { moved(mod.id, it) } },
         "storage.get" to Operation(ModPermission.Storage) { mod, input ->
             data.read(mod.id)[input.text("key")] ?: JsonNull
         },
@@ -62,14 +71,33 @@ internal class ModBroker(
         }
     )
 
-    suspend fun handle(modId: String, operation: String, input: JsonElement): JsonElement {
+    fun permissionOf(operation: String): ModPermission? = operations[operation]?.permission
+
+    /** 权限核对过、动手之前调用 [allowed] */
+    suspend fun handle(modId: String, operation: String, input: JsonElement, allowed: suspend () -> Unit = {}): JsonElement {
         val target = operations[operation] ?: throw IOException("unknown operation: $operation")
-        val mod = current(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
-        if (target.permission != null && !mod.isGranted(target.permission)) {
-            throw ModDeniedException(target.permission, "permission ${target.permission.id} is not granted")
-        }
+        val mod = target.permission?.let { permitted(modId, it) } ?: running(modId)
+        allowed()
         return target.run(mod, input)
     }
+
+    /** 有 [permission] 的模组。用户答应以后要重新读一次，等他回答的工夫里模组可能更新过或停用了 */
+    private suspend fun permitted(modId: String, permission: ModPermission): InstalledMod {
+        val asked = running(modId)
+        val mod = if (asked.isGranted(permission) || !agreed(asked, permission)) asked else running(modId)
+        if (!mod.isGranted(permission)) throw ModDeniedException(permission, "permission ${permission.id} is not granted")
+        return mod
+    }
+
+    /** 权限还没给时问用户。他答应的时候已经没有人在等结果了，就不再做这件事 */
+    private suspend fun agreed(mod: InstalledMod, permission: ModPermission): Boolean {
+        val answer = ask(mod, permission)
+        if (answer && currentCoroutineContext()[ModCaller]?.left == true) throw IOException("nobody is waiting for this any more")
+        return answer
+    }
+
+    private fun running(modId: String): InstalledMod =
+        current(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
 
     private fun store(mod: InstalledMod, input: JsonElement): JsonElement {
         val key = input.text("key")

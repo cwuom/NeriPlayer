@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GTranslate
@@ -238,6 +239,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_control_size" -> g(Icons.Rounded.ZoomOutMap, Blue)
     // lyrics
     "lyric_font_scale", "lyrics_control_size" -> g(Icons.Rounded.FormatSize, Blue)
+    "lyric_line_spacing_scale" -> g(Icons.Rounded.FormatLineSpacing, Blue)
     "nowplaying_cover_lyric_font_scale" -> g(Icons.Rounded.TextIncrease, Violet)
     "nowplaying_cover_translation_font_scale" -> g(Icons.Rounded.Subtitles, Blue)
     "lyrics_page_lyric_font_scale" -> g(Icons.Rounded.TextFormat, Violet)

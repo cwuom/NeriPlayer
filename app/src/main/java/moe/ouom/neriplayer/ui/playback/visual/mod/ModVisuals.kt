@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.AppMods
@@ -49,6 +50,8 @@ internal fun ModContentHost(mods: AppMods = AppContainer.mods, content: @Composa
         manager.refreshToday()
         onPauseOrDispose {}
     }
+    // 播放时不写磁盘，等应用退到后台再把要留下的那一小部分写进去
+    LifecycleStartEffect(manager) { onStopOrDispose { manager.traces.saveAll() } }
     val language = LocalConfiguration.current.locales[0].toLanguageTag()
     LaunchedEffect(manager, language) { manager.refreshLanguage() }
     val texts = remember(appearance.texts, language) { appearance.texts(language) }

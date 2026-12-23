@@ -63,6 +63,10 @@ internal class SongUrlResolver(
             listenerAudioLinkSharingActive = listenTogetherGate.isAudioLinkFallbackEnabled()
         )
 
+    /** 联网播放这首歌要先听模组的；一起听听众先等房主的音源，这时不算 */
+    internal fun modsGoFirst(song: SongItem): Boolean =
+        song.isModSong() || (!defersNeteaseAlternateSources() && mods.goesFirst(song))
+
     internal suspend fun resolveSongUrl(
         song: SongItem,
         forceRefresh: Boolean = false,
@@ -237,7 +241,7 @@ internal class SongUrlResolver(
             primaryKey = cacheKey,
             requireM4a = isYouTubeTrack && effectiveYouTubePreferM4a,
             recovery = youtubeRecoveryStrategy,
-            modsGoFirst = song.isModSong() || (!shouldDeferNeteaseAlternateSources && mods.goesFirst(song)),
+            modsGoFirst = { modsGoFirst(song) },
             shouldApplyCacheMutation = shouldApplyCacheMutation
         )
         if (cached?.playNow == true) {

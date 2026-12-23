@@ -15,6 +15,7 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import androidx.core.graphics.withSave
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsWrappedLayout
@@ -58,6 +59,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
     private var edgeMaskWidthPx = 0f
     private var edgeMaskFadeWidthPx = 0f
     private var wrapLongLines = false
+    private var lineSpacingScale = DEFAULT_LYRIC_LINE_SPACING_SCALE
     private var wrappedLayout: FloatingLyricsWrappedLayout? = null
     private var wrappedContentWidth = 0
 
@@ -226,6 +228,17 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         if (!enabled) restartScrollAfterLayout()
     }
 
+    fun setLineSpacingScale(scale: Float) {
+        if (lineSpacingScale == scale) return
+        lineSpacingScale = scale
+        wrappedLayout = null
+        requestLayout()
+        invalidate()
+    }
+
+    val lineSpacingAdjustmentPx: Float
+        get() = resolveFloatingLyricsLineSpacingPx(lyricFontMetrics(), fillPaint.textSize, lineSpacingScale)
+
     fun setPlaybackActive(active: Boolean) {
         if (playbackActive == active) {
             return
@@ -350,7 +363,9 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         val contentWidth = (measuredWidth - effectPadding).coerceAtLeast(1)
         if (wrappedLayout == null || wrappedContentWidth != contentWidth) {
             wrappedContentWidth = contentWidth
-            wrappedLayout = FloatingLyricsWrappedLayout(lyricText, contentWidth, baseFillPaint, targetAlignmentFactor)
+            wrappedLayout = FloatingLyricsWrappedLayout(
+                lyricText, contentWidth, baseFillPaint, targetAlignmentFactor, lineSpacingAdjustmentPx
+            )
         }
         val desiredHeight = wrappedLayout!!.heightPx + paddingTop + paddingBottom
         setMeasuredDimension(measuredWidth, resolveSize(desiredHeight, heightMeasureSpec))
@@ -360,19 +375,24 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         val layout = wrappedLayout ?: return
         canvas.withSave {
             translate(paddingLeft + outlinePaint.strokeWidth, paddingTop.toFloat())
-            layout.clipReveal(this, revealProgress, maxOf(outlinePaint.strokeWidth, shadowBlurRadiusPx))
-            layout.draw(this, baseFillPaint)
-            if (outlinePaint.strokeWidth > 0f || shadowBlurRadiusPx > 0f) {
-                val layer = saveLayer(
-                    -paddingLeft.toFloat(), -paddingTop.toFloat(),
-                    width.toFloat(), height.toFloat(), null
-                )
-                layout.draw(this, if (outlinePaint.strokeWidth > 0f) outlinePaint else fillPaint)
-                eraseFillPaint.xfermode = eraseFillXfermode
-                layout.draw(this, eraseFillPaint)
-                eraseFillPaint.xfermode = null
-                restoreToCount(layer)
+            layout.drawRevealed(this, revealProgress, maxOf(outlinePaint.strokeWidth, shadowBlurRadiusPx)) {
+                drawWrappedLayers(this, layout)
             }
+        }
+    }
+
+    private fun drawWrappedLayers(canvas: Canvas, layout: FloatingLyricsWrappedLayout) {
+        layout.draw(canvas, baseFillPaint)
+        if (outlinePaint.strokeWidth > 0f || shadowBlurRadiusPx > 0f) {
+            val layer = canvas.saveLayer(
+                -paddingLeft.toFloat(), -paddingTop.toFloat(),
+                width.toFloat(), height.toFloat(), null
+            )
+            layout.draw(canvas, if (outlinePaint.strokeWidth > 0f) outlinePaint else fillPaint)
+            eraseFillPaint.xfermode = eraseFillXfermode
+            layout.draw(canvas, eraseFillPaint)
+            eraseFillPaint.xfermode = null
+            canvas.restoreToCount(layer)
         }
     }
 

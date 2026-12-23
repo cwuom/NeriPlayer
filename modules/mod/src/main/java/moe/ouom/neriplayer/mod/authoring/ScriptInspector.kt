@@ -86,7 +86,7 @@ class ScriptInspector(private val api: ScriptApi, private val language: String =
     }
 
     private fun settings(text: String, reading: ScriptReading, header: Header) = reading.calls
-        .filter { it.path == "neri.settings.get" && it.first != null && it.first !in reading.settingKeys }
+        .filter { (it.path == "neri.settings.get" || it.path == "neri.settings.request") && it.first != null && it.first !in reading.settingKeys }
         .distinctBy(ScriptCall::first)
         .map { call ->
             val declaration = """@setting {"key":"${call.first}","type":"switch","title":"${call.first}","default":true}"""

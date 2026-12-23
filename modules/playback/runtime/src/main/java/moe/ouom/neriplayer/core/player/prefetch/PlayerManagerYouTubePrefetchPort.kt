@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.prefetch
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
@@ -22,6 +23,10 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
         PlayerManager.computeYouTubeCacheKey(videoId, preferredQuality)
 
     override fun playableCacheKeys(videoId: String, preferredQuality: String): List<String> {
+        // 这时正式播放不用别的音质的缓存，预取也不能因为有它就跳过
+        if (PlayerManager.songUrlResolver.modsGoFirst(youTubeSong(videoId))) {
+            return listOf(cacheKey(videoId, preferredQuality))
+        }
         val others = PlayerManager.trafficAwarePlaybackQuality.otherPlayableQualities(
             source = PlaybackAudioSource.YOUTUBE_MUSIC,
             selected = preferredQuality,
@@ -29,6 +34,18 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
         )
         return (listOf(preferredQuality) + others).map { cacheKey(videoId, it) }
     }
+
+    private fun youTubeSong(videoId: String) = SongItem(
+        id = 0L,
+        name = "",
+        artist = "",
+        album = "",
+        albumId = 0L,
+        durationMs = 0L,
+        coverUrl = null,
+        channelId = ListenTogetherChannels.YOUTUBE_MUSIC,
+        audioId = videoId
+    )
 
     override fun warmBootstrap() {
         PlayerManager.youtubeMusicPlaybackRepository.warmBootstrapAsync()

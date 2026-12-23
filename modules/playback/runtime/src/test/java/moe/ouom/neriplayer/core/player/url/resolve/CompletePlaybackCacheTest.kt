@@ -119,15 +119,16 @@ class CompletePlaybackCacheTest {
     @Test
     fun `when mods go first a copy of another quality is only for offline`() = runTest {
         cached("sibling-a")
-        assertNull(find(modsGoFirst = true))
+        assertNull(find { true })
         assertTrue("without such a mod it plays at once", requireNotNull(find()).playNow)
 
         online = false
-        assertTrue(requireNotNull(find(modsGoFirst = true)).playNow)
+        assertTrue(requireNotNull(find { true }).playNow)
 
         online = true
         cached(PRIMARY)
-        assertTrue("the chosen quality is already here", requireNotNull(find(modsGoFirst = true)).playNow)
+        val found = find { error("not asked before the chosen quality is known to be missing") }
+        assertTrue("the chosen quality is already here", requireNotNull(found).playNow)
     }
 
     @Test
@@ -138,7 +139,7 @@ class CompletePlaybackCacheTest {
         cached("lower", source = PlaybackAudioSource.MOD)
         online = false
 
-        val found = requireNotNull(find(song = song, modsGoFirst = true))
+        val found = requireNotNull(find(song = song) { true })
 
         assertTrue(found.playNow)
         assertEquals("lower", found.result.cacheKeyOverride)
@@ -219,7 +220,7 @@ class CompletePlaybackCacheTest {
         requireM4a: Boolean = false,
         recovery: YouTubePlaybackRecoveryStrategy? = null,
         song: SongItem = SONG,
-        modsGoFirst: Boolean = false
+        modsGoFirst: () -> Boolean = { false }
     ) = cache.find(song, PRIMARY, requireM4a, recovery, modsGoFirst) { true }
 
     private fun cached(

@@ -6,7 +6,7 @@
 - 没有事做 2 分钟就关掉，订阅了事件的是 10 分钟。所以全局变量随时会清空，要留下的内容必须存进 `neri.storage`。
 - 外观（背景、动效、图标、文字、主题色）是一份声明，由应用来画，不需要脚本一直运行，也不要用定时器去驱动。
 - 函数的参数和返回值都会转成 JSON，不能返回函数、`Map` 或类的实例。
-- 每项权限都由用户决定给不给，也能随时收回。没给时调用会抛出错误，`error.code` 是 `denied:权限名`。
+- 每项权限都由用户决定给不给，也能随时收回。用户点了菜单或按钮、用到的权限关着时，应用会自动问一次，同意以后接着做。拒绝了，或者在事件、钩子、定时任务里，调用会抛出错误，`error.code` 是 `denied:权限名`。
 - 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单、按钮和 `neri.every` 的任务 5 分钟；钩子从 3 秒到 15 秒不等，看各自的说明。到时间没有回答就当作没有改。
 
 <!-- rules -->
@@ -18,6 +18,7 @@
 - 用到的每一项权限都要写进清单，用不到的不要写。联网时在 `@permission network` 后面写明主机，不要用 `*`。
 - `neri.source`、`neri.menu`、`neri.hook`、`neri.ui.*` 写在最外层，直接执行，不要放在异步操作之后。
 - 最外层不要联网，也不要做耗时的计算。
+- 要说明原因或一次要用几项权限时，先用 `neri.permissions.request(权限, 原因)` 问，返回 `false` 就停下，不要反复问。自己的开关用 `neri.settings.request`。
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay` 这类每首歌都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform` 或者 `neri.player`。
@@ -28,6 +29,9 @@
 - 跨平台找同一首歌用 `neri.platform.match`，一次最多 200 首，只采用 `sure` 为 `true` 的。
 - 每隔一段时间做的事用 `neri.every`，写在最外层，里面不能弹窗。同步歌单优先用它加一个“现在同步”按钮，不要靠事件。
 - 开放端口用 `neri.server.listen`。会改动东西的路由用 `POST`，对象放在 `{ json }` 里返回，网页里的歌名用 `textContent`。用户没有要求时不要写 `lan: true` 和 `open: true`。
+- 统计听歌用 `neri.history`，不要自己监听播放事件去数。求和、排名让它算好，不要把所有记录读出来自己加。读到底用 `neri.collect`。
+- 收听记录、歌单和下载的歌是用户的隐私：不写进日志，不申请 `network`，除非用户要的就是把它们发到别处。
+- `neri.library.delete`、`neri.downloads.start`、`neri.downloads.delete` 每次都由应用请用户确认，只能写在菜单或按钮里，自己不用再弹一次一样的问题。
 - 名字、说明、注释和提示用用户的语言写。
 
 <!-- chat -->
@@ -47,7 +51,7 @@
 4. **写完先检查。** `mod_check` 没有错误再用 `mod_write` 交上去。新模组、新权限和新主机要用户在手机上同意，提醒用户去点。
 5. **每一部分都试一遍。** 用 `mod_run` 运行 `mod_list` 里列出的部分，拿返回的内容和用户要的对照。出错的情况也要试：用 `input` 换一首歌、换一个 `reason`、给一个空的关键词。
 6. **外观要看图。** 改了背景、动效或图标，用 `mod_preview` 看画出来的样子，浅色和深色、不同的秒数各看一次。
-7. **看日志改错。** 出错时先看 `mod_logs` 里的行号和原因，弄懂了再用 `mod_edit` 改，改完重新运行。同一个错误改了两次还在，就回到第 2 步重新看说明。
+7. **看日志改错。** 出错时先看 `mod_logs` 里的行号和原因，弄懂了再用 `mod_edit` 改，改完重新运行。同一个错误改了两次还在，就回到第 2 步重新看说明。没有报错但结果不对，或者觉得慢，用 `mod_trace` 看它真正做了哪些请求、每一次用了多久、有没有被拒绝的，多余的请求去掉。
 8. **如实告诉用户。** 说清楚做了什么、多要了哪些权限、哪些试过了、哪些没法试（例如登录、真正播放一首歌），以及在应用里的哪里能看到。
 
 <!-- mistakes -->
@@ -71,9 +75,13 @@
 | 在事件或 `neri.every` 里 `neri.platform.remove`、取消喜欢 | 只能放在菜单的 `onClick` 或 `neri.settings.onClick` 里，用户不同意时会抛出错误 |
 | 用 `setInterval` 每隔几小时做一次 | 脚本闲置就会关掉，定时器跟着没了。用 `neri.every` |
 | 凭证失效时 `throw new Error('请重新登录')` | `throw neri.account.expired()`，应用才知道要续期 |
+| `const songs = await neri.history.songs()` 当数组用 | 一次只给一页：`const { items, next } = …`，要全部时 `await neri.collect((after) => neri.history.songs({ after }))` |
+| 按平台写死 `neri.platform.collections` 能读的内容 | 先用 `neri.platform.offers` 看这个平台有没有，没有的会抛出错误 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |
+| 为了画频谱，在 `neri.audio.listen` 里不停改 `uniforms` | 着色器里声明 `uniform shader spectrum;`，读 `spectrum.eval(float2(x * 64.0, 0.5)).r`，脚本不用运行 |
+| 循环调用 `neri.player.setVolume` 想一下子调到很响 | 每秒只能加一小格，用返回的数判断到了没有，隔 1.1 秒再加一次 |
 | 半透明的白色写成 `half4(1, 1, 1, 0.5)` | 颜色要先乘透明度：`half4(0.5)`。没有内容的地方返回 `half4(0)`，不要盖住整个页面 |
 | `@setting` 的 JSON 分成几行，或者用了中文引号和逗号 | 一行写完，标点一律用英文的 |
 | 出错时用空的 `catch {}` 吞掉 | 让错误抛出去，或者写进 `console.warn`，否则谁都不知道哪里坏了 |

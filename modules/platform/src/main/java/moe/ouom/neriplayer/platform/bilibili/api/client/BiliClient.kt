@@ -673,10 +673,14 @@ class BiliClient(
             mergeFavFolders(listAll.folders, paged)
         }
 
-    /** 获取用户收藏/订阅的他人收藏夹, platform=web 时 B 站也会混入已收藏的视频合集 */
-    suspend fun getUserCollectedFavFolders(upMid: Long): List<FavFolder> =
+    /**
+     * 获取用户收藏/订阅的他人收藏夹, platform=web 时 B 站也会混入已收藏的视频合集
+     *
+     * 默认有几个给几个。[requireAll] 时平台拒绝和中途断掉都算失败
+     */
+    suspend fun getUserCollectedFavFolders(upMid: Long, requireAll: Boolean = false): List<FavFolder> =
         withContext(Dispatchers.IO) {
-            fetchCollectedFavFoldersByPage(upMid)
+            fetchCollectedFavFoldersByPage(upMid, requireAll)
         }
 
     /** 获取收藏夹元信息 */
@@ -999,7 +1003,7 @@ class BiliClient(
         }.items
     }
 
-    private suspend fun fetchCollectedFavFoldersByPage(upMid: Long): List<FavFolder> {
+    private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {
         val out = ArrayList<FavFolder>()
         var page = 1
         var expectedCount = Int.MAX_VALUE
@@ -1014,9 +1018,15 @@ class BiliClient(
                     "platform" to "web"
                 )
             )
-            val result = parseFavFolderListResult(jo.optJSONObject("data") ?: JSONObject())
-            expectedCount = result.count.takeIf { it > 0 } ?: (out.size + result.folders.size)
-            if (result.folders.isEmpty()) break
+            val data = if (requireAll) jo.requireSuccessfulData("collected folders") else jo.optJSONObject("data")
+            val result = parseFavFolderListResult(data ?: JSONObject())
+            // 后面的页可能不带总数，之前说过的还算数
+            val known = expectedCount.takeIf { requireAll && it != Int.MAX_VALUE }
+            expectedCount = result.count.takeIf { it > 0 } ?: known ?: (out.size + result.folders.size)
+            if (result.folders.isEmpty()) {
+                if (requireAll && out.size < expectedCount) throw IOException("Bili collected folders stopped at ${out.size} of $expectedCount")
+                break
+            }
 
             out += result.folders
             page += 1

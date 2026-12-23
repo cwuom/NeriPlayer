@@ -35,14 +35,14 @@ internal class CompletePlaybackCache(
      * [primaryKey] 是按当前音质算出的缓存键。
      * [requireM4a] 时普通 YouTube 缓存只有本身就是 M4A 才能直接放；
      * [recovery] 是出错后指定了取法的重试，不能换成别的缓存；
-     * [modsGoFirst] 时联网要听模组的，别的音质的缓存只在断网时用
+     * [modsGoFirst] 时联网要听模组的，别的音质的缓存只在断网时用。刚启动时模组还在加载，所以用到才问
      */
     suspend fun find(
         song: SongItem,
         primaryKey: String,
         requireM4a: Boolean,
         recovery: YouTubePlaybackRecoveryStrategy?,
-        modsGoFirst: Boolean,
+        modsGoFirst: () -> Boolean,
         shouldApplyCacheMutation: () -> Boolean
     ): CachedSongPlayback? {
         read(song, primaryKey, shouldApplyCacheMutation)?.let { cached ->
@@ -101,11 +101,11 @@ internal class CompletePlaybackCache(
     private suspend fun findSiblingCopy(
         song: SongItem,
         primaryKey: String,
-        modsGoFirst: Boolean,
+        modsGoFirst: () -> Boolean,
         shouldApplyCacheMutation: () -> Boolean
     ): CachedSongPlayback? {
         val offline = !isPlaybackNetworkUsable(engine.application)
-        if (modsGoFirst && !offline) return null
+        if (!offline && modsGoFirst()) return null
         val playable = playbackMediaItems.reusableCacheKeys(song, primaryKey, lowerToo = offline)
         firstOwnRecording(song, playable, shouldApplyCacheMutation)?.let { (key, cached) ->
             NPLogger.d("NERI-PlayerManager", "当前音质没有缓存，改用同一首歌的完整缓存: wanted=$primaryKey, used=$key")
