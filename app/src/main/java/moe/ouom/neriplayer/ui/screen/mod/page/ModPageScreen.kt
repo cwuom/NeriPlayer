@@ -66,12 +66,15 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.util.shouldAllowCollapsingTopAppBar
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.PageUse
 import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
 
 /** 看得见的时候才让脚本定时更新，切到别的标签或者退到后台就停下 */
 @Composable
-internal fun rememberModPage(link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods): ModPageViewModel {
-    val page = viewModel(key = "mod-page:${link.encode()}") { ModPageViewModel(link, mods) }
+internal fun rememberModPage(
+    link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods, use: PageUse = PageUse.Page
+): ModPageViewModel {
+    val page = viewModel(key = "mod-${use.name.lowercase()}:${link.encode()}") { ModPageViewModel(link, mods, use) }
     val onScreen = LocalPageOnScreen.current && active
     LifecycleStartEffect(page, onScreen) {
         page.setShown(onScreen)

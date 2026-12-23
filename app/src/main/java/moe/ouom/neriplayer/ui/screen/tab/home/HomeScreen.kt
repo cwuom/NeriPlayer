@@ -324,7 +324,7 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(offlineMode) { vm.setOfflineMode(offlineMode) }
+    HomeFeeds(vm, offlineMode)
 
     if (!ui.homeSourceReady) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -352,7 +352,18 @@ fun HomeScreen(
             previousHomeMode = isInternational
         }
     }
-    val majorOrder = ui.layout.majorOrder
+    val arrangement = LocalHomeArrangement.current
+    val majorOrder = if (isInternational) arrangement.follow(gridState, internationalLayout.visibleSections) else
+        arrangement.follow(gridState, ui.layout.majorOrder) { id ->
+            when (id) {
+                HomeMajorSectionIds.CONTINUE -> showContinue
+                HomeMajorSectionIds.BILIBILI -> hasVisibleBiliMusicSections
+                HomeMajorSectionIds.TRENDING -> showOnlineFeeds && showNeteaseTrending
+                HomeMajorSectionIds.RADAR -> showOnlineFeeds && showNeteaseRadar
+                HomeMajorSectionIds.RECOMMENDED -> showOnlineFeeds && showRecommendedCard
+                else -> true
+            }
+        }
     val hasVisibleSections = if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
         showContinue || hasVisibleBiliMusicSections ||
             (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard))
@@ -460,6 +471,7 @@ fun HomeScreen(
                     radarPlaylistListState = radarPlaylistListState,
                     loadingText = homeLoadingText,
                     registerKey = ::registerGridItemKey,
+                    arrangement = arrangement,
                     onBiliMusicRankMore = { onBiliMusicRankMore(ui.biliMusicRank.type) },
                     onBiliMusicHotMore = onBiliMusicHotMore,
                     onBiliMusicRankPlay = onBiliMusicRankPlay,
@@ -533,7 +545,7 @@ internal fun <T> LazyGridScope.sectionContent(
     when {
         section.items.isNotEmpty() -> content()
         section.loading -> {
-            item(
+            homeItem(
                 key = registerKey("$keyPrefix:loading"),
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = HomeContentTypeLoading
@@ -543,7 +555,7 @@ internal fun <T> LazyGridScope.sectionContent(
         }
 
         errorDetail != null -> {
-            item(
+            homeItem(
                 key = registerKey("$keyPrefix:error"),
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = HomeContentTypeError
@@ -568,7 +580,7 @@ internal fun LazyGridScope.addNeteaseSongSection(
     offlineMode: Boolean,
     onHeaderClick: (() -> Unit)? = null
 ) {
-    item(
+    homeItem(
         key = registerKey("$sectionKey:header"),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeHeader
@@ -586,7 +598,7 @@ internal fun LazyGridScope.addNeteaseSongSection(
         keyPrefix = sectionKey,
         registerKey = registerKey
     ) {
-        item(
+        homeItem(
             key = registerKey("$sectionKey:content"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeSongPager
@@ -615,7 +627,7 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
     offlineMode: Boolean,
     onHeaderClick: (() -> Unit)? = null
 ) {
-    item(
+    homeItem(
         key = registerKey("$sectionKey:header"),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeHeader
@@ -629,7 +641,7 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
     when {
         sectionState.section.items.isNotEmpty() -> {
             sectionState.section.items.forEach { playlist ->
-                item(
+                homeItem(
                     key = registerKey(
                         homeNeteasePlaylistScrollKey(sectionKey, playlist.id)
                     ),
@@ -646,7 +658,7 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
             }
         }
         sectionState.section.loading -> {
-            item(
+            homeItem(
                 key = registerKey("$sectionKey:loading"),
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = HomeContentTypeLoading
@@ -655,7 +667,7 @@ internal fun LazyGridScope.addNeteasePlaylistSection(
             }
         }
         sectionState.section.error != null -> {
-            item(
+            homeItem(
                 key = registerKey("$sectionKey:error"),
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = HomeContentTypeError
