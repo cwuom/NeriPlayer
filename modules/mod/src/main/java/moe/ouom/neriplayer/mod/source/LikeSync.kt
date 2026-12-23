@@ -161,12 +161,13 @@ internal class LikeSync(
         return true
     }
 
-    /** 正在放的这首在平台那边是不是已经喜欢了 */
+    /** 正在放的这首在平台那边是不是已经喜欢了。没问成或者中途切了歌的，下次放到时再问 */
     suspend fun look(song: SongItem) {
         val id = songIdOf(song, platform.modId)?.takeIf { it !in written } ?: return
-        if (id in (local() ?: return) || !seen.add(id)) return
+        if (id in seen || id in (local() ?: return)) return
         try {
             absorb(ask(listOf(song)), listOf(song))
+            seen += id
         } catch (error: IOException) {
             platform.note("liked: ${error.message}")
         }
