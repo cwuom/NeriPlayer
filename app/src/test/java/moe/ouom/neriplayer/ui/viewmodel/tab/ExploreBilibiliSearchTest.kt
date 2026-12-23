@@ -20,7 +20,10 @@ class ExploreBilibiliSearchTest {
 
     @Test
     fun `songs use music search while videos preserve all-site ordering and whole-video playback IDs`() = runTest {
-        val items = listOf(video(10L, "First"), video(20L, "Needle"))
+        val items = listOf(
+            video(10L, "First", play = 1234L, danmaku = 5L),
+            video(20L, "Needle", titleHtml = "<em>Needle</em>", play = 31000L, danmaku = 2L)
+        )
         val page = SearchVideoPage(page = 2, pageSize = 2, numResults = 6, numPages = 3, items = items)
         `when`(client.searchMusicVideos("api keyword", 2)).thenReturn(page)
         `when`(client.searchVideos("api keyword", 2)).thenReturn(page.copy(items = items + video(30L, "Other")))
@@ -30,6 +33,10 @@ class ExploreBilibiliSearchTest {
 
         assertEquals(listOf(20L, 10L), songs.songs.map { it.id })
         assertEquals(listOf(10L, 20L, 30L), videos.songs.map { it.id })
+        val topSongMeta = (songs.items.first() as ExploreSearchResult.Song).biliMeta
+        assertEquals("<em>Needle</em>", topSongMeta?.titleHtml)
+        assertEquals(31000L, topSongMeta?.playCount)
+        assertEquals(2L, topSongMeta?.danmakuCount)
         assertEquals(2, songs.page)
         assertTrue(videos.hasMore)
         val first = videos.songs.first()
@@ -62,16 +69,23 @@ class ExploreBilibiliSearchTest {
         )
     }
 
-    private fun video(id: Long, title: String) = SearchVideoItem(
+    private fun video(
+        id: Long,
+        title: String,
+        titleHtml: String = title,
+        play: Long? = null,
+        danmaku: Long? = null
+    ) = SearchVideoItem(
         aid = id,
         bvid = "BV1xx411c7mD",
-        titleHtml = title,
+        titleHtml = titleHtml,
         titlePlain = title,
         author = "Uploader",
         mid = 81L,
         coverUrl = "",
         durationSec = 30,
-        play = null,
-        pubdate = null
+        play = play,
+        pubdate = null,
+        danmaku = danmaku
     )
 }

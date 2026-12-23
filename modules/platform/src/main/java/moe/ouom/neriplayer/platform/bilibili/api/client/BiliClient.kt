@@ -449,6 +449,7 @@ class BiliClient(
             val durationSec = parseDurationToSeconds(it.optString("duration"))
             val play = it.optLongOrNull("play")
             val pubdate = it.optLongOrNull("pubdate")
+            val danmaku = it.optLongOrNull("video_review") ?: it.optLongOrNull("danmaku")
 
             items += SearchVideoItem(
                 aid = aid,
@@ -460,7 +461,8 @@ class BiliClient(
                 coverUrl = cover,
                 durationSec = durationSec,
                 play = play,
-                pubdate = pubdate
+                pubdate = pubdate,
+                danmaku = danmaku
             )
         }
         SearchVideoPage(
