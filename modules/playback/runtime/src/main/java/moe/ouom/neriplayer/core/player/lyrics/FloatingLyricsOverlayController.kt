@@ -165,6 +165,13 @@ internal class FloatingLyricsOverlayController {
         }
     }
 
+    fun seekLyricClock(positionMs: Long) {
+        runOnMain {
+            lyricClock = lyricClock.seekTo(positionMs, SystemClock.elapsedRealtime())
+            sideIsland?.setClock(lyricClock)
+        }
+    }
+
     /** 设置页全屏调整位置时先收起，免得正在播放的歌词和示例歌词叠在一起 */
     fun setTemporarilyHidden(hidden: Boolean) {
         runOnMain {

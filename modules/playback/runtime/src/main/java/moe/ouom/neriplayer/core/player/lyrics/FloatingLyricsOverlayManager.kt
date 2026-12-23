@@ -23,6 +23,8 @@ object FloatingLyricsOverlayManager {
     fun updateLyricClock(positionMs: Long, isPlaying: Boolean, speed: Float) =
         controller.updateLyricClock(positionMs, isPlaying, speed)
 
+    fun seekLyricClock(positionMs: Long) = controller.seekLyricClock(positionMs)
+
     fun setTemporarilyHidden(hidden: Boolean) = controller.setTemporarilyHidden(hidden)
 
     fun updatePreferences(nextPreferences: FloatingLyricsPreferences) = controller.updatePreferences(nextPreferences)

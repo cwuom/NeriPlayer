@@ -37,4 +37,16 @@ class LyricClockTest {
         assertEquals(90_000L, playing.next(90_000L, playing = true, speed = 1f, elapsedMs = 900L).positionAt(900L))
         assertEquals(1_000L, playing.next(1_000L, playing = true, speed = 1f, elapsedMs = 900L).positionAt(900L))
     }
+
+    @Test
+    fun `seeking to the last reported position restarts from there`() {
+        val playing = LyricClock().next(10_000L, playing = true, speed = 1f, elapsedMs = 500L)
+        val paused = playing.next(10_000L, playing = false, speed = 1f, elapsedMs = 4_500L)
+        val sought = paused.seekTo(10_000L, elapsedMs = 9_000L)
+        assertEquals(10_000L, sought.positionAt(60_000L))
+
+        val resumed = sought.next(10_000L, playing = true, speed = 1f, elapsedMs = 60_000L)
+        assertEquals(10_200L, resumed.positionAt(60_200L))
+        assertEquals(10_300L, playing.seekTo(10_000L, elapsedMs = 4_500L).positionAt(4_800L))
+    }
 }

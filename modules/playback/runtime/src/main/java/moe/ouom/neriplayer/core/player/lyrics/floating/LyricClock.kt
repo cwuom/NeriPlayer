@@ -23,4 +23,8 @@ internal data class LyricClock(
             playing = playing
         )
     }
+
+    /** 跳回上次上报的位置时数值没有变化，next 会当成旧的上报，所以跳转要直接重设 */
+    fun seekTo(positionMs: Long, elapsedMs: Long): LyricClock =
+        copy(reportedMs = positionMs, anchorMs = positionMs, anchorElapsedMs = elapsedMs)
 }
