@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.library
 
 import java.io.IOException
+import java.security.MessageDigest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistTrack
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResult
@@ -18,21 +19,42 @@ private const val PLATFORM = "YouTube Music"
 
 class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val pauseMs: Long = WRITE_PAUSE_MS) : AccountLibrary {
     /** 一次修改从读歌单到最后一批写入都用同一份，只认开始时的那个账号 */
-    private fun edits() = YouTubeMusicPlaylistEdits(client.signedInRequests())
+    private fun edits(account: String = client.account) = YouTubeMusicPlaylistEdits(client.signedInRequests(account))
 
     override val signedIn: Boolean get() = client.signedIn
 
-    override suspend fun playlists(): List<AccountPlaylist> = ask {
+    override suspend fun playlists(): List<AccountPlaylist> = reading { account ->
         client.getLibraryPlaylists(resolveMissingTrackCounts = false, requireAll = true).mapNotNull {
             val id = it.playlistId.ifBlank { it.browseId.removePrefix("VL") }
             val liked = id == YOUTUBE_MUSIC_LIKED_PLAYLIST
-            if (it.saved && !liked) null else AccountPlaylist(id, it.title, it.trackCount ?: 0, liked, it.coverUrl.ifBlank { null })
+            if (it.saved && !liked) null
+            else AccountPlaylist(if (liked) likedId(account) else id, it.title, it.trackCount ?: 0, liked, it.coverUrl.ifBlank { null })
         }
     }
 
-    override suspend fun songs(playlistId: String): List<SongItem> = ask {
+    /**
+     * “喜欢”在每个账号里都叫 LM，所以交出去的编号带着账号的标记。换过账号以后旧编号就认不出来了，
+     * 存着它的模组不会把歌加到另一个账号里。标记由登录信息算出来，倒推不回去
+     */
+    private fun likedId(account: String): String =
+        "$YOUTUBE_MUSIC_LIKED_PLAYLIST-" + MessageDigest.getInstance("SHA-256").digest(account.toByteArray())
+            .take(MARK_BYTES).joinToString("") { "%02x".format(it) }
+
+    private fun listId(playlistId: String, account: String): String = when {
+        playlistId == likedId(account) -> YOUTUBE_MUSIC_LIKED_PLAYLIST
+        playlistId.substringBefore('-') != YOUTUBE_MUSIC_LIKED_PLAYLIST -> playlistId
+        else -> throw IOException("$playlistId is not a playlist of the account that is signed in now, look it up again")
+    }
+
+    /** 读到一半换了账号时，读到的说不清是谁的 */
+    private suspend fun <T> reading(request: suspend (account: String) -> T): T = ask {
+        val account = client.account
+        request(account).also { if (client.account != account) throw IOException("$PLATFORM account changed") }
+    }
+
+    override suspend fun songs(playlistId: String): List<SongItem> = reading { account ->
         // 用户选择不在界面上显示的歌也在歌单里，少了它们，照着这份名单同步就会出错
-        val playlist = client.getPlaylistDetail(playlistId, includeHiddenTracks = true)
+        val playlist = client.getPlaylistDetail(listId(playlistId, account), includeHiddenTracks = true)
         if (!playlist.fullyLoaded) throw IOException("the playlist $playlistId could not be read completely, try again later")
         playlist.tracks.map(YouTubeMusicPlaylistTrack::toAccountSong)
     }
@@ -51,22 +73,25 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
 
     override suspend fun create(title: String): String = ask { edits().create(title) }
 
-    override suspend fun add(playlistId: String, songs: List<SongItem>): Int = ask {
-        val edits = edits()
-        val present = edits.rows(playlistId).mapTo(HashSet(), YouTubeMusicPlaylistRow::videoId)
+    override suspend fun add(playlistId: String, songs: List<SongItem>): Int = editing(playlistId) { edits, list ->
+        val present = edits.rows(list).mapTo(HashSet(), YouTubeMusicPlaylistRow::videoId)
         val wanted = songs.map(::videoId).distinct().filterNot(present::contains)
-        if (playlistId == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(wanted, 1, pauseMs) { edits.setLiked(it.single(), true) }
-        else inSteps(wanted, YouTubeMusicPlaylistEdits.MAX_ACTIONS, pauseMs) { edits.add(playlistId, it) }
+        if (list == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(wanted, 1, pauseMs) { edits.setLiked(it.single(), true) }
+        else inSteps(wanted, YouTubeMusicPlaylistEdits.MAX_ACTIONS, pauseMs) { edits.add(list, it) }
     }
 
     /** 加过几遍就删几遍 */
-    override suspend fun remove(playlistId: String, songs: List<SongItem>): Int = ask {
-        val edits = edits()
+    override suspend fun remove(playlistId: String, songs: List<SongItem>): Int = editing(playlistId) { edits, list ->
         val unwanted = songs.map(::videoId).toHashSet()
-        val rows = edits.rows(playlistId).filter { it.videoId in unwanted }
-        val done = if (playlistId == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(rows, 1, pauseMs) { edits.setLiked(it.single().videoId, false) }
-        else inSteps(rows, YouTubeMusicPlaylistEdits.MAX_ACTIONS, pauseMs) { edits.remove(playlistId, it) }
+        val rows = edits.rows(list).filter { it.videoId in unwanted }
+        val done = if (list == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(rows, 1, pauseMs) { edits.setLiked(it.single().videoId, false) }
+        else inSteps(rows, YouTubeMusicPlaylistEdits.MAX_ACTIONS, pauseMs) { edits.remove(list, it) }
         rows.take(done).distinctBy(YouTubeMusicPlaylistRow::videoId).size
+    }
+
+    private suspend fun editing(playlistId: String, change: suspend (YouTubeMusicPlaylistEdits, list: String) -> Int): Int = ask {
+        val account = client.account
+        change(edits(account), listId(playlistId, account))
     }
 
     override suspend fun setLiked(song: SongItem, liked: Boolean) = ask { edits().setLiked(videoId(song), liked) }
@@ -76,6 +101,10 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
     private suspend fun <T> ask(request: suspend () -> T): T = accountRequest(PLATFORM) {
         requireSignedIn(signedIn, PLATFORM)
         request()
+    }
+
+    private companion object {
+        const val MARK_BYTES = 6
     }
 }
 

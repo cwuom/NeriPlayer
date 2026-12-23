@@ -73,7 +73,7 @@ It is `null` without a port. A `problem` means the port did not open: `in-use` w
 
 ## Routes
 
-The keys of `routes` are a method and a path. `:name` in a path ends up in `request.params`, and paths without `:` come first. `HEAD` goes to the function of `GET`. What no route takes goes to `onRequest`, or is answered with 404 without one.
+The keys of `routes` are a method and a path. `:name` in a path ends up in `request.params`, and paths without `:` come first. `HEAD` goes to the function of `GET` unless it has a route of its own. What no route takes goes to `onRequest`, or is answered with 404 without one.
 
 ```js
 neri.server.listen({

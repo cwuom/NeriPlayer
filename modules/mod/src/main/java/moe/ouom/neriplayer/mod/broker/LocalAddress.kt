@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.mod.broker
 import java.net.Inet4Address
 import java.net.InetAddress
 
+/** [host] 是写明的本机或局域网地址。应用替模组打开网页时先看它 */
+fun isLocalHost(host: String): Boolean = LocalAddress.isLocalLiteral(host)
+
 /** 判断地址是否属于本机或局域网，路由器后台、NAS 和本应用自己开的本地服务都在这个范围里 */
 internal object LocalAddress {
     fun isLocal(address: InetAddress): Boolean =

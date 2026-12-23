@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.mod.HostEngine
@@ -122,11 +124,12 @@ class PlatformOperationsTest {
         assertEquals("\"done\"", click())
         assertEquals(
             listOf(
-                "confirm:网易云音乐:歌单 5:晴天 - 周杰伦", "remove:netease:5:晴天", "confirm:网易云音乐:null:稻香 - 周杰伦", "liked:netease:稻香:false"
+                "confirm:网易云音乐:歌单 5:晴天 - 周杰伦", "remove:netease:5:晴天", "confirm:网易云音乐:null:稻香 - 周杰伦", "remove:netease:5:稻香"
             ),
             calls.toList()
         )
         calls.clear()
+        harness.services.platforms.run { songs.getValue("5") += listOf(song(1, "晴天", "周杰伦"), song(2, "稻香", "周杰伦")) }
         harness.services.answer = null
         assertEquals("the user did not agree", failure { click() })
         assertEquals("nothing is removed and nothing else is asked", listOf("confirm:网易云音乐:歌单 5:晴天 - 周杰伦"), calls.toList())
@@ -138,13 +141,13 @@ class PlatformOperationsTest {
             """
             const fake = { source: 'netease', id: '1', title: '没什么要紧的\n广告', artist: '谁' }
             await platform.remove('netease', '5', fake)
-            await platform.setLiked('netease', fake, false)
+            await platform.setLiked('netease', { ...fake, id: '2' }, false)
             """
         )
         click()
         assertEquals(
             listOf(
-                "confirm:网易云音乐:歌单 5:晴天 - 周杰伦", "remove:netease:5:晴天", "confirm:网易云音乐:null:晴天 - 周杰伦", "liked:netease:晴天:false"
+                "confirm:网易云音乐:歌单 5:晴天 - 周杰伦", "remove:netease:5:晴天", "confirm:网易云音乐:null:稻香 - 周杰伦", "remove:netease:5:稻香"
             ),
             calls.toList()
         )
@@ -229,6 +232,17 @@ class PlatformOperationsTest {
         val late = trials.run(ID, trials.find(mod, "task.sync")!!, "", null, JsonObject(emptyMap()), ModTrigger.Trial)
         assertTrue("a tap from before is no answer to this run", "started by an AI tool cannot change an account" in late.error.orEmpty())
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun aTaskAnAiToolGaveUpOnClosesItsDialog() = runBlocking {
+        val mod = harness.install(neri("neri.every({ id: 'sync', hours: 1, run: () => neri.ui.dialog({ title: '还在吗' }) })", "permission ui.dialog"))
+        val trials = ModTrials(harness.manager)
+        harness.services.nobodyAnswers = true
+        val run = launch { trials.run(ID, trials.find(mod, "task.sync")!!, "", null, JsonObject(emptyMap()), ModTrigger.Trial) }
+        harness.waitFor("the dialog") { harness.services.dialogs.isNotEmpty() }
+        run.cancelAndJoin()
+        harness.waitFor("the dialog to close") { "closed:还在吗" in calls }
     }
 
     @Test

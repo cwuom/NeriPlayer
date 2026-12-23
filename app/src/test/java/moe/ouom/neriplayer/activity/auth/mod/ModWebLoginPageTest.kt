@@ -16,9 +16,9 @@ class ModWebLoginPageTest {
     private fun page(vararg hosts: String, done: List<String> = emptyList(), url: String = "https://example.com/login?next=1") =
         ModWebLoginPage("Demo", url, done, hosts.toList())
 
-    private fun mod(vararg hosts: String, granted: Boolean = true) = InstalledMod(
-        ModManifest("a", ModKind.Neri, "a", permissions = listOf("network"), networkHosts = hosts.toList()), "", enabled = true,
-        grants = if (granted) setOf("network") else emptySet(), contributions = ModContributions(source = ModSourceSpec("Demo"))
+    private fun mod(vararg hosts: String, grants: Set<String> = setOf("network")) = InstalledMod(
+        ModManifest("a", ModKind.Neri, "a", permissions = listOf("network", "network.lan"), networkHosts = hosts.toList()), "", enabled = true,
+        grants = grants, contributions = ModContributions(source = ModSourceSpec("Demo"))
     )
 
     @Test
@@ -66,6 +66,18 @@ class ModWebLoginPageTest {
     }
 
     @Test
+    fun theLocalNetworkNeedsItsPermission() {
+        val local = listOf("https://nas.local/", "https://192.168.1.1/admin", "https://localhost:8443/", "https://[::1]/", "https://10.0.0.2/")
+        fun page(lan: Boolean) = ModWebLoginPage("Demo", "https://example.com/login", emptyList(), listOf("example.com"), lan = lan)
+        for (address in local) {
+            assertFalse(address, page(lan = false).mayOpen(address))
+            assertTrue(address, page(lan = true).mayOpen(address))
+        }
+        assertFalse(page(lan = false).mayReach("192.168.1.1"))
+        for (host in listOf("sso.other.com", "", null)) assertTrue("$host", page(lan = false).mayReach(host))
+    }
+
+    @Test
     fun itIsDoneWhenEveryAwaitedCookieIsThere() {
         val page = page("example.com", done = listOf("id", "token"))
         assertFalse(page.isDone(mapOf("id" to "1")))
@@ -86,8 +98,11 @@ class ModWebLoginPageTest {
         assertEquals("Demo", page?.title)
         assertEquals(listOf("token"), page?.done)
         assertNull(ModWebLoginPage.of(mod("example.org"), login))
-        assertNull("network is off", ModWebLoginPage.of(mod("example.com", granted = false), login))
+        assertNull("network is off", ModWebLoginPage.of(mod("example.com", grants = emptySet()), login))
         assertNull(ModWebLoginPage.of(mod("example.com"), ModWebLogin("http://example.com/login")))
         assertNull(ModWebLoginPage.of(mod("*"), ModWebLogin("nonsense")))
+        val atHome = ModWebLogin("https://nas.local/login")
+        assertNull("the mod may not reach the local network", ModWebLoginPage.of(mod("nas.local"), atHome))
+        assertEquals(true, ModWebLoginPage.of(mod("nas.local", grants = setOf("network", "network.lan")), atHome)?.lan)
     }
 }

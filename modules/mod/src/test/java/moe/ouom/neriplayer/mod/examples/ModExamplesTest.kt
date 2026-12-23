@@ -438,13 +438,31 @@ class ModExamplesTest {
     }
 
     @Test
+    fun playlistSyncSaysWhatThePlatformDidNotRemove() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        host.playlists.getValue(1L) += song.copy(id = 5, name = "稻香")
+        choosePair(mod.id)
+        manager.setSetting(mod.id, "removals", JsonPrimitive(true))
+        harness.waitFor("the switch") { runBlocking { manager.settings(mod.id) }["removals"] == JsonPrimitive(true) }
+        sync(mod.id)
+        host.playlists.getValue(1L).removeAll { it.name == "稻香" }
+        host.platforms.accepts = 0
+        assertEquals("toast:歌单同步:还有 1 首没有改成，再同步一次接着做", sync(mod.id).last())
+        host.platforms.accepts = Int.MAX_VALUE
+        assertEquals("toast:歌单同步:同步好了", sync(mod.id).last())
+        assertEquals("toast:歌单同步:两边已经一样了", sync(mod.id).last())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun playlistSyncTrustsOnlyWhatItReadsBack() = runBlocking {
         val mod = install("playlist-sync.js")
         val host = harness.services
         host.playlists.getValue(1L) += song.copy(id = 5, name = "稻香")
         choosePair(mod.id)
         host.platforms.accepts = 1
-        assertEquals("add:netease:6:晴天,稻香", sync(mod.id).first())
+        assertEquals(listOf("add:netease:6:晴天,稻香", "toast:歌单同步:还有 1 首没有改成，再同步一次接着做"), sync(mod.id))
         assertEquals("the one that was not taken is tried again", "add:netease:6:稻香", sync(mod.id).first())
         host.platforms.songs.getValue("6").clear()
         val failure = runCatching { sync(mod.id) }.exceptionOrNull()

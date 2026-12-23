@@ -60,7 +60,7 @@ internal fun ModPlaylistDetailScreen(
     removing?.let { removal ->
         ModSongRemovalDialog(playlist.title, removal.songs.size, onDismiss = { removing = null }) {
             removal.onAgreed()
-            mods.editPlaylists(playlist.modId, vm::refresh) { remove(playlist, removal.songs) }
+            mods.editPlaylists(playlist.modId) { remove(playlist, removal.songs) }
         }
     }
 }
