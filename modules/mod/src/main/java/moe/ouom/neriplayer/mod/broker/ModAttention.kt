@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,6 +33,11 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** 同时要问几件事时排队 */
     private val turn = Mutex()
+
+    /** 正开着带内容块的弹窗的模组。里面的按钮还会再问，排在 [turn] 后面要等弹窗关掉，那就永远轮不到了 */
+    @Volatile
+    private var holding: String? = null
+    private val inside = Mutex()
 
     private val uses = ModTrigger.entries.associateWith { ConcurrentHashMap<String, Use>() }
 
@@ -82,12 +88,23 @@ internal class ModAttention(private val now: () -> Long) {
         if (trying && isRunning(modId, ModTrigger.Tap)) throw ModRefusedException("an AI tool is trying this mod right now, tap again when it is done")
     }
 
-    /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
-    suspend fun <T : Any> ask(modId: String, question: suspend () -> T?): T? {
+    /**
+     * 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止
+     *
+     * [holds] 是里面有内容块的弹窗，它开着的时候这个模组还能再问，但不能再叠一个同样的
+     */
+    suspend fun <T : Any> ask(modId: String, holds: Boolean = false, question: suspend () -> T?): T? {
         requireWilling(modId)
-        return turn.withLock {
+        val nested = holding == modId
+        if (nested && holds) throw IOException("a dialog with blocks is already open, close it with page.back() before opening another one")
+        return (if (nested) inside else turn).withLock {
             requireWilling(modId)
-            question().also { if (it == null) stop(modId) }
+            if (holds) holding = modId
+            try {
+                question().also { if (it == null) stop(modId) }
+            } finally {
+                if (holds) holding = null
+            }
         }
     }
 

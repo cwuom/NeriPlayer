@@ -62,6 +62,7 @@ fun SyncSong.Companion.fromSongItem(song: SongItem, context: Context? = null, op
 fun SyncSong.toSongItem(existing: SongItem? = null): SongItem {
     val restored = SongItem(
         youtubeContentLabel = existing?.youtubeContentLabel,
+        modInfo = existing?.modInfo,
         id = id,
         name = name,
         artist = artist,

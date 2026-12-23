@@ -89,6 +89,19 @@ internal fun HomeTitleBar(
     }
 }
 
+/** 每次打开应用随机选一句，转屏时不换 */
+@Composable
+internal fun rememberHomeTitle(): String {
+    val options = listOf(
+        stringResource(CoreCommonR.string.app_name),
+        stringResource(CoreCommonR.string.home_title_brand_loud),
+        stringResource(CoreCommonR.string.home_title_brand_wave),
+        stringResource(CoreCommonR.string.home_title_brand_call)
+    ).distinct()
+    val seed = rememberSaveable { (0..Int.MAX_VALUE).random() }
+    return options[seed % options.size]
+}
+
 /** 装饰的大小跟着标题字号走，标题栏收起时一起变小 */
 @Composable
 private fun HomeTitle(title: String, modifier: Modifier) {

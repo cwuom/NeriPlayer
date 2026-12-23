@@ -6,11 +6,14 @@ const val FAVORITE_SOURCE_NETEASE_ARTIST = "neteaseArtist"
 const val FAVORITE_SOURCE_BILI_ARTIST = "biliArtist"
 const val FAVORITE_SOURCE_YOUTUBE_ARTIST = "youtubeMusicArtist"
 
+/** 模组平台的歌手，后面接着模组的标识 */
+const val FAVORITE_SOURCE_MOD_ARTIST = "mod-artist:"
+
 fun isArtistFavoriteSource(source: String): Boolean = source in setOf(
     FAVORITE_SOURCE_NETEASE_ARTIST,
     FAVORITE_SOURCE_BILI_ARTIST,
     FAVORITE_SOURCE_YOUTUBE_ARTIST
-)
+) || source.startsWith(FAVORITE_SOURCE_MOD_ARTIST)
 
 data class FavoriteArtist(
     val id: Long,

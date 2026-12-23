@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 import android.content.Context
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import moe.ouom.neriplayer.core.player.persistence.toSongItem
@@ -78,6 +79,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMedia
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailUrl
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
+import moe.ouom.neriplayer.ui.component.common.StoredTab
 import moe.ouom.neriplayer.util.search.searchValues
 import org.json.JSONObject
 import moe.ouom.neriplayer.ui.component.status.youTubeSignInHelps
@@ -118,14 +120,22 @@ val TAG_TO_API_CATEGORY = mapOf(
     "tag_light_music" to "轻音乐"
 )
 
-/** 定义搜索源 */
-enum class SearchSource {
-    YOUTUBE_MUSIC,
-    NETEASE,
-    BILIBILI,
-    MUSIC_SERVER,
-    MODS,
-    LINK_RECOGNITION
+/** 探索页的来源。[storageKey] 存进设置，改了会丢掉用户排好的顺序 */
+sealed class SearchSource(override val storageKey: String) : StoredTab {
+    data object YOUTUBE_MUSIC : SearchSource("youtube_music")
+    data object NETEASE : SearchSource("netease")
+    data object BILIBILI : SearchSource("bilibili")
+    data object MUSIC_SERVER : SearchSource("my_music")
+    data object LINK_RECOGNITION : SearchSource("links")
+    /** 每个模组音源各占一个，[tab] 是它的编号 */
+    data class Mod(val tab: String) : SearchSource("mod:$tab")
+
+    /** 内容由自己的标签页去取，不经过这里的搜索 */
+    val browsesItself: Boolean get() = this is Mod || this == MUSIC_SERVER
+
+    companion object {
+        val entries: List<SearchSource> get() = listOf(YOUTUBE_MUSIC, NETEASE, BILIBILI, MUSIC_SERVER, LINK_RECOGNITION)
+    }
 }
 
 /**
@@ -210,6 +220,11 @@ sealed class ExploreSearchResult {
 
     data class YouTubeCreator(val creator: YouTubeMusicCreatorSummary) : ExploreSearchResult() {
         override val stableKey: String = "youtubeMusic|creator|${creator.browseId}"
+    }
+
+    /** 模组平台的歌单、专辑或者歌手 */
+    data class ModCollection(val target: ModTarget) : ExploreSearchResult() {
+        override val stableKey: String = "mod|${target.kind.id}|${target.modId}|${target.id}"
     }
 
     data class Notice(
@@ -538,7 +553,7 @@ class ExploreViewModel @JvmOverloads constructor(
             return
         }
         val source = _uiState.value.selectedSearchSource
-        if (source == SearchSource.MUSIC_SERVER || source == SearchSource.MODS) {
+        if (source.browsesItself) {
             clearSearch()
             return
         }
@@ -551,7 +566,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> searchNetease(apiKeyword, matchQuery, requestVersion)
             SearchSource.BILIBILI -> searchBilibili(apiKeyword, matchQuery, requestVersion)
             SearchSource.YOUTUBE_MUSIC -> searchYouTubeMusic(apiKeyword, matchQuery, requestVersion)
-            SearchSource.MUSIC_SERVER, SearchSource.MODS -> Unit
+            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> Unit
             SearchSource.LINK_RECOGNITION -> searchRecognizedLink(apiKeyword, requestVersion)
         }
     }
@@ -559,7 +574,7 @@ class ExploreViewModel @JvmOverloads constructor(
     fun loadMoreSearchResults() {
         val state = _uiState.value
         val source = state.selectedSearchSource
-        if (source == SearchSource.MUSIC_SERVER || source == SearchSource.MODS) return
+        if (source.browsesItself) return
         if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
             clearNeteaseSearchForAuthRequired()
             return
@@ -608,7 +623,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     SearchSource.YOUTUBE_MUSIC -> fetchYouTubeSearchPage(
                         keyword, matchQuery, state.selectedYouTubeMusicSearchType, nextPage, youtubeCursor
                     )
-                    SearchSource.MUSIC_SERVER, SearchSource.MODS,
+                    SearchSource.MUSIC_SERVER, is SearchSource.Mod,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
                 if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
@@ -889,7 +904,10 @@ class ExploreViewModel @JvmOverloads constructor(
         searchJob = viewModelScope.launch {
             try {
                 val target = recognizeExploreLink(input)
-                if (target == null) {
+                val item = withContext(Dispatchers.IO) {
+                    if (target != null) resolveExploreLinkTarget(target) else openModLink(input, AppContainer.mods.sources.links)
+                }
+                if (item == null) {
                     NPLogger.w(TAG, "link not recognized: request=$requestVersion, inputLength=${input.length}")
                     updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                         it.copy(
@@ -904,9 +922,6 @@ class ExploreViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
-                val item = withContext(Dispatchers.IO) {
-                    resolveExploreLinkTarget(target)
-                }
                 NPLogger.d(TAG, "link recognized: request=$requestVersion, target=$target, item=${item.stableKey}")
                 updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                     val items = listOf(item)
@@ -1445,7 +1460,7 @@ class ExploreViewModel @JvmOverloads constructor(
             SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, reason)
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, reason)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, reason)
-            SearchSource.MUSIC_SERVER, SearchSource.MODS -> feedbackText(CoreCommonR.string.server_action_failed)
+            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> feedbackText(CoreCommonR.string.server_action_failed)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, reason)
         }
     }

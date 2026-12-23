@@ -24,18 +24,31 @@ data class ModContributions(
     val gestures: List<ModGesture> = emptyList(),
     val pages: List<ModPageSpec> = emptyList(),
     val buttons: List<ModBarButton> = emptyList(),
-    val tabs: List<ModPageTab> = emptyList()
+    val tabs: List<ModPageTab> = emptyList(),
+    val cards: List<ModCard> = emptyList(),
+    val home: ModHomeSpec? = null
 )
 
 /** 模组自己的一个页面。内容要打开以后才由脚本给出 */
 @Serializable
 data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
 
-/** 要打开的页面和交给它的参数。[playlist] 不为空时打开的是自己音源里的一个歌单 */
+/**
+ * 要打开的页面和交给它的参数。[playlist]、[album] 和 [artist] 不为空时打开的是自己音源里的那一个，
+ * [section] 是探索页或首页的一个分区完整的内容，只有应用自己会用
+ */
 @Serializable
 data class ModPageTarget(
-    val page: String = "", val params: JsonObject = JsonObject(emptyMap()), val playlist: JsonObject? = null
-)
+    val page: String = "",
+    val params: JsonObject = JsonObject(emptyMap()),
+    val playlist: JsonObject? = null,
+    val album: JsonObject? = null,
+    val artist: JsonObject? = null,
+    val section: JsonObject? = null
+) {
+    /** 应用自己画的页面，不需要模组有这一页 */
+    val isNative: Boolean get() = playlist != null || album != null || artist != null || section != null
+}
 
 /** 顶栏上的按钮。[page] 为空时由脚本处理点击；[badge] 是空文字时只显示一个小圆点 */
 @Serializable
@@ -53,6 +66,18 @@ data class ModBarButton(
 data class ModPageTab(
     val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null
 )
+
+/** 放在应用自己的页面里的一块，内容是 [page] 那一页的前面几块。[title] 为空时不写标题 */
+@Serializable
+data class ModCard(val id: String, val place: String, val page: ModPageTarget, val title: String? = null)
+
+/**
+ * 模组想要的首页。[page] 不为空时整页换成它，否则只是按 [order] 排一排应用自己的那些部分，再藏起 [hidden] 里的
+ *
+ * 部分的标识是普通文字，应用自己的和音源模组加的写在一起，不认识的不管
+ */
+@Serializable
+data class ModHomeSpec(val page: ModPageTarget? = null, val order: List<String> = emptyList(), val hidden: List<String> = emptyList())
 
 /** 应用开着的时候每隔 [hours] 小时做一次的事 */
 @Serializable
@@ -151,12 +176,17 @@ data class ModLoginField(
 @Serializable
 data class LxSourceSpec(val name: String = "", val qualities: List<String> = emptyList())
 
-/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上 */
+/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上。[targets] 是在哪几种东西的菜单里 */
 @Serializable
 data class ModMenuItem(
-    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList()
+    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList(),
+    val targets: List<String> = listOf(ModSubject.SONG)
 ) {
     fun appliesTo(source: String): Boolean = sources.isEmpty() || source in sources
+
+    /** 一次选了很多首时来源可能不止一个，只要有一首对得上就算 */
+    fun appliesTo(subject: ModSubject): Boolean =
+        subject.kind in targets && (sources.isEmpty() || subject.sources.any(sources::contains))
 }
 
 @Serializable

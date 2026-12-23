@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +51,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.favoriteId
@@ -89,7 +91,7 @@ internal fun InternationalHomeArtworkCard(
     var menuMounted by remember(entry.item) { mutableStateOf(false) }
     var showMenu by remember(entry.item) { mutableStateOf(false) }
     val click = if (isArtist) {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
+        Modifier.modClickable({ (entry as? InternationalHomeEntry.Artist)?.creator?.modSubject() }, Role.Button, onClick)
     } else {
         Modifier.combinedClickable(
             role = Role.Button,
@@ -249,5 +251,6 @@ private fun YtMusicPlaylistFavoriteMenu(
                 }
             }
         )
+        ModMenuItems(playlist.modSubject(), onDismiss)
     }
 }

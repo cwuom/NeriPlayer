@@ -15,8 +15,14 @@
     search: (run, { query, page, kind }) => run(query, page, kind ?? 'songs'),
     suggest: (run, { text }) => run(text),
     url: async (run, { song, quality, ...request }) => {
-      const result = await run(song, quality, request)
-      return typeof result === 'string' ? { url: result } : result
+      try {
+        const result = await run(song, quality, request)
+        return typeof result === 'string' ? { url: result } : result
+      } catch (error) {
+        // 不让放也是一种回答，原因和按钮要一起带回去，抛出去就只剩一句话
+        if (error?.refusal) return { refused: error.refusal }
+        throw error
+      }
     },
     lyric: async (run, { song }) => {
       const result = await run(song)
@@ -50,7 +56,16 @@
     played: (run, record) => run(record),
   }
   /** 做到一半断掉时，说不定已经写进去了，重做会写两遍 */
-  const ONCE = new Set(['create', 'add', 'remove', 'rename', 'delete', 'comment'])
+  const ONCE = new Set(['create', 'add', 'remove', 'rename', 'delete', 'comment', 'played'])
+
+  /** 在 url 里抛出它，说明这首歌为什么不能放。只写一句话也行 */
+  const refused = (given) => {
+    const { reason, message, action, tryLower } = Object(typeof given === 'string' ? { message: given } : given)
+    const refusal = {
+      reason: String(reason ?? 'unavailable'), message: message == null ? null : String(message), action: action ?? null, tryLower: Boolean(tryLower),
+    }
+    return Object.assign(new Error(refusal.message ?? `refused: ${refusal.reason}`), { code: 'refused', refusal })
+  }
 
   const create = ({ call, publish, iconOf, requireText, requireFunction, language }) => {
     let source = null
@@ -81,7 +96,7 @@
       }
       if (next == null) return giveUp(state)
       if (!('session' in Object(next))) throw new TypeError('login.refresh must return { session } or null')
-      dueAt = await call('account.save', { at: state.at, name: next.name ?? null, session: next.session ?? null }) + refreshHours * HOUR
+      dueAt = await call('account.save', { at: state.at, name: next.name ?? null, session: next.session ?? null, ...cardOf(next) }) + refreshHours * HOUR
       return next.session
     }
     const renew = () => {
@@ -133,9 +148,22 @@
         return error?.code === EXPIRED ? giveUp(state, error) : Promise.reject(error)
       }
     }
+    /** 账号卡片上的内容，写了哪几项就换哪几项 */
+    const cardOf = (account) => {
+      const card = {}
+      for (const key of ['avatarUrl', 'detail', 'badge']) if (key in account) card[key] = account[key] == null ? null : String(account[key])
+      if ('expiresAt' in account) card.expiresAt = account.expiresAt == null ? null : new Date(account.expiresAt).getTime()
+      return card
+    }
+    const update = async (account) => {
+      const card = cardOf(Object(account))
+      const state = await call('account.state')
+      if (!state) throw new Error('nobody is signed in')
+      await call('account.update', { at: state.at, ...card })
+    }
     const accountOf = (account, what) => {
       if (typeof account?.name !== 'string' || !account.name.trim()) throw new Error(`${what} must return { name } with the name of the account`)
-      return { name: account.name, session: account.session ?? null }
+      return { name: account.name, session: account.session ?? null, ...cardOf(account) }
     }
     const registerLogin = (definition) => {
       const { submit, qr, web, logout } = definition
@@ -188,11 +216,32 @@
       if (!types.includes(type)) throw new TypeError(`unknown type: ${type}`)
       return { id, title: wordOf(kind, 'title'), type }
     }
+    const levelIdOf = (id) => {
+      if (!/^[\w.-]{1,40}$/.test(requireText(id, 'quality id'))) throw new TypeError(`a quality id may only have letters, digits, . _ and -: ${id}`)
+      return id
+    }
     const levelOf = (level) => (typeof level === 'string' ? { id: level } : {
-      id: requireText(level?.id, 'quality id'), title: requireText(wordOf(level, 'title'), 'quality title'),
+      id: levelIdOf(level?.id), title: requireText(wordOf(level, 'title'), 'quality title'),
       detail: wordOf(level, 'detail'), like: level.like == null ? null : String(level.like),
     })
     const LISTS = ['songs', 'albums', 'artists', 'playlists']
+    /** 只写了一个词的（例如 'songs'）没有标题，原样留着 */
+    const titled = (item) => (item?.title == null ? item : { ...item, title: wordOf(item, 'title') })
+    const sectionOf = (section) => {
+      const shown = titled(section)
+      if (shown?.more && shown.id == null) console.warn(`section "${shown.title ?? ''}" has more: true but no id, so nobody can open the rest of it`)
+      return shown
+    }
+    const sectionsOf = (answer) => {
+      if (Array.isArray(answer)) return answer.map(sectionOf)
+      return Array.isArray(answer?.items) ? { ...answer, items: answer.items.map(sectionOf) } : answer
+    }
+    /** 这几个方法的回答里还有标题，也按语言取一个 */
+    const WORDED = {
+      explore: sectionsOf,
+      home: sectionsOf,
+      artist: (page) => (Array.isArray(page?.tabs) ? { ...page, tabs: page.tabs.map(titled) } : page),
+    }
 
     const register = (definition) => {
       if (source) throw new Error('a mod can only register one source')
@@ -200,11 +249,12 @@
       const levels = (definition.qualities ?? []).map(levelOf)
       const methods = Object.keys(METHODS).filter((name) => typeof definition[name] === 'function')
       for (const name of methods) {
-        const run = (input) => METHODS[name]((...values) => definition[name](...values), input ?? {})
+        const ask = (input) => METHODS[name]((...values) => definition[name](...values), input ?? {})
+        const run = WORDED[name] ? async (input) => WORDED[name](await ask(input)) : ask
         handlers.set(`source.${name}`, login ? signedIn(run, !ONCE.has(name)) : run)
       }
       source = {
-        name: requireText(definition.name, 'source name'),
+        name: requireText(wordOf(definition, 'name'), 'source name'),
         icon: definition.icon == null ? null : iconOf(definition.icon),
         qualities: levels.map(({ id }) => id),
         levels: levels.filter(({ title }) => title),
@@ -217,8 +267,8 @@
       publish()
     }
 
-    return { snapshot: () => source, register, renew, expired, signedIn }
+    return { snapshot: () => source, register, renew, expired, signedIn, update }
   }
 
-  core.sources = { METHODS: Object.keys(METHODS), create }
+  core.sources = { METHODS: Object.keys(METHODS), create, refused }
 })()

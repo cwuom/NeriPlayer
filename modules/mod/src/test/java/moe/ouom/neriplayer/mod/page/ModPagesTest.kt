@@ -340,6 +340,25 @@ class ModPagesTest {
     }
 
     @Test
+    fun albumsAndArtistsOpenTheirOwnPages() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'A', load: () => [
+          { type: 'button', title: 'Album', open: { album: { id: '1', title: 'T', secret: 'x' } } },
+          { type: 'button', title: 'Artist', onClick: () => neri.ui.openPage({ artist: { id: '2', name: 'N' } }) },
+          { type: 'button', title: 'Nothing', open: { params: {} } },
+        ] })
+        """
+    ) { harness ->
+        val view = harness.open("a")
+        val buttons = view.state.value.blocks.filterIsInstance<ButtonsBlock>().flatMap { it.items }
+        assertEquals(setOf("id", "title"), buttons[0].action?.open?.album?.keys)
+        assertNull(buttons[2].action?.open)
+        view.tap("Artist")
+        assertEquals(listOf("""page:$ID::{"id":"2","name":"N"}"""), harness.services.calls)
+        assertEquals("""{"album":{"id":"1","title":"T"}}""", PageOutline.describe(checkNotNull(buttons[0].action?.open)).toString())
+    }
+
+    @Test
     fun otherPagesOpenOnlyAfterATap() = run(
         """
         neri.ui.page({ id: 'a', title: 'A', load: async (params, page) => {

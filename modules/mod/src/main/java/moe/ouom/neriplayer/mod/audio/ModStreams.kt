@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
+import moe.ouom.neriplayer.mod.audio.stream.ModAnswers
+import moe.ouom.neriplayer.mod.audio.stream.ModLevel
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.NetworkScope
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -39,21 +42,28 @@ enum class ModQuality(val id: String, val key: String, val lx: String) {
     }
 }
 
+/** 模组没有给地址，也没有说为什么。多半是没有这一档音质 */
+internal class NoAddressException : IOException("no playable url")
+
 /** 核对模组给出的播放地址，并交代 [owners] 这些地址归谁、要带什么请求头 */
 internal class ModStreams(private val owners: ModMedia) {
-    /** [route] 说明同一个模组里音频是从哪条路来的，不同来源的文件字节不同，缓存不能接在一起 */
+    /**
+     * [route] 说明同一个模组里音频是从哪条路来的，不同来源的文件字节不同，缓存不能接在一起
+     *
+     * [levels] 是这个音源自己声明的档位，换源得到的地址只说得出四个通用的
+     */
     fun read(
-        mod: InstalledMod, answer: JsonElement, wanted: ModQuality, route: String = "", cacheKey: (ModQuality) -> String
+        mod: InstalledMod, answer: JsonElement, wanted: ModLevel, route: String = "", levels: ModLevels? = null, cacheKey: (ModLevel) -> String
     ): ModStream {
         val fields = when (answer) {
             is JsonObject -> answer
             is JsonPrimitive -> JsonObject(mapOf("url" to answer))
-            else -> throw IOException("no playable url")
+            else -> throw NoAddressException()
         }
         val declared = listOf(fields["url"]) + (fields["urls"] as? JsonArray).orEmpty()
         val urls = declared.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter(String::isNotBlank)
             .map(ModMedia::withoutFragment).distinct().take(MAX_ADDRESSES)
-        if (urls.isEmpty()) throw IOException("no playable url")
+        if (urls.isEmpty()) throw NoAddressException()
         val mimeType = fields.text("mimeType")?.takeIf { it.startsWith("audio/") || it.startsWith("application/") }
         val playlists = LinkedHashSet<String>()
         val media = urls.map { url ->
@@ -61,7 +71,11 @@ internal class ModStreams(private val owners: ModMedia) {
                 ?: ModMedia.markOwner(url, mod.id)
         }
         owners.remember(media, mod.id, fields["headers"] as? JsonObject)
-        val quality = ModQuality.find(fields.text("quality")) ?: wanted
+        val said = fields.text("quality")
+        val quality = levels?.find(said) ?: ModQuality.find(said)?.let(ModLevels::common) ?: wanted
+        val answers = ModAnswers(mod)
+        val preview = answers.preview(fields["preview"])
+        val (notice, action) = answers.notice(fields["notice"])
         return ModStream(
             url = media.first(),
             candidateUrls = media.drop(1),
@@ -71,7 +85,13 @@ internal class ModStreams(private val owners: ModMedia) {
             quality = quality.key,
             sourceName = mod.manifest.name,
             cacheKey = cacheKey(quality),
-            origin = if (route.isEmpty()) mod.id else "${mod.id}/$route"
+            origin = if (route.isEmpty()) mod.id else "${mod.id}/$route",
+            preview = preview,
+            notice = notice,
+            action = action,
+            choices = levels?.takeIf(ModLevels::named)?.options(answers.available(fields), quality).orEmpty(),
+            file = answers.file(fields),
+            format = answers.format(fields)
         )
     }
 

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
+import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
 import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
@@ -159,7 +160,7 @@ internal class AudioDownloadHlsTransfer(
             operationId = operationId
         ) { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code}")
+                throw ChunkRequestIOException(response.code, "HTTP ${response.code}")
             }
             LoadedPlaylist(
                 text = response.body.byteStream().use { input ->
@@ -313,7 +314,7 @@ internal class AudioDownloadHlsTransfer(
                             operationId = operationId
                         ) { response ->
                             if (!response.isSuccessful) {
-                                throw IllegalStateException("HTTP ${response.code}")
+                                throw ChunkRequestIOException(response.code, "HTTP ${response.code}")
                             }
                             response.body.source().use { source ->
                                 AudioHlsSegmentSupport.requirePackedAudio(segmentRequest, source)

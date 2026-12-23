@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 
 typealias NeriMiniPlayerDefaults = moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 typealias PlaybackSourceType = moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
@@ -57,12 +58,14 @@ fun NeriMiniPlayer(
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
     modifier: Modifier = Modifier,
-    modName: String? = null
+    modName: String? = null,
+    modIcon: ImageVector? = null
 ) {
     moe.ouom.neriplayer.ui.component.playback.PlaybackSourceBadge(
         source = source,
         modifier = modifier,
-        modName = modName
+        modName = modName,
+        modIcon = modIcon
     )
 }
 
