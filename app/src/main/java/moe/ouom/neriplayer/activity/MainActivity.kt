@@ -464,7 +464,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         startupContentReady: AtomicBoolean
     ) {
         val startupThemeSnapshot = startup.theme
-        var selectedAppLanguage by remember {
+        // 语言也可能是在系统设置里改的，Activity 不会重建
+        val languageChanges by LanguageManager.changes.collectAsStateWithLifecycle()
+        var selectedAppLanguage by remember(languageChanges) {
             mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
         }
         val uiDensityScale by settingsRepository.uiDensityScaleFlow
@@ -850,7 +852,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 withContext(Dispatchers.Main) {
                     AppFeedback.show(
                         context = this@MainActivity,
-                        message = getString(AppR.string.log_export_failed, error.message),
+                        message = getString(AppR.string.log_export_failed, resources.describeFailure(error)),
                         duration = SnackbarDuration.Long
                     )
                 }

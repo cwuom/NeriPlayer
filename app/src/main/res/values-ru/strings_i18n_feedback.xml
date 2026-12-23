@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">История пока недоступна. Повторите позже.</string>
+    <string name="feedback_stats_not_ready">Статистика недоступна. Повторите позже.</string>
+    <string name="feedback_backup_input_unavailable">Не удаётся открыть резервную копию</string>
+    <string name="feedback_backup_exceeds_memory">Не хватает памяти для восстановления. Перезапустите приложение и повторите.</string>
+    <string name="feedback_backup_no_playlists">В резервной копии нет плейлистов</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Сервер не найден. Проверьте сеть или прокси.</string>
+    <string name="failure_connect">Не удалось подключиться к серверу. Повторите позже.</string>
+    <string name="failure_timeout">Время ожидания истекло. Повторите позже.</string>
+    <string name="failure_secure_connection">Сбой защищённого соединения. Проверьте часы устройства и прокси.</string>
+    <string name="failure_connection_lost">Соединение прервано. Повторите.</string>
+    <string name="failure_file_missing">Файл отсутствует или недоступен.</string>
+    <string name="failure_permission">Нет доступа.</string>
+    <string name="failure_unknown">Неизвестная ошибка</string>
+    <string name="server_failure_authentication">Вход на сервер устарел. Войдите снова.</string>
+    <string name="server_failure_forbidden">У этого аккаунта нет прав.</string>
+    <string name="server_failure_not_found">Музыкальный сервер не нашёл этот объект.</string>
+    <string name="server_failure_rate_limited">Слишком много запросов. Повторите позже.</string>
+    <string name="server_failure_unavailable">Музыкальный сервер временно недоступен.</string>
+    <string name="server_failure_unsupported">Музыкальный сервер это не поддерживает.</string>
+    <string name="server_failure_invalid_response">Музыкальный сервер прислал неполный ответ.</string>
+    <string name="server_failure_account">Аккаунт сервера недоступен. Проверьте настройки.</string>
+    <string name="server_failure_changed">Настройки музыкального сервера изменились. Повторите.</string>
+</resources>

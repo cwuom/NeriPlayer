@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Login web Bilibili</string>
+    <string name="bili_qr_login">Login QR Bilibili</string>
+    <string name="bili_qr_login_title">Hubungkan akun Bilibili Anda</string>
+    <string name="bili_qr_login_subtitle">Pindai dengan aplikasi Bilibili, lalu kembali ke sini</string>
+    <string name="bili_qr_login_loading">Membuat kode QR…</string>
+    <string name="bili_qr_login_waiting">Pindai dengan aplikasi Bilibili</string>
+    <string name="bili_qr_login_scanned">Sudah dipindai. Konfirmasi login di ponsel</string>
+    <string name="bili_qr_login_expired">Kode QR kedaluwarsa. Muat ulang</string>
+    <string name="bili_qr_login_failed">Login QR Bilibili gagal: %1$s</string>
+    <string name="bili_qr_login_retry">Muat ulang kode QR</string>
+    <string name="bili_qr_login_web_fallback">Pakai login web cadangan</string>
+    <string name="bili_qr_login_cookie_incomplete">Login tidak lengkap. Coba lagi.</string>
+    <string name="bili_qr_login_hint">Kode ini berasal dari Bilibili. Anda langsung login setelah konfirmasi.</string>
+    <string name="bili_loading_favorites">Memuat favorit…</string>
+    <string name="bili_loading_watch_later">Memuat Tonton nanti…</string>
+    <string name="bili_watch_later_account_changed">Akun Bilibili Anda berubah. Buka Tonton nanti lagi.</string>
+    <string name="bili_favorites_incomplete">Sebagian favorit tidak termuat. Muat ulang nanti.</string>
+    <string name="bili_get_parts_failed">Gagal mengambil bagian</string>
+    <string name="bili_cc_subtitle_manage">Subtitel CC</string>
+    <string name="bili_cc_subtitle_auto">Otomatis (bahasa Tionghoa dulu)</string>
+    <string name="bili_cc_subtitle_auto_desc">Pilih otomatis trek yang disediakan video</string>
+    <string name="bili_cc_subtitle_ai_badge">Subtitel AI</string>
+    <string name="bili_cc_subtitle_current">Saat ini: %1$s</string>
+    <string name="bili_cc_subtitle_empty">Video ini tidak punya subtitel CC</string>
+    <string name="bili_cc_subtitle_login_required">Login ke Bilibili untuk membaca subtitel CC</string>
+    <string name="bili_cc_subtitle_load_failed">Tidak bisa membaca trek subtitel</string>
+    <string name="bili_cc_subtitle_language_dialog_title">Pilih trek subtitel CC default</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">Tionghoa (Sederhana)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">Tionghoa (Tradisional)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">Tionghoa (dibuat otomatis)</string>
+    <string name="bili_cc_subtitle_lang_en">Inggris</string>
+    <string name="bili_cc_subtitle_lang_ja">Jepang</string>
+    <string name="bili_cc_subtitle_lang_ko">Korea</string>
+    <string name="settings_bili_cc_subtitle_group">Subtitel CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">Aktif · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">Nonaktif</string>
+    <string name="bili_cc_subtitle_off">Matikan subtitel CC</string>
+    <string name="bili_cc_subtitle_off_desc">Jangan pakai subtitel video sebagai lirik</string>
+    <string name="bili_cc_subtitle_ai_fallback">Cadangan subtitel AI</string>
+</resources>

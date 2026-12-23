@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">Ngôn ngữ nội dung mặc định</string>
+    <string name="youtube_content_country">Quốc gia hoặc vùng nội dung mặc định</string>
+    <string name="youtube_content_automatic">Tự động (%1$s)</string>
+    <string name="youtube_content_hide_explicit">Ẩn nội dung người lớn</string>
+    <string name="youtube_content_hide_videos">Ẩn video nhạc</string>
+</resources>

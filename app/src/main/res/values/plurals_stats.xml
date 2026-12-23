@@ -2,6 +2,7 @@
 <resources>
     <!-- Playback Stats -->
     <plurals name="stats_play_count_value">
-        <item quantity="other">%d 次</item>
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
     </plurals>
 </resources>

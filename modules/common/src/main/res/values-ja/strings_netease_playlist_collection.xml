@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">NetEaseに追加</string>
+    <string name="nowplaying_netease_playlist_adding">「%1$s」に追加中</string>
+    <string name="nowplaying_netease_playlist_added">「%1$s」に追加しました</string>
+    <string name="nowplaying_netease_playlist_existing">曲はすでに「%1$s」にあります</string>
+    <string name="nowplaying_netease_playlist_failed">「%1$s」に追加できません。後でお試しください。</string>
+    <string name="nowplaying_netease_playlist_login_required">プレイリストに追加するにはNetEaseにログインしてください</string>
+    <string name="nowplaying_netease_playlist_offline">オフラインです。NetEaseのプレイリストに追加するには接続してください。</string>
+</resources>

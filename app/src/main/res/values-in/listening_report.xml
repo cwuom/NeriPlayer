@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Buat laporan mendengarkan</string>
+    <string name="report_month">Laporan mendengarkan bulanan</string>
+    <string name="report_year">Laporan mendengarkan tahunan</string>
+    <string name="report_period">%1$s sampai %2$s</string>
+    <string name="report_summary">Anda mendengarkan selama %1$s, mencakup %2$s, %3$s, dan %4$s.</string>
+    <string name="report_favorite">Lagu yang paling sering Anda dengarkan adalah %1$s.</string>
+    <string name="report_tracks">Lagu menurut waktu dengar</string>
+    <string name="report_artists">Artis menurut waktu dengar</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Total mencakup catatan lama tanpa tanggal. Hari aktif tidak.</string>
+    <string name="report_summary_without_days">Anda mendengarkan selama %1$s, mencakup %2$s dan %3$s.</string>
+    <string name="report_at_least">minimal %1$s</string>
+    <string name="report_old">Sebagian catatan lama tidak bertanggal dan tidak dihitung di sini.</string>
+    <string name="report_export">Ekspor Markdown</string>
+    <string name="report_saved">Laporan disimpan</string>
+    <string name="report_save_failed">Tidak bisa menyimpan laporan. Coba lagi.</string>
+    <plurals name="report_active_days">
+        <item quantity="other">%d hari aktif</item>
+    </plurals>
+    <string name="report_day">Laporan mendengarkan harian</string>
+    <string name="report_week">Laporan mendengarkan mingguan</string>
+    <string name="report_range">Laporan mendengarkan</string>
+    <string name="report_all">Laporan mendengarkan sepanjang waktu</string>
+    <string name="stats_custom_days">Jumlah hari kustom</string>
+    <string name="stats_days_count">Jumlah hari (1–%1$d)</string>
+    <string name="report_active_day_average">Rata-rata per hari aktif: %1$s</string>
+    <string name="report_play_average">Rata-rata per pemutaran: %1$s</string>
+    <string name="report_peak_weekdays">Hari paling sering mendengarkan: %1$s</string>
+    <string name="report_active_day_average_partial">Rata-rata per hari aktif yang diketahui: %1$s</string>
+    <string name="report_peak_weekdays_partial">Hari puncak dari pemutaran bertanggal: %1$s</string>
+    <string name="report_peak_hours">Jam paling sering mendengarkan: %1$s</string>
+    <string name="report_peak_hours_partial">Jam puncak dari pemutaran berwaktu: %1$s</string>
+    <string name="report_first_track_listen">Pemutaran tercatat paling awal untuk lagu yang cocok: %1$s</string>
+</resources>

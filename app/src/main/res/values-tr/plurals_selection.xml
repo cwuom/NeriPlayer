@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="one">Seçili %d şarkı NetEase\'ten değil, senkronize edilmedi</item>
+        <item quantity="other">Seçili %d şarkı NetEase\'ten değil, senkronize edilmedi</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="one">Seçili %d şarkı NetEase\'ten değil, senkronize edilemez.</item>
+        <item quantity="other">Seçili %d şarkı NetEase\'ten değil, senkronize edilemez.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="one">Kalan %d şarkı “%s” listesine senkronize edilsin mi?</item>
+        <item quantity="other">Kalan %d şarkı “%s” listesine senkronize edilsin mi?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="one">%d seçili</item>
+        <item quantity="other">%d seçili</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="one">%d şarkı seçildi</item>
+        <item quantity="other">%d şarkı seçildi</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="one">%d şarkı silinsin mi? Bu işlem geri alınamaz.</item>
+        <item quantity="other">%d şarkı silinsin mi? Bu işlem geri alınamaz.</item>
+    </plurals>
+</resources>

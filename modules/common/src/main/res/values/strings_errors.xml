@@ -1,36 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Errors & Feedback -->
-    <string name="toast_copied">已复制</string>
-    <string name="toast_copy_truncated">内容过长，仅复制了可安全写入剪贴板的部分</string>
-    <string name="toast_copy_failed">无法复制到剪贴板</string>
-    <string name="error_test">异常测试</string>
-    <string name="error_cannot_open_output">无法打开输出流</string>
-    <string name="error_no_play_url">无法获取播放地址</string>
-    <string name="toast_cache_clear_error">清理出错: %s</string>
-    <string name="toast_playback_stopped">多首歌曲无法播放，已停止</string>
-    <string name="toast_save_failed">保存失败: %s</string>
-    <string name="snackbar_cookie_empty">未读取到 Cookie，请确认已完成登录</string>
-    <string name="snackbar_read_failed">读取失败：%s</string>
-    <string name="error_bilibili_search">哔哩哔哩搜索失败: %s</string>
-    <string name="error_netease_search">网易云搜索失败: %s</string>
-    <string name="error_netease_risk_control">网易云要求安全验证（%1$d），通常由代理、VPN、海外或机房网络触发。请关闭代理或切换到国内网络后重试，登录账号后也不易触发</string>
-    <string name="error_netease_throttled">请求过于频繁（%1$d），请稍后再试</string>
-    <string name="error_netease_api_code">服务器返回错误码 %1$d</string>
-    <string name="error_youtube_search">YouTube 搜索失败: %s</string>
-    <string name="error_link_recognition">链接识别失败: %s</string>
-    <string name="error_load_playlist">加载歌单失败: %s</string>
-    <string name="error_search_failed">搜索失败: %s</string>
-    <string name="error_get_user_id">无法获取用户ID，Cookie 需要包含 DedeUserID，请导入完整 Cookie 或重新登录</string>
-    <string name="error_api_code">接口返回异常 code=%d</string>
-    <string name="error_missing_node">缺少 %s 节点</string>
-    <string name="exception_title">应用异常</string>
-    <string name="exception_occurred">发生了一个异常：</string>
-    <string name="exception_source">来源：%s</string>
-    <string name="exception_type">类型：%s</string>
-    <string name="exception_message">信息：%s</string>
-    <string name="exception_no_detail">无详细信息</string>
-    <string name="exception_logged">详细错误信息已记录到日志文件中。</string>
-    <string name="exception_contact">如果问题持续存在，请重启应用或联系开发者。</string>
-    <string name="error_no_app_for_action">没有可以完成此操作的应用</string>
+    <string name="toast_copied">Copied</string>
+    <string name="toast_copy_truncated">Content was too long; only a safe portion was copied</string>
+    <string name="toast_copy_failed">Couldn\'t copy to the clipboard</string>
+    <string name="error_cannot_open_output">Can\'t open output stream</string>
+    <string name="error_no_play_url">Can\'t get play URL</string>
+    <string name="toast_cache_clear_error">Clear error: %s</string>
+    <string name="toast_playback_stopped">Multiple songs failed, playback stopped</string>
+    <string name="toast_save_failed">Save failed: %s</string>
+    <string name="snackbar_cookie_empty">No cookie found. Are you signed in?</string>
+    <string name="snackbar_read_failed">Read failed: %s</string>
+    <string name="error_bilibili_search">Bilibili search failed: %s</string>
+    <string name="error_netease_search">NetEase search failed: %s</string>
+    <string name="error_netease_risk_control">NetEase needs a security check (%1$d). Turn off your proxy or VPN, or use a network in mainland China. Signing in helps too.</string>
+    <string name="error_netease_throttled">Too many requests (%1$d). Try again later</string>
+    <string name="error_netease_api_code">The server returned error code %1$d</string>
+    <string name="error_youtube_search">YouTube search failed: %s</string>
+    <string name="error_link_recognition">Link recognition failed: %s</string>
+    <string name="error_load_playlist">Load playlist failed: %s</string>
+    <string name="error_search_failed">Search failed: %s</string>
+    <string name="error_get_user_id">Can\'t find your user ID. Import the full cookie, including DedeUserID, or sign in again.</string>
+    <string name="error_api_code">API returned error code=%d</string>
+    <string name="error_missing_node">Missing %s node</string>
+    <string name="exception_title">Application error</string>
+    <string name="exception_occurred">An exception occurred:</string>
+    <string name="exception_source">Source: %s</string>
+    <string name="exception_type">Type: %s</string>
+    <string name="exception_message">Message: %s</string>
+    <string name="exception_no_detail">No details</string>
+    <string name="exception_logged">Detailed error logged to file.</string>
+    <string name="exception_contact">If this keeps happening, restart the app or contact the developer.</string>
+    <string name="error_no_app_for_action">No app can complete this action</string>
 </resources>

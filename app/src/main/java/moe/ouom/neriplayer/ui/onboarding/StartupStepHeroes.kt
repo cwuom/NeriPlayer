@@ -18,12 +18,16 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.locale.LanguageManager
 
 private class StartupHeroContent(
     val icon: ImageVector?,
@@ -94,15 +98,34 @@ internal fun StartupHeroFor(
         visibilityScope = visibilityScope,
         accessory = {
             if (step == StartupStep.Language) {
-                StartupGreetingTicker(greetings = startupGreetings())
+                val locale = LocalConfiguration.current.locales[0]
+                val greetings = remember(locale) { startupGreetings(locale) }
+                // 换了语言就从那种语言的问候重新开始
+                key(greetings.first()) { StartupGreetingTicker(greetings) }
                 Spacer(Modifier.height(10.dp))
             }
         }
     )
 }
 
-@Composable
-private fun startupGreetings(): List<String> {
-    val raw = stringResource(AppR.string.onboarding_welcome_greetings)
-    return remember(raw) { raw.split('|').map(String::trim).filter(String::isNotEmpty) }
-}
+/** 先用界面语言问好，再轮流换成别的语言；没有翻译的语言界面是英文，也从英文开始 */
+internal fun startupGreetings(locale: Locale): List<String> =
+    (listOfNotNull(StartupGreetings[LanguageManager.Language.matching(locale)]) + StartupGreetings.values).distinct()
+
+private val StartupGreetings = mapOf(
+    LanguageManager.Language.ENGLISH to "Hello",
+    LanguageManager.Language.JAPANESE to "こんにちは",
+    LanguageManager.Language.SPANISH to "Hola",
+    LanguageManager.Language.KOREAN to "안녕하세요",
+    LanguageManager.Language.FRENCH to "Bonjour",
+    LanguageManager.Language.CHINESE to "你好",
+    LanguageManager.Language.CHINESE_TRADITIONAL to "你好",
+    LanguageManager.Language.GERMAN to "Hallo",
+    LanguageManager.Language.PORTUGUESE to "Olá",
+    LanguageManager.Language.THAI to "สวัสดี",
+    LanguageManager.Language.ITALIAN to "Ciao",
+    LanguageManager.Language.RUSSIAN to "Привет",
+    LanguageManager.Language.VIETNAMESE to "Xin chào",
+    LanguageManager.Language.TURKISH to "Merhaba",
+    LanguageManager.Language.INDONESIAN to "Halo"
+)

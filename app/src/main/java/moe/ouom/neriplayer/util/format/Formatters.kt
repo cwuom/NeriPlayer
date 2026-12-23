@@ -25,33 +25,37 @@ package moe.ouom.neriplayer.util.format
 
 import android.annotation.SuppressLint
 import android.content.Context
-import moe.ouom.neriplayer.common.R as CoreCommonR
+import android.icu.math.BigDecimal
+import android.icu.text.CompactDecimalFormat
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-@SuppressLint("DefaultLocale")
-fun formatPlayCount(context: Context, count: Long): String {
-    val locale = context.resources.configuration.locales[0]
-    val isChinese = locale.language.startsWith("zh")
-    
-    return if (isChinese) {
-        // 中文: 使用亿, 万
-        when {
-            count >= 100_000_000L -> context.getString(CoreCommonR.string.number_hundred_million, count / 100_000_000.0)
-            count >= 10_000L      -> context.getString(CoreCommonR.string.number_ten_thousand, count / 10_000.0)
-            else                  -> count.toString()
-        }
-    } else {
-        // 英文: 使用 B (billion), M (million), K (thousand)
-        when {
-            count >= 1_000_000_000L -> context.getString(CoreCommonR.string.number_billion, count / 1_000_000_000.0)
-            count >= 1_000_000L     -> context.getString(CoreCommonR.string.number_million, count / 1_000_000.0)
-            count >= 1_000L         -> context.getString(CoreCommonR.string.number_thousand, count / 1_000.0)
-            else                    -> count.toString()
-        }
+/** 各语言自己的缩写：1.2万、1.2K、1,2 Mio. */
+fun formatPlayCount(context: Context, count: Long): String =
+    CompactCount.format(context.resources.configuration.locales[0], count)
+
+/** 建一个格式对象要读一批地区数据，列表里每行都用，按语言留着 */
+private object CompactCount {
+    private var locale: Locale? = null
+    private var formatter: CompactDecimalFormat? = null
+
+    @Synchronized
+    fun format(locale: Locale, count: Long): String {
+        val current = formatter?.takeIf { this.locale == locale } ?: create(locale)
+        return current.format(count)
     }
+
+    private fun create(locale: Locale): CompactDecimalFormat =
+        CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).also {
+            it.maximumFractionDigits = 1
+            // 截断而不是进位，免得 9999 显示成“1万”
+            it.roundingMode = BigDecimal.ROUND_DOWN
+            this.locale = locale
+            formatter = it
+        }
 }
 
 @SuppressLint("DefaultLocale")
@@ -62,8 +66,14 @@ fun formatDuration(millis: Long): String {
     return String.format("%02d:%02d", minutes, seconds)
 }
 
-fun formatDate(timestamp: Long): String {
-    val date = Date(timestamp)
-    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    return formatter.format(date)
+/** 按界面语言的习惯排年月日 */
+fun formatDate(timestamp: Long): String = formatLocalized(timestamp, "yMMdd")
+
+/** 年月日加时间，12 还是 24 小时制跟系统走 */
+fun formatDateTime(context: Context, timestamp: Long): String =
+    formatLocalized(timestamp, if (DateFormat.is24HourFormat(context)) "yMMddHm" else "yMMddhm")
+
+private fun formatLocalized(timestamp: Long, skeleton: String): String {
+    val locale = Locale.getDefault()
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(Date(timestamp))
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">Ảnh bìa %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">Không giữ được quyền vào thư mục. Bài hát có thể không dùng được sau khi khởi động lại.</string>
+    <string name="media_favorite_netease_album">Album NetEase</string>
+    <string name="media_follow_load_failed">Không tải được mục yêu thích cục bộ</string>
+    <string name="media_follow_save_failed">Không lưu được lượt theo dõi cục bộ</string>
+    <string name="storage_permission_lost_title">Quyền truy cập bộ nhớ đã hết hạn</string>
+    <string name="storage_permission_lost_download_streaming">Mất quyền vào thư mục tải nên bài hát đang phát trực tuyến. Cấp lại quyền để phát ngoại tuyến.</string>
+    <string name="storage_permission_lost_download_check">Không mở được thư mục tải. Bài hát sẽ phát trực tuyến, tải mới có thể lỗi. Hãy cấp lại quyền.</string>
+    <string name="storage_permission_lost_local_streaming">Mất quyền vào thư mục của bài này nên đang phát trực tuyến. Cấp lại quyền để phát tệp.</string>
+    <string name="storage_permission_lost_local_skipped">Mất quyền vào thư mục của bài này nên đã bỏ qua. Cấp lại quyền để phát.</string>
+    <string name="storage_permission_lost_directory">Thư mục: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Không mở được bài này. Hãy nhập lại từ Nhạc cục bộ.</string>
+    <string name="storage_permission_lost_skipped_notice">Mất quyền thư mục. Đã bỏ qua một số bài.</string>
+    <string name="storage_permission_reauthorize">Cấp quyền lại</string>
+    <string name="storage_permission_later">Để sau</string>
+    <string name="storage_permission_restored">Đã khôi phục quyền</string>
+    <string name="storage_permission_mismatch">Đó là thư mục khác. Hãy chọn thư mục gốc.</string>
+    <string name="storage_permission_restore_failed">Chưa khôi phục quyền. Chọn thư mục gốc và thử lại.</string>
+</resources>

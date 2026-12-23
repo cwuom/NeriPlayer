@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="count_songs_format">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
+    <plurals name="playlist_batch_export_confirm_message">
+        <item quantity="other">ส่งออก %1$d เพลงไปยัง \"%2$s\" ใช่ไหม</item>
+    </plurals>
+    <plurals name="playlist_batch_export_success">
+        <item quantity="other">ส่งออก %1$d เพลงไปยัง \"%2$s\" แล้ว</item>
+    </plurals>
+</resources>

@@ -48,6 +48,7 @@
     <string name="local_playlist_sync_netease_target">目标歌单“%s”</string>
     <string name="local_playlist_sync_netease_picker_title">选择网易云歌单</string>
     <string name="local_playlist_sync_netease_loading_playlists">正在拉取网易云歌单</string>
+    <string name="local_playlist_sync_netease_compare_failed">网易云云端比对失败，已停止同步以避免误同步</string>
     <string name="local_playlist_sync_netease_load_failed">网易云歌单拉取失败</string>
     <string name="local_playlist_sync_netease_no_playlists">没有可添加歌曲的网易云歌单</string>
     <string name="local_playlist_sync_netease_partial_confirm_title">部分歌曲不能同步</string>

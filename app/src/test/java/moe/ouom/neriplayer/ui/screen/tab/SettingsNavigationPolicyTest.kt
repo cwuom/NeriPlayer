@@ -209,6 +209,14 @@ class SettingsNavigationPolicyTest {
     }
 
     @Test
+    fun `a page opened by a row moves forward and back whatever their order`() {
+        val openedFrom = { page: SettingsPage -> SettingsPage.Ai.takeIf { page == SettingsPage.Lyrics } }
+
+        assertTrue(isForwardSettingsPageTransition(SettingsPage.Ai, SettingsPage.Lyrics, openedFrom))
+        assertFalse(isForwardSettingsPageTransition(SettingsPage.Lyrics, SettingsPage.Ai, openedFrom))
+    }
+
+    @Test
     fun `regular pages follow order while a missing target cannot move forward`() {
         assertTrue(isForwardSettingsPageTransition(null, SettingsPage.General))
         assertFalse(isForwardSettingsPageTransition(null, null))

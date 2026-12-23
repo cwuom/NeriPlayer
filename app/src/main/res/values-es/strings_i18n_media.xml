@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">Portada de %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">No se pudo conservar el acceso a la carpeta. Las canciones pueden fallar tras reiniciar.</string>
+    <string name="media_favorite_netease_album">Álbum de NetEase</string>
+    <string name="media_follow_load_failed">No se pudieron cargar los favoritos locales</string>
+    <string name="media_follow_save_failed">No se pudo guardar el seguimiento local</string>
+    <string name="storage_permission_lost_title">El acceso al almacenamiento caducó</string>
+    <string name="storage_permission_lost_download_streaming">Se perdió el acceso a la carpeta de descargas; se reproduce en línea. Vuelve a permitirlo.</string>
+    <string name="storage_permission_lost_download_check">No se puede abrir la carpeta de descargas. Se reproducirá en línea y las descargas pueden fallar.</string>
+    <string name="storage_permission_lost_local_streaming">Sin acceso a la carpeta de esta canción; se reproduce en línea. Vuelve a permitirlo.</string>
+    <string name="storage_permission_lost_local_skipped">Sin acceso a la carpeta de esta canción; se saltaron canciones. Vuelve a permitirlo.</string>
+    <string name="storage_permission_lost_directory">Carpeta: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">No se puede abrir esta canción. Impórtala de nuevo desde Música local.</string>
+    <string name="storage_permission_lost_skipped_notice">Se perdió el acceso a la carpeta. Se saltaron canciones.</string>
+    <string name="storage_permission_reauthorize">Autorizar de nuevo</string>
+    <string name="storage_permission_later">Más tarde</string>
+    <string name="storage_permission_restored">Acceso restaurado</string>
+    <string name="storage_permission_mismatch">Esa es otra carpeta. Selecciona la original.</string>
+    <string name="storage_permission_restore_failed">No se restauró el acceso. Selecciona la carpeta original y reinténtalo.</string>
+</resources>

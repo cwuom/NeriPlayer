@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Exportar configuración</string>
+    <string name="settings_config_export_options_description">Elige qué incluir y cómo proteger el archivo. Las sesiones no se incluyen por defecto.</string>
+    <string name="settings_config_include_login_state">Incluir sesiones iniciadas</string>
+    <string name="settings_config_include_login_state_description">Cookies de plataformas, tokens de GitHub y contraseñas de WebDAV. Solo para tus dispositivos.</string>
+    <string name="settings_config_encrypt_file">Cifrar con contraseña</string>
+    <string name="settings_config_encrypt_file_description">Se necesita para importar el archivo. No se puede recuperar.</string>
+    <string name="settings_config_plaintext_login_warning">Las sesiones se guardarán como texto sin cifrar. Quien tenga el archivo podrá entrar en tus cuentas.</string>
+    <string name="settings_config_password">Contraseña</string>
+    <string name="settings_config_confirm_password">Confirmar contraseña</string>
+    <string name="settings_config_password_requirements">8–1024 caracteres, no solo espacios</string>
+    <string name="settings_config_password_mismatch">Las contraseñas no coinciden</string>
+    <string name="settings_config_import_password_title">Contraseña de la configuración</string>
+    <string name="settings_config_import_password_description">Este archivo está cifrado. Introduce la contraseña con la que se exportó.</string>
+    <string name="settings_config_password_invalid">Contraseña incorrecta o archivo dañado</string>
+    <string name="settings_config_export_options_expired">Las opciones de exportación caducaron. Elígelas de nuevo.</string>
+</resources>

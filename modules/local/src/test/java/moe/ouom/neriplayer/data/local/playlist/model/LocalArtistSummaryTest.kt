@@ -202,6 +202,18 @@ class LocalArtistSummaryTest {
     }
 
     @Test
+    fun `unknown artists saved in different languages are one group`() {
+        val songs = listOf("未知艺术家", "不明なアーティスト", "").mapIndexed { index, artist ->
+            song(id = index + 1L, name = "Song $index", artist = artist)
+        }
+
+        val summary = buildLocalArtistSummaries(songs = songs, unknownArtist = "Artiste inconnu").single()
+
+        assertEquals("Artiste inconnu", summary.name)
+        assertEquals(3, summary.songs.size)
+    }
+
+    @Test
     fun `blank artist falls back to unknown artist`() {
         assertEquals(
             listOf("Unknown Artist"),

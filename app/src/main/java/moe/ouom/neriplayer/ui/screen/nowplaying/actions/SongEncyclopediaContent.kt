@@ -58,9 +58,6 @@ import moe.ouom.neriplayer.platform.comments.resolveCommentSource
 import moe.ouom.neriplayer.ui.component.sheet.HalfExpandableSheetPanel
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -73,6 +70,7 @@ import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.viewmodel.SongEncyclopediaUiState
 import androidx.compose.ui.Alignment
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.util.format.formatDate
 internal const val SONG_ENCYCLOPEDIA_TEST_TAG = "song_encyclopedia_content"
 /**
  * 歌曲百科二级页。
@@ -402,7 +400,4 @@ internal fun buildEncyclopediaSimilarQueue(
     }
 }
 /** 发行日期只显示到「年月日」，且使用数据源给出的毫秒时间戳。 */
-internal fun formatEncyclopediaDate(epochMs: Long): String {
-    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-    return formatter.format(Date(epochMs))
-}
+internal fun formatEncyclopediaDate(epochMs: Long): String = formatDate(epochMs)

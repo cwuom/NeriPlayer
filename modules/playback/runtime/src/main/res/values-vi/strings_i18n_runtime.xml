@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">Phát nhạc NeriPlayer</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">Lời trên Xiaomi Super Island</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">Cập nhật lời HyperOS Super Island</string>
+    <string name="notification_xiaomi_super_island_play_pause">Phát/tạm dừng</string>
+</resources>

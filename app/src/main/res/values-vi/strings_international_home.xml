@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Nội dung và khám phá</string>
+    <string name="youtube_featured_playlists">Danh sách phát nổi bật</string>
+    <string name="youtube_community_playlists">Danh sách phát cộng đồng</string>
+    <string name="youtube_home_no_items">Không có gì khớp cài đặt nội dung</string>
+    <string name="youtube_explore_no_playlists">Không có danh sách phát. Thử tìm kiếm.</string>
+    <string name="international_home_all">Tất cả</string>
+    <string name="international_home_offline">Chế độ ngoại tuyến</string>
+    <string name="international_home_disabled">YouTube Music đang tắt</string>
+    <string name="international_home_open_general">Mở cài đặt chung</string>
+    <string name="international_home_no_category">Không có mục khớp trong đề xuất đã tải.</string>
+    <string name="international_home_no_history">Chưa nghe gì gần đây</string>
+    <string name="youtube_sign_in">Đăng nhập YouTube</string>
+    <string name="home_feed_failed_title">Không tải được đề xuất</string>
+    <string name="home_feed_empty_title">Chưa có đề xuất</string>
+    <string name="home_feed_offline_hint">Tắt chế độ ngoại tuyến để xem đề xuất trực tuyến.</string>
+    <string name="home_feed_disabled_hint">Bật YouTube trong Cài đặt để xem đề xuất</string>
+    <string name="home_feed_retry">Thử lại</string>
+</resources>

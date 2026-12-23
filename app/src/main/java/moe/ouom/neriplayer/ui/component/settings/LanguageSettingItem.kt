@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.locale.getDisplayName
@@ -58,7 +59,8 @@ fun LanguageSettingItem(
 ) {
     val context = LocalContext.current
     var showDialog by remember { mutableStateOf(false) }
-    var currentLanguage by remember { mutableStateOf(LanguageManager.getCurrentLanguage(context)) }
+    val languageChanges by LanguageManager.changes.collectAsStateWithLifecycle()
+    var currentLanguage by remember(languageChanges) { mutableStateOf(LanguageManager.getCurrentLanguage(context)) }
 
     ListItem(
         modifier = modifier

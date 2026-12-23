@@ -9,7 +9,7 @@ import java.util.LinkedHashSet
 
 internal const val NETEASE_PLAYLIST_ADD_BATCH_SIZE = 50
 internal const val NETEASE_SONG_DETAIL_BATCH_SIZE = 300
-internal const val NETEASE_COMPARE_FAILED_MESSAGE =
+const val NETEASE_COMPARE_FAILED_MESSAGE =
     "网易云云端比对失败，已停止同步以避免误同步"
 
 private const val NETEASE_LIKE_MAX_TRANSIENT_RETRIES = 3
