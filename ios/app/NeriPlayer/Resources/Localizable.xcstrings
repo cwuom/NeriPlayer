@@ -11176,6 +11176,84 @@
             "state": "translated",
             "value": "Next: Send It to the AI Tool on Your Computer"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一步：傳給電腦上的 AI 工具"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次へ：パソコンの AI ツールに渡す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음: 컴퓨터의 AI 도구에 보내기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: envíalo a la IA de tu ordenador"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo passo: envie para a IA no computador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Étape suivante : transmettez-le à l’IA de votre ordinateur"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Schritt: an das KI-Tool am Computer geben"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passo successivo: invialo all’IA sul computer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дальше: передайте ИИ-инструменту на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıradaki: bilgisayarınızdaki yapay zekâ aracına gönderin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berikutnya: kirim ke alat AI di komputer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếp theo: gửi cho công cụ AI trên máy tính"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขั้นต่อไป: ส่งให้เครื่องมือ AI บนคอมพิวเตอร์"
+          }
         }
       }
     },
@@ -14089,6 +14167,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Closed to the local network. Connect the computer with a cable and forward the port with iproxy."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不對區域網路開放，用傳輸線連接電腦，再用 iproxy 轉送連接埠"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルネットワークには公開しません。ケーブルでパソコンにつなぎ、iproxy でポートを転送します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 네트워크에는 공개하지 않습니다. 케이블로 컴퓨터에 연결한 뒤 iproxy로 포트를 전달하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se abre a la red local. Conecta el ordenador con un cable y redirige el puerto con iproxy"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não abre para a rede local. Conecte o computador com um cabo e redirecione a porta com o iproxy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermé au réseau local. Branchez l’ordinateur avec un câble et redirigez le port avec iproxy"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht im lokalen Netzwerk erreichbar. Computer per Kabel verbinden und den Port mit iproxy weiterleiten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non accessibile dalla rete locale. Collega il computer con un cavo e inoltra la porta con iproxy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступно из локальной сети. Подключите компьютер кабелем и пробросьте порт через iproxy"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel ağa kapalıdır. Bilgisayarı kabloyla bağlayıp portu iproxy ile yönlendirin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak dibuka ke jaringan lokal. Sambungkan komputer dengan kabel lalu teruskan port dengan iproxy"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mở ra mạng cục bộ. Nối máy tính bằng cáp rồi chuyển tiếp cổng bằng iproxy"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่เปิดให้เครือข่ายในพื้นที่ ต่อคอมพิวเตอร์ด้วยสายแล้วส่งต่อพอร์ตด้วย iproxy"
           }
         }
       }
@@ -25452,6 +25608,84 @@
             "state": "translated",
             "value": "Turn the service off to change these"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止服務後才能修改"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更するにはサービスを止めてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스를 멈춘 뒤에 바꿀 수 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detén el servicio para cambiarlo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pare o serviço para alterar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêtez le service pour modifier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Ändern den Dienst beenden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per modificare, ferma il servizio"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы изменить, остановите службу"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirmek için hizmeti durdurun"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hentikan layanan untuk mengubah"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng dịch vụ để thay đổi"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ต้องหยุดบริการก่อนจึงจะแก้ได้"
+          }
         }
       }
     },
@@ -32437,6 +32671,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pauses when the app is in the background and nothing is playing, and resumes when you return. Turn it on again after closing the app."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切到背景又沒有在播歌時會暫停，回到 App 就恢復。結束 App 後要重新開啟。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドで再生もしていないときは一時停止し、アプリに戻ると再開します。アプリを終了したら、もう一度オンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드에서 재생 중이 아니면 멈췄다가 앱으로 돌아오면 다시 작동합니다. 앱을 종료하면 다시 켜야 합니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se pausa en segundo plano si no suena nada y sigue al volver. Actívalo de nuevo tras cerrar la app."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausa em segundo plano quando nada toca e volta quando você retorna. Ative de novo após fechar o app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se met en pause en arrière-plan si rien n’est lu et reprend à votre retour. À réactiver après avoir quitté l’app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert im Hintergrund, wenn nichts läuft, und startet bei der Rückkehr wieder. Nach dem Beenden der App neu einschalten."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Va in pausa in background se non suona nulla e riprende al ritorno. Riattivalo dopo aver chiuso l’app."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В фоне без музыки приостанавливается и продолжает работу при возвращении. После закрытия приложения включите снова."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama arka plandayken ve bir şey çalmıyorken duraklar, dönünce sürer. Uygulamayı kapattıktan sonra yeniden açın."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berhenti sementara saat di latar belakang dan tidak ada lagu, lalu lanjut saat Anda kembali. Aktifkan lagi setelah menutup aplikasi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạm dừng khi chạy nền và không phát nhạc, quay lại ứng dụng sẽ tiếp tục. Cần bật lại sau khi đóng ứng dụng."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "จะหยุดชั่วคราวเมื่ออยู่เบื้องหลังและไม่ได้เล่นเพลง แล้วทำงานต่อเมื่อกลับมา หลังปิดแอปต้องเปิดใหม่"
           }
         }
       }
@@ -71940,6 +72252,84 @@
             "state": "translated",
             "value": "Connected tools lose access until you copy the prompt or configuration to them again."
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已經連上的工具會斷開，要重新複製一次提示詞或設定給它們。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "つながっているツールは使えなくなります。プロンプトか設定をもう一度コピーして渡してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결된 도구가 끊깁니다. 프롬프트나 설정을 다시 복사해 주세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las herramientas conectadas perderán el acceso; copia de nuevo el mensaje o la configuración."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As ferramentas conectadas perdem o acesso; copie de novo o prompt ou a configuração."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les outils connectés perdront l’accès ; copiez-leur à nouveau l’invite ou la configuration."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbundene Tools verlieren den Zugriff. Prompt oder Konfiguration danach erneut kopieren."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli strumenti collegati perderanno l’accesso: copia di nuovo il prompt o la configurazione."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключённые инструменты потеряют доступ: скопируйте им запрос или конфигурацию заново."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bağlı araçların erişimi kesilir; istemi ya da yapılandırmayı onlara yeniden kopyalayın."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alat yang tersambung akan terputus; salin lagi prompt atau konfigurasinya."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các công cụ đang kết nối sẽ mất quyền truy cập, hãy sao chép lại câu lệnh hoặc cấu hình cho chúng."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เครื่องมือที่เชื่อมอยู่จะใช้ไม่ได้ ต้องคัดลอกพรอมป์หรือการตั้งค่าให้ใหม่"
+          }
         }
       }
     },
@@ -76501,6 +76891,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once on, AI tools on a computer on the same Wi-Fi can look up your listening stats. Ask one “What did I listen to this week?”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟後，連著同一個 Wi-Fi 的電腦上，AI 工具就能查你的聽歌統計，例如問它「我這週聽了什麼」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにすると、同じ Wi-Fi にあるパソコンの AI ツールが再生統計を調べられます。「今週は何を聴いた？」と聞いてみてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 같은 Wi-Fi에 있는 컴퓨터의 AI 도구가 듣기 통계를 조회할 수 있습니다. ‘이번 주에 뭘 들었지?’라고 물어보세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al activarlo, las herramientas de IA de un ordenador en la misma Wi-Fi pueden consultar tus estadísticas. Pregúntale: «¿qué he escuchado esta semana?»."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ao ativar, ferramentas de IA em um computador no mesmo Wi-Fi podem consultar suas estatísticas. Pergunte: “o que ouvi esta semana?”."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une fois activé, les outils d’IA d’un ordinateur sur le même Wi-Fi peuvent consulter vos statistiques d’écoute. Demandez par exemple « qu’ai-je écouté cette semaine ? »."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach können KI-Tools auf einem Computer im selben WLAN deine Hörstatistik abfragen. Frag zum Beispiel: „Was habe ich diese Woche gehört?“"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se attivo, gli strumenti di IA su un computer nello stesso Wi-Fi possono consultare le tue statistiche. Prova a chiedere: “cosa ho ascoltato questa settimana?”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После включения ИИ-инструменты на компьютере в той же сети Wi-Fi смогут смотреть вашу статистику. Спросите: «Что я слушал(а) на этой неделе?»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açınca aynı Wi-Fi'daki bir bilgisayarda çalışan yapay zekâ araçları dinleme istatistiklerinize bakabilir. Örneğin “bu hafta ne dinledim?” diye sorun."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setelah aktif, alat AI di komputer pada Wi-Fi yang sama bisa melihat statistik mendengarkan Anda. Coba tanya, “minggu ini saya mendengarkan apa?”"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau khi bật, công cụ AI trên máy tính cùng Wi-Fi có thể xem thống kê nghe nhạc của bạn. Hãy thử hỏi “tuần này mình đã nghe gì?”"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อเปิดแล้ว เครื่องมือ AI บนคอมพิวเตอร์ที่อยู่ใน Wi-Fi เดียวกันจะดูสถิติการฟังของคุณได้ ลองถามว่า “สัปดาห์นี้ฉันฟังอะไรบ้าง”"
           }
         }
       }
@@ -94115,6 +94583,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send the prompt straight to the AI, or paste the configuration into software that supports MCP. Both contain the access token, so share them only with your own tools."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提示詞可以直接傳給 AI，設定用來填進支援 MCP 的軟體。裡面帶著存取權杖，只傳給自己的工具。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロンプトはそのまま AI に送れます。設定は MCP 対応ソフトに貼り付けて使います。アクセストークンが入っているので、自分のツール以外には渡さないでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프롬프트는 AI에 바로 보내고, 설정은 MCP를 지원하는 프로그램에 붙여 넣으세요. 접근 토큰이 들어 있으니 내 도구에만 보내세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía el mensaje directamente a la IA o pega la configuración en un programa compatible con MCP. Contienen el token de acceso: compártelos solo con tus herramientas."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envie o prompt direto para a IA ou cole a configuração em um programa compatível com MCP. Eles contêm o token de acesso: use só nas suas ferramentas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyez l’invite directement à l’IA, ou collez la configuration dans un logiciel compatible MCP. Elles contiennent le jeton d’accès : ne les donnez qu’à vos propres outils."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Prompt direkt an die KI senden, die Konfiguration in ein MCP-fähiges Programm einfügen. Beide enthalten das Zugriffstoken, also nur an eigene Tools geben."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia il prompt direttamente all’IA o incolla la configurazione in un programma compatibile con MCP. Contengono il token di accesso: usali solo con i tuoi strumenti."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос можно отправить прямо ИИ, а конфигурацию вставить в программу с поддержкой MCP. В них есть токен доступа, передавайте их только своим инструментам."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstemi doğrudan yapay zekâya gönderin, yapılandırmayı MCP destekleyen yazılıma yapıştırın. İkisi de erişim anahtarını içerir, yalnızca kendi araçlarınızla paylaşın."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirim prompt langsung ke AI, atau tempel konfigurasi ke perangkat lunak yang mendukung MCP. Keduanya berisi token akses, bagikan hanya ke alat Anda sendiri."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi câu lệnh thẳng cho AI, hoặc dán cấu hình vào phần mềm hỗ trợ MCP. Cả hai đều chứa mã truy cập, chỉ gửi cho công cụ của bạn."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ส่งพรอมป์ให้ AI ได้โดยตรง ส่วนการตั้งค่าใช้วางในซอฟต์แวร์ที่รองรับ MCP ทั้งสองมีโทเค็นการเข้าถึง ให้ใช้กับเครื่องมือของคุณเองเท่านั้น"
           }
         }
       }
@@ -150654,6 +151200,84 @@
             "state": "translated",
             "value": "Use a port number between 1024 and 65535"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接埠請填 1024 到 65535 之間的數字"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポートは 1024〜65535 の数字にしてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "포트는 1024~65535 사이의 숫자로 입력하세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa un puerto entre 1024 y 65535"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use uma porta entre 1024 e 65535"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un port entre 1024 et 65535"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen Port zwischen 1024 und 65535 ein"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa una porta tra 1024 e 65535"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите порт от 1024 до 65535"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1024 ile 65535 arasında bir port girin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gunakan port antara 1024 dan 65535"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập cổng từ 1024 đến 65535"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใส่พอร์ตระหว่าง 1024 ถึง 65535"
+          }
         }
       }
     },
@@ -162279,6 +162903,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Let AI tools on your computer look up your listening stats"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓電腦上的 AI 工具查你的聽歌統計"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パソコンの AI ツールに再生統計を見せます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터의 AI 도구가 듣기 통계를 보게 합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja que las herramientas de IA del ordenador consulten tus estadísticas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que ferramentas de IA no computador vejam suas estatísticas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laissez les outils d’IA de votre ordinateur consulter vos statistiques"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI-Tools am Computer dürfen deine Hörstatistik abfragen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti agli strumenti di IA sul computer di vedere le tue statistiche"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ИИ-инструменты на компьютере смогут смотреть вашу статистику"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarınızdaki yapay zekâ araçları dinleme istatistiklerinize bakabilsin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izinkan alat AI di komputer melihat statistik mendengarkan Anda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho công cụ AI trên máy tính xem thống kê nghe nhạc của bạn"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ให้เครื่องมือ AI บนคอมพิวเตอร์ดูสถิติการฟังของคุณ"
           }
         }
       }
@@ -179858,6 +180560,84 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Token?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設權杖？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トークンをリセットしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "토큰을 재설정할까요?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Restablecer el token?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir o token?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser le jeton ?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token zurücksetzen?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reimpostare il token?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить токен?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anahtar sıfırlansın mı?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atur ulang token?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt lại mã truy cập?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รีเซ็ตโทเค็นไหม"
           }
         }
       }
