@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.ltw.testing.TestSongMapper
 import moe.ouom.neriplayer.data.ltw.testing.testRoom
 import moe.ouom.neriplayer.data.ltw.testing.testSong
 import moe.ouom.neriplayer.data.ltw.testing.testTrack
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,6 +35,17 @@ class ListenTogetherSongMapperTest {
         val unknown = testSong(channel = "future-provider").copy(mediaUri = "ytmusic://video/video42")
         assertEquals("future-provider", unknown.resolvedChannelId())
         assertEquals("future-provider", unknown.toListenTogetherTrackOrNull()?.channelId)
+    }
+
+    @Test
+    fun `the room sees the title a song had before a mod changed it`() = with(TestSongMapper) {
+        val song = testSong("mod-label").copy(coverUrl = "https://example.test/cover.jpg")
+        val shown = song.copy(name = "clean title", artist = "someone", coverUrl = "https://example.test/other.jpg")
+        SongLabels.remember(song, shown)
+
+        val track = requireNotNull(shown.toListenTogetherTrackOrNull())
+        assertEquals(listOf(song.name, song.artist, song.coverUrl), listOf(track.name, track.artist, track.coverUrl))
+        assertEquals("what the user typed stays", "mine", shown.copy(customName = "mine").toListenTogetherTrackOrNull()?.name)
     }
 
     @Test
