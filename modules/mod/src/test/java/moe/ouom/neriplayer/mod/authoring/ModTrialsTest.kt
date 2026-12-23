@@ -91,6 +91,34 @@ class ModTrialsTest {
     }
 
     @Test
+    fun tryingALyricEventWaitsForTheListenerEveryTime() = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(
+                ModTestHarness.neri(
+                    """
+                    const heard = []
+                    const later = () => new Promise((resolve) => setTimeout(resolve, 30))
+                    for (const name of ['lyrics.line', 'lyrics.word']) neri.on(name, async ({ text }) => {
+                      await later()
+                      heard.push(text)
+                      await neri.storage.set('heard', heard)
+                    })
+                    """.trimIndent(),
+                    "permission player.read", "permission storage"
+                )
+            )
+            val trials = ModTrials(harness.manager)
+            for (key in listOf("lyrics.line", "lyrics.line", "lyrics.word")) {
+                assertNull(trials.run(mod.id, checkNotNull(trials.find(mod, key)), "", playing = null).error)
+            }
+            assertEquals(
+                "everything is done by the time the result is shown",
+                """["Hello world","Hello world","Hello ","world"]""", harness.manager.storage(mod.id)["heard"].toString()
+            )
+        }
+    }
+
+    @Test
     fun aMissingPermissionIsReported() = runBlocking {
         ModTestHarness(folder.root).use { harness ->
             val mod = harness.install(script, grants = emptySet())

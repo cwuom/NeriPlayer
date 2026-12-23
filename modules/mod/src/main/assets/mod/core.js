@@ -146,6 +146,8 @@
 
   // ---------- 主进程发来的调用 ----------
   const handlers = new Map()
+  // 应用只管通知、不等结果时，这里有的先用这里的
+  const arrivals = new Map()
   const answer = async ({ id, name, value }) => {
     turn = id
     try {
@@ -158,7 +160,7 @@
     }
   }
   const notify = ({ name, value }) => {
-    const handler = handlers.get(name)
+    const handler = arrivals.get(name) ?? handlers.get(name)
     if (handler) handler(value)
   }
 
@@ -253,7 +255,7 @@
   Object.defineProperty(globalThis, 'eval', { value: denied, writable: false, configurable: false })
 
   define('__neri_core', {
-    boot, host, send, request, abort, handlers, describe, markHost, define,
+    boot, host, send, request, abort, handlers, arrivals, describe, markHost, define,
     bytes: { from: encode, toString: decode, digest, cipher, native: nativeBytes, toBytes },
   })
 })()

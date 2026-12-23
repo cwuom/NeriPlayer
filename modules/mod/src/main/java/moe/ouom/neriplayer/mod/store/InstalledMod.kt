@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
@@ -82,7 +83,9 @@ data class ModGroup(val running: Boolean, val grants: Set<String>)
  *
  * 换一个主题色之类的变化不在里面，不为它重新问
  */
-data class ModAnswerer(val id: String, val sha256: String, val grants: Set<String>, val account: String?, val settingsRevision: Int)
+data class ModAnswerer(
+    val id: String, val sha256: String, val hooks: List<ModHook>, val grants: Set<String>, val account: String?, val settingsRevision: Int
+)
 
 @Serializable
 data class ModUpdateNotice(val log: String, val url: String? = null)

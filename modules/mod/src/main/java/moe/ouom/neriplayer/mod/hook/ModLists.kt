@@ -83,8 +83,9 @@ class ModLists(private val manager: ModManager) {
         }
     ) { _, card, _, _ -> card }
 
+    /** 整理列表的权限只管挑选、排序和显示的名字，换封面是另一项权限，要用 `cover.load` */
     private suspend fun songs(hook: ModHook, place: Map<String, String>, songs: List<SongItem>): List<SongItem> =
-        arrange(hook, place, songs, manager.book::describe) { mod, song, shown, answer -> song.edited(mod, shown, answer) }
+        arrange(hook, place, songs, manager.book::describe) { mod, song, shown, answer -> song.edited(mod, shown, JsonObject(answer - "coverUrl")) }
 
     private suspend fun <T : Any> arrange(
         hook: ModHook, place: Map<String, String>, items: List<T>, describe: (T) -> JsonObject,
