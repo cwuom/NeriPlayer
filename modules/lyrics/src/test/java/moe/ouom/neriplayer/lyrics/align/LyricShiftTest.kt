@@ -42,6 +42,23 @@ class LyricShiftTest {
     }
 
     @Test
+    fun `moving the lyrics keeps the words and the lead of each line`() {
+        val entries = List(3) { written(it, earlyMs = 320L, words = it != 1) } +
+            LyricEntry("你好明亮的世界", lineStart(2) - 320L, lineStart(2) + 1_680L)
+
+        val moved = applyLyricShift(entries, shiftMs = 320L, lyricOffsetMs = 500L)
+
+        // 字在唱到的那一刻亮，行仍旧提前半秒出现
+        assertEquals(lineStart(0) + 500L, moved.lyrics[0].words?.first()?.startTimeMs)
+        assertEquals(300L, moved.lyrics[0].words?.first()?.let { it.endTimeMs - it.startTimeMs })
+        assertEquals(listOf(0, 1, 2).map { lineStart(it).toLong() }, moved.lyrics.take(3).map { it.startTimeMs })
+        assertEquals(moved.lyrics[2].startTimeMs, moved.lyrics[1].endTimeMs)
+        // 翻译跟着原文走
+        val translation = moved.follow(listOf(LyricEntry("世界你好", entries[0].startTimeMs, entries[0].endTimeMs)))
+        assertEquals(moved.lyrics[0].startTimeMs, translation.single().startTimeMs)
+    }
+
+    @Test
     fun `lyrics without words are compared by the start of the line`() {
         val errors = listOf(-120L, 60L, 0L, 90L, -40L, 4_000L)
         val entries = errors.mapIndexed { index, error -> written(index, earlyMs = -500L + error, words = false) }

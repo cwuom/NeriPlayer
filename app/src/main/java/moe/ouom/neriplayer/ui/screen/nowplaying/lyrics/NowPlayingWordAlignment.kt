@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -135,12 +137,31 @@ internal fun LyricWordAlignmentToggle() {
 internal fun LyricWordAlignmentToggle(controller: LyricAlignController) {
     val setup by controller.state.collectAsStateWithLifecycle()
     val alignment = LocalShownLyrics.current?.wordAlignment
-    LyricWordAlignmentItem(
-        setup = setup,
-        song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
-        onEnabledChange = controller::setEnabled,
-        onAction = rememberWordAlignmentActions(controller, enableOnImport = true) { alignment?.recalibrate(it) }
-    )
+    Column {
+        LyricWordAlignmentItem(
+            setup = setup,
+            song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
+            onEnabledChange = controller::setEnabled,
+            onAction = rememberWordAlignmentActions(controller, enableOnImport = true) { alignment?.recalibrate(it) }
+        )
+        if (setup.enabled) LyricAlwaysCalibrateItem(setup.alwaysCalibrate, controller::setAlwaysCalibrate)
+    }
+}
+
+/** 自带逐词时间的歌词也校准；只在上面的开关打开时出现 */
+@Composable
+internal fun LyricAlwaysCalibrateItem(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    LyricSettingRow(
+        title = stringResource(CoreCommonR.string.settings_lyric_always_calibrate),
+        checked = checked,
+        onCheckedChange = onCheckedChange
+    ) {
+        Text(
+            stringResource(CoreCommonR.string.settings_lyric_always_calibrate_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable

@@ -337,6 +337,12 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - File writes run in parallel outside the global metadata lock, and writes to the same file are queued per target by the local media layer.
   - Under the lock, lyric and artwork fields are merged into the latest copy only.
   - `LocalCurationPolicy` holds the unit-tested planning, auto-selection, and size estimation rules.
+- `completion/` fills in titles, covers, and lyrics of online songs in batches, mainly for Bilibili songs.
+  - `SongCompletionCoordinator` owns the process-wide session and reaches the network, word timing, and saving through `SongCompletionPorts`. Nothing is written before the user confirms.
+  - `SongCompletionPolicy` holds the unit-tested rules for scope, missing parts, and auto-selection.
+  - Video title reading and candidate lookup live in `platform/completion/` of `:platform`.
+  - Platform playlists have no local copy, so `OnlineSongInfoStore` in `:local` keeps the chosen titles and covers on the device.
+  - `PlaylistCurationEntry` is the entry shared by all playlist pages: local files go to `curation/`, online songs go to `completion/`, and a chooser appears when a list has both.
 - File-side embedded asset inspection, artwork compression, folder artwork lookup, and media write consent live in `data/local/media/curation/` of `modules/local`.
 - Timeline, live-version, and LRC tag weighting live in `LyricMatchSupplementalSignals.kt` of `:platform`.
 

@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.ltw.playback.shouldPreferListenTogetherSourceBef
 import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolverError
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.isModSong
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution as LocalPlaybackReferenceResolution
 import moe.ouom.neriplayer.data.model.server.isServerSong
@@ -191,12 +192,20 @@ internal class SongUrlResolver(
      */
     internal suspend fun lowestQualityUrls(song: SongItem, playingKey: String): List<String> {
         neteaseAutoBiliIdsOrNull(playingKey)?.let { return bili.lowestQualityUrls(it) }
-        return when {
-            !PlaybackMediaItemFactory.isOwnPlatformKey(song, playingKey) -> emptyList()
-            PlaybackMediaItemFactory.isYouTubeSource(song) -> youtube.lowestQualityUrls(song)
-            PlaybackMediaItemFactory.isBiliSource(song) -> bili.lowestQualityUrls(song)
-            else -> netease.lowestQualityUrls(song)
-        }
+        return if (PlaybackMediaItemFactory.isOwnPlatformKey(song, playingKey)) platformLowestQualityUrls(song) else emptyList()
+    }
+
+    /** 不在播放的歌，直接取它自己平台上的那份录音；认不出是哪个平台时为空 */
+    internal suspend fun lowestQualityUrls(song: SongItem): List<String> {
+        // 老数据里的 YouTube 歌曲没有渠道标识，只能从地址认出来
+        val known = song.playbackSourceKey() != ListenTogetherChannels.LOCAL || PlaybackMediaItemFactory.isYouTubeSource(song)
+        return if (known) platformLowestQualityUrls(song) else emptyList()
+    }
+
+    private suspend fun platformLowestQualityUrls(song: SongItem): List<String> = when {
+        PlaybackMediaItemFactory.isYouTubeSource(song) -> youtube.lowestQualityUrls(song)
+        PlaybackMediaItemFactory.isBiliSource(song) -> bili.lowestQualityUrls(song)
+        else -> netease.lowestQualityUrls(song)
     }
 
     private suspend fun resolveCachedOrRemotePlayback(

@@ -103,6 +103,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - **Line and word level**: LRC / YRC / TTML with highlighting, translation, transliteration, offset, tap-to-seek, and full-screen lyrics.
 - **Generated word timing**: for Chinese (including Cantonese), English, and Japanese lyrics that only have line times, or no times at all, the app can listen to the song on the device and fill in when each word is sung. Off by default. Turning it on the first time downloads models of about 9 MB from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3), plus a runtime of about 4 MB if karaoke is not installed; you can also save these files and import them from the device. After that it works offline, and no audio is uploaded.
+- **Always calibrate lyric timing**: once enabled under generated word timing, lyrics that already have word times are also checked against the vocals. When one fixed offset explains the difference, the lyrics are only shifted; otherwise every word is timed again. The original times can be restored at any point.
 - **CC subtitle lyrics**: Bilibili songs can use the video's CC subtitles, with track selection and an auto-generated fallback.
 - **Sources and editing**: automatic source preference (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), plus manual matching and editing.
 - **External output**: floating lyrics, status-bar lyrics, SuperLyric, Lyricon, Bluetooth lyrics, and car display.
@@ -118,6 +119,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
+- **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.

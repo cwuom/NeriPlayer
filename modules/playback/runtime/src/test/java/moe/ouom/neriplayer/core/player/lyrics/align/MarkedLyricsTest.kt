@@ -7,7 +7,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-class RecalibratedLyricsTest {
+class MarkedLyricsTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -15,24 +15,24 @@ class RecalibratedLyricsTest {
 
     @Test
     fun `choices survive a restart until they are taken back`() {
-        val lyrics = RecalibratedLyrics(file)
+        val lyrics = MarkedLyrics(file)
         assertTrue(lyrics.fingerprints.value.isEmpty())
 
         lyrics.add("a")
         lyrics.add("b")
-        assertEquals(listOf("a", "b"), RecalibratedLyrics(file).fingerprints.value)
+        assertEquals(listOf("a", "b"), MarkedLyrics(file).fingerprints.value)
 
         lyrics.remove("a")
         assertEquals(listOf("b"), lyrics.fingerprints.value)
-        assertEquals(listOf("b"), RecalibratedLyrics(file).fingerprints.value)
+        assertEquals(listOf("b"), MarkedLyrics(file).fingerprints.value)
 
         lyrics.remove("b")
-        assertTrue(RecalibratedLyrics(file).fingerprints.value.isEmpty())
+        assertTrue(MarkedLyrics(file).fingerprints.value.isEmpty())
     }
 
     @Test
     fun `the oldest choice is forgotten first and choosing again keeps it`() {
-        val lyrics = RecalibratedLyrics(file, limit = 2)
+        val lyrics = MarkedLyrics(file, limit = 2)
 
         listOf("a", "b", "a", "c").forEach(lyrics::add)
 
@@ -43,11 +43,11 @@ class RecalibratedLyricsTest {
     fun `a file that cannot be used does not stop the choice from working now`() {
         file.mkdirs()
         File(file, "in the way").writeText("x")
-        val lyrics = RecalibratedLyrics(file)
+        val lyrics = MarkedLyrics(file)
 
         lyrics.add("a")
 
         assertEquals(listOf("a"), lyrics.fingerprints.value)
-        assertTrue(RecalibratedLyrics(file).fingerprints.value.isEmpty())
+        assertTrue(MarkedLyrics(file).fingerprints.value.isEmpty())
     }
 }

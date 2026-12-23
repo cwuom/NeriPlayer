@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Testi e copertine</string>
-    <string name="local_curation_entry">Abbina testi e copertine</string>
     <string name="local_curation_section_lyrics">Testi</string>
     <string name="local_curation_section_cover">Copertina</string>
     <string name="local_curation_mode_skip">Salta</string>

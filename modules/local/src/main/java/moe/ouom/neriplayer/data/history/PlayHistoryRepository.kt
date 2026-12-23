@@ -648,37 +648,26 @@ class PlayHistoryRepository private constructor(
         )
     }
 
-    fun updateSongMetadata(
-        originalSong: SongItem,
-        updatedSong: SongItem,
-        triggerSync: Boolean = true
-    ) {
+    fun updateSongMetadata(originalSong: SongItem, updatedSong: SongItem, triggerSync: Boolean = true) =
+        updateSongsMetadata(listOf(originalSong to updatedSong), triggerSync)
+
+    /** 每一对是改之前和改之后的样子；整批只落盘一次 */
+    fun updateSongsMetadata(updates: List<Pair<SongItem, SongItem>>, triggerSync: Boolean = true) {
+        val edited = updates.map { (originalSong, updatedSong) -> originalSong to SongLabels.original(updatedSong) }
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
-                NPLogger.d(
-                    "PlayHistoryRepo",
-                    "updateSongMetadata() called: songId=${originalSong.id}"
-                )
-                if (updatedSong.lyricSyncEdited != null && updatedSong.lyricSyncRevision > 0L) {
-                    SyncSong.fromSongItemOrNull(updatedSong, app)
-                        ?.let(storage::recordLyricOverride)
-                }
-                val current = _history.value
-                val existingIndex = current.indexOfFirst { it.identityKey() == originalSong.identityKey() }
-                if (existingIndex == -1) {
-                    return@withLock
-                }
+                NPLogger.d("PlayHistoryRepo", "updateSongsMetadata() called: songIds=${edited.map { it.first.id }}")
+                val lyricEdits = edited.map { it.second }
+                    .filter { it.lyricSyncEdited != null && it.lyricSyncRevision > 0L }
+                    .mapNotNull { SyncSong.fromSongItemOrNull(it, app) }
+                if (lyricEdits.isNotEmpty()) storage.recordLyricOverrides(lyricEdits)
 
-                val updatedEntry = current[existingIndex].mergeSongMetadata(SongLabels.original(updatedSong))
-                if (updatedEntry == current[existingIndex]) {
-                    return@withLock
-                }
-                val updated = current.toMutableList().apply {
-                    this[existingIndex] = updatedEntry
-                }
-                    .sortedByDescending { it.playedAt }
-                    .distinctBy { it.identityKey() }
+                val current = _history.value
+                val changes = edited.associate { (originalSong, updatedSong) -> originalSong.identityKey() to updatedSong }
+                val merged = current.map { entry -> changes[entry.identityKey()]?.let { entry.mergeSongMetadata(it) } ?: entry }
+                if (merged == current) return@withLock
+                val updated = merged.sortedByDescending { it.playedAt }.distinctBy { it.identityKey() }
 
                 publishUiHistory(updated)
                 persistSnapshot(updated)
