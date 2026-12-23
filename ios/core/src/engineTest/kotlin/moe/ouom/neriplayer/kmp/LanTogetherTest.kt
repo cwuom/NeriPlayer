@@ -154,6 +154,8 @@ class LanTogetherTest {
         var output: ClockOutput? = null
         var isInCloud = false
         var mimeType = "audio/mpeg"
+        /** 给真的设备听的，要是能放的文件 */
+        var audio: File? = null
         val opened = mutableListOf<String>()
         val covers = File(folder, "covers")
         val together: LanTogether = LanTogether(
@@ -174,13 +176,13 @@ class LanTogetherTest {
 
         override fun open(stream: ResolvedStream, onOpened: (LanAudioFile?, String?) -> Unit) {
             opened += stream.cacheKey
-            val file = File(folder, "${opened.size}.mp3").also { it.writeBytes(content(stream.cacheKey)) }
+            val file = File(folder, "${opened.size}.mp3").also { it.writeBytes(audio?.readBytes() ?: content(stream.cacheKey)) }
             val type = mimeType
             onOpened(object : LanAudioFile {
                 override val path = file.path
                 override val mimeType = type
-                override val lengthBytes = SIZE.toLong()
-                override fun available(offset: Long): Long = SIZE - offset
+                override val lengthBytes = file.length()
+                override fun available(offset: Long): Long = lengthBytes - offset
                 override fun close() { file.delete() }
             }, null)
         }
@@ -236,6 +238,48 @@ class LanTogetherTest {
         open(host)
         guest.act { guest.together.join("127.0.0.1:${host.state.address.substringAfterLast(':')}", "Bob") }
         guest.waitUntil("进房间") { guest.state.isSynced && guest.state.people.size == 2 }
+    }
+
+    /** 走进一台真的设备开的房间，`NERI_LAN_ROOM` 是它屏幕上的地址和端口 */
+    @Test
+    fun visitsARealDevice() = runBlocking {
+        val address = testEnvironment("NERI_LAN_ROOM") ?: return@runBlocking
+        val guest = Phone("访客", 200_000)
+        guest.act { guest.together.join(address, "Visitor") }
+        guest.waitUntil("进房间") { guest.state.isSynced && guest.state.people.size > 1 }
+        guest.waitUntil("一起出声") { guest.status == PlaybackStatus.PLAYING }
+        println("playing ${guest.act { guest.player.current.song?.title }}, received ${guest.output?.received?.last()?.size} bytes, rtt ${guest.state.rttMs} ms")
+        guest.act { guest.player.togglePlay() }
+        guest.waitUntil("一起停下") { guest.status == PlaybackStatus.PAUSED && !guest.state.isPlaying }
+        delay(2.seconds)
+        guest.act { guest.player.seekTo(60_000) }
+        guest.act { guest.player.togglePlay() }
+        guest.waitUntil("从新的位置接着放") { guest.status == PlaybackStatus.PLAYING && guest.player.positionMs() > 60_000 }
+        delay(5.seconds)
+        println("position ${guest.act { guest.player.positionMs() }} ms, ${guest.state}")
+        guest.act { guest.together.leave() }
+        guest.waitUntil("退出") { !guest.state.isActive }
+    }
+
+    /** 开一个房间等真的设备进来，`NERI_LAN_AUDIO` 是一首 200 秒的歌 */
+    @Test
+    fun hostsForARealDevice() = runBlocking {
+        val audio = testEnvironment("NERI_LAN_AUDIO") ?: return@runBlocking
+        val host = Phone("主人", 200_000).also { it.audio = File(audio); it.mimeType = "audio/mp4" }
+        host.act { host.player.play(songs(3), 0, shuffle = false) }
+        open(host)
+        println("join ${host.state.address}")
+        host.waitUntil("有人来", seconds = 60) { host.state.people.size > 1 }
+        for (round in 1..2) {
+            host.waitUntil("一起出声") { host.status == PlaybackStatus.PLAYING && host.state.readyCount == 2 }
+            delay(8.seconds)
+            println("round $round: ${host.state}")
+            host.act { host.player.next() }
+            host.waitUntil("换歌") { !host.state.isPreparing && host.state.songTitle == "歌 ${round + 1}" }
+        }
+        delay(5.seconds)
+        host.act { host.together.leave() }
+        host.waitUntil("退出") { !host.state.isActive }
     }
 
     private suspend fun assertInSync(host: Phone, guest: Phone) {

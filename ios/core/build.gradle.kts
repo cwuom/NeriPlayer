@@ -51,11 +51,11 @@ kotlin {
 
 tasks.withType<Test>().configureEach {
     testLogging { showStandardStreams = providers.environmentVariable("NERI_LIVE").isPresent }
-    listOf("NERI_LIVE", "NERI_LIVE_OUT", "NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE").forEach { name -> inputs.property(name, providers.environmentVariable(name).orElse("")) }
+    listOf("NERI_LIVE", "NERI_LIVE_OUT", "NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE", "NERI_LAN_ROOM", "NERI_LAN_AUDIO").forEach { name -> inputs.property(name, providers.environmentVariable(name).orElse("")) }
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    listOf("NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE").forEach { name ->
+    listOf("NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE", "NERI_LAN_ROOM", "NERI_LAN_AUDIO").forEach { name ->
         val value = providers.environmentVariable(name).orElse("")
         inputs.property(name, value)
         environment(name, value.get())

@@ -119,6 +119,13 @@ NERI_LAN_SERVE=/tmp/room ./gradlew :lan:jvmTest --rerun --tests '*InteropTest*' 
 NERI_LAN_VISIT=/tmp/room ./gradlew :lan:macosArm64Test --rerun --tests '*InteropTest*'
 ```
 
+和真的设备一起听：设备开房间，测试去做客；或者测试拿一首 200 秒的歌开房间，日志里会打印加入用的地址，一分钟内用设备加入：
+
+```bash
+NERI_LAN_ROOM=192.168.0.10:47000 ./gradlew :core:macosArm64Test --rerun --info --tests '*LanTogetherTest.visitsARealDevice'
+NERI_LAN_AUDIO=/tmp/song.m4a ./gradlew :core:macosArm64Test --rerun --info --tests '*LanTogetherTest.hostsForARealDevice'
+```
+
 同步的往返测试需要一个 WebDAV 服务器，没有设置地址时跳过：
 
 ```bash

@@ -150,6 +150,8 @@ private struct LanRoomSections: View {
                     .disabled(!state.canPlayPause || state.songTitle == nil)
                     Button { lan.sync() } label: { Label("重新同步", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }.buttonStyle(.bordered).disabled(!state.isSynced)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .controlSize(.large)
                 .buttonBorderShape(.capsule)
             }
