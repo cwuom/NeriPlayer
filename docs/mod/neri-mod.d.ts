@@ -296,7 +296,7 @@ declare namespace Neri {
     bytes(): Uint8Array
   }
 
-  /** json、html、text、bytes 和 stream 只写一个。内容最多 8 MB */
+  /** json、html、text、bytes 和 stream 只写一个。内容最多 5 MB */
   interface ServerContent {
     /** 默认 200 */
     status?: number

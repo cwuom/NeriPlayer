@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.examples
 
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -433,6 +434,27 @@ class ModExamplesTest {
             listOf("confirm:网易云音乐:歌单 6:稻香 - 周杰伦", "remove:netease:6:稻香", "toast:歌单同步:同步好了"), sync(mod.id)
         )
         assertEquals("从「歌单 6」移出 1 首：\n稻香 - 周杰伦", host.dialogs.last().message)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun playlistSyncLooksAgainForASongThatCouldNotBeCheckedJustThen() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        host.playlists.getValue(1L) += listOf(host.localSong, song.copy(id = 5, name = "稻香"))
+        choosePair(mod.id)
+        manager.setSetting(mod.id, "auto", JsonPrimitive(true))
+        harness.waitFor("the switch") { runBlocking { manager.settings(mod.id) }["auto"] == JsonPrimitive(true) }
+        host.platforms.broken = "稻香" to IOException("no connection")
+        host.calls.clear()
+        manager.runTask(mod.id, "sync")
+        assertEquals(listOf("add:netease:6:晴天"), host.calls.toList())
+        assertEquals(listOf("toast:歌单同步:还有 1 首这次没有查完，再同步一次接着查"), sync(mod.id))
+
+        host.platforms.broken = null
+        host.calls.clear()
+        manager.runTask(mod.id, "sync")
+        assertEquals("nobody had to press a button", listOf("add:netease:6:稻香"), host.calls.toList())
         assertNoErrors(mod.id)
     }
 

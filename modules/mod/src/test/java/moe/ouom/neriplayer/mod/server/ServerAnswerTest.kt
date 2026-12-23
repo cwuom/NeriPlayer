@@ -41,6 +41,6 @@ class ServerAnswerTest {
 
     @Test
     fun aLargeAnswerIsRefused() {
-        assertEquals("the answer is larger than 8 MB", refusal("""{"body":"${"音".repeat(3_000_000)}"}"""))
+        assertEquals("the answer is larger than 5 MB", refusal("""{"body":"${"音".repeat(3_000_000)}"}"""))
     }
 }
