@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 
 private val PreviewNoticeToolbarClearance = 100.dp
 
@@ -37,7 +36,10 @@ internal fun rememberPreviewNotice(snackbarHostState: SnackbarHostState): ((Int)
 internal fun previewNoticeBottomPadding(): Dp =
     if (LocalNowPlayingPlaybackSource.current.secondaryActionsEnabled) 0.dp else PreviewNoticeToolbarClearance
 
-/** 连着点不同的按钮时马上换成最新一条，不排队；重复点同一个按钮不会让提示闪一下。 */
+/**
+ * 连着点不同的按钮时马上换成最新一条，不排队；重复点同一个按钮不会让提示闪一下。
+ * 不用 showNeriSnackbar：它在短时间内跳过相同文字，切页回来再点同一个按钮会没有反应。
+ */
 private class PreviewNotice(
     private val scope: CoroutineScope,
     private val resources: Resources,
@@ -51,6 +53,6 @@ private class PreviewNotice(
         showing?.cancel()
         shownTitle = titleRes
         val message = resources.getString(AppR.string.onboarding_preview_button_notice, resources.getString(titleRes))
-        showing = scope.launch { snackbarHostState.showNeriSnackbar(message) }
+        showing = scope.launch { snackbarHostState.showSnackbar(message) }
     }
 }
