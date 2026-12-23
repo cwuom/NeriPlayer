@@ -270,6 +270,7 @@ internal val ACTION_TEXTS = mapOf(
     "mod_edit" to R.string.mcp_action_edit,
     "mod_run" to R.string.mcp_action_run,
     "mod_logs" to R.string.mcp_action_logs,
+    "mod_trace" to R.string.mcp_action_trace,
     "mod_api" to R.string.mcp_action_api,
     "mod_icon" to R.string.mcp_action_icon,
     "mod_texts" to R.string.mcp_action_texts,

@@ -15,14 +15,16 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Open ports | The main process listens. The script only receives requests that were already checked and never touches a connection or sees the key. Each mod has its own random key, stored encrypted. `Host` and the origin are checked, so that a website cannot use the port through the user's browser. Size, time and the number of connections are limited, and connections from mobile data or a VPN are dropped. The port closes as soon as the mod is turned off or loses the permission, and the permission is checked once more for every request |
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
-| Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy, share or change platform accounts. Until it ends, a tap by the user does not do these things either, because the app cannot tell which of the two a request came from |
+| Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy, share, download, delete or change platform accounts. Until it ends, a tap by the user does not do these things either, because the app cannot tell which of the two a request came from |
+| Asking for permissions | When a permission is off and the user is using this mod, the app asks once in a dialog. The app draws it and describes the permission in its own words. The mod can only add one sentence that is marked as its own. Only what the manifest lists can be asked for, and from the third time on the user can choose not to be asked again. Nothing is asked when nobody is waiting, and an AI tool can neither make the question appear nor answer it. Every other confirmation stays, for example before songs leave a platform playlist |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
+| Visibility | The app records every request in the **Activity** of the mod: which permission it used, which site it reached, which playlist it changed, what was refused. A mod can neither read nor change it |
 
 Turning off a permission takes effect immediately. Requests that are already under way are cancelled too.
 
 ## Permissions
 
-Permissions marked "High" are not ticked for the user at install time.
+Permissions marked "High", and those for vibration and volume, are not ticked for the user at install time.
 
 | Permission | Risk | With it, the mod can | Without it |
 |---|---|---|---|
@@ -37,8 +39,11 @@ Permissions marked "High" are not ticked for the user at install time.
 | `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to | No playback events are received, and the matching calls throw an error |
 | `audio.read` | Medium | Know how loud the playing sound is at each moment, how much there is of each pitch, and where the beats are. There is no recording and no access to the microphone, but it is enough to guess which song is playing | No frame arrives, and `neri.audio.listenState()` throws an error |
 | `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
-| `library.read` | Medium | Read the local playlists, the favorites and the songs in them | The matching calls throw an error |
-| `library.write` | High | Create playlists, and add or remove songs in playlists and favorites. It cannot delete or rename a playlist | The matching calls throw an error |
+| `library.read` | Medium | Read the local playlists and the songs in them, and the saved songs, playlists, albums and artists | The matching calls throw an error |
+| `library.write` | High | Create, rename and sort playlists, add or remove songs in playlists and favorites, and save or remove playlists, albums and artists. Deleting a playlist only works after the user tapped it, and the app asks each time | The matching calls throw an error |
+| `history.read` | High | Read the whole listening history and its statistics: what was played, on which day, how often and for how long. It cannot change or delete anything | `neri.history` throws an error |
+| `downloads.read` | Medium | Know which songs are downloaded, how large the files are and when they were downloaded. It does not learn where the files are and cannot read them | The matching calls throw an error |
+| `downloads.write` | High | Download songs and delete downloaded files. Only after the user tapped it, and the app lists the songs and asks each time | The matching calls throw an error |
 | `platform.read` | High | Read the playlists the user created in accounts on the built-in platforms and the songs in them, and search there. It never gets the sign-in details | `neri.platform` throws an error |
 | `platform.write` | High | Create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. Removing songs and taking back likes only works after the user tapped the mod, and the app asks every time | The matching calls throw an error |
 | `playback.modify` | High | Swap the stream address for another one before playback, skip songs, choose the next one and rearrange the queue | The hooks are not called |
@@ -57,6 +62,8 @@ Permissions marked "High" are not ticked for the user at install time.
 | `ui.icon` | Low | Change the navigation bar icons and add a small ornament next to the home title | No effect |
 | `ui.theme` | Low | Change the theme color | No effect |
 | `ui.text` | High | Change interface text | No effect |
+| `ui.vibrate` | Low | Make the phone vibrate, 1 second at a time and 3 seconds within any 10 | The call fails |
+| `player.volume` | Medium | Read and change the media volume. It rises by at most one small step per second, and every change is logged | The call fails |
 
 `ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
@@ -68,16 +75,31 @@ Permissions marked "High" are not ticked for the user at install time.
 
 **Accounts of the built-in platforms.** The app sends every request of `neri.platform`. The mod gets playlists and songs, but no cookies and no tokens. Changes are made one at a time, and all of them are written to the log of the mod. New playlists are private, and playlists cannot be deleted. Before songs are removed or unliked, the app opens its own dialog with the names of the songs. The mod cannot change that text or confirm it for the user.
 
+## What the activity contains
+
+**Activity** on the details page lists what a mod did, in order of time. The app records it as each request passes, so it does not depend on what the mod says about itself.
+
+| Recorded | Never recorded |
+|---|---|
+| Time, count, duration, result, the permission used, and the menu item, button, hook or task that caused it | The contents of requests and answers |
+| The domain of a site, including sites a request was redirected to, and when it was first contacted | Full addresses, parameters, headers, bodies, cookies |
+| Playlist names, song titles, the platform and the number of songs | Search texts, lyrics, texts of dialogs and messages, copied text |
+| Which permissions you allowed or took back, and when you signed in or out | Account names, passwords, credentials, data the mod saved |
+| Why something failed and the line of a script error | The text of a script error, because it may contain any of the above |
+
+It stays on this device and is not part of backups or sync. It normally lives in memory only, with a little over two hundred entries per mod, where the oldest make room for new ones. Changes, refusals, new sites and permission changes are written to disk when the app goes to the background or the mod stops, 100 at most, so they survive a restart. Turning a mod off frees the memory, uninstalling it deletes everything, and you can clear it at any time. An AI tool on a computer that you let work on a mod can read the same entries.
+
 ## What isolation cannot stop
 
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify` or `downloads` and can also use the network can send the listening history, playlists and searches it sees to its hosts.
+- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify`, `downloads`, `history.read` or `downloads.read` and can also use the network can send the listening history, playlists, downloads and searches it sees to its hosts. `history.read` covers everything ever played, so look twice at that one.
 - When users sign in on a web page, the mod does not see the password they type. The cookies it receives afterwards still let it use that platform as the user.
 - A mod that has `platform.read` and can use the network can send the playlists of platform accounts to its hosts.
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account.
 - A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back.
+- AI tools connected to the app can see what a mod writes to its log. During a trial run the listening history is replaced with made-up records, but playlists and downloads are not. The script is started separately for the trial, so it has no records left in variables from normal use, and timers set during the trial never get the real ones either. What the mod itself saved in `neri.storage` during normal use is not replaced.
 - A mod with `playback.modify` can play audio that does not match the song title.
 - A mod with `server` can hand everything it can see to whoever connects, and let them control everything it can control. That is anyone who has the key. When the mod declares that no key is needed (`open: true`), it is any app on this phone and, with `server.lan`, any device in the network. The page of the mod keeps warning about it, but the app does not turn it off for the user.
 - The port uses plain http. Someone able to listen in the same network can see the content and the key. Open it to the local network only where you trust it, and renew the key on the page of the mod if it may have leaked.
@@ -101,6 +123,8 @@ Please start new mods from [safe-template.js](./examples/safe-template.js). It d
 **Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only when it gives `true`. The tidy-up in [playlist-helper.js](./examples/playlist-helper.js) shows how.
 
 **Write only the differences to platform accounts.** Read both sides, work out which songs are missing, show them to the user, and write after the user agrees. Then read again to confirm, and do not repeat the whole batch after an error. Leave removals off by default and let the user turn them on. See [playlist-sync.js](./examples/playlist-sync.js) for how this is written.
+
+**Keep mods that see private data offline.** Statistics and tidying up downloads work without `network`, and users can tell at a glance that nothing can be sent away. See [listening-report.js](./examples/listening-report.js).
 
 **List only the hosts you need.** A domain can include a port. `*.example.com` matches all subdomains but not `example.com` itself.
 
@@ -153,7 +177,7 @@ Some services only support sending the username and password with every request 
 
 - Download from the author's own page. Do not install files forwarded by others.
 - Read the permissions and hosts carefully. If a lyrics mod asks for account sign-in, do not install it.
-- If you are unsure about a permission, leave it unticked. You can turn it on later on the mod details page when you need it.
+- If you are unsure about a permission, leave it unticked. The app asks you when the mod needs it, and you can turn it on at any time on the mod details page.
 - To find out what a mod really does, tap **Source code** on the mod details page and read it. If edited code needs more permissions, you are asked to confirm again when you save.
 - If a mod crashes the app, the next launch opens in Safe Mode. There you can disable all mods at once. Their data is kept.
 

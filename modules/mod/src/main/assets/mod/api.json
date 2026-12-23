@@ -10,6 +10,7 @@
     {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
+    {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "needs": "ui.vibrate", "zh": "让手机震一下，也可以写毫秒数，或者 [震, 停, 震] 各多少毫秒", "en": "Vibrate. Also takes a length in ms, or [on, off, on] in ms"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
     {"name": "neri.ui.text", "call": "(language, entries)", "insert": "('zh', {\n  $0\n})", "args": ["#languages"], "needs": "ui.text", "zh": "替换界面文字，键是应用里的字符串名", "en": "Replace interface text. Keys are the app's string names"},
@@ -28,6 +29,10 @@
     {"name": "neri.settings.all", "call": "()", "zh": "全部设置", "en": "All settings"},
     {"name": "neri.settings.onChange", "call": "(listener)", "insert": "(($0) => {\n  \n})", "zh": "用户改了设置以后重新登记外观", "en": "Runs when the user changes a setting"},
     {"name": "neri.settings.onClick", "call": "(key, handler)", "insert": "('$0', async () => {\n  \n})", "args": ["#settings"], "zh": "用户点了 type 是 button 的设置项", "en": "Runs when the user taps a setting of type button"},
+    {"name": "neri.settings.request", "call": "(key, reason?)", "insert": "('$0', '')", "args": ["#settings"], "zh": "请用户打开一个开关设置项，返回它现在是不是开着", "en": "Ask the user to turn on a switch setting. Resolves to whether it is on"},
+    {"name": "neri.permissions", "zh": "看一项权限开着没有，或者请用户打开它", "en": "See whether a permission is on, or ask the user for it"},
+    {"name": "neri.permissions.state", "call": "(id)", "insert": "('$0')", "args": ["#permissions"], "zh": "granted 开着，denied 关着，blocked 关着而且用户选了不再提示", "en": "granted, denied, or blocked when the user chose not to be asked again"},
+    {"name": "neri.permissions.request", "call": "(id, reason?)", "insert": "('$0', '')", "args": ["#permissions"], "zh": "请用户打开清单中写过的权限，返回它现在是不是开着", "en": "Ask the user for a permission listed in the header. Resolves to whether it is on"},
     {"name": "neri.player", "zh": "播放器", "en": "The player"},
     {"name": "neri.player.current", "call": "()", "returns": "PlayerState", "needs": "player.read", "zh": "正在播放的歌和进度", "en": "The current song and position"},
     {"name": "neri.player.queue", "call": "()", "returns": "Queue", "needs": "player.read", "zh": "播放队列和正在播放的序号", "en": "The queue and the index of the current song"},
@@ -44,6 +49,8 @@
     {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
     {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
     {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
+    {"name": "neri.player.volume", "call": "()", "needs": "player.volume", "zh": "媒体音量，0 到 1", "en": "The media volume, 0 to 1"},
+    {"name": "neri.player.setVolume", "call": "(value)", "needs": "player.volume", "zh": "调整媒体音量，0 到 1。调低随时可以，调高每秒最多加一小格。返回调完以后的音量", "en": "Set the media volume, 0 to 1. Lowering always works, raising takes one small step per second. Resolves to the volume now"},
     {"name": "neri.audio", "zh": "处理正在播放的声音：均衡、混响、压缩、声场等。由应用在底层计算，脚本不参与", "en": "Shape the sound that is playing: tone, reverb, dynamics, stereo. The app computes it natively, no script runs meanwhile"},
     {"name": "neri.audio.chain", "call": "(nodes)", "insert": "([\n  { type: '$0' },\n])", "args": ["AudioNode[]"], "needs": "audio.effects", "zh": "声明一条效果链，声音按顺序经过每个环节。重启以后仍然有效，传空数组取消", "en": "Declare the chain of effects the sound passes through, in order. It survives a restart. An empty list removes it"},
     {"name": "neri.audio.set", "call": "(id, params)", "insert": "('$0', {  })", "args": ["", "AudioParams"], "needs": "audio.effects", "zh": "平滑地改一个环节的参数，只改正在响的，不保存", "en": "Glide the parameters of one node. This only changes the live sound and is not saved"},
@@ -59,6 +66,28 @@
     {"name": "neri.library.create", "call": "(title, songs?)", "insert": "('$0', songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "新建歌单，返回它的 id", "en": "Create a playlist. Resolves to its id"},
     {"name": "neri.library.add", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "加进歌单，返回真正加进去的数量，已有的不会重复", "en": "Add to a playlist. Resolves to how many were new"},
     {"name": "neri.library.remove", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "移出歌单", "en": "Remove from a playlist"},
+    {"name": "neri.library.rename", "call": "(playlistId, title)", "insert": "(playlist.id, '$0')", "needs": "library.write", "zh": "给歌单改名，返回最后用的名字：太长会截短，重名会加上数字", "en": "Rename a playlist. Resolves to the name in use, shortened or numbered when needed"},
+    {"name": "neri.library.reorder", "call": "(playlistId, songs)", "insert": "(playlist.id, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "给的歌按顺序排到最前，没提到的跟在后面", "en": "Puts these songs first in this order, the others follow"},
+    {"name": "neri.library.delete", "call": "(playlistId)", "insert": "(playlist.id)", "needs": "library.write", "zh": "删除歌单，每次都要用户确认。只能在用户点了菜单或按钮以后用", "en": "Delete a playlist. The user confirms each time. Only after the user tapped something"},
+    {"name": "neri.library.saved", "call": "(kind?)", "insert": "('$0')", "args": ["#kinds"], "returns": "SavedItem[]", "needs": "library.read", "zh": "媒体库里收藏的歌单、专辑和歌手。写上 kind 只要一种", "en": "Playlists, albums and artists saved in the library. Name a kind for one of them"},
+    {"name": "neri.library.isSaved", "call": "(item)", "args": ["SavedItem"], "needs": "library.read", "zh": "有没有收藏", "en": "Whether it is saved"},
+    {"name": "neri.library.savedSongs", "call": "(item)", "args": ["SavedItem"], "returns": "Song[]", "needs": "library.read", "zh": "收藏时记下的歌，不用联网", "en": "The songs kept when it was saved, without going online"},
+    {"name": "neri.library.save", "call": "(item)", "args": ["SavedItem"], "needs": "library.write", "zh": "收藏到媒体库。歌单和专辑会连歌一起记下，还要有 platform.read", "en": "Save to the library. Playlists and albums keep their songs and also need platform.read"},
+    {"name": "neri.library.unsave", "call": "(item)", "args": ["SavedItem"], "needs": "library.write", "zh": "取消收藏", "en": "Remove from the library"},
+    {"name": "neri.history", "zh": "用户的收听记录，只读", "en": "What the user listened to. Read only"},
+    {"name": "neri.history.summary", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "HistorySummary", "needs": "history.read", "zh": "一段时间听了多少，还有按星期几和几点分的时长", "en": "Totals for a period, and listening time by weekday and hour"},
+    {"name": "neri.history.records", "call": "(query?)", "insert": "({ days: 7 })", "args": ["HistoryQuery"], "returns": "PlayedPage", "needs": "history.read", "zh": "哪一天听了哪首歌，最近的在前，一次一页", "en": "Which song was played on which day, latest first, one page at a time"},
+    {"name": "neri.history.songs", "call": "(query?)", "insert": "({ sort: '$0' })", "args": ["HistoryQuery"], "returns": "PlayedPage", "needs": "history.read", "zh": "听过的歌，每首一条，一次一页", "en": "Songs that were played, one entry each, one page at a time"},
+    {"name": "neri.history.artists", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedGroupPage", "needs": "history.read", "zh": "听过的歌手，一次一页", "en": "Artists that were played, one page at a time"},
+    {"name": "neri.history.albums", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedGroupPage", "needs": "history.read", "zh": "听过的专辑，一次一页", "en": "Albums that were played, one page at a time"},
+    {"name": "neri.history.days", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedDayPage", "needs": "history.read", "zh": "每一天听了多少，最近的在前，一次一页", "en": "How much was played on each day, latest first, one page at a time"},
+    {"name": "neri.history.of", "call": "(songs)", "args": ["SongChoice"], "returns": "Plays", "needs": "history.read", "zh": "这首歌一共听过几次，没听过是 null。给一组歌就返回一组，最多 500 首", "en": "How often a song was played, null when never. A list gives a list, up to 500 songs"},
+    {"name": "neri.downloads", "zh": "下载到手机上的歌", "en": "Songs downloaded to the phone"},
+    {"name": "neri.downloads.list", "call": "(query?)", "insert": "()", "args": ["DownloadQuery"], "returns": "DownloadPage", "needs": "downloads.read", "zh": "下载的歌，最近的在前，一次一页", "en": "Downloaded songs, latest first, one page at a time"},
+    {"name": "neri.downloads.has", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.read", "zh": "有没有下载好。给一组歌就返回一组，最多 500 首", "en": "Whether a song is downloaded. A list gives a list, up to 500 songs"},
+    {"name": "neri.downloads.start", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.write", "zh": "下载，已经有的会跳过，返回开始下载的数量。一次最多 200 首，每次都要用户确认", "en": "Download songs that are missing. Resolves to how many were started. Up to 200, the user confirms each time"},
+    {"name": "neri.downloads.delete", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.write", "zh": "删掉下载的文件，返回删掉的数量。一次最多 500 首，每次都要用户确认", "en": "Delete downloaded files. Resolves to how many were deleted. Up to 500, the user confirms each time"},
+    {"name": "neri.collect", "call": "(read)", "insert": "((after) => neri.history.songs({ after }))", "zh": "一页一页读到底，得到全部条目", "en": "Reads every page and resolves to all entries"},
     {"name": "neri.account", "zh": "用户在你的音源里登录的账号", "en": "The account signed in to your source"},
     {"name": "neri.account.session", "call": "()", "needs": "account", "zh": "登录或续期时存下的 session，没有登录时是 null", "en": "The session stored at sign-in or renewal, or null"},
     {"name": "neri.account.state", "call": "()", "needs": "account", "returns": "Account", "zh": "登录的账号 { name, at, expired }，没有登录时是 null", "en": "The signed-in account { name, at, expired }, or null"},
@@ -75,6 +104,12 @@
     {"name": "neri.platform.add", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "往账号的歌单里加歌，只收这个平台的歌，返回加进去的数量，中途被拒绝时会比给的少", "en": "Add songs of this platform to a playlist of the account. Resolves to how many were added, fewer when the platform refused halfway"},
     {"name": "neri.platform.remove", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "从用户自己的歌单里移出歌，每一首都要在里面。只能在用户点了菜单或按钮以后用，每次都要用户确认，没同意时 error.code 是 declined", "en": "Take songs out of one of the user's own playlists, each has to be in it. Only after the user tapped something, and the user confirms each time. error.code is declined when they do not"},
     {"name": "neri.platform.setLiked", "call": "(platform, song, liked)", "insert": "('$0', song, true)", "args": ["#platforms"], "needs": "platform.write", "zh": "喜欢或取消喜欢一首歌。取消时要用户确认", "en": "Like or unlike a song. The user confirms an unlike"},
+    {"name": "neri.platform.offers", "call": "(platform)", "insert": "('$0')", "args": ["#platforms"], "needs": "platform.read", "zh": "这个平台能读哪几样：收藏的专辑、关注的歌手、每日推荐等", "en": "What this platform can list: saved albums, followed artists, daily picks and so on"},
+    {"name": "neri.platform.collections", "call": "(platform, what)", "insert": "('$0', 'playlists')", "args": ["#platforms", "#collections"], "returns": "SavedItem[]", "needs": "platform.read", "zh": "账号里收藏的歌单、专辑和关注的歌手，还有推荐的歌单。只读", "en": "Saved playlists and albums, followed artists and recommended playlists of the account. Read only"},
+    {"name": "neri.platform.tracks", "call": "(platform, what)", "insert": "('$0', 'daily')", "args": ["#platforms", "#tracks"], "returns": "Song[]", "needs": "platform.read", "zh": "账号里现成的一组歌：每日推荐、云盘或稍后再看", "en": "A list of songs the account has: daily picks, cloud files or watch later"},
+    {"name": "neri.platform.songsOf", "call": "(item)", "args": ["SavedItem"], "returns": "Song[]", "needs": "platform.read", "zh": "账号里收藏的一个歌单或专辑里的歌，给 collections 列出的那一项", "en": "The songs of a playlist or album from collections"},
+    {"name": "neri.platform.song", "call": "(platform, id)", "insert": "('$0', '')", "args": ["#platforms"], "returns": "Song", "needs": "platform.read", "zh": "按编号查一首歌，没有时是 null", "en": "Look up a song by its id, null when there is none"},
+    {"name": "neri.platform.lyrics", "call": "(song)", "args": ["Song"], "returns": "CurrentLyrics", "needs": "platform.read", "zh": "这首歌在平台上的歌词，没有时是 null", "en": "The lyrics the platform has for this song, or null"},
     {"name": "neri.songs", "zh": "比对歌曲", "en": "Compare songs"},
     {"name": "neri.songs.closest", "call": "(song, candidates)", "insert": "(song, results)", "returns": "Closest", "zh": "在搜到的结果里找最像的一首，返回 { index, score, sure }，都不像时是 null。不联网", "en": "Find the closest of some results. Resolves to { index, score, sure } or null. No network"},
     {"name": "neri.every", "call": "(task)", "insert": "({\n  id: '$0',\n  hours: 12,\n  run: async () => {\n    \n  },\n})", "args": ["Task"], "zh": "应用开着时每隔几小时做一次，错过的下次打开补做", "en": "Do something every few hours while the app is open. A missed run is made up for next time"},
@@ -505,6 +540,93 @@
       {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
       {"name": "favorites", "zh": "是不是“我喜欢的音乐”", "en": "Whether it is the favorites playlist"}
     ]},
+    "SavedItem": {"variables": ["collection"], "members": [
+      {"name": "platform", "words": "#platforms", "zh": "来自哪个平台", "en": "Platform it comes from"},
+      {"name": "kind", "words": "#kinds", "zh": "歌单、专辑还是歌手", "en": "Playlist, album or artist"},
+      {"name": "id", "zh": "它在平台上的编号", "en": "Its id on the platform"},
+      {"name": "title", "zh": "名字", "en": "Name"},
+      {"name": "creator", "zh": "谁建的，或者专辑的歌手", "en": "Who made it, or the artist of an album"},
+      {"name": "songCount", "zh": "有几首，不知道时是 null", "en": "Number of songs, or null"},
+      {"name": "coverUrl", "zh": "封面，没有时是 null", "en": "Cover, or null"},
+      {"name": "editable", "values": ["false"], "zh": "总是 false：这些是别人的，不能往里面加歌", "en": "Always false: these belong to others and take no songs"},
+      {"name": "savedAt", "zh": "收藏的时刻，毫秒，只有 neri.library.saved 才有", "en": "When it was saved in milliseconds, only from neri.library.saved"}
+    ]},
+    "HistoryQuery": {"members": [
+      {"name": "days", "zh": "最近几天，包括今天。写了它就不用写 from 和 to", "en": "The last few days including today, instead of from and to"},
+      {"name": "from", "insert": "'$0'", "zh": "从哪一天起，写成 '2026-01-01'", "en": "First day, such as '2026-01-01'"},
+      {"name": "to", "insert": "'$0'", "zh": "到哪一天为止，那天也算", "en": "Last day, included"},
+      {"name": "sort", "words": "#sorts", "zh": "按什么排，默认按次数。按天列出的不看它", "en": "How to sort, by plays unless said otherwise. Lists by day ignore it"},
+      {"name": "after", "zh": "上一页的 next", "en": "next of the page before"},
+      {"name": "limit", "zh": "一页几条，默认 100，最多 500", "en": "Entries per page, 100 unless said otherwise, 500 at most"}
+    ]},
+    "HistorySummary": {"members": [
+      {"name": "songs", "zh": "听过几首不同的歌", "en": "Number of different songs"},
+      {"name": "artists", "zh": "听过几位歌手", "en": "Number of artists"},
+      {"name": "albums", "zh": "听过几张专辑", "en": "Number of albums"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "activeDays", "zh": "有几天听过歌", "en": "Number of days with music"},
+      {"name": "firstAt", "zh": "最早一次的时刻，毫秒，没有时是 null", "en": "The earliest play in milliseconds, or null"},
+      {"name": "weekdays", "zh": "周一到周日各听了多久，毫秒", "en": "Listening time from Monday to Sunday, in milliseconds"},
+      {"name": "hours", "zh": "0 点到 23 点各听了多久，毫秒", "en": "Listening time from 0 to 23 o'clock, in milliseconds"},
+      {"name": "undated", "values": ["true", "false"], "zh": "有一部分老记录不知道是哪一天的", "en": "Some old records have no day"}
+    ]},
+    "Plays": {"members": [
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "firstAt", "zh": "第一次听的时刻，毫秒，不知道时是 null", "en": "When it was first played in milliseconds, or null"},
+      {"name": "lastAt", "zh": "最近一次听的时刻，毫秒，不知道时是 null", "en": "When it was last played in milliseconds, or null"}
+    ]},
+    "PlayedPage": {"members": [
+      {"name": "items", "shape": "PlayedSong[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedSong": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "day", "zh": "哪一天，只有 records 才有", "en": "The day, only from records"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "firstAt", "zh": "第一次听的时刻，毫秒，不知道时是 null", "en": "When it was first played in milliseconds, or null"},
+      {"name": "lastAt", "zh": "最近一次听的时刻，毫秒，不知道时是 null", "en": "When it was last played in milliseconds, or null"}
+    ]},
+    "PlayedGroupPage": {"members": [
+      {"name": "items", "shape": "PlayedGroup[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedGroup": {"members": [
+      {"name": "name", "zh": "歌手或专辑的名字", "en": "Name of the artist or album"},
+      {"name": "songs", "zh": "听过其中几首", "en": "How many of the songs were played"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "coverUrl", "zh": "封面，没有时是 null", "en": "Cover, or null"}
+    ]},
+    "PlayedDayPage": {"members": [
+      {"name": "items", "shape": "PlayedDay[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedDay": {"members": [
+      {"name": "day", "zh": "哪一天，例如 '2026-01-31'", "en": "The day, such as '2026-01-31'"},
+      {"name": "songs", "zh": "听过几首不同的歌", "en": "Number of different songs"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"}
+    ]},
+    "DownloadQuery": {"members": [
+      {"name": "query", "insert": "'$0'", "zh": "歌名、歌手或专辑里的字", "en": "Words from the title, artist or album"},
+      {"name": "after", "zh": "上一页的 next", "en": "next of the page before"},
+      {"name": "limit", "zh": "一页几条，默认 100，最多 500", "en": "Entries per page, 100 unless said otherwise, 500 at most"}
+    ]},
+    "DownloadPage": {"members": [
+      {"name": "items", "shape": "Download[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"},
+      {"name": "songs", "zh": "一共有几首符合", "en": "How many songs match in total"},
+      {"name": "sizeBytes", "zh": "这些文件一共多大，字节", "en": "Size of all of them in bytes"}
+    ]},
+    "Download": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "sizeBytes", "zh": "文件大小，字节", "en": "Size of the file in bytes"},
+      {"name": "format", "zh": "文件格式，例如 flac，不知道时为空", "en": "File format such as flac, empty when unknown"},
+      {"name": "downloadedAt", "zh": "什么时候下载的，毫秒", "en": "When it was downloaded, in milliseconds"}
+    ]},
     "Finished": {"members": [
       {"name": "song", "shape": "Song", "zh": "刚听完的歌", "en": "The song that just ended"},
       {"name": "playedMs", "zh": "真正听了多久，毫秒", "en": "How long it was really played, in milliseconds"},
@@ -734,7 +856,9 @@
       {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"},
       {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.share"},
-      {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"},
+      {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
+      {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
+      {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"},
       {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
     ],
@@ -776,9 +900,9 @@
       {"name": "lists.modify", "zh": "整理歌单和首页推荐", "en": "Arrange playlists and Home"},
       {"name": "metadata.modify", "zh": "修正歌名、歌手和封面", "en": "Correct titles, artists and covers"},
       {"name": "downloads", "zh": "决定能不能下载，知道下载好了什么", "en": "Allow downloads and know what was downloaded"},
-      {"name": "library.read", "zh": "读取本地歌单和收藏", "en": "Read local playlists and favorites"},
-      {"name": "library.write", "zh": "新建歌单，添加或移出歌曲", "en": "Create playlists, add and remove songs"},
-      {"name": "platform.read", "zh": "读取内置平台账号里的歌单，在平台上搜歌", "en": "Read playlists of platform accounts and search there"},
+      {"name": "library.read", "zh": "读取本地歌单，收藏的歌、歌单、专辑和歌手", "en": "Read local playlists and saved songs, playlists, albums and artists"},
+      {"name": "library.write", "zh": "新建、改名、排序和删除歌单，添加或移出歌曲，收藏歌单和歌手", "en": "Create, rename, sort and delete playlists, add and remove songs, save playlists and artists"},
+      {"name": "platform.read", "zh": "读取内置平台账号里的歌单、收藏和推荐，在平台上搜歌", "en": "Read playlists, saved items and recommendations of platform accounts and search there"},
       {"name": "platform.write", "zh": "在内置平台的账号里建歌单、加歌和收藏", "en": "Create playlists, add songs and like songs in platform accounts"},
       {"name": "server", "zh": "在这台手机上开放端口", "en": "Open a port on this phone"},
       {"name": "server.lan", "zh": "让同一网络里的设备访问开放的端口", "en": "Let devices in the same network use the port"},
@@ -790,7 +914,16 @@
       {"name": "ui.effect", "zh": "动效", "en": "Effects"},
       {"name": "ui.icon", "zh": "图标", "en": "Icons"},
       {"name": "ui.theme", "zh": "主题色", "en": "Theme color"},
-      {"name": "ui.text", "zh": "界面文字", "en": "Interface text"}
+      {"name": "ui.text", "zh": "界面文字", "en": "Interface text"},
+      {"name": "history.read", "zh": "读取收听记录和统计", "en": "Read the listening history and statistics"},
+      {"name": "downloads.read", "zh": "读取下载了哪些歌", "en": "Read which songs are downloaded"},
+      {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"},
+      {"name": "ui.vibrate", "zh": "震动", "en": "Vibrate"},
+      {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"}
+    ],
+    "#vibrations": [
+      {"name": "tick", "zh": "最轻的一下", "en": "The lightest"}, {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"},
+      {"name": "confirm", "zh": "做成了一件事", "en": "Something worked"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"}
     ],
     "#slots": [
       {"name": "nav.home", "zh": "首页", "en": "Home"}, {"name": "nav.explore", "zh": "探索", "en": "Explore"}, {"name": "nav.library", "zh": "媒体库", "en": "Library"},
@@ -804,6 +937,20 @@
       {"name": "netease", "zh": "网易云音乐", "en": "NetEase Cloud Music"},
       {"name": "bilibili", "zh": "哔哩哔哩，歌单是收藏夹", "en": "Bilibili, playlists are favorite folders"},
       {"name": "youtube", "zh": "YouTube Music", "en": "YouTube Music"}
+    ],
+    "#kinds": [{"name": "playlist", "zh": "歌单", "en": "Playlists"}, {"name": "album", "zh": "专辑", "en": "Albums"}, {"name": "artist", "zh": "歌手", "en": "Artists"}],
+    "#sorts": [
+      {"name": "plays", "zh": "次数最多的在前，默认", "en": "Most plays first, the default"}, {"name": "time", "zh": "听得最久的在前", "en": "Longest listening time first"},
+      {"name": "recent", "zh": "最近听过的在前", "en": "Latest play first"}, {"name": "first", "zh": "最早听过的在前", "en": "Earliest play first"}
+    ],
+    "#collections": [
+      {"name": "playlists", "zh": "收藏的别人的歌单，哔哩哔哩是订阅的收藏夹和合集", "en": "Saved playlists of others, on Bilibili followed folders and collections"},
+      {"name": "albums", "zh": "收藏的专辑", "en": "Saved albums"}, {"name": "artists", "zh": "关注的歌手", "en": "Followed artists"},
+      {"name": "recommended", "zh": "推荐的歌单", "en": "Recommended playlists"}
+    ],
+    "#tracks": [
+      {"name": "daily", "zh": "每日推荐", "en": "Daily picks"}, {"name": "cloud", "zh": "网易云音乐的云盘", "en": "Cloud files of NetEase Cloud Music"},
+      {"name": "later", "zh": "哔哩哔哩的稍后再看", "en": "Watch later on Bilibili"}
     ],
     "#qualities": [
       {"name": "standard", "zh": "标准", "en": "Standard"}, {"name": "high", "zh": "高", "en": "High"}, {"name": "lossless", "zh": "无损", "en": "Lossless"}, {"name": "hires", "zh": "高解析", "en": "Hi-Res"}

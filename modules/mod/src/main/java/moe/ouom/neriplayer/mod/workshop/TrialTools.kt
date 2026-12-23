@@ -7,10 +7,18 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import moe.ouom.neriplayer.mod.authoring.StageLight
+import moe.ouom.neriplayer.mod.trace.TraceGroup
 import moe.ouom.neriplayer.mod.workshop.WorkshopTool.Field
 
 private const val STRING = "string"
 private val ID = Field("id", STRING, "The @id of a shared mod", required = true)
+
+/** 执行轨迹里可以只看的几类 */
+private val TRACE_GROUPS = mapOf(
+    "calls" to TraceGroup.Called, "network" to TraceGroup.Network, "data" to TraceGroup.Data, "changes" to TraceGroup.Change,
+    "screen" to TraceGroup.Screen, "app" to TraceGroup.App
+)
+private const val REFUSED = "refused"
 
 /** 试运行、看外观、调设置和数据的工具 */
 internal val trialTools = listOf(
@@ -49,6 +57,21 @@ internal val trialTools = listOf(
     ) { workshop, input ->
         val lines = workshop.bench.logs(input.text("id"), input.number("after"))
         answer { put("logs", logs(lines)) }
+    },
+    WorkshopTool(
+        "mod_trace",
+        "What a shared mod really did, newest first: the calls it received, what it asked the app to do, the hosts it reached, what was refused and how long " +
+            "each took. Repeated events share one entry with a count and a total. Use it to find slow, failing or needless requests. It never holds contents, " +
+            "addresses or credentials; those are in mod_logs only if the mod prints them.",
+        readOnly = true, fields = listOf(
+            ID, Field("only", STRING, "Everything if left out", choices = TRACE_GROUPS.keys.toList() + REFUSED),
+            Field("after", "integer", "Only what happened after this time, the \"until\" of an earlier entry")
+        )
+    ) { workshop, input ->
+        val only = input.optional("only")
+        if (only != null && only != REFUSED && only !in TRACE_GROUPS) throw WorkshopArgumentException("unknown kind $only")
+        val entries = workshop.bench.trace(input.text("id"), TRACE_GROUPS[only], only == REFUSED, input.number("after"))
+        answer { put("trace", trace(entries)) }
     },
     WorkshopTool(
         "mod_preview",

@@ -271,11 +271,14 @@ They come with the app. LX Music sources and Festivals are on by default, the ot
 
 If an update asks for more permissions, it waits for your answer first.
 
+While you use a mod and it needs a permission that is off, the app asks whether to allow it. After refusing twice you can also choose "Don't ask again". To be asked again, open the page of the mod and tap "Ask again".
+
 **How to judge a mod**
 
 - A mod that only changes the look does not need network access. If it asks for it, find out why
 - "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
 - Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+- To see what a mod has done since you installed it, open **Activity** on its page. It lists the sites it reached, the playlists it changed and what was refused, in order of time
 
 **Ordering sources**
 

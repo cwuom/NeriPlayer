@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +67,10 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
     }
     mod.contributions.server?.let { server -> modCard("server") { ModServerCard(mod, server) } }
     if (mod.contributions.audio.isNotEmpty() && mod.switchedOn) modCard("sound") { ModSoundRow(mod.id) }
-    modCard("permissions") { ModPermissions(mod, state) }
+    modCard("permissions") {
+        ModPermissions(mod, state)
+        ModMutedRows(mod) { state.viewModel.askAgain(mod.id, it) }
+    }
     modCard("actions") { ModActions(mod, state) }
 }
 
@@ -137,6 +141,10 @@ internal fun ModActions(mod: InstalledMod, state: ModsPageState) {
         onClick = { context.startActivityOrShowUnavailable(Intent(Intent.ACTION_VIEW, mod.manifest.homepage.toUri())) }
     ) { ModChevron() }
     ModSourceRows(mod, state)
+    ModRow(
+        stringResource(CoreCommonR.string.mod_trace), description = stringResource(CoreCommonR.string.mod_trace_desc),
+        leading = { ModIconTile(Icons.Outlined.Timeline) }, onClick = { state.dialog = ModDialog.Trace }
+    ) { ModChevron() }
     ModRow(
         stringResource(CoreCommonR.string.mod_logs), description = stringResource(CoreCommonR.string.mod_logs_desc),
         leading = { ModIconTile(Icons.Outlined.ReceiptLong) }, onClick = { state.dialog = ModDialog.Logs }

@@ -24,6 +24,10 @@ neri.settings.get
 neri.settings.all
 neri.settings.onChange
 neri.settings.onClick
+neri.settings.request
+neri.permissions
+neri.permissions.state
+neri.permissions.request
 neri.account
 neri.account.session
 neri.account.state
@@ -40,6 +44,12 @@ neri.platform.create
 neri.platform.add
 neri.platform.remove
 neri.platform.setLiked
+neri.platform.offers
+neri.platform.collections
+neri.platform.tracks
+neri.platform.songsOf
+neri.platform.song
+neri.platform.lyrics
 neri.songs
 neri.songs.closest
 neri.every
@@ -71,6 +81,8 @@ neri.audio.clear
 neri.audio.state
 neri.audio.listen
 neri.audio.listenState
+neri.player.volume
+neri.player.setVolume
 neri.library
 neri.library.playlists
 neri.library.songs
@@ -79,12 +91,35 @@ neri.library.setFavorite
 neri.library.create
 neri.library.add
 neri.library.remove
+neri.library.rename
+neri.library.reorder
+neri.library.delete
+neri.library.saved
+neri.library.isSaved
+neri.library.savedSongs
+neri.library.save
+neri.library.unsave
+neri.history
+neri.history.summary
+neri.history.records
+neri.history.songs
+neri.history.artists
+neri.history.albums
+neri.history.days
+neri.history.of
+neri.downloads
+neri.downloads.list
+neri.downloads.has
+neri.downloads.start
+neri.downloads.delete
+neri.collect
 neri.ui
 neri.ui.toast
 neri.ui.dialog
 neri.ui.copy
 neri.ui.open
 neri.ui.share
+neri.ui.vibrate
 neri.ui.background
 neri.ui.effect
 neri.ui.text
@@ -169,6 +204,16 @@ feature player.queue
 feature player.lyrics
 feature audio.listen
 feature library
+feature library.edit
+feature library.saved
+feature history
+feature downloads
+feature collect
+feature platform.collections
+feature permissions
+feature settings.request
+feature ui.vibrate
+feature player.volume
 feature crypto
 feature bytes
 feature zlib
@@ -226,6 +271,11 @@ permission ui.effect
 permission ui.icon
 permission ui.theme
 permission ui.text
+permission history.read
+permission downloads.read
+permission downloads.write
+permission ui.vibrate
+permission player.volume
 
 setting switch
 setting select

@@ -91,7 +91,7 @@ internal class ModLiveFeed(
     /** 写明是送给第几次听的，路上换了人听，脚本就不收 */
     private fun addressed(frame: ModLiveFrame, spec: ModLiveSpec) = JsonObject(frame.toJson() + ("listener" to JsonPrimitive(spec.listener)))
 
-    private fun lineOf(error: IOException) = (error as? ModCallException)?.line?.let { "\n    at mod.js:$it" }.orEmpty()
+    private fun lineOf(error: IOException) = (error as? ModCallException)?.place.orEmpty()
 
     private class GaveUp(reason: String) : Exception(reason)
 

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.authoring
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModTrigger
+import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
@@ -42,7 +44,8 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
 /**
  * 不离开编辑器就能运行模组的某一部分
  *
- * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。只有收听记录换成编出来的，
+ * 能读它的模组因此另外启动一次脚本。登录要由用户在应用的表单里填，
  * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
  */
 class ModTrials(
@@ -103,22 +106,26 @@ class ModTrials(
     ): ModTrialResult {
         val started = nanoTime()
         return try {
-            val answer = when (trial.kind) {
-                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
-                // 只算给人看，正在响的声音不受影响
-                ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
-                ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
-                ModTrial.Kind.Live -> playSamples(modId, given, trigger)
-                else -> {
-                    val song = chosen(modId, given) ?: playing ?: sampleSong
-                    if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-                    else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
-                }
-            }
+            val answer = withContext(ModRehearsal) { answer(modId, trial, text, playing, given, trigger) }
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {
             ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.line)
+        }
+    }
+
+    private suspend fun answer(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
+    ): JsonElement = when (trial.kind) {
+        ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
+        // 只算给人看，正在响的声音不受影响
+        ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
+        ModTrial.Kind.Live -> playSamples(modId, given, trigger)
+        ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+        else -> {
+            val song = chosen(modId, given) ?: playing ?: sampleSong
+            if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
+            else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
         }
     }
 
@@ -145,7 +152,11 @@ class ModTrials(
         }
         val permission = if (served) ModPermission.Server else hook?.permission ?: ModPermission.Source
         val method = if (served) ModManager.SERVER_REQUEST else trial.key
-        return manager.call(modId, method, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)
+        // 钩子和事件平时没有人在等，试运行时也不问，看到的才和真正运行时一样
+        val caller = if (trial.kind == ModTrial.Kind.Source) trigger.caller() else null
+        return manager.call(
+            modId, method, JsonObject(input + given), permission, caller = caller, ownRequests = trigger == ModTrigger.Trial
+        )
     }
 
     /** 直接把请求交给脚本，不经过端口。[text] 填进路径里的第一个参数，路径没有参数时当作请求内容 */

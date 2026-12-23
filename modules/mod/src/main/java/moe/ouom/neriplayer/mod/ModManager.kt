@@ -7,9 +7,13 @@ import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +36,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.account.ModAccounts
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.broker.AccountOperations
+import moe.ouom.neriplayer.mod.broker.DeviceOperations
 import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModAttention
 import moe.ouom.neriplayer.mod.broker.ModBroker
@@ -45,8 +50,14 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.PlatformOperations
 import moe.ouom.neriplayer.mod.broker.ScreenOperations
 import moe.ouom.neriplayer.mod.broker.SongOperations
+import moe.ouom.neriplayer.mod.broker.data.UserDataOperations
 import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.broker.withinStorage
+import moe.ouom.neriplayer.mod.consent.ConsentOperations
+import moe.ouom.neriplayer.mod.consent.ModCaller
+import moe.ouom.neriplayer.mod.consent.ModQuestions
+import moe.ouom.neriplayer.mod.consent.ModSwitches
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.live.ModLiveFeed
 import moe.ouom.neriplayer.mod.manifest.ManifestException
@@ -82,6 +93,8 @@ import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
+import moe.ouom.neriplayer.mod.trace.ModTraces
+import moe.ouom.neriplayer.mod.trace.TraceFile
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import okhttp3.OkHttpClient
@@ -120,6 +133,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val faults = ModFaultPolicy(environment.now)
     private val data = PrivateData()
     private val attention = ModAttention(environment.now)
+
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -130,9 +144,17 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     val logs = ModLogs(environment.now)
     val mods: StateFlow<List<InstalledMod>> get() = registry.mods
-    val accounts: ModAccounts = ModAccounts(registry, environment.vault, logs, environment.now) { modId, method, input, timeout ->
-        call(modId, method, input, ModPermission.Account, timeout)
+
+    /** 每个模组做过什么，给用户看 */
+    val traces = ModTraces(TraceFile(store) { registry.find(it) != null }, scope, registry::find, ::playlistTitle, environment.now)
+    val accounts: ModAccounts = ModAccounts(registry, environment.vault, logs, traces, environment.now) { modId, method, input, timeout ->
+        call(modId, method, input, ModPermission.Account, timeout, ModCaller(tapped = false))
     }
+    private val questions = ModQuestions(registry, environment.services.screen, logs, Switches())
+    private val agreed = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 用户在询问里打开了选项的模组，正显示着它的设置的页面要重新读一次 */
+    val agreedOptions: SharedFlow<String> = agreed.asSharedFlow()
 
     /** 模组开放的端口。请求在这里再核对一次授权，端口还没来得及关上时也进不去 */
     val servers: ModServers = ModServers(environment.vault, environment.ports, logs::append) { modId, request ->
@@ -154,12 +176,21 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 ScreenOperations(environment.services.screen, attention).all,
                 servers.operations,
                 SoundOperations { sound }.all,
-                live.all
-            )
+                live.all,
+                UserDataOperations(environment.services, book, attention, environment.clock, environment.now) { id, message ->
+                    logs.append(id, 'i', message)
+                }.all,
+                DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
+                ConsentOperations(questions).all
+            ),
+            traces::moved,
+            ask = { mod, permission -> questions.agree(mod.id, ModWish.Permission(permission)) }
         ),
         events = RuntimeEvents(),
+        traces = traces,
         loadBoot = ::loadBoot,
         idleMillis = ::idleMillis,
+        readsHistory = { registry.find(it)?.manifest?.requestedPermissions?.contains(ModPermission.HistoryRead) == true },
         now = environment.now
     )
 
@@ -180,6 +211,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 各个模组的效果链合成的一条。播放器只跟着它走，不需要启动任何模组 */
     val sound = ModSound(registry.mods, scope, environment.services.sound)
+
+    /** 内置平台的标识对应的名字，跟随界面语言 */
+    suspend fun platformNames(): Map<String, String> = platforms.all().associate { it.id to it.name }
+
+    private suspend fun playlistTitle(id: String): String? =
+        environment.services.library.playlists().firstOrNull { it.id.toString() == id }?.title
 
     /** 只读一份索引，不启动任何模组。读盘，需在后台线程调用 */
     fun load() {
@@ -289,9 +326,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 等脚本处理完才返回，权限每一帧都核对。编辑器里试运行也用它，太慢时直接告诉写代码的人 */
     internal suspend fun deliverLive(
-        modId: String, frame: JsonObject, timeoutMillis: Long = LIVE_TRIAL_TIMEOUT_MILLIS, trigger: ModTrigger = ModTrigger.Tap
+        modId: String, frame: JsonObject, timeoutMillis: Long = LIVE_TRIAL_TIMEOUT_MILLIS, trigger: ModTrigger? = null
     ) {
-        call(modId, "audio.frame", frame, ModPermission.AudioRead, timeoutMillis, trigger)
+        call(modId, "audio.frame", frame, ModPermission.AudioRead, timeoutMillis, trigger?.caller(), trigger == ModTrigger.Trial)
     }
 
     /** 立即做一次，编辑器里试运行也用它。[trigger] 为空表示到了时间自己做的 */
@@ -413,10 +450,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun install(
         preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
     ): InstalledMod {
+        val known = registry.find(preview.manifest.id) != null
         val mod = runtime.replace(preview.manifest.id, { check(registry.find(preview.manifest.id)) }) {
             withContext(Dispatchers.IO) { commit(preview, grants, assisted) }
         }
         faults.reset(mod.id)
+        traces.note(mod.id, if (known) ModTraces.UPDATED else ModTraces.INSTALLED, subject = mod.manifest.version, items = mod.grants.size)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
         if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
             setEnabled(BundledMods.LX_HOST, true)
@@ -430,6 +469,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val previous = registry.find(preview.manifest.id)
         // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
         val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
+        val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
         val replaced = store.writeScript(preview.manifest.id, preview.script, replacedScript(previous))
         effects.forget(preview.manifest.id)
         val mod = InstalledMod(
@@ -437,7 +477,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             sha256 = preview.sha256,
             // 更新一个关着的模组不应该顺手把它打开
             enabled = previous?.enabled ?: true,
-            grants = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id),
+            grants = granted,
+            asked = previous?.asked.orEmpty() - granted,
+            muted = previous?.muted.orEmpty() - granted,
             serverHosts = previous?.serverHosts.orEmpty(),
             accountName = previous?.accountName,
             accountAt = previous?.accountAt ?: 0L,
@@ -468,14 +510,31 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         registry.change(modId) {
             it.copy(enabled = enabled, halt = null, haltMessage = "", activatedAt = if (enabled) activatedAt else it.activatedAt)
         }
-        if (enabled) tryOut(modId) else managedBy(modId).forEach { runtime.stop(it, "disabled") }
+        traces.note(modId, if (enabled) ModTraces.ENABLED else ModTraces.DISABLED)
+        if (enabled) tryOut(modId) else managedBy(modId).forEach {
+            runtime.stop(it, "disabled")
+            traces.save(it)
+        }
     }
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         registry.change(modId) {
-            it.copy(grants = if (granted) it.grants + permission.id else it.grants - permission.id)
+            if (granted) it.copy(grants = it.grants + permission.id).forgetting(permission.id)
+            else it.copy(grants = it.grants - permission.id)
         }
+        traces.note(modId, if (granted) ModTraces.GRANTED else ModTraces.REVOKED, permission)
         if (!granted) managedBy(modId).forEach(runtime::cancelRequests)
+    }
+
+    /** 撤销“不再提示”，模组下次用到时重新从头问起 */
+    fun askAgain(modId: String, wish: ModWish) {
+        forgetQuestions(modId, wish.key)
+        questions.forget(modId, wish)
+    }
+
+    /** 没有问过就不动它，不为此多写一次索引 */
+    private fun forgetQuestions(modId: String, key: String) {
+        if (registry.find(modId)?.let { it.forgetting(key) !== it } == true) registry.change(modId) { it.forgetting(key) }
     }
 
     /** 洛雪音源自己不运行脚本，对它的操作要落到导入的每一个脚本上 */
@@ -494,6 +553,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         withContext(Dispatchers.IO) { servers.forget(modId) }
         accounts.forget(modId)
         logs.clear(modId)
+        traces.forget(modId)
         withContext(Dispatchers.IO) {
             store.delete(modId)
             effects.forget(modId)
@@ -515,6 +575,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 store.writeObject(modId, ModFile.Settings, settingValues(modId) + (key to value))
                 JsonObject(settingValues(modId))
             }
+            if (value == JsonPrimitive(true)) forgetQuestions(modId, ModWish.optionKey(key))
             // 设置可能影响背景、文字这类静态内容，订阅了变化的模组需要跑一次才能重新声明
             val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: return
             if (SETTINGS_CHANGED in mod.contributions.events) {
@@ -542,22 +603,37 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         data.update(modId) { change(it).withinStorage() }
     }
 
-    /** 调用音源方法或菜单动作，权限在这里核对一次，执行过程中的请求仍由 broker 逐次核对 */
+    /**
+     * 调用音源方法或菜单动作，权限在这里核对一次，执行过程中的请求仍由 broker 逐次核对
+     *
+     * [caller] 是在界面上等着结果的用户，取播放地址这类后台的事不要传。
+     * [ownRequests] 给 AI 工具的试运行用：没人等了，这次开着的弹窗和请求也一起收走，同一个模组正在做的别的事不受影响
+     */
     suspend fun call(
         modId: String,
         method: String,
         value: JsonElement,
         permission: ModPermission,
-        timeoutMillis: Long = CALL_TIMEOUT_MILLIS
-    ): JsonElement = call(modId, method, value, permission, timeoutMillis, ModTrigger.Tap)
-
-    /** AI 工具的试运行没人等了，它开着的弹窗和请求也一起收走，同一个模组正在做的别的事不受影响 */
-    internal suspend fun call(
-        modId: String, method: String, value: JsonElement, permission: ModPermission, timeoutMillis: Long, trigger: ModTrigger
+        timeoutMillis: Long = CALL_TIMEOUT_MILLIS,
+        caller: ModCaller? = null,
+        ownRequests: Boolean = false
     ): JsonElement {
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw ModStoppedException()
         if (!mod.isGranted(permission)) throw ModDeniedException(permission, "permission ${permission.id} is not granted")
-        return runtime.invoke(modId, method, value, timeoutMillis, ownRequests = trigger == ModTrigger.Trial)
+        return answer(modId, method, value, timeoutMillis, caller, ownRequests)
+    }
+
+    /** 用户在等的事没做成时，界面上只有一句话，原因和出错的行数写进日志给作者看。后台的事由各处自己记 */
+    private suspend fun answer(
+        modId: String, method: String, value: JsonElement, timeoutMillis: Long, caller: ModCaller?, ownRequests: Boolean
+    ): JsonElement = try {
+        runtime.invoke(modId, method, value, timeoutMillis, caller, ownRequests)
+    } catch (error: IOException) {
+        val failure = error as? ModCallException
+        if (caller != null && failure?.code != ModCallException.DECLINED) {
+            logs.append(modId, 'e', "$method failed: ${error.message}${failure?.place.orEmpty()}")
+        }
+        throw error
     }
 
     /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
@@ -566,7 +642,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     internal suspend fun runMenuItem(modId: String, itemId: String, song: SongItem, trigger: ModTrigger): JsonElement =
         attention.during(modId, trigger) {
             val value = buildJsonObject { put("song", book.describe(song)) }
-            call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS, trigger)
+            call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
 
     /** 用户点了设置里的按钮 */
@@ -578,7 +654,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         // 刚改的设置先存好，按钮里读到的才是新值
         settingWrites.withLock {}
         attention.during(modId, trigger) {
-            runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS, ownRequests = trigger == ModTrigger.Trial)
+            answer(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
     }
 
@@ -605,6 +681,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             runtime.start(modId)
         } catch (failure: ModCallException) {
             registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = failure.message.orEmpty().take(MAX_HALT_CHARS)) }
+            traces.note(modId, ModTraces.HALTED)
         } catch (error: IOException) {
             logs.append(modId, 'e', error.message ?: "failed")
         }
@@ -673,6 +750,21 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         return if (asked || follows) BUSY_IDLE_MILLIS else IDLE_MILLIS
     }
 
+    private inner class Switches : ModSwitches {
+        override suspend fun isOn(mod: InstalledMod, wish: ModWish): Boolean = when (wish) {
+            is ModWish.Permission -> mod.isGranted(wish.permission)
+            is ModWish.Option -> settings(mod.id)[wish.setting.key] == JsonPrimitive(true)
+        }
+
+        override suspend fun turnOn(modId: String, wish: ModWish) = when (wish) {
+            is ModWish.Permission -> setGranted(modId, wish.permission, true)
+            is ModWish.Option -> {
+                setSetting(modId, wish.setting.key, JsonPrimitive(true))
+                agreed.emit(modId)
+            }
+        }
+    }
+
     private inner class RuntimeEvents : ModRuntimeEvents {
         override fun onContributions(modId: String, declared: JsonElement) {
             val contributions = try {
@@ -696,6 +788,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             logs.append(modId, 'e', message)
             if (failure == ScriptFailure.Script || !faults.record(modId)) return
             registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = message.take(MAX_HALT_CHARS)) }
+            traces.note(modId, ModTraces.HALTED)
         }
     }
 

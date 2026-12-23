@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.mod.runtime.ModLogs
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModRegistry
+import moe.ouom.neriplayer.mod.trace.ModTraces
 
 /** 一张等着被扫的二维码。[ticket] 是模组自己的凭据，查有没有扫过时原样交回去 */
 class ModQrCode internal constructor(val text: String, val hint: String, internal val ticket: JsonElement)
@@ -39,6 +40,7 @@ class ModAccounts internal constructor(
     private val registry: ModRegistry,
     private val vault: ModSessionVault,
     private val logs: ModLogs,
+    private val traces: ModTraces,
     private val now: () -> Long,
     private val send: AccountCall
 ) {
@@ -95,6 +97,7 @@ class ModAccounts internal constructor(
             withContext(Dispatchers.IO) { vault.write(modId, null) }
             registry.change(modId) { it.copy(accountName = null, accountExpired = false, serverHosts = emptyList()) }
         }
+        traces.note(modId, ModTraces.SIGNED_OUT)
     }
 
     /** 卸载时登录信息和模组一起消失，还没做完的登录和续期不会在后面又存一份。登录信息删不掉就不卸载，不然再也没有地方能清掉它 */
@@ -111,6 +114,7 @@ class ModAccounts internal constructor(
         val account = answer as? JsonObject
         val name = account.content("name")?.take(MAX_NAME_CHARS) ?: throw IOException("login returned no account")
         writes.withLock { store(modId, name, account?.get("session") ?: JsonNull, serverHosts) }
+        traces.note(modId, ModTraces.SIGNED_IN)
         return name
     }
 

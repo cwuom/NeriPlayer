@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Modifica del codice sorgente</string>
     <string name="mcp_action_run">Prova di una parte</string>
     <string name="mcp_action_logs">Lettura dei log</string>
+    <string name="mcp_action_trace">Lettura dell\'attività di una mod</string>
     <string name="mcp_action_api">Ricerca nell\'API</string>
     <string name="mcp_action_icon">Ricerca di icone</string>
     <string name="mcp_action_texts">Ricerca di testi dell\'interfaccia</string>

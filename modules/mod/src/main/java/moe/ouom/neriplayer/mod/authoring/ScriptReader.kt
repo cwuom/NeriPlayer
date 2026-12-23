@@ -170,7 +170,8 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
         call.first = content
         val list = frame.entry?.args?.firstOrNull() ?: return
         // neri.has() 只是在问有没有，不算用到
-        if (list != FEATURES) api.words(list).firstOrNull { it.name == content }?.needs?.let { needs += ScriptMention(it, call.offset) }
+        val word = if (list == FEATURES) null else api.words(list).firstOrNull { it.name == content }
+        (if (list == ScriptApi.PERMISSIONS) word?.name else word?.needs)?.let { needs += ScriptMention(it, call.offset) }
     }
 
     private fun settle(next: Previous) {

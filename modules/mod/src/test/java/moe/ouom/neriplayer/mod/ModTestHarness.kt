@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.mod.broker.ModClosest
+import moe.ouom.neriplayer.mod.broker.ModDevice
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
@@ -43,6 +44,10 @@ import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
+import moe.ouom.neriplayer.mod.broker.ModVibration
+import moe.ouom.neriplayer.mod.broker.ModVolume
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -143,7 +148,19 @@ internal class FakeServices {
         override suspend fun isSynced(playlistId: Long?) = synced && (playlistId ?: 1L) == 1L
     }
 
+    /** 用户对权限询问的回答 */
+    var consent: (ModConsent) -> ModConsentAnswer = { ModConsentAnswer.Deny }
+    val consents = CopyOnWriteArrayList<ModConsent>()
+
+    @Volatile
+    var onScreen = true
+
     val screen = object : ModScreen {
+        override val visible: Boolean get() = onScreen
+        override suspend fun consent(question: ModConsent): ModConsentAnswer {
+            consents += question
+            return consent.invoke(question)
+        }
         override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
         override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? {
             dialogs += dialog
@@ -162,7 +179,19 @@ internal class FakeServices {
     var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
     var installed: () -> Set<String> = { emptySet() }
     val live = SteadySound()
-    val all = ModHostServices(player, library, screen, platforms, sound = { sound.copy(heard = installed()) }, live = live)
+    val data = FakeUserData(calls) { answer != null }
+
+    @Volatile
+    var volume = 9
+    val device = object : ModDevice {
+        override fun vibrate(vibration: ModVibration): Boolean {
+            calls += "vibrate:" + if (vibration is ModVibration.Pattern) vibration.millis.joinToString("-") else "$vibration"
+            return true
+        }
+        override fun volume() = ModVolume(volume, 15)
+        override fun setVolume(level: Int) { volume = level }
+    }
+    val all = ModHostServices(player, library, screen, platforms, data.all, device, live) { sound.copy(heard = installed()) }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }

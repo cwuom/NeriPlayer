@@ -77,7 +77,9 @@ neri.menu({
 | [birthday.js](./examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
 | [playlist-helper.js](./examples/playlist-helper.js) | 弹窗、表单、设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
 | [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
+| [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
+| [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
 | [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
 | [night-listening.js](./examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
@@ -102,9 +104,13 @@ neri.menu({
 | 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |
+| 读取和调整媒体音量 | `neri.player.volume()`、`neri.player.setVolume()` | `player.volume` |
 | 开放一个端口，让浏览器、快捷指令和其他设备访问 | [`neri.server.listen`](./server.md) | `server`，开给局域网时加 `server.lan` |
 | 改变声音：低音、混响、压缩、声场、回声 | [`neri.audio`](./audio-effects.md) | `audio.effects` |
-| 读取和整理本地歌单、收藏 | `neri.library` | `library.read`、`library.write` |
+| 读取和整理本地歌单、收藏，包括收藏的歌单、专辑和歌手 | `neri.library` | `library.read`、`library.write` |
+| 做听歌统计和报告 | `neri.history` | `history.read` |
+| 查看下载的歌，下载和删除 | `neri.downloads` | `downloads.read`、`downloads.write` |
+| 读取平台账号里收藏的歌单、专辑、歌手和每日推荐 | `neri.platform.collections`、`neri.platform.tracks` | `platform.read` |
 | 读取用户在内置平台账号里的歌单，搜索，找同一首歌 | `neri.platform` | `platform.read` |
 | 往这些账号里建歌单、加歌、点喜欢，在平台之间同步 | `neri.platform` | `platform.write` |
 | 每隔几小时做一件事 | `neri.every` | 不需要 |
@@ -112,6 +118,8 @@ neri.menu({
 | 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
 | 用户点了以后弹出确认、列表或表单 | `neri.ui.dialog` | `ui.dialog` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
+| 让手机震一下 | `neri.ui.vibrate` | `ui.vibrate` |
+| 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |
 | 换导航栏图标，在首页标题旁加小装饰 | `neri.ui.icon` | `ui.icon` |
@@ -121,7 +129,7 @@ neri.menu({
 
 同一样东西被几个模组同时修改时，以最后打开的那个为准。
 
-模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，删除歌单，不经用户确认就从平台账号里移出歌曲，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
+模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，修改或删除收听记录，不经用户确认就下载、删除下载的歌或删除歌单，不经用户确认就从平台账号里移出歌曲，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
 
 ## 发布
 
