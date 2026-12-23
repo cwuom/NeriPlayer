@@ -30,6 +30,11 @@ internal class UsbRouteTransitionOwner(
     var toggleReason = ""
         private set
 
+    /** 关闭独占后要接着播；只属于当前这次关闭，超时、取消或释放结束就作废 */
+    @Volatile
+    var resumeAfterDisable = false
+        private set
+
     var recoveryAttempts = initialRecoveryAttempts
         private set
 
@@ -50,9 +55,10 @@ internal class UsbRouteTransitionOwner(
         return recoveryAttempts
     }
 
-    fun beginUiToggle(targetEnabled: Boolean): Boolean {
+    fun beginUiToggle(targetEnabled: Boolean, resumePlayback: Boolean = false): Boolean {
         if (toggleActive) return false
         toggleActive = true
+        resumeAfterDisable = resumePlayback
         toggleReason = if (targetEnabled) "usb_exclusive_enabled" else "usb_exclusive_disabled"
         scheduleToggleTimeout(
             toggleReason,
@@ -60,6 +66,25 @@ internal class UsbRouteTransitionOwner(
             "usb_toggle_ui_timeout:$toggleReason"
         )
         return true
+    }
+
+    /** 独占已经在关闭时，把“接着播”并入这次关闭；没有进行中的关闭则返回 false */
+    fun joinDisableWithResume(): Boolean {
+        val disabling = systemAudioReleaseInProgress || toggleActive && toggleReason == "usb_exclusive_disabled"
+        if (!disabling) return false
+        resumeAfterDisable = true
+        if (!toggleActive) beginSettingToggle(hasMediaToReconfigure = true, enabled = false)
+        return true
+    }
+
+    fun takeResumeAfterDisable(): Boolean {
+        val requested = resumeAfterDisable
+        resumeAfterDisable = false
+        return requested
+    }
+
+    fun cancelResumeAfterDisable() {
+        resumeAfterDisable = false
     }
 
     fun beginSettingToggle(hasMediaToReconfigure: Boolean, enabled: Boolean) {
@@ -94,6 +119,7 @@ internal class UsbRouteTransitionOwner(
     fun clearToggle() {
         toggleActive = false
         toggleReason = ""
+        resumeAfterDisable = false
         toggleJob?.cancel()
         toggleJob = null
     }
@@ -106,6 +132,7 @@ internal class UsbRouteTransitionOwner(
 
     fun finishSystemAudioRelease() {
         systemAudioReleaseInProgress = false
+        cancelResumeAfterDisable()
     }
 
     fun launchSystemAudioRelease(block: suspend () -> Unit) {
@@ -116,7 +143,7 @@ internal class UsbRouteTransitionOwner(
             } finally {
                 if (systemAudioReleaseJob === job) {
                     systemAudioReleaseJob = null
-                    systemAudioReleaseInProgress = false
+                    finishSystemAudioRelease()
                 }
             }
         }
@@ -136,7 +163,7 @@ internal class UsbRouteTransitionOwner(
             job.cancel()
         }
         systemAudioReleaseJob = null
-        systemAudioReleaseInProgress = false
+        finishSystemAudioRelease()
     }
 
     fun hasActiveSystemAudioRelease(): Boolean = systemAudioReleaseJob?.isActive == true
@@ -176,7 +203,7 @@ internal class UsbRouteTransitionOwner(
         toggleJob?.cancel()
         toggleJob = null
         cancelOpenGatePlayback()
-        systemAudioReleaseInProgress = false
+        finishSystemAudioRelease()
         toggleActive = false
         toggleReason = ""
     }
