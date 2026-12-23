@@ -102,13 +102,20 @@ internal fun rememberModContentOwner(modId: String, mods: AppMods): String? {
     return installed?.firstOrNull { it.id == modId }?.contentOwner
 }
 
-/** [key] 那一页打开以后没有换过账号 */
+/**
+ * [key] 那一页打开以后换过账号的话，[opened] 里只有编号还算数：编号一样，在另一个账号里可能是另一个歌单，
+ * 名字、封面和能不能改都要听新的回答。没有登录时看到的本来谁都能看，留着名字
+ */
 @Composable
-internal fun rememberSameSignIn(modId: String, key: String, mods: AppMods): Boolean {
+internal fun rememberStillOpen(opened: ModPlaylist, key: String, mods: AppMods): ModPlaylist {
     val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
-    val mod = installed?.firstOrNull { it.id == modId } ?: return true
+    val mod = installed?.firstOrNull { it.id == opened.modId } ?: return opened
     val now = "${mod.signIn}"
-    return rememberSaveable(key) { now } == now
+    return when (rememberSaveable(key) { now }) {
+        now -> opened
+        "null" -> opened.copy(editable = false)
+        else -> ModPlaylist(opened.modId, opened.id, title = "", editable = false)
+    }
 }
 
 /** [owner] 能看的内容。换了账号的那一帧还没轮到 [ModBrowseViewModel.show]，不能先画一下上一个账号的 */

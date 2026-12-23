@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,19 +35,33 @@ class ModContentOwnerTest {
     fun aPageOpenedForAnotherAccountIsNoticed() {
         val mine = fake.mod().copy(accountName = "me", signedInAt = 1L)
         fake.installed.value = emptyList()
-        val seen = mutableStateListOf<Boolean>()
+        val opened = ModPlaylist("a.b", "1", "My songs", description = "Private")
+        val unknown = ModPlaylist("a.b", "1", "", editable = false)
+        val seen = mutableStateListOf<ModPlaylist>()
         val tester = StateRestorationTester(rule)
-        tester.setContent { seen += rememberSameSignIn("a.b", "playlist:1", fake.mods) }
+        tester.setContent { seen += rememberStillOpen(opened, "playlist:1", fake.mods) }
         fun latest() = rule.runOnIdle { seen.last() }
-        assertTrue("nothing is known yet", latest())
+        assertEquals("nothing is known yet", opened, latest())
         fake.installed.value = listOf(mine)
-        assertTrue(latest())
+        assertEquals(opened, latest())
         fake.installed.value = listOf(mine.copy(accountAt = 5L, sha256 = "2"))
-        assertTrue("renewed and updated", latest())
+        assertEquals("renewed and updated", opened, latest())
         fake.installed.value = listOf(mine.copy(signedInAt = 2L))
-        assertEquals(false, latest())
+        assertEquals(unknown, latest())
         tester.emulateSavedInstanceStateRestore()
-        assertEquals("the page still belongs to the first one", false, latest())
+        assertEquals("the page still belongs to the first one", unknown, latest())
+    }
+
+    /** 没登录时打开的是大家都能看的，登录以后名字还在 */
+    @Test
+    fun signingInKeepsTheNameOfWhatWasOpen() {
+        val opened = ModPlaylist("a.b", "1", "Charts")
+        fake.installed.value = listOf(fake.mod())
+        var seen: ModPlaylist? = null
+        rule.setContent { seen = rememberStillOpen(opened, "playlist:1", fake.mods) }
+        rule.runOnIdle { assertEquals(opened, seen) }
+        fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 1L))
+        rule.runOnIdle { assertEquals(opened.copy(editable = false), seen) }
     }
 
     @Test
