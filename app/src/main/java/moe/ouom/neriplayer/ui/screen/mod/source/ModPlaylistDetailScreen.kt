@@ -42,11 +42,13 @@ internal fun ModPlaylistDetailScreen(
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
     val owner = rememberModContentOwner(opened.modId, mods)
-    LaunchedEffect(opened, owner) { vm.show(ModBrowseRequest.Songs(opened), owner) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 编号一样的歌单，在另一个账号里可能是别人的。能不能改要听新的回答，删错了找不回来
+    val given = if (rememberSameSignIn(opened.modId, key, mods)) opened else opened.copy(editable = false)
+    LaunchedEffect(given, owner) { vm.show(ModBrowseRequest.Songs(given), owner) }
+    val state = vm.shownTo(owner)
     // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
-    var renamed by remember(opened) { mutableStateOf<ModPlaylist?>(null) }
-    val playlist = (state.playlist ?: opened).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
+    var renamed by remember(given) { mutableStateOf<ModPlaylist?>(null) }
+    val playlist = (state.playlist ?: given).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
     var removing by remember(key) { mutableStateOf<ModSongRemoval?>(null) }
     var deleting by remember(key) { mutableStateOf(false) }
     val context = LocalContext.current

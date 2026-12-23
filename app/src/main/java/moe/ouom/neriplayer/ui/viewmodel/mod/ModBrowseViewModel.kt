@@ -100,6 +100,9 @@ internal class ModBrowseViewModel(
         if (request != null) load(request, page = 1)
     }
 
+    /** 现在的内容不是 [from] 的，等 [show] 换掉 */
+    fun isStale(from: String?): Boolean = owner.differsFrom(from)
+
     fun refresh() {
         state.value.request?.let { load(it, page = 1) }
     }

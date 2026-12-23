@@ -101,6 +101,22 @@ internal fun rememberModContentOwner(modId: String, mods: AppMods): String? {
     return installed?.firstOrNull { it.id == modId }?.contentOwner
 }
 
+/** [key] 那一页打开以后没有换过账号 */
+@Composable
+internal fun rememberSameSignIn(modId: String, key: String, mods: AppMods): Boolean {
+    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
+    val mod = installed?.firstOrNull { it.id == modId } ?: return true
+    val now = "${mod.signIn}"
+    return rememberSaveable(key) { now } == now
+}
+
+/** [owner] 能看的内容。换了账号的那一帧还没轮到 [ModBrowseViewModel.show]，不能先画一下上一个账号的 */
+@Composable
+internal fun ModBrowseViewModel.shownTo(owner: String?): ModBrowseState {
+    val now by state.collectAsStateWithLifecycle()
+    return if (isStale(owner)) ModBrowseState(now.request, loading = true) else now
+}
+
 /** 探索页的一个分区：歌竖着排，其余是一排封面 */
 internal fun LazyListScope.modSection(modId: String, index: Int, section: ModExploreSection, rows: ModSongRows, opener: ModOpener) {
     modSectionHeader(modId, index, section, opener)

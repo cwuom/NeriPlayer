@@ -4,10 +4,9 @@ package moe.ouom.neriplayer.ui.viewmodel.mod
 internal class ModContentOwner {
     private var current: String? = null
 
-    /** 换了时返回 true。[next] 为空表示现在还不知道，不算换 */
-    fun moveTo(next: String?): Boolean {
-        val before = current
-        current = next ?: before
-        return next != null && before != null && next != before
-    }
+    /** 已经取到的不是 [next] 的。[next] 为空表示现在还不知道，不算 */
+    fun differsFrom(next: String?): Boolean = next != null && current != null && next != current
+
+    /** 换了时返回 true */
+    fun moveTo(next: String?): Boolean = differsFrom(next).also { current = next ?: current }
 }
