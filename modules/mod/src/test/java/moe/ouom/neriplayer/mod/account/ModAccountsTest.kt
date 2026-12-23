@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -77,6 +78,7 @@ class ModAccountsTest {
         install("$submit, refresh: async ({ token }) => { renewals++; return { session: { token: token + '-new' } } }", refuseOld)
         signIn()
         val before = manager.find(ID)?.accountAt
+        val content = manager.find(ID)?.contentOwner
         val answers = List(4) { async { search() } }.awaitAll()
         assertEquals("requests that arrive together share one renewal", setOf("""["old-new1"]"""), answers.toSet())
         assertEquals("""{"token":"old-new"}""", harness.vault.sessions[ID])
@@ -84,6 +86,9 @@ class ModAccountsTest {
         assertEquals("a", mod.accountName)
         assertTrue(mod.accountAt > before!!)
         assertFalse(mod.accountExpired)
+        assertEquals("the same account keeps its lists", content, mod.contentOwner)
+        signIn()
+        assertNotEquals("the same name may be somebody else on another server", content, manager.find(ID)!!.contentOwner)
     }
 
     @Test

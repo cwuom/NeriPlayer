@@ -323,7 +323,8 @@ internal class ModTestHarness(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val manager = create().also { mods -> services.installed = { mods.sound.plan.value.chain?.owners.orEmpty() } }
 
-    fun create() = ModManager(
+    /** [load] 为 false 时像刚打开的应用，安装列表还没读 */
+    fun create(load: Boolean = true) = ModManager(
         ModEnvironment(
             directory = directory,
             scope = scope,
@@ -340,7 +341,7 @@ internal class ModTestHarness(
             tunnelled = { tunnelled },
             ports = ports
         )
-    ).apply { load() }
+    ).apply { if (load) load() }
 
     /** 和应用里一样让端口跟着模组走，不调用它就不会真的监听 */
     fun keepServers(manager: ModManager = this.manager) = scope.launch { manager.keepServers() }

@@ -259,7 +259,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val changed = syncOrKeep { syncedStamp = store.bundleStamp }
         loaded.complete(Unit)
         // 更新写好了、新脚本还没说自己有什么，应用就关了。不再启动一次的话，它的标签和页面就一直不在
-        val undeclared = registry.mods.value.filter { it.running && it.contributions == ModContributions() }.map(InstalledMod::id)
+        val undeclared = registry.mods.value.filter(InstalledMod::awaitsStart).map(InstalledMod::id)
         (changed + undeclared).distinct().forEach { id -> scope.launch { activate(id) } }
     }
 
@@ -293,6 +293,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val language = environment.language()
         val stamp = "${environment.bundle.stamp}/$language"
         if (syncedStamp == stamp) return emptyList()
+        store.requireIndex()
         // 上次没做完的话，那时已经换掉的也还没有重新运行
         val before = unsynced ?: registry.mods.value.also { unsynced = it }
         // 菜单标题这类内容由脚本自己按语言给出，清单没变也要重新运行
@@ -306,6 +307,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             registry.change(mod.id) { it.copy(manifest = manifest) }
         }
         environment.bundle.ids.forEach { syncBundled(it, language) }
+        // 先确定列表写好了。只有标记写了进去的话，以后就不会再同步，旧的列表和新的脚本对不上
+        registry.save()
         store.bundleStamp = stamp
         syncedStamp = stamp
         unsynced = null
@@ -490,7 +493,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         withContext(Dispatchers.IO) {
             store.deleteCode(modId)
             effects.forget(modId)
-            registry.put(mod.copy(edited = false, halt = null, haltMessage = "", contributions = ModContributions()))
+            registry.put(mod.copy(edited = false, halt = null, haltMessage = "", contributions = ModContributions(), declaredBy = ""))
             syncBundled(modId, environment.language())
         }
         if (mod.enabled) activate(modId)
@@ -550,6 +553,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             serverHosts = previous?.serverHosts.orEmpty(),
             accountName = previous?.accountName,
             accountAt = previous?.accountAt ?: 0L,
+            signedInAt = previous?.signedInAt ?: 0L,
             accountExpired = previous?.accountExpired == true,
             accountCard = previous?.accountCard ?: ModAccountCard(),
             synced = previous?.synced.orEmpty(),
@@ -895,7 +899,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             // 每次声明都会送来全部内容，只写这次才有的
             val known = registry.find(modId)?.contributions?.let(ModBars::problems).orEmpty()
             (ModBars.problems(contributions) - known.toSet()).forEach { logs.append(modId, 'w', it) }
-            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions)) }
+            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions, declaredBy = it.sha256)) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
@@ -925,9 +929,18 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override fun open(modId: String, target: ModPageTarget) = environment.services.screen.openPage(modId, target)
 
         // 名单有几百 KB，页面在主线程上，不能让它来读
-        override suspend fun glyphs() = if (glyphs.isInitialized()) glyphs.value else withContext(Dispatchers.IO) { glyphs.value }
+        override suspend fun glyphs() = if (glyphs.isInitialized()) glyphs.value else withContext(Dispatchers.IO) { readGlyphs() }
+
+        /** 少几个图标不要紧，页面照样能用 */
+        private fun readGlyphs(): Map<String, ModIcon> = try {
+            glyphs.value
+        } catch (error: IOException) {
+            NPLogger.e("ModManager", "the named icons could not be read", error)
+            emptyMap()
+        }
+
         override fun frames(modId: String, target: ModPageTarget) =
-            PageFrames(store, modId, "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}", scope)
+            PageFrames(store, modId, { "${registry.find(modId)?.contentOwner}/${environment.language()}/${target.page}/${target.params}" }, scope)
     }
 
     private inner class PrivateData : ModPrivateData {

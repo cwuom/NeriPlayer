@@ -41,5 +41,11 @@ class ModArtistViewModelTest {
         assertEquals(page, vm.state.value.page)
         assertNull(vm.state.value.error)
         assertFalse(vm.state.value.loading)
+        vm.show("1/me")
+        assertEquals(page, vm.state.value.page)
+        offline = true
+        vm.show("1/you")
+        assertEquals("what another account saw is gone", ModArtistPage(artist), vm.state.value.page)
+        assertTrue(vm.state.value.error != null)
     }
 }

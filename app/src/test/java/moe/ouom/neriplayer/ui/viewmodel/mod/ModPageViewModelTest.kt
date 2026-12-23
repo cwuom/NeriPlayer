@@ -61,13 +61,36 @@ class ModPageViewModelTest {
     fun aPageLoadsAgainWhenTheModChanges() = run { page ->
         verify(view).renew()
         assertEquals("听歌报告", page.owner)
-        fake.installed.value = listOf(fake.mod().copy(accountName = "me"))
+        fake.installed.value = listOf(fake.mod().copy(accountAt = 5L))
         runCurrent()
         verify(view).renew()
         fake.installed.value = listOf(fake.mod(sha256 = "2"))
         runCurrent()
         verify(view, times(2)).renew()
         assertTrue(page.available)
+    }
+
+    /** 上一个账号的歌单不能留在页面上，新的没载入成功时也一样 */
+    @Test
+    fun anotherAccountStartsFromAnEmptyPage() = run {
+        val mine = fake.mod().copy(accountName = "me", signedInAt = 1L)
+        listOf(mine, mine.copy(accountAt = 9L), mine.copy(signedInAt = 2L), fake.mod()).forEach {
+            fake.installed.value = listOf(it)
+            runCurrent()
+        }
+        verify(view).renew()
+        verify(view, times(3)).renew(emptied = true)
+    }
+
+    /** 弹窗里的内容是脚本刚交上来的，登录以后没有办法再要一次 */
+    @Test
+    fun aDialogKeepsItsContentWhenTheUserSignsIn() = runTest(dispatcher) {
+        ModPageViewModel(fake.link, fake.mods, PageUse.Dialog)
+        runCurrent()
+        fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 1L))
+        runCurrent()
+        verify(view).renew()
+        verify(view, never()).renew(emptied = true)
     }
 
     @Test

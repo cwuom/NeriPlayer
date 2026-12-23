@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.audio
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,6 +101,18 @@ class ModListingsTest {
         assertEquals(first.sections.first().copy(items = ModItems(), more = false), section)
         assertEquals("new", catalog.exploreMore(ID, section.id, section.type, 2).items.albums.single().title)
         assertNull(ModExploreSection.of(JsonObject(mapOf("id" to JsonPrimitive("x")))))
+    }
+
+    /** 系统恢复一个开着的歌单时，安装列表还没读出来 */
+    @Test
+    fun aListAskedForTooEarlyWaitsForTheMods() = runBlocking {
+        val mod = install("explore: async () => [{ title: 'New', items: [{ id: 1, title: 'P' }] }],")
+        harness.waitFor("the index on disk") { folder.root.resolve("index.json").run { exists() && mod.sha256 in readText() } }
+        val restarted = harness.create(load = false)
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { ModCatalog(restarted, FakeLxPlatforms()).explore(ID) }
+        assertTrue("not refused", answer.isActive)
+        restarted.load()
+        assertEquals("New", answer.await().sections.single().title)
     }
 
     @Test
