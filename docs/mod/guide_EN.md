@@ -324,7 +324,7 @@ login: {
 
 The app opens the page in a window of its own and the user signs in there. The mod does not see the password that is typed. It only receives the result at the end:
 
-- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. Only cookies that are valid for the whole site can be read, not those limited to a path. With `network *` you only get the cookies of the host of the sign-in page.
+- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
 - `url` is the address the page ended on, and `userAgent` is the browser identity it used. Some platforms expect later requests to carry the same one.
 - Without `done`, the user taps **Done** at the top right after signing in.
 
@@ -522,6 +522,7 @@ Register tasks at the top level. No permission is needed. A mod can have up to 1
 - Tasks run only while the app is open. They never wake the phone at night. A task that was missed while the app was closed runs once after the app is opened, no matter how many times it was missed.
 - The first run comes after one full interval. If something should happen right away, add a button to the settings.
 - A run may take up to 5 minutes. Split larger work over several runs and keep your place in `neri.storage`.
+- The tasks of one mod run one after the other. If the last run of a task has not finished or is still waiting when the next one is due, the next one is skipped.
 - No user is involved, so a task cannot open dialogs, copy, share, or remove songs from platform accounts. Use `neri.ui.toast` to tell the user something.
 - After a failure the task waits for the next interval. Do not rely on it for anything where timing matters.
 

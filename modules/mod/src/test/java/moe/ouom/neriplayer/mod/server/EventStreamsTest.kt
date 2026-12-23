@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.server
 import java.io.InputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class EventStreamsTest {
@@ -30,6 +31,12 @@ class EventStreamsTest {
         assertNull(streams.join("a", null))
         first.close()
         checkNotNull(streams.join("a", null))
+    }
+
+    @Test
+    fun whoeverIsNoLongerAllowedInHearsNothing() {
+        assertThrows(IllegalStateException::class.java) { streams.join("a", null) { error("the key was renewed") } }
+        assertEquals(0, streams.push("a", "x"))
     }
 
     @Test

@@ -362,6 +362,36 @@ class ModExamplesTest {
     }
 
     @Test
+    fun playlistSyncKeepsASongAsLongAsOneOfItsCounterpartsIsThere() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        val account = host.platforms
+        val local = host.playlists.getValue(1L).apply { clear() }
+        fun same(id: Long) = song.copy(id = id, name = "夜曲", durationMs = 200_000)
+        val night = account.song(3, "夜曲", "周杰伦")
+        account.songs.getValue("6") += listOf(night, account.song(4, "稻香", "周杰伦"))
+        local += listOf(same(11), same(12), song.copy(id = 13, name = "稻香", durationMs = 200_000))
+        choosePair(mod.id)
+        manager.setSetting(mod.id, "removals", JsonPrimitive(true))
+        harness.waitFor("the switch") { runBlocking { manager.settings(mod.id) }["removals"] == JsonPrimitive(true) }
+        val nothing = listOf("toast:歌单同步:两边已经一样了")
+        assertEquals(nothing, sync(mod.id))
+
+        local.removeAt(0)
+        assertEquals("the other one is still there", nothing, sync(mod.id))
+        local[0] = same(14)
+        assertEquals("another version took its place", nothing, sync(mod.id))
+        // 平台那边移出了，手机里同时又加了一首一样的
+        account.songs.getValue("6") -= night
+        account.songs.getValue("5") += night
+        local += same(15)
+        assertEquals("it is about to come back", listOf("add:netease:6:夜曲", "toast:歌单同步:同步好了"), sync(mod.id))
+        local.removeAll { it.name == "夜曲" }
+        assertEquals(listOf("confirm:网易云音乐:歌单 6:夜曲 - 周杰伦", "remove:netease:6:夜曲", "toast:歌单同步:同步好了"), sync(mod.id))
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun playlistSyncTrustsOnlyWhatItReadsBack() = runBlocking {
         val mod = install("playlist-sync.js")
         val host = harness.services

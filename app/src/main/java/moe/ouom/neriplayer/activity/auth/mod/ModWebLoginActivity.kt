@@ -186,8 +186,9 @@ class ModWebLoginActivity : ComponentActivity() {
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             val address = Uri.parse(url)
-            // 只用来找 Cookie，记到网站这一级就够了
-            visited += "${address.scheme}://${address.encodedAuthority}/"
+            // 只用来找 Cookie。有的 Cookie 限定在某个路径下，所以路径也要记，问号后面的用不着
+            visited += "${address.scheme}://${address.encodedAuthority}${address.encodedPath.orEmpty()}"
+            if (visited.size > MAX_VISITED) visited -= visited.first()
             showSite(address.host.orEmpty())
             back.refresh()
         }
@@ -210,6 +211,9 @@ class ModWebLoginActivity : ComponentActivity() {
         const val TAG = "ModWebLogin"
         const val ADDRESS = "address"
         const val VISITED = "visited"
+
+        /** 网页自己就能不停地换地址，不能跟着一直记 */
+        const val MAX_VISITED = 50
         const val PROGRESS_DP = 2
         const val DONE = 100
 

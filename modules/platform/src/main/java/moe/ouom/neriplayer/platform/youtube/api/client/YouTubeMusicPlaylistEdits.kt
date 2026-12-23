@@ -11,7 +11,7 @@ internal const val YOUTUBE_MUSIC_LIKED_PLAYLIST = "LM"
 /** 歌单里的一行。同一首歌加过两遍时 [videoId] 相同，删除要靠 [rowId] */
 internal class YouTubeMusicPlaylistRow(val videoId: String, val rowId: String)
 
-/** 改自己的歌单。[request] 用登录账号发一次请求，不重试 */
+/** 改自己的歌单，一次修改用一个。[request] 用登录账号发一次请求，不重试 */
 internal class YouTubeMusicPlaylistEdits(private val request: suspend (endpoint: String, payload: JSONObject) -> JSONObject) {
     /** 新歌单只有自己看得到 */
     suspend fun create(title: String): String {

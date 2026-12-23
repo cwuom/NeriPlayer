@@ -31,6 +31,7 @@ import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBootstrapConfig
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBrowseResponse
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorBrowseEndpoint
@@ -79,6 +80,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_ERROR_RESPONSE
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_TEXT_RESPONSE_MAX_BYTES
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_WEB_ORIGIN
 import moe.ouom.neriplayer.platform.youtube.api.transport.YouTubePageRedirectException
+import moe.ouom.neriplayer.platform.youtube.api.transport.accountSessionIdentity
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildBootstrapAuthFingerprint
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeInnertubeRequestHeaders
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubePageRequestHeaders
@@ -1548,11 +1550,21 @@ class YouTubeMusicClient(
 
     internal val signedIn: Boolean get() = authRepo.getAuthOnce().hasEffectiveAuth()
 
-    /** 用登录账号向 [endpoint] 发一次请求。写入结果不明时重发会重复，所以不重试，只有读取可以换个连接再来 */
-    internal suspend fun signedInRequest(endpoint: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    /** 用现在登录的账号发请求。一次修改要发好几个，都用同一份，中途换了账号就停下，不会接着改到另一个账号里 */
+    internal fun signedInRequests(): suspend (endpoint: String, payload: JSONObject) -> JSONObject {
+        val account = authRepo.getAuthOnce().accountSessionIdentity()
+        return { endpoint, payload -> signedInRequest(account, endpoint, payload) }
+    }
+
+    /** 写入结果不明时重发会重复，所以不重试，只有读取可以换个连接再来 */
+    private suspend fun signedInRequest(account: String, endpoint: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         if (!signedIn) throw IOException("YouTube Music login is required")
         val client = if (endpoint == "browse") okHttpClient else onceClient
-        postMusicBrowse(authenticatedBootstrap(endpoint), payload, YouTubeMusicLocaleResolver.preferred(), endpoint, client)
+        val bootstrap = authenticatedBootstrap(endpoint)
+        // 核对过的这一份直接拿去发，不再取一次
+        val auth = authRepo.getAuthOnce()
+        if (auth.accountSessionIdentity() != account) throw IOException("YouTube Music account changed")
+        postMusicBrowse(bootstrap, payload, YouTubeMusicLocaleResolver.preferred(), endpoint, client, auth)
     }
 
     private fun postMusicBrowse(
@@ -1560,7 +1572,8 @@ class YouTubeMusicClient(
         payload: JSONObject,
         requestLocale: YouTubeMusicRequestLocale,
         endpoint: String = "browse",
-        client: OkHttpClient = okHttpClient
+        client: OkHttpClient = okHttpClient,
+        auth: YouTubeAuthBundle = authRepo.getAuthOnce()
     ): JSONObject {
         val body = JSONObject().put("context", buildMusicContext(bootstrap, requestLocale))
         val keys = payload.keys()
@@ -1572,7 +1585,8 @@ class YouTubeMusicClient(
         val requestHeaders = buildMusicInnertubeRequestHeaders(
             bootstrap = bootstrap,
             requestLocale = requestLocale,
-            includeVisitorId = false
+            includeVisitorId = false,
+            auth = auth
         )
         return executeJson(
             Request.Builder()
@@ -1679,10 +1693,10 @@ class YouTubeMusicClient(
     private fun buildMusicInnertubeRequestHeaders(
         bootstrap: YouTubeMusicBootstrapConfig,
         requestLocale: YouTubeMusicRequestLocale,
-        includeVisitorId: Boolean
+        includeVisitorId: Boolean,
+        auth: YouTubeAuthBundle = authRepo.getAuthOnce()
     ): Map<String, String> {
-        val auth = authRepo.getAuthOnce().normalized()
-        val headers = auth.buildYouTubeInnertubeRequestHeaders(
+        val headers = auth.normalized().buildYouTubeInnertubeRequestHeaders(
             original = linkedMapOf(
                 "Cookie" to bootstrap.cookieHeader,
                 "User-Agent" to bootstrap.webUserAgent,
