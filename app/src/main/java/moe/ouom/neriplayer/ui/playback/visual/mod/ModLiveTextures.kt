@@ -84,8 +84,8 @@ internal class ModLiveTextures private constructor(private val spectrum: Strip?,
         inline fun show(red: (index: Int) -> Float, green: (index: Int) -> Float) {
             repeat(width) { index ->
                 val at = index * CHANNELS
-                pixels[at] = Half.toHalf(red(index))
-                pixels[at + 1] = Half.toHalf(green(index))
+                pixels[at] = half(red(index))
+                pixels[at + 1] = half(green(index))
                 pixels[at + 3] = OPAQUE
             }
             buffer.rewind()
@@ -109,7 +109,10 @@ internal class ModLiveTextures private constructor(private val spectrum: Strip?,
         private const val FADE = 0.12f
         private const val PEAK_FALL = 0.006f
         private const val SILENT_NANOS = 250_000_000L
-        private val OPAQUE = Half.toHalf(1f)
+        private val OPAQUE = half(1f)
+
+        /** 直接把 [Half.toHalf] 的结果写进数组，lint 会当成转换成了别的类型 */
+        private fun half(value: Float): Short = Half.toHalf(value)
 
         fun of(shader: RuntimeShader, declared: ShaderUniforms): ModLiveTextures? {
             val spectrum = if (SPECTRUM in declared.inputs) Strip(shader, SPECTRUM, BANDS) else null
