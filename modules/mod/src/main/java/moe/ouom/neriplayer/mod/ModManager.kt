@@ -70,6 +70,8 @@ import moe.ouom.neriplayer.mod.sandbox.ModIsolate
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.server.ModServers
+import moe.ouom.neriplayer.mod.sound.ModSound
+import moe.ouom.neriplayer.mod.sound.SoundOperations
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -148,7 +150,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 SongOperations(environment.services, book, attention).all,
                 PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ScreenOperations(environment.services.screen, attention).all,
-                servers.operations
+                servers.operations,
+                SoundOperations { sound }.all
             )
         ),
         events = RuntimeEvents(),
@@ -171,6 +174,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     val appearance: StateFlow<ModAppearance> = combine(registry.mods, effects.stopped, today, ModAppearance::of)
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, ModAppearance.None)
+
+    /** 各个模组的效果链合成的一条。播放器只跟着它走，不需要启动任何模组 */
+    val sound = ModSound(registry.mods, scope, environment.services.sound)
 
     /** 只读一份索引，不启动任何模组。读盘，需在后台线程调用 */
     fun load() {

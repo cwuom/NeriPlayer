@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.mod.broker.ModClosest
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModHostServices
@@ -156,7 +157,9 @@ internal class FakeServices {
     }
 
     val platforms = FakePlatforms(calls)
-    val all = ModHostServices(player, library, screen, platforms)
+    /** 播放器说效果链现在怎么样 */
+    var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
+    val all = ModHostServices(player, library, screen, platforms) { sound }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }

@@ -409,4 +409,17 @@
     <string name="mod_server_renew">更换密钥</string>
     <string name="mod_server_renew_desc">旧地址马上失效，正在连着的也会断开</string>
     <string name="mod_server_renewed">密钥已更换</string>
+    <string name="mod_permission_audio">处理声音</string>
+    <string name="mod_permission_audio_desc">改变音乐听起来的样子，例如低音、混响和压缩。它拿不到声音本身，播放时会多用一点电</string>
+    <string name="mod_sound_title">声音处理</string>
+    <string name="mod_sound_active">正在处理，占用一个处理器核心的 %1$s%%</string>
+    <string name="mod_sound_permission">没有“处理声音”的权限，现在是原来的声音</string>
+    <string name="mod_sound_full">几个模组加起来太多，这个模组的没有放进去</string>
+    <string name="mod_sound_idle">播放音乐时起作用</string>
+    <string name="mod_sound_offload">正在换成可以处理声音的播放方式</string>
+    <string name="mod_sound_usb">USB 独占或比特完美输出时保持原来的声音</string>
+    <string name="mod_sound_cast">正在投放到别的设备，那边的声音处理不了</string>
+    <string name="mod_sound_format">处理不了这首歌的音频格式</string>
+    <string name="mod_sound_overload">太占处理器，已经停下。减少环节以后会再试</string>
+    <string name="mod_sound_unavailable">这台设备上用不了</string>
 </resources>

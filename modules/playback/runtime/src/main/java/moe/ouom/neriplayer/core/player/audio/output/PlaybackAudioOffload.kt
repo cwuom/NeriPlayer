@@ -8,6 +8,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
@@ -83,6 +84,7 @@ internal class PlaybackAudioOffload(
             listenTogetherPlaybackRate = runtimeSession.playbackSoundOwner.listenTogetherSyncRate,
             offloadStallFallbackActive = engine.audioOffloadStallFallbackActive,
             karaokeActive = Karaoke.needsPcm,
+            audioChainActive = AudioChain.needsPcm,
         )
         val requiresPcmProcessing = pcmRequirements.isNotEmpty()
         if (!engine.recordPcmAudioProcessingRequirement(requiresPcmProcessing)) return

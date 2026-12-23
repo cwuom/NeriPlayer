@@ -23,9 +23,9 @@ import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径` 或钩子的名字 */
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径`、`audio.chain` 或钩子的名字 */
 class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
-    enum class Kind { Source, Menu, Button, Task, Hook, Event, Server }
+    enum class Kind { Source, Menu, Button, Task, Sound, Hook, Event, Server }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
@@ -61,6 +61,7 @@ class ModTrials(
                 .map { ModTrial("button.${it.key}", it.title, ModTrial.Kind.Button) } +
             declared.tasks.map { ModTrial("task.${it.id}", it.id, ModTrial.Kind.Task) } +
             declared.server?.routes?.ifEmpty { listOf("GET /") }.orEmpty().map { ModTrial("server.$it", it, ModTrial.Kind.Server) } +
+            listOf(ModTrial(SOUND, SOUND, ModTrial.Kind.Sound)).filter { declared.audio.isNotEmpty() } +
             declared.hooks.map { ModTrial(it, it, ModTrial.Kind.Hook) } +
             declared.events.filter { ModHook.find(it) != null }.map { ModTrial(it, it, ModTrial.Kind.Event) }
     }
@@ -102,6 +103,8 @@ class ModTrials(
         return try {
             val answer = when (trial.kind) {
                 ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
+                // 只算给人看，正在响的声音不受影响
+                ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
                 ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
                 else -> {
                     val song = chosen(modId, given) ?: playing ?: sampleSong
@@ -186,6 +189,7 @@ class ModTrials(
 
     private companion object {
         val SOURCE_METHODS = listOf("search", "url", "lyric", "explore", "playlists", "playlist")
+        const val SOUND = "audio.chain"
         val SHADER_POSITION = Regex("""error: (\d+)""")
         val sampleSong = SongItem(
             id = 1L, name = "Sample", artist = "NeriPlayer", album = "", albumId = 0L, durationMs = 180_000L, coverUrl = null,

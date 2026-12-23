@@ -49,6 +49,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
+import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
+import moe.ouom.neriplayer.core.player.audio.chain.AudioChainSink
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
@@ -194,7 +196,8 @@ class ReactiveRenderersFactory(
         )
         usbExclusiveAudioSink = usbSink
         val effectsSink = AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
-        return ReplayGainTagAudioSink(KaraokeAudioSink(effectsSink, KaraokeRuntime))
+        val chainSink = AudioChainSink(effectsSink, AudioChain.link, usbNativeOutputActive = usbSink::isNativeOutputActive)
+        return ReplayGainTagAudioSink(KaraokeAudioSink(chainSink, KaraokeRuntime))
     }
 }
 

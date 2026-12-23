@@ -16,12 +16,15 @@ declare namespace Neri {
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
-    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
+    | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
+    | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
+    | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
 
   /** 写在清单里的 @permission */
   type Permission =
     | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
-    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
+    | 'playback.modify' | 'audio.effects' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
 
@@ -325,6 +328,72 @@ declare namespace Neri {
     /** 同一网络里的设备用的地址，没有开给它们或者没有连上网络时是 null */
     lan: string | null
     problem: 'invalid' | 'reserved' | 'in-use' | 'failed' | null
+  }
+
+  /** 每种环节都能写的内容 */
+  interface AudioNodeBase {
+    /** 之后用 neri.audio.set 改它时的名字，不写时是种类加序号，例如 reverb3 */
+    id?: string
+    /** 0 是原来的声音，1 是全部处理过的。reverb 默认 0.25，delay 0.3，chorus 0.5，其余是 1 */
+    mix?: number
+    /** false 时声音原样通过 */
+    enabled?: boolean
+  }
+
+  /** 每种环节的参数。频率是 Hz，增益是 dB，时间是毫秒（混响的 decay 是秒）。超出范围的会被收回来 */
+  interface AudioNodeParams {
+    /** -60 到 12，-60 是静音 */
+    gain: { gain?: number }
+    /** frequency 10 到 22000，q 0.1 到 18，gain -24 到 18 */
+    peak: { frequency?: number; q?: number; gain?: number }
+    lowshelf: { frequency?: number; q?: number; gain?: number }
+    highshelf: { frequency?: number; q?: number; gain?: number }
+    lowpass: { frequency?: number; q?: number }
+    highpass: { frequency?: number; q?: number }
+    bandpass: { frequency?: number; q?: number }
+    notch: { frequency?: number; q?: number }
+    /** time 1 到 1000，feedback 0 到 0.9，tone 是回声里保留的最高频率 */
+    delay: { time?: number; feedback?: number; tone?: number; pingpong?: boolean }
+    /** rate 0.02 到 10，depth 0 到 10，delay 0.5 到 30，feedback 0 到 0.9 */
+    chorus: { rate?: number; depth?: number; delay?: number; feedback?: number }
+    /** decay 0.1 到 10 秒，size、damping、width 0 到 1，predelay 0 到 200 */
+    reverb: { decay?: number; size?: number; damping?: number; predelay?: number; width?: number }
+    /** threshold -60 到 0，ratio 1 到 20，attack 0.1 到 200，release 5 到 2000，knee 0 到 24，makeup 0 到 12 */
+    compressor: { threshold?: number; ratio?: number; attack?: number; release?: number; knee?: number; makeup?: number }
+    /** ceiling -24 到 0，release 5 到 1000 */
+    limiter: { ceiling?: number; release?: number }
+    /** 0 到 24 */
+    saturation: { drive?: number }
+    /** rate 0.05 到 20，depth 和 spread 0 到 1 */
+    tremolo: { rate?: number; depth?: number; spread?: number }
+    /** width 0 到 2，1 不变。monoBelow 0 到 300，低于它的声音变成单声道 */
+    width: { width?: number; monoBelow?: number }
+    /** -1 是左，1 是右。balance 只调小另一边，pan 会把另一边的声音移过来 */
+    balance: { position?: number }
+    pan: { position?: number }
+    /** 左输出 = ll×左 + lr×右，右输出 = rl×左 + rr×右，-1 到 1。mode 是现成的混法 */
+    channels: { mode?: 'mono' | 'swap' | 'left' | 'right' | 'side'; ll?: number; lr?: number; rl?: number; rr?: number }
+    /** 0 到 1 */
+    crossfeed: { amount?: number }
+  }
+
+  type AudioNodeType = keyof AudioNodeParams
+
+  type AudioNode = { [K in AudioNodeType]: { type: K } & AudioNodeBase & AudioNodeParams[K] }[AudioNodeType]
+
+  /** 效果链现在怎么样 */
+  interface AudioState {
+    active: boolean
+    /** 没有起作用的原因，起作用时是 null */
+    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
+    /** 占用一个处理器核心的百分之几 */
+    cpu: number
+    /** 最后的保护压低了多少 dB */
+    reduction: number
+    /** 每个环节实际使用的参数 */
+    nodes: { id: string; type: AudioNodeType; enabled: boolean; mix: number; [param: string]: Json }[]
+    /** 超出范围被改掉的参数 */
+    notes?: string[]
   }
 
   /** 用户的本地歌单 */
@@ -678,6 +747,15 @@ declare namespace Neri {
       /** next 为 true 时排在正在播放的后面，否则加到最后。返回加进去的数量 */
       enqueue(songs: Songs, options?: { next?: boolean }): Promise<number>
       skipTo(index: number): Promise<void>
+    }
+    /** 处理正在播放的声音，由应用在底层计算 */
+    readonly audio: {
+      /** 声明一条效果链，最多 16 个环节，其中混响最多 2 个。重启以后仍然有效 */
+      chain(nodes: AudioNode[] | AudioNode): void
+      /** 平滑地改一个环节，不保存 */
+      set(id: string, params: { [param: string]: number | boolean | string | undefined }): Promise<void>
+      clear(): void
+      state(): Promise<AudioState>
     }
     /** 用户的本地歌单。不能删除歌单 */
     readonly library: {

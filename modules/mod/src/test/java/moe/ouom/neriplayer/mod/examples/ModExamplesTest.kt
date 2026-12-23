@@ -111,6 +111,24 @@ class ModExamplesTest {
     }
 
     @Test
+    fun nightListeningFollowsItsSettingsAndComparesWithTheOriginal() = runBlocking {
+        val mod = install("night-listening.js")
+        fun nodes() = manager.sound.plan.value.chain?.nodes.orEmpty().associateBy { it.id }
+        harness.waitFor("the chain") { nodes().size == 4 }
+        assertEquals(listOf("bass", "even", "room", "speakers"), nodes().keys.toList())
+        assertEquals(-5f, nodes().getValue("bass").values[2])
+        manager.setSetting(mod.id, "room", JsonPrimitive("hall"))
+        manager.setSetting(mod.id, "headphones", JsonPrimitive(false))
+        harness.waitFor("the hall") { nodes()["room"]?.mix == 0.18f && nodes()["speakers"]?.enabled == false }
+        click(mod.id, "compare")
+        harness.waitFor("the original sound") { nodes().values.none { it.enabled } }
+        click(mod.id, "compare")
+        harness.waitFor("the effects without the switch the user turned off") { nodes().values.map { it.enabled } == listOf(true, true, true, false) }
+        assertEquals(listOf("toast:夜间聆听:正在听原声", "toast:夜间聆听:正在听夜间效果"), harness.services.calls.toList())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun templateRemembersSongsAndSurvivesMissingPermissions() = runBlocking {
         val mod = install("safe-template.js")
         click(mod.id, "remember")
@@ -389,6 +407,7 @@ class ModExamplesTest {
             ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
             ModPermission.Account to "login:", ModPermission.PlayerRead to "player.",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
+            ModPermission.AudioEffects to "neri.audio.chain",
             ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",

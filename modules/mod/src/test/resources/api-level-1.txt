@@ -64,6 +64,11 @@ neri.player.setSpeed
 neri.player.playSongs
 neri.player.enqueue
 neri.player.skipTo
+neri.audio
+neri.audio.chain
+neri.audio.set
+neri.audio.clear
+neri.audio.state
 neri.library
 neri.library.playlists
 neri.library.songs
@@ -166,6 +171,27 @@ feature bytes
 feature zlib
 feature url
 feature server
+feature audio.chain
+feature audio.gain
+feature audio.peak
+feature audio.lowshelf
+feature audio.highshelf
+feature audio.lowpass
+feature audio.highpass
+feature audio.bandpass
+feature audio.notch
+feature audio.delay
+feature audio.chorus
+feature audio.reverb
+feature audio.compressor
+feature audio.limiter
+feature audio.saturation
+feature audio.tremolo
+feature audio.width
+feature audio.balance
+feature audio.pan
+feature audio.channels
+feature audio.crossfeed
 
 permission network
 permission network.lan
@@ -175,6 +201,7 @@ permission account
 permission player.read
 permission player.control
 permission playback.modify
+permission audio.effects
 permission lyrics.modify
 permission search.modify
 permission lists.modify

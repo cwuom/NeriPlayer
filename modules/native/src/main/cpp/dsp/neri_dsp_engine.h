@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/neri_dsp_pcm.h"
 #include "dsp/neri_dsp_stages.h"
 
 #include <array>
@@ -8,14 +9,6 @@
 #include <vector>
 
 namespace neri::dsp {
-
-// 与 Android AudioFormat 编码常量一致
-enum PcmEncoding : int {
-    kEncodingPcm16 = 2,
-    kEncodingPcmFloat = 4,
-    kEncodingPcm24 = 21,
-    kEncodingPcm32 = 22,
-};
 
 enum ActiveStage : int {
     kStageEqualizer = 1 << 0,
@@ -77,9 +70,7 @@ private:
     bool blockFinite(int frames) const;
     void decode(const uint8_t* input, int frames);
     void encode(uint8_t* output, int frames, bool ditherAllowed);
-    float readSample(const uint8_t* source) const;
     void writeSample(uint8_t* target, float value, int channel, bool ditherAllowed);
-    float triangularDither();
     int computeActiveMask() const;
 
     std::array<float, kParamCount> params_{};
@@ -118,7 +109,7 @@ private:
     std::vector<float> dryLeft_;
     std::vector<float> dryRight_;
     std::vector<float> mid_;
-    uint32_t ditherSeed_ = 0x9e3779b9u;
+    TriangularDither dither_;
     std::array<float, 2> shapingError_{};
     EngineStats stats_;
 };

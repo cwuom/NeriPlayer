@@ -3,12 +3,22 @@ package moe.ouom.neriplayer.mod.broker
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
-class ModHostServices(val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms) {
+class ModHostServices(
+    val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms,
+    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }
+) {
     /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
     internal suspend fun everySong(): List<SongItem> =
         player.queue().songs + library.playlists().flatMap { library.songs(it.id).orEmpty() }
+}
+
+/** 播放器里真正处理声音的那一段，模组只能问它现在怎么样 */
+fun interface ModSoundOutput {
+    fun status(): AudioChainStatus
 }
 
 /** [id] 是交给模组的名字 */

@@ -454,6 +454,36 @@
    ]
   },
   {
+   "name": "audio",
+   "title": "{{声音|Sound}}",
+   "about": "{{给正在播放的声音加均衡、混响、压缩和声场，由应用在底层计算|Tone, reverb, dynamics and stereo for the sound that is playing, computed natively by the app}}",
+   "topics": [
+    {
+     "name": "neri.audio.chain",
+     "more": "{{声音按数组的顺序经过每个环节，一个模组最多 16 个，其中混响最多 2 个。没写的参数用默认值，超出范围的会被收回来，试运行 audio.chain 能看到实际的数字和频率响应。每个环节都能写 mix（效果占多少）和 enabled。声明会保存下来，重启以后不启动脚本也有效；停用模组或关掉权限马上恢复。再调用一次就换成新的，种类和顺序不变时平滑过渡。最后总有一道保护，不会突然很响或破音。|The sound passes through the nodes in order. A mod may use 16 of them, at most 2 reverbs. Parameters left out take their defaults and values out of range are pulled back. Try audio.chain to see the real numbers and the frequency response. Every node takes mix, how much of the effect is heard, and enabled. The declaration is kept, so it works after a restart without starting the script, and ends as soon as the mod or the permission is turned off. Call it again to replace it. With the same kinds in the same order it glides. A final protection keeps the sound from suddenly getting very loud or clipping.}}",
+     "code": "function apply() {\n  neri.audio.chain([\n    { type: 'highpass', frequency: 30 },\n    { type: 'lowshelf', id: 'bass', frequency: 110, gain: neri.settings.get('bass') },\n    { type: 'peak', frequency: 3000, q: 0.8, gain: -2 },\n    { type: 'compressor', threshold: -26, ratio: 2.5, makeup: 3 },\n    { type: 'reverb', id: 'room', decay: 1.2, size: 0.4, mix: 0.15 },\n  ])\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"bass\",\"type\":\"slider\",\"title\":\"{{低音|Bass}}\",\"min\":-6,\"max\":9,\"step\":0.5,\"default\":3}"
+     ]
+    },
+    {
+     "name": "neri.audio.set",
+     "more": "{{在几十毫秒里滑到新的数字，不会有爆音，适合跟着歌曲或菜单变化。只改正在响的，不保存：脚本下次启动会回到 chain 声明的样子，要长期保留就存进 neri.storage 再写进 chain。没有权限时会出错。|Glides to the new numbers within some tens of milliseconds without clicks, good for following the song or a menu. It only changes the live sound and is not saved: the next start of the script goes back to what chain declared. To keep a change, store it with neri.storage and put it into chain. Fails without the permission.}}",
+     "code": "neri.audio.chain([{ type: 'reverb', id: 'room', decay: 2.5, mix: 0 }])\n\nneri.menu({\n  id: 'hall',\n  title: '{{大厅混响|Concert hall}}',\n  onClick: async () => {\n    await neri.audio.set('room', { mix: 0.35 })\n    neri.ui.toast('{{已打开混响|Reverb is on}}')\n  },\n})"
+    },
+    {
+     "name": "neri.audio.clear",
+     "more": "{{和 chain([]) 一样。没有模组处理声音时，这一段完全不运行，也不影响省电的硬件解码。|The same as chain([]). While no mod shapes the sound this stage does not run at all, and power-saving hardware decoding stays available.}}",
+     "code": "neri.audio.chain([{ type: 'crossfeed', amount: 0.4 }])\n\nneri.menu({\n  id: 'plain',\n  title: '{{恢复原声|Original sound}}',\n  onClick: () => neri.audio.clear(),\n})"
+    },
+    {
+     "name": "neri.audio.state",
+     "more": "{{reason 是没有起作用的原因：none 没有声明，permission 没有权限，full 几个模组加起来太多，idle 没有在播放，offload 声音还由芯片直接解码、马上会换过来，usb 正在用 USB 独占或比特完美输出，cast 正在投放，format 这种格式处理不了，overload 太占处理器已经关掉，unavailable 设备不支持。|reason says why it is not working: none nothing declared, permission not granted, full too many nodes from all mods, idle nothing is playing, offload the chip still decodes by itself and will change over soon, usb exclusive or bit-perfect USB output, cast playing on another device, format cannot be handled, overload switched off because it took too much processor time, unavailable on this device.}}",
+     "code": "neri.audio.chain([{ type: 'width', width: 1.3, monoBelow: 120 }])\n\nneri.menu({\n  id: 'check',\n  title: '{{声音效果怎么样了|Check the sound effects}}',\n  onClick: async () => {\n    const { active, reason, cpu } = await neri.audio.state()\n    neri.ui.toast(active ? `{{正在处理|Working}}, ${cpu.toFixed(1)}%` : `{{没有起作用|Not working}}: ${reason}`)\n  },\n})"
+    }
+   ]
+  },
+  {
    "name": "library",
    "title": "{{歌单和收藏|Playlists and favorites}}",
    "about": "{{读取用户的本地歌单，新建歌单，添加、移出和收藏|Read the user's local playlists, create new ones, add, remove and favorite songs}}",
@@ -1034,6 +1064,9 @@
     },
     {
      "name": "@permission playback.modify"
+    },
+    {
+     "name": "@permission audio.effects"
     },
     {
      "name": "@permission lyrics.modify"

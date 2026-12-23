@@ -18,6 +18,7 @@ data class ModContributions(
     val menu: List<ModMenuItem> = emptyList(),
     val tasks: List<ModTask> = emptyList(),
     val server: ModServerSpec? = null,
+    val audio: List<ModSoundNode> = emptyList(),
     val ui: ModUiContributions = ModUiContributions()
 )
 
@@ -39,6 +40,10 @@ data class ModServerSpec(
     val origins: List<String> = emptyList(),
     val routes: List<String> = emptyList()
 )
+
+/** 效果链里的一环。[values] 是脚本写了的参数，`mix` 和 `enabled` 也在里面，没写的用默认值 */
+@Serializable
+data class ModSoundNode(val id: String, val type: String, val values: Map<String, Float> = emptyMap())
 
 @Serializable
 data class ModSourceSpec(

@@ -65,6 +65,7 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
     }
     mod.contributions.server?.let { server -> modCard("server") { ModServerCard(mod, server) } }
+    if (mod.contributions.audio.isNotEmpty() && mod.switchedOn) modCard("sound") { ModSoundRow(mod.id) }
     modCard("permissions") { ModPermissions(mod, state) }
     modCard("actions") { ModActions(mod, state) }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ForkRight
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lock
@@ -175,6 +176,7 @@ private fun groupIcon(name: String): ImageVector = when (name) {
     "menu" -> Icons.Outlined.MoreHoriz
     "looks" -> Icons.Outlined.Palette
     "player" -> Icons.Outlined.PlayCircle
+    "audio" -> Icons.Outlined.GraphicEq
     "library" -> Icons.AutoMirrored.Outlined.QueueMusic
     "settings" -> Icons.Outlined.Tune
     "network" -> Icons.Outlined.Language

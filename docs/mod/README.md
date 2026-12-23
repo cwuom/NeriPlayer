@@ -12,6 +12,7 @@
 | [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
 | [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
+| [声音处理](./audio-effects.md) | 效果链的全部环节和参数、顺序、限制、什么时候不起作用 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
 | [neri-mod.d.ts](./neri-mod.d.ts) | 编辑器补全用的类型声明 |
@@ -77,6 +78,7 @@ neri.menu({
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
 | [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
+| [night-listening.js](./examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
 
 ## 模组能做什么
 
@@ -98,6 +100,7 @@ neri.menu({
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |
 | 开放一个端口，让浏览器、快捷指令和其他设备访问 | [`neri.server.listen`](./server.md) | `server`，开给局域网时加 `server.lan` |
+| 改变声音：低音、混响、压缩、声场、回声 | [`neri.audio`](./audio-effects.md) | `audio.effects` |
 | 读取和整理本地歌单、收藏 | `neri.library` | `library.read`、`library.write` |
 | 读取用户在内置平台账号里的歌单，搜索，找同一首歌 | `neri.platform` | `platform.read` |
 | 往这些账号里建歌单、加歌、点喜欢，在平台之间同步 | `neri.platform` | `platform.write` |

@@ -409,4 +409,17 @@
     <string name="mod_server_renew">Renew the key</string>
     <string name="mod_server_renew_desc">Old addresses stop working at once and open connections are closed</string>
     <string name="mod_server_renewed">The key was renewed</string>
+    <string name="mod_permission_audio">Shape the sound</string>
+    <string name="mod_permission_audio_desc">Changes how music sounds, such as bass, reverb and dynamics. It never receives the audio itself, and playing uses a little more power</string>
+    <string name="mod_sound_title">Sound effects</string>
+    <string name="mod_sound_active">Working, uses %1$s%% of one processor core</string>
+    <string name="mod_sound_permission">Not allowed to shape the sound, so it is left alone</string>
+    <string name="mod_sound_full">All mods together ask for too much, so this one was left out</string>
+    <string name="mod_sound_idle">Works while music is playing</string>
+    <string name="mod_sound_offload">Changing to a kind of playback that can be processed</string>
+    <string name="mod_sound_usb">Exclusive or bit-perfect USB output keeps the original sound</string>
+    <string name="mod_sound_cast">Playing on another device, where the sound cannot be processed</string>
+    <string name="mod_sound_format">The audio format of this song cannot be processed</string>
+    <string name="mod_sound_overload">Stopped because it took too much processor time. It tries again when the chain changes</string>
+    <string name="mod_sound_unavailable">Not available on this device</string>
 </resources>

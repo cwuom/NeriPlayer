@@ -41,6 +41,7 @@ Permissions marked "High" are not ticked for the user at install time.
 | `platform.read` | High | Read the playlists the user created in accounts on the built-in platforms and the songs in them, and search there. It never gets the sign-in details | `neri.platform` throws an error |
 | `platform.write` | High | Create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. Removing songs and taking back likes only works after the user tapped the mod, and the app asks every time | The matching calls throw an error |
 | `playback.modify` | High | Swap the stream address for another one before playback, skip songs, choose the next one and rearrange the queue | The hooks are not called |
+| `audio.effects` | Medium | Change the sound that is playing. It can only say which effects it wants and never receives the audio. A final protection keeps the sound from suddenly getting very loud | The sound stays as it is, `neri.audio.set()` throws an error |
 | `lyrics.modify` | Low | Change lyrics | The hook is not called |
 | `search.modify` | Medium | See search terms, change what is searched, filter and sort results | The hooks are not called |
 | `lists.modify` | Medium | See what is in the playlists and recommendations the user opens, and hide, reorder or relabel items. Saved playlists stay as they are | The hooks are not called |

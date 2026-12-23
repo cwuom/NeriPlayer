@@ -944,6 +944,7 @@ try {
 | Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name |
 | Scheduled tasks | 10, every 0.5 to 720 hours |
 | Sign-in | 80 characters for the account name, 65536 for a renewed `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
+| [Sound effects](./audio-effects_EN.md) | 16 nodes per mod, 2 of them reverbs, and 32 nodes for all mods together |
 | Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
 

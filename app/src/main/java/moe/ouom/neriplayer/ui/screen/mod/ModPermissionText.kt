@@ -26,6 +26,7 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
         text(CoreCommonR.string.mod_permission_player_control, CoreCommonR.string.mod_permission_player_control_desc)
     ModPermission.PlaybackModify ->
         text(CoreCommonR.string.mod_permission_playback, CoreCommonR.string.mod_permission_playback_desc)
+    ModPermission.AudioEffects -> text(CoreCommonR.string.mod_permission_audio, CoreCommonR.string.mod_permission_audio_desc)
     ModPermission.LyricsModify -> text(CoreCommonR.string.mod_permission_lyrics, CoreCommonR.string.mod_permission_lyrics_desc)
     ModPermission.SearchModify -> text(CoreCommonR.string.mod_permission_search, CoreCommonR.string.mod_permission_search_desc)
     ModPermission.ListsModify -> text(CoreCommonR.string.mod_permission_lists, CoreCommonR.string.mod_permission_lists_desc)

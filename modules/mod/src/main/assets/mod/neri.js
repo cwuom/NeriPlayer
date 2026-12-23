@@ -20,11 +20,22 @@
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
   ]
   const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore', 'create', 'add', 'remove']
+  // 每种声音环节能写的参数，与应用里的 AudioNodeKind 一致
+  const AUDIO_NODES = {
+    gain: ['gain'], peak: ['frequency', 'q', 'gain'], lowshelf: ['frequency', 'q', 'gain'], highshelf: ['frequency', 'q', 'gain'],
+    lowpass: ['frequency', 'q'], highpass: ['frequency', 'q'], bandpass: ['frequency', 'q'], notch: ['frequency', 'q'],
+    delay: ['time', 'feedback', 'tone', 'pingpong'], chorus: ['rate', 'depth', 'delay', 'feedback'],
+    reverb: ['decay', 'size', 'damping', 'predelay', 'width'],
+    compressor: ['threshold', 'ratio', 'attack', 'release', 'knee', 'makeup'], limiter: ['ceiling', 'release'], saturation: ['drive'],
+    tremolo: ['rate', 'depth', 'spread'], width: ['width', 'monoBelow'], balance: ['position'], pan: ['position'],
+    channels: ['ll', 'lr', 'rl', 'rr'], crossfeed: ['amount'],
+  }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
+    'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
   ])
 
   const listeners = new Map()
@@ -35,6 +46,7 @@
   const settings = { ...boot.settings }
   const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
+  let sound = []
   let started = false
 
   // ---------- 声明的内容汇总成一份快照交给应用，应用冷启动时直接用快照，不需要先运行脚本 ----------
@@ -50,6 +62,7 @@
     menu: [...menu.values()],
     tasks: [...tasks].map(([id, hours]) => ({ id, hours })),
     server,
+    audio: sound,
     ui,
   })
   let publishing = false
@@ -421,6 +434,61 @@
     publish()
   }
 
+  // ---------- 声音处理 ----------
+  // 脚本只说要什么，声音由应用在播放线程上算。chain 声明的内容随快照保存，set 只改正在响的
+  const MAX_NODES = 16
+  const MAX_REVERBS = 2
+  const MIXES = {
+    mono: [0.5, 0.5, 0.5, 0.5], swap: [0, 1, 1, 0], left: [1, 0, 1, 0], right: [0, 1, 0, 1], side: [0.5, -0.5, 0.5, -0.5],
+  }
+  const soundValues = (type, { mode, ...given }, what) => {
+    if (mode != null && (type !== 'channels' || !MIXES[mode])) throw new TypeError(`${what}: unknown mode ${mode}, use ${Object.keys(MIXES).join(', ')}`)
+    const names = [...AUDIO_NODES[type], 'mix', 'enabled']
+    const values = mode == null ? {} : Object.fromEntries(MIXES[mode].map((value, index) => [names[index], value]))
+    for (const [name, value] of Object.entries(given)) {
+      if (!names.includes(name)) throw new TypeError(`${what}: unknown parameter ${name}, ${type} takes ${names.join(', ')}`)
+      if (value == null) continue
+      const number = typeof value === 'boolean' && name !== 'enabled' && name !== 'pingpong' ? NaN : Number(value)
+      if (!Number.isFinite(Math.fround(number))) throw new TypeError(`${what}: ${name} must be a number`)
+      values[name] = number
+    }
+    return values
+  }
+  const soundNode = ({ type, id, ...given }, index) => {
+    if (!Object.hasOwn(AUDIO_NODES, type)) throw new TypeError(`unknown audio node: ${type}, use ${Object.keys(AUDIO_NODES).join(', ')}`)
+    const name = id == null ? `${type}${index + 1}` : requireText(id, 'audio node id')
+    return { id: name, type, values: soundValues(type, given, name) }
+  }
+  let tuned = {}
+  let tunedAt = 0
+  let tuning = null
+  // 同一轮里改几次只送一次，时间越晚的越算数
+  const sendTuned = () => {
+    tuning ??= Promise.resolve().then(() => {
+      tuning = null
+      tunedAt = Math.max(tunedAt + 1, Date.now())
+      return call('audio.set', { at: tunedAt, nodes: tuned })
+    })
+    return tuning
+  }
+  const setChain = (nodes) => {
+    const next = [nodes ?? []].flat().map(soundNode)
+    if (next.length > MAX_NODES) throw new RangeError(`an audio chain takes at most ${MAX_NODES} nodes`)
+    if (next.filter(({ type }) => type === 'reverb').length > MAX_REVERBS) throw new RangeError(`an audio chain takes at most ${MAX_REVERBS} reverbs`)
+    if (new Set(next.map(({ id }) => id)).size < next.length) throw new TypeError('audio node ids must be different')
+    sound = next
+    tuned = {}
+    publish()
+    // 之前临时改过的不再算数；没有权限时声明本来就不生效，不用再报一次
+    sendTuned().catch(() => {})
+  }
+  const tuneNode = (id, params) => {
+    const node = sound.find((each) => each.id === id)
+    if (!node) throw new TypeError(`there is no audio node ${id}, the chain has ${sound.map((each) => each.id).join(', ') || 'nothing'}`)
+    tuned = { ...tuned, [id]: { ...tuned[id], ...soundValues(node.type, { ...params }, id) } }
+    return sendTuned()
+  }
+
   // ---------- 网络 ----------
   const fetch = async (url, options = {}) => {
     const message = {
@@ -559,6 +627,13 @@
       playSongs: (songs, index = 0) => call('player.playSongs', { songs: listOf(songs), index: Math.trunc(Number(index)) }),
       enqueue: (songs, options = {}) => call('player.enqueue', { songs: listOf(songs), next: options.next === true }),
       skipTo: (index) => call('player.skipTo', { index: Math.trunc(Number(index)) }),
+    },
+    audio: {
+      chain: setChain,
+      set: tuneNode,
+      clear: () => setChain([]),
+      /** { active, reason, cpu, reduction, nodes }，reason 说明为什么现在没有起作用 */
+      state: () => call('audio.state'),
     },
     library: {
       playlists: () => call('library.playlists'),

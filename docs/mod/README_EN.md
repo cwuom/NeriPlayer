@@ -12,6 +12,7 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
+| [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
@@ -77,6 +78,7 @@ The mods that come with the app are written with the same API, and [their source
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 | [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
+| [night-listening.js](./examples/night-listening.js) | Sound effects: clear at low volume, with bass, compression, reverb and crossfeed, and a comparison with the original | Shape the sound, Add menu items, Show messages |
 
 ## What a mod can do
 
@@ -98,6 +100,7 @@ The mods that come with the app are written with the same API, and [their source
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |
 | Open a port for browsers, shortcuts and other devices | [`neri.server.listen`](./server_EN.md) | `server`, plus `server.lan` for the local network |
+| Change the sound: bass, reverb, compression, stereo width, echoes | [`neri.audio`](./audio-effects_EN.md) | `audio.effects` |
 | Read and tidy local playlists and favorites | `neri.library` | `library.read`, `library.write` |
 | Read the user's playlists on the built-in platforms, search there, find the same song | `neri.platform` | `platform.read` |
 | Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |

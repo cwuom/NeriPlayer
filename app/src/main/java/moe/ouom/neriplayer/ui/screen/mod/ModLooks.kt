@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -79,6 +80,7 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.PlayerRead -> Icons.Outlined.Equalizer
     ModPermission.PlayerControl -> Icons.Outlined.PlayCircle
     ModPermission.PlaybackModify -> Icons.Outlined.SwapHoriz
+    ModPermission.AudioEffects -> Icons.Outlined.GraphicEq
     ModPermission.LyricsModify -> Icons.Outlined.Lyrics
     ModPermission.SearchModify -> Icons.Outlined.ManageSearch
     ModPermission.ListsModify -> Icons.AutoMirrored.Outlined.Sort
@@ -108,7 +110,7 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
-    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu,
+    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
 )
 

@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -64,7 +65,7 @@ class AppMods internal constructor(
         ModHost(
             appVersion = BuildConfig.VERSION_NAME,
             language = { appLanguageTag(context) },
-            services = ModHostServices(PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts)),
+            services = ModHostServices(PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts), AudioChain::status),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
             tunnelled = { isVpnActive(context) },
@@ -90,6 +91,7 @@ class AppMods internal constructor(
         scope.launch { manager.keepTasks() }
         scope.launch { manager.keepServers() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
+        scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
