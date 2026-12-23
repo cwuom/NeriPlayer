@@ -17,13 +17,14 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
  * 模组只能用应用给过它的歌、内置平台的歌和自己音源的歌，编不出一个本地路径来
  */
 class ModSongBook(private val rebuild: (ListenTogetherTrack) -> SongItem) {
-    private val known: MutableMap<String, SongItem> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, SongItem>(INITIAL, LOAD, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SongItem>?) = size > MAX_KNOWN
-        }
-    )
+    private val known = recent<String, SongItem>()
 
-    fun describe(song: SongItem): JsonObject = ModSongs.describe(song).also { known[key(it)] = song }
+    /** 按脚本给的内容还原出来的歌。歌名是脚本写的，不能顶替应用自己知道的那一首，不然别的模组也会看到它 */
+    private val scripted = recent<SongItem, Unit>()
+
+    fun describe(song: SongItem): JsonObject = ModSongs.describe(song).also {
+        if (scripted.isEmpty() || song !in scripted) known[key(it)] = song
+    }
 
     fun describe(songs: List<SongItem>): JsonArray = JsonArray(songs.map(::describe))
 
@@ -33,7 +34,9 @@ class ModSongBook(private val rebuild: (ListenTogetherTrack) -> SongItem) {
      */
     internal suspend fun find(mod: InstalledMod, values: List<JsonElement>, fallback: suspend () -> List<SongItem>): List<SongItem> {
         val wanted = values.filterIsInstance<JsonObject>()
-        val found = wanted.map { direct(mod, it) ?: ModSongs.platformTrack(mod, it)?.let(rebuild) }
+        val found = wanted.map { value ->
+            direct(mod, value) ?: ModSongs.platformTrack(mod, value)?.let(rebuild)?.also { scripted[it] = Unit }
+        }
         if (found.none { it == null }) return found.filterNotNull()
         val others = HashMap<String, SongItem>()
         for (song in fallback()) others.putIfAbsent(key(ModSongs.describe(song)), song)
@@ -46,6 +49,10 @@ class ModSongBook(private val rebuild: (ListenTogetherTrack) -> SongItem) {
         if (source == null || source == mod.id) return ModSongs.read(mod, value)
         return known[key(value)]
     }
+
+    private fun <K, V> recent(): MutableMap<K, V> = Collections.synchronizedMap(object : LinkedHashMap<K, V>(INITIAL, LOAD, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > MAX_KNOWN
+    })
 
     private fun key(song: JsonObject): String =
         "${song.text("source")}|${song.text("id")}|${song.text("partId").orEmpty()}"

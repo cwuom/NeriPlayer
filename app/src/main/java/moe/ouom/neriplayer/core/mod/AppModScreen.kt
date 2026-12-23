@@ -19,14 +19,15 @@ import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
-/** 等用户回答的一个弹窗，没有回答就是关掉了 */
-internal class ModAsk(val modName: String, val dialog: ModDialog) {
+/** 等用户回答的一个弹窗，没有回答就是关掉了。[lines] 接在说明后面一行一条，可以有上千条 */
+internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: List<String> = emptyList()) {
     private val answer = CompletableDeferred<JsonElement?>()
 
     fun reply(value: JsonElement?) {
@@ -43,8 +44,7 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     private val shown = MutableStateFlow<ModAsk?>(null)
     val ask: StateFlow<ModAsk?> = shown.asStateFlow()
 
-    /** 带上模组名，用户才知道这句话不是应用说的 */
-    /** 浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */
+    /** 带上模组名，用户才知道这句话不是应用说的。浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */
     override fun toast(modName: String, message: String) = AppFeedback.showToast(message = "$modName: $message")
 
     /** 一次下载很多首时可能连着拦下好几首，说一次就够了。后台自动切歌时不弹到别的应用上 */
@@ -64,8 +64,9 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         return !quiet
     }
 
-    override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = turn.withLock {
-        val request = ModAsk(modName, dialog)
+    override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModAsk(modName, dialog))
+
+    private suspend fun ask(request: ModAsk): JsonElement? = turn.withLock {
         shown.value = request
         try {
             request.await()
@@ -90,6 +91,19 @@ internal class AppModScreen(private val context: Context) : ModScreen {
     override suspend fun share(text: String) = start(
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
     )
+
+    override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean {
+        val strings = LanguageManager.applyLanguage(context)
+        val count = removal.songs.size
+        val title = when {
+            removal.playlist != null -> strings.getString(CoreCommonR.string.mod_removal_playlist, removal.playlist, count)
+            count == 1 -> strings.getString(CoreCommonR.string.mod_removal_liked)
+            else -> strings.getString(CoreCommonR.string.mod_removal_liked_songs, count)
+        }
+        val note = strings.getString(CoreCommonR.string.mod_removal_note, removal.platform)
+        val dialog = ModDialog(title, note, confirm = strings.getString(CoreCommonR.string.mod_removal_confirm))
+        return ask(ModAsk(modName, dialog, removal.songs)) != null
+    }
 
     private suspend fun start(intent: Intent) {
         withContext(Dispatchers.Main) { context.startActivityOrShowUnavailable(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

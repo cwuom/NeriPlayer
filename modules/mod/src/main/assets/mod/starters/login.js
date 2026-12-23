@@ -32,6 +32,9 @@ async function call(path) {
   const account = await neri.account.session()
   if (!account) throw new Error('{{请先登录|Please sign in first}}')
   const response = await neri.http.fetch(account.server + path, { headers: { Authorization: `Bearer ${account.token}` } })
+  //zh token 失效时抛出 expired()，应用会请用户重新登录。登录里写了 refresh 的，会先自动续期再重试
+  //en Throw expired() when the token is no longer valid, and the app asks the user to sign in again. With refresh in login, it renews first and tries again
+  if (response.status === 401) throw neri.account.expired()
   if (!response.ok) throw new Error(`{{服务器返回|The server answered}} ${response.status}`)
   return response.json()
 }
@@ -57,6 +60,8 @@ neri.source({
       if (!response.ok) throw new Error('{{用户名或密码不正确|Wrong user name or password}}')
       return { name: user, session: { server: trim(server), token: response.json().token } }
     },
+    //zh 服务器能换新 token 的，在这里加上 refresh: async (session) => ({ session: 新的 session })，换不了时返回 null
+    //en If the server can renew tokens, add refresh: async (session) => ({ session: the new one }) here. Return null when it cannot be renewed
   },
 
   //zh TODO: 换成你的服务器的搜索和播放接口

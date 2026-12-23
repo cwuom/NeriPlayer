@@ -9,11 +9,12 @@ declare namespace Neri {
   /** 能力的名字，用 neri.has() 查询 */
   type Feature =
     | 'player.track' | 'player.state' | 'player.finished' | 'player.completed' | 'queue.changed' | 'lyrics.line' | 'lyrics.word'
-    | 'audio.analysis' | 'library.changed' | 'download.finished' | 'settings.changed'
+    | 'audio.analysis' | 'library.changed' | 'library.favorite' | 'download.finished' | 'settings.changed'
     | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
     | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
-    | 'source.login' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
+    | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
+    | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url'
 
@@ -21,7 +22,7 @@ declare namespace Neri {
   type Permission =
     | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
     | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
-    | 'library.read' | 'library.write'
+    | 'library.read' | 'library.write' | 'platform.read' | 'platform.write'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
@@ -75,6 +76,8 @@ declare namespace Neri {
     description?: string
     coverUrl?: string | null
     songCount?: number
+    /** false for a playlist of somebody else: the app then offers no adding or removing. Default true */
+    editable?: boolean
   }
 
   type SongPage = SongInput[] | { items: SongInput[]; hasMore?: boolean }
@@ -110,22 +113,78 @@ declare namespace Neri {
     placeholder?: string
   }
 
+  /** name 不能是空的。session 加密保存，用 neri.account.session() 取回 */
+  interface LoginResult {
+    name: string
+    session?: Json
+  }
+
+  interface QrCode {
+    /** 画成二维码的内容，通常是一个网址 */
+    text: string
+    /** 原样交给 check */
+    ticket?: Json
+    hint?: string
+  }
+
+  interface QrLogin {
+    create(): Promise<string | QrCode> | string | QrCode
+    /** 每 2 秒问一次，登录好了就返回账号 */
+    check(ticket: any): Answer<'waiting' | 'scanned' | 'expired' | LoginResult>
+  }
+
+  /** 只有登录页和联网名单里写明的主机的 cookie */
+  interface WebPage {
+    cookies: Record<string, string>
+    url: string
+    userAgent: string
+  }
+
+  interface WebLogin {
+    /** 主机要在联网名单里 */
+    url: string
+    /** 出现这些 cookie 就算登录好了，不写就由用户点“完成” */
+    done?: string | string[]
+    finish(page: WebPage): Promise<LoginResult> | LoginResult
+  }
+
+  /** submit、qr 和 web 至少写一个 */
+  interface Login {
+    hint?: string
+    fields?: LoginField[]
+    submit?(values: Record<string, string>): Promise<LoginResult> | LoginResult
+    qr?: QrLogin
+    web?: WebLogin
+    /** 用旧的 session 换新的，换不了返回 null */
+    refresh?(session: any): Answer<{ session: Json; name?: string }>
+    /** 登录多少小时以后该续期，不写就只在失效时续 */
+    refreshHours?: number
+    logout?(): unknown
+  }
+
+  /** 登录的账号。at 是登录或上次续期的时刻；expired 表示续不上了，正等着用户重新登录 */
+  interface Account {
+    name: string
+    at: number
+    expired: boolean
+  }
+
   interface Source {
     /** 显示在探索页、媒体库和登录页上的名字 */
     name: string
     /** 支持的音质。省略表示应用要什么就直接传给 url() */
     qualities?: Quality[]
-    login?: {
-      hint?: string
-      fields: LoginField[]
-      submit(values: Record<string, string>): Promise<{ name: string; session?: Json }> | { name: string; session?: Json }
-      logout?(): unknown
-    }
+    login?: Login
     search?(query: string, page: number): Promise<SongPage> | SongPage
     url?(song: Song, quality: Quality): Promise<string | Stream> | string | Stream
     lyric?(song: Song): Promise<string | Lyrics | null | undefined> | string | Lyrics | null | undefined
     playlists?(): Promise<PlaylistInput[]> | PlaylistInput[]
     playlist?(id: string, page: number): Promise<SongPage> | SongPage
+    /** 返回新歌单的 id */
+    create?(title: string): Promise<string | { id: string }> | string | { id: string }
+    /** songs 都是这个音源的歌 */
+    add?(id: string, songs: Song[]): unknown
+    remove?(id: string, songs: Song[]): unknown
     explore?(): Promise<ExploreSection[]> | ExploreSection[]
   }
 
@@ -161,6 +220,48 @@ declare namespace Neri {
    * 单独一首、数组和 player.queue() 的结果都可以
    */
   type Songs = Song | SongInput | (Song | SongInput)[] | Queue
+
+  /** 内置平台。bilibili 的歌单是收藏夹，没有“喜欢” */
+  type PlatformId = 'netease' | 'bilibili' | 'youtube'
+
+  interface Platform {
+    id: PlatformId
+    name: string
+    signedIn: boolean
+  }
+
+  /** liked 是不是平台自己的“我喜欢的音乐” */
+  interface PlatformPlaylist {
+    id: string
+    title: string
+    songCount: number
+    liked: boolean
+    coverUrl: string | null
+  }
+
+  /** score 满分 100，sure 表示可以直接采用 */
+  interface Match {
+    song: Song
+    score: number
+    sure: boolean
+    /** 只有没查成的那一首才有，见 FailedMatch */
+    error?: undefined
+  }
+
+  /** 一组歌里没查成的那一首，例如平台暂时没有响应。error 是原因 */
+  interface FailedMatch {
+    song: null
+    score: 0
+    sure: false
+    error: string
+  }
+
+  /** 应用开着时每隔几小时做一次。hours 从 0.5 到 720 */
+  interface Task {
+    id: string
+    hours: number
+    run(): unknown
+  }
 
   /** 用户的本地歌单 */
   interface LibraryPlaylist {
@@ -227,6 +328,8 @@ declare namespace Neri {
     'audio.analysis': Analysis
     /** 本地歌单有改动 */
     'library.changed': Record<string, never>
+    /** 收藏或取消收藏了一首歌，模组自己改的也算。一次变了超过 20 首时不逐首通知 */
+    'library.favorite': { song: Song; favorite: boolean }
     /** 一首歌下载好了 */
     'download.finished': { song: Song }
     /** 用户改了模组设置，参数是全部设置 */
@@ -412,7 +515,9 @@ declare namespace Neri {
   type Encoding = 'utf8' | 'hex' | 'base64' | 'latin1'
 
   /**
-   * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"
+   * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"；
+   * 要从账号里删东西而用户没同意时是 "declined"；用户没有登录那个内置平台时是 "signed-out:" 加平台名。
+   * 这些错误不处理的话，应用会用界面的语言告诉用户原因
    */
   interface ModError extends Error {
     code?: string
@@ -430,6 +535,8 @@ declare namespace Neri {
     hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
     source(definition: Source): void
     menu(item: MenuItem): void
+    /** 最多 10 件。应用没开着时错过的，下次打开补做一次 */
+    every(task: Task): void
     readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
     /** 一共 1 MB，卸载时删除 */
     readonly storage: {
@@ -445,8 +552,38 @@ declare namespace Neri {
       /** 用户点了 type 是 button 的设置项 */
       onClick(key: string, handler: () => unknown): void
     }
-    /** login.submit 返回的 session，没有登录时是 null */
-    readonly account: { session(): Promise<any> }
+    readonly account: {
+      /** 登录或续期时存下的 session，没有登录时是 null */
+      session(): Promise<any>
+      state(): Promise<Account | null>
+      /** 立即续期，返回新的 session */
+      renew(): Promise<any>
+      /** 带着有效的 session 做一件事，失效时续期再重做一次 */
+      use<T>(run: (session: any) => T | Promise<T>): Promise<T>
+      /** throw 它，应用会续期再重试。create、add 和 remove 可能已经写了一部分，只续期不重做 */
+      expired(message?: string): ModError
+    }
+    /** 用户在应用里登录的内置平台账号。模组拿不到登录信息 */
+    readonly platform: {
+      list(): Promise<Platform[]>
+      playlists(platform: PlatformId): Promise<PlatformPlaylist[]>
+      songs(platform: PlatformId, playlistId: string): Promise<Song[]>
+      search(platform: PlatformId, query: string): Promise<Song[]>
+      /** 最多 200 首，没找到的是 null */
+      match(platform: PlatformId, song: Song): Promise<Match | null>
+      match(platform: PlatformId, songs: Song[] | Queue): Promise<(Match | FailedMatch | null)[]>
+      /** 返回新歌单的 id */
+      create(platform: PlatformId, title: string): Promise<string>
+      /** 只收这个平台的歌，返回加进去的数量，中途被拒绝时会比给的少 */
+      add(platform: PlatformId, playlistId: string, songs: Songs): Promise<number>
+      /** 只能在用户点了菜单或按钮以后用，每次都要用户确认。每一首都要在用户自己的这个歌单里 */
+      remove(platform: PlatformId, playlistId: string, songs: Songs): Promise<number>
+      setLiked(platform: PlatformId, song: Song, liked: boolean): Promise<void>
+    }
+    readonly songs: {
+      /** 不联网，candidates 最多 200 首 */
+      closest(song: Song | SongInput, candidates: (Song | SongInput)[]): Promise<{ index: number; score: number; sure: boolean } | null>
+    }
     readonly player: {
       current(): Promise<PlayerState>
       queue(): Promise<Queue>

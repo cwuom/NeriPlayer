@@ -14,17 +14,20 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 data class ModSongPage(val songs: List<SongItem>, val hasMore: Boolean)
 
+/** [editable] 为假的是别人的歌单，只能听不能改 */
 data class ModPlaylist(
     val modId: String,
     val id: String,
     val title: String,
     val description: String = "",
     val coverUrl: String? = null,
-    val songCount: Int? = null
+    val songCount: Int? = null,
+    val editable: Boolean = true
 )
 
 /** 探索页的一个分区，歌单和歌曲二选一 */
@@ -72,7 +75,7 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         }.filter { it.playlists.isNotEmpty() || it.songs.isNotEmpty() }
     }
 
-    private fun require(modId: String): InstalledMod = manager.find(modId) ?: throw IOException("mod is not installed")
+    private fun require(modId: String): InstalledMod = manager.find(modId) ?: throw ModStoppedException("mod is not installed")
 
     private suspend fun call(
         modId: String, method: String, arguments: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit
@@ -94,7 +97,8 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
             title = fields.title().ifBlank { return null },
             description = fields.text("description").orEmpty().take(MAX_TEXT_CHARS),
             coverUrl = ModSongs.cover(mod, fields),
-            songCount = (fields["songCount"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
+            songCount = (fields["songCount"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 },
+            editable = (fields["editable"] as? JsonPrimitive)?.booleanOrNull != false
         )
     }
 

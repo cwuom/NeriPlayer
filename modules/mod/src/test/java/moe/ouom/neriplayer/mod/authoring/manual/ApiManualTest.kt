@@ -101,7 +101,7 @@ class ApiManualTest {
         assertEquals(ApiRole.Takes to "definition", source.role to source.name)
         val login = source.entries.first { it.name == "login" }
         val fields = manual.parts(login).single()
-        assertEquals(listOf("hint", "fields", "submit", "logout"), fields.entries.map { it.name })
+        assertEquals(listOf("hint", "fields", "submit", "qr", "web", "refresh", "refreshHours", "logout"), fields.entries.map { it.name })
         assertEquals(ApiRole.Returns, manual.parts(fields.entries[2]).single().role)
 
         val hook = manual.parts(topic("playback.resolve"))

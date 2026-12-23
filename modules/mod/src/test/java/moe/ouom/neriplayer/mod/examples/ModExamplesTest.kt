@@ -273,6 +273,87 @@ class ModExamplesTest {
         assertNoErrors(mod.id)
     }
 
+    private suspend fun choosePair(modId: String) {
+        // 手机里的第一个歌单，和账号里的第二个歌单
+        listOf(JsonPrimitive("local"), JsonPrimitive(0), JsonPrimitive("netease"), JsonPrimitive(1)).forEach(harness.services.answers::add)
+        manager.pressSetting(modId, "choose")
+    }
+
+    private suspend fun sync(modId: String) = harness.services.calls.let { calls ->
+        calls.clear()
+        manager.pressSetting(modId, "sync")
+        calls.toList()
+    }
+
+    @Test
+    fun playlistSyncAsksFirstAndThenLeavesEqualListsAlone() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        host.playlists.getValue(1L) += host.localSong
+        manager.pressSetting(mod.id, "sync")
+        assertEquals("toast:歌单同步:先选择要同步的两个歌单", host.calls.last())
+        choosePair(mod.id)
+        assertEquals(listOf("手机里的歌单", "网易云音乐"), host.dialogs.first().items.map { it.title })
+        assertEquals("a platform nobody signed in to is not offered", listOf("新建一个歌单", "歌单 5", "歌单 6"), host.dialogs.last().items.map { it.title })
+
+        host.answer = null
+        assertTrue("nothing is written before the user agrees", sync(mod.id).isEmpty())
+        assertEquals("加到「歌单 6」 1 首：\n晴天 - 周杰伦\n\n有 1 首在另一边没找到，先跳过", host.dialogs.last().message)
+        host.answer = JsonPrimitive(true)
+        assertEquals(listOf("add:netease:6:晴天", "toast:歌单同步:同步好了"), sync(mod.id))
+        val asked = host.dialogs.size
+        assertEquals(listOf("toast:歌单同步:没有要改的，有 1 首在另一边没找到"), sync(mod.id))
+        host.playlists.getValue(1L) -= host.localSong
+        assertEquals("a song that is gone is no longer missed", listOf("toast:歌单同步:两边已经一样了"), sync(mod.id))
+        assertEquals(asked, host.dialogs.size)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun playlistSyncRunsByItselfOnlyWhenAllowedAndNeverRemovesThen() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        val account = host.platforms
+        host.playlists.getValue(1L) += song.copy(id = 5, name = "稻香")
+        choosePair(mod.id)
+        sync(mod.id)
+        account.songs.getValue("6") += account.song(3, "夜曲", "周杰伦")
+        host.calls.clear()
+        manager.runTask(mod.id, "sync")
+        assertTrue("the switch is off", host.calls.isEmpty())
+        manager.setSetting(mod.id, "auto", JsonPrimitive(true))
+        harness.waitFor("the switch") { runBlocking { manager.settings(mod.id) }["auto"] == JsonPrimitive(true) }
+        manager.runTask(mod.id, "sync")
+        assertEquals("a new song on the other side comes over", listOf("add:1:夜曲"), host.calls.toList())
+
+        host.playlists.getValue(1L).removeAll { it.name == "稻香" }
+        host.calls.clear()
+        manager.runTask(mod.id, "sync")
+        assertTrue("a song the user took out is neither put back nor removed elsewhere", host.calls.isEmpty())
+        assertEquals(listOf("toast:歌单同步:没有要加的歌。有 1 首只从一边移出了，打开“移出也同步”才会一起移出"), sync(mod.id))
+        manager.setSetting(mod.id, "removals", JsonPrimitive(true))
+        assertEquals(
+            listOf("confirm:网易云音乐:歌单 6:稻香 - 周杰伦", "remove:netease:6:稻香", "toast:歌单同步:同步好了"), sync(mod.id)
+        )
+        assertEquals("从「歌单 6」移出 1 首：\n稻香 - 周杰伦", host.dialogs.last().message)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun playlistSyncTrustsOnlyWhatItReadsBack() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        host.playlists.getValue(1L) += song.copy(id = 5, name = "稻香")
+        choosePair(mod.id)
+        host.platforms.accepts = 1
+        assertEquals("add:netease:6:晴天,稻香", sync(mod.id).first())
+        assertEquals("the one that was not taken is tried again", "add:netease:6:稻香", sync(mod.id).first())
+        host.platforms.songs.getValue("6").clear()
+        val failure = runCatching { sync(mod.id) }.exceptionOrNull()
+        assertTrue("$failure", "先不同步" in failure?.message.orEmpty())
+        assertTrue("an empty answer never empties the other side", host.calls.isEmpty())
+    }
+
     @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
@@ -315,6 +396,7 @@ class ModExamplesTest {
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
+            ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme"
         )
     }

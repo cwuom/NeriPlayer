@@ -167,16 +167,17 @@ sealed class LibrarySelectedItem : Parcelable {
         val playlistId: String,
         val title: String,
         val description: String,
-        val coverUrl: String?
+        val coverUrl: String?,
+        val editable: Boolean
     ) : LibrarySelectedItem() {
         constructor(playlist: ModPlaylist) :
-            this(playlist.modId, playlist.id, playlist.title, playlist.description, playlist.coverUrl)
+            this(playlist.modId, playlist.id, playlist.title, playlist.description, playlist.coverUrl, playlist.editable)
 
-        fun playlist() = ModPlaylist(modId, playlistId, title, description, coverUrl)
+        fun playlist() = ModPlaylist(modId, playlistId, title, description, coverUrl, editable = editable)
 
         override fun saveState() = hashMapOf(
             SAVED_TYPE_KEY to "modPlaylist", "modId" to modId, "playlistId" to playlistId,
-            "title" to title, "description" to description, "coverUrl" to coverUrl
+            "title" to title, "description" to description, "coverUrl" to coverUrl, "editable" to editable
         )
     }
     @Parcelize

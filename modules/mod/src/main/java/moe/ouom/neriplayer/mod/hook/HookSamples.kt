@@ -77,6 +77,7 @@ internal class HookSamples(private val book: ModSongBook, private val now: () ->
             ModHook.BeforeNext -> put("next", song)
             ModHook.LyricLine, ModHook.LyricWord -> line()
             ModHook.AudioAnalysis -> analysis(durationMs)
+            ModHook.FavoriteChanged -> put("favorite", true)
             else -> Unit
         }
     }

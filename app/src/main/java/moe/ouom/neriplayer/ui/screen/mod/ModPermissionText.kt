@@ -36,6 +36,10 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
         text(CoreCommonR.string.mod_permission_library_read, CoreCommonR.string.mod_permission_library_read_desc)
     ModPermission.LibraryWrite ->
         text(CoreCommonR.string.mod_permission_library_write, CoreCommonR.string.mod_permission_library_write_desc)
+    ModPermission.PlatformRead ->
+        text(CoreCommonR.string.mod_permission_platform_read, CoreCommonR.string.mod_permission_platform_read_desc)
+    ModPermission.PlatformWrite ->
+        text(CoreCommonR.string.mod_permission_platform_write, CoreCommonR.string.mod_permission_platform_write_desc)
     ModPermission.Menu -> text(CoreCommonR.string.mod_permission_menu, CoreCommonR.string.mod_permission_menu_desc)
     ModPermission.Toast -> text(CoreCommonR.string.mod_permission_toast, CoreCommonR.string.mod_permission_toast_desc)
     ModPermission.Dialog -> text(CoreCommonR.string.mod_permission_dialog, CoreCommonR.string.mod_permission_dialog_desc)

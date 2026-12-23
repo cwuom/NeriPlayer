@@ -31,7 +31,6 @@ class ModBrokerTest {
         var stored = JsonObject(emptyMap())
         override fun read(modId: String) = stored
         override fun update(modId: String, change: (JsonObject) -> JsonObject) { stored = change(stored) }
-        override fun session(modId: String): JsonElement = JsonPrimitive("session of $modId")
     }
     private val manifest = ModManifestParser.parse(
         neri(
@@ -42,9 +41,13 @@ class ModBrokerTest {
     private var mod: InstalledMod? = InstalledMod(manifest, "", enabled = true, grants = manifest.permissions.toSet())
     private val now = AtomicLong()
     private val attention = ModAttention(now::get)
+    private val book = ModSongBook(services.library::rebuild)
     private val broker = ModBroker(
-        { id -> mod?.takeIf { it.id == id } }, services.all, ModHttp(OkHttpClient(), LocalConnections { false }), data,
-        ModSongBook(services.library::rebuild), attention
+        { id -> mod?.takeIf { it.id == id } }, ModHttp(OkHttpClient(), LocalConnections { false }), data,
+        listOf(
+            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention).all,
+            PlatformOperations(services.all, book, attention, now::get) { _, message -> services.calls += "log:$message" }.all
+        )
     )
 
     private fun send(operation: String, input: JsonElement = JsonNull): JsonElement =
@@ -68,8 +71,8 @@ class ModBrokerTest {
     @Test
     fun aPermissionTurnedOffOrNeverRequestedIsRefused() {
         assertEquals(
-            ModPermission.Account,
-            assertThrows(ModDeniedException::class.java) { send("account.session") }.permission
+            ModPermission.PlatformRead,
+            assertThrows(ModDeniedException::class.java) { send("platform.list") }.permission
         )
         mod = mod?.copy(grants = mod?.grants.orEmpty() - ModPermission.PlayerControl.id)
         assertEquals(
@@ -156,6 +159,36 @@ class ModBrokerTest {
         assertEquals("a playlist needs a title", refusal("library.create", json("""{"title":" ","songs":[]}""")))
         assertEquals("missing argument: favorite", refusal("library.setFavorite", json("""{"song":$song}""")))
         assertThrows(IOException::class.java) { send("library.isFavorite", JsonNull) }
+    }
+
+    /** 双向同步时本地的收藏就是账号里的喜欢，只有本地歌单权限的模组不能借它改账号 */
+    @Test
+    fun leavingSyncedFavoritesAsksTheUser() = runBlocking {
+        services.synced = true
+        val song = (send("library.songs", json("""{"id":"1"}""")) as JsonArray).single()
+        val unlike = "library.setFavorite" to json("""{"song":$song,"favorite":false}""")
+        val remove = "library.remove" to json("""{"id":"1","songs":[$song]}""")
+        for ((operation, input) in listOf(unlike, remove)) assertTrue("tapped" in refusal(operation, input).orEmpty())
+        send("library.setFavorite", json("""{"song":$song,"favorite":true}"""))
+        send("library.remove", json("""{"id":"2","songs":[$song]}"""))
+        assertEquals("other changes stay as they were", listOf("favorite:晴天:true", "remove:2:晴天"), services.calls)
+        services.calls.clear()
+        attention.during(manifest.id, ModTrigger.Tap) {
+            for ((operation, input) in listOf(unlike, remove)) broker.handle(manifest.id, operation, input)
+            services.answer = null
+            assertThrows(ModDeclinedException::class.java) { send(remove.first, remove.second) }
+        }
+        val question = "confirm:网易云音乐:null:晴天 - 周杰伦"
+        assertEquals(listOf(question, "favorite:晴天:false", question, "remove:1:晴天", question), services.calls)
+    }
+
+    @Test
+    fun aRemovalIsShownInOneLineEach() {
+        val name = "晴天\n\n另外 \u202e还有\u2028一句${"长".repeat(200)}"
+        val removal = ModRemoval("网易云音乐", "跑步\n用", listOf(services.song.copy(name = name)))
+        assertEquals("跑步 用", removal.playlist)
+        assertTrue(removal.songs.single(), removal.songs.single().startsWith("晴天 另外 还有 一句长"))
+        assertEquals(120, removal.songs.single().length)
     }
 
     @Test

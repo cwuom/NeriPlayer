@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import moe.ouom.neriplayer.platform.bilibili.api.auth.signedIn
 import moe.ouom.neriplayer.platform.bilibili.api.client.logBiliRejection
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
@@ -71,7 +72,7 @@ internal class BiliCommentApi(
         requirePositiveAid(aid)
         require(content.isNotBlank())
         requireReplyTarget(rootId, parentId)
-        val authenticated = authenticatedCookies() ?: return loginRequired()
+        val authenticated = cookieRepo.signedIn() ?: return loginRequired()
         val form = commentForm(aid, content, rootId, parentId, authenticated.csrf)
         val request = authenticated.request("$REPLY_URL/add")
             .post(form.nonReplayable())
@@ -84,7 +85,7 @@ internal class BiliCommentApi(
     suspend fun setVideoCommentLiked(aid: Long, commentId: String, liked: Boolean): JSONObject {
         requirePositiveAid(aid)
         requirePositiveCommentId(commentId)
-        val authenticated = authenticatedCookies() ?: return loginRequired()
+        val authenticated = cookieRepo.signedIn() ?: return loginRequired()
         val form = FormBody.Builder()
             .add("type", REPLY_TYPE_VIDEO)
             .add("oid", aid.toString())
@@ -108,13 +109,6 @@ internal class BiliCommentApi(
                 .build()
             JSONObject(logBiliRejection(request.url.encodedPath, http.newCall(request).executeBiliOrThrow().use { it.body.string() }))
         }
-
-    private suspend fun authenticatedCookies(): AuthenticatedCookies? {
-        val cookies = cookieRepo.getCookiesOnce()
-        val csrf = cookies["bili_jct"].orEmpty()
-        return if (cookies["SESSDATA"].isNullOrBlank() || csrf.isBlank()) null
-        else AuthenticatedCookies(cookies, csrf)
-    }
 
     private fun commentForm(
         aid: Long,
@@ -157,17 +151,6 @@ internal class BiliCommentApi(
         }
 
     private fun loginRequired(): JSONObject = JSONObject().put("code", -101)
-
-    private data class AuthenticatedCookies(
-        val cookies: Map<String, String>,
-        val csrf: String
-    ) {
-        fun request(url: String): Request.Builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", BILI_WEB_USER_AGENT)
-            .header("Referer", BILI_WEB_REFERER)
-            .biliCookie(cookies.toBiliCookieHeader())
-    }
 
     private companion object {
         const val REPLY_URL = "https://api.bilibili.com/x/v2/reply"

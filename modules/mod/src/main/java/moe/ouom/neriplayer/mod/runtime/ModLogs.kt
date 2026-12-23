@@ -25,7 +25,7 @@ class ModLogs internal constructor(private val now: () -> Long) {
         }
     }
 
-    internal fun append(modId: String, level: Char, message: String) {
+    fun append(modId: String, level: Char, message: String) {
         synchronized(lines) {
             val buffer = lines.getOrPut(modId) { ArrayDeque() }
             if (buffer.size >= MAX_LINES) buffer.removeFirst()

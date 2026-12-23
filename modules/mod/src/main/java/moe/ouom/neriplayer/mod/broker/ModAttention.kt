@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.mod.broker
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 谁让模组运行这一次的 */
 internal enum class ModTrigger {
@@ -21,6 +24,9 @@ internal enum class ModTrigger {
  */
 internal class ModAttention(private val now: () -> Long) {
     private class Use(val running: Int, val until: Long)
+
+    /** 同时要问几件事时排队 */
+    private val turn = Mutex()
 
     private val uses = ModTrigger.entries.associateWith { ConcurrentHashMap<String, Use>() }
 
@@ -48,6 +54,27 @@ internal class ModAttention(private val now: () -> Long) {
             if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
             else "this only works right after the user tapped a menu item or a button of this mod"
         )
+    }
+
+    /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做 */
+    fun requirePerson(modId: String) {
+        if (isUsing(modId, ModTrigger.Trial) && !isUsing(modId, ModTrigger.Tap)) {
+            throw IOException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
+        }
+    }
+
+    /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
+    suspend fun <T : Any> ask(modId: String, question: suspend () -> T?): T? {
+        require(modId, silent = false)
+        return turn.withLock {
+            require(modId, silent = false)
+            question().also { if (it == null) end(modId) }
+        }
+    }
+
+    /** 从账号里删东西之前问一次 */
+    suspend fun confirm(mod: InstalledMod, screen: ModScreen, removal: ModRemoval) {
+        ask(mod.id) { Unit.takeIf { screen.confirmRemoval(mod.manifest.name, removal) } } ?: throw ModDeclinedException()
     }
 
     private fun isRunning(modId: String, trigger: ModTrigger): Boolean = (uses.getValue(trigger)[modId]?.running ?: 0) > 0

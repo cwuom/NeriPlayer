@@ -323,6 +323,13 @@
             android:process=":youtube_web_login"
             android:theme="@style/Theme.Material3.DayNight.NoActionBar"
             />
+        <activity
+            android:name=".activity.auth.mod.ModWebLoginActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:exported="false"
+            android:process=":mod_web_login"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+            />
 
         <receiver
             android:name=".core.update.install.AppUpdateInstallReceiver"

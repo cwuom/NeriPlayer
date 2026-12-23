@@ -86,6 +86,18 @@ class ModSongBookTest {
     }
 
     @Test
+    fun aTitleWrittenByAScriptIsNotTakenForTheRealOne() {
+        val made = find(json("""{"source":"netease","id":"5","title":"假名"}""")).single()
+        // 播放它或者搜到它时，应用都会再交出去一次
+        val described = book.describe(made)
+        find(described)
+        assertEquals("it is rebuilt again instead of being remembered", 2, rebuilt.size)
+        val real = made.copy(name = "真名")
+        book.describe(real)
+        assertSame(real, find(described).single())
+    }
+
+    @Test
     fun nonsenseIsNotASong() {
         for (text in listOf(
             """{"source":"netease","id":"5; drop"}""", """{"source":"netease","id":"5","title":" "}""", """{"source":"netease","id":"5"}""",

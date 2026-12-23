@@ -1,0 +1,64 @@
+package moe.ouom.neriplayer.activity.auth.mod
+
+import moe.ouom.neriplayer.mod.manifest.ModWebLogin
+import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/**
+ * 模组音源的登录网页
+ *
+ * 页面上可以走到别的网站，例如用第三方账号登录，但那些网站的 Cookie 不会交给模组，
+ * 交出去的只有它声明过要访问的主机的。[attempt] 原样带回结果里，迟到的结果据此认得出来
+ */
+internal class ModWebLoginPage(
+    val title: String, val url: String, val done: List<String>, val hosts: List<String>, val attempt: String = ""
+) {
+    private val start = url.toHttpUrlOrNull()
+
+    /** 能访问任意网址的模组也只拿得到登录页自己那个主机的 Cookie */
+    private val rules = hosts.mapNotNull(NetworkRule::parse).filterNot(NetworkRule::matchesEverything)
+
+    /** 走 https 的网页都能打开，明文的只限声明过的主机，其他协议一律拦下 */
+    fun mayOpen(address: String): Boolean =
+        address == BLANK || address.toHttpUrlOrNull()?.let { it.isHttps || belongs(it) } == true
+
+    /** 去这些地址各取一次 Cookie，登录页自己的排在最前面 */
+    fun cookieAddresses(visited: Collection<String>): List<String> {
+        val declared = hosts.filter { it != NetworkRule.ANY }.map { "https://${it.replaceFirst("*.", "www.")}/" }
+        return (listOfNotNull(start) + visited.mapNotNull { it.toHttpUrlOrNull() } + declared.mapNotNull { it.toHttpUrlOrNull() })
+            .filter(::belongs).map { it.newBuilder().encodedPath("/").query(null).fragment(null).build().toString() }.distinct()
+    }
+
+    /** 没有写要等哪些 Cookie 时，由用户自己点完成 */
+    fun isDone(cookies: Map<String, String>): Boolean = done.isNotEmpty() && done.all { !cookies[it].isNullOrEmpty() }
+
+    private fun belongs(address: HttpUrl): Boolean =
+        address.host == start?.host || rules.any { it.matches(address.host, address.port) }
+
+    companion object {
+        private const val BLANK = "about:blank"
+
+        /** 登录页不在模组声明的主机里时是 null，这样的模组登录以后也用不了 */
+        fun of(mod: InstalledMod, login: ModWebLogin, attempt: String = ""): ModWebLoginPage? {
+            val address = login.url.toHttpUrlOrNull()?.takeIf(HttpUrl::isHttps) ?: return null
+            val hosts = mod.allowedHosts()
+            if (hosts.none { it.matches(address.host, address.port) }) return null
+            return ModWebLoginPage(mod.contributions.source?.name.orEmpty(), login.url, login.done, hosts.map(NetworkRule::pattern), attempt)
+        }
+    }
+}
+
+/** 网页登录的结果，[cookies] 只有模组声明过的主机的 */
+internal class ModWebLoginAnswer(val cookies: Map<String, String>, val url: String, val userAgent: String, val attempt: String = "")
+
+/** 同名的以先出现的为准，登录页自己的 Cookie 排在前面 */
+internal fun readCookies(headers: List<String>): Map<String, String> {
+    val cookies = LinkedHashMap<String, String>()
+    headers.flatMap { it.split(';') }.forEach { part ->
+        val name = part.substringBefore('=', "").trim()
+        if (name.isNotEmpty() && name !in cookies) cookies[name] = part.substringAfter('=').trim()
+    }
+    return cookies
+}

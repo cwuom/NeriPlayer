@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
@@ -82,6 +84,8 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Downloads -> Icons.Outlined.Download
     ModPermission.LibraryRead -> Icons.AutoMirrored.Outlined.QueueMusic
     ModPermission.LibraryWrite -> Icons.AutoMirrored.Outlined.PlaylistAdd
+    ModPermission.PlatformRead -> Icons.Outlined.CloudQueue
+    ModPermission.PlatformWrite -> Icons.Outlined.CloudUpload
     ModPermission.Menu -> Icons.Outlined.MoreHoriz
     ModPermission.Toast -> Icons.Outlined.Notifications
     ModPermission.Dialog -> Icons.Outlined.ChatBubbleOutline
@@ -99,7 +103,8 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
-    ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite, ModPermission.Menu,
+    ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
+    ModPermission.PlatformWrite, ModPermission.Menu,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
 )
 
@@ -191,10 +196,11 @@ internal fun ModRow(
     warning: Boolean = false,
     leading: @Composable () -> Unit,
     below: @Composable () -> Unit = {},
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) = Row(
-    modifier = modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
+    modifier = modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(enabled, onClick = onClick))
         .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp)

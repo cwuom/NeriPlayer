@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
@@ -82,6 +83,8 @@ internal class RemoteSongCollection(
     val onLoadMore: (() -> Unit)? = null,
     /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
     val onRefresh: () -> Unit = onRetry,
+    /** 这个列表能改时不为空，多选以后可以移出。用户确认了才调用 `onAgreed` 退出多选 */
+    val onRemove: ((songs: List<SongItem>, onAgreed: () -> Unit) -> Unit)? = null,
     /** 模组整理歌单时看到的来源和标识 */
     val shown: ShownPlaylist = ShownPlaylist("server", key, title)
 )
@@ -218,9 +221,10 @@ internal fun RemoteSongCollectionScreen(
         selectionActions = {
             val selectedSongs = remember(albumIndex, selectedKeys) { albumIndex.selectedSongs(selectedKeys) }
             val visibleKeys = remember(albumIndex, songs) { albumIndex.visibleKeys(songs) }
-            HapticIconButton(onClick = { download(selectedSongs); exitSelection() }, enabled = selectedSongs.isNotEmpty()) {
-                Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.cd_download_selected))
-            }
+            SelectedSongButtons(
+                selectedSongs.isNotEmpty(), onDownload = { download(selectedSongs); exitSelection() },
+                onRemove = collection.onRemove?.let { remove -> { remove(selectedSongs, ::exitSelection) } }
+            )
             PlaylistSelectionActions(
                 allSelected = visibleKeys.isNotEmpty() && selectedKeys.containsAll(visibleKeys),
                 onToggleSelectAll = {
@@ -283,6 +287,17 @@ internal fun RemoteSongCollectionScreen(
             }
         }
     )
+}
+
+/** 列表不能改时 [onRemove] 为空 */
+@Composable
+private fun SelectedSongButtons(enabled: Boolean, onDownload: () -> Unit, onRemove: (() -> Unit)?) {
+    HapticIconButton(onClick = onDownload, enabled = enabled) {
+        Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.cd_download_selected))
+    }
+    if (onRemove != null) HapticIconButton(onClick = onRemove, enabled = enabled) {
+        Icon(Icons.Outlined.Delete, stringResource(CoreCommonR.string.mod_removal_confirm))
+    }
 }
 
 @Composable

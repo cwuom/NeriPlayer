@@ -1,8 +1,6 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,9 +10,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** 会打断用户的内容。提示一闪而过，随时可以弹；其余的只在用户刚用过这个模组时才允许 */
 internal class ScreenOperations(private val screen: ModScreen, private val attention: ModAttention) {
-    /** 同时要弹几个时排队，轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不弹了 */
-    private val turn = Mutex()
-
     val all: Map<String, Operation> = mapOf(
         "ui.toast" to Operation(ModPermission.Toast) { mod, input ->
             done { screen.toast(mod.manifest.name, input.text("message").take(MAX_TOAST_CHARS)) }
@@ -41,13 +36,7 @@ internal class ScreenOperations(private val screen: ModScreen, private val atten
     /** 要等用户回答的。[run] 得到空表示用户关掉了，这一次就到此为止，脚本收到 [closed] */
     private fun asked(
         permission: ModPermission, closed: JsonElement = JsonNull, run: suspend (InstalledMod, JsonElement) -> JsonElement?
-    ) = Operation(permission) { mod, input ->
-        attention.require(mod.id, silent = false)
-        turn.withLock {
-            attention.require(mod.id, silent = false)
-            run(mod, input) ?: closed.also { attention.end(mod.id) }
-        }
-    }
+    ) = Operation(permission) { mod, input -> attention.ask(mod.id) { run(mod, input) } ?: closed }
 
     private companion object {
         const val MAX_TOAST_CHARS = 200

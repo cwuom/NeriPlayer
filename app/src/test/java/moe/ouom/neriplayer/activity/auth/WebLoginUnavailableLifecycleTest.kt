@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.AndroidRuntimeException
 import android.webkit.CookieManager
 import android.webkit.WebSettings
+import moe.ouom.neriplayer.activity.auth.mod.ModWebLoginActivity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,13 @@ class WebLoginUnavailableLifecycleTest {
     @Test
     fun `bilibili login can pause after the provider probe fails`() {
         val controller = Robolectric.buildActivity(BiliWebLoginActivity::class.java).create()
+        assertTrue(controller.get().isFinishing)
+        controller.start().resume().pause().stop().destroy()
+    }
+
+    @Test
+    fun `mod login closes without touching the missing provider`() {
+        val controller = Robolectric.buildActivity(ModWebLoginActivity::class.java).create()
         assertTrue(controller.get().isFinishing)
         controller.start().resume().pause().stop().destroy()
     }

@@ -45,6 +45,10 @@ data class InstalledMod(
     val installedAt: Long = 0L,
     val updateNotice: ModUpdateNotice? = null,
     val accountName: String? = null,
+    /** 登录或上一次续期的时刻，也用来认出换过账号 */
+    val accountAt: Long = 0L,
+    /** 续不上了，要用户重新登录一次 */
+    val accountExpired: Boolean = false,
     val lxMode: LxMode = LxMode.Fallback,
     /** 随应用附带，不能卸载；改过源码后 [edited] 为 true，可以恢复原版 */
     val bundled: Boolean = false,

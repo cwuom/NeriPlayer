@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
@@ -45,11 +46,12 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 /**
  * 模组声明设置项，控件由应用来画，外观和手感与其他设置一致
  *
- * [live] 用在弹窗的表单里：每敲一个字都交出去，点确认时才拿得到最后几个字
+ * [live] 用在弹窗的表单里：每敲一个字都交出去，点确认时才拿得到最后几个字。[running] 为 false 时
+ * 模组没有在运行，设置照样能改，打开以后生效，按钮点了却没有人处理
  */
 @Composable
 internal fun ModSettingRows(
-    settings: List<ModSetting>, values: Map<String, JsonPrimitive>, live: Boolean = false,
+    settings: List<ModSetting>, values: Map<String, JsonPrimitive>, live: Boolean = false, running: Boolean = true,
     onPress: (String) -> Unit = {}, onChange: (String, JsonPrimitive) -> Unit
 ) {
     val focus = LocalFocusManager.current
@@ -64,7 +66,8 @@ internal fun ModSettingRows(
             ModSettingType.Slider -> ModSliderSetting(setting, value?.doubleOrNull ?: setting.min, change)
             ModSettingType.Text -> ModTextSetting(setting, value?.content.orEmpty(), live, change)
             ModSettingType.Button -> ModRow(
-                setting.title, description = setting.description, leading = { ModIconTile(Icons.Outlined.TouchApp) },
+                setting.title, Modifier.alpha(if (running) 1f else DISABLED_ALPHA), setting.description,
+                leading = { ModIconTile(Icons.Outlined.TouchApp) }, enabled = running,
                 onClick = {
                     // 文本框离开时才保存，按钮要用到刚填的内容，先让它存好
                     focus.clearFocus()
@@ -166,6 +169,7 @@ private fun ModTextSetting(setting: ModSetting, value: String, live: Boolean, on
         )
     }
 
+private const val DISABLED_ALPHA = 0.38f
 private const val MAX_CHOICE_ROWS = 4
 private const val MAX_STEPS = 200
 private const val SLIDER_DIGITS = 4

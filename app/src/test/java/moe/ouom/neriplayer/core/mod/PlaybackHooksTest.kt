@@ -54,6 +54,14 @@ class PlaybackHooksTest {
     }
 
     @Test
+    fun onlySongsThatCameOrWentCountAsFavorites() {
+        fun song(id: Long, name: String = "$id") = SongItem(id, name, "", "", 0, 1_000, null)
+        val changes = favoriteChanges(listOf(song(1), song(2)), listOf(song(3), song(2, "renamed")))
+        assertEquals(listOf(3L to true, 1L to false), changes.map { (song, favorite) -> song.id to favorite })
+        assertTrue("a new order is no change", favoriteChanges(listOf(song(1), song(2)), listOf(song(2), song(1))).isEmpty())
+    }
+
+    @Test
     fun anotherQueueStartingWithTheSameSongIsAskedAboutAgain() = runTest {
         val songs = MutableSharedFlow<SongItem>()
         val commands = MutableSharedFlow<PlaybackCommand>()

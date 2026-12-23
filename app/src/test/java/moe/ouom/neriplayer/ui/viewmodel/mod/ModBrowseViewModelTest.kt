@@ -3,12 +3,14 @@ package moe.ouom.neriplayer.ui.viewmodel.mod
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongPage
 import moe.ouom.neriplayer.mod.hook.ModLists
 import org.junit.After
@@ -19,6 +21,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.mockito.stubbing.Answer
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,7 +47,7 @@ class ModBrowseViewModelTest {
             else -> RETURNS_DEFAULTS.answer(call)
         }
     })
-    private val vm by lazy { ModBrowseViewModel(catalog, lists) }
+    private val vm by lazy { ModBrowseViewModel(catalog, lists, MutableSharedFlow()) }
     private val state get() = vm.state.value
 
     private fun song(id: Long) = SongItem(id, "song $id", "artist", "album", 1L, 1_000L, null, audioId = id.toString())
@@ -95,5 +98,21 @@ class ModBrowseViewModelTest {
         assertEquals("a x 1", words.of("a", "x", page = 2))
         assertEquals("another search", "a y 3", words.of("a", "y", page = 2))
         assertEquals("a y 4", words.of("a", "y", page = 1))
+    }
+
+    @Test
+    fun theLibraryFollowsWhatWasJustEdited() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        var songs = 3
+        `when`(catalog.playlists("a.b")).thenAnswer { listOf(ModPlaylist("a.b", "1", "我的", songCount = songs)) }
+        val edited = MutableSharedFlow<String>()
+        val vm = ModBrowseViewModel(catalog, lists, edited)
+        fun shown() = vm.state.value.playlists.single().songCount
+        vm.show(ModBrowseRequest.Playlists("a.b"))
+        songs = 2
+        edited.emit("other.mod")
+        assertEquals("another mod changed nothing here", 3, shown())
+        edited.emit("a.b")
+        assertEquals(2, shown())
     }
 }

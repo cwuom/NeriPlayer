@@ -287,7 +287,7 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
 
     private fun value(frame: ScriptFrame): Expected {
         val member = member(frame) ?: return NONE
-        return Expected(member.shape, returns = member.returns, options = member.values.map { ApiEntry(it) } + api.words(member.words))
+        return Expected(member.shape, member.input, member.returns, options = member.values.map { ApiEntry(it) } + api.words(member.words))
     }
 
     private fun argument(kind: String?, first: String?): Expected = when {

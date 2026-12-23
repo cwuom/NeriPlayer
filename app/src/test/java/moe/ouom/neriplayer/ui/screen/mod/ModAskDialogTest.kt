@@ -3,10 +3,13 @@ package moe.ouom.neriplayer.ui.screen.mod
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineStart
@@ -52,6 +55,18 @@ class ModAskDialogTest {
     @Test
     fun aQuestionIsConfirmed() {
         assertEquals(JsonPrimitive(true), answer(ModDialog("确定吗", "说明", confirm = "清空")) { tap("清空") })
+    }
+
+    @Test
+    fun aThousandLinesLeaveTheButtonsWhereTheyAre() {
+        val ask = ModAsk("我的模组", ModDialog("移出 1000 首歌？", "说明", confirm = "移出"), List(1_000) { "第 $it 首" })
+        rule.setContent { MaterialTheme { ModAskDialog(ask) } }
+        rule.onNodeWithText("说明").assertIsDisplayed()
+        rule.onNodeWithText("第 0 首").assertIsDisplayed()
+        rule.onNodeWithText("第 999 首").assertDoesNotExist()
+        rule.onNodeWithText("移出").assertIsDisplayed()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(999)
+        rule.onNodeWithText("第 999 首").assertIsDisplayed()
     }
 
     @Test

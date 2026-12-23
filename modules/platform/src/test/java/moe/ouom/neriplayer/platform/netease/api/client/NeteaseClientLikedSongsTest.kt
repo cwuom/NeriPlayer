@@ -243,6 +243,30 @@ class NeteaseClientLikedSongsTest {
     }
 
     @Test
+    fun `changes that must not happen twice are sent without a second try`() {
+        val client = NeteaseClient { error("Comment token is outside this test") }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        val account = client.sessionStoreForTest().currentSession()
+        val repeatable = mutableListOf<Boolean>()
+        account.setOkHttpClientForTest(account.okHttpClient.newBuilder().addInterceptor { chain ->
+            repeatable += chain.retryOnConnectionFailure
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"code":200,"id":7}""".toResponseBody("application/json".toMediaType())).build()
+        }.build())
+
+        checkNotNull(client.openFavoriteSession()).setLiked(1L, true)
+        checkNotNull(client.openFavoriteSession(once = true)).run {
+            createPlaylist("trip")
+            setLiked(1L, false)
+            removeFromPlaylist(7L, listOf(1L))
+            addToPlaylist(7L, listOf(1L))
+        }
+        client.createSongLiker(once = true)(1L)
+
+        assertEquals("what the app does itself stays as it was", listOf(true, false, false, false, false, false), repeatable)
+    }
+
+    @Test
     fun `account switching after the identity check cannot change the request session`() {
         val store = spy(NeteaseRequestSessionStore())
         val client = NeteaseClient({ error("Comment token is outside this test") }, store)

@@ -32,7 +32,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 private val NETEASE_WHOLE_BATCH_REJECTION_CODES = setOf(301, 401)
 
 /** 限流或网络异常时整次同步最多退避重试的次数 */
-private const val NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES = 3
+internal const val NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES = 3
 private const val NETEASE_PLAYLIST_ADD_BACKOFF_MS = 1_000L
 
 /** 单次添加请求的结果 */
@@ -89,12 +89,14 @@ data class NeteasePlaylistFailedSongResolution(
 /**
  * [pause] 用于限流退避, 参数是需要等待的毫秒数。
  * [stopWhenSongThrottled] 为 true 时, 单曲补救请求持续被限流后不再提交剩余歌曲。
+ * [maxRetries] 是没有得到明确答复的请求最多重发几次, 为 0 时不重发, 剩余歌曲也不再提交。
  */
 suspend fun addNeteasePlaylistSongIdsInBatches(
     songIds: List<Long>,
     batchSize: Int,
     pause: (Long) -> Unit,
     stopWhenSongThrottled: Boolean = false,
+    maxRetries: Int = NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES,
     addBatch: suspend (List<Long>) -> NeteasePlaylistAddOutcome
 ): NeteasePlaylistBatchAddResult {
     require(batchSize > 0) { "batchSize must be positive" }
@@ -106,7 +108,8 @@ suspend fun addNeteasePlaylistSongIdsInBatches(
     val adder = NeteasePlaylistBatchAdder(
         addBatch = addBatch,
         pause = pause,
-        stopWhenSongThrottled = stopWhenSongThrottled
+        stopWhenSongThrottled = stopWhenSongThrottled,
+        maxRetries = maxRetries
     )
     for (batch in batches) {
         adder.submit(batch)
@@ -117,7 +120,8 @@ suspend fun addNeteasePlaylistSongIdsInBatches(
 private class NeteasePlaylistBatchAdder(
     private val addBatch: suspend (List<Long>) -> NeteasePlaylistAddOutcome,
     private val pause: (Long) -> Unit,
-    private val stopWhenSongThrottled: Boolean
+    private val stopWhenSongThrottled: Boolean,
+    private val maxRetries: Int
 ) {
     private val addedIds = LinkedHashSet<Long>()
     private val failedIds = LinkedHashSet<Long>()
@@ -160,13 +164,13 @@ private class NeteasePlaylistBatchAdder(
     }
 
     private suspend fun retryLater(ids: List<Long>, transient: NeteasePlaylistAddOutcome.Transient) {
-        if (transientRetries >= NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES) {
+        if (transientRetries >= maxRetries) {
             NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist still failing after $transientRetries retries, stop syncing: $transient")
             stoppedBy = transient
             failedIds.addAll(ids)
             return
         }
-        NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist transient failure, retry ${transientRetries + 1}/$NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES: size=${ids.size}, outcome=$transient")
+        NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist transient failure, retry ${transientRetries + 1}/$maxRetries: size=${ids.size}, outcome=$transient")
         pause(NETEASE_PLAYLIST_ADD_BACKOFF_MS shl transientRetries)
         transientRetries += 1
         submit(ids)

@@ -181,7 +181,8 @@ class ScriptCompletionTest {
         val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
         val names = listOf(
             "Song", "SongInput", "PlaylistInput", "Stream", "Lyrics", "LoginField", "Source", "PlayerState", "RequestOptions", "Response",
-            "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished"
+            "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished",
+            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task"
         )
         for (name in names) {
             val body = types.substringAfter("  interface $name {\n").substringBefore("\n  }")

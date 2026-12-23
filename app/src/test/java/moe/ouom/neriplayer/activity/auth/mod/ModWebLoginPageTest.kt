@@ -1,0 +1,75 @@
+package moe.ouom.neriplayer.activity.auth.mod
+
+import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.mod.manifest.ModWebLogin
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModWebLoginPageTest {
+    private fun page(vararg hosts: String, done: List<String> = emptyList(), url: String = "https://example.com/login?next=1") =
+        ModWebLoginPage("Demo", url, done, hosts.toList())
+
+    private fun mod(vararg hosts: String, granted: Boolean = true) = InstalledMod(
+        ModManifest("a", ModKind.Neri, "a", permissions = listOf("network"), networkHosts = hosts.toList()), "", enabled = true,
+        grants = if (granted) setOf("network") else emptySet(), contributions = ModContributions(source = ModSourceSpec("Demo"))
+    )
+
+    @Test
+    fun onlyCookiesOfDeclaredHostsAreHandedOver() {
+        val addresses = page("example.com", "*.example.net", "api.example.org:8443").cookieAddresses(
+            listOf("https://sso.other.com/auth?x=1", "https://m.example.net/home#top", "https://example.com/done")
+        )
+        assertEquals(
+            listOf("https://example.com/", "https://m.example.net/", "https://www.example.net/", "https://api.example.org:8443/"), addresses
+        )
+    }
+
+    @Test
+    fun aModThatMayReachEverythingStillGetsOnlyTheSignInPage() {
+        assertEquals(listOf("https://example.com/"), page("*").cookieAddresses(listOf("https://sso.other.com/", "https://example.com/a")))
+    }
+
+    @Test
+    fun otherSitesOpenOnlyOverHttps() {
+        val page = page("example.com", "nas.local")
+        assertTrue(page.mayOpen("https://sso.other.com/auth"))
+        assertTrue(page.mayOpen("about:blank"))
+        assertTrue("a declared host may be plain", page.mayOpen("http://nas.local/"))
+        for (blocked in listOf("http://other.com/", "intent://scan#Intent;end", "file:///sdcard/a", "javascript:alert(1)", "")) {
+            assertFalse(blocked, page.mayOpen(blocked))
+        }
+    }
+
+    @Test
+    fun itIsDoneWhenEveryAwaitedCookieIsThere() {
+        val page = page("example.com", done = listOf("id", "token"))
+        assertFalse(page.isDone(mapOf("id" to "1")))
+        assertFalse("an empty cookie is a signed-out one", page.isDone(mapOf("id" to "1", "token" to "")))
+        assertTrue(page.isDone(mapOf("id" to "1", "token" to "2")))
+        assertFalse("without a list the user decides", page("example.com").isDone(mapOf("id" to "1")))
+    }
+
+    @Test
+    fun theFirstCookieOfANameWins() {
+        assertEquals(mapOf("a" to "1", "b" to "x=y", "c" to ""), readCookies(listOf("a=1; b=x=y", " a=2;c=; ;broken")))
+    }
+
+    @Test
+    fun aPageOutsideTheDeclaredHostsIsRefused() {
+        val login = ModWebLogin("https://example.com/login", listOf("token"))
+        val page = ModWebLoginPage.of(mod("example.com"), login)
+        assertEquals("Demo", page?.title)
+        assertEquals(listOf("token"), page?.done)
+        assertNull(ModWebLoginPage.of(mod("example.org"), login))
+        assertNull("network is off", ModWebLoginPage.of(mod("example.com", granted = false), login))
+        assertNull(ModWebLoginPage.of(mod("example.com"), ModWebLogin("http://example.com/login")))
+        assertNull(ModWebLoginPage.of(mod("*"), ModWebLogin("nonsense")))
+    }
+}

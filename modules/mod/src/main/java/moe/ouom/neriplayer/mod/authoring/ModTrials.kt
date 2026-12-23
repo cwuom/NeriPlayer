@@ -22,9 +22,9 @@ import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项` 或钩子的名字 */
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识` 或钩子的名字 */
 class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
-    enum class Kind { Source, Menu, Button, Hook, Event }
+    enum class Kind { Source, Menu, Button, Task, Hook, Event }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
     val takesText: Boolean get() = key in TAKES_TEXT
@@ -40,7 +40,8 @@ class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Lo
 /**
  * 不离开编辑器就能运行模组的某一部分
  *
- * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，不在这里
+ * 权限照常核对，走的也是平时那条路，所以试出来的结果和真正使用时一样。登录要由用户在应用的表单里填，
+ * 往对方歌单里写的 `create`、`add` 和 `remove` 会真的改动账号，都不在这里
  */
 class ModTrials(
     private val manager: ModManager, val stage: ModStage = ModStage.None, private val nanoTime: () -> Long = System::nanoTime
@@ -57,6 +58,7 @@ class ModTrials(
             declared.menu.map { ModTrial("menu.${it.id}", it.title, ModTrial.Kind.Menu) } +
             mod.manifest.settings.filter { it.type == ModSettingType.Button }
                 .map { ModTrial("button.${it.key}", it.title, ModTrial.Kind.Button) } +
+            declared.tasks.map { ModTrial("task.${it.id}", it.id, ModTrial.Kind.Task) } +
             declared.hooks.map { ModTrial(it, it, ModTrial.Kind.Hook) } +
             declared.events.filter { ModHook.find(it) != null }.map { ModTrial(it, it, ModTrial.Kind.Event) }
     }
@@ -85,7 +87,13 @@ class ModTrials(
         modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject = JsonObject(emptyMap())
     ): ModTrialResult = run(modId, trial, text, playing, given, ModTrigger.Tap)
 
+    /** AI 工具发起的，做什么都算试运行，不能趁机改用户的账号 */
     internal suspend fun run(
+        modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
+    ): ModTrialResult = if (trigger == ModTrigger.Tap) attempt(modId, trial, text, playing, given, trigger)
+    else manager.during(modId, trigger) { attempt(modId, trial, text, playing, given, trigger) }
+
+    private suspend fun attempt(
         modId: String, trial: ModTrial, text: String, playing: SongItem?, given: JsonObject, trigger: ModTrigger
     ): ModTrialResult {
         val started = nanoTime()
@@ -120,6 +128,7 @@ class ModTrials(
         modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject, trigger: ModTrigger
     ): JsonElement {
         val hook = ModHook.find(trial.key)
+        if (trial.kind == ModTrial.Kind.Task) return manager.runTask(modId, trial.label)
         val input = if (hook == null) sourceInput(modId, trial.label, text) else samples.of(hook, playing, text)
         val permission = hook?.permission ?: ModPermission.Source
         return manager.call(modId, trial.key, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)

@@ -49,6 +49,12 @@ internal fun VideoBasicInfo.toImportSong(requestedBvid: String, page: Int?): Son
     )
 }
 
+/** 先只找十分钟以内的，一个也没有才放宽 */
+internal suspend fun BiliClient.searchImportVideos(keyword: String): List<SearchVideoItem> =
+    searchVideos(keyword, duration = BILI_DURATION_UNDER_TEN_MINUTES).items.ifEmpty {
+        searchVideos(keyword, duration = BILI_DURATION_ANY).items
+    }
+
 /** 导入歌单的搜索与补齐都走应用里现成的几个客户端 */
 class PlaylistImportClientSources(
     private val neteaseClient: NeteaseClient,
@@ -60,11 +66,7 @@ class PlaylistImportClientSources(
         return parseNeteaseSearchSongs(neteaseClient.searchSongsCancellable(keyword, limit = NETEASE_SEARCH_LIMIT))
     }
 
-    override suspend fun searchBili(keyword: String): List<SearchVideoItem> {
-        return biliClient.searchVideos(keyword, duration = BILI_DURATION_UNDER_TEN_MINUTES).items.ifEmpty {
-            biliClient.searchVideos(keyword, duration = BILI_DURATION_ANY).items
-        }
-    }
+    override suspend fun searchBili(keyword: String): List<SearchVideoItem> = biliClient.searchImportVideos(keyword)
 
     override suspend fun loadNeteaseSongs(ids: List<Long>): List<SongItem> {
         if (ids.isEmpty()) return emptyList()

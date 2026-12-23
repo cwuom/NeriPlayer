@@ -1,0 +1,172 @@
+package moe.ouom.neriplayer.platform.library
+
+import java.io.IOException
+import java.util.Collections
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
+import moe.ouom.neriplayer.platform.youtube.api.client.FakeYouTubeAuth
+import moe.ouom.neriplayer.platform.youtube.api.client.GUEST_AUTH
+import moe.ouom.neriplayer.platform.youtube.api.client.LOGIN_AUTH
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicTestHttp
+import moe.ouom.neriplayer.platform.youtube.api.client.bootstrapPage
+import moe.ouom.neriplayer.platform.youtube.api.client.json
+import moe.ouom.neriplayer.platform.youtube.api.client.libraryPage
+import moe.ouom.neriplayer.platform.youtube.api.client.searchPage
+import moe.ouom.neriplayer.platform.youtube.api.client.songRow
+import okhttp3.Interceptor
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class YouTubeAccountLibraryTest {
+    private val answers = HashMap<String, String>()
+    private val auth = FakeYouTubeAuth(LOGIN_AUTH)
+    private val http = YouTubeMusicTestHttp { call ->
+        when {
+            call.isBootstrap -> bootstrapPage(loggedIn = true)
+            call.payload?.has("continuation") == true -> json(answers.getValue("next"))
+            else -> json(answers[call.endpoint] ?: """{"status":"STATUS_SUCCEEDED"}""")
+        }
+    }
+    private val repeatable = Collections.synchronizedMap(HashMap<String, Boolean>())
+    private val library = YouTubeAccountLibrary(
+        YouTubeMusicClient(auth, http.client.newBuilder().apply {
+            interceptors().add(0, Interceptor { chain ->
+                repeatable[chain.request().url.encodedPath.removePrefix("/youtubei/v1/")] = chain.retryOnConnectionFailure
+                chain.proceed(chain.request())
+            })
+        }.build()),
+        pauseMs = 0L
+    )
+
+    private fun song(id: String) = SongItem(1L, "song", "artist", "", 0L, 200_000, null, channelId = "youtubeMusic", audioId = id)
+
+    private fun row(videoId: String, rowId: String) =
+        """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$videoId","playlistSetVideoId":"$rowId"}}}"""
+
+    private fun playlist(vararg rows: String) =
+        """{"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[""" +
+            """{"musicPlaylistShelfRenderer":{"playlistId":"PLmine","contents":[${rows.joinToString(",")}]}}]}}}}}"""
+
+    private fun nextPage(token: String) =
+        """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
+
+    private fun sent(endpoint: String): JSONObject = checkNotNull(http.innertubeCalls(endpoint).last().payload)
+
+    private fun actions(): List<Map<String, String>> {
+        val list = sent("browse/edit_playlist").getJSONArray("actions")
+        return (0 until list.length()).map { index ->
+            val action = list.getJSONObject(index)
+            action.keys().asSequence().associateWith(action::getString)
+        }
+    }
+
+    @Test
+    fun `the playlists of the account are listed and the liked one is marked`(): Unit = runBlocking {
+        answers["browse"] = libraryPage("VLLM" to "Liked", "VLPLmine" to "Mine")
+        assertEquals(listOf("LM" to true, "PLmine" to false), library.playlists().map { it.id to it.liked })
+    }
+
+    @Test
+    fun `songs and search results are songs of this platform`(): Unit = runBlocking {
+        answers["browse"] = playlist(songRow("video-1", "One"))
+        assertEquals(listOf("video-1" to "youtubeMusic"), library.songs("PLmine").map { it.audioId to it.channelId })
+
+        answers["search"] = searchPage(songRow("video-2", "晴天", "周杰伦"))
+        assertEquals("video-2", library.match(ImportTrackCandidate("晴天", "周杰伦"))?.song?.audioId)
+    }
+
+    @Test
+    fun `a list that breaks off is not taken for the whole list`(): Unit = runBlocking {
+        answers["browse"] = playlist(songRow("video-1", "One"), nextPage("more"))
+        answers["next"] = "not json"
+        assertRefused("") { library.songs("PLmine") }
+    }
+
+    @Test
+    fun `songs are named by the account`(): Unit = runBlocking {
+        answers["browse"] = playlist(songRow("video-1", "One"), songRow("video-2", "Two"))
+        assertEquals(listOf("Two"), library.find("PLmine", listOf(song("video-2"), song("video-9"))).map { it.name })
+    }
+
+    @Test
+    fun `long changes go out in portions and what was done before a refusal counts`(): Unit = runBlocking {
+        answers["browse"] = playlist()
+        assertEquals(230, library.add("PLmine", (1..230).map { song("v$it") }))
+        assertEquals(listOf(100, 100, 30), http.innertubeCalls("browse/edit_playlist").map { checkNotNull(it.payload).getJSONArray("actions").length() })
+        assertEquals("only reading may use a second connection", mapOf("browse" to true, "browse/edit_playlist" to false),
+            repeatable.filterKeys { it.startsWith("browse") })
+    }
+
+    @Test
+    fun `a new playlist is private`(): Unit = runBlocking {
+        answers["playlist/create"] = """{"playlistId":"PLnew"}"""
+        assertEquals("PLnew", library.create("trip"))
+        assertEquals("trip", sent("playlist/create").getString("title"))
+        assertEquals("PRIVATE", sent("playlist/create").getString("privacyStatus"))
+        answers["playlist/create"] = "{}"
+        assertRefused("which playlist") { library.create("trip") }
+    }
+
+    @Test
+    fun `songs that are already in the playlist are not added again`(): Unit = runBlocking {
+        answers["browse"] = playlist(row("a", "1"), nextPage("more"))
+        answers["next"] =
+            """{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[${row("b", "2")}]}}]}"""
+
+        assertEquals(1, library.add("PLmine", listOf(song("a"), song("b"), song("c"), song("c"))))
+        assertEquals("PLmine", sent("browse/edit_playlist").getString("playlistId"))
+        assertEquals(
+            listOf(mapOf("action" to "ACTION_ADD_VIDEO", "addedVideoId" to "c", "dedupeOption" to "DEDUPE_OPTION_SKIP")), actions()
+        )
+    }
+
+    @Test
+    fun `a song leaves the playlist as often as it was added`(): Unit = runBlocking {
+        answers["browse"] = playlist(row("a", "1"), row("b", "2"), row("a", "3"))
+
+        assertEquals(1, library.remove("PLmine", listOf(song("a"), song("z"))))
+        assertEquals(listOf("1", "3"), actions().map { it["setVideoId"] })
+        assertEquals("ACTION_REMOVE_VIDEO", actions().first()["action"])
+    }
+
+    @Test
+    fun `the liked playlist changes through likes`(): Unit = runBlocking {
+        answers["browse"] = playlist(row("a", "1"))
+
+        assertEquals(1, library.add("LM", listOf(song("a"), song("b"))))
+        assertEquals("b", sent("like/like").getJSONObject("target").getString("videoId"))
+        assertEquals(1, library.remove("LM", listOf(song("a"))))
+        assertEquals("a", sent("like/removelike").getJSONObject("target").getString("videoId"))
+        assertTrue(http.innertubeCalls("browse/edit_playlist").isEmpty())
+        library.setLiked(song("c"), true)
+        assertEquals("c", sent("like/like").getJSONObject("target").getString("videoId"))
+    }
+
+    @Test
+    fun `a refused change is an error and is not repeated`(): Unit = runBlocking {
+        answers["browse"] = playlist()
+        answers["browse/edit_playlist"] = """{"status":"STATUS_FAILED"}"""
+        assertRefused("STATUS_FAILED") { library.add("PLmine", listOf(song("a"))) }
+        assertEquals(1, http.innertubeCalls("browse/edit_playlist").size)
+    }
+
+    @Test
+    fun `nothing works without an account`(): Unit = runBlocking {
+        auth.auth = GUEST_AUTH
+        assertFalse(library.signedIn)
+        assertRefused("not signed in") { library.playlists() }
+        assertRefused("not signed in") { library.add("PLmine", listOf(song("a"))) }
+        assertTrue(http.calls.isEmpty())
+    }
+
+    private fun assertRefused(reason: String, action: suspend () -> Unit) {
+        val error = assertThrows(IOException::class.java) { runBlocking { action() } }
+        assertTrue("${error.message}", reason in error.message.orEmpty())
+    }
+}

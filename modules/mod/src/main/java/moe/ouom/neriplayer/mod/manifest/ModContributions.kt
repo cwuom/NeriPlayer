@@ -16,8 +16,13 @@ data class ModContributions(
     val source: ModSourceSpec? = null,
     val lxSources: Map<String, LxSourceSpec> = emptyMap(),
     val menu: List<ModMenuItem> = emptyList(),
+    val tasks: List<ModTask> = emptyList(),
     val ui: ModUiContributions = ModUiContributions()
 )
+
+/** 应用开着的时候每隔 [hours] 小时做一次的事 */
+@Serializable
+data class ModTask(val id: String, val hours: Float)
 
 @Serializable
 data class ModSourceSpec(
@@ -29,8 +34,19 @@ data class ModSourceSpec(
     fun supports(method: String): Boolean = method in methods
 }
 
+/** 填表、扫码和网页三种登录方式可以只提供一种，也可以都有，由用户挑 */
 @Serializable
-data class ModLoginSpec(val hint: String = "", val fields: List<ModLoginField> = emptyList())
+data class ModLoginSpec(
+    val hint: String = "",
+    val fields: List<ModLoginField> = emptyList(),
+    val form: Boolean = true,
+    val qr: Boolean = false,
+    val web: ModWebLogin? = null
+)
+
+/** 在网页上登录。出现 [done] 里的全部 Cookie 就算登录好了，没写时由用户自己点完成 */
+@Serializable
+data class ModWebLogin(val url: String, val done: List<String> = emptyList())
 
 @Serializable
 data class ModLoginField(

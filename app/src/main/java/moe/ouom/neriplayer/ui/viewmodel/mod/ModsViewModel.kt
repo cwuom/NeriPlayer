@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.viewmodel.mod
 
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
@@ -23,11 +22,9 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModPermission
-import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.ui.i18n.UiText
-import moe.ouom.neriplayer.ui.screen.mod.modPermissionText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 
 /** 模组管理页的全部操作 */
@@ -151,12 +148,6 @@ internal class ModsViewModel(
 private fun modInstallFailureText(error: IOException): UiText =
     if (error is ModScriptLoader.InsecureAddressException) feedbackText(CoreCommonR.string.mod_url_must_be_https)
     else modFailureText(error, CoreCommonR.string.mod_load_failed)
-
-/** 因为缺权限而失败时直接说缺哪一项，其他错误原样给出模组的说明 */
-internal fun modFailureText(error: IOException, @StringRes fallback: Int): UiText {
-    val missing = (error as? ModCallException)?.missing ?: return feedbackText(fallback, error.message.orEmpty())
-    return feedbackText(CoreCommonR.string.mod_missing_permission, feedbackText(modPermissionText(missing).title))
-}
 
 internal fun modManifestText(error: ManifestException): UiText = when (error.problem) {
     ManifestProblem.MissingHeader -> feedbackText(CoreCommonR.string.mod_problem_header)

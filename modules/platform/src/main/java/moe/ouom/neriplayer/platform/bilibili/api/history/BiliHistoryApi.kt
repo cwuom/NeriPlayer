@@ -5,10 +5,8 @@ import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
 import java.io.IOException
 import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
-import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
-import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
-import moe.ouom.neriplayer.platform.bilibili.api.http.biliCookie
-import moe.ouom.neriplayer.platform.bilibili.api.http.toBiliCookieHeader
+import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliSignedIn
+import moe.ouom.neriplayer.platform.bilibili.api.auth.signedIn
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,10 +26,10 @@ internal class BiliHistoryApi(
     private val cookieRepo: BiliCookieSource,
     private val http: OkHttpClient
 ) {
-    suspend fun hasLogin(): Boolean = authenticatedCookies() != null
+    suspend fun hasLogin(): Boolean = cookieRepo.signedIn() != null
 
     suspend fun reportHeartbeat(target: BiliPlayHistoryTarget, playedSec: Long) {
-        val authenticated = authenticatedCookies() ?: return
+        val authenticated = cookieRepo.signedIn() ?: return
         if (isHistoryPaused(authenticated)) {
             NPLogger.d("NERI-BiliHistory", "账号已暂停观看历史，不上报: aid=${target.aid}, cid=${target.cid}")
             return
@@ -42,7 +40,7 @@ internal class BiliHistoryApi(
         if (code != 0) throw IOException("Bili heartbeat rejected: code=$code")
     }
 
-    private suspend fun isHistoryPaused(authenticated: AuthenticatedCookies): Boolean {
+    private suspend fun isHistoryPaused(authenticated: BiliSignedIn): Boolean {
         val root = executeJson(authenticated.request(HISTORY_SHADOW_URL).get().build())
         val code = root.optInt("code", -1)
         if (code != 0) throw IOException("Bili history shadow failed: code=$code")
@@ -54,24 +52,6 @@ internal class BiliHistoryApi(
             if (!response.isSuccessful) throw IOException("Bili history HTTP ${response.code}")
             JSONObject(response.body.string())
         }
-
-    private suspend fun authenticatedCookies(): AuthenticatedCookies? {
-        val cookies = cookieRepo.getCookiesOnce()
-        val sessData = cookies["SESSDATA"].orEmpty()
-        val csrf = cookies["bili_jct"].orEmpty()
-        return if (sessData.isBlank() || csrf.isBlank()) null else AuthenticatedCookies(cookies, csrf)
-    }
-
-    private class AuthenticatedCookies(
-        val cookies: Map<String, String>,
-        val csrf: String
-    ) {
-        fun request(url: String): Request.Builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", BILI_WEB_USER_AGENT)
-            .header("Referer", BILI_WEB_REFERER)
-            .biliCookie(cookies.toBiliCookieHeader())
-    }
 }
 
 internal fun buildBiliHeartbeatForm(target: BiliPlayHistoryTarget, playedSec: Long, csrf: String): FormBody =
