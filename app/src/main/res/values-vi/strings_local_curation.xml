@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Lời và ảnh bìa</string>
-    <string name="local_curation_entry">Khớp lời và ảnh bìa</string>
     <string name="local_curation_section_lyrics">Lời bài hát</string>
     <string name="local_curation_section_cover">Ảnh bìa</string>
     <string name="local_curation_mode_skip">Bỏ qua</string>

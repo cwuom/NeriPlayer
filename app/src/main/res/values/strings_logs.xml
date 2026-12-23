@@ -21,8 +21,11 @@
     <string name="startup_crash_report_title_anr">Detected previous ANR</string>
     <string name="startup_crash_report_desc">The app crashed or froze last time. Here is part of the log.\nFile: %1$s</string>
     <string name="startup_crash_report_truncated">Showing the first 64 KB. Copy or export it for the full log.</string>
+    <string name="storage_full_not_saved">Storage is full. Your last change wasn\'t saved.</string>
     <string name="safe_mode_title">Safe mode</string>
     <string name="safe_mode_subtitle">The app crashed or froze last time, so it started in safe mode.</string>
+    <string name="safe_mode_database_newer">Your data was saved by a newer version of the app. Nothing is lost: install the latest version to open it.</string>
+    <string name="safe_mode_database_unreadable">Local data can\'t be read right now. Nothing was deleted. Restart the phone, or export the log and report it.</string>
     <string name="safe_mode_component_lock">Only logs, exports, sign-in and settings resets, and normal startup are available.</string>
     <string name="safe_mode_log_preview">Abnormal exit log preview</string>
     <string name="safe_mode_log_file">Log file: %1$s</string>

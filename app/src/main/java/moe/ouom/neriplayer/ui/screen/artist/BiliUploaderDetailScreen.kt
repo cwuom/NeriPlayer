@@ -117,6 +117,7 @@ import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderHeader
 import moe.ouom.neriplayer.ui.viewmodel.artist.toBiliVideoItem
 import moe.ouom.neriplayer.ui.screen.playlist.preloadBiliPlaylistDetailVisuals
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -182,7 +183,7 @@ fun BiliUploaderDetailScreen(
         }
     )
     val ui by viewModel.uiState.collectAsState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var selectedTab by rememberSaveable(uploader.mid) { mutableIntStateOf(0) }
     val tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val videosListState = rememberSaveable(uploader.mid, saver = LazyListState.Saver) {

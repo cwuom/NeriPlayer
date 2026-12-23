@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -368,6 +369,7 @@ internal class StartupPreviewPlaybackSource(
     private val heartbeat = MutableStateFlow(HeartbeatMode.OFF)
     private val position = MutableStateFlow(STARTUP_PREVIEW_START_MS)
     private val queue = MutableStateFlow(listOf(song))
+    private val favorites = MutableStateFlow(emptyList<LocalPlaylist>())
 
     override val currentSongFlow: StateFlow<SongItem?> = this.song
     override val isPlayingFlow: StateFlow<Boolean> = playing
@@ -386,8 +388,8 @@ internal class StartupPreviewPlaybackSource(
     override val currentQueueFlow: StateFlow<List<SongItem>> = queue
     override val currentQueueDisplayRevisionFlow: StateFlow<Long> = MutableStateFlow(0L)
     override val currentMediaUrlFlow: StateFlow<String?> = MutableStateFlow(null)
-    override val playlistsFlow: StateFlow<List<LocalPlaylist>> = MutableStateFlow(emptyList())
-    override val localPlaylistsReadyFlow: StateFlow<Boolean> = MutableStateFlow(false)
+    override val playlistsFlow: StateFlow<List<LocalPlaylist>> = favorites
+    override val localPlaylistsReadyFlow: StateFlow<Boolean> = MutableStateFlow(true)
     override val sleepTimerStateFlow: StateFlow<SleepTimerState> = MutableStateFlow(SleepTimerState())
     override val preferWordTimedLyrics: Boolean = true
     override val defaultLyricSource: LyricSourcePreference = LyricSourcePreference.Automatic
@@ -445,7 +447,15 @@ internal class StartupPreviewPlaybackSource(
         position.value = positionMs.coerceIn(0L, STARTUP_PREVIEW_DURATION_MS)
     }
 
-    override fun toggleCurrentFavorite() = Unit
+    // 爱心只在示例里点亮和取消，收藏歌单不写入本地
+    override fun toggleCurrentFavorite() {
+        favorites.value = if (favorites.value.isEmpty()) {
+            listOf(LocalPlaylist(FavoritesPlaylist.SYSTEM_ID, name = "", songs = mutableListOf(song.value)))
+        } else {
+            emptyList()
+        }
+    }
+
     override fun addCurrentToPlaylist(playlistId: Long) = Unit
     override fun changeCurrentPlaybackQuality(optionKey: String) = Unit
 }

@@ -11,7 +11,6 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -24,6 +23,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 每一步可以操作的部分；[sceneActive] 为假时页面还在切换，先不联网也不播放动画 */
 @Composable
@@ -92,7 +92,7 @@ private fun PlatformsBody(state: StartupOnboardingState, sceneActive: Boolean) {
 @Composable
 private fun PermissionsBody(state: StartupOnboardingState) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val autoSettings = remember(context) { AutoSettingsRepository(context.applicationContext) }
     val checksForUpdates by autoSettings.updateCheckEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val permissions = state.permissions

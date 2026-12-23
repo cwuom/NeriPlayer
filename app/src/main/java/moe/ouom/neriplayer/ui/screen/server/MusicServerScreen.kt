@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerLibraryAction
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.hasCategoryOption
 import moe.ouom.neriplayer.ui.viewmodel.server.isEmpty
@@ -112,7 +113,7 @@ fun MusicServerScreen(
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val libraryActions = rememberServerLibraryActions(snackbar)
     val songFavorites = rememberServerSongFavorites(repository, snackbar)
     val selectedSongs = songs.filter { it.stableKey() in selectedKeys }

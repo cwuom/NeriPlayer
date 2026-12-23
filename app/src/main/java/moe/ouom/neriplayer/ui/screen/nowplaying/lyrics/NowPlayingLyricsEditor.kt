@@ -71,7 +71,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +96,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.EditSongLyricsDraft
 import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal class NowPlayingLyricsEditorOwner(
     private val song: SongItem,
@@ -382,7 +383,7 @@ fun LyricsEditorSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
     val clipboard = LocalClipboard.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -495,7 +496,7 @@ fun LyricsEditorSheet(
         AlertDialog(
             onDismissRequest = { showLocalMetadataWriteBackConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_title)) },
-            text = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
             confirmButton = {
                 HapticTextButton(
                     onClick = {
@@ -523,7 +524,7 @@ fun LyricsEditorSheet(
         AlertDialog(
             onDismissRequest = { showEmbeddedLyricsOverwriteConfirm = false },
             title = { Text(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_title)) },
-            text = { Text(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_message)) },
+            text = { DialogMessage(stringResource(CoreCommonR.string.local_lyrics_embedded_overwrite_message)) },
             confirmButton = {
                 HapticTextButton(
                     onClick = {

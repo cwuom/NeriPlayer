@@ -59,6 +59,7 @@ internal class SongMetadataPublication(
         }
     }
 
+    /** 有一处没能写进存储时返回 false：这次运行里照样有效，重启后会丢 */
     internal suspend fun updateSongInAllPlaces(
         originalSong: SongItem,
         updatedSong: SongItem,
@@ -67,8 +68,49 @@ internal class SongMetadataPublication(
         fastLocalUsageSync: Boolean = false,
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
-    ) {
-        localRepo().recordLyricSyncState(updatedSong)
+    ): Boolean = updateSongsInAllPlaces(
+        listOf(originalSong to updatedSong), triggerSync, syncDownloadedMetadata, fastLocalUsageSync, clearRestorableOverrides
+    ).single()
+
+    /**
+     * 每一对是改之前和改之后的样子。歌单、播放记录、统计和播放现场整批只写一次：每写一次都要过一遍全部内容，一首一首写会越存越慢
+     *
+     * [triggerSync] 表示这是用户改的：在线歌曲改过的名字和封面也从此记住，或者随着还原一起忘掉
+     *
+     * 按顺序返回每一首有没有都写进存储
+     */
+    internal suspend fun updateSongsInAllPlaces(
+        changes: List<Pair<SongItem, SongItem>>,
+        triggerSync: Boolean,
+        syncDownloadedMetadata: Boolean = true,
+        fastLocalUsageSync: Boolean = false,
+        clearRestorableOverrides: RestorableMetadataClearPolicy =
+            RestorableMetadataClearPolicy()
+    ): List<Boolean> {
+        localRepo().recordLyricSyncStates(changes.map { it.second })
+        val infoStored = changes.map { (_, updatedSong) -> !triggerSync || repositories().onlineSongInfo?.remember(updatedSong) != false }
+        changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong) }
+
+        val playlistsStored = runLocalPlaylistMutationSafely("updateSongsInAllPlaces") {
+            withContext(Dispatchers.IO) { localRepo().updateSongsMetadata(changes, triggerSync) }
+        }
+        if (syncDownloadedMetadata) {
+            changes.forEach { (_, updatedSong) ->
+                downloads().syncDownloadedSongMetadata(song = updatedSong, clearRestorableOverrides = clearRestorableOverrides)
+            }
+        }
+        repositories().playHistoryRepo.updateSongsMetadata(changes, triggerSync)
+        repositories().playlistUsageRepo.syncLocalEntries(
+            playlists = localRepo().playlists.value,
+            localFilesCoverCandidates = downloads().downloadedSongs(),
+            resolveLocalMetadataFallback = !fastLocalUsageSync
+        )
+        persistence.persistStateImpl()
+        return infoStored.map { it && playlistsStored.isSuccess }
+    }
+
+    /** 队列和正在播放的这首马上换成新的样子 */
+    private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem) {
         NPLogger.d(
             "NERI-PlayerManager",
             "updateSongInAllPlaces: original=${originalSong.name}/${originalSong.id}, updated=${updatedSong.name}/${updatedSong.id}, hasCurrentMatch=${port.isCurrentSong(originalSong)}, stack=[${port.debugStackHint()}]"
@@ -85,36 +127,6 @@ internal class SongMetadataPublication(
                 )
             }
         }
-
-        val persistMetadata: suspend () -> Unit = {
-            runLocalPlaylistMutationSafely("updateSongInAllPlaces") {
-                withContext(Dispatchers.IO) {
-                    localRepo().updateSongMetadata(
-                        originalSong = originalSong,
-                        newSongInfo = updatedSong,
-                        triggerSync = triggerSync
-                    )
-                }
-            }
-            if (syncDownloadedMetadata) {
-                downloads().syncDownloadedSongMetadata(
-                    song = updatedSong,
-                    clearRestorableOverrides = clearRestorableOverrides
-                )
-            }
-            repositories().playHistoryRepo.updateSongMetadata(
-                originalSong = originalSong,
-                updatedSong = updatedSong,
-                triggerSync = triggerSync
-            )
-            repositories().playlistUsageRepo.syncLocalEntries(
-                playlists = localRepo().playlists.value,
-                localFilesCoverCandidates = downloads().downloadedSongs(),
-                resolveLocalMetadataFallback = !fastLocalUsageSync
-            )
-            persistence.persistStateImpl()
-        }
-        persistMetadata()
     }
 }
 

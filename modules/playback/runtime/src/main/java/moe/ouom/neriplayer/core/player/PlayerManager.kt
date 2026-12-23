@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.core.player
  */
 
 import moe.ouom.neriplayer.core.player.host.settingsRepo
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
 import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.LyricSettingsObservers
@@ -473,6 +474,8 @@ object PlayerManager {
     private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
     internal val localAssets get() = localAssetsOwner
     private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
+    /** 歌单批量补全歌名、封面和歌词时，保存每一首都走这里 */
+    val songCompletion = PlayerManagerPersistenceWiring.createSongCompletionWriter(nowPlaying, queueStore, metadataPublication, mutations)
     private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)
     internal val lyricPersistence get() = lyricPersistenceOwner
     private val dlnaPlaybackOwner = PlayerManagerPersistenceWiring.createDlnaPlaybackBridge(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence)
@@ -1225,22 +1228,18 @@ object PlayerManager {
     internal fun handleTrackEndedIfNeeded(source: String) =
         queueNavigation.handleTrackEndedIfNeededImpl(source)
 
-    internal fun flushPlaybackStatsBlocking(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
+    internal fun flushPlaybackStatsBlocking(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
 
-    fun flushPlaybackStatsAsync(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
+    fun flushPlaybackStatsAsync(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
 
     fun playPlaylist(
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
     ) {
-        playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource)
+        playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
     }
 
     fun playLocalPlaylist(
@@ -1270,10 +1269,8 @@ object PlayerManager {
     fun play(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         playbackTransport.playImpl(commandSource)
 
-    fun pause(
-        forcePersist: Boolean = false,
-        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = playbackTransport.pauseImpl(forcePersist, commandSource)
+    fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
+        playbackTransport.pauseImpl(forcePersist, commandSource)
 
     fun togglePlayPause() = playbackTransport.togglePlayPauseImpl()
 
@@ -1304,10 +1301,8 @@ object PlayerManager {
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
     ) = queueNavigation.setShuffleImpl(enabled, commandSource)
 
-    fun applyListenTogetherPlaybackMode(
-        repeatMode: Int?,
-        shuffleEnabled: Boolean?
-    ) = queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
+    fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
+        queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
 
     internal fun stopProgressUpdates() = progressUpdates.stopProgressUpdatesImpl()
 
@@ -1480,16 +1475,12 @@ object PlayerManager {
         lyricPersistence.updateSongLyricsImpl(songToUpdate, newLyrics)
 
     @Suppress("unused")
-    suspend fun updateSongTranslatedLyrics(
-        songToUpdate: SongItem,
-        newTranslatedLyrics: String?
-    ): Boolean = lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
+    suspend fun updateSongTranslatedLyrics(songToUpdate: SongItem, newTranslatedLyrics: String?): Boolean =
+        lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
 
     /** 批量嵌入词图专用：文件写入可与其他歌曲并行，只有状态发布进入元数据锁 */
-    suspend fun embedLocalSongAssets(
-        song: SongItem,
-        embedding: LocalSongAssetEmbedding
-    ): LocalMediaMetadataWriteOutcome = localAssets.embedLocalSongAssetsImpl(song, embedding)
+    suspend fun embedLocalSongAssets(song: SongItem, embedding: LocalSongAssetEmbedding): LocalMediaMetadataWriteOutcome =
+        localAssets.embedLocalSongAssetsImpl(song, embedding)
 
     suspend fun updateSongLyricsAndTranslation(
         songToUpdate: SongItem,

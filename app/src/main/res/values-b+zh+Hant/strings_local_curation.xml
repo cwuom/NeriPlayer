@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">歌詞與封面</string>
-    <string name="local_curation_entry">比對歌詞與封面</string>
     <string name="local_curation_section_lyrics">歌詞</string>
     <string name="local_curation_section_cover">封面</string>
     <string name="local_curation_mode_skip">跳過</string>
