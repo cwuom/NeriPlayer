@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">คืนค่าการตั้งค่าแอป %1$d รายการแล้ว</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">คืนค่าการตั้งค่าฟังด้วยกัน %1$d รายการแล้ว</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">คืนค่าสถานะการเข้าสู่ระบบ %1$d รายการแล้ว</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">คืนค่าการกำหนดค่าการซิงค์ %1$d รายการแล้ว</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">ทุก %1$d นาที</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">ซิงค์ประวัติการเล่นไม่เกินหนึ่งครั้งทุก %1$d นาที</item>
+    </plurals>
+</resources>

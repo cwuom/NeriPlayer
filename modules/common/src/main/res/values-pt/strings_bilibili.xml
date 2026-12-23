@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Legendas CC do Bilibili como letra</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Usa as legendas do vídeo como letra. Requer login no Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Faixa de legenda CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Também dá para mudar em Mais opções</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Recorrer a legendas por IA</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Usa legendas geradas automaticamente quando não há outras</string>
+</resources>

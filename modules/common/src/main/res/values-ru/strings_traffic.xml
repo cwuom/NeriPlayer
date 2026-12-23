@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Управление трафиком</string>
+    <string name="settings_traffic_management_desc">Расход трафика и предупреждения о мобильной сети</string>
+    <string name="settings_mobile_data_high_risk_prompt">Предупреждать в мобильной сети</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Спрашивать перед загрузкой по мобильной сети или при потере Wi-Fi</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Обычное качество в мобильной сети</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">То же качество, что и по Wi-Fi</string>
+    <string name="settings_mobile_data_netease_audio_quality">NetEase в мобильной сети</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTube в мобильной сети</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibili в мобильной сети</string>
+    <string name="settings_mobile_data_downgrade_quality">Пониженное качество в мобильной сети</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Ниже качество по мобильной сети и в роуминге</string>
+    <string name="traffic_period_empty">За этот период данных о трафике нет</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">Мобильная сеть</string>
+    <string name="traffic_roaming">Роуминг</string>
+    <string name="traffic_playback_network">Трафик воспроизведения</string>
+    <string name="traffic_download_network">Трафик загрузок</string>
+    <string name="traffic_cache_hit_bytes">Байты из кеша</string>
+    <string name="traffic_cache_hit_rate">Доля попаданий в кеш</string>
+    <string name="traffic_total_network">Весь сетевой трафик</string>
+    <string name="traffic_stats_clear">Очистить статистику трафика</string>
+    <string name="traffic_stats_clear_title">Очистить статистику трафика?</string>
+    <string name="traffic_stats_clear_message">Удалить всю статистику трафика?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">мобильная</string>
+    <string name="traffic_risk_network_roaming">роуминг</string>
+    <string name="traffic_risk_download_title">Подтверждение загрузки</string>
+    <string name="traffic_risk_download_single_message">Сеть: %1$s. Скачивание «%2$s» может израсходовать много трафика.</string>
+    <string name="traffic_risk_download_confirm">Скачать</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi отключён</string>
+    <string name="mobile_data_download_wait_wifi">Ждать Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">Отменить все задачи</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTPは暗号化されません。パスワードや同期データを読み取られる恐れがあります。HTTPSを推奨します。</string>
+    <string name="webdav_cleartext_confirm_title">安全でないHTTP接続を使いますか？</string>
+    <string name="webdav_cleartext_confirm_message">WebDAVのパスワードは暗号化せずに送信され、同じネットワークの他者に読み取られる恐れがあります。HTTPSを推奨します。</string>
+    <string name="webdav_cleartext_confirm">このまま検証して保存</string>
+    <string name="webdav_cleartext_cancel">戻って編集</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">播放歷史初始化失敗，請稍後再試</string>
+    <string name="feedback_stats_not_ready">播放統計初始化失敗，請稍後再試</string>
+    <string name="feedback_backup_input_unavailable">無法開啟備份檔案</string>
+    <string name="feedback_backup_exceeds_memory">可用記憶體不足，無法還原這份備份。請重新啟動應用程式後再試</string>
+    <string name="feedback_backup_no_playlists">備份檔案中沒有播放清單資料</string>
+    <string name="feedback_value">%1$s：%2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">找不到伺服器，請檢查網路或代理設定</string>
+    <string name="failure_connect">連線不上伺服器，請稍後再試</string>
+    <string name="failure_timeout">連線逾時，請稍後再試</string>
+    <string name="failure_secure_connection">安全連線失敗，請檢查系統時間和代理設定</string>
+    <string name="failure_connection_lost">網路連線中斷，請重試</string>
+    <string name="failure_file_missing">檔案不存在，或者無法存取</string>
+    <string name="failure_permission">沒有存取權限</string>
+    <string name="failure_unknown">未知錯誤</string>
+    <string name="server_failure_authentication">音樂伺服器登入已失效，請重新登入</string>
+    <string name="server_failure_forbidden">該帳號沒有存取權限</string>
+    <string name="server_failure_not_found">音樂伺服器上找不到這項內容</string>
+    <string name="server_failure_rate_limited">請求過於頻繁，請稍後再試</string>
+    <string name="server_failure_unavailable">音樂伺服器暫時不可用</string>
+    <string name="server_failure_unsupported">音樂伺服器不支援此操作</string>
+    <string name="server_failure_invalid_response">音樂伺服器傳回的內容不完整</string>
+    <string name="server_failure_account">音樂伺服器帳號不可用，請在設定中檢查</string>
+    <string name="server_failure_changed">音樂伺服器設定已更改，請重試</string>
+</resources>

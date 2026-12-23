@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">11桁の電話番号を入力してください</string>
+    <string name="auth_phone_invalid">電話番号が無効です</string>
+    <string name="auth_captcha_required">認証コードを入力してください</string>
+    <string name="auth_captcha_sent">認証コードを送信しました</string>
+    <string name="auth_captcha_send_failed">コードを送信できません：%1$s</string>
+    <string name="auth_login_failed">ログインできません：%1$s</string>
+    <string name="auth_login_retry">別のログイン方法をお試しください</string>
+    <string name="auth_network_error">接続できません。通信を確認して再試行してください。</string>
+    <string name="auth_password_required">パスワードを入力してください</string>
+    <string name="auth_netease_verify_unavailable">NetEaseの追加認証が必要です。QRログインを使ってください。</string>
+    <string name="auth_netease_risk_control">NetEaseがこのネットワークをブロックしました（%1$d）。プロキシやVPNをオフにするか、中国本土の回線かQRログインを使ってください。</string>
+</resources>

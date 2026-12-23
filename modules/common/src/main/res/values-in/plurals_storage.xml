@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="storage_details_download_index_record_count">
+        <item quantity="other">%1$d catatan indeks</item>
+    </plurals>
+    <plurals name="storage_details_download_index_record_and_file_count">
+        <item quantity="other">%1$d catatan indeks · file indeks: %2$d</item>
+    </plurals>
+    <plurals name="storage_details_file_count">
+        <item quantity="other">%1$d file</item>
+    </plurals>
+</resources>

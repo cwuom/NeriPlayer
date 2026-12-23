@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">YouTube Music kapalıyken duraklatıldı</string>
+    <string name="youtube_session_incomplete">Oturum bilgileri eksik. Tarayıcıda yeniden oturum açın.</string>
+    <string name="youtube_session_waiting">Otomatik yenilenir. İlk kontrol bekleniyor.</string>
+    <string name="youtube_session_checked">Otomatik yenilenir. Son kontrol: %1$s</string>
+    <string name="youtube_session_failed">Son kontrol başarısız (%1$s). Yeniden denenecek. Sürerse tekrar oturum açın.</string>
+</resources>

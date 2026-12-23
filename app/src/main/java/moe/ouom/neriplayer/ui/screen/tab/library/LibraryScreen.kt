@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import androidx.compose.runtime.CompositionLocalProvider
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -210,9 +211,11 @@ internal fun rememberHotPlaylists(
 internal fun libraryTabDisplayOrder(
     isInternational: Boolean,
     youtubeEnabled: Boolean = true,
-    customOrder: List<String> = emptyList()
+    customOrder: List<String> = emptyList(),
+    signedOutTabs: Set<LibraryTab> = emptySet()
 ): List<LibraryTab> {
     val defaultTabs = libraryTabDefaultOrder(isInternational, youtubeEnabled)
+        .filterNot { isInternational && it in signedOutTabs }
     val customTabs = customOrder
         .mapNotNull { key -> defaultTabs.firstOrNull { it.storageKey == key } }
         .distinct()
@@ -220,11 +223,10 @@ internal fun libraryTabDisplayOrder(
 }
 
 /**
- * 把设置页里拖动后的可见顺序写回完整顺序。YouTube 关闭时它的标签不可见，
- * 但要留在原位置，重新打开后用户的顺序不变。
- */
-/**
- * 把拖动后的可见标签顺序合并回完整顺序。[customOrder] 为 null 表示已保存的顺序还没读出来，
+ * 把拖动后的可见标签顺序合并回完整顺序。YouTube 关闭、或海外用户没登录网易云和 B 站时，
+ * 对应的标签不可见，但要留在原位置，重新出现后用户的顺序不变。
+ *
+ * [customOrder] 为 null 表示已保存的顺序还没读出来，
  * 这时返回 null、不能保存，否则会用默认顺序覆盖用户的设置（包括隐藏标签的位置）。
  */
 internal fun libraryTabOrderAfterReorder(
@@ -273,16 +275,18 @@ private class LibraryTabOrder(
 
 @Composable
 private fun rememberLibraryTabOrder(): LibraryTabOrder {
-    val isInternational by AppContainer.settingsRepo.internationalizationEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = false)
+    val isInternational = rememberIsInternational()
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val customOrder by AppContainer.settingsRepo.libraryTabOrderFlow
         .collectAsStateWithLifecycle(initialValue = null)
-    return remember(isInternational, youtubeEnabled, customOrder) {
+    val signedOutTabs by rememberSignedOutLibraryTabs()
+    return remember(isInternational, youtubeEnabled, customOrder, signedOutTabs) {
         LibraryTabOrder(
-            tabs = libraryTabDisplayOrder(isInternational, youtubeEnabled, customOrder.orEmpty()),
-            loaded = customOrder != null,
+            tabs = libraryTabDisplayOrder(
+                isInternational, youtubeEnabled, customOrder.orEmpty(), signedOutTabs.orEmpty()
+            ),
+            loaded = customOrder != null && signedOutTabs != null,
             save = save@{ reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered)
                     ?: return@save false

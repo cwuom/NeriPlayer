@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="one">Şu anda %1$s kullanıyorsunuz. %2$d şarkıyı indirmek çok veri harcayabilir.</item>
+        <item quantity="other">Şu anda %1$s kullanıyorsunuz. %2$d şarkıyı indirmek çok veri harcayabilir.</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="one">Artık %1$s kullanıyorsunuz. %2$d indirme Wi-Fi bekliyor.</item>
+        <item quantity="other">Artık %1$s kullanıyorsunuz. %2$d indirme Wi-Fi bekliyor.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="server_add_playlist_confirm_message">
+        <item quantity="one">Добавить %1$d выбранный трек в «%2$s»?</item>
+        <item quantity="few">Добавить %1$d выбранных трека в «%2$s»?</item>
+        <item quantity="many">Добавить %1$d выбранных треков в «%2$s»?</item>
+        <item quantity="other">Добавить %1$d выбранного трека в «%2$s»?</item>
+    </plurals>
+    <plurals name="server_artist_album_count">
+        <item quantity="one">%1$d альбом</item>
+        <item quantity="few">%1$d альбома</item>
+        <item quantity="many">%1$d альбомов</item>
+        <item quantity="other">%1$d альбома</item>
+    </plurals>
+</resources>

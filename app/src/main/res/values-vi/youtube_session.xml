@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">Tạm dừng khi YouTube Music tắt</string>
+    <string name="youtube_session_incomplete">Thông tin đăng nhập chưa đủ. Đăng nhập lại trong trình duyệt.</string>
+    <string name="youtube_session_waiting">Tự gia hạn. Đang chờ kiểm tra lần đầu.</string>
+    <string name="youtube_session_checked">Tự gia hạn. Kiểm tra lần cuối: %1$s</string>
+    <string name="youtube_session_failed">Kiểm tra lần cuối thất bại (%1$s). Sẽ thử lại. Nếu vẫn lỗi, hãy đăng nhập lại.</string>
+</resources>

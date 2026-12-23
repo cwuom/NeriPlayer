@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Контент и подборки</string>
+    <string name="youtube_featured_playlists">Избранные плейлисты</string>
+    <string name="youtube_community_playlists">Плейлисты сообщества</string>
+    <string name="youtube_home_no_items">Нет ничего по вашим настройкам контента</string>
+    <string name="youtube_explore_no_playlists">Нет плейлистов. Попробуйте поиск.</string>
+    <string name="international_home_all">Все</string>
+    <string name="international_home_offline">Офлайн-режим</string>
+    <string name="international_home_disabled">YouTube Music выключен</string>
+    <string name="international_home_open_general">Открыть общие настройки</string>
+    <string name="international_home_no_category">В загруженных рекомендациях совпадений нет.</string>
+    <string name="international_home_no_history">Недавних прослушиваний нет</string>
+    <string name="youtube_sign_in">Войти в YouTube</string>
+    <string name="home_feed_failed_title">Не удалось загрузить рекомендации</string>
+    <string name="home_feed_empty_title">Рекомендаций пока нет</string>
+    <string name="home_feed_offline_hint">Отключите офлайн-режим, чтобы видеть онлайн-рекомендации.</string>
+    <string name="home_feed_disabled_hint">Включите YouTube в настройках, чтобы видеть рекомендации</string>
+    <string name="home_feed_retry">Повторить</string>
+</resources>

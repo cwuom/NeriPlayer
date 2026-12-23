@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Bilibili 網頁登入</string>
+    <string name="bili_qr_login">Bilibili 掃碼登入</string>
+    <string name="bili_qr_login_title">掃碼連結你的 Bilibili 帳號</string>
+    <string name="bili_qr_login_subtitle">用 Bilibili App 掃碼並確認後，請立刻返回 NeriPlayer。</string>
+    <string name="bili_qr_login_loading">正在產生 QR 碼…</string>
+    <string name="bili_qr_login_waiting">請使用 Bilibili App 掃碼登入</string>
+    <string name="bili_qr_login_scanned">已掃碼，請在手機上確認登入</string>
+    <string name="bili_qr_login_expired">QR 碼已過期，請重新整理</string>
+    <string name="bili_qr_login_failed">Bilibili 掃碼登入失敗：%1$s</string>
+    <string name="bili_qr_login_retry">重新整理 QR 碼</string>
+    <string name="bili_qr_login_web_fallback">備用網頁登入</string>
+    <string name="bili_qr_login_cookie_incomplete">登入已確認，但沒有拿到完整 Cookie，請重試</string>
+    <string name="bili_qr_login_hint">QR 碼由 Bilibili 介面產生，確認後會在本頁監聽狀態並儲存 Cookie。</string>
+    <string name="bili_loading_favorites">正在載入收藏夾內容…</string>
+    <string name="bili_loading_watch_later">正在載入稍後再看…</string>
+    <string name="bili_watch_later_account_changed">Bilibili 帳號已切換，請回到媒體庫重新開啟稍後再看</string>
+    <string name="bili_favorites_incomplete">部分收藏內容未能載入（可能觸發了 Bilibili 風控），請稍後重新整理</string>
+    <string name="bili_get_parts_failed">取得分 P 失敗</string>
+    <string name="bili_cc_subtitle_manage">CC 字幕</string>
+    <string name="bili_cc_subtitle_auto">自動（中文優先）</string>
+    <string name="bili_cc_subtitle_auto_desc">依影片提供的字幕自動選擇</string>
+    <string name="bili_cc_subtitle_ai_badge">AI 字幕</string>
+    <string name="bili_cc_subtitle_current">目前：%1$s</string>
+    <string name="bili_cc_subtitle_empty">該影片沒有可用的 CC 字幕</string>
+    <string name="bili_cc_subtitle_login_required">登入 Bilibili 帳號後才能讀取 CC 字幕</string>
+    <string name="bili_cc_subtitle_load_failed">字幕軌道讀取失敗</string>
+    <string name="bili_cc_subtitle_language_dialog_title">選擇預設 CC 字幕軌道</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">中文（簡體）</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">中文（繁體）</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">中文（自動產生）</string>
+    <string name="bili_cc_subtitle_lang_en">英文</string>
+    <string name="bili_cc_subtitle_lang_ja">日文</string>
+    <string name="bili_cc_subtitle_lang_ko">韓文</string>
+    <string name="settings_bili_cc_subtitle_group">Bilibili CC 字幕</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">已啟用 · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">已關閉</string>
+    <string name="bili_cc_subtitle_off">關閉 CC 字幕</string>
+    <string name="bili_cc_subtitle_off_desc">不使用影片字幕作為歌詞</string>
+    <string name="bili_cc_subtitle_ai_fallback">AI 字幕後備</string>
+</resources>

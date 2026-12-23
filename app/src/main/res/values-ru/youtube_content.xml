@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">Язык контента по умолчанию</string>
+    <string name="youtube_content_country">Страна или регион контента</string>
+    <string name="youtube_content_automatic">Авто (%1$s)</string>
+    <string name="youtube_content_hide_explicit">Скрывать откровенный контент</string>
+    <string name="youtube_content_hide_videos">Скрывать клипы</string>
+</resources>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">Semua</string>
+    <string name="heartbeat_dislike_kind_song">Lagu</string>
+    <string name="heartbeat_dislike_kind_artist">Artis</string>
+    <string name="heartbeat_dislike_kind_song_single">Lagu</string>
+    <string name="heartbeat_dislike_kind_artist_single">Artis</string>
+    <string name="heartbeat_dislike_overview_blocking">sedang diblokir</string>
+    <string name="heartbeat_dislike_status_permanent">Selamanya</string>
+    <string name="heartbeat_dislike_status_count">Menurut lewati</string>
+    <string name="heartbeat_dislike_status_date">Berbatas waktu</string>
+    <string name="heartbeat_dislike_status_expired">Kedaluwarsa</string>
+    <string name="heartbeat_dislike_default_label">Default untuk tanda baru</string>
+    <string name="heartbeat_dislike_default_hint">Berlaku untuk lagu dan artis yang Anda tandai mulai sekarang</string>
+    <string name="heartbeat_dislike_template_permanent">Blokir selamanya</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Cari lagu atau artis</string>
+    <string name="heartbeat_dislike_sort">Urutkan</string>
+    <string name="heartbeat_dislike_sort_recent">Terbaru dulu</string>
+    <string name="heartbeat_dislike_sort_oldest">Terlama dulu</string>
+    <string name="heartbeat_dislike_sort_name_asc">Nama A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">Nama Z–A</string>
+    <string name="heartbeat_dislike_select">Pilih</string>
+    <string name="heartbeat_dislike_select_all">Pilih semua</string>
+    <string name="heartbeat_dislike_deselect_all">Batal pilih semua</string>
+    <string name="heartbeat_dislike_exit_selection">Keluar pilihan</string>
+    <string name="heartbeat_dislike_batch_edit">Ubah aturan</string>
+    <string name="heartbeat_dislike_remove">Hapus</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Mode Heartbeat bisa merekomendasikannya lagi.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Hapus</string>
+    <string name="heartbeat_dislike_cancel">Batal</string>
+    <string name="heartbeat_dislike_empty_title">Belum ada apa-apa</string>
+    <string name="heartbeat_dislike_empty_hint">Saat memutar, buka Lainnya lalu ketuk \"Tidak suka lagu ini\" atau \"Tidak suka artis ini\". Heartbeat akan melewatinya.</string>
+    <string name="heartbeat_dislike_empty_filtered">Tidak ada yang cocok dengan filter ini</string>
+    <string name="heartbeat_dislike_empty_query">Tidak ada hasil untuk \"%1$s\"</string>
+    <string name="heartbeat_dislike_footer">Hanya berlaku untuk Heartbeat. Item kedaluwarsa dihapus setelah 2 hari.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Artis · semua lagunya</string>
+    <string name="heartbeat_dislike_song_subtitle">Lagu</string>
+    <string name="heartbeat_dislike_unknown_song">Lagu %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Artis %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Selamanya</string>
+    <string name="heartbeat_dislike_badge_expired">Kedaluwarsa</string>
+    <string name="heartbeat_dislike_badge_days">Sisa %1$d hr</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d hr</string>
+    <string name="heartbeat_dislike_badge_count">Lewati %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">Aturan</string>
+    <string name="heartbeat_dislike_mode_permanent">Selamanya</string>
+    <string name="heartbeat_dislike_mode_temporary">Sementara</string>
+    <string name="heartbeat_dislike_count_title">Buka setelah dilewati</string>
+    <string name="heartbeat_dislike_days_title">Buka setelah beberapa hari</string>
+    <string name="heartbeat_dislike_both_hint">Jika keduanya aktif, blokir berakhir saat salah satunya habis.</string>
+    <string name="heartbeat_dislike_decrease">Kurangi</string>
+    <string name="heartbeat_dislike_increase">Tambah</string>
+    <string name="heartbeat_dislike_policy_reset_note">Menyimpan akan mengulang hitungan lewati dari awal.</string>
+    <string name="heartbeat_dislike_save">Simpan</string>
+    <string name="heartbeat_dislike_default_sheet_title">Default untuk tanda baru</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Berlaku untuk yang Anda tandai mulai sekarang</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">Hitungan lewati diulang dari awal.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Diblokir permanen</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Mode Heartbeat tidak akan merekomendasikannya.</string>
+    <string name="heartbeat_dislike_hero_count_title">Dilewati %1$d dari %2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">Jatah lewati habis. Akan diputar berikutnya, dan Anda akan diberi tahu.</string>
+    <string name="heartbeat_dislike_hero_date_body">Direkomendasikan lagi setelah %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">Kedaluwarsa</string>
+    <string name="heartbeat_dislike_hero_both_note">Yang habis lebih dulu akan membuka blokir.</string>
+    <string name="heartbeat_dislike_marked_at">Ditandai pada %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Ditandai di versi sebelumnya</string>
+    <string name="heartbeat_dislike_artist_picker_title">Artis yang mana?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Heartbeat melewati semua lagu artis ini</string>
+    <string name="heartbeat_dislike_artist_picker_done">Selesai</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">Lewati %d kali</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">Blokir %d hari</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">Dilewati saat direkomendasikan, %d kali</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">Diblokir selama %d hari, lalu direkomendasikan lagi</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d lewati</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d hari</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">%d dipilih</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">Hapus %d item?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">Ubah aturan untuk %d item</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">Terapkan ke %d item</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">Sisa %d hari</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">Direkomendasikan lagi setelah dilewati %d kali lagi</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">Mode Heartbeat memperlakukannya seperti biasa. Dihapus dalam %d hari</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d item</item>
+    </plurals>
+</resources>

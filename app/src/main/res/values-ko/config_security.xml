@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">설정 내보내기</string>
+    <string name="settings_config_export_options_description">포함할 항목과 파일 보호 방법을 선택하세요. 로그인 정보는 기본적으로 제외됩니다.</string>
+    <string name="settings_config_include_login_state">로그인 상태 포함</string>
+    <string name="settings_config_include_login_state_description">플랫폼 쿠키, GitHub 토큰, WebDAV 비밀번호입니다. 본인 기기에서만 사용하세요.</string>
+    <string name="settings_config_encrypt_file">비밀번호로 암호화</string>
+    <string name="settings_config_encrypt_file_description">파일을 가져올 때 필요합니다. 분실하면 복구할 수 없습니다.</string>
+    <string name="settings_config_plaintext_login_warning">로그인 정보가 일반 텍스트로 저장됩니다. 이 파일이 있으면 누구나 계정에 접근할 수 있습니다.</string>
+    <string name="settings_config_password">비밀번호</string>
+    <string name="settings_config_confirm_password">비밀번호 확인</string>
+    <string name="settings_config_password_requirements">8~1024자, 공백만 입력 불가</string>
+    <string name="settings_config_password_mismatch">비밀번호가 일치하지 않습니다</string>
+    <string name="settings_config_import_password_title">설정 파일 비밀번호 입력</string>
+    <string name="settings_config_import_password_description">암호화된 파일입니다. 내보낼 때 사용한 비밀번호를 입력하세요.</string>
+    <string name="settings_config_password_invalid">잘못된 비밀번호 또는 손상된 파일</string>
+    <string name="settings_config_export_options_expired">내보내기 옵션이 만료되었습니다. 다시 선택하세요.</string>
+</resources>
