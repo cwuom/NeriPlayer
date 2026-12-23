@@ -215,15 +215,15 @@ private fun ColumnScope.ModSourceContent(
             modSectionHeader(selected.id, 0, only, opener)
             modItems(only.items, rows, opener)
         }
-        if (look.library) modShelfItems(selected.id, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
+        if (look.library) modShelfItems(selected, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
         modFooter(state, vm, modEmptyMessage(wanted))
     }
 }
 
 /** 媒体库里账号的内容：私人电台、按组排的歌单，或者收藏的专辑和歌手 */
-private fun LazyListScope.modShelfItems(modId: String, state: ModBrowseState, offlineMode: Boolean, opener: ModOpener) {
-    if (state.request == ModBrowseRequest.Playlists(modId)) item(key = "radio", contentType = "mod:radio") {
-        ModRadioRow(shownMods, modId, offlineMode)
+private fun LazyListScope.modShelfItems(source: ModSourceEntry, state: ModBrowseState, offlineMode: Boolean, opener: ModOpener) {
+    if (state.request == ModShelf.firstOf(source)) item(key = "radio", contentType = "mod:radio") {
+        ModRadioRow(shownMods, source.id, offlineMode)
     }
     playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
         modGroupTitle(group, playlists.size, first = index == 0)
