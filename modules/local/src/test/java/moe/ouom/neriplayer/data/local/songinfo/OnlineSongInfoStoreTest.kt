@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,10 +62,38 @@ class OnlineSongInfoStoreTest {
         val store = store()
         store.remember(completed())
         store.remember(video())
-
-        assertTrue(store.changes.value.isEmpty())
         store.remember(completed(8L))
-        assertEquals(setOf(OnlineSongInfoStore.keyOf(video(8L))), store().also { it.awaitSize(1) }.changes.value.keys)
+
+        for (opened in listOf(store, store().loaded())) {
+            assertEquals(video(), opened.applyTo(video()))
+            assertNull("a copy from before is restored too", opened.refresh(completed()).customName)
+            assertEquals("晴天", opened.applyTo(video(8L)).customName)
+        }
+    }
+
+    @Test
+    fun `a song that was never renamed takes no space`() = runBlocking {
+        val store = store()
+        assertTrue(store.remember(video()))
+        assertFalse(file.exists())
+        assertNull("but an older copy is known to be outdated", store.refresh(completed()).customName)
+    }
+
+    @Test
+    fun `statistics give way to what was saved later`() = runBlocking {
+        val store = store()
+        val key = video().stableKey()
+        // 统计里只有编号、专辑和播放那时候的名字
+        val played = completed().copy(customName = "认错了", channelId = null, audioId = null)
+        assertSame("nothing is known about it", played, store.latest(played, key))
+
+        store.remember(completed())
+        assertEquals(listOf("晴天", "【4K】晴天MV"), store.latest(played, key).run { listOf(customName, originalName) })
+        val downloaded = played.copy(localFilePath = "/music/7.m4a")
+        assertSame("a file keeps its own name", downloaded, store.latest(downloaded, key))
+
+        store.remember(video())
+        assertNull(store.latest(played, key).customName)
     }
 
     @Test

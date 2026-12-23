@@ -39,8 +39,7 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
     /** 只在内存里、还没写进文件的；再存一次时要重新写 */
     private val unwritten = HashSet<String>()
 
-    /** 这次运行里还原过的，拿着旧副本的地方要跟着还原 */
-    private val restored = HashSet<String>()
+    /** 还原过的歌留着一份空的，拿着旧副本的地方才知道要跟着还原 */
     private val saved = MutableStateFlow<Map<String, SavedSongInfo>>(emptyMap())
 
     /** 有改动就有新值，列表据此重新显示；键是 [keyOf] */
@@ -50,14 +49,16 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
         scope.launch { exclusively {} }
     }
 
-    /** [song] 现在的样子就是用户想要的样子，都还原了就不再记；没能写进文件时返回 false，重启后会丢 */
+    /** [song] 现在的样子就是用户想要的样子；没能写进文件时返回 false，重启后会丢 */
     suspend fun remember(song: SongItem): Boolean {
         val key = keyOf(song) ?: return true
         val info = SavedSongInfo(song.customName, song.customArtist, song.customCoverUrl)
         return exclusively {
-            if (info.isEmpty) restored += key else restored -= key
-            if ((saved.value[key] ?: nothing) == info && key !in unwritten) return@exclusively true
-            saved.value = if (info.isEmpty) saved.value - key else saved.value + (key to info)
+            val known = saved.value[key]
+            if (known == info && key !in unwritten) return@exclusively true
+            saved.value += key to info
+            // 从来没改过名字的歌，只补歌词时不用为它写一行
+            if (known == null && info.isEmpty) return@exclusively true
             append(key, info).also { written -> if (written) unwritten -= key else unwritten += key }
         }
     }
@@ -68,16 +69,23 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
     /** 手里这份可能是改名以前拿到的，换成最新记着的；没有记录过的不动 */
     suspend fun refresh(song: SongItem): SongItem {
         val key = keyOf(song) ?: return song
-        val latest = exclusively { saved.value[key] ?: nothing.takeIf { key in restored } }
-        return if (latest == null) song else song.showing(latest)
+        return exclusively { latest(song, key) }
     }
+
+    /**
+     * 播放统计这类地方存着播放那时候的名字：之后改过或还原过的换成这里记着的，没有记录过的不动
+     *
+     * 统计里的歌已经没有平台信息，靠它自己的 [key] 才认得准是哪一首
+     */
+    fun latest(song: SongItem, key: String): SongItem =
+        saved.value[key]?.takeUnless { LocalSongSupport.isLocalSong(song, null) }?.let { song.showing(it) } ?: song
 
     fun applyTo(songs: List<SongItem>): List<SongItem> = if (saved.value.isEmpty()) songs else songs.map(::applyTo)
 
     /** 歌曲自己已经带着改过的信息时不动它 */
     fun applyTo(song: SongItem): SongItem {
         if (saved.value.isEmpty() || song.carriesOwnInfo()) return song
-        return keyOf(song)?.let(saved.value::get)?.let { song.showing(it) } ?: song
+        return keyOf(song)?.let(saved.value::get)?.takeUnless { it.isEmpty }?.let { song.showing(it) } ?: song
     }
 
     private fun SongItem.showing(info: SavedSongInfo) = copy(
@@ -109,7 +117,7 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
         val entries = LinkedHashMap<String, SavedSongInfo>()
         for (line in lines) {
             val (key, info) = parse(line) ?: continue
-            if (info.isEmpty) entries.remove(key) else entries[key] = info
+            entries[key] = info
         }
         saved.value = entries
         if (lines.size > entries.size * 2 + SPARE_LINES) {
@@ -134,7 +142,6 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
     companion object {
         private const val TAG = "OnlineSongInfo"
         private const val SPARE_LINES = 200
-        private val nothing = SavedSongInfo(null, null, null)
 
         /** 本地文件的信息由本地歌单和文件标签管，返回 null */
         fun keyOf(song: SongItem): String? =

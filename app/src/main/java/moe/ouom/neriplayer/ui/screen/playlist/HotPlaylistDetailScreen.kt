@@ -47,13 +47,12 @@ import moe.ouom.neriplayer.ui.screen.history.stats.rememberStatsQueryDay
 import moe.ouom.neriplayer.ui.screen.history.stats.StatsPageRequest
 import moe.ouom.neriplayer.ui.screen.history.stats.StatsPageNavigation
 import moe.ouom.neriplayer.ui.screen.history.stats.rememberStatsPage
-import moe.ouom.neriplayer.data.stats.toPlaybackStatsSongItem
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationEntry
-import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
+import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberSongsAsSaved
 import moe.ouom.neriplayer.ui.screen.playlist.completion.showing
 import moe.ouom.neriplayer.ui.screen.history.stats.StatTrackRow
 import moe.ouom.neriplayer.util.format.formatPlayCount
@@ -74,7 +73,7 @@ fun HotPlaylistDetailScreen(
     var pageRequest by pageRequestState
     val state by rememberStatsPage(query, pageRequestState)
     val tracks = state.page.tracks
-    val songs = rememberWithSavedInfo(remember(tracks) { tracks.map { it.toPlaybackStatsSongItem() } })
+    val songs = rememberSongsAsSaved(tracks)
     val context = LocalContext.current
     val title = stringResource(period.hotPlaylistTitleResId())
     // 提升到顶栏可达处；列表在加载或失败时会卸载，原先重新出现时从顶部开始，这里保持一致

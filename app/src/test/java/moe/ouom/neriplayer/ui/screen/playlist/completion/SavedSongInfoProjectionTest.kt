@@ -8,6 +8,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stats.TrackStat
@@ -43,13 +44,30 @@ class SavedSongInfoProjectionTest {
     }
 
     @Test
-    fun `a ranking shows the name the song has now`() {
-        val stat = TrackStat(
-            id = 7L, name = "【4K】晴天MV", artist = "搬运工", album = "Bilibili|BV7", coverUrl = "https://video/7.jpg", durationMs = 1L,
-            totalListenMs = 1L, playCount = 3, lastPlayedAt = 1L, firstPlayedAt = 1L, mediaUri = null, localFilePath = null,
-            localFileName = null, customName = null, customArtist = null, customCoverUrl = null, identityKey = "7"
-        )
-        val shown = stat.showing(video(7).copy(customName = "晴天", customArtist = "周杰伦", customCoverUrl = "https://album/cover.jpg"))
-        assertEquals(stat.copy(customName = "晴天", customArtist = "周杰伦", customCoverUrl = "https://album/cover.jpg"), shown)
+    fun `a ranking shows the name the song has now instead of the one it was played with`() {
+        val store = OnlineSongInfoStore(File(folder.root, "info.jsonl"), CoroutineScope(Dispatchers.IO))
+        val online = video(7)
+        val stats = listOf(played(online, "认错了"), played(video(8), "七里香"))
+        var shown = emptyList<TrackStat>()
+        composeRule.setContent {
+            val songs = rememberSongsAsSaved(stats, store)
+            SideEffect { shown = stats.mapIndexed { index, stat -> stat.showing(songs[index]) } }
+        }
+        composeRule.runOnIdle { assertEquals(stats, shown) }
+
+        runBlocking { store.remember(online.copy(customName = "晴天", customArtist = "周杰伦", customCoverUrl = "https://album/cover.jpg")) }
+        composeRule.runOnIdle {
+            assertEquals(stats[0].copy(customName = "晴天", customArtist = "周杰伦", customCoverUrl = "https://album/cover.jpg"), shown[0])
+            assertEquals("nothing newer is known about it", stats[1], shown[1])
+        }
+
+        runBlocking { store.remember(online) }
+        composeRule.runOnIdle { assertEquals(listOf(null, "七里香"), shown.map { it.customName }) }
     }
+
+    private fun played(song: SongItem, customName: String) = TrackStat(
+        id = song.id, name = song.name, artist = song.artist, album = song.album, coverUrl = song.coverUrl, durationMs = 1L,
+        totalListenMs = 1L, playCount = 3, lastPlayedAt = 1L, firstPlayedAt = 1L, mediaUri = null, localFilePath = null,
+        localFileName = null, customName = customName, customArtist = null, customCoverUrl = null, identityKey = song.stableKey()
+    )
 }
