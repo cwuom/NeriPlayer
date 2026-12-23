@@ -89,8 +89,7 @@ internal class UsbPlaybackRouteOwner(
         nativePort.updateRequested(enabled)
         val state = port.snapshot()
         val hasMedia = state.playerInitialized && state.hasMediaItem
-        // 要接着播时没有媒体也锁到释放结束，否则等待期间的暂停或切歌会被随后的续播盖掉
-        val lockControls = hasMedia || state.playerInitialized && !enabled && transition.resumeAfterDisable
+        val lockControls = hasMedia || resumesAfterRelease(state, enabled)
         transition.beginSettingToggle(lockControls, enabled)
         port.markPreparing(lockControls, "settings_changed:$enabled")
         if (hasMedia) port.pauseForToggle(enabled)
@@ -98,6 +97,10 @@ internal class UsbPlaybackRouteOwner(
         port.scheduleSoundConfigApply()
         if (!lockControls) finishToggleWithoutMedia()
     }
+
+    // 要接着播时没有媒体也锁到释放结束，否则等待期间的暂停或切歌会被随后的续播盖掉
+    private fun resumesAfterRelease(state: UsbPlaybackRouteSnapshot, enabled: Boolean): Boolean =
+        state.playerInitialized && !enabled && transition.resumeAfterDisable
 
     private fun switchRoute(enabled: Boolean, routeGeneration: Long, state: UsbPlaybackRouteSnapshot) {
         if (enabled) {

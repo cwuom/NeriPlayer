@@ -213,6 +213,21 @@ class UsbPlaybackRouteOwnerTest {
     }
 
     @Test
+    fun `turning USB off before the player exists never locks the controls or resumes`() = runTest {
+        val fixture = fixture()
+        fixture.port.current = fixture.port.current.copy(playerInitialized = false)
+        fixture.transition.beginUiToggle(false, resumePlayback = true)
+
+        fixture.owner.changeSetting(false)
+        assertFalse(fixture.transition.toggleActive)
+        assertFalse(fixture.port.events.contains("preparing:true:settings_changed:false"))
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort, never()).continueOnSystemAudio(anyLong())
+    }
+
+    @Test
     fun `turning USB off from settings leaves playback paused`() = runTest {
         val fixture = fixture()
         fixture.initializeSystemPlayer()
