@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,7 +92,8 @@ private fun playbackSourceIcon(source: PlaybackSourceType): Painter = when (sour
     PlaybackSourceType.NETEASE -> painterResource(CoreCommonR.drawable.ic_netease_cloud_music)
     PlaybackSourceType.BILIBILI -> painterResource(CoreCommonR.drawable.ic_bilibili)
     PlaybackSourceType.YOUTUBE_MUSIC -> painterResource(CoreCommonR.drawable.ic_youtube)
-    PlaybackSourceType.LOCAL, PlaybackSourceType.SUBSONIC -> rememberVectorPainter(Icons.Outlined.LibraryMusic)
+    PlaybackSourceType.LOCAL -> rememberVectorPainter(Icons.Outlined.LibraryMusic)
+    PlaybackSourceType.SUBSONIC -> rememberVectorPainter(Icons.Outlined.Dns)
 }
 
 @StringRes
