@@ -44,7 +44,8 @@ internal class TrafficAwarePlaybackQuality(
      */
     fun otherPlayableQualities(source: PlaybackAudioSource, selected: String, lowerToo: Boolean): List<String> {
         val chosen = when (source) {
-            PlaybackAudioSource.NETEASE -> chosenQualities(
+            // 模组的歌按网易云的音质设置取
+            PlaybackAudioSource.NETEASE, PlaybackAudioSource.MOD -> chosenQualities(
                 qualityOwner.neteasePreferredQuality,
                 normalizeMobileDataNeteaseAudioQuality(playerPreferences.quality.mobileDataNeteaseAudioQuality)
             )
@@ -56,11 +57,12 @@ internal class TrafficAwarePlaybackQuality(
                 qualityOwner.biliPreferredQuality,
                 normalizeMobileDataBiliAudioQuality(playerPreferences.quality.mobileDataBiliAudioQuality)
             )
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> return emptyList()
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> return emptyList()
         }
-        val selectedRank = listenTogetherQualityRank(source, selected) ?: return emptyList()
+        val scale = if (source == PlaybackAudioSource.MOD) PlaybackAudioSource.NETEASE else source
+        val selectedRank = listenTogetherQualityRank(scale, selected) ?: return emptyList()
         return chosen.filter { quality ->
-            val rank = listenTogetherQualityRank(source, quality) ?: return@filter false
+            val rank = listenTogetherQualityRank(scale, quality) ?: return@filter false
             rank != selectedRank && (lowerToo || rank > selectedRank)
         }
     }

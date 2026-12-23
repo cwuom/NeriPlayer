@@ -21,7 +21,9 @@ import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 internal class CachedSongPlayback(
     val result: SongUrlResult.Success,
     val playNow: Boolean,
-    val awaitsBetterQuality: Boolean = false
+    val awaitsBetterQuality: Boolean = false,
+    /** 在另一个键名下找到的：联网时，总要换源的模组仍然先来 */
+    val yieldsToMods: Boolean = false
 )
 
 /** 联网取流之前，先看这首歌有没有整首缓存好的音频 */
@@ -54,13 +56,14 @@ internal class CompletePlaybackCache(
     private fun playUnlessBetterIsReady(
         song: SongItem,
         cacheKey: String,
-        cached: SongUrlResult.Success
+        cached: SongUrlResult.Success,
+        yieldsToMods: Boolean = false
     ): CachedSongPlayback {
         if (qualityRecheck.hasBetterQualityOnline(cacheKey)) {
             return CachedSongPlayback(cached, playNow = false, awaitsBetterQuality = true)
         }
         qualityRecheck.checkInBackground(song, cacheKey, cached.audioInfo)
-        return CachedSongPlayback(cached, playNow = true)
+        return CachedSongPlayback(cached, playNow = true, yieldsToMods = yieldsToMods)
     }
 
     /** 为换更好的音质联网之后决定放哪份：平台又只给试听、别的音源或不更好的音质时，仍放缓存 */
@@ -105,13 +108,14 @@ internal class CompletePlaybackCache(
         val playable = playbackMediaItems.reusableCacheKeys(song, primaryKey, lowerToo = offline)
         firstOwnRecording(song, playable, shouldApplyCacheMutation)?.let { (key, cached) ->
             NPLogger.d("NERI-PlayerManager", "当前音质没有缓存，改用同一首歌的完整缓存: wanted=$primaryKey, used=$key")
-            return playUnlessBetterIsReady(song, key, cached)
+            return playUnlessBetterIsReady(song, key, cached, yieldsToMods = !offline)
         }
         if (offline) return null
         // 只缓存过流量用的低一档：先联网取，取不到或平台给的并不更好时再放它
         val lower = playbackMediaItems.reusableCacheKeys(song, primaryKey, lowerToo = true) - playable.toSet()
         return firstOwnRecording(song, lower, shouldApplyCacheMutation)?.let { (_, cached) ->
-            CachedSongPlayback(cached, playNow = false, awaitsBetterQuality = true)
+            // 模组报的音质没法比高低，取到了就用它给的
+            CachedSongPlayback(cached, playNow = false, awaitsBetterQuality = cached.audioInfo?.source != PlaybackAudioSource.MOD)
         }
     }
 

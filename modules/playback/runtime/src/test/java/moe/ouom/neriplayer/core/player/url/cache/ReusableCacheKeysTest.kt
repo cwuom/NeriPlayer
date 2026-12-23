@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,10 +70,20 @@ class ReusableCacheKeysTest {
     }
 
     @Test
-    fun `a song of a mod never borrows the keys of a platform`() {
-        `when`(quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, "standard", false)).thenReturn(listOf("lossless"))
+    fun `a song of a mod finds its own other quality and never the keys of a platform`() {
+        `when`(quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, "standard", false)).thenReturn(listOf("hires"))
+        `when`(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "standard", false)).thenReturn(listOf("lossless"))
         val ref = ModSongRef("com.example.demo", "1")
         val song = song(ref.numericId).copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+
+        assertEquals(ref.cacheKey("standard"), items.computeCacheKey(song))
+        assertEquals(listOf(ref.cacheKey("lossless")), keys(song, items.computeCacheKey(song)))
+    }
+
+    @Test
+    fun `a song of a music server has one key for every quality`() {
+        val ref = ServerSongRef("5f0c1f0e-0f5c-4a53-9d25-0a3d3b9c7e11", "track-1")
+        val song = song(ref.numericId).copy(channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
 
         assertTrue(keys(song, items.computeCacheKey(song)).isEmpty())
     }

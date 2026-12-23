@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.url.cache.CachedQualityRecheck
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -116,6 +117,32 @@ class CompletePlaybackCacheTest {
     }
 
     @Test
+    fun `only a copy of another quality lets a preferred mod go first and never offline`() = runTest {
+        cached("sibling-a")
+        assertTrue(requireNotNull(find()).yieldsToMods)
+
+        online = false
+        assertFalse(requireNotNull(find()).yieldsToMods)
+
+        online = true
+        cached(PRIMARY)
+        assertFalse(requireNotNull(find()).yieldsToMods)
+    }
+
+    @Test
+    fun `a lower copy of a mod song only fills in when the mod has nothing`() = runTest {
+        val ref = ModSongRef("com.example.demo", "1")
+        val song = SONG.copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+        lowerSiblings = listOf("lower")
+        cached("lower", source = PlaybackAudioSource.MOD)
+
+        val found = requireNotNull(find(song = song))
+
+        assertFalse(found.playNow)
+        assertEquals("standard", resolvedQuality(found, resolved("standard", PlaybackAudioSource.MOD)))
+    }
+
+    @Test
     fun `audio of another platform under a sibling key is not this recording`() = runTest {
         cached("sibling-a", source = PlaybackAudioSource.BILIBILI)
 
@@ -188,8 +215,9 @@ class CompletePlaybackCacheTest {
 
     private suspend fun find(
         requireM4a: Boolean = false,
-        recovery: YouTubePlaybackRecoveryStrategy? = null
-    ) = cache.find(SONG, PRIMARY, requireM4a, recovery) { true }
+        recovery: YouTubePlaybackRecoveryStrategy? = null,
+        song: SongItem = SONG
+    ) = cache.find(song, PRIMARY, requireM4a, recovery) { true }
 
     private fun cached(
         key: String,

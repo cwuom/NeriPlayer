@@ -240,10 +240,14 @@ internal class SongUrlResolver(
             shouldApplyCacheMutation = shouldApplyCacheMutation
         )
         if (cached?.playNow == true) {
-            NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: ${cached.result.cacheKeyOverride}")
-            bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
+            val asksModsFirst = cached.yieldsToMods && !shouldDeferNeteaseAlternateSources
+            val replaced = if (asksModsFirst) mods.replacement(song, unavailable = false) else null
+            if (replaced == null) {
+                NPLogger.d("NERI-PlayerManager", "命中完整缓存，直接走离线缓存地址: ${cached.result.cacheKeyOverride}")
+                bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
+            }
             return mergeListenTogetherFallbackResult(
-                localResult = cached.result,
+                localResult = replaced ?: cached.result,
                 listenTogetherFallback = initialListenTogetherFallback,
                 preferredQualityKey = listenTogetherStreams.listenTogetherPreferredQualityKey(song)
             )

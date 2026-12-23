@@ -53,7 +53,15 @@ class TrafficAwarePlaybackQualityTest {
         assertEquals(listOf("hires"), quality.otherPlayableQualities(PlaybackAudioSource.BILIBILI, "low", false))
         assertEquals(listOf("very_high"), quality.otherPlayableQualities(PlaybackAudioSource.YOUTUBE_MUSIC, "medium", false))
         assertTrue(quality.otherPlayableQualities(PlaybackAudioSource.LOCAL, "low", true).isEmpty())
-        assertTrue(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "low", true).isEmpty())
+    }
+
+    @Test
+    fun `songs of a mod follow the netease setting`() {
+        choose(default = "lossless", mobile = "standard")
+
+        assertEquals(listOf("lossless"), quality.otherPlayableQualities(PlaybackAudioSource.MOD, "standard", lowerToo = false))
+        assertTrue(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "lossless", lowerToo = false).isEmpty())
+        assertEquals(listOf("standard"), quality.otherPlayableQualities(PlaybackAudioSource.MOD, "lossless", lowerToo = true))
     }
 
     private fun choose(default: String, mobile: String, follow: Boolean = false) {
