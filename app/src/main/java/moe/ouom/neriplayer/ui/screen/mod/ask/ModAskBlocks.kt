@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -21,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -28,9 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
 import moe.ouom.neriplayer.mod.page.ModPageState
-import moe.ouom.neriplayer.mod.page.SongsBlock
-import moe.ouom.neriplayer.mod.page.everyBlock
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
@@ -41,10 +43,11 @@ import moe.ouom.neriplayer.ui.screen.mod.page.PageScene
 import moe.ouom.neriplayer.ui.screen.mod.page.PageSlot
 import moe.ouom.neriplayer.ui.screen.mod.page.pageBlocks
 import moe.ouom.neriplayer.ui.screen.mod.page.pageSlots
-import moe.ouom.neriplayer.ui.screen.mod.page.rememberPageSongs
+import moe.ouom.neriplayer.ui.screen.mod.page.rememberPageScene
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberSlow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
@@ -69,16 +72,12 @@ internal class ModAskScene(val view: ModPageViewModel, val state: ModPageState, 
 
 /** [width] 是内容能用的宽度，歌曲的菜单要说的话交给 [snackbar] */
 @Composable
-internal fun rememberAskScene(page: ModAskPage, width: Dp, snackbar: SnackbarHostState): ModAskScene {
+internal fun rememberAskScene(page: ModAskPage, width: Dp, snackbar: SnackbarHostState, list: LazyListState): ModAskScene {
     val view = page.view
     val state by view.state.collectAsStateWithLifecycle()
     val offlineMode by rememberOfflineModeState()
-    val hasSongs = remember(state.blocks) { state.blocks.everyBlock().any { it is SongsBlock } }
-    val songs = if (hasSongs) rememberPageSongs(view.link, snackbar, offlineMode) else null
     val slots = remember(state.blocks) { pageSlots(state.blocks) }
-    // 只有真的变了才换一个，不然脚本每更新一次，看得见的每一行都要重画
-    val scene = remember(view, state.running, offlineMode, width, songs) { PageScene(view, state.running, offlineMode, width, songs) }
-    return ModAskScene(view, state, slots, scene)
+    return ModAskScene(view, state, slots, rememberPageScene(view, state.blocks, width, snackbar, offlineMode, list))
 }
 
 /** 和表单、列表放在同一个列表里滚动，所以几百行也只画看得见的，快翻到底时接着取 */
@@ -112,19 +111,29 @@ private fun ModAskPhaseMessage(phase: ModAskPhase, view: ModPageViewModel, state
 
 /** 量好宽度再画内容块。变高变矮时有过渡，放歌的提示盖在最下面 */
 @Composable
-internal fun ModAskPageBox(state: ModAskState, page: ModAskPage, content: @Composable (ModAskScene) -> Unit) = BoxWithConstraints(
+internal fun ModAskPageBox(state: ModAskState, page: ModAskPage, list: LazyListState, content: @Composable (ModAskScene) -> Unit) = BoxWithConstraints(
     Modifier.fillMaxWidth().animateContentSize(NeriMotion.smooth()), contentAlignment = Alignment.BottomCenter
 ) {
     val snackbar = remember { SnackbarHostState() }
     val player = LocalPageSongPlayer.current
-    CompositionLocalProvider(
-        LocalPageSongPlayer provides remember(page, player) { player?.let(page::player) }, LocalContentColor provides MaterialTheme.colorScheme.onSurface
-    ) {
-        val shown = rememberAskScene(page, maxWidth, snackbar)
-        SideEffect { state.blocksReady = shown.view.available && shown.state.ready }
-        content(shown)
+    val shown = rememberAskScene(page, maxWidth, snackbar, list)
+    SideEffect { state.blocksReady = shown.view.available && shown.state.ready }
+    val colors = MaterialTheme.colorScheme
+    MaterialTheme(remember(colors, state) { askColors(colors, state.dialog.style) }) {
+        CompositionLocalProvider(
+            LocalPageSongPlayer provides remember(page, player) { player?.let(page::player) }, LocalContentColor provides colors.onSurface,
+            LocalHasCustomBackground provides false
+        ) { content(shown) }
     }
     NeriSnackbarHost(snackbar, applyNavigationBarsPadding = false, applyImePadding = false)
+}
+
+/** 内容块的底色是照着页面的背景选的，弹窗的底色不一样，照搬过来卡片就看不出来了 */
+internal fun askColors(colors: ColorScheme, style: ModDialogStyle): ColorScheme {
+    if (style == ModDialogStyle.Sheet) return colors.copy(background = colors.surface)
+    val ground = colors.surfaceContainerHigh
+    val card = colors.onSurface.copy(alpha = 0.05f).compositeOver(ground)
+    return colors.copy(background = ground, surfaceContainerLow = card, surfaceContainer = card)
 }
 
 /** 先占好一块地方，内容来了以后再长到该有的高度 */

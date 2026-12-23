@@ -4,10 +4,13 @@ import android.app.Application
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -56,10 +59,12 @@ import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.SwitchBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskPhase
+import moe.ouom.neriplayer.ui.screen.mod.ask.askColors
 import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -244,6 +249,17 @@ class ModAskBlocksTest {
         assertEquals("a b", modNameLine("a\nb"))
         assertEquals(40, modNameLine("名".repeat(256)).length)
         assertEquals("a family stays together", "👨‍👩‍👧", modNameLine("👨‍👩‍👧"))
+    }
+
+    @Test
+    fun cardsCanBeSeenOnEveryGround() {
+        for (colors in listOf(lightColorScheme(surfaceContainerHigh = Color.White, surfaceContainerLow = Color.White), darkColorScheme())) {
+            val box = askColors(colors, ModDialogStyle.Box)
+            assertEquals(colors.surfaceContainerHigh, box.background)
+            assertNotEquals(box.background, box.surfaceContainerLow)
+            assertEquals(box.surfaceContainerLow, box.surfaceContainer)
+            assertEquals(colors.surface, askColors(colors, ModDialogStyle.Sheet).background)
+        }
     }
 
     @Test

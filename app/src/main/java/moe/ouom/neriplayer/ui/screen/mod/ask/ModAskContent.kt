@@ -100,7 +100,7 @@ internal fun ModAskContent(
     )
     val page = state.page
     if (page == null) ModAskList(state, null, cards, scroll, picture, centered, onPick)
-    else ModAskPageBox(state, page) { blocks -> ModAskList(state, blocks, cards, scroll, picture, centered, onPick) }
+    else ModAskPageBox(state, page, scroll) { blocks -> ModAskList(state, blocks, cards, scroll, picture, centered, onPick) }
 }
 
 @Composable
