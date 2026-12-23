@@ -17,6 +17,9 @@ const val DOWNLOAD_QUEUE_ELIGIBLE_SQL =
         "AND (batch.state_bits & 1) != 0 AND (batch.state_bits & 2) = 0 " +
         "AND (batch.state_bits & ${DownloadBatchState.CLEARING}) = 0)) "
 
+/** 载荷由 requestToJson 写入，这个字段前后都有逗号 */
+const val DOWNLOAD_WIFI_ONLY_SQL = "instr(source_hint_json, ',\"wifiOnly\":true,') > 0"
+
 const val DOWNLOAD_QUEUE_ORDER_SQL =
     "$DOWNLOAD_QUEUE_RECOVERY_PRIORITY_SQL ASC, queue_order ASC, created_at_ms ASC, operation_id ASC"
 

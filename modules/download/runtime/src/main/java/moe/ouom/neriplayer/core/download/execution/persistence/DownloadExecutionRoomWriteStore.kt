@@ -21,6 +21,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.DownloadOperationState
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 private const val TAG = "DownloadExecutionRoomStore"
 
@@ -172,8 +174,9 @@ internal class DownloadExecutionRoomWriteStore(
             val dao = database.downloadOperationDao()
             val header = dao.findHeader(request.operationId) ?: return@withTransaction null
             val updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
-            val released = dao.leaveBatchWhileStopped(
+            val released = dao.leaveBatch(
                 operationId = request.operationId,
+                states = listOf("STOPPED"),
                 sourceHintJson = requestToJson(wifiRequest).toString(),
                 updatedAtMs = updatedAtMs
             )
@@ -636,6 +639,7 @@ internal class DownloadExecutionRoomWriteStore(
         context: Context,
         operationId: String,
         stableKey: String,
+        requiresWifiNetwork: Boolean?,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): DownloadExecutionRequest? {
         val normalizedOperationId = operationId.trim().takeIf(String::isNotBlank) ?: return null
@@ -663,21 +667,53 @@ internal class DownloadExecutionRoomWriteStore(
                 return@withTransaction null
             }
             if (request.userInitiated) return@withTransaction request
-            val promoted = request.copy(userInitiated = true, wifiOnly = false)
-            if (
-                dao.updateRequestPayload(
-                    operationId = normalizedOperationId,
-                    stableKey = normalizedKey,
-                    sourceHintJson = requestToJson(promoted).toString(),
-                    updatedAtMs = nextPayloadUpdatedAt(
-                        previousUpdatedAtMs = header.updatedAtMs
-                    )
-                ) <= 0
-            ) {
-                return@withTransaction null
+            val updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
+            if (request.wifiOnly) {
+                return@withTransaction takeOverWifiOnlyRequest(
+                    context, dao, header, request, requiresWifiNetwork, updatedAtMs
+                )
             }
-            promoted
+            val promoted = request.copy(userInitiated = true)
+            dao.updateRequestPayload(
+                operationId = normalizedOperationId,
+                stableKey = normalizedKey,
+                sourceHintJson = requestToJson(promoted).toString(),
+                updatedAtMs = updatedAtMs
+            ).takeIf { it > 0 }?.let { promoted }
         }
+    }
+
+    /**
+     * 自动下载的 WIFI 限制不是用户选的，用户接手时按这次下载确认过的网络重新决定
+     *
+     * 还没开始的任务要离开恢复批次：批次在等网络时，里面的任务都不会被选中
+     */
+    private suspend fun takeOverWifiOnlyRequest(
+        context: Context,
+        dao: DownloadOperationDao,
+        header: DownloadOperationHeaderRow,
+        request: DownloadExecutionRequest,
+        requiresWifiNetwork: Boolean?,
+        updatedAtMs: Long
+    ): DownloadExecutionRequest? {
+        val leavesBatch = header.state in REUSABLE_OPERATION_STATES
+        val taken = request.copy(
+            userInitiated = true,
+            wifiOnly = false,
+            requiresWifiNetwork = requiresWifiNetwork
+                ?: context.currentDownloadNetworkTypeOrNull().let { it == null || it == TrafficNetworkType.WIFI },
+            batchId = request.batchId.takeUnless { leavesBatch },
+            batchGeneration = request.batchGeneration.takeUnless { leavesBatch }
+        )
+        val payload = requestToJson(taken).toString()
+        val updated = if (leavesBatch) {
+            dao.leaveBatch(request.operationId, REUSABLE_OPERATION_STATES, payload, updatedAtMs)
+        } else {
+            dao.updateRequestPayload(request.operationId, header.stableKey, payload, updatedAtMs)
+        }
+        if (updated <= 0) return null
+        networkPolicyCache.put(request.operationId, taken.requiresWifiNetwork, updatedAtMs)
+        return taken
     }
 
     internal suspend fun ensureAttemptIdImpl(
