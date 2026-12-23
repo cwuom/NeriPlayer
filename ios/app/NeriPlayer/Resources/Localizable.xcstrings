@@ -28065,6 +28065,50 @@
         }
       }
     },
+    "写入 %d 首": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Write %d song"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Write %d songs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "写入 %d 首歌曲？": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Write %d song?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Write %d songs?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "写入完成": {
       "localizations": {
         "en": {
@@ -34325,6 +34369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ตรงกัน %1$d เพลง ไม่ตรง %2$lld เพลง"
+          }
+        }
+      }
+    },
+    "匹配到：%@ - %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matched: %1$@ - %2$@"
           }
         }
       }
@@ -41241,6 +41295,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "จำนวนที่ดาวน์โหลดพร้อมกัน"
+          }
+        }
+      }
+    },
+    "同时写入 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parallel writes: %lld"
+          }
+        }
+      }
+    },
+    "同时搜索 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parallel searches: %lld"
           }
         }
       }
@@ -61785,6 +61859,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดาวน์โหลดแล้ว"
+          }
+        }
+      }
+    },
+    "已从本地库移除 %lld 首歌曲": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld song from the library"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld songs from the library"
+                }
+              }
+            }
           }
         }
       }
@@ -101917,6 +102013,16 @@
         }
       }
     },
+    "最近更新于 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last updated %@"
+          }
+        }
+      }
+    },
     "最近标记": {
       "localizations": {
         "en": {
@@ -115645,6 +115751,16 @@
         }
       }
     },
+    "正在写入 %d / %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing %1$d / %2$d"
+          }
+        }
+      }
+    },
     "正在准备 · %@": {
       "localizations": {
         "en": {
@@ -115905,6 +116021,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "กำลังเตรียม เล่นต้นฉบับไปก่อน"
+          }
+        }
+      }
+    },
+    "正在分析 %d / %d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyzing %1$d / %2$d"
           }
         }
       }
@@ -118369,6 +118495,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "จะล้างคุกกี้ที่บันทึกไว้ และคุณต้องเข้าสู่ระบบใหม่"
+          }
+        }
+      }
+    },
+    "每%lld分钟同步": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Every %lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Every %lld minutes"
+                }
+              }
+            }
           }
         }
       }
@@ -138997,6 +139145,16 @@
         }
       }
     },
+    "第 %lld 步 / 共 %lld 步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "第一次听": {
       "localizations": {
         "en": {
@@ -146653,6 +146811,16 @@
         }
       }
     },
+    "自动（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic (%@)"
+          }
+        }
+      }
+    },
     "自动（中文优先）": {
       "localizations": {
         "en": {
@@ -150789,6 +150957,16 @@
         }
       }
     },
+    "词图写入完成：成功 %lld 首，失败 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics and artwork done. Saved: %1$lld, failed: %2$lld"
+          }
+        }
+      }
+    },
     "词图管理": {
       "localizations": {
         "en": {
@@ -152017,6 +152195,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "เลือกเพลงที่จะนำเข้า"
+          }
+        }
+      }
+    },
+    "请阅读（%lld 秒）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please read (%lld s)"
           }
         }
       }
