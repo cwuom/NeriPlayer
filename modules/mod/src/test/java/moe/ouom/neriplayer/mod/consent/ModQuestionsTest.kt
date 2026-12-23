@@ -1,11 +1,15 @@
 package moe.ouom.neriplayer.mod.consent
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
@@ -18,6 +22,7 @@ import moe.ouom.neriplayer.mod.consent.ModConsentAnswer.Never
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.runtime.ModTimeoutException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -247,6 +252,24 @@ class ModQuestionsTest {
         manager.askAgain(ID, ModWish.Permission(ModPermission.PlayerControl))
         catalog.search(ID, "b", 1)
         assertEquals("the user wants to be asked again, so the page may as well", 3, asked.size)
+    }
+
+    /** 搜索早就不等了，用户这时才点同意：以后可以用，但不能突然把歌停掉 */
+    @Test
+    fun agreeingTooLateOnlyTurnsItOn() = runBlocking {
+        harness.install(script(), basic)
+        val given = CompletableDeferred<Unit>()
+        host.consent = { runBlocking { given.await() }; Allow }
+        val search = async(Dispatchers.Default) {
+            runCatching { manager.call(ID, "source.search", buildJsonObject { put("query", "a"); put("page", 1) }, ModPermission.Source, 2_000L, ModCaller(tapped = false)) }
+        }
+        assertTrue("${search.await()}", search.await().exceptionOrNull() is ModTimeoutException)
+        given.complete(Unit)
+        harness.waitFor("the late answer") { "search nobody is waiting for this any more" in harness.log(ID) }
+        assertTrue(manager.find(ID)!!.isGranted(ModPermission.PlayerControl))
+        assertEquals("nothing was paused", emptyList<String>(), host.calls.toList())
+        click("pause")
+        assertEquals(listOf("pause"), host.calls.toList())
     }
 
     @Test

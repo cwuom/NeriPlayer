@@ -56,8 +56,10 @@ internal class ModsViewModel(
     init {
         viewModelScope.launch {
             manager.agreedOptions.collect { modId ->
+                val before = mutableSettings.value
                 val saved = manager.settings(modId)
-                if (modId == settingsOwner) mutableSettings.update { it + saved }
+                // 读的工夫里用户又拨动了别的，以刚拨的为准
+                if (modId == settingsOwner) mutableSettings.update { now -> now + saved.filterKeys { now[it] == before[it] } }
             }
         }
     }

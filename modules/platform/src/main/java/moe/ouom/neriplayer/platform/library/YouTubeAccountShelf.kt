@@ -21,8 +21,9 @@ private class YouTubeShelfReader(private val client: YouTubeMusicClient) {
         client.getFollowedArtists().map { AccountCollection(it.browseId, it.title, coverUrl = it.coverUrl.ifBlank { null }) }
     }
 
+    /** 应用的首页只放得下二十几个，这里要的是读到的全部 */
     private suspend fun recommendedPlaylists(): List<AccountCollection> = ask {
-        client.getHomePlaylistRecommendations().map {
+        client.getHomePlaylistRecommendations(limit = Int.MAX_VALUE).map {
             AccountCollection(
                 id = it.playlistId.ifBlank { it.browseId.removePrefix("VL") },
                 title = it.title, creator = it.subtitle, songCount = it.trackCount, coverUrl = it.coverUrl.ifBlank { null }

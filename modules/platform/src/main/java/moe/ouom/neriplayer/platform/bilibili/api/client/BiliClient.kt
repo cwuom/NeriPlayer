@@ -1020,7 +1020,9 @@ class BiliClient(
             )
             val data = if (requireAll) jo.requireSuccessfulData("collected folders") else jo.optJSONObject("data")
             val result = parseFavFolderListResult(data ?: JSONObject())
-            expectedCount = result.count.takeIf { it > 0 } ?: (out.size + result.folders.size)
+            // 后面的页可能不带总数，之前说过的还算数
+            val known = expectedCount.takeIf { requireAll && it != Int.MAX_VALUE }
+            expectedCount = result.count.takeIf { it > 0 } ?: known ?: (out.size + result.folders.size)
             if (result.folders.isEmpty()) {
                 if (requireAll && out.size < expectedCount) throw IOException("Bili collected folders stopped at ${out.size} of $expectedCount")
                 break

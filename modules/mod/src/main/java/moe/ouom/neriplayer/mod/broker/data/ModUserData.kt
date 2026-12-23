@@ -74,7 +74,7 @@ interface ModDownloads {
     suspend fun list(query: String, after: Int, limit: Int): ModDownloadPage
     suspend fun has(songs: List<SongItem>): List<Boolean>
 
-    /** 走平时的下载，其他模组和流量提醒照样会过问。返回交给下载队列的数量 */
+    /** 走平时的下载，其他模组和流量提醒照样会过问。返回真的开始了几首，被其他模组拦下的不算 */
     suspend fun start(songs: List<SongItem>): Int
 
     /** 连同文件一起删，返回删掉的数量 */

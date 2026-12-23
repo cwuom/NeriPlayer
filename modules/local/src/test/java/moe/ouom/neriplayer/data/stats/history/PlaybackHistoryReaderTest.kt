@@ -82,6 +82,8 @@ class PlaybackHistoryReaderTest {
         assertEquals(listOf(3L, 2L, 1L), order(PlaybackStatsSort.RECENT))
         assertEquals(listOf(1L, 2L, 3L), order(PlaybackStatsSort.FIRST_PLAYED))
         assertEquals(listOf(3L), reader.tracks(PlaybackStatsQuery(), PlaybackHistorySlice(1, 1)).map { it.id })
+        database.store(listOf(track(4, "D", 1, 1, from = monday, to = monday).copy(firstPlayedAt = 0L)), emptyList())
+        assertEquals("the unknown start comes last", 4L, order(PlaybackStatsSort.FIRST_PLAYED).last())
     }
 
     @Test

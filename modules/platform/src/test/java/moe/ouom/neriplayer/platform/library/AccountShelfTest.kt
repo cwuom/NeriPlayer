@@ -71,6 +71,16 @@ class AccountShelfTest {
         )
     }
 
+    @Test
+    fun `a page that is empty although more was promised is an error`() {
+        `when`(netease.getCurrentUserId()).thenReturn(7L)
+        `when`(netease.getUserPlaylists(7L, 0, 1000)).thenReturn("""{"code":200,"more":true,"playlist":[{"id":2,"name":"theirs"}]}""")
+        `when`(netease.getUserPlaylists(7L, 1, 1000)).thenReturn("""{"code":200,"more":true,"playlist":[]}""")
+        assertEquals("NetEase said there was more but sent nothing, try again later", failure { neteaseShelf.list("playlists") })
+        `when`(netease.getUserPlaylists(7L, 1, 1000)).thenReturn("""{"code":200,"more":false,"playlist":[]}""")
+        assertEquals(listOf("2"), runBlocking { neteaseShelf.list("playlists") }.map { it.id })
+    }
+
     private fun album(id: Int) =
         """{"code":200,"playlist":[{"dataInfo":{"picUrl":"http://c/$id.jpg","data":{"id":$id,"name":"album $id","size":9}}}]}"""
 
@@ -153,7 +163,7 @@ class AccountShelfTest {
     fun `youtube lists artists recommendations and lyrics`(): Unit = runBlocking {
         `when`(youtube.getFollowedArtists()).thenReturn(listOf(YouTubeMusicCreatorSummary("UC1", "singer", "", "")))
         assertEquals(listOf(AccountCollection("UC1", "singer")), youTubeShelf.list("artists"))
-        `when`(youtube.getHomePlaylistRecommendations()).thenReturn(
+        `when`(youtube.getHomePlaylistRecommendations(Int.MAX_VALUE)).thenReturn(
             listOf(YouTubeMusicLibraryPlaylist("VLPL1", "", "for you", "YouTube Music", "https://c/1.jpg", 12))
         )
         assertEquals(listOf(AccountCollection("PL1", "for you", "YouTube Music", 12, "https://c/1.jpg")), youTubeShelf.list("recommended"))
