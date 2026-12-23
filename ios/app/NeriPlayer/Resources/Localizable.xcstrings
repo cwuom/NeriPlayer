@@ -182762,7 +182762,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android asks only after you tap. You can skip and change them later."
+            "value": "iOS asks only after you tap. You can skip and change them later."
           }
         },
         "zh-Hant": {
@@ -182774,25 +182774,25 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タップするまでAndroidの確認は出ません。スキップや後からの変更もできます。"
+            "value": "タップするまでiOSの確認は出ません。スキップや後からの変更もできます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "탭한 후에만 Android가 요청합니다. 건너뛰고 나중에 바꿀 수 있습니다."
+            "value": "탭한 후에만 iOS가 요청합니다. 건너뛰고 나중에 바꿀 수 있습니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android pregunta solo cuando tocas. Puedes omitirlos y cambiarlos luego."
+            "value": "iOS pregunta solo cuando tocas. Puedes omitirlos y cambiarlos luego."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Android só pergunta quando você toca. Pode pular e mudar depois."
+            "value": "O iOS só pergunta quando você toca. Pode pular e mudar depois."
           }
         },
         "fr": {
@@ -182804,43 +182804,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android fragt erst nach deinem Tippen. Überspringen und später ändern geht."
+            "value": "iOS fragt erst nach deinem Tippen. Überspringen und später ändern geht."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android chiede solo dopo il tuo tocco. Puoi saltare e cambiare dopo."
+            "value": "iOS chiede solo dopo il tuo tocco. Puoi saltare e cambiare dopo."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android спросит только после нажатия. Можно пропустить и изменить позже."
+            "value": "iOS спросит только после нажатия. Можно пропустить и изменить позже."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android yalnızca siz dokununca sorar. Atlayıp sonra değiştirebilirsiniz."
+            "value": "iOS yalnızca siz dokununca sorar. Atlayıp sonra değiştirebilirsiniz."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android baru bertanya setelah Anda mengetuk. Bisa dilewati dan diubah nanti."
+            "value": "iOS baru bertanya setelah Anda mengetuk. Bisa dilewati dan diubah nanti."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android chỉ hỏi sau khi bạn nhấn. Bạn có thể bỏ qua và đổi sau."
+            "value": "iOS chỉ hỏi sau khi bạn nhấn. Bạn có thể bỏ qua và đổi sau."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android จะถามเมื่อคุณแตะเท่านั้น ข้ามได้และเปลี่ยนภายหลังได้"
+            "value": "iOS จะถามเมื่อคุณแตะเท่านั้น ข้ามได้และเปลี่ยนภายหลังได้"
           }
         }
       }
