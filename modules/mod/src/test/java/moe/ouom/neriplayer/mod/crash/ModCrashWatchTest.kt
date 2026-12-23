@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,8 +44,11 @@ class ModCrashWatchTest {
         ModCrashWatch.join(ModWork.Sound, setOf("c.d", "a.b"))
         assertEquals("the old chain may still be fading out", mapOf(ModWork.Sound to setOf("a.b", "c.d")), files.clues?.active)
         ModCrashWatch.during(ModWork.Shader, "e.f") {
+            // 着色器的记录由旁边的协程来写，让它先跑
+            yield()
             assertEquals(setOf("e.f"), files.clues?.active?.get(ModWork.Shader))
         }
+        yield()
         assertEquals(setOf(ModWork.Sound), files.clues?.active?.keys)
     }
 
