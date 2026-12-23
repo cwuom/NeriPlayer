@@ -173,6 +173,7 @@ class ModExamplesPackageTest {
     fun theWavesTakeTheirColorsFromTheData() = runBlocking {
         val mod = install("wave-background")
         fun background() = manager.appearance.value.background?.background
+        harness.waitFor("the first background") { background() != null }
         val first = checkNotNull(background())
         assertTrue("half4 main" in first.shader.orEmpty())
         val uniforms = checkNotNull(first.uniforms)
