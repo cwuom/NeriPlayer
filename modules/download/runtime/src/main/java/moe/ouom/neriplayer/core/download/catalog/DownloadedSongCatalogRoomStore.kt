@@ -84,7 +84,7 @@ internal class DownloadedSongCatalogRoomStore(
                 return mergedSongs
             }
             // Room 行只保存轻量预览，升级首次恢复时必须先读取旧完整目录
-            readLegacyCatalog(rootKey)?.let { legacySongs ->
+            readLegacyCatalogWithPending(rootKey)?.let { legacySongs ->
                 val mergedSongs = mergeCatalogBackupWithPreviews(
                     backupSongs = legacySongs.withoutDeletedStableKeys(deletedStableKeys),
                     previewSongs = roomSongs.orEmpty()
@@ -120,7 +120,7 @@ internal class DownloadedSongCatalogRoomStore(
                 )
                 return mergedSongs
             }
-            return roomSongs
+            return roomSongs.withPendingBackup(rootKey, deletedStableKeys)
         }
     }
 
@@ -414,6 +414,18 @@ internal class DownloadedSongCatalogRoomStore(
         File(context.filesDir, cacheFileName).writeUtf8Atomically { writer ->
             writeDownloadedSongsCatalog(writer, rootKey, songs)
         }
+    }
+
+    private fun readLegacyCatalogWithPending(rootKey: String): List<DownloadedSong>? =
+        readLegacyCatalog(rootKey)?.let { mergePendingCatalogBackup(managedCatalogBackupFile(), rootKey, it) }
+
+    /** 只剩 Room 预览时，待写文件里的记录比预览完整 */
+    private fun List<DownloadedSong>?.withPendingBackup(
+        rootKey: String,
+        deletedStableKeys: Set<String>
+    ): List<DownloadedSong>? {
+        val pending = readPendingCatalogBackup(managedCatalogBackupFile(), rootKey).withoutDeletedStableKeys(deletedStableKeys)
+        return if (pending.isEmpty()) this else mergeCatalogBackupWithPreviews(pending, orEmpty())
     }
 
     private fun readLegacyCatalog(rootKey: String): List<DownloadedSong>? {
