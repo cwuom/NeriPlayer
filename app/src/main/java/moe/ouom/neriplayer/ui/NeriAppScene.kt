@@ -115,10 +115,10 @@ internal fun NeriAppScene(
     )
     val interactionQuiet = remember { AppInteractionQuiet() }
     CompositionLocalProvider(
+        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
-        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
-        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale
+        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled
     ) {
     AppGlassHost(sceneTheme.glass, activeAdvancedGlassOwners, prefs.hasCustomBackground) {
         Box(modifier = Modifier.fillMaxSize().then(interactionQuiet.observer)) {
