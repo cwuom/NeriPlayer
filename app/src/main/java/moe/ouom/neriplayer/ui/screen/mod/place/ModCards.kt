@@ -70,6 +70,7 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.manifestIconVector
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBlockColumn
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
+import moe.ouom.neriplayer.ui.screen.mod.page.shown
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistHeroInPane
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCollapsingHeader
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreCollapsingHeaderState
@@ -139,7 +140,7 @@ internal fun ModSubjectCards(subject: ModSubject.Collection?, inset: Dp = 0.dp, 
 @Composable
 private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offlineMode: Boolean, modifier: Modifier, title: @Composable () -> Unit) {
     val page = rememberModPage(kept.link, mods = mods)
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val blocks = remember(state.blocks) { cardBlocks(state.blocks) }
     val ready = page.available && state.ready && blocks.isNotEmpty()
     // 滚回来的时候已经有内容了，直接就在那里，不用再展开一次

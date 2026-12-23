@@ -8,14 +8,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.mod.page.ModBlock
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.everyBlock
@@ -52,7 +50,7 @@ internal fun ModBlockColumn(
 internal fun rememberPageScene(
     page: ModPageViewModel, blocks: List<ModBlock>, width: Dp, snackbar: SnackbarHostState, offlineMode: Boolean, list: LazyListState? = null
 ): PageScene {
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val hasSongs = remember(blocks) { blocks.everyBlock().any { it is SongsBlock } }
     val songs = if (hasSongs) rememberPageSongs(page.link, snackbar, offlineMode) else null
     val scope = rememberCoroutineScope()

@@ -37,7 +37,7 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
-import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
+import moe.ouom.neriplayer.ui.navigation.modSongSourceRoute
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
@@ -61,7 +61,7 @@ internal fun ModLinkScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
     val installed = mods.any { it.id == link.modId }
     val opened = remember(link, installed) { openedInSource(link, AppContainer.mods.catalog) }
     val player = LocalPageSongPlayer.current
-    val play = { songs: List<SongItem>, index: Int -> player?.play?.invoke(songs, index, modPageSourceRoute(link)) ?: Unit }
+    val play = { songs: List<SongItem>, index: Int -> player?.play?.invoke(songs, index, modSongSourceRoute(link)) ?: Unit }
     val rows: @Composable (SnackbarHostState) -> ModSongRows = { rememberPageSongs(link, it, offlineMode) }
     when (opened) {
         null -> ModListScaffold("", rememberLazyListState(), onBack) {

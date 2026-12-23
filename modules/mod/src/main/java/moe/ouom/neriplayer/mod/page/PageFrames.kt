@@ -53,7 +53,8 @@ internal class PageFrames(
         scope.launch(Dispatchers.IO) {
             delay(SETTLE)
             val (stamp, last) = waiting.getAndSet(null) ?: return@launch
-            write(stamp, last)
+            // 这时候登录着的可能已经是另一个账号，它自己的那份不能被迟到的盖掉
+            if (owner == account()) write(stamp, last)
         }
     }
 

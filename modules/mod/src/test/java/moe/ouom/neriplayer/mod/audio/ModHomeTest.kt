@@ -124,8 +124,23 @@ class ModHomeTest {
     @Test
     fun aBrokenCopyIsJustEmpty() = runBlocking {
         install(counting)
-        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json").writeText("""{"answer":"junk"}""")
+        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json").writeText("""{"answer":"junk","signIn":null}""")
         home.open()
         assertEquals(emptyList<String>(), shown)
+    }
+
+    /** 早先存的没有写是哪个账号的，退出登录以后不能再拿出来 */
+    @Test
+    fun aCopyThatNamesNobodyIsNotShown() = runBlocking {
+        install(counting)
+        home.refresh(force = false)
+        harness.waitFor("the list of mods on disk") { ModStore(folder.root).loadAll().any(ModHome::hasHome) }
+        val copy = folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json")
+        val nameless = copy.readText().replace(Regex(""","signIn":\w+"""), "")
+        assertTrue(nameless, "signIn" !in nameless && "Daily 1" in nameless)
+        copy.writeText(nameless)
+        val again = harness.create()
+        again.home.open()
+        assertEquals(emptyList<String>(), titles(again))
     }
 }
