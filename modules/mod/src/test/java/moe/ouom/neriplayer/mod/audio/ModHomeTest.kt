@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.audio
 
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModManager
@@ -55,6 +57,16 @@ class ModHomeTest {
         again.home.open()
         assertEquals(listOf("Daily 1"), titles(again))
         assertEquals("S", again.home.sections.value[ID]!!.of(again.find(ID)!!).single().songs.single().name)
+    }
+
+    /** 首页只剩模组放的内容时，标签和首页自己会同时来要 */
+    @Test
+    fun askingTwiceAtOnceIsOneRequest() = runBlocking {
+        install("home: async () => { asked++; await new Promise((next) => setTimeout(next, 200)); return [{ title: 'Daily ' + asked, items: [{ id: 1, title: 'S' }] }] }")
+        listOf(false, false, true).map { force -> launch { home.refresh(force) } }.joinAll()
+        assertEquals(listOf("Daily 1"), shown)
+        home.refresh(force = true)
+        assertEquals("asked for later is asked again", listOf("Daily 2"), shown)
     }
 
     /** 换了账号以后没取到新的，也不能还是上一个账号的推荐。只是续期的话留着 */

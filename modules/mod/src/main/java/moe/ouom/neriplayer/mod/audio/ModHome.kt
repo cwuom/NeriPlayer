@@ -39,6 +39,7 @@ class ModHome internal constructor(
     private val running = MutableStateFlow(0)
     private val reading = Mutex()
     private val fetched = HashMap<String, Fetched>()
+    private val turns = HashMap<String, Mutex>()
 
     /** 键是模组编号。还没读过的模组不在里面，现在什么也不放的是空列表 */
     val sections: StateFlow<Map<String, ModHomeContent>> = answers.asStateFlow()
@@ -59,10 +60,22 @@ class ModHome internal constructor(
     suspend fun refresh(force: Boolean): Unit = coroutineScope {
         for (mod in shown()) {
             val visit = Fetched(mod.contentOwner, now())
-            if (synchronized(fetched) { !force && fetched[mod.id]?.covers(visit) == true }) continue
-            launch(Dispatchers.IO) { fetch(mod, visit) }
+            val known = lastOf(mod.id)
+            if (!force && known?.covers(visit) == true) continue
+            launch(Dispatchers.IO) {
+                turnOf(visit.owner).withLock {
+                    // 首页不止一处会来要。等着的时候另一处已经取到了，就用它的
+                    val last = lastOf(mod.id)
+                    if (last === known || last?.owner != visit.owner) fetch(mod, visit)
+                }
+            }
         }
     }
+
+    private fun lastOf(modId: String): Fetched? = synchronized(fetched) { fetched[modId] }
+
+    /** 换了账号以后不用等上一个账号的那一次取完 */
+    private fun turnOf(owner: String): Mutex = synchronized(fetched) { turns.getOrPut(owner) { Mutex() } }
 
     private suspend fun fetch(mod: InstalledMod, visit: Fetched) {
         running.update { it + 1 }

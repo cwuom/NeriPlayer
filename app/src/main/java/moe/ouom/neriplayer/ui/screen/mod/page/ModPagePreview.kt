@@ -37,7 +37,7 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
-import moe.ouom.neriplayer.ui.navigation.modSongSourceRoute
+import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.ModPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSectionScreen
 import moe.ouom.neriplayer.ui.screen.mod.source.ModShareButton
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberSignIn
 import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModFollowButton
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 
@@ -60,14 +61,15 @@ internal fun ModLinkScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
     // 应用刚恢复时模组还没读出来，读出来再打开
     val installed = mods.any { it.id == link.modId }
     val opened = remember(link, installed) { openedInSource(link, AppContainer.mods.catalog) }
+    val seenBy = rememberSignIn(link.modId, link.encode(), link.seenBy)
     val player = LocalPageSongPlayer.current
-    val play = { songs: List<SongItem>, index: Int -> player?.play?.invoke(songs, index, modSongSourceRoute(link)) ?: Unit }
+    val play = { songs: List<SongItem>, index: Int -> player?.play?.invoke(songs, index, modPageSourceRoute(link.seenBy(seenBy))) ?: Unit }
     val rows: @Composable (SnackbarHostState) -> ModSongRows = { rememberPageSongs(link, it, offlineMode) }
     when (opened) {
         null -> ModListScaffold("", rememberLazyListState(), onBack) {
             PageMessage(stringResource(CoreCommonR.string.mod_page_gone), "", Icons.Outlined.Extension, padding = 72.dp)
         }
-        is OpenedInSource.Playlist -> ModPlaylistDetailScreen(opened.playlist, onBack, play, offlineMode)
+        is OpenedInSource.Playlist -> ModPlaylistDetailScreen(opened.playlist, onBack, play, offlineMode, seenBy = seenBy)
         is OpenedInSource.Album -> ModAlbumDetailScreen(opened.album, onBack, play, offlineMode)
         is OpenedInSource.Artist -> ModArtistScreen(
             opened.artist,

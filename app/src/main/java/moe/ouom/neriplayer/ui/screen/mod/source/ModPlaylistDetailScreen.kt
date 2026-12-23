@@ -37,12 +37,13 @@ internal fun ModPlaylistDetailScreen(
     onBack: () -> Unit,
     onSongClick: (List<SongItem>, Int) -> Unit,
     offlineMode: Boolean,
-    mods: AppMods = AppContainer.mods
+    mods: AppMods = AppContainer.mods,
+    seenBy: String? = null
 ) {
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
     val owner = rememberModContentOwner(opened.modId, mods)
-    val given = rememberStillOpen(opened, key, mods)
+    val given = rememberStillOpen(opened, key, mods, seenBy)
     LaunchedEffect(given, owner) { vm.show(ModBrowseRequest.Songs(given), owner) }
     val state = vm.shownTo(owner)
     // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单

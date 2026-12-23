@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import android.app.Application
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -62,6 +63,23 @@ class ModContentOwnerTest {
         rule.runOnIdle { assertEquals(opened, seen) }
         fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 1L))
         rule.runOnIdle { assertEquals(opened.copy(editable = false), seen) }
+    }
+
+    /** 从播放队列回来的页面是新开的，账号在这之前就换过了 */
+    @Test
+    fun comingBackFromTheQueueComparesWithWhoSawIt() {
+        val opened = ModPlaylist("a.b", "1", "My songs")
+        fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 2L))
+        val seen = HashMap<String?, ModPlaylist>()
+        rule.setContent {
+            listOf("1", "2", "null", null).forEach { by -> key(by) { seen[by] = rememberStillOpen(opened, "playlist:1", fake.mods, by) } }
+        }
+        rule.runOnIdle {
+            assertEquals(ModPlaylist("a.b", "1", "", editable = false), seen["1"])
+            assertEquals("nothing is lost without a change", opened, seen["2"])
+            assertEquals(opened.copy(editable = false), seen["null"])
+            assertEquals(opened, seen[null])
+        }
     }
 
     @Test
