@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">La traduzione segue delicata sotto</string>
     <string name="settings_floating_lyrics_enable">Attiva testi mobili</string>
     <string name="settings_floating_lyrics_enable_desc">Usa lo stile dei testi mobili in riproduzione</string>
+    <string name="settings_floating_lyrics_mode">Visualizzazione</string>
+    <string name="settings_floating_lyrics_mode_text">Testo orizzontale</string>
+    <string name="settings_floating_lyrics_mode_side_island">Island laterale</string>
+    <string name="settings_floating_lyrics_side_island_guide">Il testo scorre in verticale sul lato dello schermo. Trascina per spostarlo in alto, in basso o sull\'altro lato. Spingilo contro il bordo per ridurlo a una linea sottile, poi tocca la linea per riaprirlo.</string>
     <string name="settings_floating_lyrics_permission_required">Serve il permesso di mostrarsi sopra altre app</string>
     <string name="settings_floating_lyrics_hide_in_app">Nascondi nell\'app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Mostrali solo fuori da NeriPlayer</string>

@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">La traduction suit en dessous, plus discrète</string>
     <string name="settings_floating_lyrics_enable">Activer les paroles flottantes</string>
     <string name="settings_floating_lyrics_enable_desc">Utiliser ce style pendant la lecture</string>
+    <string name="settings_floating_lyrics_mode">Affichage</string>
+    <string name="settings_floating_lyrics_mode_text">Texte horizontal</string>
+    <string name="settings_floating_lyrics_mode_side_island">Îlot latéral</string>
+    <string name="settings_floating_lyrics_side_island_guide">Les paroles s’affichent à la verticale au bord de l’écran. Glissez pour les déplacer en hauteur ou changer de côté. Poussez-les contre le bord pour les replier en un trait fin, puis touchez ce trait pour les rouvrir.</string>
     <string name="settings_floating_lyrics_permission_required">Autorisation d’affichage par-dessus les applis requise</string>
     <string name="settings_floating_lyrics_hide_in_app">Masquer dans l’appli</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Afficher seulement hors de NeriPlayer</string>

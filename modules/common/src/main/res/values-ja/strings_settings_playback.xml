@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">翻訳はその下に控えめに表示</string>
     <string name="settings_floating_lyrics_enable">フローティング歌詞を有効にする</string>
     <string name="settings_floating_lyrics_enable_desc">再生中にフローティング歌詞を使います</string>
+    <string name="settings_floating_lyrics_mode">表示方法</string>
+    <string name="settings_floating_lyrics_mode_text">横書き</string>
+    <string name="settings_floating_lyrics_mode_side_island">サイドアイランド</string>
+    <string name="settings_floating_lyrics_side_island_guide">歌詞を画面の端に縦書きで表示します。ドラッグで上下に動かしたり、反対側に移したりできます。画面の端に押し込むと細い線になり、線をタップすると元に戻ります。</string>
     <string name="settings_floating_lyrics_permission_required">他のアプリの上に表示する権限が必要です</string>
     <string name="settings_floating_lyrics_hide_in_app">アプリ内では隠す</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">NeriPlayerの外でのみ表示します</string>

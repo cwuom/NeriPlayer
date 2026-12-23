@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">Bản dịch nhẹ nhàng theo sau</string>
     <string name="settings_floating_lyrics_enable">Bật lời nổi</string>
     <string name="settings_floating_lyrics_enable_desc">Dùng kiểu lời nổi khi phát</string>
+    <string name="settings_floating_lyrics_mode">Kiểu hiển thị</string>
+    <string name="settings_floating_lyrics_mode_text">Chữ ngang</string>
+    <string name="settings_floating_lyrics_mode_side_island">Đảo cạnh bên</string>
+    <string name="settings_floating_lyrics_side_island_guide">Lời chạy dọc cạnh màn hình. Kéo để đưa lên, xuống hoặc sang bên kia. Đẩy vào mép màn hình để thu thành một vạch mảnh, nhấn vào vạch để mở lại.</string>
     <string name="settings_floating_lyrics_permission_required">Cần quyền hiển thị trên ứng dụng khác</string>
     <string name="settings_floating_lyrics_hide_in_app">Ẩn trong ứng dụng</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Chỉ hiện bên ngoài NeriPlayer</string>

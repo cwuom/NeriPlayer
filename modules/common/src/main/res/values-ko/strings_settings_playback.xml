@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">번역은 아래에 은은하게 표시됩니다</string>
     <string name="settings_floating_lyrics_enable">플로팅 가사 사용</string>
     <string name="settings_floating_lyrics_enable_desc">재생 중 플로팅 가사 스타일 사용</string>
+    <string name="settings_floating_lyrics_mode">표시 방식</string>
+    <string name="settings_floating_lyrics_mode_text">가로 텍스트</string>
+    <string name="settings_floating_lyrics_mode_side_island">사이드 아일랜드</string>
+    <string name="settings_floating_lyrics_side_island_guide">가사를 화면 옆쪽에 세로로 표시합니다. 드래그해 위아래로 옮기거나 반대쪽으로 바꿀 수 있습니다. 화면 가장자리로 밀면 얇은 선으로 접히고, 선을 탭하면 다시 펼쳐집니다.</string>
     <string name="settings_floating_lyrics_permission_required">다른 앱 위에 표시 권한이 필요합니다</string>
     <string name="settings_floating_lyrics_hide_in_app">앱 안에서 숨기기</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">NeriPlayer 밖에서만 표시</string>

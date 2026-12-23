@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">A tradução vem suave logo abaixo</string>
     <string name="settings_floating_lyrics_enable">Ativar letra flutuante</string>
     <string name="settings_floating_lyrics_enable_desc">Usa a letra flutuante durante a reprodução</string>
+    <string name="settings_floating_lyrics_mode">Modo de exibição</string>
+    <string name="settings_floating_lyrics_mode_text">Texto horizontal</string>
+    <string name="settings_floating_lyrics_mode_side_island">Ilha lateral</string>
+    <string name="settings_floating_lyrics_side_island_guide">A letra corre na vertical pela lateral da tela. Arraste para subir, descer ou trocar de lado. Empurre-a contra a borda para recolhê-la em uma linha fina e toque na linha para abrir de novo.</string>
     <string name="settings_floating_lyrics_permission_required">Precisa de permissão para sobrepor apps</string>
     <string name="settings_floating_lyrics_hide_in_app">Ocultar no app</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Só mostra fora do NeriPlayer</string>
