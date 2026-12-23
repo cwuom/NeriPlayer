@@ -50,6 +50,7 @@ class ModCrashVerdictTest {
         assertEquals("left over from an earlier run or not drawn yet", suspects("a.b"), judge(drawing, trials = setOf("a.b")))
         assertEquals("another one was drawn as well", suspects("a.b", "c.d"), judge(drawing, using(ModWork.Shader, "a.b", "c.d"), trials = setOf("a.b")))
         assertEquals("either of them could be it", suspects("a.b", "c.d"), judge(drawing, trials = setOf("a.b", "c.d")))
+        assertEquals("it is still being compiled", suspects("a.b"), judge(drawing, using(ModWork.Compile, "a.b"), trials = setOf("a.b")))
         assertEquals("it drew well before", suspects("a.b"), judge(drawing, using(ModWork.Shader, "a.b")))
     }
 
@@ -59,6 +60,14 @@ class ModCrashVerdictTest {
         val background = nativeReport("DefaultDispatch")
         assertEquals(suspects("a.b", "c.d"), judge(background, using(ModWork.Shader, "c.d"), trials = setOf("a.b")))
         assertEquals("no mod has work on this thread", ModCrashVerdict(), judge(nativeReport("ExoPlayer"), using(ModWork.Shader, "c.d"), trials = setOf("a.b")))
+    }
+
+    /** 崩溃报告没写成，只有系统说应用崩溃了 */
+    @Test
+    fun withoutAReportEverythingAtWorkIsSuspicious() {
+        val clues = ModCrashClues(mapOf(ModWork.Sound to setOf("a.b"), ModWork.Shader to setOf("c.d"), ModWork.Compile to setOf("e.f")))
+        assertEquals(suspects("a.b", "c.d", "e.f", "g.h"), judge(ModCrashReport("", ModCrashKind.Native), clues, trials = setOf("g.h")))
+        assertEquals("not even a single one is certain", suspects("a.b"), judge(ModCrashReport("", ModCrashKind.Native), using(ModWork.Sound, "a.b")))
     }
 
     /** 只有原生的崩溃处理器写的那一行才算，歌名里也可能有这几个字 */

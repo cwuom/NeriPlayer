@@ -67,6 +67,24 @@ class EffectLedgerTest {
         assertFalse("a second attempt is not waved through", ledger.begin("a.a/rain/1"))
     }
 
+    /** 通过的那一笔没写成的话，以后别的崩溃也会算到它头上 */
+    @Test
+    fun aResultThatCouldNotBeSavedIsSavedLater() {
+        val (ledger, _) = reopen()
+        assertTrue(ledger.begin("a.a/snow/1"))
+        val saved = file.readText()
+        file.delete()
+        val obstacle = File(file, "blocked").apply { mkdirs() }
+        ledger.finish("a.a/snow/1", passed = true)
+        obstacle.delete()
+        file.delete()
+        file.writeText(saved)
+        assertEquals("still on trial as far as the disk knows", setOf("a.a"), EffectLedger(file).trying())
+        ledger.finish("a.a/snow/1", passed = false)
+        assertEquals(emptySet<String>(), EffectLedger(file).trying())
+        assertTrue(reopen().second.isEmpty())
+    }
+
     @Test
     fun damagedRecordIsTreatedAsEmpty() {
         file.writeText("{broken")

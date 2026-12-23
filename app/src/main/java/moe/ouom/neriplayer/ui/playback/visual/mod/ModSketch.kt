@@ -24,8 +24,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
-import moe.ouom.neriplayer.mod.crash.ModCrashWatch
-import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.ui.ModAppearance
@@ -80,7 +78,7 @@ internal class ModSketch(private val look: ModAppearance, private val light: Sta
     private fun compiled(effect: OwnedEffect, size: Size): ModShader? {
         if (effect !in drawable) return null
         return try {
-            ModCrashWatch.during(ModWork.Shader, effect.modId) { ModShader(effect.effect) }.apply {
+            ModShader(effect.effect).apply {
                 setAccent(ACCENT)
                 setDark(true)
                 freeze(light.seconds, light.level, light.beat)

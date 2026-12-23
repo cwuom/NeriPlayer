@@ -18,6 +18,10 @@ enum class ModWork {
     @SerialName("shader")
     Shader,
 
+    /** 着色器还在编译，或者只是画一张预览图，屏幕上看不到它 */
+    @SerialName("compile")
+    Compile,
+
     @SerialName("sound")
     Sound,
 
@@ -85,7 +89,8 @@ object ModCrashWatch {
     }
 
     /** 让磁盘上的跟上现在的样子。崩溃时写下的更完整，那以后 [files] 是空的，不会再被盖掉 */
-    private fun catchUp(retry: Boolean = false) = synchronized(gate) {
+    @PublishedApi
+    internal fun catchUp(retry: Boolean = false) = synchronized(gate) {
         val now = active.value.kept
         val target = files?.takeIf { now != written || behind && retry } ?: return@synchronized
         written = now
@@ -99,6 +104,12 @@ object ModCrashWatch {
         } finally {
             leave(work, modId)
         }
+    }
+
+    /** 编译或预先画一次 [modId] 的着色器。写进磁盘以后才开始，所以要在后台线程上调用 */
+    inline fun <T> compiling(modId: String, block: () -> T): T = during(ModWork.Compile, modId) {
+        catchUp(retry = true)
+        block()
     }
 
     /** [error] 从 [modId] 的内容里抛了出来。外面还可能接住它，所以这里只记着，真的崩溃时才用 */

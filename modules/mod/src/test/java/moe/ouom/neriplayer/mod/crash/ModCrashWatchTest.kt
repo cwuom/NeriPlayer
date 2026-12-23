@@ -78,6 +78,14 @@ class ModCrashWatchTest {
         assertEquals("nothing may overwrite it afterwards", clues, files.clues)
     }
 
+    /** 编译器可能带着整个应用一起崩溃，所以要先写下来 */
+    @Test
+    fun aCompilationIsWrittenDownBeforeItStarts() = runTest {
+        ModCrashWatch.open(files)
+        ModCrashWatch.compiling("a.b") { assertEquals(mapOf(ModWork.Compile to setOf("a.b")), files.clues?.active) }
+        assertTrue(ModCrashWatch.cluesOf(IllegalStateException(), onMain = false).active.isEmpty())
+    }
+
     /** 被外面接住的异常不算，后来那次崩溃和它没有关系 */
     @Test
     fun anExceptionThatWasCaughtIsForgotten() = watching {

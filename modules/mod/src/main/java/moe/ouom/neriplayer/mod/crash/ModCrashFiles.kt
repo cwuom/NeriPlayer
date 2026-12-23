@@ -23,6 +23,9 @@ internal open class ModCrashFiles(val directory: File) {
         get() = read(running, ModCrashClues.serializer())
         set(value) = write(running, ModCrashClues.serializer(), value)
 
+    /** [clues] 是什么时候写下的 */
+    val writtenAt: Long get() = running.lastModified()
+
     var suspects: ModSuspects?
         get() = read(doubted, ModSuspects.serializer())
         set(value) = write(doubted, ModSuspects.serializer(), value)

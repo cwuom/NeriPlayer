@@ -16,10 +16,13 @@ import moe.ouom.neriplayer.mod.store.ModStore
 internal class ModCrashRecovery(private val directory: File, private val store: ModStore = ModStore(directory)) {
     private val files = ModCrashFiles(directory)
 
-    /** [report] 为空表示上次没有留下崩溃报告，可能是没有崩溃，也可能是没写成 */
-    fun settle(report: ModCrashReport?): ModCrashOutcome {
+    /**
+     * [report] 为空表示上次没有留下崩溃报告，可能是没有崩溃，也可能是没写成。
+     * [crashedAfter] 问系统：应用在这个时间以后崩溃过没有。只有当时用着模组的音效或着色器、又没有报告时才问
+     */
+    fun settle(report: ModCrashReport?, crashedAfter: (Long) -> Boolean = { false }): ModCrashOutcome {
         val clues = files.clues ?: ModCrashClues()
-        val crash = report ?: unreported(clues) ?: return ModCrashOutcome.None.also { forget() }
+        val crash = report ?: unreported(clues, crashedAfter) ?: return ModCrashOutcome.None.also { forget() }
         val settled = try {
             judge(crash, clues)
         } catch (error: IOException) {
@@ -31,14 +34,23 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
         return if (settled) ModCrashOutcome.Settled else ModCrashOutcome.Open
     }
 
-    /** 上次的事到此为止。留着的话，以后会算到早就不在运行的模组头上 */
-    fun forget() {
+    /** 用户看过了，上次的事到此为止。[running] 表示模组系统已经在运行，记录里是这一次正在用的，要留着 */
+    fun close(running: Boolean) {
+        remember(null)
+        if (!running) forget()
+    }
+
+    /** 留着的话，以后会算到早就不在运行的模组头上 */
+    private fun forget() {
         files.clues = null
     }
 
-    /** 报告没写成时，模组这边在崩溃那一刻记下的仍然算数 */
-    private fun unreported(clues: ModCrashClues): ModCrashReport? =
-        if (clues.message.isEmpty()) null else ModCrashReport("", ModCrashKind.Kotlin)
+    /** 报告没写成时，模组这边在崩溃那一刻记下的、系统记下的都仍然算数。不然可能一直启动、一直崩溃 */
+    private fun unreported(clues: ModCrashClues, crashedAfter: (Long) -> Boolean): ModCrashReport? = when {
+        clues.message.isNotEmpty() -> ModCrashReport("", ModCrashKind.Kotlin)
+        clues.active.isNotEmpty() && crashedAfter(files.writtenAt) -> ModCrashReport("", ModCrashKind.Native)
+        else -> null
+    }
 
     private fun judge(report: ModCrashReport, clues: ModCrashClues): Boolean {
         // 停在安全模式里又重新打开时，还是同一份报告，已经查过了

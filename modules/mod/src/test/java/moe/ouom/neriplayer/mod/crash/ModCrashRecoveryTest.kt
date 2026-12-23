@@ -59,6 +59,34 @@ class ModCrashRecoveryTest {
         assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("2.log")))
     }
 
+    /** 存储空间满了写不出报告，只有系统记着应用是崩溃退出的 */
+    @Test
+    fun aNativeCrashWithoutAReportIsNoticedToo() {
+        val before = System.currentTimeMillis() - 60_000
+        files.clues = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
+        assertEquals("the crash was before this run", ModCrashOutcome.None, recovery.settle(null) { since -> before >= since })
+        assertNull(files.clues)
+
+        files.clues = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
+        val now = System.currentTimeMillis() + 60_000
+        repeat(2) { assertEquals("asked until the user decides", ModCrashOutcome.Open, recovery.settle(null) { since -> now >= since }) }
+        assertEquals(listOf(mod.manifest.name), recovery.suspects(""))
+        assertTrue(found(mod.id).switchedOn)
+
+        recovery.close(running = false)
+        assertEquals("a later problem is another matter", emptyList<String>(), recovery.suspects(""))
+        assertEquals("nothing was in use, so nobody is asked", ModCrashOutcome.None, recovery.settle(null) { true })
+    }
+
+    /** 后台服务已经把模组系统启动了，安全模式才打开 */
+    @Test
+    fun whatIsInUseNowSurvivesTheDecisionAboutTheLastCrash() {
+        val now = ModCrashClues(mapOf(ModWork.Sound to setOf(mod.id)))
+        files.clues = now
+        recovery.close(running = true)
+        assertEquals(now, files.clues)
+    }
+
     @Test
     fun suspectsAreNamedAndOnlyTheUserDecides() {
         files.clues = shown(mod.id, other.id)
@@ -97,7 +125,7 @@ class ModCrashRecoveryTest {
         files.clues = shown(other.id)
         repeat(2) { assertEquals("asked until the user decides, or it could crash forever", ModCrashOutcome.Open, recovery.settle(null)) }
         assertEquals(listOf("另一个"), recovery.suspects(""))
-        recovery.forget()
+        recovery.close(running = false)
         assertEquals(ModCrashOutcome.None, recovery.settle(null))
         files.clues = shown(other.id).copy(thrownBy = other.id)
         assertEquals("one without a report says nothing about the next", ModCrashOutcome.Settled, recovery.settle(null))
