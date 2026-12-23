@@ -639,8 +639,8 @@
         while (next && state === 'open') {
           const step = next
           next = null
-          // 弹窗还没打开时应用答的是 false，那就再送一次，除非已经有更新的
-          if (!(await call('ui.progress.update', step))) next ??= step
+          // 弹窗还没打开时应用答的是 false，那就再送一次，这期间改过的部分以新的为准
+          if (!(await call('ui.progress.update', step))) next = { ...step, ...next }
         }
       } catch (error) {
         failure ??= error

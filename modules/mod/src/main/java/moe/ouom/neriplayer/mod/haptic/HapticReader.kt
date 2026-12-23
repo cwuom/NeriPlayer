@@ -60,7 +60,7 @@ object HapticReader {
     }
 
     private fun pattern(parts: List<JsonElement>): ModVibration {
-        val millis = parts.map { it.number()?.roundToLong() ?: throw unknown() }
+        val millis = parts.map { it.millis() ?: throw unknown() }
         if (millis.min() <= 0L) throw IOException("every part of a vibration takes at least 1 ms")
         return ModVibration.Pattern(millis).limited(millis.size)
     }
@@ -77,7 +77,7 @@ object HapticReader {
         val touches = sequences[name] ?: listOf(HapticTouch(HapticFeel.entries.firstOrNull { it.id == name } ?: throw unknown(name)))
         val fields = value as? JsonObject ?: return touches
         val strength = fields.share("strength", 1f)
-        val pause = (fields["after"].number(or = 0.0) ?: -1.0).roundToLong()
+        val pause = if ("after" in fields) fields["after"].millis() ?: -1L else 0L
         if (pause < 0L) throw IOException("after is how many ms to wait first, 0 or more")
         return touches.mapIndexed { index, touch ->
             touch.copy(strength = (touch.strength * strength).coerceAtLeast(WEAKEST), pauseMillis = touch.pauseMillis + if (index == 0) pause else 0L)
@@ -87,7 +87,7 @@ object HapticReader {
     private fun curve(value: JsonElement?): ModVibration {
         val points = (value as? JsonArray).orEmpty().map { point ->
             val fields = point as? JsonObject ?: throw IOException("a curve is a list of { strength, sharpness, ms }")
-            val millis = fields["ms"].number()?.roundToLong() ?: 0L
+            val millis = fields["ms"].millis() ?: 0L
             if (millis < HAPTIC_STEP_MILLIS) throw IOException("every point of a curve takes at least $HAPTIC_STEP_MILLIS ms")
             HapticPoint(fields.share("strength", null), fields.share("sharpness", PLAIN_SHARPNESS), millis)
         }
@@ -106,6 +106,9 @@ object HapticReader {
         if (value == null || value !in 0.0..1.0) throw IOException("$key must be between 0 and 1")
         return value.toFloat()
     }
+
+    /** 太长的都当作刚好超出上限，不然几个加在一起会溢出，看上去反而很短 */
+    private fun JsonElement?.millis(): Long? = number()?.roundToLong()?.coerceAtMost(MAX_LENGTH_MILLIS + 1)
 
     /** 没有写时是 [or] */
     private fun JsonElement?.number(or: Double? = null): Double? =

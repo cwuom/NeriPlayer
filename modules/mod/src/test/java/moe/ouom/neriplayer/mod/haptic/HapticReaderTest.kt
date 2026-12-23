@@ -70,6 +70,18 @@ class HapticReaderTest {
         long.forEach { assertTrue(it, "up to 16 parts" in refusal(it)) }
     }
 
+    /** 两个这么大的数加在一起会变成负数，看上去就不长了 */
+    @Test
+    fun hugeLengthsDoNotAddUpToNothing() {
+        val half = "4611686018427387904"
+        val huge = listOf(
+            """{"curve":[{"strength":1,"ms":$half},{"strength":1,"ms":$half}]}""", "[$half, 1, $half]",
+            """[{"feel":"click","after":$half},{"feel":"click","after":$half}]"""
+        )
+        huge.forEach { assertTrue(it, "up to 16 parts" in refusal(it)) }
+        read("""{"curve":[{"strength":1,"ms":50},{"strength":0,"ms":50}]}""")
+    }
+
     @Test
     fun onlyTheVibrationIsCounted() {
         assertEquals(120L, HapticReader.buzz(read("[60, 500, 60]")))
