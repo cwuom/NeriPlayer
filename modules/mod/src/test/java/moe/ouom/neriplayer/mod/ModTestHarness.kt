@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
 import moe.ouom.neriplayer.mod.broker.ModLyrics
+import moe.ouom.neriplayer.mod.broker.ModPage
 import moe.ouom.neriplayer.mod.broker.ModPlatform
 import moe.ouom.neriplayer.mod.broker.ModPlatformPlaylist
 import moe.ouom.neriplayer.mod.broker.ModPlatforms
@@ -187,6 +188,7 @@ internal class FakeServices {
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
+        override fun show(page: ModPage) { calls += "show:${page.id}" }
         override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean =
             (answer != null).also { calls += "confirm:${removal.platform}:${removal.playlist}:${removal.songs.joinToString(",")}" }
     }

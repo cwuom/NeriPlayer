@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.mod.ui.OwnedIcon
+import moe.ouom.neriplayer.ui.playback.gesture.LocalModGestures
+import moe.ouom.neriplayer.ui.playback.gesture.rememberModGestures
 
 /** 效果的试运行、通过与停用都汇报到这里 */
 internal interface ModEffectWatch {
@@ -60,6 +62,7 @@ internal fun ModContentHost(mods: AppMods = AppContainer.mods, content: @Composa
     CompositionLocalProvider(
         LocalModVisuals provides visuals,
         LocalSongMenuMods provides mods,
+        LocalModGestures provides rememberModGestures(mods),
         LocalModTextResources provides resources,
         // 弹窗会换掉平台 Context，与应用入口一样按读取时的值计算，替换后的文字在弹窗里也有效
         LocalResources providesComputed { LocalModTextResources.currentValue ?: original },

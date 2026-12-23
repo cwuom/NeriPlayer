@@ -194,7 +194,7 @@ class ModBrokerTest {
 
     @Test
     fun aModMayOnlyInterruptRightAfterItWasUsed() {
-        val late = "this only works right after the user tapped a menu item or a button of this mod"
+        val late = "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         val question = json("""{"title":"确定吗"}""")
         assertEquals(late, refusal("ui.dialog", question))
         assertEquals(late, refusal("ui.copy", json("""{"text":"a"}""")))

@@ -8,8 +8,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
+import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
@@ -30,11 +32,25 @@ object PlayerScriptPort {
     /** 正在和别人一起听。队列是大家的，模组不该替所有人决定 */
     val queueIsShared: Boolean get() = LanPlaybackBinding.active || PlayerManager.isListenTogetherActive()
 
+    /** 现在能不能往后或往前切一首。遥控别的设备时队列在那边，当作能切 */
+    fun canStep(forward: Boolean): Boolean {
+        val size = PlayerManager.currentQueueFlow.value.size
+        val repeat = PlayerManager.repeatModeFlow.value
+        return queueIsRemote || size > 1 && if (forward) {
+            PlayerQueueNavigationOwner.nextStep(size, queueIndex, repeat, force = false) != null
+        } else {
+            PlayerQueueNavigationOwner.previousIndex(size, queueIndex, repeat) != null
+        }
+    }
+
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
     val lyricLine: StateFlow<PlayingLyricLine?> get() = PlayerManager.externalLyricOutput.modLyricLines.line
 
-    /** 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度 */
-    fun provideLyricLines(wanted: Boolean) = PlayerManager.externalLyricOutput.provideLinesToMods(wanted)
+    private val lineReaders = AtomicInteger()
+
+    /** 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度。几处一起用时，最后一处关掉才停 */
+    fun provideLyricLines(wanted: Boolean) =
+        PlayerManager.externalLyricOutput.provideLinesToMods(lineReaders.addAndGet(if (wanted) 1 else -1) > 0)
 
     /**
      * 整个队列换成 [wanted]，正在播放的歌不断

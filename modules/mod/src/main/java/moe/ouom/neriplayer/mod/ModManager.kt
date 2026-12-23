@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.live.ModLiveFeed
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModContributions
@@ -656,6 +657,37 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         attention.during(modId, trigger) {
             answer(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
+    }
+
+    /**
+     * 用户在播放页上做了模组接手的手势，算作用户用了这个模组。[direction] 只有拖动封面时才有
+     *
+     * 只告诉它是哪里的哪一种手势，不给坐标
+     */
+    suspend fun runGesture(modId: String, spot: GestureSpot, direction: String?) = runGesture(modId, spot, direction, ModTrigger.Tap)
+
+    internal suspend fun runGesture(modId: String, spot: GestureSpot, direction: String?, trigger: ModTrigger): JsonElement =
+        attention.during(modId, trigger) {
+            val value = describeGesture(spot, direction)
+            call(modId, spot.handler, value, ModPermission.Gesture, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
+        }
+
+    /** 告诉只想知道的模组，不等它们处理，也不算用户用了它们 */
+    suspend fun reportGesture(modId: String, spot: GestureSpot) {
+        val mod = registry.find(modId)?.takeIf { it.running && it.isGranted(ModPermission.Gesture) } ?: return
+        runCatchingMod(mod.id) { runtime.emit(mod.id, spot.handler, describeGesture(spot, null)) }
+    }
+
+    private fun describeGesture(spot: GestureSpot, direction: String?) = buildJsonObject {
+        put("area", spot.area.id)
+        put("kind", spot.kind.id)
+        if (direction != null) put("direction", direction)
+    }
+
+    /** 不再等这个模组了，它开着的弹窗和请求一起收走 */
+    internal fun abandon(modId: String) {
+        attention.end(modId)
+        runtime.cancelRequests(modId)
     }
 
     /** 播放状态变化时通知订阅了的模组 */

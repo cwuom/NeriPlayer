@@ -14,11 +14,20 @@
   const EVENTS = [
     'player.track', 'player.state', 'player.finished', 'player.completed', 'queue.changed', 'lyrics.line', 'lyrics.word',
     'audio.analysis', 'library.changed', 'library.favorite', 'download.finished', 'settings.changed',
+    'player.error', 'player.seeked', 'player.mode', 'player.quality', 'output.changed', 'volume.changed', 'timer.changed',
+    'network.changed', 'power.changed', 'app.visible', 'app.theme',
   ]
   const HOOKS = [
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
+    'queue.ending', 'player.recover', 'playback.quality', 'history.record', 'notification.text', 'share.text', 'download.tags',
   ]
+  const SWIPES = ['swipeLeft', 'swipeRight', 'twoFingerTap', 'twoFingerSwipeLeft', 'twoFingerSwipeRight', 'twoFingerSwipeUp', 'twoFingerSwipeDown']
+  const GESTURES = {
+    cover: ['tap', 'doubleTap', 'longPress', 'drag', ...SWIPES],
+    lyrics: ['doubleTap', 'longPress', ...SWIPES],
+    player: ['doubleTap', 'longPress', ...SWIPES],
+  }
   const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore', 'create', 'add', 'remove']
   // 每种声音环节能写的参数，与应用里的 AudioNodeKind 一致
   const AUDIO_NODES = {
@@ -34,7 +43,7 @@
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
   ])
@@ -44,6 +53,7 @@
   const menu = new Map()
   const tasks = new Map()
   let server = null
+  const gestures = new Map()
   const settings = { ...boot.settings }
   const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
@@ -67,6 +77,7 @@
     audio: sound,
     live: live && live.wanted,
     ui,
+    gestures: [...gestures.values()],
   })
   let publishing = false
   const publish = () => {
@@ -421,6 +432,19 @@
     ? call('audio.listenState', { background: live.wanted.background })
     : { live: false, reason: 'idle' }
 
+  // ---------- 播放页上的手势 ----------
+  // 用哪些要先说好，手指落下时应用就知道归谁，不用等脚本。封面的拖动动画由应用画，松手才告诉这里往哪边
+  const addGesture = ({ area, kind, replace, onGesture }) => {
+    if (!Object.hasOwn(GESTURES, area)) throw new TypeError(`gesture area must be one of ${Object.keys(GESTURES).join(', ')}: ${area}`)
+    if (!GESTURES[area].includes(kind)) throw new TypeError(`${area} knows ${GESTURES[area].join(', ')}, not ${kind}`)
+    requireFunction(onGesture, 'onGesture')
+    const id = `${area}.${kind}`
+    if (gestures.has(id)) throw new Error(`the gesture ${id} is already used by this mod`)
+    gestures.set(id, { area, kind, replace: kind === 'drag' || replace === true })
+    handlers.set(`gesture.${id}`, onGesture)
+    publish()
+  }
+
   // ---------- 图标 ----------
   // 一段 24×24 的 SVG 路径、一组图层，或者 { layers, selected }
   const layersOf = (value) => (Array.isArray(value) ? value : [value]).map((layer) =>
@@ -675,6 +699,7 @@
     hook,
     source: registerSource,
     menu: addMenuItem,
+    gesture: addGesture,
     every,
     server: {
       listen,
@@ -821,6 +846,8 @@
       open: (url) => call('ui.open', { url: String(url) }),
       share: (text) => call('ui.share', { text: String(text) }),
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
+      /** 打开应用自己的一页：player、cover、lyrics 或 queue */
+      show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {
         ui.background = definition ?? null
         publish()

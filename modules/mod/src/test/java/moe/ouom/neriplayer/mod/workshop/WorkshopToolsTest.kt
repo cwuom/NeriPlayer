@@ -283,7 +283,8 @@ class WorkshopToolsTest {
         assertTrue("neri.ui.effect" in call("mod_api", "query" to "looks").text)
         assertTrue("words in Chinese work too", "lyrics.load" in call("mod_api", "query" to "歌词").text)
         assertTrue("a whole wish finds what comes closest", "neri.ui.background" in call("mod_api", "query" to "极光动态背景").text)
-        val nothing = call("mod_api", "query" to "bluetooth keyboard")
+        assertTrue("notification.text" in call("mod_api", "query" to "bluetooth").text)
+        val nothing = call("mod_api", "query" to "fingerprint keyboard")
         assertTrue(nothing.text, nothing.failed && "instead of inventing" in nothing.text)
     }
 

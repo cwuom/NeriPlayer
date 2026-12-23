@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Save
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.Icon
@@ -112,6 +114,9 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
     ModPermission.Vibrate -> Icons.Outlined.Vibration
     ModPermission.Volume -> Icons.AutoMirrored.Outlined.VolumeUp
+    ModPermission.Device -> Icons.Outlined.PhoneAndroid
+    ModPermission.HistoryModify -> Icons.Outlined.History
+    ModPermission.Gesture -> Icons.Outlined.TouchApp
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */
@@ -121,7 +126,7 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
-    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects,
+    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects, ModPermission.Gesture,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
     ModPermission.HistoryRead, ModPermission.DownloadsWrite
 )

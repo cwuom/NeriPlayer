@@ -420,6 +420,8 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // 唱到了新的一行
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // 唱到了新的一个字
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // 节拍、情绪、高潮位置
+neri.on('player.error', ({ song, reason }) => {})                                      // 放不了，reason 是 login、unavailable 或 playback
+neri.on('player.seeked', ({ song, positionMs }) => {})                                 // 拖动了进度
 const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
@@ -448,6 +450,27 @@ await neri.player.setVolume(volume / 2)            // 返回调完以后的音�
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
 
 音量和音量键调的是同一个，手机上是一格一格的，所以返回的数和传进去的可能差一点。调低随时可以；调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。想调高很多就隔一秒多加一次。每次调整都写进日志。正在投到别的设备播放时会报错。
+
+### 播放器和手机现在怎样
+
+```js
+// 权限：player.read
+neri.on('player.mode', ({ repeat, shuffle, speed }) => {})                                       // 循环、随机、倍速
+neri.on('player.quality', ({ song, quality, codec, bitrateKbps, sampleRateHz, bitDepth }) => {}) // 实际在放的音质
+neri.on('output.changed', ({ output }) => {})                                                    // speaker、wired、bluetooth、usb、other
+neri.on('volume.changed', ({ volume }) => {})                                                    // 媒体音量，0 到 100
+neri.on('timer.changed', ({ mode, totalMs }) => {})                                              // 定时停止：countdown、countdownThenSong、song、queue 或 null
+
+// 权限：device.state
+neri.on('network.changed', ({ network, metered }) => {})                                         // wifi、cellular、offline
+neri.on('power.changed', ({ charging, saver }) => {})                                            // 插着电、省电模式
+neri.on('app.visible', ({ visible }) => {})                                                      // 界面显示出来或收起来
+neri.on('app.theme', ({ dark }) => {})                                                           // 界面换成深色或浅色
+```
+
+这几个事件会先送来现在的样子，之后有变化才送，不用自己再问一遍。模组增减以后，原来就在听的也会再收到一次，请按“现在是什么样”来写，不要数次数。应用没有打开、也没有在放歌时先不送，等用起来再说。
+
+只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
 
 ### 用户的歌单
 
@@ -644,8 +667,15 @@ const deleted = await neri.downloads.delete(songs)            // 最多 500 首�
 | `metadata.load` | 一首歌开始播放时，下一首提前问 | `{ title, artist, coverUrl }` | `metadata.modify` | 15 秒 |
 | `cover.load` | 和 `metadata.load` 同时 | 封面地址 | `metadata.modify` | 15 秒 |
 | `download.before` | 用户点下载时，逐首问 | `false` 就不下载 | `downloads` | 5 秒 |
+| `queue.ending` | 开始放队列的最后一首时 | 接着放的歌 | `playback.modify` | 15 秒 |
+| `player.recover` | 一首歌放不了时 | `'retry'`、`'skip'` 或 `'stop'` | `playback.modify` | 5 秒 |
+| `playback.quality` | 每首歌找播放地址之前 | 音质 | `playback.modify` | 2 秒 |
+| `history.record` | 一首歌记进最近播放之前 | `false` 就不记 | `history.modify` | 5 秒 |
+| `notification.text` | 换歌、唱到新的一行、换出声的设备时 | `{ title, subtitle }` | `metadata.modify` | 2 秒 |
+| `share.text` | 用户分享一首歌时 | 分享的文字 | `ui.share` | 3 秒 |
+| `download.tags` | 歌名写进下载的文件之前 | `{ title, artist }` | `downloads` | 10 秒 |
 
-到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容；`playback.resolve`、`player.beforePlay`、`player.beforeNext` 和 `download.before` 则是第一个给出答案的算数。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
+到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
 
 ### playback.resolve
 
@@ -673,6 +703,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 ```
 
 不要在这个钩子里调用 `neri.player.lyrics()`，它取的歌词又会经过这个钩子，转几圈以后报错。
+
+没有找到歌词时也会来问，这时 `lyric` 是空的，可以由你补上。
 
 ### search.results
 
@@ -703,6 +735,27 @@ neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(son
 
 `player.beforeNext` 和 `queue.transform` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
 
+### 队列放完、放不了和音质
+
+权限：`playback.modify`。
+
+```js
+neri.hook('queue.ending', async ({ song, size }) => pickSimilar(song))          // 返回接着放的歌，最多 200 首
+
+neri.hook('player.recover', ({ song, reason, attempt }) => {
+  if (reason === 'playback' && attempt === 1) return 'retry'                    // retry、skip 或 stop，不返回就照应用自己的办法
+})
+
+neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+```
+
+- `queue.ending` 在最后一首开始大约两秒后来问，返回的歌接在队列后面，队列里已经有的会跳过。正在循环、遥控别的设备，或者用户设了“放完就停”时不问。
+- `player.recover` 在应用打算跳过或停下以前来问。同一首歌最多重试 3 次，`attempt` 是第几次来问。
+- `playback.quality` 只管这一次播放，不改用户的设置。`quality` 是照设置会用的音质，可以返回 `standard`、`high`、`lossless` 或 `hires`，平台没有这一档时用最接近的。用户在播放页自己换了音质，就听用户的。本地文件、自建服务器的歌和投屏时不问。它每首歌都会问，里面不要联网。
+- 和别人一起听时，这三个都不会被调用。
+
+`queue.ending` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
+
 ### 歌单和首页
 
 权限：`lists.modify`。只能从给你的内容里挑选和排序，不能加进新的。应用先照原样显示，你答了再换上，所以慢一点也不会挡住用户。
@@ -726,16 +779,50 @@ neri.hook('cover.load', ({ song }) => `https://covers.example.com/${song.id}.jpg
 
 改的是播放队列里显示的内容，通知、桌面歌词、车机和搜索歌词用的都是改过的名字，能让找歌词更准。歌单里存的不动，模组关掉以后恢复原样。用户在应用里自己改过的名字和封面优先。专辑不能改。封面的主机要写在 `network` 权限后面。同一首歌的回答会记住，不会反复问你；改了设置或代码以后重新问。
 
+### 通知、锁屏和车机上的文字
+
+权限：`metadata.modify`。
+
+```js
+neri.hook('notification.text', ({ song, line, translation, output }) => {
+  if (output !== 'bluetooth' || !line) return
+  return { title: line, subtitle: `${song.title} - ${song.artist}` }            // 只写一项时另一项照旧，直接返回文字就是只改第一行
+})
+```
+
+换歌、唱到新的一行、换出声的设备时各问一次，等你的时候先显示原来的。没有在唱时 `line` 是 `null`。用了这个钩子，应用会为每首歌加载歌词。
+
+### 最近播放
+
+权限：`history.modify`。
+
+```js
+neri.hook('history.record', ({ song }) => !/白噪音/.test(song.title))           // 返回 false 就不记
+```
+
+一首歌放了一会儿、要记进最近播放时来问，不影响播放。已有的记录看不到，也改不了。
+
+### 分享出去的文字
+
+权限：`ui.share`。
+
+```js
+neri.hook('share.text', ({ song, text, url }) => url ? `${song.title} / ${song.artist}\n${url}` : text)
+```
+
+用户分享一首歌或歌词图片时来问。分享给谁由用户在系统面板里选，模组不知道。分享本地文件时不问。
+
 ### 下载
 
 权限：`downloads`。
 
 ```js
 neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)
+neri.hook('download.tags', ({ song }) => ({ title: song.title.replace(/\s*\(.*?\)/g, '') }))
 neri.on('download.finished', ({ song }) => console.log(song.title))
 ```
 
-批量下载时逐首问，重试和继续下载时不再问。
+批量下载时逐首问，重试和继续下载时不再问。`download.tags` 只改写进文件里的歌名和歌手，文件名和下载列表不变。
 
 ## 9. 菜单、弹窗、提示与分享
 
@@ -754,6 +841,39 @@ await neri.ui.toast('已完成')
 ```
 
 菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。`onClick` 出错时，用户会看到“模组「名字」没能完成这个操作”，具体原因在日志里。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+
+### 播放页上的手势
+
+权限：`ui.gesture`。
+
+```js
+neri.gesture({
+  area: 'lyrics',            // cover、lyrics 或 player
+  kind: 'doubleTap',
+  replace: true,             // 由你接手。不写就是只听，应用照常处理
+  onGesture: () => neri.player.toggle(),
+})
+
+neri.gesture({
+  area: 'cover',
+  kind: 'drag',              // 封面跟着手指走，松手才告诉你方向
+  onGesture: ({ direction }) => direction === 'next' ? neri.player.next() : neri.player.previous(),
+})
+```
+
+| 手势 | 封面 `cover` | 歌词 `lyrics` | 其余地方 `player` |
+|---|---|---|---|
+| `tap` | 有 | 无 | 无 |
+| `doubleTap`、`longPress` | 有 | 有 | 有 |
+| `drag` | 有 | 无 | 无 |
+| `swipeLeft`、`swipeRight` | 有 | 有 | 有 |
+| `twoFingerTap`、`twoFingerSwipeLeft`、`twoFingerSwipeRight`、`twoFingerSwipeUp`、`twoFingerSwipeDown` | 有 | 有 | 有 |
+
+- 要写在最外层。手指落下时应用就知道这个手势归谁，不用等脚本，所以不会变慢。没有模组要手势时，播放页上什么也不多挂。
+- 只听的手势不影响应用自己的操作。写了 `replace` 的，应用在这里的同一个手势不再生效，例如接手了封面的 `longPress`，长按就不再打开全屏封面。几个模组要接手同一个手势时，模组列表里靠前的那个说了算。
+- `drag` 的跟手、松手后的滑出和回弹都由应用画，拖得不够远或者前后没有歌时自己弹回去。换不换歌由你决定，没有换的话封面也会回来。
+- 封面或歌词上有人要双击时，那里点一下要等到确定不是双击才算数，大约 0.3 秒。
+- 你只知道是哪里的哪一种手势，没有坐标，也没有中间的过程。按钮、滑块、输入框、弹窗和系统边缘的返回手势都不算。上下滚动歌词、下滑收起播放页不受影响。
 
 ### 弹窗
 
@@ -841,9 +961,19 @@ const opened = await neri.ui.open('https://example.com/')   // 先给用户看�
 
 模组不能读取剪贴板。
 
+### 打开应用里的页面
+
+不需要权限。
+
+```js
+await neri.ui.show('cover')   // player 播放页、cover 全屏看封面、lyrics 歌词、queue 播放队列
+```
+
+没有在放歌时什么也不做。
+
 ### 只能在用户点了以后用
 
-弹窗、进度、复制、分享和打开网页都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)。那次点击触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
+弹窗、进度、复制、分享、打开网页和 `neri.ui.show` 都要求用户刚点过这个模组的菜单项或[设置里的按钮](#按钮)，或者刚做了由它接手的[手势](#播放页上的手势)。只听的手势不算。那次操作触发的函数运行期间一直有效，结束后还能用一分钟；用户关掉一个弹窗，这一次就算结束，不能接着弹下一个。所以播放事件、定时器和脚本最外层里不能用它们，要提醒用户请用 `neri.ui.toast`。
 
 点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 
@@ -1113,7 +1243,7 @@ try {
 | 脚本大小 | 200 万个字符 |
 | 内存 | 每个模组 48 MB |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
-| 一次调用 | 20 秒，菜单、按钮和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
+| 一次调用 | 20 秒，菜单、按钮、接手的手势和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
 | 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
@@ -1139,7 +1269,8 @@ try {
 | 收听记录和下载的歌 | 一页 500 条；一次查 500 首；`neri.collect` 最多读 10 万条 |
 | 每小时能读几次 | 收听记录 1200 次；`collections`、`tracks`、`songsOf`、`song` 和 `lyrics` 一共 600 次 |
 | 下载和删除 | 一次下载 200 首，一次删除 500 首 |
-| 复制和分享的文字 | 10 万个字符 |
+| 复制和分享的文字 | 10 万个字符，`share.text` 是 4000 个 |
+| `queue.ending` 接上的歌 | 200 首 |
 | 日志 | 300 行，每行 4096 个字符 |
 | 执行轨迹 | 最近 200 条，另外最多 60 条改动、拒绝、新网站和权限变化；写进磁盘的最多 100 条 |
 

@@ -10,6 +10,8 @@ import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModRecovery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,6 +56,30 @@ class PlaybackFailureRecoveryOwnerTest {
             assertTrue(port.advances.isEmpty())
             assertTrue(port.reportedFailures.isEmpty())
             assertEquals(0, port.stopCount)
+        }
+    }
+
+    @Test
+    fun `a mod decides whether to retry, skip or stop, and only for the song it was asked about`() {
+        fun decided(answer: ModRecovery, change: FakePort.() -> Unit = {}): FakePort {
+            val port = FakePort()
+            port.modAnswer = { decide ->
+                port.change()
+                decide(answer)
+            }
+            PlaybackFailureRecoveryOwner(port).onResolutionFailure(10L, PlaybackResolutionFailure.LOGIN_REQUIRED, PlaybackCommandSource.LOCAL)
+            assertEquals(listOf(ModFailure.Login), port.askedAbout)
+            return port
+        }
+
+        val retried = decided(ModRecovery.Retry)
+        assertEquals(1 to 0, retried.retries to retried.advances.size)
+        assertEquals("the budget still counts it", 1, retried.failureCount)
+        assertEquals(1, decided(ModRecovery.Skip).advances.size)
+        assertEquals(1, decided(ModRecovery.Stop).stopCount)
+        for (answer in ModRecovery.entries) {
+            val late = decided(answer) { requestToken = 11L }
+            assertEquals(listOf(0, 0, 0), listOf(late.retries, late.advances.size, late.stopCount))
         }
     }
 
@@ -256,6 +282,20 @@ class PlaybackFailureRecoveryOwnerTest {
             if (networkHold) holds += reason
             return networkHold
         }
+        var modAnswer: (((ModRecovery) -> Unit) -> Unit)? = null
+        val askedAbout = mutableListOf<ModFailure>()
+        var retries = 0
+
+        override fun askMods(failure: ModFailure, decide: (ModRecovery) -> Unit): Boolean {
+            askedAbout += failure
+            modAnswer?.invoke(decide)
+            return modAnswer != null
+        }
+
+        override fun retryCurrent(commandSource: PlaybackCommandSource) {
+            retries++
+        }
+
         var failureCount = 0
         var stopCount = 0
         var playlistSize = 2

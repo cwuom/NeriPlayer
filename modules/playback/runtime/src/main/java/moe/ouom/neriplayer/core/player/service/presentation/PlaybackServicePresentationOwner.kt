@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.core.player.service.car.ucarCollectTarget
 import moe.ouom.neriplayer.core.player.service.car.ucarRequestedCollectState
 import moe.ouom.neriplayer.core.player.service.car.ucarCollectState
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
+import moe.ouom.neriplayer.core.player.mods.PlayerModSignals
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
@@ -395,7 +396,7 @@ internal class PlaybackServicePresentationOwner(
             colorOsLyricsEnabled = metadataInputs.colorOsLyricsEnabled,
             bluetoothTranslationEnabled = bluetoothTranslationOverride
                 ?: metadataInputs.bluetoothTranslationEnabled,
-        )
+        ).rewrittenByMods(PlayerModSignals.nowPlayingText.value, song?.stableKey(), metadataInputs.colorOsLyricsEnabled)
         val snapshot = serviceMetadataSnapshot(
             song, text, artworkSnapshot, playback.queue.size, playback.queueIndex,
             carArtwork.observe(song, artworkSnapshot),

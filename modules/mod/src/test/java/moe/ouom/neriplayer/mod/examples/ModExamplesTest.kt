@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
@@ -22,7 +23,12 @@ import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
 import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.hook.SungLine
+import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.mod.manifest.GestureKind
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -30,6 +36,7 @@ import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.ui.GestureTable
 import moe.ouom.neriplayer.mod.ui.ShaderUniforms
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -206,6 +213,54 @@ class ModExamplesTest {
         assertEquals("the tapped song stays in front", queue[3], arranged.first())
         assertEquals(queue.take(12).toSet(), arranged.toSet())
         assertTrue("no long runs of one artist", arranged.map(SongItem::artist).zipWithNext().zipWithNext().none { (a, b) -> a.first == a.second && b.first == b.second })
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun endlessQueueStaysWithTheArtistAndSavesData() = runBlocking {
+        val mod = install("endless-queue.js")
+        val playback = ModPlayback(manager)
+        harness.services.platforms.songs.getValue("5").apply {
+            clear()
+            addAll(listOf(song, song.copy(id = 2, name = "周杰伦 二"), song.copy(id = 3, name = "周杰伦 三", artist = "别人")))
+        }
+        assertEquals(listOf("周杰伦 二"), playback.more(song, 3).map(SongItem::name))
+        assertTrue(playback.more(song.copy(artist = ""), 3).isEmpty())
+
+        val long = song.copy(durationMs = 40 * 60_000L)
+        assertEquals("standard", playback.quality(long, "exhigh", TrafficNetworkType.MOBILE))
+        assertNull(playback.quality(long, "exhigh", TrafficNetworkType.WIFI))
+        assertNull(playback.quality(song, "exhigh", TrafficNetworkType.MOBILE))
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun carLyricsShowTheLineOnlyOverBluetooth() = runBlocking {
+        val mod = install("car-lyrics.js")
+        val playback = ModPlayback(manager)
+        val line = SungLine(0, "Hello", "你好", 0L, 1_000L, emptyList())
+        assertNull(playback.shownText(song, line, ModOutput.Speaker))
+        assertNull(playback.shownText(song, null, ModOutput.Bluetooth))
+        val shown = checkNotNull(playback.shownText(song, line, ModOutput.Bluetooth))
+        assertEquals("Hello" to "晴天 - 周杰伦", shown.title to shown.subtitle)
+        manager.setSetting(mod.id, "translation", JsonPrimitive(true))
+        harness.waitFor("the setting") { runBlocking { playback.shownText(song, line, ModOutput.Bluetooth) }?.title == "你好" }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun coverGesturesSkipShowTheCoverAndPause() = runBlocking {
+        val mod = install("cover-gestures.js")
+        val owners = checkNotNull(GestureTable.of(listOf(mod))).owners
+        val drag = GestureSpot(GestureArea.Cover, GestureKind.Drag)
+        val hold = GestureSpot(GestureArea.Cover, GestureKind.LongPress)
+        val twice = GestureSpot(GestureArea.Lyrics, GestureKind.DoubleTap)
+        assertEquals(setOf(drag, hold, twice), owners.keys)
+        manager.runGesture(mod.id, drag, "next")
+        manager.runGesture(mod.id, drag, "previous")
+        manager.runGesture(mod.id, hold, null)
+        manager.runGesture(mod.id, twice, null)
+        assertEquals(listOf("next", "previous", "show:cover", "toggle"), harness.services.calls)
         assertNoErrors(mod.id)
     }
 
@@ -467,7 +522,8 @@ class ModExamplesTest {
             ModPermission.Account to "login:", ModPermission.PlayerRead to "player.", ModPermission.AudioRead to "neri.audio.listen",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
             ModPermission.AudioEffects to "neri.audio.chain",
-            ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
+            ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "neri.hook('",
+            ModPermission.PlatformRead to "neri.platform.", ModPermission.Gesture to "neri.gesture(",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",
@@ -475,7 +531,7 @@ class ModExamplesTest {
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
             ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
-            ModPermission.PlatformRead to "neri.platform.songs", ModPermission.PlatformWrite to "neri.platform.add",
+            ModPermission.PlatformRead to "neri.platform.", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",

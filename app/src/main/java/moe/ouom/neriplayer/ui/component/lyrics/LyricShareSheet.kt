@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -88,6 +89,7 @@ import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 
 private val LineListMaxHeight = 430.dp
@@ -117,6 +119,7 @@ fun LyricShareSheet(
     onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val mods = LocalSongMenuMods.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lines = remember(lyrics, translatedLyrics) { shareableLines(lyrics, translatedLyrics) }
     val initialKey = remember(lines, initialLine) { resolveInitialShareLineKey(lines.map { it.entry }, initialLine) }
@@ -160,7 +163,7 @@ fun LyricShareSheet(
                     twoPane = windowHeight < TwoPaneWindowHeight,
                     onStyleChange = changeStyle,
                     onShare = { card ->
-                        shareLyricCard(context, card, song, queue)
+                        shareLyricCard(context, card, song, queue, mods)
                         onDismiss()
                     },
                     onBack = { designing = false }
@@ -176,7 +179,7 @@ fun LyricShareSheet(
                     actions = {
                         ShareActions(
                             text = shareText(selectedLines, style.showTranslation),
-                            onShareSong = { shareSong(context, song, queue, onShowMessage) },
+                            onShareSong = { shareSong(context, song, queue, mods, onShowMessage) },
                             onMakeCard = { designing = true },
                             onDismiss = onDismiss
                         )
@@ -432,6 +435,7 @@ private suspend fun shareSong(
     context: Context,
     song: SongItem,
     queue: List<SongItem>,
+    mods: AppMods?,
     onShowMessage: (String) -> Unit
 ) {
     if (song.isLocalSong()) {
@@ -457,7 +461,7 @@ private suspend fun shareSong(
     }
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, shareText)
+        putExtra(Intent.EXTRA_TEXT, mods?.playback?.sharedText(song, shareText, shareUrl) ?: shareText)
     }
     context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
 }

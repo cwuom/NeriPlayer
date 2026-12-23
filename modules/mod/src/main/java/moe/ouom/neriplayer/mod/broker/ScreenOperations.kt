@@ -15,6 +15,13 @@ internal class ScreenOperations(private val screen: ModScreen, private val atten
         "ui.toast" to Operation(ModPermission.Toast) { mod, input ->
             done { screen.toast(mod.manifest.name, input.text("message").take(MAX_TOAST_CHARS)) }
         },
+        // 打开的是应用自己的页面，什么也读不到；没有用户点它就不能打开，所以不另外要权限
+        "ui.show" to Operation(null) { mod, input ->
+            val wanted = input.text("page")
+            val page = ModPage.entries.firstOrNull { it.id == wanted } ?: throw IOException("unknown page: $wanted")
+            attention.require(mod.id, silent = true)
+            done { screen.show(page) }
+        },
         "ui.dialog" to asked(ModPermission.Dialog) { mod, input -> screen.ask(mod.manifest.name, dialogs.dialog(mod, input)) },
         "ui.copy" to attended { mod, input ->
             done { screen.copy(mod.manifest.name, input.text("text").take(MAX_TEXT_CHARS)) }

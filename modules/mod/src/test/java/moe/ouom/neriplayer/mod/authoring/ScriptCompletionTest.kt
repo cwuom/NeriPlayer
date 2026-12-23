@@ -75,7 +75,12 @@ class ScriptCompletionTest {
     fun offersOnlyValidWordsInsideQuotes() {
         assertEquals(listOf("lyrics.load"), labels("neri.hook('ly|')"))
         assertEquals("neri.hook('lyrics.load|', () => {})", accept("neri.hook('|', () => {})", "lyrics.load"))
-        assertEquals(listOf("player.track", "player.state", "player.finished", "player.completed"), labels("neri.on('player|"))
+        assertEquals(
+            listOf("player.track", "player.state", "player.finished", "player.completed", "player.error", "player.seeked", "player.mode", "player.quality"),
+            labels("neri.on('player|")
+        )
+        assertEquals(listOf("cover", "lyrics", "player"), labels("neri.gesture({ area: '|' })"))
+        assertEquals(listOf("player", "cover", "lyrics", "queue"), labels("neri.ui.show('|')"))
         assertEquals(listOf("off", "all", "one"), labels("neri.player.setRepeat('|')"))
         assertEquals(listOf("nav.home", "nav.explore", "nav.library", "nav.settings", "home.title"), labels("neri.ui.icon('|', x)"))
         assertEquals(listOf("player.overlay", "player.backdrop", "player.cover"), labels("neri.ui.effect('a', { slot: '|' })"))

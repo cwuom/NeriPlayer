@@ -20,6 +20,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.mod.broker.ModPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.consent.ModConsent
@@ -90,6 +92,14 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         } finally {
             deciding.value = null
         }
+    }
+
+    /** 模组要打开的页面。对应的界面打开以后把它清掉，见 `OpenWantedPage` */
+    val wantedPage = MutableStateFlow<ModPage?>(null)
+
+    /** 播放页要有歌才能打开 */
+    override fun show(page: ModPage) {
+        if (PlayerManager.currentSongFlow.value != null) wantedPage.value = page
     }
 
     /** 带上模组名，用户才知道这句话不是应用说的。浮在最上层，底部的提示条会被全屏播放页和弹窗盖住 */

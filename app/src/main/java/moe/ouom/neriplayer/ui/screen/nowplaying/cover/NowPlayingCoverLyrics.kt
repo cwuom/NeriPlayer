@@ -23,6 +23,10 @@ import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
 import moe.ouom.neriplayer.ui.component.lyrics.SyncedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricHold
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricTap
+import moe.ouom.neriplayer.mod.manifest.GestureArea
 
 internal data class NowPlayingSyncedLyricContent(
     val lines: List<LyricEntry>,
@@ -160,7 +164,7 @@ internal fun NowPlayingLyricsPane(
         lyrics = content.lines,
         bilingualDisplayEnabled = content.bilingualDisplayEnabled,
         currentTimeMs = resolveNowPlayingLyricsPosition(playback.previewPositionMs, currentPosition),
-        modifier = modifier,
+        modifier = modifier.modGestures(GestureArea.Lyrics),
         textColor = style.textColor,
         fontSize = style.fontSize,
         translationFontSize = style.translationFontSize,
@@ -168,8 +172,8 @@ internal fun NowPlayingLyricsPane(
         lyricOffsetMs = content.offsetMs,
         lyricBlurEnabled = style.blurEnabled,
         lyricBlurAmount = style.blurAmount,
-        onLyricClick = actions.onClick,
-        onLyricLongClick = actions.onLongClick,
+        onLyricClick = modLyricTap(actions.onClick),
+        onLyricLongClick = modLyricHold(actions.onLongClick),
         translatedLyrics = content.translatedLines,
         isPlaying = playback.isPlaying,
         playbackSpeed = playback.speed,

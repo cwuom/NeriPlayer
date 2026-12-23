@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
@@ -120,6 +121,20 @@ class LanQueueSelectionConsistencyTest {
         assertEquals(2, manager.currentIndex)
         assertSame(songs[1], manager.currentSongFlow.value)
         assertTrue(LanPlayerQueueBinding.hasPendingMoves)
+    }
+
+    @Test fun aModIsToldWhetherThereIsASongOnEitherSide() = withPlayer {
+        fun sides() = PlayerScriptPort.canStep(forward = false) to PlayerScriptPort.canStep(forward = true)
+        assertEquals("a single song", false to false, sides())
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 0)
+        assertEquals(false to true, sides())
+        manager.publishCurrentQueue(songs, 1)
+        assertEquals(true to true, sides())
+        manager.publishCurrentQueue(songs, 2)
+        assertEquals(true to false, sides())
+        LanPlayerAdapter { true }.sharedQueue(queue(2, listOf(song(1)), "1"))
+        assertEquals("the queue of a room is somewhere else", true to true, sides())
     }
 
     @Test fun clearingPendingMovesOnDisconnectRetainsNewlyLoadedMetadata() = withPlayer {

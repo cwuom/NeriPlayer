@@ -67,6 +67,9 @@ The mods that come with the app are written with the same API, and [their source
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | Changing lyrics | Change lyrics |
 | [search-filter.js](./examples/search-filter.js) | Filtering and sorting search results | Adjust search results |
 | [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, rearranging the queue | Decide what plays |
+| [endless-queue.js](./examples/endless-queue.js) | More songs of the same artist when the queue ends, lower quality on mobile data | Decide what plays, See your platform accounts |
+| [car-lyrics.js](./examples/car-lyrics.js) | The line being sung on car displays and the lock screen over Bluetooth | Correct song details |
+| [cover-gestures.js](./examples/cover-gestures.js) | Drag the cover to change songs, long-press it for the full screen, double-tap the lyrics to pause | Take over gestures on the player page, Control playback |
 | [clean-names.js](./examples/clean-names.js) | Correcting titles and artists, relabelling the songs of a playlist | Correct song details, Arrange playlists and recommendations |
 | [background-tuner.js](./examples/background-tuner.js) | Adjusting the built-in dynamic background with settings | Change the dynamic background |
 | [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
@@ -95,13 +98,19 @@ The mods that come with the app are written with the same API, and [their source
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |
 | Decide whether a song plays and what comes next, rearrange the queue | `neri.hook('player.beforePlay')`, `neri.hook('player.beforeNext')`, `neri.hook('queue.transform')` | `playback.modify` |
+| Keep playing when the queue ends, decide what happens to failed songs, choose the quality of each song | `neri.hook('queue.ending')`, `neri.hook('player.recover')`, `neri.hook('playback.quality')` | `playback.modify` |
 | Arrange playlists and the recommendations on Home | `neri.hook('playlist.load')`, `neri.hook('recommend.results')` | `lists.modify` |
 | Correct titles, artists and covers | `neri.hook('metadata.load')`, `neri.hook('cover.load')` | `metadata.modify` |
-| Decide what may be downloaded and know what was | `neri.hook('download.before')`, `neri.on('download.finished')` | `downloads` |
+| Decide what notifications, the lock screen and car displays say | `neri.hook('notification.text')` | `metadata.modify` |
+| Decide which songs go into Recent | `neri.hook('history.record')` | `history.modify` |
+| Change the text shared with a song | `neri.hook('share.text')` | `ui.share` |
+| Decide what may be downloaded, correct the title in the file and know what was downloaded | `neri.hook('download.before')`, `neri.hook('download.tags')`, `neri.on('download.finished')` | `downloads` |
 | Follow the lyrics line by line or word by word | `neri.on('lyrics.line')`, `neri.on('lyrics.word')` | `player.read` |
 | Know the tempo, mood and climaxes of a song | `neri.on('audio.analysis')` | `player.read` |
 | Move with the sound that is playing: spectrum, loudness and beats | `neri.audio.listen`, or `spectrum` in a shader if you only want to draw it | `audio.read`, not needed for drawing |
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
+| Do something on failures, seeks, and changes of quality, headphones, volume or sleep timer | `neri.on('player.error')`, `neri.on('player.seeked')`, `neri.on('player.mode')`, `neri.on('player.quality')`, `neri.on('output.changed')`, `neri.on('volume.changed')`, `neri.on('timer.changed')` | `player.read` |
+| Do something when the network, charging or dark mode changes, or the app is opened | `neri.on('network.changed')`, `neri.on('power.changed')`, `neri.on('app.visible')`, `neri.on('app.theme')` | `device.state` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |
 | Read and change the media volume | `neri.player.volume()`, `neri.player.setVolume()` | `player.volume` |
@@ -116,6 +125,8 @@ The mods that come with the app are written with the same API, and [their source
 | Do something every few hours | `neri.every` | None |
 | Add settings and buttons | `@setting` in the manifest | None |
 | Add actions to the menu of a song | `neri.menu` | `ui.menu` |
+| Double taps, long presses and swipes on the player page and the lyrics, dragging the cover | `neri.gesture` | `ui.gesture` |
+| Open the player, the cover in full screen, the lyrics or the queue after a tap | `neri.ui.show` | None |
 | Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |

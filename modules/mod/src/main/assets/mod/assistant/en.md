@@ -16,12 +16,13 @@
 - The code runs in QuickJS with ES2023. There is no DOM, Node.js, `fetch`, `import`, `require`, `eval` or `Intl`. The only way to reach the network is `neri.http.fetch`.
 - Use only what the type declarations contain. Do not guess other names. If you are unsure how an API behaves, read its notes instead of assuming that it works as in a browser or Node.js.
 - List every permission the code uses in the header, and none it does not. Name the hosts after `@permission network` instead of using `*`.
-- Call `neri.source`, `neri.menu`, `neri.hook` and `neri.ui.*` at the top level, not after something asynchronous.
+- Call `neri.source`, `neri.menu`, `neri.hook`, `neri.gesture` and `neri.ui.*` at the top level, not after something asynchronous.
 - No network requests or slow work at the top level.
 - To explain why, or when one action needs several permissions, ask first with `neri.permissions.request(permission, reason)`. Stop when it gives `false`, and do not ask again and again. For a switch of your own use `neri.settings.request`.
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
-- A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
-- In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
+- A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay`, `playback.quality` and `notification.text` run for every song or every line of lyrics, so do not use the network in them.
+- In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform`, `queue.ending` or `neri.player`.
+- With `neri.gesture`, use only the places and gestures the user asked for. Write `replace: true` only to take over what the app does, and tell the user which action changed. Only `drag` on the cover follows the finger. The app draws it, and coordinates are not available.
 - Never put accounts, passwords or tokens in the code or the log. Use `login` of `neri.source` to sign in. Prefer `web` or `qr` if the platform supports them, so the user does not give the mod a password.
 - If a sign-in expires, write `refresh` and `throw neri.account.expired()` when a request gets a 401. The app renews and runs the function again. Do not store the password to sign in again. `refresh` returns `null` only when the platform clearly refuses. Without a network it throws.
 - `neri.platform` is for the accounts the user signed in to in the app, `neri.library` for the playlists on the phone, and `add` and `remove` of `neri.source` for the mod's own platform. Do not mix them up.
@@ -64,13 +65,13 @@
 | `let count = 0` and adding one on every tap | Keep it in `neri.storage`. Global variables are gone when the script is closed |
 | Work of more than a few seconds with nothing on the screen | Show it with `neri.ui.progress`, `await` every step, and stop as soon as `update` returns `false` |
 | Asking one thing with several dialogs in a row | Closing one ends it, the next cannot open. Ask everything at once: `choice` for options, `buttons` for ways to go on, `tone: 'danger'` for what cannot be undone |
-| Opening a dialog, copying or sharing in `neri.on`, a timer or at the top level | Only in `onClick` of a menu item or in `neri.settings.onClick`. Use `neri.ui.toast` to tell the user something |
+| Opening a dialog, copying or sharing in `neri.on`, a timer or at the top level | Only in `onClick` of a menu item, in `neri.settings.onClick` or in a gesture with `replace`. Use `neri.ui.toast` to tell the user something |
 | `playback.resolve` that ignores `reason` and uses the network for every song | To fill in songs that cannot be played, start with `if (reason !== 'unavailable') return` |
 | Songs without `id`, or with their position in the list as `id` | `id` is the permanent id on the platform, as text. `title` is required too, and `durationMs` is in milliseconds |
 | Only the host of the API in the header while pictures or streams come from another one | The hosts of covers and streams belong in `@permission network` as well |
 | Changing the result in `neri.on('player.track', …)` | Events only inform. Use `neri.hook` to change a result |
 | Polling `neri.player.current()` on a timer to follow the lyrics | Use `neri.on('lyrics.line')` and `neri.on('lyrics.word')`. The times are already worked out and it costs little power |
-| Starting the next song in `neri.on('player.finished')` | Use `neri.hook('player.beforeNext')`. It asks ahead of time, so there is no gap between songs |
+| Starting the next song in `neri.on('player.finished')` | Use `neri.hook('player.beforeNext')`, or `neri.hook('queue.ending')` to keep going when the queue ends. They ask ahead of time, so there is no gap between songs |
 | Writing back directly in `library.favorite` or `library.changed`, so that two sides keep triggering each other | Changes by the mod itself send these events too. Read first and write nothing if it is already the way you want it |
 | Passing songs of another platform to `neri.platform.add` | Turn them into songs of that platform with `neri.platform.match` first. One wrong song fails the whole call |
 | Sending the whole batch again after an error | No answer does not mean nothing was written. Read again with `neri.platform.songs` and add only what is missing |

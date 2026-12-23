@@ -420,6 +420,8 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // another line began
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // another word is being sung
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // tempo, mood and climaxes
+neri.on('player.error', ({ song, reason }) => {})                                      // cannot be played. reason is login, unavailable or playback
+neri.on('player.seeked', ({ song, positionMs }) => {})                                 // jumped to another position
 const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // the queue and the position in it
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }, all LRC text
@@ -448,6 +450,27 @@ The times in `lyrics.line` and `lyrics.word` are positions in the song and inclu
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
 
 This is the volume the volume keys change. Phones change it in steps, so the result may differ a little from what you passed. Lowering always works. Raising adds at most a tenth, once per second for all mods together, and a change that comes too soon has no effect and returns the volume as it was. To go up a lot, add a step every second or so. Every change goes to the log. While the music plays on another device the call fails.
+
+### The state of the player and the phone
+
+```js
+// permission: player.read
+neri.on('player.mode', ({ repeat, shuffle, speed }) => {})                                       // repeat, shuffle and speed
+neri.on('player.quality', ({ song, quality, codec, bitrateKbps, sampleRateHz, bitDepth }) => {}) // the quality really playing
+neri.on('output.changed', ({ output }) => {})                                                    // speaker, wired, bluetooth, usb or other
+neri.on('volume.changed', ({ volume }) => {})                                                    // media volume, 0 to 100
+neri.on('timer.changed', ({ mode, totalMs }) => {})                                              // sleep timer: countdown, countdownThenSong, song, queue or null
+
+// permission: device.state
+neri.on('network.changed', ({ network, metered }) => {})                                         // wifi, cellular or offline
+neri.on('power.changed', ({ charging, saver }) => {})                                            // plugged in, battery saver
+neri.on('app.visible', ({ visible }) => {})                                                      // the app came to the screen or left it
+neri.on('app.theme', ({ dark }) => {})                                                           // the interface turned dark or light
+```
+
+These events send the current state first and then every change, so there is no need to ask for it separately. When mods are added or removed, those that were already listening receive the state once more, so react to what it says and do not count events. While the app is neither open nor playing, nothing is sent until it is used again.
+
+They tell you the kind, never which one: no device names, no Wi-Fi name and no battery level. `quality` only exists on platforms with quality levels, and the other values are `null` when unknown. The app does not listen to the system for events that no mod subscribes to.
 
 ### The user's playlists
 
@@ -644,8 +667,15 @@ With a hook, the app waits for your answer. Return new content to replace the or
 | `metadata.load` | When a song starts, and ahead of time for the next one | `{ title, artist, coverUrl }` | `metadata.modify` | 15 seconds |
 | `cover.load` | Together with `metadata.load` | A cover address | `metadata.modify` | 15 seconds |
 | `download.before` | When the user downloads, song by song | `false` to refuse | `downloads` | 5 seconds |
+| `queue.ending` | When the last song of the queue starts | The songs to add | `playback.modify` | 15 seconds |
+| `player.recover` | When a song cannot be played | `'retry'`, `'skip'` or `'stop'` | `playback.modify` | 5 seconds |
+| `playback.quality` | Before the address of a song is looked up | A quality | `playback.modify` | 2 seconds |
+| `history.record` | Before a song goes into Recent | `false` to leave it out | `history.modify` | 5 seconds |
+| `notification.text` | When the song, the line or the output device changes | `{ title, subtitle }` | `metadata.modify` | 2 seconds |
+| `share.text` | When the user shares a song | The text to share | `ui.share` | 3 seconds |
+| `download.tags` | Before the title is written into a downloaded file | `{ title, artist }` | `downloads` | 10 seconds |
 
-No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. For `playback.resolve`, `player.beforePlay`, `player.beforeNext` and `download.before`, the first answer wins. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
+No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. Some hooks can only have one answer, and the first one wins: `playback.resolve`, `player.beforePlay`, `player.beforeNext`, `queue.ending`, `player.recover`, `playback.quality`, `notification.text`, `history.record` and `download.before`. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
 
 ### playback.resolve
 
@@ -673,6 +703,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 ```
 
 Do not call `neri.player.lyrics()` inside this hook. The lyrics it returns go through the same hook again, and after some rounds the call fails.
+
+You are also asked when no lyrics were found. `lyric` is empty then, and you can supply them.
 
 ### search.results
 
@@ -703,6 +735,27 @@ neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(son
 
 `player.beforeNext` and `queue.transform` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
 
+### The end of the queue, failures and quality
+
+Permission: `playback.modify`.
+
+```js
+neri.hook('queue.ending', async ({ song, size }) => pickSimilar(song))          // return the songs to add, at most 200
+
+neri.hook('player.recover', ({ song, reason, attempt }) => {
+  if (reason === 'playback' && attempt === 1) return 'retry'                    // retry, skip or stop. Return nothing to let the app decide
+})
+
+neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+```
+
+- `queue.ending` is asked about two seconds after the last song starts. The songs you return are added to the end, and songs already in the queue are left out. It is not asked while repeating, while controlling another device, or when the sleep timer ends with the queue.
+- `player.recover` is asked before the app skips the song or stops. A song is retried at most 3 times, and `attempt` counts how often you were asked.
+- `playback.quality` applies to this playback only and changes no setting. `quality` is what the settings would give. You can return `standard`, `high`, `lossless` or `hires`, and without that level the closest one is used. A quality the user picks on the player page wins. It is not asked for local files, songs of self-hosted servers and while casting. It is asked for every song, so do not use the network in it.
+- None of the three is called in a shared room.
+
+`queue.ending` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
+
 ### Playlists and Home
 
 Permission: `lists.modify`. You can only pick and reorder what you were given. The app shows the original first and replaces it when you answer, so a slow answer does not hold the user up.
@@ -726,16 +779,50 @@ neri.hook('cover.load', ({ song }) => `https://covers.example.com/${song.id}.jpg
 
 This changes what the queue shows. Notifications, floating lyrics, car displays and lyric searches all use the new names, which helps to find the right lyrics. Songs saved in playlists stay as they are, and turning the mod off restores everything. Names and covers the user edited in the app come first. The album cannot be changed. The host of the cover has to be listed after the `network` permission. The app remembers your answer for each song and does not ask again until the settings or the code change.
 
+### Notifications, the lock screen and car displays
+
+Permission: `metadata.modify`.
+
+```js
+neri.hook('notification.text', ({ song, line, translation, output }) => {
+  if (output !== 'bluetooth' || !line) return
+  return { title: line, subtitle: `${song.title} - ${song.artist}` }            // leave one out to keep it. A plain text only changes the first line
+})
+```
+
+Asked when the song, the line being sung or the output device changes. The original is shown while the app waits. Between lines `line` is `null`. While you use this hook, the app loads lyrics for every song.
+
+### Recent
+
+Permission: `history.modify`.
+
+```js
+neri.hook('history.record', ({ song }) => !/white noise/i.test(song.title))     // false leaves it out
+```
+
+Asked when a song has played for a moment and is about to go into Recent. Playback is not affected. Existing entries can be neither seen nor changed.
+
+### Shared text
+
+Permission: `ui.share`.
+
+```js
+neri.hook('share.text', ({ song, text, url }) => url ? `${song.title} / ${song.artist}\n${url}` : text)
+```
+
+Asked when the user shares a song or a picture of its lyrics. The user picks the recipient in the system sheet, and the mod does not learn it. Not asked when a local file is shared.
+
 ### Downloads
 
 Permission: `downloads`.
 
 ```js
 neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)
+neri.hook('download.tags', ({ song }) => ({ title: song.title.replace(/\s*\(.*?\)/g, '') }))
 neri.on('download.finished', ({ song }) => console.log(song.title))
 ```
 
-A batch is asked about song by song. Retries and resumed downloads are not asked about again.
+A batch is asked about song by song. Retries and resumed downloads are not asked about again. `download.tags` only changes the title and artist inside the file, not its name or the download list.
 
 ## 9. Menus, dialogs, messages and sharing
 
@@ -754,6 +841,39 @@ await neri.ui.toast('Done')
 ```
 
 Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home and Explore. If `onClick` fails, the user sees 'Mod "name" could not complete this action', and the exact reason is in the log. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+
+### Gestures on the player page
+
+Permission: `ui.gesture`.
+
+```js
+neri.gesture({
+  area: 'lyrics',            // cover, lyrics or player
+  kind: 'doubleTap',
+  replace: true,             // take it over. Without this you only listen and the app carries on
+  onGesture: () => neri.player.toggle(),
+})
+
+neri.gesture({
+  area: 'cover',
+  kind: 'drag',              // the cover follows the finger, and you learn the direction on release
+  onGesture: ({ direction }) => direction === 'next' ? neri.player.next() : neri.player.previous(),
+})
+```
+
+| Gesture | Cover, `cover` | Lyrics, `lyrics` | The rest, `player` |
+|---|---|---|---|
+| `tap` | Yes | No | No |
+| `doubleTap`, `longPress` | Yes | Yes | Yes |
+| `drag` | Yes | No | No |
+| `swipeLeft`, `swipeRight` | Yes | Yes | Yes |
+| `twoFingerTap`, `twoFingerSwipeLeft`, `twoFingerSwipeRight`, `twoFingerSwipeUp`, `twoFingerSwipeDown` | Yes | Yes | Yes |
+
+- Declare them at the top level. The app then knows whose gesture it is when a finger lands and need not wait for the script, so nothing gets slower. Without a mod that wants gestures, nothing extra is attached to the player page.
+- Listening does not affect what the app does. With `replace`, the app no longer reacts to that gesture there. For example, after taking over `longPress` on the cover, a long press no longer opens the cover in full screen. When several mods want to take over the same gesture, the first one in the list of mods gets it.
+- For `drag` the app draws everything: following the finger, sliding out on release and springing back when the drag was too short or there is no song on that side. Whether to change the song is up to you, and if you do not, the cover comes back.
+- When somebody wants double taps on the cover or the lyrics, a single tap there has to wait until it cannot become a double tap, about 0.3 seconds.
+- You only learn which gesture was made and where, without coordinates or anything in between. Buttons, sliders, text fields, dialogs and the back gesture at the edge of the screen are left out. Scrolling the lyrics and swiping down to close the player are not affected.
 
 ### Dialogs
 
@@ -841,9 +961,19 @@ const opened = await neri.ui.open('https://example.com/')   // the user sees the
 
 A mod cannot read the clipboard.
 
+### Opening pages of the app
+
+No permission is needed.
+
+```js
+await neri.ui.show('cover')   // player, cover in full screen, lyrics or queue
+```
+
+Nothing happens when no song is loaded.
+
 ### Only after a tap
 
-Dialogs, progress, copying, sharing and opening pages need the user to have just tapped a menu item or a [button in the settings](#buttons) of this mod. They work while the function started by that tap runs, and for one minute after it ends. Closing a dialog ends it at once, so a second dialog cannot follow. This means they do not work in playback events, in timers or at the top level of the script. Use `neri.ui.toast` to tell the user something there.
+Dialogs, progress, copying, sharing, opening web pages and `neri.ui.show` need the user to have just tapped a menu item or a [button in the settings](#buttons) of this mod, or made a [gesture](#gestures-on-the-player-page) it took over. Gestures you only listen to do not count. They work while the function started by that tap runs, and for one minute after it ends. Closing a dialog ends it at once, so a second dialog cannot follow. This means they do not work in playback events, in timers or at the top level of the script. Use `neri.ui.toast` to tell the user something there.
 
 One tap can run for at most 5 minutes, including the time spent waiting for the user.
 
@@ -1113,7 +1243,7 @@ try {
 | Script size | 2 million characters |
 | Memory | 48 MB per mod |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
-| One call | 20 seconds. 5 minutes for menu items, buttons and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
+| One call | 20 seconds. 5 minutes for menu items, buttons, gestures you took over and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
@@ -1139,7 +1269,8 @@ try {
 | Listening history and downloads | 500 entries per page; 500 songs per lookup; `neri.collect` reads up to 100,000 entries |
 | Reads per hour | 1200 for the listening history; 600 for `collections`, `tracks`, `songsOf`, `song` and `lyrics` together |
 | Downloading and deleting | 200 songs per download, 500 per deletion |
-| Text to copy or share | 100,000 characters |
+| Text to copy or share | 100,000 characters, 4,000 for `share.text` |
+| Songs added by `queue.ending` | 200 |
 | Log | 300 lines of 4096 characters each |
 | Activity | The latest 200 entries, plus up to 60 changes, refusals, new sites and permission changes. At most 100 are written to disk |
 

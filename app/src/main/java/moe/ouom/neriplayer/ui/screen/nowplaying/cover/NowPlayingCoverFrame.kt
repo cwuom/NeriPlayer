@@ -16,6 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.playback.gesture.modCoverTaps
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.cleanPressHighlight
 import moe.ouom.neriplayer.ui.theme.cleanPressLayerScale
@@ -45,8 +48,10 @@ internal fun NowPlayingCoverFrame(
     val coverShape = RoundedCornerShape(NowPlayingCoverCornerRadius)
     val highlightColor = MaterialTheme.colorScheme.onSurface
     val indication = if (cleanPress == null) LocalIndication.current else null
+    val taps = onTap?.let { modCoverTaps(it, onLongPress) }
     Box(
         modifier = modifier
+            .modGestures(GestureArea.Cover)
             .then(cleanPress?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
             // 单张大封面的投影走硬件渲染, 给画面一点纵深
             .shadow(
@@ -60,12 +65,13 @@ internal fun NowPlayingCoverFrame(
             .background(surfaceColor)
             .then(cleanPress?.let { Modifier.cleanPressHighlight(it, highlightColor) } ?: Modifier)
             .then(
-                if (onTap != null) {
+                if (taps != null) {
                     Modifier.combinedClickable(
                         interactionSource = interactionSource,
                         indication = indication,
-                        onClick = onTap,
-                        onLongClick = onLongPress
+                        onClick = taps.onClick,
+                        onDoubleClick = taps.onDoubleClick,
+                        onLongClick = taps.onLongClick
                     )
                 } else Modifier
             ),

@@ -10,8 +10,11 @@ declare namespace Neri {
   type Feature =
     | 'player.track' | 'player.state' | 'player.finished' | 'player.completed' | 'queue.changed' | 'lyrics.line' | 'lyrics.word'
     | 'audio.analysis' | 'library.changed' | 'library.favorite' | 'download.finished' | 'settings.changed'
+    | 'player.error' | 'player.seeked' | 'player.mode' | 'player.quality' | 'output.changed' | 'volume.changed' | 'timer.changed'
+    | 'network.changed' | 'power.changed' | 'app.visible' | 'app.theme'
     | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
     | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
+    | 'queue.ending' | 'player.recover' | 'playback.quality' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
@@ -22,6 +25,7 @@ declare namespace Neri {
     | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
+    | 'gesture' | 'ui.show'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -31,6 +35,7 @@ declare namespace Neri {
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
     | 'history.read' | 'downloads.read' | 'downloads.write'
     | 'ui.vibrate' | 'player.volume'
+    | 'device.state' | 'history.modify' | 'ui.gesture'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -627,6 +632,35 @@ declare namespace Neri {
     onClick(song: Song): unknown
   }
 
+  type SwipeKind =
+    | 'swipeLeft' | 'swipeRight' | 'twoFingerTap'
+    | 'twoFingerSwipeLeft' | 'twoFingerSwipeRight' | 'twoFingerSwipeUp' | 'twoFingerSwipeDown'
+
+  /**
+   * 播放页上的一个手势，写在最外层。同一处的同一种手势每个模组只能登记一次
+   *
+   * 封面还有 tap 和 drag：drag 左右拖动封面，动画由应用画，松手才告诉你方向，总是由你接手
+   */
+  type Gesture =
+    | GestureOf<'cover', 'tap' | 'doubleTap' | 'longPress' | SwipeKind>
+    | GestureOf<'lyrics' | 'player', 'doubleTap' | 'longPress' | SwipeKind>
+    | { area: 'cover'; kind: 'drag'; replace?: true; onGesture(gesture: { area: 'cover'; kind: 'drag'; direction: 'next' | 'previous' }): unknown }
+
+  interface GestureOf<A extends 'cover' | 'lyrics' | 'player', K extends string> {
+    /** player 是播放页上封面、歌词和按钮以外的地方 */
+    area: A
+    kind: K
+    /** true 表示由你接手，应用自己的同一个手势不再生效。不写就是只听 */
+    replace?: boolean
+    onGesture(gesture: { area: A; kind: K }): unknown
+  }
+
+  /** 放不了的原因：没有登录或登录过期、没有播放地址、有地址却放不出来 */
+  type PlaybackFailure = 'login' | 'unavailable' | 'playback'
+
+  /** 声音从哪里出来，不说设备的名字 */
+  type Output = 'speaker' | 'wired' | 'bluetooth' | 'usb' | 'other'
+
   interface Events {
     /** 换歌 */
     'player.track': PlayerState
@@ -652,6 +686,29 @@ declare namespace Neri {
     'download.finished': { song: Song }
     /** 用户改了模组设置，参数是全部设置 */
     'settings.changed': Record<string, boolean | number | string>
+    'player.error': { song: Song; reason: PlaybackFailure }
+    'player.seeked': { song: Song; positionMs: number }
+    /** 从这一个往下都会先送来现在的样子，之后有变化才送 */
+    'player.mode': { repeat: 'off' | 'all' | 'one'; shuffle: boolean; speed: number }
+    /** quality 只有按档位给音频的平台才有，其他几项不知道时是 null */
+    'player.quality': {
+      song: Song
+      quality: Quality | null
+      codec: string | null
+      bitrateKbps: number | null
+      sampleRateHz: number | null
+      bitDepth: number | null
+    }
+    'output.changed': { output: Output }
+    /** 媒体音量，0 到 100 */
+    'volume.changed': { volume: number }
+    /** 定时停止。没有定时的时候 mode 是 null，totalMs 只有倒计时才有 */
+    'timer.changed': { mode: 'countdown' | 'countdownThenSong' | 'song' | 'queue' | null; totalMs: number }
+    'network.changed': { network: 'wifi' | 'cellular' | 'offline'; metered: boolean }
+    'power.changed': { charging: boolean; saver: boolean }
+    /** 应用的界面显示出来或收起来 */
+    'app.visible': { visible: boolean }
+    'app.theme': { dark: boolean }
   }
 
   /** 时刻都是歌曲里的位置，毫秒。没有在唱时 index 是 -1，text 是空的 */
@@ -766,6 +823,22 @@ declare namespace Neri {
     'cover.load'(input: { song: Song }): Answer<string | { coverUrl: string }>
     /** 返回 false 不下载 */
     'download.before'(input: { song: Song }): Answer<boolean | { allow: boolean }>
+    /** 队列放到最后一首时，返回接着放的歌，最多 200 首。song 是最后一首，size 是队列里有几首 */
+    'queue.ending'(input: { song: Song; size: number }): Answer<Songs | { songs: Songs }>
+    /** 一首歌放不了时怎么办。attempt 是同一首歌第几次来问，最多重试 3 次 */
+    'player.recover'(input: { song: Song; reason: PlaybackFailure; attempt: number }):
+      Answer<'retry' | 'skip' | 'stop' | { action: 'retry' | 'skip' | 'stop' }>
+    /** 这首歌用什么音质，只管这一次播放 */
+    'playback.quality'(input: { song: Song; quality: Quality; network: 'wifi' | 'cellular' }): Answer<Quality | { quality: Quality }>
+    /** 返回 false 就不记进最近播放 */
+    'history.record'(input: { song: Song }): Answer<boolean | { allow: boolean }>
+    /** 通知、锁屏和车机上的两行字，直接返回文字就是只改第一行 */
+    'notification.text'(input: { song: Song; line: string | null; translation: string | null; output: Output }):
+      Answer<string | { title?: string; subtitle?: string }>
+    /** 用户分享一首歌时带的文字 */
+    'share.text'(input: { song: Song; text: string; url: string | null }): Answer<string | { text: string }>
+    /** 写进下载文件里的歌名和歌手 */
+    'download.tags'(input: { song: Song }): Answer<{ title?: string; artist?: string }>
   }
 
   interface RequestOptions {
@@ -891,6 +964,8 @@ declare namespace Neri {
     hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
     source(definition: Source): void
     menu(item: MenuItem): void
+    /** 听播放页上的手势，或者由你接手 */
+    gesture(definition: Gesture): void
     /** 最多 10 件。应用没开着时错过的，下次打开补做一次 */
     every(task: Task): void
     /** 只在应用开着时有效。请求在 20 秒内要有回答 */
@@ -1061,7 +1136,7 @@ declare namespace Neri {
     readonly ui: {
       toast(message: string): Promise<void>
       /**
-       * 用户关掉时得到 null。dialog、copy、open 和 share 只能在用户点了这个模组的菜单或按钮以后用，
+       * 用户关掉时得到 null。dialog、copy、open、share 和 show 只能在用户点了这个模组的菜单、按钮或者做了它接手的手势以后用，
        * 动作结束一分钟后或用户关掉弹窗以后就不能再用
        */
       dialog(definition: string | Dialog): Promise<any>
@@ -1079,6 +1154,8 @@ declare namespace Neri {
        * 返回有没有震，用户关掉了震动或者震得太多时是 false
        */
       vibrate(pattern?: 'tick' | 'click' | 'confirm' | 'heavy' | number | number[]): Promise<boolean>
+      /** 打开应用自己的一页：播放页、全屏封面、歌词或播放队列。没有在放歌时什么也不做 */
+      show(page: 'player' | 'cover' | 'lyrics' | 'queue'): Promise<void>
       /** 传 null 取消 */
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */

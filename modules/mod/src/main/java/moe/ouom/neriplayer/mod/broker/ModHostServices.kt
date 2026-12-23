@@ -112,6 +112,9 @@ interface ModScreen {
     suspend fun consent(question: ModConsent): ModConsentAnswer
     fun toast(modName: String, message: String)
 
+    /** 打开应用自己的一页 */
+    fun show(page: ModPage) = Unit
+
     /** 等到用户回答为止，关掉时是 null */
     suspend fun ask(modName: String, dialog: ModDialog): JsonElement?
 
@@ -152,6 +155,11 @@ sealed interface ModVibration {
 
     /** 震、停、震……各多少毫秒 */
     class Pattern(val millis: List<Long>) : ModVibration
+}
+
+/** 模组能打开的应用自己的页面。`Cover` 是全屏看封面 */
+enum class ModPage(val id: String) {
+    Player("player"), Cover("cover"), Lyrics("lyrics"), Queue("queue")
 }
 
 /** [playlist] 为空时是取消喜欢。歌名和歌单名各占一行，换行和改变文字方向的符号冒充不了别的话 */

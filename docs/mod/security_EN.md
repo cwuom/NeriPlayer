@@ -15,7 +15,8 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Open ports | The main process listens. The script only receives requests that were already checked and never touches a connection or sees the key. Each mod has its own random key, stored encrypted. `Host` and the origin are checked, so that a website cannot use the port through the user's browser. Size, time and the number of connections are limited, and connections from mobile data or a VPN are dropped. The port closes as soon as the mod is turned off or loses the permission, and the permission is checked once more for every request |
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
-| Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
+| Interruptions | Dialogs, copying, sharing, opening web pages and opening pages of the app only work when the user has just tapped a menu item or button of this mod or made a gesture it took over, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
+| Gestures | Touch events stay in the app. A mod only receives a message such as "double tap on the cover", without coordinates or anything in between. Gestures work on the cover, the lyrics and the empty parts of the player page only. Text fields, sign-in pages, permission questions, buttons and the back gesture at the edge of the screen are left out |
 | Asking for permissions | When a permission is off and the user is using this mod, the app asks once in a dialog. The app draws it and describes the permission in its own words. The mod can only add one sentence that is marked as its own. Only what the manifest lists can be asked for, and from the third time on the user can choose not to be asked again. Nothing is asked when nobody is waiting, and an AI tool can neither make the question appear nor answer it. Every other confirmation stays, for example before songs leave a platform playlist |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
 | Visibility | The app records every request in the **Activity** of the mod: which permission it used, which site it reached, which playlist it changed, what was refused. A mod can neither read nor change it |
@@ -36,7 +37,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |
 | `source` | Medium | Appear as a music source throughout the app | The source does not appear and its songs cannot be played |
 | `account` | High | Let users sign in to its platform with a form, a web page or a QR code, receive what they type or the result of the sign-in, and renew it by itself | The sign-in card does not appear. `neri.account` throws an error |
-| `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to | No playback events are received, and the matching calls throw an error |
+| `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to, and also the quality, the volume, the sleep timer and whether sound comes from the speaker or headphones. Devices are not named | No playback events are received, and the matching calls throw an error |
 | `audio.read` | Medium | Know how loud the playing sound is at each moment, how much there is of each pitch, and where the beats are. There is no recording and no access to the microphone, but it is enough to guess which song is playing | No frame arrives, and `neri.audio.listenState()` throws an error |
 | `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
 | `library.read` | Medium | Read the local playlists and the songs in them, and the saved songs, playlists, albums and artists | The matching calls throw an error |
@@ -46,17 +47,17 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `downloads.write` | High | Download songs and delete downloaded files. Only after the user tapped it, and the app lists the songs and asks each time | The matching calls throw an error |
 | `platform.read` | High | Read the playlists the user created in accounts on the built-in platforms and the songs in them, and search there. It never gets the sign-in details | `neri.platform` throws an error |
 | `platform.write` | High | Create playlists, add songs and like songs in these accounts. The changes show up on the platform itself. Removing songs and taking back likes only works after the user tapped the mod, and the app asks every time | The matching calls throw an error |
-| `playback.modify` | High | Swap the stream address for another one before playback, skip songs, choose the next one and rearrange the queue | The hooks are not called |
+| `playback.modify` | High | Swap the stream address for another one before playback, change the quality, skip songs, choose the next one, rearrange the queue, add songs when it ends and decide what happens when a song fails | The hooks are not called |
 | `audio.effects` | Medium | Change the sound that is playing. It can only say which effects it wants and never receives the audio. A final protection keeps the sound from suddenly getting very loud | The sound stays as it is, `neri.audio.set()` throws an error |
 | `lyrics.modify` | Low | Change lyrics | The hook is not called |
 | `search.modify` | Medium | See search terms, change what is searched, filter and sort results | The hooks are not called |
 | `lists.modify` | Medium | See what is in the playlists and recommendations the user opens, and hide, reorder or relabel items. Saved playlists stay as they are | The hooks are not called |
-| `metadata.modify` | Medium | Change the title, artist and cover shown for the current song. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
-| `downloads` | Medium | Refuse to download certain songs and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
+| `metadata.modify` | Medium | Change the title, artist and cover shown for the current song, and decide what notifications, the lock screen and car displays say. Saved songs stay as they are, and turning the mod off restores everything | The hooks are not called |
+| `downloads` | Medium | Refuse to download certain songs, correct the title and artist written into the file and know what was downloaded. It does not learn where the files are | The hook and the event are not called |
 | `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
 | `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
 | `ui.dialog` | Low | Open a window or show progress after the user tapped its menu item or button, with the mod's name on it and a button to close it that cannot be removed | The call throws an error |
-| `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. It cannot read the clipboard | The call throws an error |
+| `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. Change the text the user shares with a song. It cannot read the clipboard | The call throws an error and the hook is not called |
 | `ui.background` | Low | Adjust or replace the dynamic background | No effect |
 | `ui.effect` | Low | Draw visual effects on the player page and the cover | No effect |
 | `ui.icon` | Low | Change the navigation bar icons and add a small ornament next to the home title | No effect |
@@ -64,8 +65,11 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `ui.text` | High | Change interface text | No effect |
 | `ui.vibrate` | Low | Make the phone vibrate, 1 second at a time and 3 seconds within any 10 | The call fails |
 | `player.volume` | Medium | Read and change the media volume. It rises by at most one small step per second, and every change is logged | The call fails |
+| `device.state` | Low | Know whether the phone uses Wi-Fi or mobile data, whether it is charging, whether the app is open and whether it is dark. Not the name of the Wi-Fi or the battery level | These events are not received |
+| `history.modify` | Low | Keep a song out of Recent. It cannot see existing entries | The hook is not called |
+| `ui.gesture` | High | Know which gesture the user made on the player page, the cover or the lyrics, or handle it instead of the app. It does not learn where the finger was | The app handles the gesture as usual |
 
-`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
+`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. `ui.gesture` is high risk because it can turn a familiar gesture into something else. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
 ## How sign-ins and accounts are isolated
 
@@ -94,7 +98,7 @@ It stays on this device and is not part of backups or sync. It normally lives in
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify`, `downloads`, `history.read` or `downloads.read` and can also use the network can send the listening history, playlists, downloads and searches it sees to its hosts. `history.read` covers everything ever played, so look twice at that one.
+- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify`, `downloads`, `history.read`, `history.modify`, `ui.share` or `downloads.read` and can also use the network can send the listening history, playlists, downloads and searches it sees to its hosts. `history.read` covers everything ever played, so look twice at that one.
 - When users sign in on a web page, the mod does not see the password they type. The cookies it receives afterwards still let it use that platform as the user.
 - A mod that has `platform.read` and can use the network can send the playlists of platform accounts to its hosts.
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account.

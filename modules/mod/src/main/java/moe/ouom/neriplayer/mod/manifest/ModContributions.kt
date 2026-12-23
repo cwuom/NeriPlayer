@@ -20,7 +20,8 @@ data class ModContributions(
     val server: ModServerSpec? = null,
     val audio: List<ModSoundNode> = emptyList(),
     val live: ModLiveSpec? = null,
-    val ui: ModUiContributions = ModUiContributions()
+    val ui: ModUiContributions = ModUiContributions(),
+    val gestures: List<ModGesture> = emptyList()
 )
 
 /** 应用开着的时候每隔 [hours] 小时做一次的事 */

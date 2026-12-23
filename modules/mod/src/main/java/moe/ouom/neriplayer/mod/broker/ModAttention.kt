@@ -55,7 +55,7 @@ internal class ModAttention(private val now: () -> Long) {
         if (trying && !silent) return
         throw ModRefusedException(
             if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
-            else "this only works right after the user tapped a menu item or a button of this mod"
+            else "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         )
     }
 

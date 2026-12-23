@@ -61,12 +61,14 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
 
     private fun rank(topic: ApiTopic, word: String): Int? {
         fun String.has() = contains(word, ignoreCase = true)
+        val last = topic.name.substringAfterLast('.')
         return when {
-            topic.name.substringAfterLast('.').startsWith(word, ignoreCase = true) -> 0
-            topic.name.has() -> 1
-            topic.about.has() -> 2
-            topic.more.has() -> 3
-            texts.getValue(topic).has() -> 4
+            last.equals(word, ignoreCase = true) -> 0
+            last.startsWith(word, ignoreCase = true) -> 1
+            topic.name.has() -> 2
+            topic.about.has() -> 3
+            topic.more.has() -> 4
+            texts.getValue(topic).has() -> 5
             else -> null
         }
     }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
+import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedCover
+import moe.ouom.neriplayer.ui.playback.gesture.modCoverDrag
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -580,6 +582,7 @@ private fun NowPlayingCoverSizedPanel(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(coverSize)
+                .modCoverDrag(source.songKey)
                 // the source badge rides with the artwork, so it hides while the artwork flies
                 .graphicsLayer {
                     alpha = nowPlayingCoverArtworkAlpha(sharedCoverFlight)
@@ -679,6 +682,7 @@ internal fun NowPlayingCoverPreviewHost(
     onDownload: () -> Unit
 ) {
     NowPlayingCoverPreviewSessionEffect(owner, previewSessionKey)
+    OpenWantedCover(coverUrl) { owner.openPreview(previewSessionKey, coverUrl) }
     NowPlayingCoverActivePreviewHost(
         owner, owner.visiblePreviewUrl(previewSessionKey, coverUrl), songName, offlineMode, onDownload
     )

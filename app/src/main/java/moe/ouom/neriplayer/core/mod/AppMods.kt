@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.mod.data.appModUserData
+import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
+import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
@@ -34,6 +36,8 @@ import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.manifest.GestureSpot
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.workshop.ModProposal
 import moe.ouom.neriplayer.mod.workshop.ModWorkshop
@@ -99,6 +103,14 @@ class AppMods internal constructor(
         scope.launch { manager.keepListening() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
         scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
+        scope.launch { followSignals(manager, context) }
+        scope.launch { askWhilePlaying(manager, playback) }
+    }
+
+    /** 最近播放要不要记下这首。没有模组过问时当场就记，有的话边等边放，不挡着下一首 */
+    internal fun remember(song: SongItem, record: (SongItem) -> Unit) {
+        if (!manager.hooks.isActive(ModHook.RecordHistory)) return record(song)
+        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { record(song) } }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
@@ -126,6 +138,12 @@ class AppMods internal constructor(
     /** 菜单动作可能要联网，页面关掉后也继续执行；失败时说明是哪个模组 */
     fun runMenuItem(modId: String, itemId: String, song: SongItem) = act(modId, "menu item $itemId") {
         manager.runMenuItem(modId, itemId, song)
+    }
+
+    /** 接手的那个模组没做成时告诉用户，只是想知道的不用 */
+    internal fun onGesture(spot: GestureSpot, owner: String?, listeners: List<String>, direction: String?) {
+        if (owner != null) act(owner, "gesture ${spot.handler}") { manager.runGesture(owner, spot, direction) }
+        listeners.forEach { scope.launch { manager.reportGesture(it, spot) } }
     }
 
     fun pressSetting(modId: String, key: String) = act(modId, "button $key") { manager.pressSetting(modId, key) }

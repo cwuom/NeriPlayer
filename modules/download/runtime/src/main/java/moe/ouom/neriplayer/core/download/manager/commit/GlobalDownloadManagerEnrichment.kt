@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.manager.commit
 
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.recovery.DownloadInvalidCoreRecovery
+import moe.ouom.neriplayer.core.download.manager.runtime.taggedByMods
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -689,6 +690,7 @@ internal class DownloadEnrichment(
             DownloadOperationTracePhase.ENRICHMENT_TAG_STARTED
         )
         try {
+            val taggedSong = taggedByMods(song)
             repeat(METADATA_POST_PROCESSING_MAX_ATTEMPTS) { attempt ->
                 if (downloadCancellation.isCancelled(songKey)) {
                     return MetadataPostProcessingResult.RETRYABLE_FAILURE
@@ -700,7 +702,7 @@ internal class DownloadEnrichment(
                         DownloadedAudioTagWriter.write(
                             context = context,
                             audio = audio,
-                            song = song,
+                            song = taggedSong,
                             sidecarReferences = sidecarReferences,
                             standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled
                         )

@@ -12,6 +12,7 @@
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
     {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "needs": "ui.vibrate", "zh": "让手机震一下，也可以写毫秒数，或者 [震, 停, 震] 各多少毫秒", "en": "Vibrate. Also takes a length in ms, or [on, off, on] in ms"},
+    {"name": "neri.ui.show", "call": "(page)", "insert": "('$0')", "args": ["#pages"], "zh": "打开应用自己的一页：播放页、全屏封面、歌词或播放队列。只能在用户点了菜单、按钮或者做了你接手的手势以后用", "en": "Open a page of the app: the player, the cover in full screen, the lyrics or the queue. Only after a tap or a gesture you took over"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
     {"name": "neri.ui.text", "call": "(language, entries)", "insert": "('zh', {\n  $0\n})", "args": ["#languages"], "needs": "ui.text", "zh": "替换界面文字，键是应用里的字符串名", "en": "Replace interface text. Keys are the app's string names"},
@@ -20,6 +21,7 @@
     {"name": "neri.ui.schedule", "call": "(looks)", "insert": "([{\n  dates: ['$0'],\n}])", "args": ["ScheduledLook[]"], "zh": "只在指定日期生效的外观", "en": "Looks that only apply on certain dates"},
     {"name": "neri.http", "zh": "联网", "en": "Network"},
     {"name": "neri.http.fetch", "call": "(url, options?)", "args": ["", "RequestOptions"], "returns": "Response", "needs": "network", "zh": "发起请求。主机要写在 @permission network 后面", "en": "Send a request. List the host after @permission network"},
+    {"name": "neri.gesture", "call": "(definition)", "insert": "({\n  area: 'cover',\n  kind: '$0',\n  replace: true,\n  onGesture: async () => {\n    \n  },\n})", "args": ["Gesture"], "needs": "ui.gesture", "zh": "听播放页、封面和歌词上的手势，或者由你接手", "en": "Listen to gestures on the player page, its cover and lyrics, or take them over"},
     {"name": "neri.storage", "zh": "保存数据，一共 1 MB，卸载时删除", "en": "Saved data, 1 MB in total, deleted on uninstall"},
     {"name": "neri.storage.get", "call": "(key)", "insert": "('$0')", "needs": "storage", "zh": "读取，没有存过时是 undefined 或 null", "en": "Read a value"},
     {"name": "neri.storage.set", "call": "(key, value)", "insert": "('$0', )", "needs": "storage", "zh": "保存能转成 JSON 的内容", "en": "Save anything that can become JSON"},
@@ -791,6 +793,95 @@
       {"name": "artist", "zh": "显示的歌手", "en": "Artist to show"},
       {"name": "coverUrl", "zh": "显示的封面，主机要在联网名单里", "en": "Cover to show. The host must be allowed"}
     ]},
+    "Gesture": {"members": [
+      {"name": "area", "words": "#areas", "zh": "在哪里", "en": "Where"},
+      {"name": "kind", "words": "#gestures", "zh": "哪一种手势。歌词和播放页没有 tap 和 drag，它们点一下是应用自己的操作", "en": "Which gesture. tap and drag only exist on the cover"},
+      {"name": "replace", "values": ["true"], "zh": "true 表示由你接手，应用自己在这里的同一个手势不再生效。不写就是只听，应用照常处理。drag 总是接手", "en": "true takes the gesture over, and what the app does there on its own no longer happens. Without it you only listen. drag is always taken over"},
+      {"name": "onGesture", "call": "(gesture)", "insert": "onGesture: async (gesture) => {\n  $0\n}", "zh": "用户做了这个手势", "en": "The user made the gesture"}
+    ]},
+    "GestureInfo": {"variables": ["gesture"], "members": [
+      {"name": "area", "words": "#areas", "zh": "在哪里", "en": "Where"},
+      {"name": "kind", "words": "#gestures", "zh": "哪一种", "en": "Which one"},
+      {"name": "direction", "values": ["next", "previous"], "zh": "只有 drag 才有：往左拖是 next，往右拖是 previous", "en": "Only for drag: next when dragged left, previous when dragged right"}
+    ]},
+    "EndingInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "队列里的最后一首，正在播放", "en": "The last song of the queue, now playing"},
+      {"name": "size", "zh": "队列里一共有几首", "en": "Songs in the queue"}
+    ]},
+    "RecoverInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放不了的歌", "en": "The song that cannot be played"},
+      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是地址有了却放不出来", "en": "login: not signed in or expired. unavailable: no address. playback: there is an address, but it does not play"},
+      {"name": "attempt", "zh": "同一首歌第几次来问，从 1 开始", "en": "How often this song was asked about, from 1"}
+    ]},
+    "QualityInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "要播放的歌", "en": "The song to play"},
+      {"name": "quality", "words": "#qualities", "zh": "照用户的设置会用的音质", "en": "The quality the settings would give"},
+      {"name": "network", "values": ["wifi", "cellular"], "zh": "现在用的网络", "en": "The current network"}
+    ]},
+    "ShownInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "line", "zh": "正在唱的一行，没有在唱时是 null", "en": "The line being sung, or null"},
+      {"name": "translation", "zh": "这一行的翻译，没有时是 null", "en": "Its translation, or null"},
+      {"name": "output", "words": "#outputs", "zh": "声音从哪里出来", "en": "Where the sound comes out"}
+    ]},
+    "ShownText": {"members": [
+      {"name": "title", "zh": "第一行，平时是歌名", "en": "The first line, normally the title"},
+      {"name": "subtitle", "zh": "第二行，平时是歌手", "en": "The second line, normally the artist"}
+    ]},
+    "ShareInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "用户要分享的歌", "en": "The song being shared"},
+      {"name": "text", "zh": "本来要分享的文字", "en": "The text that would be shared"},
+      {"name": "url", "zh": "歌曲的链接，没有时是 null", "en": "The link to the song, or null"}
+    ]},
+    "TagDetails": {"members": [
+      {"name": "title", "zh": "写进文件的歌名", "en": "Title written into the file"},
+      {"name": "artist", "zh": "写进文件的歌手", "en": "Artist written into the file"}
+    ]},
+    "Failure": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放不了的歌", "en": "The song that failed"},
+      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是放不出来", "en": "login, unavailable (no address) or playback (it does not play)"}
+    ]},
+    "Seek": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "positionMs", "zh": "跳到了哪里，毫秒", "en": "The new position in milliseconds"}
+    ]},
+    "PlayMode": {"members": [
+      {"name": "repeat", "words": "#repeats", "zh": "循环方式", "en": "Repeat mode"},
+      {"name": "shuffle", "zh": "是不是随机播放", "en": "Whether shuffle is on"},
+      {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"}
+    ]},
+    "PlayedQuality": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "quality", "words": "#qualities", "zh": "实际的音质，不分档位的平台是 null", "en": "The quality being played. null where the platform has no levels"},
+      {"name": "codec", "zh": "编码，例如 FLAC，不知道时是 null", "en": "The codec, such as FLAC, or null"},
+      {"name": "bitrateKbps", "zh": "码率，不知道时是 null", "en": "Bit rate in kbps, or null"},
+      {"name": "sampleRateHz", "zh": "采样率，不知道时是 null", "en": "Sample rate, or null"},
+      {"name": "bitDepth", "zh": "位深，不知道时是 null", "en": "Bit depth, or null"}
+    ]},
+    "OutputState": {"members": [
+      {"name": "output", "words": "#outputs", "zh": "声音从哪里出来，不说设备的名字", "en": "Where the sound comes out. The device is not named"}
+    ]},
+    "VolumeState": {"members": [
+      {"name": "volume", "zh": "媒体音量，0 到 100", "en": "Media volume, 0 to 100"}
+    ]},
+    "TimerState": {"members": [
+      {"name": "mode", "words": "#timers", "zh": "怎样停止播放，没有定时的时候是 null", "en": "How playback will stop, or null without a timer"},
+      {"name": "totalMs", "zh": "倒计时一共多久，毫秒，其他方式是 0", "en": "Length of the countdown in milliseconds, 0 for the other modes"}
+    ]},
+    "NetworkState": {"members": [
+      {"name": "network", "values": ["wifi", "cellular", "offline"], "zh": "哪一种网络", "en": "The kind of network"},
+      {"name": "metered", "zh": "是不是按流量计费", "en": "Whether it is metered"}
+    ]},
+    "PowerState": {"members": [
+      {"name": "charging", "zh": "是不是插着电", "en": "Whether it is plugged in"},
+      {"name": "saver", "zh": "省电模式开了没有", "en": "Whether battery saver is on"}
+    ]},
+    "Visibility": {"members": [
+      {"name": "visible", "zh": "应用的界面是不是显示着", "en": "Whether the app is on screen"}
+    ]},
+    "Appearance": {"members": [
+      {"name": "dark", "zh": "界面是不是深色", "en": "Whether the interface is dark"}
+    ]},
     "LxRequest": {"members": [
       {"name": "source", "values": ["kw", "kg", "tx", "wy", "mg"], "zh": "平台", "en": "Platform"},
       {"name": "action", "values": ["musicUrl", "lyric", "pic"], "zh": "要什么", "en": "What is wanted"},
@@ -863,7 +954,18 @@
       {"name": "library.changed", "needs": "library.read", "zh": "本地歌单有改动", "en": "Local playlists changed"},
       {"name": "library.favorite", "needs": "library.read", "input": "Favorite", "zh": "收藏或取消收藏了一首歌。一次变了超过 20 首时不逐首通知", "en": "A song was added to or removed from the favorites. Not sent one by one when more than 20 change at once"},
       {"name": "download.finished", "needs": "downloads", "input": "SongInfo", "zh": "一首歌下载好了", "en": "A song finished downloading"},
-      {"name": "settings.changed", "zh": "用户改了模组设置", "en": "The user changed a setting"}
+      {"name": "settings.changed", "zh": "用户改了模组设置", "en": "The user changed a setting"},
+      {"name": "player.error", "needs": "player.read", "input": "Failure", "zh": "一首歌放不了", "en": "A song cannot be played"},
+      {"name": "player.seeked", "needs": "player.read", "input": "Seek", "zh": "拖动了进度", "en": "Playback jumped to another position"},
+      {"name": "player.mode", "needs": "player.read", "input": "PlayMode", "zh": "换了循环方式、随机播放或倍速", "en": "Repeat, shuffle or speed changed"},
+      {"name": "player.quality", "needs": "player.read", "input": "PlayedQuality", "zh": "这首歌实际的音质、码率和采样率", "en": "The quality, bit rate and sample rate being played"},
+      {"name": "output.changed", "needs": "player.read", "input": "OutputState", "zh": "换了出声的设备，例如接上耳机", "en": "The sound comes out elsewhere, for example after plugging in headphones"},
+      {"name": "volume.changed", "needs": "player.read", "input": "VolumeState", "zh": "媒体音量变了", "en": "The media volume changed"},
+      {"name": "timer.changed", "needs": "player.read", "input": "TimerState", "zh": "定时停止开了、关了或换了方式", "en": "The sleep timer was set, changed or canceled"},
+      {"name": "network.changed", "needs": "device.state", "input": "NetworkState", "zh": "换了网络或者断网", "en": "The network changed or was lost"},
+      {"name": "power.changed", "needs": "device.state", "input": "PowerState", "zh": "插上或拔掉电源，开关省电模式", "en": "Power was connected or removed, or battery saver switched"},
+      {"name": "app.visible", "needs": "device.state", "input": "Visibility", "zh": "应用的界面显示出来或收起来", "en": "The app came to the screen or left it"},
+      {"name": "app.theme", "needs": "device.state", "input": "Appearance", "zh": "界面换成深色或浅色", "en": "The interface turned dark or light"}
     ],
     "#hooks": [
       {"name": "playback.resolve", "needs": "playback.modify", "input": "ResolveInput", "returns": "Stream", "zh": "换一个播放地址", "en": "Give another stream address"},
@@ -877,20 +979,29 @@
       {"name": "recommend.results", "needs": "lists.modify", "input": "RecommendInput", "returns": "RecommendInput", "zh": "挑选、排序首页的推荐，返回空数组就隐藏这一组", "en": "Pick and reorder what Home recommends. An empty array hides the group"},
       {"name": "metadata.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "修正正在播放的歌显示的歌名、歌手和封面", "en": "Correct the title, artist and cover shown for the current song"},
       {"name": "cover.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "换一张封面", "en": "Use another cover"},
-      {"name": "download.before", "needs": "downloads", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能下载", "en": "Decide whether a song may be downloaded"}
+      {"name": "download.before", "needs": "downloads", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能下载", "en": "Decide whether a song may be downloaded"},
+      {"name": "queue.ending", "needs": "playback.modify", "input": "EndingInput", "returns": "SongChoice[]", "zh": "队列快放完了，决定接着放哪些歌", "en": "The queue is about to end. Decide which songs follow"},
+      {"name": "player.recover", "needs": "playback.modify", "input": "RecoverInput", "zh": "一首歌放不了时怎么办：返回 'retry' 重试、'skip' 跳过或 'stop' 停下", "en": "What to do when a song cannot be played: return 'retry', 'skip' or 'stop'"},
+      {"name": "playback.quality", "needs": "playback.modify", "input": "QualityInput", "zh": "决定这首歌用什么音质，返回 'standard'、'high'、'lossless' 或 'hires'", "en": "Choose the quality of this song: 'standard', 'high', 'lossless' or 'hires'"},
+      {"name": "history.record", "needs": "history.modify", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌要不要记进最近播放", "en": "Decide whether a song goes into Recent"},
+      {"name": "notification.text", "needs": "metadata.modify", "input": "ShownInput", "returns": "ShownText", "zh": "决定通知、锁屏和车机上写什么", "en": "Decide what notifications, the lock screen and car displays say"},
+      {"name": "share.text", "needs": "ui.share", "input": "ShareInput", "zh": "改一下分享歌曲时带的文字", "en": "Change the text that is shared with a song"},
+      {"name": "download.tags", "needs": "downloads", "input": "SongInfo", "returns": "TagDetails", "zh": "下载的文件里写什么标签", "en": "Correct the tags written into a downloaded file"}
     ],
     "#features": [
       {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "player.completed"}, {"name": "queue.changed"}, {"name": "lyrics.line"}, {"name": "lyrics.word"}, {"name": "audio.analysis"},
       {"name": "library.changed"}, {"name": "library.favorite"}, {"name": "download.finished"}, {"name": "settings.changed"},
+      {"name": "player.error"}, {"name": "player.seeked"}, {"name": "player.mode"}, {"name": "player.quality"}, {"name": "output.changed"}, {"name": "volume.changed"}, {"name": "timer.changed"}, {"name": "network.changed"}, {"name": "power.changed"}, {"name": "app.visible"}, {"name": "app.theme"},
       {"name": "playback.resolve"}, {"name": "lyrics.load"}, {"name": "search.results"}, {"name": "search.query"}, {"name": "player.beforePlay"}, {"name": "player.beforeNext"}, {"name": "queue.transform"},
       {"name": "playlist.load"}, {"name": "recommend.results"}, {"name": "metadata.load"}, {"name": "cover.load"}, {"name": "download.before"},
+      {"name": "queue.ending"}, {"name": "player.recover"}, {"name": "playback.quality"}, {"name": "history.record"}, {"name": "notification.text"}, {"name": "share.text"}, {"name": "download.tags"},
       {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"},
       {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
-      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"},
+      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"},
       {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
     ],
     "#audioNodes": [
@@ -950,7 +1061,10 @@
       {"name": "downloads.read", "zh": "读取下载了哪些歌", "en": "Read which songs are downloaded"},
       {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"},
       {"name": "ui.vibrate", "zh": "震动", "en": "Vibrate"},
-      {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"}
+      {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"},
+      {"name": "device.state", "zh": "知道网络、充电、应用是否开着和深浅色", "en": "Know the network, charging, whether the app is open and dark mode"},
+      {"name": "history.modify", "zh": "决定听过的歌要不要记进最近播放", "en": "Decide which songs go into Recent"},
+      {"name": "ui.gesture", "zh": "听播放页上的手势，或者由你接手", "en": "Listen to gestures on the player page or take them over"}
     ],
     "#vibrations": [
       {"name": "tick", "zh": "最轻的一下", "en": "The lightest"}, {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"},
@@ -978,6 +1092,24 @@
     "#slots": [
       {"name": "nav.home", "zh": "首页", "en": "Home"}, {"name": "nav.explore", "zh": "探索", "en": "Explore"}, {"name": "nav.library", "zh": "媒体库", "en": "Library"},
       {"name": "nav.settings", "zh": "设置", "en": "Settings"}, {"name": "home.title", "zh": "首页标题旁边的小装饰", "en": "Ornament next to the Home title"}
+    ],
+    "#pages": [
+      {"name": "player", "zh": "播放页", "en": "The player"}, {"name": "cover", "zh": "全屏看封面", "en": "The cover in full screen"}, {"name": "lyrics", "zh": "歌词页", "en": "The lyrics"}, {"name": "queue", "zh": "播放队列", "en": "The queue"}
+    ],
+    "#areas": [
+      {"name": "cover", "zh": "封面", "en": "The cover"}, {"name": "lyrics", "zh": "歌词", "en": "The lyrics"}, {"name": "player", "zh": "播放页上封面、歌词和按钮以外的地方", "en": "The rest of the player page, except buttons"}
+    ],
+    "#gestures": [
+      {"name": "tap", "zh": "点一下，只有封面有", "en": "Tap, only on the cover"}, {"name": "doubleTap", "zh": "双击", "en": "Double tap"}, {"name": "longPress", "zh": "长按", "en": "Long press"},
+      {"name": "drag", "zh": "左右拖动封面，动画由应用画", "en": "Drag the cover sideways. The app draws the movement"}, {"name": "swipeLeft", "zh": "左滑", "en": "Swipe left"}, {"name": "swipeRight", "zh": "右滑", "en": "Swipe right"},
+      {"name": "twoFingerTap", "zh": "两指点一下", "en": "Tap with two fingers"}, {"name": "twoFingerSwipeLeft", "zh": "两指左滑", "en": "Two fingers to the left"}, {"name": "twoFingerSwipeRight", "zh": "两指右滑", "en": "Two fingers to the right"},
+      {"name": "twoFingerSwipeUp", "zh": "两指上滑", "en": "Two fingers up"}, {"name": "twoFingerSwipeDown", "zh": "两指下滑", "en": "Two fingers down"}
+    ],
+    "#outputs": [
+      {"name": "speaker", "zh": "扬声器", "en": "Speaker"}, {"name": "wired", "zh": "有线耳机", "en": "Wired headphones"}, {"name": "bluetooth", "zh": "蓝牙", "en": "Bluetooth"}, {"name": "usb", "zh": "USB", "en": "USB"}, {"name": "other", "zh": "其他", "en": "Anything else"}
+    ],
+    "#timers": [
+      {"name": "countdown", "zh": "倒计时结束就停", "en": "Stop when the countdown ends"}, {"name": "countdownThenSong", "zh": "倒计时结束后放完当前这首", "en": "Finish the song after the countdown"}, {"name": "song", "zh": "放完当前这首", "en": "Stop after this song"}, {"name": "queue", "zh": "放完整个队列", "en": "Stop after the queue"}
     ],
     "#places": [
       {"name": "player.overlay", "zh": "播放页最上层", "en": "On top of the player"}, {"name": "player.backdrop", "zh": "背景之上、封面和按钮之下", "en": "Above the background, below cover and buttons"},

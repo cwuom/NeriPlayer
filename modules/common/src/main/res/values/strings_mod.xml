@@ -35,11 +35,11 @@
     <string name="mod_permission_account">登录账号</string>
     <string name="mod_permission_account_desc">你在它的登录框里填写的账号和密码会交给模组</string>
     <string name="mod_permission_player_read">查看正在播放</string>
-    <string name="mod_permission_player_read_desc">知道当前歌曲、播放状态和进度。能联网的模组可以把这些发给它的服务器</string>
+    <string name="mod_permission_player_read_desc">知道当前歌曲、播放状态和进度，也知道音质、音量、定时停止，以及声音从扬声器还是耳机出来。能联网的模组可以把这些发给它的服务器</string>
     <string name="mod_permission_player_control">控制播放</string>
     <string name="mod_permission_player_control_desc">播放、暂停、切歌和调整进度</string>
     <string name="mod_permission_playback">决定怎么播放</string>
-    <string name="mod_permission_playback_desc">播放任何歌曲前都会问它。它可以换成别的音频、不让播放、决定下一首，或者重排整个队列</string>
+    <string name="mod_permission_playback_desc">播放任何歌曲前都会问它。它可以换成别的音频、换音质、不让播放、决定下一首和放完以后接着放什么，或者重排整个队列</string>
     <string name="mod_permission_lyrics">修改歌词</string>
     <string name="mod_permission_lyrics_desc">歌词显示前可以改写或补充</string>
     <string name="mod_permission_search">调整搜索结果</string>
@@ -321,7 +321,7 @@
     <string name="mod_permission_dialog">显示弹窗</string>
     <string name="mod_permission_dialog_desc">在你点了它的菜单或按钮以后弹出窗口，写明模组的名字</string>
     <string name="mod_permission_share">复制、分享和打开网页</string>
-    <string name="mod_permission_share_desc">在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。不能读取剪贴板</string>
+    <string name="mod_permission_share_desc">在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。你分享歌曲时，附带的文字也可以由它改写。不能读取剪贴板</string>
     <string name="mod_permission_theme">更换主题色</string>
     <string name="mod_permission_theme_desc">代替你选的主题色，停用模组就恢复</string>
     <string name="mod_dialog_from">来自模组「%1$s」</string>
@@ -348,9 +348,9 @@
     <string name="mod_permission_lists">整理歌单和首页推荐</string>
     <string name="mod_permission_lists_desc">打开歌单和首页时能看到里面有什么，可以隐藏、重新排序、改显示的名字。存着的歌单不会变</string>
     <string name="mod_permission_metadata">修正歌曲信息</string>
-    <string name="mod_permission_metadata_desc">正在播放的歌可以换上它给的歌名、歌手和封面。你自己改过的优先</string>
+    <string name="mod_permission_metadata_desc">正在播放的歌可以换上它给的歌名、歌手和封面，通知、锁屏和车机上显示的文字也可以由它决定。你自己改过的歌名和封面优先</string>
     <string name="mod_permission_downloads">过问下载</string>
-    <string name="mod_permission_downloads_desc">下载前可以拦下一首歌，下载完会收到通知</string>
+    <string name="mod_permission_downloads_desc">下载前可以拦下一首歌，可以修正写进文件里的歌名和歌手，下载完会收到通知</string>
     <string name="mod_refused_play">模组「%1$s」跳过了《%2$s》</string>
     <string name="mod_refused_download">模组「%1$s」没让下载《%2$s》</string>
     <string name="mod_permission_platform_read">查看平台账号</string>
@@ -579,4 +579,10 @@
     <string name="mod_dialog_picked">已选 %1$d 项</string>
     <string name="mod_dialog_picked_of">已选 %1$d 项，最多 %2$d 项</string>
     <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">了解手机状态</string>
+    <string name="mod_permission_device_desc">知道用的是 Wi-Fi 还是流量、是否在充电、应用是否开着、界面是深色还是浅色。不知道是哪个 Wi-Fi，也不知道电量</string>
+    <string name="mod_permission_history">过问最近播放</string>
+    <string name="mod_permission_history_desc">歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录</string>
+    <string name="mod_permission_gesture">接管播放页手势</string>
+    <string name="mod_permission_gesture_desc">你在播放页、封面和歌词上双击、长按、滑动或拖动封面时，可以由它来处理，应用原来的操作会让给它。它只知道是哪种手势，不知道手指在哪里</string>
 </resources>
