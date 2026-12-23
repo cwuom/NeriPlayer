@@ -62,6 +62,8 @@
     <string name="settings_home_recommended_order_desc">Dành cho bạn, Mỗi ngày, Chất lượng, Hot và ACG</string>
     <string name="settings_library_tab_order">Thứ tự tab Thư viện</string>
     <string name="settings_library_tab_order_desc">Kéo để sắp xếp. Thư viện mở ở tab đầu tiên.</string>
+    <string name="settings_explore_source_order">Thứ tự nguồn Khám phá</string>
+    <string name="settings_explore_source_order_desc">Kéo để sắp xếp. Khám phá mở ở nguồn đầu tiên. Bạn cũng có thể nhấn giữ một nguồn trong Khám phá rồi kéo.</string>
     <string name="settings_library_tab_order_reset">Về thứ tự mặc định</string>
     <string name="settings_home_trending_visible">Mục Thịnh hành và BXH</string>
     <string name="settings_home_radar_visible">Mục Radar</string>
