@@ -19,7 +19,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,10 +42,11 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun SettingsTrafficManagementSection() {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val dailyStats by AppContainer.trafficStatsRepo.dailyStatsFlow.collectAsState()
     val highRiskPromptEnabled by AppContainer.settingsRepo.mobileDataHighRiskPromptEnabledFlow
         .collectAsState(initial = true)

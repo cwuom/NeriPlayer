@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.openNotificationSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** Live Update 能否真正出现取决于多处系统开关，按用户最先需要处理的顺序给出一个状态 */
 internal enum class LiveUpdateSetupStatus(@param:StringRes val messageRes: Int, val actionable: Boolean) {
@@ -69,7 +69,7 @@ internal fun LiveUpdateLyricsSetting(
     repository: AutoSettingsRepository
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val enabled by repository.liveUpdateLyricEnabledFlow.collectAsState(initial = false)
     val systemDeclined by LiveUpdateNotificationStatus.systemDeclinedPromotion.collectAsState()
     var probe by remember(context) { mutableStateOf(probeLiveUpdateSystem(context)) }

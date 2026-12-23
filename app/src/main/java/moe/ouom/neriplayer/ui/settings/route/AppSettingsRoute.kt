@@ -5,13 +5,13 @@ import moe.ouom.neriplayer.ui.navigation.HostSceneRenderer
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.ui.screen.host.SettingsHostScreen
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun AppSettingsRoute(
@@ -25,7 +25,7 @@ internal fun AppSettingsRoute(
     renderScene: HostSceneRenderer,
     reselectRequests: MainTabReselectRequests? = null
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val settingsState = rememberAppSettingsRouteState(
         repo, initialThemeSnapshot, startupPlaybackPreferences
     )

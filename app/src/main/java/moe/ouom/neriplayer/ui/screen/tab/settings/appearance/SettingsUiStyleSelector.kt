@@ -26,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +47,13 @@ import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun SettingsUiStyleSelector(modifier: Modifier = Modifier) {
     val repo = AppContainer.settingsRepo
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val context = LocalContext.current
     val uiStyle by repo.uiStyleFlow.collectAsStateWithLifecycle(initialValue = UiStyle.Material)
     Column(modifier = modifier.fillMaxWidth()) {

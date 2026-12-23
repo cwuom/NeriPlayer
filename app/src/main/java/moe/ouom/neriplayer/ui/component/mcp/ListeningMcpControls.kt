@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () -> Unit) {
@@ -51,7 +52,7 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
     val stored by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = null)
     val status by ListeningMcpService.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val address = status.address
     var port by rememberSaveable(stored) { mutableStateOf(stored?.toString().orEmpty()) }
     val validPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
@@ -98,7 +99,7 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
 @Composable
 private fun ListeningMcpConnection(address: String) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var menuOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }

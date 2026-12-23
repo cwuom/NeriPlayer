@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,6 +22,7 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
 internal fun LazyListScope.settingsAppUpdatePageItems() {
@@ -63,7 +63,7 @@ private fun AppUpdateSettingsSection() {
     val context = LocalContext.current
     val manager = remember(context) { AppUpdateManager.get(context) }
     val repository = rememberAutoSettingSpecRepository()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val schema = AutoSettingsSchema.appUpdate
     val channelValue by remember(repository) { repository.flow(schema.updateChannel) }.collectAsState(null)
     val channel = AppUpdateChannel.fromStorage(channelValue)

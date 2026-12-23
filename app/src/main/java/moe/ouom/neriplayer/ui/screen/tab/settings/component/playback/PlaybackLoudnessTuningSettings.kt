@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +44,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import kotlin.math.roundToInt
 
 internal const val PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID = "manual:playback_loudness_source_offsets"
@@ -60,7 +60,7 @@ internal fun PlaybackLoudnessMaxBoostSetting(
     repository: AutoSettingsRepository,
     enabled: Boolean
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val selectedDb by repository.playbackLoudnessMaxBoostDbFlow.collectAsState(
         initial = DEFAULT_PLAYBACK_LOUDNESS_MAX_BOOST_DB
     )
@@ -127,7 +127,7 @@ internal fun PlaybackLoudnessSourceOffsetsSetting(
     repository: AutoSettingsRepository,
     enabled: Boolean
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val default = DEFAULT_PLAYBACK_LOUDNESS_SOURCE_OFFSET_DB
     val netease by repository.playbackLoudnessOffsetNeteaseDbFlow.collectAsState(initial = default)
     val bilibili by repository.playbackLoudnessOffsetBilibiliDbFlow.collectAsState(initial = default)

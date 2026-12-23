@@ -11,7 +11,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -41,6 +40,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortAlbumOf
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 文件夹页和专辑页当前的排序；[binding] 交给和歌单共用的排序面板 */
 internal class LocalCollectionSort(
@@ -75,7 +75,7 @@ internal fun rememberLocalCollectionOrderEditor(
     snackbar: SnackbarHostState,
     repository: LocalLibrarySortRepository = AppContainer.localLibrarySortRepo
 ): LocalCollectionOrderEditor {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val resources = LocalResources.current
     return remember(pageKey, snackbar, repository, resources) {
         LocalCollectionOrderEditor(repository, scope, snackbar, resources)

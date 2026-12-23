@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +68,7 @@ import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.LocalSettingsPageNavigator
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +77,7 @@ internal fun XiaomiSuperIslandLyricsSetting(
     settingsRepository: SettingsRepository
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val setting = AutoSettingsSchema.lyrics.xiaomiSuperIslandLyricEnabled
     val enabled by autoSettingsRepository.xiaomiSuperIslandLyricEnabledFlow.collectAsState(
         initial = setting.defaultValue
@@ -435,7 +435,7 @@ internal fun XiaomiSuperIslandSettingsPage(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val setting = AutoSettingsSchema.lyrics.xiaomiSuperIslandLyricEnabled
     val enabled by autoSettingsRepository.xiaomiSuperIslandLyricEnabledFlow.collectAsState(
         initial = setting.defaultValue
