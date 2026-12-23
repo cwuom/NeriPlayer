@@ -12,6 +12,7 @@
       "okhttp3.HttpUrl",
       "okhttp3.HttpUrl$Companion",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.server.ServerSongRefKt",
       "moe.ouom.neriplayer.data.model.ltw.*",
       "moe.ouom.neriplayer.api.ltw.http.ListenTogetherApi",
@@ -55,7 +56,8 @@
     },
     "reasons": {
       "moe.ouom.neriplayer.data.model.extension.ModSongRefKt": "模组歌曲只能在装了同一个模组的设备上播放，一起听时要认出来并跳过",
-      "moe.ouom.neriplayer.data.model.extension.SongLabels": "模组改过的歌名和封面只给自己看，发到房间里之前要换回原来的"
+      "moe.ouom.neriplayer.data.model.extension.SongLabels": "模组改过的歌名和封面只给自己看，发到房间里之前要换回原来的",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
     }
   },
   {

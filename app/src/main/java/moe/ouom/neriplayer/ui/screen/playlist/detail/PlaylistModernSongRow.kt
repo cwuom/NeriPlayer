@@ -31,6 +31,9 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
+import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
+import moe.ouom.neriplayer.ui.component.song.disabledReason
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistSongArtwork
 import moe.ouom.neriplayer.ui.screen.playlist.PlayingIndicator
@@ -101,12 +104,9 @@ internal fun PlaylistModernSongRow(
                     downloaded = downloaded
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        song.displayName(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
+                Column(Modifier.weight(1f).dimmedWhenDisabled(song)) {
+                    SongTitle(
+                        song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium,
                         color = playlistModernListPrimaryContentColor()
                     )
                     if (compact) {
@@ -131,7 +131,7 @@ internal fun PlaylistModernSongRow(
                         }
                     } else {
                         SongDownloadSubtitle(
-                            text = song.displayArtist(), downloaded = downloaded,
+                            text = song.disabledReason ?: song.displayArtist(), downloaded = downloaded,
                             color = playlistModernListSecondaryContentColor()
                         )
                     }

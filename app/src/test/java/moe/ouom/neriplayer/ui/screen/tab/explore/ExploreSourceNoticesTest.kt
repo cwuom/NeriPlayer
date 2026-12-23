@@ -77,7 +77,7 @@ class ExploreSourceNoticesTest {
 
     @Test
     fun `an international first open never flashes the provisional netease warning`() {
-        var source by mutableStateOf(SearchSource.NETEASE)
+        var source by mutableStateOf<SearchSource>(SearchSource.NETEASE)
         var settled by mutableStateOf(false)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
@@ -125,7 +125,7 @@ class ExploreSourceNoticesTest {
 
     @Test
     fun `leaving netease while signed out collapses the warning instead of dropping it`() {
-        var source by mutableStateOf(SearchSource.NETEASE)
+        var source by mutableStateOf<SearchSource>(SearchSource.NETEASE)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             Column(Modifier.width(PAGE_WIDTH).testTag(HEADER_TAG)) {

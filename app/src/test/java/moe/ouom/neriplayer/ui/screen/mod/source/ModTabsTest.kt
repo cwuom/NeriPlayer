@@ -1,0 +1,122 @@
+package moe.ouom.neriplayer.ui.screen.mod.source
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModListKind
+import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.mod.manifest.ModSourceTag
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "en-w900dp-h900dp-mdpi")
+class ModTabsTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val defaults = listOf("local", "favorite", MOD_TAB_ANCHOR)
+
+    @Before
+    fun setUp() {
+        if (!AppContainer.isInitialized()) AppContainer.initialize(ApplicationProvider.getApplicationContext())
+    }
+
+    @Test
+    fun everySourceHasItsOwnTabAndScriptsShareOne() {
+        val tabs = modTabs(
+            listOf(entry("a.b", "A"), entry("neri.lx/tx", "QQ", "LX"), entry("c.d/library/x", "Page"), entry("neri.lx/wy", "NetEase", "LX"))
+        )
+        assertEquals(listOf("a.b" to "A", "neri.lx" to "LX", "c.d/library/x" to "Page"), tabs.map { it.id to it.name })
+        assertEquals(listOf("QQ", "NetEase"), tabs[1].sources.map { it.name })
+        assertEquals("the order is stored between commas", "a%2Cb", modTabs(listOf(entry("a,b", "A"))).single().id)
+    }
+
+    private fun entry(id: String, name: String, family: String = name) = ModSourceEntry(id, name, setOf("search"), family = family)
+
+    @Test
+    fun tabsThatWereNeverMovedStandWhereTheSharedTabWas() {
+        assertEquals(listOf("local", "favorite", "mod:a", "mod:b", "mods"), tabOrder(emptyList(), defaults, listOf("mod:a", "mod:b")))
+        assertEquals(listOf("mod:a", "mod:b", "mods", "favorite", "local"), tabOrder(listOf("mods", "favorite"), defaults, listOf("mod:a", "mod:b")))
+        assertEquals(listOf("mod:b", "mod:a", "mods", "local", "favorite"), tabOrder(listOf("mod:b", "mods"), defaults, listOf("mod:a", "mod:b")))
+    }
+
+    @Test
+    fun aHiddenTabKeepsItsPlaceWhileOthersMove() {
+        val saved = listOf("mod:off", "local", "mod:on", "favorite", "mod:gone", "mods")
+        val order = tabOrderAfterReorder(saved, defaults, listOf("mod:on", "favorite", "local"), installed = setOf("off", "on"))
+        assertEquals(listOf("mod:off", "mod:on", "favorite", "local", "mods"), order)
+        assertEquals("pages belong to their mod", listOf("mod:off/library/x", "local", "favorite", "mods"),
+            tabOrderAfterReorder(listOf("mod:off/library/x"), defaults, listOf("local", "favorite"), setOf("off")))
+    }
+
+    @Test
+    fun everyTabRemembersItsPlaceKindAndTag() {
+        val source = ModSourceEntry(
+            "a.b", "A", emptySet(), kinds = listOf(ModListKind("songs", type = "songs"), ModListKind("albums", type = "albums")),
+            tags = listOf(ModSourceTag("pop", "Pop"))
+        )
+        val states = ModTabStates()
+        states.of("a.b").run { kind = "albums"; tag = "pop" }
+        states.of("c.d").run { kind = "gone"; tag = "gone" }
+        val restored = ModTabStates.Saver.restore(with(ModTabStates.Saver) { SaverScope { true }.save(states) }!!)!!
+        assertEquals("albums", restored.of("a.b").kindOf(source)?.id)
+        assertEquals("pop", restored.of("a.b").tagOf(source))
+        assertEquals("a kind the mod no longer has falls back to the first", "songs", restored.of("c.d").kindOf(source)?.id)
+        assertNull(restored.of("c.d").tagOf(source))
+        assertNull(restored.of("e.f").kind)
+    }
+
+    /** 旧版本里所有模组共用一个标签，更新以后它原地变成每个模组一个 */
+    @Test
+    fun anOrderSavedByAnEarlierVersionShowsOneTabPerModInItsPlace() {
+        val fake = FakeModPages()
+        fun source(name: String) = ModContributions(source = ModSourceSpec(name, methods = listOf("playlists")))
+        val first = fake.mod(contributions = source("First"), permissions = setOf("source"))
+        val second = first.copy(manifest = first.manifest.copy(id = "c.d", name = "Second"), contributions = source("Second"))
+        fake.installed.value = listOf(first, second)
+        runBlocking {
+            AppContainer.settingsRepo.setLibraryTabOrder(listOf("local", "mods", "favorite", "netease", "youtube_music", "bilibili", "my_music"))
+        }
+        var shown = emptyList<LibraryTab>()
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
+                MaterialTheme {
+                    val order = rememberLibraryTabOrder(isInternational = false)
+                    shown = order.tabs
+                    LibraryMainTabs(order.tabs, 0, {})
+                }
+            }
+        }
+        rule.waitUntil(5_000) { shown.firstOrNull() == LibraryTab.LOCAL && shown.any { it is LibraryTab.Mod } }
+        assertEquals(listOf(LibraryTab.LOCAL, LibraryTab.Mod("a.b"), LibraryTab.Mod("c.d"), LibraryTab.FAVORITE), shown.take(4))
+        rule.onNodeWithText("First").assertIsDisplayed()
+        rule.onNodeWithText("Second").assertIsDisplayed()
+
+        fake.installed.value = listOf(first.copy(enabled = false), second)
+        rule.waitForIdle()
+        rule.onAllNodesWithText("First").assertCountEquals(0)
+        assertEquals(listOf(LibraryTab.LOCAL, LibraryTab.Mod("c.d"), LibraryTab.FAVORITE), shown.take(3))
+    }
+}

@@ -108,6 +108,7 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.screen.mod.ModLinkActions
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
@@ -197,6 +198,7 @@ internal fun MoreOptionsMainContent(
                 onEnterAlbum = onEnterAlbum,
                 snackbarHostState = snackbarHostState
             )
+            ModLinkActions(originalSong, onDismissSheet)
             if (neteaseExclusiveFeatureAvailable) {
                 MoreOptionsItem(
                     title = stringResource(AppR.string.encyclopedia_title),

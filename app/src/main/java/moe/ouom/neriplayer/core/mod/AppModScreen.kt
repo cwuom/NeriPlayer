@@ -193,7 +193,7 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         withContext(Dispatchers.Main) { context.startActivityOrShowUnavailable(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
+    fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
 
     private companion object {
         const val REFUSAL_QUIET_MILLIS = 4_000L

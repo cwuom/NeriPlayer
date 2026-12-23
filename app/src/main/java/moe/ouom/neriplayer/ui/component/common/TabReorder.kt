@@ -70,6 +70,11 @@ private const val TabRecedeScale = 0.06f
 private const val TabRecedeAlpha = 0.4f
 private val DefaultTabLiftPillInset = 6.dp
 
+/** 能拖动的标签。[storageKey] 是一段文字，列表靠它保存位置，标签自己不一定存得进 Bundle */
+interface StoredTab {
+    val storageKey: String
+}
+
 /**
  * 标签栏长按拖动排序。
  *

@@ -39,13 +39,15 @@ internal fun ModPlaylistDetailScreen(
     LaunchedEffect(playlist) { vm.show(ModBrowseRequest.Songs(playlist)) }
     val state by vm.state.collectAsStateWithLifecycle()
     var removing by remember(key) { mutableStateOf<ModSongRemoval?>(null) }
+    // 脚本可能随内容补全了标题、封面和简介
+    val shown = state.playlist ?: playlist
     val canRemove = playlist.editable && mods.manager.find(playlist.modId)?.let(mods.playlists.edits::canRemove) == true
     RemoteSongCollectionScreen(
         RemoteSongCollection(
             key = key,
-            title = playlist.title,
-            subtitle = playlist.description,
-            coverUrl = playlist.coverUrl,
+            title = shown.title,
+            subtitle = "",
+            coverUrl = shown.coverUrl,
             songs = state.songs,
             loading = state.loading,
             error = state.error?.asString(),
@@ -53,7 +55,8 @@ internal fun ModPlaylistDetailScreen(
             onLoadMore = if (state.hasMore) vm::loadMore else null,
             onRefresh = vm::refresh,
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
-            shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title)
+            shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
+            about = modPlaylistAbout(shown)
         ),
         onBack, onSongClick, offlineMode
     )

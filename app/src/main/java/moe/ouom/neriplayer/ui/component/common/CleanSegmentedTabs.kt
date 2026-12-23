@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 
 private const val SEGMENTED_MAX_FIXED_ITEMS = 4
 private val SegmentedHeight = 36.dp
@@ -74,7 +76,7 @@ private const val LABEL_FIT_MARGIN = 0.97f
  * Clean-style tab selector. Up to four labels render as an equal-width segmented control with
  * a sliding thumb; longer lists fall back to a scrollable capsule row.
  * With [reorder] the capsule row is always used, and its tabs can be long-pressed and dragged;
- * [labels] must then follow `reorder.order`.
+ * [labels] must then follow `reorder.order`. [icons] are drawn in the capsule row only.
  */
 @Composable
 fun CleanSegmentedTabs(
@@ -85,7 +87,8 @@ fun CleanSegmentedTabs(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     maxFixedItems: Int = SEGMENTED_MAX_FIXED_ITEMS,
     badged: (Int) -> Boolean = { false },
-    reorder: TabReorderState? = null
+    reorder: TabReorderState? = null,
+    icons: List<ImageVector?> = emptyList()
 ) {
     if (labels.isEmpty()) return
     val density = LocalDensity.current
@@ -101,7 +104,7 @@ fun CleanSegmentedTabs(
     if (labels.size <= maxFixedItems && reorder == null) {
         FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged)
     } else {
-        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder)
+        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder, icons)
     }
 }
 
@@ -300,7 +303,8 @@ private fun ScrollableCapsuleTabs(
     contentPadding: PaddingValues,
     height: Dp,
     badged: (Int) -> Boolean,
-    reorder: TabReorderState?
+    reorder: TabReorderState?,
+    icons: List<ImageVector?>
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -352,7 +356,7 @@ private fun ScrollableCapsuleTabs(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 可拖动时按标签身份做 key，换位后每个标签保留自己的动画状态
-        val itemKey: ((Int, String) -> Any)? = reorder?.let { state -> { index, _ -> state.order[index] } }
+        val itemKey: ((Int, String) -> Any)? = reorder?.let { state -> { index, _ -> state.order[index].let { (it as? StoredTab)?.storageKey ?: it } } }
         itemsIndexed(labels, key = itemKey) { index, label ->
             val selected = index == selectedIndex
             val content by animateColorAsState(
@@ -379,7 +383,7 @@ private fun ScrollableCapsuleTabs(
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        TabLabel(label = label, color = content, badge = badged(index), bounded = false)
+                        TabLabel(label = label, color = content, badge = badged(index), bounded = false, icon = icons.getOrNull(index))
                     }
                 }
             }
@@ -413,7 +417,8 @@ private fun TabLabel(
     badge: Boolean,
     modifier: Modifier = Modifier,
     bounded: Boolean = true,
-    style: TextStyle = MaterialTheme.typography.labelLarge
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+    icon: ImageVector? = null
 ) {
     val badgeAlpha by animateFloatAsState(
         targetValue = if (badge) 1f else 0f,
@@ -422,6 +427,7 @@ private fun TabLabel(
     )
     val badgeColor = MaterialTheme.colorScheme.primary
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = color)
         Text(
             text = label,
             style = style,

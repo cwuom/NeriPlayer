@@ -114,7 +114,7 @@ class ExploreScreenYouTubeGateTest {
         )
 
         assertEquals(
-            "NETEASE|PLAYLIST|hanezeve",
+            "netease|PLAYLIST|hanezeve",
             contextKey
         )
         assertFalse(shouldResetExploreSearchScroll(contextKey, contextKey))
@@ -158,8 +158,8 @@ class ExploreScreenYouTubeGateTest {
             youtubeSearchType = YouTubeExploreSearchType.CREATOR
         )
 
-        assertEquals("YOUTUBE_MUSIC|SONG|demo", songs)
-        assertEquals("YOUTUBE_MUSIC|CREATOR|demo", creators)
+        assertEquals("youtube_music|SONG|demo", songs)
+        assertEquals("youtube_music|CREATOR|demo", creators)
         assertTrue(shouldResetExploreSearchScroll(songs, creators))
     }
 
@@ -174,7 +174,7 @@ class ExploreScreenYouTubeGateTest {
             )
         }
 
-        assertEquals(listOf("BILIBILI|SONG|demo", "BILIBILI|VIDEO|demo", "BILIBILI|CREATOR|demo"), contexts)
+        assertEquals(listOf("bilibili|SONG|demo", "bilibili|VIDEO|demo", "bilibili|CREATOR|demo"), contexts)
         assertTrue(contexts.zipWithNext().all { (from, to) -> shouldResetExploreSearchScroll(from, to) })
     }
 

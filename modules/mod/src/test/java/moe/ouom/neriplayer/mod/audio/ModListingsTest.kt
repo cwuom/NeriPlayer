@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.mod.audio
 
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.extension.ModArtistLink
@@ -146,15 +145,6 @@ class ModListingsTest {
         assertEquals("what a link carries is enough to open the page again", "Neri", catalog.playlistOf(ID, rich.playlist!!.link())?.creator)
         assertEquals("Real", catalog.albumOf(ID, album.album!!.link())?.title)
         assertEquals(ModArtist(ID, "x", "X", detail = "d"), catalog.artistOf(ID, ModArtist(ID, "x", "X", detail = "d").link()))
-    }
-
-    @Test
-    fun homeSectionsAreReadFromWhatWasStored() = runBlocking {
-        install("home: async () => [{ id: 'daily', title: 'Daily', type: 'songs', items: [{ id: 1, title: 'S' }] }],")
-        val stored = Json.parseToJsonElement(catalog.home(ID).toString())
-        assertEquals("S", catalog.homeSections(ID, stored).single().songs.single().name)
-        assertTrue("an old or broken copy is just empty", catalog.homeSections(ID, JsonPrimitive("junk")).isEmpty())
-        assertTrue(catalog.homeSections("gone.mod", stored).isEmpty())
     }
 
     @Test

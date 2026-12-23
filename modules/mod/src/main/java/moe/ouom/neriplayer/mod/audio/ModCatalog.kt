@@ -87,13 +87,6 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
             put("page", page)
         })
 
-    /** 首页的分区。原样交出去才好存起来，下次打开应用先显示存着的 */
-    suspend fun home(modId: String): JsonElement = call(modId, "source.home") {}
-
-    /** 认不出来的内容当作没有，存着的那一份可能是以前的版本留下的 */
-    fun homeSections(modId: String, answer: JsonElement): List<ModExploreSection> =
-        try { found(modId)?.sections(answer).orEmpty() } catch (_: IOException) { emptyList() }
-
     /** 脚本给出的一个歌单。模组已经卸载或者内容不完整时是空的 */
     fun playlistOf(modId: String, value: JsonElement): ModPlaylist? = found(modId)?.playlist(value)
     fun albumOf(modId: String, value: JsonElement): ModAlbum? = found(modId)?.album(value)

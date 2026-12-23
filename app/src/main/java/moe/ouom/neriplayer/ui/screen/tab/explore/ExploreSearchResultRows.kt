@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayCircle
@@ -56,7 +57,9 @@ import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
+import moe.ouom.neriplayer.mod.audio.ModAlbum
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseSearchArtistResult
@@ -72,6 +75,9 @@ import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
+import moe.ouom.neriplayer.ui.component.song.disabledReason
 
 @Composable
 internal fun NeteasePlaylistSearchRow(
@@ -253,12 +259,27 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
 }
 
 @Composable
+internal fun ModAlbumRow(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) {
+    val count = album.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+    LinkedCollectionRow(
+        title = album.title,
+        subtitle = listOfNotNull(album.artist.ifBlank { null }, album.date.ifBlank { null }, count).joinToString(" · "),
+        coverUrl = album.coverUrl,
+        offlineMode = offlineMode,
+        fallbackIcon = { Icon(Icons.Filled.Album, null, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
+        badges = album.badges,
+        onClick = onClick
+    )
+}
+
+@Composable
 private fun LinkedCollectionRow(
     title: String,
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
     fallbackIcon: @Composable () -> Unit,
+    badges: List<ModBadge> = emptyList(),
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -275,12 +296,7 @@ private fun LinkedCollectionRow(
         LinkedCollectionCover(title, coverUrl, offlineMode, fallbackIcon)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            SongTitle(title, badges, MaterialTheme.typography.titleMedium)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -403,7 +419,7 @@ internal fun SongRow(
     ) {
         if (state.numbered) SongRowIndex(state.index)
         SongRowCover(state.song, state.offlineMode, state.reserveCoverSlot)
-        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp))
+        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp).dimmedWhenDisabled(state.song))
         SongRowDuration(state.song.durationMs)
         Spacer(Modifier.width(8.dp))
         SongRowMoreButton(state, actions)
@@ -518,14 +534,9 @@ private fun SongRowCoverPlaceholder() {
 private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier) {
+        SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium)
         Text(
-            text = song.displayName(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            text = exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
+            text = song.disabledReason ?: exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,

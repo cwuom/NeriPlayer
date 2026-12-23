@@ -9,7 +9,6 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.BILI
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.FAVORITE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
-import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.MODS
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.MY_MUSIC
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.NETEASEALBUM
@@ -73,14 +72,32 @@ class LibraryTabOrderTest {
     }
 
     @Test
-    fun `mod sources add a last tab that can be moved like the others`() {
-        val order = libraryTabDisplayOrder(isInternational = false, modsEnabled = true)
-        assertEquals(MODS, order.last())
+    fun `every mod adds a tab at the end that can be moved like the others`() {
+        val mods = listOf(LibraryTab.Mod("test.a"), LibraryTab.Mod("test.b"))
+        assertEquals(mods, libraryTabDisplayOrder(isInternational = false, modTabs = listOf("test.a", "test.b")).takeLast(2))
         assertEquals(
-            listOf(MODS, LOCAL),
-            libraryTabDisplayOrder(isInternational = false, customOrder = listOf("mods", "local"), modsEnabled = true).take(2)
+            listOf(mods[1], LOCAL),
+            libraryTabDisplayOrder(
+                isInternational = false, customOrder = listOf("mod:test.b", "local", "mod:test.a"), modTabs = listOf("test.a", "test.b")
+            ).take(2)
         )
-        assertFalse(MODS in libraryTabDisplayOrder(isInternational = false, customOrder = listOf("mods")))
+        assertFalse(libraryTabDisplayOrder(isInternational = false, customOrder = listOf("mods", "mod:gone")).any { it is LibraryTab.Mod })
+    }
+
+    @Test
+    fun `the shared tab of earlier versions turns into one tab per mod in the same place`() {
+        val saved = listOf("local", "mods", "favorite", "netease", "youtube_music", "bilibili", "my_music")
+        assertEquals(
+            listOf(LOCAL, LibraryTab.Mod("test.a"), LibraryTab.Mod("test.b"), FAVORITE),
+            libraryTabDisplayOrder(isInternational = false, customOrder = saved, modTabs = listOf("test.a", "test.b")).take(4)
+        )
+    }
+
+    @Test
+    fun `the chosen tab survives the screen being rebuilt`() {
+        for (tab in LibraryTab.entries + LibraryTab.Mod("test.a")) assertEquals(tab, LibraryTab.of(tab.storageKey))
+        assertNull(LibraryTab.of(""))
+        assertNull(LibraryTab.of("mods"))
     }
 
     @Test

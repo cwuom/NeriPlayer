@@ -314,7 +314,7 @@ internal fun LibraryHostScreen(
     var pendingTopAppBarHeightOffset by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var pendingTopAppBarContentOffset by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     // 保存当前选中的标签页类型，避免国际化切换后索引错位；null 时由媒体库打开排序后的第一个
-    var selectedTab by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
+    var selectedTab by rememberSaveable(stateSaver = LibraryTab.Saver) { mutableStateOf<LibraryTab?>(null) }
     val libraryStateHolder = rememberLibraryStateHolder(selected, creatorParents)
     val context = LocalContext.current
 

@@ -13,35 +13,50 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
+import moe.ouom.neriplayer.mod.audio.ModItems
+import moe.ouom.neriplayer.mod.audio.ModPage
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongPage
 import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.ui.i18n.UiText
 
 internal sealed interface ModBrowseRequest {
-    data class Explore(val modId: String) : ModBrowseRequest
-    data class Search(val sourceId: String, val query: String) : ModBrowseRequest
+    /** [tag] 是选中的分类，没选时为空 */
+    data class Explore(val modId: String, val tag: String? = null) : ModBrowseRequest
+    /** [kind] 为空时搜歌 */
+    data class Search(val sourceId: String, val query: String, val kind: ModListKind? = null) : ModBrowseRequest
     data class Playlists(val modId: String) : ModBrowseRequest
     data class Songs(val playlist: ModPlaylist) : ModBrowseRequest
+    data class Album(val album: ModAlbum) : ModBrowseRequest
+    data class ArtistTab(val artist: ModArtist, val tab: ModListKind) : ModBrowseRequest
+    /** 探索页或首页的一个分区完整的内容 */
+    data class Section(val modId: String, val section: ModExploreSection) : ModBrowseRequest
 }
 
 /** 歌单列表和打开着的歌单 */
 private fun ModBrowseRequest?.showsPlaylistsOf(modId: String): Boolean =
     this == ModBrowseRequest.Playlists(modId) || this is ModBrowseRequest.Songs && playlist.modId == modId
 
+/** [playlist] 和 [album] 是打开着的那一个，脚本给了更完整的标题和简介时用新的 */
 internal data class ModBrowseState(
     val request: ModBrowseRequest? = null,
     val sections: List<ModExploreSection> = emptyList(),
-    val playlists: List<ModPlaylist> = emptyList(),
-    val songs: List<SongItem> = emptyList(),
+    val items: ModItems = ModItems(),
+    val playlist: ModPlaylist? = null,
+    val album: ModAlbum? = null,
     val page: Int = 0,
     val hasMore: Boolean = false,
     val loading: Boolean = false,
     val error: UiText? = null
 ) {
-    val hasContent: Boolean get() = sections.isNotEmpty() || playlists.isNotEmpty() || songs.isNotEmpty()
+    val playlists: List<ModPlaylist> get() = items.playlists
+    val songs: List<SongItem> get() = items.songs
+    val hasContent: Boolean get() = sections.isNotEmpty() || !items.isEmpty
 }
 
 /** 浏览一个模组音源：探索、搜索、歌单列表和歌单内容共用同一套翻页与出错处理 */
@@ -55,7 +70,7 @@ internal class ModBrowseViewModel(
     private var requestedPage = 1
     private val searchWords = ModSearchWords(lists::query)
 
-    /** 来源给过的歌，被模组拿掉的也算 */
+    /** 来源给过的内容，被模组拿掉的歌也算 */
     private val found = HashSet<String?>()
 
     init {
@@ -101,23 +116,47 @@ internal class ModBrowseViewModel(
     }
 
     private suspend fun fetch(request: ModBrowseRequest, page: Int): ModBrowseState = when (request) {
-        is ModBrowseRequest.Explore -> ModBrowseState(sections = catalog.explore(request.modId))
-        is ModBrowseRequest.Playlists -> ModBrowseState(playlists = catalog.playlists(request.modId))
-        is ModBrowseRequest.Search -> search(request.sourceId, request.query, page)
-        is ModBrowseRequest.Songs -> songs(page, catalog.playlistSongs(request.playlist, page))
+        is ModBrowseRequest.Explore -> explore(request, page)
+        is ModBrowseRequest.Playlists -> ModBrowseState(items = ModItems(playlists = catalog.playlists(request.modId)))
+        is ModBrowseRequest.Search -> search(request, page)
+        is ModBrowseRequest.Songs -> {
+            val loaded = catalog.playlistSongs(state.value.playlist ?: request.playlist, page)
+            next(page, loaded.asItems()).copy(playlist = loaded.playlist)
+        }
+        is ModBrowseRequest.Album -> {
+            val loaded = catalog.albumSongs(state.value.album ?: request.album, page)
+            next(page, loaded.asItems()).copy(album = loaded.album)
+        }
+        is ModBrowseRequest.ArtistTab -> next(page, catalog.artistItems(request.artist, request.tab, page))
+        is ModBrowseRequest.Section -> next(page, catalog.exploreMore(request.modId, request.section.id, request.section.type, page))
     }
 
-    /** 和搜索内置平台一样，模组可以改关键词、整理结果 */
-    private suspend fun search(sourceId: String, query: String, page: Int): ModBrowseState {
-        val loaded = catalog.search(sourceId, searchWords.of(sourceId, query, page), page)
-        return songs(page, loaded, lists.search(sourceId, query, loaded.songs))
+    private suspend fun explore(request: ModBrowseRequest.Explore, page: Int): ModBrowseState {
+        val loaded = catalog.explore(request.modId, request.tag, page)
+        val fresh = remember(page, loaded.sections.map { it.id })
+        val shown = if (page == 1) emptyList() else state.value.sections
+        return ModBrowseState(sections = (shown + loaded.sections).distinctBy { it.id }, hasMore = loaded.hasMore && fresh)
     }
 
-    private fun songs(page: Int, loaded: ModSongPage, kept: List<SongItem> = loaded.songs): ModBrowseState {
+    /** 和搜索内置平台一样，模组可以改关键词、整理结果。只有歌曲会经过它们 */
+    private suspend fun search(request: ModBrowseRequest.Search, page: Int): ModBrowseState {
+        val (sourceId, query, kind) = request
+        val loaded = catalog.search(sourceId, searchWords.of(sourceId, query, page), page, kind)
+        if (loaded.songs.isEmpty()) return next(page, loaded)
+        return next(page, loaded, loaded.items.copy(songs = lists.search(sourceId, query, loaded.songs)))
+    }
+
+    private fun next(page: Int, loaded: ModPage, kept: ModItems = loaded.items): ModBrowseState {
+        val fresh = remember(page, loaded.items.ids)
+        val shown = if (page == 1) ModItems() else state.value.items
+        return ModBrowseState(items = shown + kept, hasMore = loaded.hasMore && fresh)
+    }
+
+    /** 有的来源翻到头以后会一直重复最后一页，没有新内容就停下。一整页都被模组拿掉时后面可能还有，不能停 */
+    private fun remember(page: Int, ids: List<String?>): Boolean {
         if (page == 1) found.clear()
-        // 有的来源翻到头以后会一直重复最后一页，没有新歌就停下。一整页都被模组拿掉时后面可能还有，不能停
-        val fresh = loaded.songs.count { found.add(it.audioId) } > 0
-        val shown = if (page == 1) emptyList() else state.value.songs
-        return ModBrowseState(songs = (shown + kept).distinctBy(SongItem::audioId), hasMore = loaded.hasMore && fresh)
+        return ids.count(found::add) > 0
     }
+
+    private fun ModSongPage.asItems() = ModPage(ModItems(songs), hasMore)
 }

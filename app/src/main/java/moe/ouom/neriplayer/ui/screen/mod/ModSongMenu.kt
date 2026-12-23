@@ -81,7 +81,13 @@ internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit
 
 /** 列表里每首歌的下拉菜单也有同样的操作，放在应用自己的后面 */
 @Composable
-internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) = WithModMenu(song) { entries, run ->
+internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) {
+    ModLinkItems(song, onDismiss)
+    ModContributedItems(song, onDismiss)
+}
+
+@Composable
+private fun ModContributedItems(song: SongItem, onDismiss: () -> Unit) = WithModMenu(song) { entries, run ->
     entries.forEach { entry -> DropdownMenuItem(
         text = {
             Column {
