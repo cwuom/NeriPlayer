@@ -126,6 +126,8 @@ private struct SourceBar: View {
             }
             .contentMargins(.horizontal, 14, for: .scrollContent)
             .scrollIndicators(.hidden)
+            // 折叠屏合上时时间在右侧，标签不能滑到它底下
+            .clipped()
             .onChange(of: selection) { _, item in withAnimation(Motion.gentle) { reader.scrollTo(item, anchor: .center) } }
         }
         .padding(.top, 4)

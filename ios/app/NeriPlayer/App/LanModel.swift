@@ -18,6 +18,8 @@ final class LanModel {
     @ObservationIgnored private var stay = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var leaving: Task<Void, Never>?
     @ObservationIgnored private var isSearching = false
+    /// 自己点了离开，状态还没变过来
+    @ObservationIgnored private var isLeaving = false
     @ObservationIgnored var onNotice: ((LocalizedStringResource, String) -> Void)?
     /// 房主给的歌词换了一份
     @ObservationIgnored var onLyricsChanged: (() -> Void)?
@@ -41,6 +43,9 @@ final class LanModel {
         guard next != before else { return }
         withAnimation(Motion.gentle) { state = next }
         if let problem = next.problem, problem != before.problem, problem != "LOADING" { onNotice?(Self.text(problem), Self.symbol(problem)) }
+        // 自己没点离开、也没出错，就是房主关掉了
+        if before.isActive, !before.isHost, !next.isActive, next.problem == nil, !isLeaving { onNotice?("房主关闭了房间", "wifi.slash") }
+        if !next.isActive { isLeaving = false }
         if next.lyricsVersion != before.lyricsVersion { onLyricsChanged?() }
         stayAwake()
     }
@@ -69,7 +74,11 @@ final class LanModel {
     func host(as name: String) { core.host(name: name) }
     func join(_ room: LanNearbyRoom, as name: String) { core.join(room: room, name: name) }
     func join(address: String, as name: String) { core.join(address: address, name: name) }
-    func leave() { core.leave() }
+
+    func leave() {
+        isLeaving = state.isActive
+        core.leave()
+    }
 
     // MARK: 在房间里
 
