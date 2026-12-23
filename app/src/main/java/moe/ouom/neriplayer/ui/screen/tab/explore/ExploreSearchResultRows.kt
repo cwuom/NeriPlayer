@@ -256,7 +256,7 @@ internal fun CreatorSearchRow(
 
 @Composable
 internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) {
-    val count = playlist.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+    val count = songCountText(playlist.songCount)
     LinkedCollectionRow(
         title = playlist.title,
         subtitle = modPlaylistSubtitle(count, playlist.description),
@@ -280,11 +280,17 @@ internal fun ModArtistRow(artist: ModArtist, offlineMode: Boolean, onClick: () -
     CreatorSearchRow(artist.name, artist.detail, artist.coverUrl, offlineMode, { artist.modSubject() }, onClick)
 
 @Composable
+private fun songCountText(count: Int?): String? = count?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+
+internal fun modAlbumSubtitle(album: ModAlbum, count: String?): String =
+    listOfNotNull(album.artist.ifBlank { null }, album.date.ifBlank { null }, count).joinToString(" · ")
+
+@Composable
 internal fun ModAlbumRow(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) {
-    val count = album.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+    val count = songCountText(album.songCount)
     LinkedCollectionRow(
         title = album.title,
-        subtitle = listOfNotNull(album.artist.ifBlank { null }, album.date.ifBlank { null }, count).joinToString(" · "),
+        subtitle = modAlbumSubtitle(album, count),
         coverUrl = album.coverUrl,
         offlineMode = offlineMode,
         fallbackIcon = { Icon(Icons.Filled.Album, null, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant) },

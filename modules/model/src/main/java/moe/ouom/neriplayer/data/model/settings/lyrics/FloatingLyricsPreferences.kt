@@ -66,6 +66,8 @@ data class FloatingLyricsPreferences(
     val landscapeMaxWidthDp: Float = maxWidthDp,
     // 只在关闭长按拖动时生效；Android 12 起可穿透悬浮窗会被系统限制在 80% 不透明度
     val clickThroughEnabled: Boolean = true,
+    // 行距由全局歌词设置统一控制，悬浮歌词样式设置仅使用该值。
+    val lineSpacingScale: Float = DEFAULT_LYRIC_LINE_SPACING_SCALE,
     val sideIsland: FloatingLyricsSideIsland = FloatingLyricsSideIsland()
 ) {
     fun normalized(): FloatingLyricsPreferences {
@@ -90,6 +92,7 @@ data class FloatingLyricsPreferences(
             landscapePositionY = normalizeFloatingLyricsPosition(landscapePositionY),
             alignment = normalizeFloatingLyricsAlignment(alignment),
             renderStyle = normalizeFloatingLyricsRenderStyle(renderStyle),
+            lineSpacingScale = normalizeLyricLineSpacingScale(lineSpacingScale),
             sideIsland = sideIsland.normalized()
         )
     }

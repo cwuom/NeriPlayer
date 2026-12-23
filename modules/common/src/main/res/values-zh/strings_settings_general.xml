@@ -74,7 +74,7 @@
     <string name="settings_personalization_playback_controls_section">播放页控制</string>
     <string name="settings_personalization_playback_controls_section_desc">调整屏幕常亮、Dock 和 TAB 样式</string>
     <string name="settings_lyrics_appearance_section">歌词与字体</string>
-    <string name="settings_lyrics_appearance_section_desc">调整歌词翻译和字号</string>
+    <string name="settings_lyrics_appearance_section_desc">调整歌词翻译、字号和行间距</string>
     <string name="settings_personalization_background_section">背景图</string>
     <string name="settings_personalization_background_section_desc">选择自定义背景和显示强度</string>
     <string name="settings_display">显示设置</string>
@@ -293,6 +293,8 @@
     <string name="settings_lyrics_cover_translation_font_size">封面页翻译字体</string>
     <string name="settings_lyrics_page_lyric_font_size">歌词页歌词字体</string>
     <string name="settings_lyrics_page_translation_font_size">歌词页翻译字体</string>
+    <string name="settings_lyrics_line_spacing">歌词行间距</string>
+    <string name="settings_lyrics_line_spacing_desc">同时调整封面页、全屏歌词和悬浮歌词的行间距</string>
     <string name="settings_lyrics_font_scale_value">当前：%1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">歌词 %1$d%% · 翻译 %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">分别调整封面页和歌词页的歌词、翻译字号</string>

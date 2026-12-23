@@ -256,7 +256,8 @@ class SettingsHomeSectionControlsTest {
                             internationalEnabled = international,
                             homeStartAvailable = !international || state.internationalLayout.isHomeAvailable(hasRecentUsage = false),
                             state = state,
-                            actions = actions
+                            actions = actions,
+                            mods = HomeModSettings()
                         )
                     }
                 }
