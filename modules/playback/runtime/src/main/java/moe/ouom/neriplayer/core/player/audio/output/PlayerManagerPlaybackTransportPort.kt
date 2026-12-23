@@ -113,6 +113,8 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
     }
 
     override fun setAudioAttributes(handleFocus: Boolean) {
+        // 重建输出时也会走到这里；属性没变还重设，ExoPlayer 会重新申请焦点，把让给别的应用的声音抢回来
+        if (!PlayerManager.engine.recordAudioFocusHandling(handleFocus)) return
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
