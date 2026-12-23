@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.source.ModSourceActions
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.mod.audio.ModPage
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
@@ -73,12 +75,14 @@ class ModArtistScreenTest {
             else -> RETURNS_DEFAULTS.answer(call)
         }
     })
+    private val sources = mock(ModSourceActions::class.java).also { `when`(it.collections).thenReturn(mock(ModCollections::class.java)) }
     private val mods = mock(AppMods::class.java, Answer { call ->
         if (call.method.name == "openPage") opened += call.arguments[1] as ModPageTarget
         RETURNS_DEFAULTS.answer(call)
     }).also {
         `when`(it.catalog).thenReturn(catalog)
         `when`(it.lists).thenReturn(mock(ModLists::class.java))
+        `when`(it.sources).thenReturn(sources)
     }
 
     @Before
@@ -91,7 +95,8 @@ class ModArtistScreenTest {
         val none = ExploreSongRowActions({}, {}, {}, {}, {}, {}, {})
         val actions = ModArtistActions(
             onBack = {}, rows = { ModSongRows({ false }, favoriteEnabled = true, offlineMode = false) { _, _, _ -> none } },
-            play = { songs, shuffled -> played += songs.map { it.name } to shuffled }, follow = { Text("slot for ${it.artist.name}") }
+            play = { songs, shuffled -> played += songs.map { it.name } to shuffled }, follow = { Text("slot for ${it.artist.name}") },
+            bar = { Text("bar for ${it.name}") }
         )
         rule.setContent {
             NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
@@ -105,6 +110,7 @@ class ModArtistScreenTest {
         rule.onNodeWithText("1.2M fans", substring = true).assertIsDisplayed()
         rule.onNodeWithText("A short biography").assertIsDisplayed()
         rule.onNodeWithText("slot for Neri").assertIsDisplayed()
+        rule.onNodeWithText("bar for Neri").assertIsDisplayed()
         rule.onNodeWithText("Song 1").assertIsDisplayed()
         rule.onNodeWithText("Song 2").assertIsDisplayed()
         rule.onNodeWithContentDescription(rule.activity.getString(CoreCommonR.string.player_play_all)).assertIsEnabled().performClick()

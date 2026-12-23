@@ -87,6 +87,7 @@ neri.menu({
 | [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
 | [listening-report.js](./examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
 | [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
+| [block-gallery.js](./examples/block-gallery.js) | 自由排版、图文混排、图表、卡片和左右滑动放在一页里 | 页面 |
 | [home-order.js](./examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
 | [quick-notes.js](./examples/quick-notes.js) | 给歌曲、歌单、专辑和歌手写一句话：详情页里的卡片、它们的菜单、播放页的按钮 | 页面、顶栏和标签、菜单、弹窗、保存数据 |
 | [my-home.js](./examples/my-home.js) | 接管首页：大图、选项、歌曲、数字、折线图和歌单，再加一个自己的歌单页 | 接管首页、页面、查看收听记录和歌单、控制播放、保存数据 |
@@ -150,7 +151,7 @@ neri.menu({
 | 弹窗里放开关、列表、图表这些内容块，边点边变 | `neri.ui.dialog` 的 `blocks`，见[手册](./guide.md#在弹窗里放内容块) | `ui.dialog`、`ui.page` |
 | 在屏幕底部显示一条带按钮的提示，例如“撤销” | `neri.ui.snackbar`，见[手册](./guide.md#提示条) | `ui.toast` |
 | 要做一会儿的事情显示进度，用户随时能取消 | `neri.ui.progress` | `ui.dialog` |
-| 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md) | `ui.page` |
+| 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md)，自己决定样子见[自由排版](./layout.md) | `ui.page` |
 | 在首页、媒体库和探索页的顶栏放按钮，在媒体库和探索页里放标签 | `neri.ui.button`、`neri.ui.tab` | `ui.bar` |
 | 把首页换成自己的页面，或者调整首页各部分的先后、藏起几个 | `neri.ui.home`、`neri.ui.homeSections`，见[接管首页](./home.md) | `ui.home` |
 | 在首页、媒体库、歌单页、播放页等地方放一块自己的内容，在详情页和播放页的顶栏放按钮 | `neri.ui.card`、`neri.ui.button`，见[放进应用自己的页面](./places.md) | `ui.bar`，卡片还要 `ui.page` |

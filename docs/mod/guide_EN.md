@@ -330,6 +330,10 @@ exploreMore: async (section, page) => toPage(await api(`/more/${section}`, { pag
 
 `explore()` returns a number of sections, at most 20 at a time. Each section is a row of playlists, albums or artists, or a group of songs. Without `type` it holds playlists. `tags` are the choices at the top, and `tag` is `null` while the user has chosen none.
 
+When a chosen tag returns only one section, it fills the page as a list. Return the same `id` or title for the following pages, and what is new is added below. With several sections each one is a row, and a section that is already there does not grow, so give new sections when the user reaches the end.
+
+The `name` of the source, tags, search kinds, the tabs of an artist and the `title` of a section can be written per language, such as `'title:en': 'Daily'`, which is used while the app is in English.
+
 With an `id` and `more: true`, the title of a section opens the whole list. `exploreMore` returns its content, which has the same type as the section.
 
 ```js

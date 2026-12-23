@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModMenuItem
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import org.junit.Rule
@@ -53,6 +54,6 @@ class ServerAlbumSongMenuTest {
         val more = ApplicationProvider.getApplicationContext<Application>().getString(CoreCommonR.string.cd_more_actions)
         rule.onNodeWithContentDescription(more).performClick()
         rule.onNodeWithText("做成卡片", useUnmergedTree = true).performClick()
-        verify(mods).runMenuItem("a.b", "share", song)
+        verify(mods).runMenuItem("a.b", "share", ModSubject.Song(song))
     }
 }

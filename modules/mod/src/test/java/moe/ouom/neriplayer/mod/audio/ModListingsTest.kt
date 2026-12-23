@@ -102,6 +102,25 @@ class ModListingsTest {
     }
 
     @Test
+    fun titlesFollowTheLanguageOfTheApp() = runBlocking {
+        harness.language = "en"
+        val mod = install(
+            """
+            'name:en': 'Local name',
+            explore: async () => [{ title: '新歌', 'title:en': 'New songs', more: true, items: [{ id: 1, title: 'P' }] }],
+            home: async () => ({ items: [{ id: 'd', title: '每日', 'title:en': 'Daily', items: [{ id: 1, title: 'P' }] }] }),
+            exploreMore: async () => [],
+            artist: async () => ({ tabs: ['songs', { id: 'live', title: '现场', 'title:en': 'Live' }] }),
+            artistItems: async () => [],
+            """
+        )
+        assertEquals("Local name", mod.contributions.source!!.name)
+        assertEquals("New songs", catalog.explore(ID).sections.single().title)
+        assertEquals(listOf(null, "Live"), catalog.artist(ModArtist(ID, "1", "N")).tabs.map { it.title })
+        assertTrue(harness.log(ID), "has more: true but no id" in harness.log(ID))
+    }
+
+    @Test
     fun anArtistPageKeepsWhatWasKnownAndDropsWhatIsNotAllowed() = runBlocking {
         install(
             """

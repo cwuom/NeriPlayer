@@ -411,18 +411,7 @@ internal class PlaybackUrlRefresher(
                 if (!action.emitFailureError) return
                 val gate = refreshSideEffectGate(request, song)
                 if (!gate.runMutation { playbackProgressOwner.clearPendingSeekPosition() }) return
-                if (semantics.resumePlaybackAfterRefresh) {
-                    var held = false
-                    withContext(Dispatchers.Main) {
-                        refreshSideEffectGate(request, song).runMutation {
-                            held = networkResume.holdPlaybackForNetworkIfOffline("refresh_failed:${semantics.reason}")
-                        }
-                    }
-                    if (held) {
-                        NPLogger.d("NERI-PlayerManager", "refresh failed while offline, waiting for network: reason=${semantics.reason}")
-                        return
-                    }
-                }
+                if (semantics.resumePlaybackAfterRefresh && heldForNetwork(request, song)) return
                 // 来源说过为什么的，已经提示过了
                 if (!explained && !gate.runMutation {
                         events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.player_playback_network_error)))
@@ -435,6 +424,19 @@ internal class PlaybackUrlRefresher(
                 }
             }
         }
+    }
+
+    /** 断网时先停着，网络回来再接着放 */
+    private suspend fun heldForNetwork(request: RefreshRequestHandle, song: SongItem): Boolean {
+        val reason = request.semantics.reason
+        var held = false
+        withContext(Dispatchers.Main) {
+            refreshSideEffectGate(request, song).runMutation {
+                held = networkResume.holdPlaybackForNetworkIfOffline("refresh_failed:$reason")
+            }
+        }
+        if (held) NPLogger.d("NERI-PlayerManager", "refresh failed while offline, waiting for network: reason=$reason")
+        return held
     }
 
     /** 换了音质或者续了地址以后只剩试听，要让用户知道 */

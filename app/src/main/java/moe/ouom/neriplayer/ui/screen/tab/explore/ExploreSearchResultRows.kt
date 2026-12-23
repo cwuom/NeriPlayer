@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -221,13 +220,18 @@ internal fun NeteaseArtistSearchRow(
     )
 }
 
+/** 不知道是哪位歌手时用的，长按没有模组的菜单 */
+@Composable
+internal fun CreatorSearchRow(title: String, subtitle: String, coverUrl: String?, offlineMode: Boolean, onClick: () -> Unit) =
+    CreatorSearchRow(title, subtitle, coverUrl, offlineMode, { null }, onClick)
+
 @Composable
 internal fun CreatorSearchRow(
     title: String,
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
-    subject: () -> ModSubject? = { null },
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     LinkedCollectionRow(

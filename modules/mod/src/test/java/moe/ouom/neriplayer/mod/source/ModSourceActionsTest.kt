@@ -9,6 +9,8 @@ import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
+import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import org.junit.After
@@ -104,6 +106,15 @@ class ModSourceActionsTest {
     }
 
     // ---------- 收藏 ----------
+
+    @Test
+    fun aSavedAlbumOrArtistOpensAsWhatItWas() {
+        val record = ModAlbum(ID, "9", "叶惠美", artist = "周杰伦", coverUrl = "https://img.test/1.jpg", songCount = 11)
+        val singer = ModArtist(ID, "2", "周杰伦", "https://img.test/2.jpg", detail = "歌手")
+        assertEquals(record, ModTarget.of(record).toAlbum())
+        assertEquals(singer, ModTarget.of(singer).toArtist())
+        assertEquals(listOf(ModTargetKind.Album, ModTargetKind.Artist), listOf(ModTarget.of(record).kind, ModTarget.of(singer).kind))
+    }
 
     @Test
     fun savingTellsThePlatformOnce() = runBlocking {

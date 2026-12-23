@@ -94,12 +94,16 @@ internal fun rememberModBrowse(key: String, mods: AppMods = AppContainer.mods): 
 
 /** 探索页的一个分区：歌竖着排，其余是一排封面 */
 internal fun LazyListScope.modSection(modId: String, index: Int, section: ModExploreSection, rows: ModSongRows, opener: ModOpener) {
+    modSectionHeader(modId, index, section, opener)
+    if (section.songs.isNotEmpty()) modSongs("$index", section.songs, rows)
+    else if (!section.items.isEmpty) item(key = "covers:$index", contentType = "mod:covers") { ModCoverRow(section.items, rows.offlineMode, opener) }
+}
+
+internal fun LazyListScope.modSectionHeader(modId: String, index: Int, section: ModExploreSection, opener: ModOpener) {
     if (section.title.isNotBlank()) item(key = "section:$index", contentType = "mod:header") {
         val more = if (section.more) ({ opener.section(modId, section) }) else null
         ModSectionTitle(section.title, more, Modifier.padding(top = if (index == 0) 8.dp else 24.dp, bottom = 10.dp))
     }
-    if (section.songs.isNotEmpty()) modSongs("$index", section.songs, rows)
-    else if (!section.items.isEmpty) item(key = "covers:$index", contentType = "mod:covers") { ModCoverRow(section.items, rows.offlineMode, opener) }
 }
 
 /** [onMore] 不为空时整行都能点，打开这个分区完整的一页 */

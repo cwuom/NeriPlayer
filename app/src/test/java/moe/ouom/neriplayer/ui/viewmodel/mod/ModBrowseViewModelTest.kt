@@ -120,7 +120,7 @@ class ModBrowseViewModelTest {
         `when`(catalog.explore("a.b", "pop", 1)).thenReturn(ModExplorePage(listOf(section("one")), hasMore = true))
         `when`(catalog.explore("a.b", "pop", 2)).thenReturn(ModExplorePage(listOf(section("one"), section("two")), hasMore = true))
         `when`(catalog.explore("a.b", "pop", 3)).thenReturn(ModExplorePage(listOf(section("two")), hasMore = true))
-        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow())
+        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java))
         vm.show(ModBrowseRequest.Explore("a.b", "pop"))
         vm.loadMore()
         assertEquals(listOf("one", "two"), vm.state.value.sections.map { it.id })
@@ -131,13 +131,31 @@ class ModBrowseViewModelTest {
     }
 
     @Test
+    fun aTagWithOneSectionGrowsUntilNothingIsNew() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        fun page(vararg ids: String) = ModExplorePage(listOf(ModExploreSection("Pop", ModItems(albums = ids.map { ModAlbum("a.b", it, it) }), id = "pop")), hasMore = true)
+        `when`(catalog.explore("a.b", "pop", 1)).thenReturn(page("1", "2"))
+        `when`(catalog.explore("a.b", "pop", 2)).thenReturn(page("2", "3"))
+        `when`(catalog.explore("a.b", "pop", 3)).thenReturn(page("3"))
+        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java))
+        vm.show(ModBrowseRequest.Explore("a.b", "pop"))
+        vm.loadMore()
+        fun shown() = vm.state.value.onlySection?.items?.albums?.map { it.id }
+        assertEquals(listOf("1", "2", "3"), shown())
+        assertTrue(vm.state.value.hasMore)
+        vm.loadMore()
+        assertFalse(vm.state.value.hasMore)
+        assertEquals(listOf("1", "2", "3"), shown())
+    }
+
+    @Test
     fun anAlbumShowsWhatItsPageAdds() = runTest {
         val catalog = mock(ModCatalog::class.java)
         val link = ModAlbum("a.b", "9", "From a menu")
         val full = link.copy(title = "Real title", description = "About", songCount = 3)
         `when`(catalog.albumSongs(link, 1)).thenReturn(ModSongPage(listOf(song(1L)), hasMore = true, album = full))
         `when`(catalog.albumSongs(full, 2)).thenReturn(ModSongPage(listOf(song(2L)), hasMore = false, album = full))
-        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow())
+        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java))
         vm.show(ModBrowseRequest.Album(link))
         vm.loadMore()
         assertEquals(full, vm.state.value.album)

@@ -189,7 +189,11 @@ private fun ColumnScope.ModSourceContent(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
-        state.sections.forEachIndexed { index, section -> modSection(selected.id, index, section, rows, opener) }
+        val only = state.onlySection
+        if (only == null) state.sections.forEachIndexed { index, section -> modSection(selected.id, index, section, rows, opener) } else {
+            modSectionHeader(selected.id, 0, only, opener)
+            modItems(only.items, rows, opener)
+        }
         if (look.library) modShelfItems(selected.id, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
         modFooter(state, vm, modEmptyMessage(wanted))
     }

@@ -63,6 +63,10 @@ internal data class ModBrowseState(
     val playlists: List<ModPlaylist> get() = items.playlists
     val songs: List<SongItem> get() = items.songs
     val hasContent: Boolean get() = sections.isNotEmpty() || !items.isEmpty || targets.isNotEmpty()
+
+    /** 一个分类只给一种内容、翻页接着给的时候，整页就是它，竖着排开 */
+    val onlySection: ModExploreSection?
+        get() = sections.singleOrNull()?.takeIf { !it.more && (hasMore || page > 1 || (request as? ModBrowseRequest.Explore)?.tag != null) }
 }
 
 /** 浏览一个模组音源：探索、搜索、歌单列表和歌单内容共用同一套翻页与出错处理 */
@@ -141,9 +145,13 @@ internal class ModBrowseViewModel(
 
     private suspend fun explore(request: ModBrowseRequest.Explore, page: Int): ModBrowseState {
         val loaded = catalog.explore(request.modId, request.tag, page)
-        val fresh = remember(page, loaded.sections.map { it.id })
-        val shown = if (page == 1) emptyList() else state.value.sections
-        return ModBrowseState(sections = (shown + loaded.sections).distinctBy { it.id }, hasMore = loaded.hasMore && fresh)
+        val all = (if (page == 1) emptyList() else state.value.sections) + loaded.sections
+        val kept = all.distinctBy { it.id }
+        // 只有一个分区时后面几页接在它下面。有几个时每个是一排，同一个再给一遍也不会变长
+        val single = kept.singleOrNull()?.takeUnless { it.more }
+        val fresh = remember(page, loaded.sections.flatMap { if (single == null) listOf(it.id) else it.items.ids + it.id })
+        val sections = if (single == null) kept else listOf(single.copy(items = all.map { it.items }.reduce(ModItems::plus)))
+        return ModBrowseState(sections = sections, hasMore = loaded.hasMore && fresh)
     }
 
     private suspend fun saved(request: ModBrowseRequest.Saved, page: Int): ModBrowseState {

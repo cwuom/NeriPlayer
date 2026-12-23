@@ -23,7 +23,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
 import moe.ouom.neriplayer.ui.screen.mod.ModRow
 import moe.ouom.neriplayer.ui.screen.mod.modCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSectionIntro
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 
 /** 应用里的一处。[menus] 是说这一处的菜单属于哪几种东西 */
 private enum class AppPlace(val id: String, @param:StringRes val title: Int, val icon: ImageVector, val menus: List<String> = emptyList()) {

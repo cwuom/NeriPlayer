@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod
 
 import android.app.Application
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,6 +35,8 @@ class ModHintDialogTest {
         show(UiStyle.Clean)
         rule.onNodeWithText("示例音源").assertExists()
         rule.onNodeWithText("登录后才能听").assertExists()
+        // 名字和这句话都能写成应用的口气，这一行只有应用写得出
+        rule.onNodeWithText(ApplicationProvider.getApplicationContext<Application>().getString(CoreCommonR.string.mod_dialog_from, "示例音源")).assertIsDisplayed()
         rule.onNodeWithText("去登录").performClick()
         rule.runOnIdle { assertEquals("the message makes room for the page", listOf("close", "sign in"), done) }
     }

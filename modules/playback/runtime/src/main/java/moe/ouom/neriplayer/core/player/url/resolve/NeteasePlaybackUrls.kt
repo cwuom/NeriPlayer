@@ -149,14 +149,9 @@ internal class NeteasePlaybackUrls(
                 previewFallback?.let { return@withContext it }
             }
 
-            if (requiresLogin) {
-                limited(PlaybackLimit(PlaybackLimit.Kind.Refused, ModFailure.Login.id))
-                return@withContext SongUrlResult.RequiresLogin
-            }
+            refusalOf(requiresLogin, lastFailureReason)?.let(limited)
+            if (requiresLogin) return@withContext SongUrlResult.RequiresLogin
 
-            if (lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION) {
-                limited(PlaybackLimit(PlaybackLimit.Kind.Refused, ModFailure.Unavailable.id))
-            }
             finishNeteaseFailure(
                 lastFailureReason, suppressError, sideEffects, retryFollows,
                 searchedAlternates = searchedAutoBiliSource || askedMods
@@ -225,6 +220,12 @@ internal class NeteasePlaybackUrls(
     )
 
     /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
+    private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
+        requiresLogin -> ModFailure.Login
+        reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION -> ModFailure.Unavailable
+        else -> null
+    }?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it.id) }
+
     private fun finishNeteaseFailure(
         lastFailureReason: NeteasePlaybackResponseParser.FailureReason?,
         suppressError: Boolean,
