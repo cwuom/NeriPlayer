@@ -389,7 +389,7 @@ declare namespace Neri {
   interface AudioState {
     active: boolean
     /** 没有起作用的原因，起作用时是 null */
-    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
+    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'starting' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
     /** 占用一个处理器核心的百分之几 */
     cpu: number
     /** 最后的保护压低了多少 dB */
@@ -641,8 +641,8 @@ declare namespace Neri {
 
   interface SoundState {
     live: boolean
-    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用 */
-    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported'
+    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用，failed 是函数一直出错、应用不再送了 */
+    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported' | 'failed'
   }
 
   /** 改写显示的内容，没有写的不变 */

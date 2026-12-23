@@ -85,7 +85,7 @@ Beats are guessed from the sound. They are reliable in songs with clear drums. S
 
 The app sends the next frame only after your function, including the promise it returns, has finished with the last one. A slow function simply gets fewer frames and never a backlog, so you do not have to skip frames yourself. A beat that was missed in between is counted in the next frame. Being slow is not an error, and the same function never runs twice at the same time.
 
-The app stops sending after 5 errors in a row, or when one frame is still not finished after 5 minutes, which usually means it waits for a promise that never settles. The log names the reason. It starts again when you change the script or turn the mod off and on.
+The app stops sending after 5 errors in a row, or when one frame is still not finished after 5 minutes, which usually means it waits for a promise that never settles. The log names the reason. It starts again when you change the script, turn the mod off and on, or when the script stops and calls `listen` again.
 
 ### Why nothing arrives
 
@@ -101,6 +101,7 @@ const { live, reason } = await neri.audio.listenState()
 | `'background'` | The app is in the background and the options do not say `background: true` |
 | `'casting'` | The sound is on the device you are casting to |
 | `'unsupported'` | The sound does not pass through the app, for example because a chip decodes it. You may also see this for a moment right after you start |
+| `'failed'` | Your function kept failing or never finished a frame, so the app stopped sending |
 
 While nothing can be heard the app does not send frames full of zeros, so silence is never confused with a quiet song. The first second may be missing too, because that sound had already been handed to the system before you started.
 

@@ -120,7 +120,7 @@ class ModTrials(
         ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
         // 只算给人看，正在响的声音不受影响
         ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
-        ModTrial.Kind.Live -> playSamples(modId, given)
+        ModTrial.Kind.Live -> playSamples(modId, given, trigger)
         ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
         else -> {
             val song = chosen(modId, given) ?: playing ?: sampleSong
@@ -172,13 +172,13 @@ class ModTrials(
     }
 
     /** 不用真的在放歌：送两秒编出来的声音，一帧处理完再送下一帧，看看脚本跟不跟得上 */
-    private suspend fun playSamples(modId: String, given: JsonObject): JsonElement {
+    private suspend fun playSamples(modId: String, given: JsonObject, trigger: ModTrigger): JsonElement {
         val spec = manager.find(modId)?.contributions?.live?.checked() ?: throw IOException("the mod is not listening")
         var slowest = 0L
         val frames = spec.fps * SAMPLE_SECONDS
         repeat(frames) { index ->
             val began = nanoTime()
-            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given))
+            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given), trigger = trigger)
             slowest = maxOf(slowest, elapsed(began))
         }
         return buildJsonObject {

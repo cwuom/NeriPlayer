@@ -51,9 +51,13 @@ internal class AudioChainLink {
     private var measured = AudioChainStatus(AudioChainReason.IDLE)
 
     /** 播放线程每送来一块声音报一次，内容没变时不产生新对象 */
-    fun report(reason: AudioChainReason?, nowMs: Long) {
+    fun report(reason: AudioChainReason?, nowMs: Long, installed: InstalledChain?) {
         heardAtMs = nowMs
-        if (measured.reason != reason) measured = AudioChainStatus(reason)
+        val heard = installed?.used?.owners.orEmpty()
+        val left = installed?.left.orEmpty()
+        val shown = measured
+        if (shown.reason != reason) measured = AudioChainStatus(reason, heard = heard, left = left)
+        else if (shown.heard !== heard || shown.left !== left) measured = shown.copy(heard = heard, left = left)
     }
 
     fun measure(cpuPercent: Float, reductionDb: Float) {
