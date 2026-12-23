@@ -30,6 +30,9 @@ sealed class PlayerEvent {
     data class ShowLoginPrompt(val message: String) : PlayerEvent()
     data class ShowError(val message: String, val action: ModAction? = null) : PlayerEvent()
 
+    /** USB 独占没法出声，这次播放被拦下；UI 要给出关闭独占、改用系统输出继续播放的选项 */
+    data class UsbExclusivePlaybackBlocked(val message: String) : PlayerEvent()
+
     /** 不打断播放的提示，例如只拿到试听片段 */
     data class ShowNotice(val message: String, val action: ModAction? = null) : PlayerEvent()
 

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.manifest
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
@@ -41,16 +42,13 @@ sealed interface ModSubject {
         override val sources get() = setOf(platform)
 
         /** 本地文件和自建服务器的封面地址不能交出去，后者里面带着登录信息 */
+        private val publicCover: String? get() = if (platform == ModSongs.SOURCE_SERVER) null else ModSongs.publicCover(coverUrl)
+
         override fun describe(book: ModSongBook): JsonElement = JsonObject(
-            buildMap {
-                put("platform", JsonPrimitive(platform))
-                put("kind", JsonPrimitive(kind))
-                put("id", JsonPrimitive(id))
-                put("title", JsonPrimitive(title))
-                ModSongs.publicCover(coverUrl)?.takeIf { platform != ModSongs.SOURCE_SERVER }?.let { put("coverUrl", JsonPrimitive(it)) }
-                creator?.takeIf(String::isNotBlank)?.let { put("creator", JsonPrimitive(it)) }
-                songCount?.let { put("songCount", JsonPrimitive(it)) }
-            }
+            mapOf(
+                "platform" to JsonPrimitive(platform), "kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id), "title" to JsonPrimitive(title),
+                "coverUrl" to JsonPrimitive(publicCover), "creator" to JsonPrimitive(creator?.ifBlank { null }), "songCount" to JsonPrimitive(songCount)
+            ).filterValues { it != JsonNull }
         )
     }
 

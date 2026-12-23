@@ -65,20 +65,22 @@ internal class SnackbarOperations(
         fun read(input: JsonElement, dialogs: ModDialogReader): ModSnackbar = ModSnackbar(
             text = input.text("text").trim().take(MAX_TEXT_CHARS).ifEmpty { throw IOException("a snackbar needs a text") },
             icon = dialogs.icon((input as? JsonObject)?.get("icon")),
-            action = input.primitive("action")?.contentOrNull?.trim()?.take(MAX_ACTION_CHARS)?.ifEmpty { null },
-            millis = millis(input.primitive("duration")?.contentOrNull),
-            tone = tone(input.primitive("tone")?.contentOrNull)
+            action = optional(input, "action").trim().take(MAX_ACTION_CHARS).ifEmpty { null },
+            millis = millis(optional(input, "duration")),
+            tone = tone(optional(input, "tone"))
         )
 
-        private fun millis(given: String?): Long = when (given) {
-            null, "short" -> ModSnackbar.SHORT_MILLIS
+        private fun optional(input: JsonElement, name: String): String = input.primitive(name)?.contentOrNull.orEmpty()
+
+        private fun millis(given: String): Long = when (given) {
+            "", "short" -> ModSnackbar.SHORT_MILLIS
             "long" -> ModSnackbar.LONG_MILLIS
             else -> given.toDoubleOrNull()?.takeIf { it > 0 }?.toLong()?.coerceIn(ModSnackbar.MILLIS)
                 ?: throw IOException("the duration of a snackbar is short, long or milliseconds")
         }
 
-        private fun tone(name: String?): ModSnackbarTone =
-            if (name == null) ModSnackbarTone.Normal
+        private fun tone(name: String): ModSnackbarTone =
+            if (name.isEmpty()) ModSnackbarTone.Normal
             else ModSnackbarTone.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
                 ?: throw IOException("unknown snackbar tone: $name. It is ${ModSnackbarTone.entries.joinToString { it.name.lowercase() }}")
     }

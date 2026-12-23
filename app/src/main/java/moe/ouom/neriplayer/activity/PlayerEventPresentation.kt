@@ -14,6 +14,9 @@ internal sealed interface PlayerEventPresentation {
     /** 模组放不了，旁边有它给的按钮 */
     data class ModDialog(val message: String, val action: ModAction) : PlayerEventPresentation
 
+    /** 播放被 USB 独占拦下，除了提示还要给出关闭独占并继续播放的选项 */
+    data class UsbExclusiveBlocked(val message: String) : PlayerEventPresentation
+
     /** 自动消失的提示，不打断当前操作 */
     data class Notice(val message: String, val action: ModAction? = null) : PlayerEventPresentation
 
@@ -25,6 +28,7 @@ internal fun playerEventPresentation(event: PlayerEvent): PlayerEventPresentatio
     is PlayerEvent.ShowLoginPrompt -> PlayerEventPresentation.Dialog(event.message)
     is PlayerEvent.ShowError ->
         event.action?.let { PlayerEventPresentation.ModDialog(event.message, it) } ?: PlayerEventPresentation.Dialog(event.message)
+    is PlayerEvent.UsbExclusivePlaybackBlocked -> PlayerEventPresentation.UsbExclusiveBlocked(event.message)
     is PlayerEvent.ShowNotice -> PlayerEventPresentation.Notice(event.message, event.action)
     is PlayerEvent.StoragePermissionLost -> PlayerEventPresentation.StoragePermission(event)
 }

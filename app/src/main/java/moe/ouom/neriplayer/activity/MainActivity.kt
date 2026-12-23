@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -950,6 +951,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         // 弹窗状态管理和事件监听
         var showDialog by remember { mutableStateOf(false) }
         var dialogMessage by remember { mutableStateOf("") }
+        var usbExclusiveBlockedMessage by remember { mutableStateOf<String?>(null) }
         val storagePermissionPromptState = remember { StoragePermissionPromptState() }
         var showErrorDialog by remember { mutableStateOf(false) }
         var errorTitle by remember { mutableStateOf("") }
@@ -1011,6 +1013,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                             showDialog = true
                         }
 
+                        is PlayerEventPresentation.UsbExclusiveBlocked ->
+                            usbExclusiveBlockedMessage = presentation.message
                         is PlayerEventPresentation.ModDialog -> presentation.show(AppContainer.mods)
                         is PlayerEventPresentation.Notice -> presentation.show(this@MainActivity, AppContainer.mods)
 
@@ -1056,6 +1060,18 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             )
         }
 
+        usbExclusiveBlockedMessage?.let { message ->
+            UsbExclusiveBlockedDialog(
+                message = message,
+                playing = PlayerManager.isPlayingFlow.collectAsState().value,
+                onContinueOnSystemOutput = {
+                    usbExclusiveBlockedMessage = null
+                    continueWithoutUsbExclusive(scope)
+                },
+                onDismiss = { usbExclusiveBlockedMessage = null }
+            )
+        }
+
         // 异常错误弹窗
         pendingInvite?.let { invite ->
             ListenTogetherInviteDialog(
@@ -1089,7 +1105,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         }
 
         val externalStartupDialogsAvailable = startupDialogsSettled() &&
-            !showDialog && !showErrorDialog &&
+            !showDialog && !showErrorDialog && usbExclusiveBlockedMessage == null &&
             pendingInvite == null && loudPlaybackConfirmation == null
         val pressure = rememberSystemPowerPressure()
         LaunchedEffect(pressure.reduceOptionalEffects) {

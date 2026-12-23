@@ -56,6 +56,7 @@ object StartupAudioFocusController {
         transportActive: Boolean,
         reason: String
     ) {
+        if (keepsLeaseForFocusReturn(reason)) return
         val shouldUseUsbExclusiveGuard = usbExclusivePlayback &&
             usbExclusiveNativeActive &&
             !allowMixedPlayback
@@ -92,6 +93,19 @@ object StartupAudioFocusController {
 
     fun release(reason: String) {
         releaseInternal(reason, clearUsbGuard = true)
+    }
+
+    /** 播放停下时归还焦点；因短暂失去焦点而暂停时留着申请，系统归还焦点后才能接着播放 */
+    fun releaseUnlessAwaitingReturn(reason: String) {
+        if (keepsLeaseForFocusReturn(reason)) return
+        release(reason)
+    }
+
+    private fun keepsLeaseForFocusReturn(reason: String): Boolean {
+        if (!isUsbExclusiveGuardEnabled()) return false
+        if (!PlayerManager.playbackTransportOwner.isAwaitingUsbFocusReturn()) return false
+        NPLogger.d(TAG, "keep USB exclusive focus request until focus returns reason=$reason")
+        return true
     }
 
     fun forceRelease(reason: String) {
@@ -231,13 +245,8 @@ object StartupAudioFocusController {
                 hasFocus
             }
             if (usbExclusiveGuard) {
-                if (change != AudioManager.AUDIOFOCUS_GAIN) {
-                    PlayerManager.markUsbExclusiveFocusDisrupted(change)
-                }
                 val suppressPlayerPcm = shouldSuppressUsbExclusiveForFocusChange(change)
-                if (shouldPauseUsbExclusiveForFocusChange(change)) {
-                    PlayerManager.pauseForUsbExclusiveFocusLoss(change)
-                }
+                handleUsbExclusiveFocusChange(change)
                 UsbExclusiveSessionController.setPlayerFocusSuppressed(
                     suppressed = suppressPlayerPcm,
                     reason = "audio_focus_change:$change"
@@ -256,6 +265,16 @@ object StartupAudioFocusController {
             .build()
     }
 
+    private fun handleUsbExclusiveFocusChange(change: Int) {
+        when {
+            change == AudioManager.AUDIOFOCUS_GAIN ->
+                PlayerManager.playbackTransportOwner.resumeAfterUsbFocusReturn()
+            shouldPauseUsbExclusiveForFocusChange(change) ->
+                PlayerManager.pauseForUsbExclusiveFocusLoss(change)
+            else -> PlayerManager.markUsbExclusiveFocusDisrupted(change)
+        }
+    }
+
     private fun isFocused(): Boolean = synchronized(lock) { hasFocus }
 
     private fun isUsbExclusiveGuardEnabled(): Boolean = synchronized(lock) {
@@ -268,6 +287,7 @@ internal fun shouldSuppressUsbExclusiveForFocusChange(change: Int): Boolean {
     return false
 }
 
+// 独占输出不经过系统混音，系统没法替它压低或停掉声音，不暂停就会和别的应用一起响
 internal fun shouldPauseUsbExclusiveForFocusChange(change: Int): Boolean {
-    return false
+    return change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
 }

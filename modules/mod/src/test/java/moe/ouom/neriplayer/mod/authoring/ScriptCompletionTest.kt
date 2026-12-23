@@ -119,7 +119,7 @@ class ScriptCompletionTest {
         assertEquals(listOf("update", "close", "cancelled"), labels("const progress = neri.ui.progress('x')\nprogress.|"))
         assertEquals(listOf("items", "index"), labels("const queue = await neri.player.queue()\nqueue.|"))
         assertEquals(listOf("id", "title", "songCount", "favorites"), labels("const [first] = await neri.library.playlists()\nfor (const playlist of []) playlist.|"))
-        assertTrue(labels("neri.source({\n  name: 'x',\n  se|\n})").single() == "search")
+        assertEquals(listOf("search", "searchKinds"), labels("neri.source({\n  name: 'x',\n  se|\n})"))
         assertEquals("neri.http.fetch(url, { method: '|', })", accept("neri.http.fetch(url, { me| })", "method"))
         assertEquals(listOf("GET", "POST"), labels("neri.http.fetch(url, { method: '|' })").take(2))
         assertEquals(listOf("key", "title", "type", "placeholder"), labels("neri.source({ login: { fields: [{ | }] } })"))

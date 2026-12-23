@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +46,7 @@ class ModHomeTest {
         assertEquals(listOf("Daily 1"), shown)
         assertEquals(0, home.loading.value)
 
+        harness.waitFor("the list of mods on disk") { ModStore(folder.root).loadAll().any(ModHome::hasHome) }
         val again = harness.create()
         assertTrue(again.home.sections.value.isEmpty())
         again.home.open()
