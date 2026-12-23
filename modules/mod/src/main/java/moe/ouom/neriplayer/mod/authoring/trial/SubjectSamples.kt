@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.trial
 
 import java.io.IOException
 import kotlinx.serialization.json.JsonArray

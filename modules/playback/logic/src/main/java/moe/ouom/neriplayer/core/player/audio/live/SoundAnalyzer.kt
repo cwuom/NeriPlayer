@@ -64,17 +64,27 @@ internal class SoundAnalyzer(private val tap: SoundTap, private val request: Sou
 
     private fun toolsFor(rate: Int): Tools = tools?.takeIf { it.rate == rate } ?: Tools(rate, request).also { tools = it }
 
+    /** 隔得再久也从上一帧算到现在，一次读一个窗口那么多。太早的已经被盖掉，读不到就算了 */
     private fun measure(tools: Tools, now: Long, elapsed: Long) {
-        val count = elapsed.coerceIn(1L, tools.window.size.toLong()).toInt()
-        if (!tap.read(now - count, tools.window, count)) return
-        var sum = 0f
+        val window = tools.window
+        var from = now - elapsed.coerceIn(1L, SoundTap.KEPT.toLong())
+        var heard = 0
+        var sum = 0.0
         var peak = 0f
-        for (index in 0 until count) {
-            val value = tools.window[index]
-            sum += value * value
-            peak = maxOf(peak, abs(value))
+        while (from < now) {
+            val count = minOf(window.size.toLong(), now - from).toInt()
+            if (tap.read(from, window, count)) {
+                for (index in 0 until count) {
+                    val value = window[index]
+                    sum += value * value
+                    peak = maxOf(peak, abs(value))
+                }
+                heard += count
+            }
+            from += count
         }
-        frame.rms = sqrt(sum / count).coerceAtMost(1f)
+        if (heard == 0) return
+        frame.rms = sqrt(sum / heard).toFloat().coerceAtMost(1f)
         frame.peak = peak.coerceAtMost(1f)
     }
 
@@ -114,10 +124,13 @@ internal class SoundAnalyzer(private val tap: SoundTap, private val request: Sou
             return true
         }
 
-        private fun range(from: Float, to: Float) = SoundBands(1, minOf(from, rate / 4f), minOf(to, rate / 2f), rate, size)
+        /** 采样率太低、这一段一点也表示不出来时为空 */
+        private fun range(from: Float, to: Float) =
+            if (from < rate / 2f) SoundBands(1, from, minOf(to, rate / 2f), rate, size) else null
 
         private fun rangeLoudness(index: Int): Float {
-            ranges[index].collect(power, total)
+            val range = ranges[index] ?: return 0f
+            range.collect(power, total)
             return SoundBands.loudness(total[0] * RANGE_WEIGHT)
         }
 

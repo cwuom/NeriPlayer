@@ -35,10 +35,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.mod.AppModSnackbars
 import moe.ouom.neriplayer.core.mod.ModConsentAsk
 import moe.ouom.neriplayer.mod.broker.ModSnackbar
@@ -63,7 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-@OptIn(DelicateCoroutinesApi::class)
+@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "zh-rCN-w411dp-h891dp-xhdpi")
 class ModSnackbarTest {
@@ -97,8 +97,14 @@ class ModSnackbarTest {
     private fun card() = rule.onNodeWithTag(MOD_SNACKBAR_TAG)
     private fun shown() = rule.onAllNodesWithTag(MOD_SNACKBAR_TAG).fetchSemanticsNodes().size
     private fun ended(end: Deferred<ModSnackbarEnd>): ModSnackbarEnd {
+        val deadline = System.nanoTime() + 5_000_000_000L
         rule.waitForIdle()
-        return runBlocking { end.await() }
+        while (!end.isCompleted) {
+            check(System.nanoTime() < deadline) { "the snackbar never ended" }
+            Thread.sleep(10)
+            rule.waitForIdle()
+        }
+        return end.getCompleted()
     }
 
     /** 离主界面底边多远 */

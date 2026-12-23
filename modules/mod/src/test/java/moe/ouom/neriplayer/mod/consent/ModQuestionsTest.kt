@@ -244,6 +244,9 @@ class ModQuestionsTest {
         assertEquals(listOf("player.control"), asked)
         click("pause")
         assertEquals("a tap may ask again", 2, asked.size)
+        manager.askAgain(ID, ModWish.Permission(ModPermission.PlayerControl))
+        catalog.search(ID, "b", 1)
+        assertEquals("the user wants to be asked again, so the page may as well", 3, asked.size)
     }
 
     @Test

@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -54,7 +56,8 @@ internal class NeteasePlaybackUrls(
         allowPreviewFallback: Boolean = true,
         allowAutoBiliFallback: Boolean = true,
         deferAutoBiliAlternates: Boolean = false,
-        retryFollows: (SongUrlFailureKind) -> Boolean = { false }
+        retryFollows: (SongUrlFailureKind) -> Boolean = { false },
+        limited: (PlaybackLimit) -> Unit = {}
     ): SongUrlResult = withContext(Dispatchers.IO) {
         try {
             val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
@@ -147,9 +150,13 @@ internal class NeteasePlaybackUrls(
             }
 
             if (requiresLogin) {
+                limited(PlaybackLimit(PlaybackLimit.Kind.Refused, ModFailure.Login.id))
                 return@withContext SongUrlResult.RequiresLogin
             }
 
+            if (lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION) {
+                limited(PlaybackLimit(PlaybackLimit.Kind.Refused, ModFailure.Unavailable.id))
+            }
             finishNeteaseFailure(
                 lastFailureReason, suppressError, sideEffects, retryFollows,
                 searchedAlternates = searchedAutoBiliSource || askedMods

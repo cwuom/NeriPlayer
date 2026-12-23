@@ -89,6 +89,12 @@ class DownloadFailureReasonTest {
 
             store.updateTaskStatus(key, DownloadStatus.FAILED, failureReason = DownloadFailureReason.PREVIEW_ONLY)
             assertEquals(DownloadFailureReason.PREVIEW_ONLY, store.findTask(key)?.failureReason)
+            assertNull(store.findTask(key)?.failureMessage)
+
+            store.updateTaskStatus(key, DownloadStatus.FAILED, failureReason = DownloadFailureReason.SOURCE_UNAVAILABLE, failureMessage = "Members only")
+            assertEquals("Members only", store.findTask(key)?.failureMessage)
+            store.updateTaskStatus(key, DownloadStatus.QUEUED, failureMessage = "Members only")
+            assertNull(store.findTask(key)?.failureMessage)
 
             store.updateTaskStatus(key, DownloadStatus.QUEUED, failureReason = DownloadFailureReason.PREVIEW_ONLY)
             assertNull(store.findTask(key)?.failureReason)

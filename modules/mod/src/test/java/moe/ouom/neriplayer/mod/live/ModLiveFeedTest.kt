@@ -11,6 +11,12 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
@@ -58,11 +64,22 @@ class ModLiveFeedTest {
         sha256 = sha256, enabled = true, grants = setOf(ModPermission.AudioRead.id), contributions = ModContributions(live = spec)
     )
 
-    private fun TestScope.follow() = backgroundScope.launch {
-        ModLiveFeed(sound, { id, message -> log += "$id: $message" }) { id, _ ->
-            received += id
-            answer()
-        }.follow(mods)
+    private val receivers = mutableListOf<Int>()
+    private val feed = ModLiveFeed(sound, { id, message -> log += "$id: $message" }) { id, frame ->
+        received += id
+        receivers += frame.getValue("listener").jsonPrimitive.int
+        answer()
+    }
+
+    private fun TestScope.follow() = backgroundScope.launch { feed.follow(mods) }
+
+    private suspend fun state(listener: Int): String {
+        val asked = buildJsonObject {
+            put("background", false)
+            put("listener", listener)
+        }
+        val answer = feed.all.getValue("audio.listenState").run(mods.value.first(), asked).jsonObject
+        return "${answer["live"]} ${answer.getValue("reason").jsonPrimitive.contentOrNull}"
     }
 
     @Test
@@ -119,6 +136,26 @@ class ModLiveFeedTest {
         mods.value = listOf(mod("a", ModLiveSpec(), sha256 = "2"))
         advanceTimeBy(1_000)
         assertTrue(received.size > 15)
+    }
+
+    /** 脚本停下来用同样的选项重新听，是新的一次，之前停送的不算数 */
+    @Test
+    fun listeningAgainStartsOverEvenWithTheSameOptions() = runTest {
+        answer = { throw IOException("busy") }
+        follow()
+        mods.value = listOf(mod("a", ModLiveSpec(listener = 1)))
+        assertEquals("true null", state(listener = 1))
+        advanceTimeBy(5_000)
+        assertEquals(5, received.size)
+        assertEquals("the script can find out", "false failed", state(listener = 1))
+        answer = {}
+        mods.value = listOf(mod("a", ModLiveSpec(listener = 2)))
+        advanceTimeBy(1_000)
+        assertTrue(received.size > 15)
+        assertEquals("true null", state(listener = 2))
+        assertEquals("every frame says who it is for", setOf(1, 2), receivers.toSet())
+        sound.state = ModLiveState.Paused
+        assertEquals("false paused", state(listener = 2))
     }
 
     @Test

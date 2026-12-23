@@ -79,6 +79,7 @@ internal class HomeMajorSectionEnv(
     val radarPlaylistListState: LazyListState,
     val loadingText: String,
     val registerKey: (String) -> String,
+    val arrangement: HomeArrangement = HomeArrangement.None,
     val onBiliMusicRankMore: () -> Unit = {},
     val onBiliMusicHotMore: () -> Unit = {},
     val onBiliMusicRankPlay: (List<BiliVideoItem>, Int) -> Unit = { _, _ -> },
@@ -97,7 +98,7 @@ internal class HomeMajorSectionEnv(
  */
 internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
     if (!env.showContinue) return
-    item(
+    homeItem(
         key = env.registerKey(HomeScrollKeyContinueHeader),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeHeader
@@ -107,7 +108,7 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
             title = stringResource(CoreCommonR.string.player_continue)
         )
     }
-    item(
+    homeItem(
         key = env.registerKey(HomeScrollKeyContinueContent),
         span = { GridItemSpan(maxLineSpan) },
         contentType = if (env.usageLoaded) HomeContentTypeContinue else HomeContentTypeLoading
@@ -256,7 +257,7 @@ internal fun LazyGridScope.addHomeForYouBlock(env: HomeMajorSectionEnv, ids: Lis
             ?.source
     }
     if (sources.isEmpty()) return
-    item(
+    homeItem(
         key = env.registerKey(homeNeteaseSongSectionKey(group = "radar", source = sources.first()) + ":card"),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeForYouCards
@@ -267,7 +268,7 @@ internal fun LazyGridScope.addHomeForYouBlock(env: HomeMajorSectionEnv, ids: Lis
 
 internal fun LazyGridScope.addHomeRadarPlaylistBlock(env: HomeMajorSectionEnv) {
     val radarPlaylistState: HomeSectionState<PlaylistSummary> = env.ui.radarPlaylists
-    item(
+    homeItem(
         key = env.registerKey(HomeScrollKeyNeteaseRadarPlaylistsHeader),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeHeader
@@ -284,7 +285,7 @@ internal fun LazyGridScope.addHomeRadarPlaylistBlock(env: HomeMajorSectionEnv) {
         keyPrefix = HomeScrollKeyNeteaseRadarPlaylists,
         registerKey = env.registerKey
     ) {
-        item(
+        homeItem(
             key = env.registerKey(HomeScrollKeyNeteaseRadarPlaylistsContent),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeRadarPlaylists

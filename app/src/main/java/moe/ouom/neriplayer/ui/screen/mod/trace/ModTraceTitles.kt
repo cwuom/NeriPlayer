@@ -43,6 +43,7 @@ internal val MOD_TRACE_TITLES: Map<String, ModTraceTitle> = mapOf(
     "account.save" to ModTraceTitle(CoreCommonR.string.mod_trace_account_save),
     "account.state" to ModTraceTitle(CoreCommonR.string.mod_trace_account_state),
     "account.expire" to ModTraceTitle(CoreCommonR.string.mod_trace_account_expire),
+    "ui.homeSections" to ModTraceTitle(CoreCommonR.string.mod_trace_home_sections),
     "ui.toast" to ModTraceTitle(CoreCommonR.string.mod_trace_toast),
     "ui.snackbar" to ModTraceTitle(CoreCommonR.string.mod_trace_toast),
     "ui.dialog" to ModTraceTitle(CoreCommonR.string.mod_trace_dialog),
@@ -53,6 +54,7 @@ internal val MOD_TRACE_TITLES: Map<String, ModTraceTitle> = mapOf(
     "source.search" to ModTraceTitle(CoreCommonR.string.mod_trace_source_search),
     "source.url" to ModTraceTitle(CoreCommonR.string.mod_trace_source_url, CoreCommonR.string.mod_trace_source_url_of),
     "source.lyric" to ModTraceTitle(CoreCommonR.string.mod_trace_source_lyric, CoreCommonR.string.mod_trace_source_lyric_of),
+    "source.like" to ModTraceTitle(CoreCommonR.string.mod_trace_like, CoreCommonR.string.mod_trace_like_of),
 
     ModTraces.INSTALLED to ModTraceTitle(CoreCommonR.string.mod_trace_installed, CoreCommonR.string.mod_trace_installed_of),
     ModTraces.UPDATED to ModTraceTitle(CoreCommonR.string.mod_trace_updated, CoreCommonR.string.mod_trace_updated_of),
@@ -66,7 +68,8 @@ internal val MOD_TRACE_TITLES: Map<String, ModTraceTitle> = mapOf(
 /** 开关类的操作关掉时的说法 */
 internal val MOD_TRACE_UNDONE: Map<String, ModTraceTitle> = mapOf(
     "library.setFavorite" to ModTraceTitle(CoreCommonR.string.mod_trace_unfavorite, CoreCommonR.string.mod_trace_unfavorite_of),
-    "platform.setLiked" to ModTraceTitle(CoreCommonR.string.mod_trace_unlike, CoreCommonR.string.mod_trace_unlike_of)
+    "platform.setLiked" to ModTraceTitle(CoreCommonR.string.mod_trace_unlike, CoreCommonR.string.mod_trace_unlike_of),
+    "source.like" to ModTraceTitle(CoreCommonR.string.mod_trace_unlike, CoreCommonR.string.mod_trace_unlike_of)
 )
 
 /** 向脚本暴露的名字和请求里的名字不一样的几个 */

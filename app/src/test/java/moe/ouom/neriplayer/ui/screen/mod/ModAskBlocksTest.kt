@@ -30,6 +30,7 @@ import java.time.Duration
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -74,7 +75,7 @@ import org.mockito.Mockito.verify
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-@OptIn(DelicateCoroutinesApi::class)
+@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "zh-rCN-w411dp-h891dp-xhdpi")
 class ModAskBlocksTest {
@@ -105,9 +106,16 @@ class ModAskBlocksTest {
         return answer
     }
 
-    private fun answered(answer: Deferred<JsonElement?>): JsonElement? {
+    /** 主线程不能停下来等：弹窗收尾也要用它，一直等不到时测试要自己失败 */
+    private fun <T> answered(answer: Deferred<T>): T {
+        val deadline = System.nanoTime() + 5_000_000_000L
         settle()
-        return runBlocking { answer.await() }
+        while (!answer.isCompleted) {
+            check(System.nanoTime() < deadline) { "the dialog never answered" }
+            Thread.sleep(10)
+            settle()
+        }
+        return answer.getCompleted()
     }
 
     @Test
@@ -209,8 +217,7 @@ class ModAskBlocksTest {
         val permission = GlobalScope.async(start = CoroutineStart.UNDISPATCHED) { screen.consent(ModConsent(fake.mod(), wish, "", false)) }
         settle()
         rule.onNodeWithText(text(CoreCommonR.string.mod_consent_refuse)).performClick()
-        settle()
-        assertEquals(ModConsentAnswer.Deny, runBlocking { permission.await() })
+        assertEquals(ModConsentAnswer.Deny, answered(permission))
         assertFalse(answer.isCompleted)
         answer.cancel()
     }

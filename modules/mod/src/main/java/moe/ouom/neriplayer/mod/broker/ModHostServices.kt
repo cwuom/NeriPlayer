@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
@@ -48,7 +49,9 @@ class ModPlayerState(
     val durationMs: Long = song?.durationMs ?: 0L,
     val repeat: ModRepeat = ModRepeat.Off,
     val shuffle: Boolean = false,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** 放的只是一段试听时才有 */
+    val limit: PlaybackLimit? = null
 )
 
 /** [index] 是正在播放的那一首，空队列时是 -1 */
@@ -58,6 +61,8 @@ class ModQueue(val songs: List<SongItem>, val index: Int)
 class ModLyrics(val lyric: String?, val translated: String?, val romanized: String?)
 
 interface ModPlayer {
+    /** 正在放的和接着要放的歌，没有在放时是空的。只读内存，会从后台线程调用 */
+    fun upcoming(): List<SongItem> = emptyList()
     suspend fun state(): ModPlayerState
     suspend fun queue(): ModQueue
     suspend fun lyrics(): ModLyrics?

@@ -94,6 +94,10 @@ import moe.ouom.neriplayer.ui.haptic.HapticButton
 import androidx.compose.material3.LocalContentColor
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.neteaseArtistSubject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,6 +149,7 @@ fun NeteaseArtistDetailScreen(
                         )
                     }
                 },
+                actions = { ModSubjectActions(artist.modSubject(ui.header?.coverUrl)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap { listState.scrollToTopForReselect() },
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -181,6 +186,7 @@ internal fun NeteaseArtistDetailContent(
     onAlbumClick: (AlbumSummary) -> Unit,
     offlineMode: Boolean
 ) {
+    val subject = ui.header?.let { neteaseArtistSubject(it.id, it.name, it.coverUrl) }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val isTabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600
     BoxWithConstraints(
@@ -217,6 +223,7 @@ internal fun NeteaseArtistDetailContent(
                         offlineMode = offlineMode,
                         onToggleFollow = onToggleFollow
                     )
+                    ModSubjectCards(subject, offlineMode = offlineMode)
                 }
                 Surface(
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -283,6 +290,7 @@ internal fun NeteaseArtistDetailContent(
                             null
                         }
                     )
+                    ModSubjectCards(subject, offlineMode = offlineMode)
                 }
                 artistWorks(
                     ui = ui,

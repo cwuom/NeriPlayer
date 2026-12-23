@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">ดูแลหน้าแรก</string>
+    <string name="mod_permission_home_desc">แสดงหน้าของตัวเองแทนหน้าแรกได้ หรือเปลี่ยนลำดับส่วนต่าง ๆ ของหน้าแรกและซ่อนบางส่วนได้ คุณกลับไปใช้หน้าแรกของแอปได้ทุกเมื่อ</string>
+    <string name="mod_home_title">หน้าแรกจากม็อด</string>
+    <string name="mod_home_replaced">%1$s แสดงหน้าของตัวเองเป็นหน้าแรก การตั้งค่าด้านล่างยังเก็บไว้และจะใช้ได้อีกครั้งเมื่อกลับไปใช้หน้าแรกของแอป</string>
+    <string name="mod_home_arranged">%1$s เป็นผู้กำหนดลำดับส่วนต่าง ๆ ของหน้าแรกและซ่อนบางส่วนได้ ส่วนที่คุณปิดด้านล่างจะยังปิดอยู่</string>
+    <string name="mod_home_free">ตอนนี้ใช้หน้าแรกของแอปอยู่ เลือกม็อดเพื่อให้ม็อดดูแลหน้าแรก</string>
+    <string name="mod_home_own">ใช้หน้าแรกของแอป</string>
+    <string name="mod_home_returned">กลับมาใช้หน้าแรกของแอปแล้ว เลือกม็อดอีกครั้งได้ในการตั้งค่า ที่ “%1$s”</string>
+    <string name="mod_home_failed">%1$s โหลดหน้าแรกไม่ได้</string>
+    <string name="mod_home_from">หน้าแรกจาก %1$s</string>
+    <string name="mod_home_settings">ตั้งค่าหน้าแรก</string>
+    <string name="mod_home_settings_of">การตั้งค่าของ %1$s</string>
+    <string name="mod_trace_home_sections">อ่านส่วนต่าง ๆ ของหน้าแรก</string>
+</resources>

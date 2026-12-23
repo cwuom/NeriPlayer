@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.networkCodeOf
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
@@ -74,6 +75,12 @@ class ModCallException(
         const val EXPIRED = "account-expired"
         const val RENEWED = "account-renewed"
         const val DECLINED = "declined"
+
+        /** 没有连上对方的服务器，过一会儿可能就好了 */
+        const val NETWORK = "network"
+
+        /** 对方太久没有回答。再试很可能还是要等这么久 */
+        const val TIMEOUT = "timeout"
 
         /** 模组没有写明原因时的说明，写了的话照它写的显示 */
         const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
@@ -216,11 +223,10 @@ internal class ModRuntime(
         return lifecycle.withLock {
             val current = sessions[modId] ?: return@withLock launchSession(modId, trial)
             if (current.suits(trial)) return@withLock current
-            if (current.isBusy) {
-                if (trial) throw IOException("the mod is in use right now, try again when it is done")
-                // 试运行到一半时来了别的事，只能跟着用编出来的记录
-                return@withLock current
-            }
+            // 收到通知以后自己在做的事也算，不能为了试运行把它停掉
+            if (trial && !current.isQuiet) throw IOException("the mod is in use right now, try again when it is done")
+            // 试运行到一半时来了别的事，只能跟着用编出来的记录
+            if (current.isBusy) return@withLock current
             retire(current, "a trial run starts over")
             launchSession(modId, trial, resume = trial)
         }
@@ -530,6 +536,7 @@ internal class ModRuntime(
             is ModDeniedException -> ModCallException.DENIED + error.permission.id
             is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
             is ModRefusedException -> ModCallException.DECLINED.takeIf { error.byUser }
+            is IOException -> networkCodeOf(error)
             else -> null
         }
     }

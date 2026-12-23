@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.screen.tab.home.InternationalHomeKind
 import moe.ouom.neriplayer.ui.screen.tab.home.labelRes
+import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeReplaced
 import moe.ouom.neriplayer.ui.settings.route.AppHomeCardsSettingsState
 
 internal val internationalHomeSectionTitles = mapOf(
@@ -71,7 +72,7 @@ internal fun rememberSettingsHomeStartPresentation(
         hasRecentUsage,
         cards.showHomeBilibiliCard,
         cards.internationalLayout.takeIf { international }
-    )
+    ) || rememberHomeReplaced() == true
     val destination = effectiveSettingsStartDestination(configuredDestination, available)
     return SettingsHomeStartPresentation(
         available = available,

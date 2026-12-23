@@ -11,9 +11,12 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | This page | Your first mod in five minutes, a list of examples, how to publish |
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
+| [Inside the app's own pages](./places_EN.md) | Cards and buttons on Home, playlists and the player, menus of playlists, albums, artists and several songs |
+| [A platform that feels built in](./native-platform_EN.md) | Where every method shows up, how to explain previews, memberships, regions and limits, how to make it reliable, a checklist before publishing |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
 | [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
 | [Moving with the sound](./audio-live_EN.md) | Spectrum, waveform, loudness and beats, drawn in a shader or used in the script |
+| [Taking over Home](./home_EN.md) | Replace Home with a page of your own or only arrange its parts, and how the user goes back |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
@@ -60,13 +63,14 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, saving, comments, links, radio, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [native-platform.js](./examples/native-platform.js) | A source that feels built in: its own quality levels, previews and the reason a song cannot play, renewal, albums and artists, tags, Home, likes, comments, shared links, radio, an account card | Provide music, Account sign-in, Internet access, Show messages |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | Changing lyrics | Change lyrics |
 | [search-filter.js](./examples/search-filter.js) | Filtering and sorting search results | Adjust search results |
-| [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, rearranging the queue | Decide what plays |
+| [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, skipping clips, rearranging the queue | Decide what plays |
 | [endless-queue.js](./examples/endless-queue.js) | More songs of the same artist when the queue ends, lower quality on mobile data | Decide what plays, See your platform accounts |
 | [car-lyrics.js](./examples/car-lyrics.js) | The line being sung on car displays and the lock screen over Bluetooth | Correct song details |
 | [cover-gestures.js](./examples/cover-gestures.js) | Drag the cover to change songs with a choice of eight movements, long-press it for the full screen, double-tap the lyrics to pause | Take over gestures on the player page, Control playback, Add visual effects |
@@ -83,6 +87,9 @@ The mods that come with the app are written with the same API, and [their source
 | [playlist-sync.js](./examples/playlist-sync.js) | Keeping a local playlist and one in a platform account the same: finding the same song, listing the changes first, a scheduled task | See and change playlists, See your platform accounts, Change your platform accounts, Store data, Show dialogs, Show messages |
 | [listening-report.js](./examples/listening-report.js) | A listening report: statistics from the listening history, a playlist of the most played songs, and downloads you never played | Read your listening history, See and delete downloads, Change playlists, Show dialogs, Show messages |
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
+| [home-order.js](./examples/home-order.js) | Changes the order of the parts of Home in the evening, puts the recommendations away and lists the parts Home has | Take over Home, dialogs |
+| [quick-notes.js](./examples/quick-notes.js) | A line of text for songs, playlists, albums and artists: cards on their pages, their menus, a button in the player | Pages, title bars and tabs, menus, dialogs, storage |
+| [my-home.js](./examples/my-home.js) | Takes over Home: a large picture, choices, songs, figures, a line chart and playlists, plus a playlist page of its own | Take over Home, Pages, Read your listening history, See playlists, Control playback, Store data |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [haptic-lab.js](./examples/haptic-lab.js) | Every feel on one page: set the strength, draw a curve, put your own together | Pages, Vibrate |
@@ -97,12 +104,18 @@ The mods that come with the app are written with the same API, and [their source
 |---|---|---|
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
-| Let users create and edit playlists on that platform from the app | `create`, `add` and `remove` of `neri.source` | `source` |
+| Say that there is only a clip or why a song cannot be played, with a button, and use quality levels of your own | `url` and `qualities` of `neri.source`, `neri.source.refused` | `source` |
+| Let users create, edit, rename and delete playlists on that platform from the app | `create`, `add`, `remove`, `rename` and `delete` of `neri.source` | `source` |
+| Like songs on that platform along with the favorites in the app and the other way round, and tell it about saved playlists, albums and artists | `like`, `liked`, `save`, `savedAlbums` and `savedArtists` of `neri.source` | `source` |
+| Show, write and like comments | `comments`, `comment` and `likeComment` of `neri.source` | `source` |
+| Share links to that platform and recognize links the user pastes | `link`, `linkHosts` and `open` of `neri.source` | `source` |
+| Keep playing similar songs, add what was played to the history of the platform | `similar`, `radio` and `played` of `neri.source` | `source` |
+| Show a picture, a line of text and a badge on the account card | `login` of `neri.source`, `neri.account.update` | `account` |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |
 | Decide whether a song plays and what comes next, rearrange the queue | `neri.hook('player.beforePlay')`, `neri.hook('player.beforeNext')`, `neri.hook('queue.transform')` | `playback.modify` |
-| Keep playing when the queue ends, decide what happens to failed songs, choose the quality of each song | `neri.hook('queue.ending')`, `neri.hook('player.recover')`, `neri.hook('playback.quality')` | `playback.modify` |
+| Keep playing when the queue ends, decide what happens to failed songs and clips, choose the quality of each song | `neri.hook('queue.ending')`, `neri.hook('player.recover')`, `neri.hook('playback.limited')`, `neri.hook('playback.quality')` | `playback.modify` |
 | Arrange playlists and the recommendations on Home | `neri.hook('playlist.load')`, `neri.hook('recommend.results')` | `lists.modify` |
 | Correct titles, artists and covers | `neri.hook('metadata.load')`, `neri.hook('cover.load')` | `metadata.modify` |
 | Decide what notifications, the lock screen and car displays say | `neri.hook('notification.text')` | `metadata.modify` |
@@ -128,7 +141,7 @@ The mods that come with the app are written with the same API, and [their source
 | Create playlists, add songs and like songs in those accounts, sync between platforms | `neri.platform` | `platform.write` |
 | Do something every few hours | `neri.every` | None |
 | Add settings and buttons | `@setting` in the manifest | None |
-| Add actions to the menu of a song | `neri.menu` | `ui.menu` |
+| Add actions to the menus of songs, several songs, playlists, albums and artists | `neri.menu` | `ui.menu` |
 | Double taps, long presses and swipes on the player page and the lyrics, dragging the cover | `neri.gesture` | `ui.gesture` |
 | Open the player, the cover in full screen, the lyrics or the queue after a tap | `neri.ui.show` | None |
 | Ask a question, or show a list, choices or a form after a tap, with a picture or an icon, in the middle or from the bottom | `neri.ui.dialog` | `ui.dialog` |
@@ -137,6 +150,8 @@ The mods that come with the app are written with the same API, and [their source
 | Show the progress of longer work, which the user can cancel at any time | `neri.ui.progress` | `ui.dialog` |
 | Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
 | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |
+| Replace Home with a page of your own, or change the order of its parts and hide some | `neri.ui.home`, `neri.ui.homeSections`, see [Taking over Home](./home_EN.md) | `ui.home` |
+| Put a block of your own on Home, in Library, on a playlist or in the player, and buttons in the title bars of detail pages and the player | `neri.ui.card`, `neri.ui.button`, see [Inside the app's own pages](./places_EN.md) | `ui.bar`, cards also `ui.page` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate: clicks, a heartbeat, a build-up, your own sequence or a curve | `neri.ui.vibrate`, see the [guide](./guide_EN.md#vibration) | `ui.vibrate` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |

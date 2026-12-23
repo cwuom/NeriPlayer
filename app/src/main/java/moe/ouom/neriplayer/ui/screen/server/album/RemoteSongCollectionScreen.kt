@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
@@ -86,7 +87,13 @@ internal class RemoteSongCollection(
     /** 这个列表能改时不为空，多选以后可以移出。用户确认了才调用 `onAgreed` 退出多选 */
     val onRemove: ((songs: List<SongItem>, onAgreed: () -> Unit) -> Unit)? = null,
     /** 模组整理歌单时看到的来源和标识 */
-    val shown: ShownPlaylist = ShownPlaylist("server", key, title)
+    val shown: ShownPlaylist = ShownPlaylist("server", key, title),
+    /** 顶栏上菜单前面的按钮，例如收藏 */
+    val actions: @Composable () -> Unit = {},
+    /** 接在菜单最后的几项，点了以后先调用 `close` */
+    val menu: @Composable (close: () -> Unit) -> Unit = {},
+    /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
+    val subject: ModSubject.Collection? = null
 )
 
 @Composable
@@ -200,7 +207,7 @@ internal fun RemoteSongCollectionScreen(
             key = location, headerKey = "header:$location", title = collection.title,
             coverUrl = collection.coverUrl,
             subtitle = listOfNotNull(collection.subtitle.ifBlank { null }, albumSummary).joinToString(" · "),
-            offlineMode = offlineMode, hasCustomBackground = background != null
+            offlineMode = offlineMode, hasCustomBackground = background != null, subject = collection.subject
         ),
         search = PlaylistModernDetailSearch(
             showSearch, { showSearch = it }, query,
@@ -212,10 +219,12 @@ internal fun RemoteSongCollectionScreen(
         onExitSelection = ::exitSelection,
         onLocatePlaying = if (playingIndex >= 0) ::locatePlaying else null,
         normalActions = {
+            collection.actions()
             ServerAlbumCollectionMenu(
                 canUseSongs = allSongs.isNotEmpty(), refreshing = collection.loading,
                 onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = allSongs },
-                onRefresh = collection.onRefresh, onDownloads = { showDownloads = true }
+                onRefresh = collection.onRefresh, onDownloads = { showDownloads = true },
+                more = collection.menu
             )
         },
         selectionActions = {
@@ -230,7 +239,7 @@ internal fun RemoteSongCollectionScreen(
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }
+                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs }
             )
         },
         beforeList = {

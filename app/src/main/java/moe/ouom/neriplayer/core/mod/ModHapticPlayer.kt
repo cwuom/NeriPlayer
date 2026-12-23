@@ -145,31 +145,32 @@ internal class ModHapticPlayer(
         return curve.build()
     }
 
-    /** 调不了强弱的马达只在比较强的那一段震 */
-    private fun Vibrator.wave(steps: List<Float>): VibrationEffect {
-        val peak = steps.max()
-        val levels = steps.map { step ->
-            if (hasAmplitudeControl()) (step * MAX_AMPLITUDE).roundToInt() else if (step >= peak * PLAIN_FROM) VibrationEffect.DEFAULT_AMPLITUDE else 0
-        }
-        return VibrationEffect.createWaveform(LongArray(levels.size) { HAPTIC_STEP_MILLIS }, levels.toIntArray(), NO_REPEAT)
-    }
+    private fun Vibrator.wave(steps: List<Float>): VibrationEffect =
+        VibrationEffect.createWaveform(LongArray(steps.size) { HAPTIC_STEP_MILLIS }, levels(steps, hasAmplitudeControl()), NO_REPEAT)
 
-    private companion object {
-        const val NO_REPEAT = -1
-        const val MAX_AMPLITUDE = 255
+    internal companion object {
+        /** 调不了强弱的马达只在比较强的那一段震，一直是 0 的曲线从头到尾都不震 */
+        fun levels(steps: List<Float>, adjustable: Boolean): IntArray {
+            if (adjustable) return IntArray(steps.size) { (steps[it] * MAX_AMPLITUDE).roundToInt() }
+            val from = steps.max() * PLAIN_FROM
+            return IntArray(steps.size) { if (steps[it] > 0f && steps[it] >= from) VibrationEffect.DEFAULT_AMPLITUDE else 0 }
+        }
+
+        private const val NO_REPEAT = -1
+        private const val MAX_AMPLITUDE = 255
 
         /** 系统里有这一种，只是没有给它起公开的名字 */
-        const val EFFECT_THUD = 3
-        const val THUD_FROM = 0.75f
-        const val TICK_UNTIL = 0.45f
-        const val CLICK_UNTIL = 0.8f
-        const val PLAIN_FROM = 0.35f
+        private const val EFFECT_THUD = 3
+        private const val THUD_FROM = 0.75f
+        private const val TICK_UNTIL = 0.45f
+        private const val CLICK_UNTIL = 0.8f
+        private const val PLAIN_FROM = 0.35f
 
         /** 拼接时最强的点击就是 heavy，普通的轻一些 */
-        const val CLICK_SCALE = 0.7f
+        private const val CLICK_SCALE = 0.7f
 
         @SuppressLint("InlinedApi")
-        val primitives = mapOf(
+        private val primitives = mapOf(
             HapticFeel.Tick to Composition.PRIMITIVE_TICK, HapticFeel.Soft to Composition.PRIMITIVE_LOW_TICK,
             HapticFeel.Click to Composition.PRIMITIVE_CLICK, HapticFeel.Heavy to Composition.PRIMITIVE_CLICK,
             HapticFeel.Thud to Composition.PRIMITIVE_THUD, HapticFeel.Spin to Composition.PRIMITIVE_SPIN,

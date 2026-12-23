@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainResponseFrequenciesHz
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.data.model.playback.chain.AudioNode
 import moe.ouom.neriplayer.data.model.playback.chain.responseDb
 import moe.ouom.neriplayer.data.model.playback.chain.shapesTone
@@ -45,9 +47,14 @@ data class ModSoundStatus(val reason: String?, val cpuPercent: Float = 0f, val r
 class ModSound internal constructor(
     private val mods: StateFlow<List<InstalledMod>>, scope: CoroutineScope, private val output: ModSoundOutput
 ) {
-    private class Tuned(val at: Long, val nodes: Map<String, Map<String, Float>>)
+    /** [run] 是脚本的哪一次运行，[activatedAt] 是模组的哪一次启用，都对得上时才算数 */
+    private class Tuned(val run: Long, val at: Long, val activatedAt: Long, val nodes: Map<String, Map<String, Float>>)
 
     private val tuned = MutableStateFlow(emptyMap<String, Tuned>())
+
+    init {
+        scope.launch { mods.collect { forget() } }
+    }
 
     /** 只在真的有变化时才换一份，播放器收到新的就会跟上 */
     val plan: StateFlow<ModSoundPlan> = combine(mods, tuned) { mods, tuned -> partsOf(mods, tuned) }
@@ -63,8 +70,16 @@ class ModSound internal constructor(
             // 播放器只有一份总的状态，说的是正在运行的那些模组
             !mod.running -> ModSoundStatus(AudioChainReason.NONE.id)
             modId in plan.value.left -> ModSoundStatus(FULL)
-            else -> output.status().let { ModSoundStatus(it.reason?.id, it.cpuPercent, it.reductionDb) }
+            else -> output.status().let { ModSoundStatus(reasonFor(modId, it), it.cpuPercent, it.reductionDb) }
         }
+    }
+
+    /** 播放器装着的不一定已经是最新的一份，要看这个模组在不在里面 */
+    private fun reasonFor(modId: String, status: AudioChainStatus): String? = when {
+        status.reason != null -> status.reason?.id
+        modId in status.left -> FULL
+        modId in status.heard -> null
+        else -> AudioChainReason.STARTING.id
     }
 
     /** 给模组和开发者看的说明：现在怎么样、每个环节实际用的数字，[response] 为真时再算出频率响应 */
@@ -75,7 +90,7 @@ class ModSound internal constructor(
         put("cpu", status.cpuPercent)
         put("reduction", status.reductionDb)
         val part = mods.value.firstOrNull { it.id == modId }?.let {
-            ModSoundPart(modId, it.contributions.audio, tuned.value[modId]?.nodes.orEmpty())
+            ModSoundPart(modId, it.contributions.audio, tunedOf(it, tuned.value))
         }
         val nodes = part?.nodes.orEmpty()
         putJsonArray("nodes") { nodes.forEach { node -> addJsonObject { describe(node) } } }
@@ -86,26 +101,38 @@ class ModSound internal constructor(
         }
     }
 
-    /** [at] 越晚的越算数，几次请求可能不按顺序到。差得太多说明手机的时间往回调过，照样收下 */
-    internal fun tune(modId: String, at: Long, nodes: Map<String, Map<String, Float>>) = tuned.update { all ->
-        val last = all[modId]?.at ?: Long.MIN_VALUE
-        if (at <= last && last - at < REORDER_MILLIS) all else all + (modId to Tuned(at, nodes))
+    /** 几次请求可能不按顺序到，同一次运行里 [at] 大的算数 */
+    internal fun tune(mod: InstalledMod, run: Long, at: Long, nodes: Map<String, Map<String, Float>>) {
+        tuned.update { all ->
+            val last = all[mod.id]?.takeIf { it.run == run && it.activatedAt == mod.activatedAt }
+            if (last != null && at <= last.at) all else all + (mod.id to Tuned(run, at, mod.activatedAt, nodes))
+        }
+        // 路上权限可能刚被收回
+        forget()
+    }
+
+    /** 停用或者收回权限以后临时改过的作废，再打开时从声明的样子开始 */
+    private fun forget() = tuned.update { all ->
+        val allowed = mods.value.filter(ModSoundPart::allowed).mapTo(HashSet(), InstalledMod::id)
+        if (allowed.containsAll(all.keys)) all else all.filterKeys(allowed::contains)
     }
 
     private fun partsOf(mods: List<InstalledMod>, tuned: Map<String, Tuned>): List<ModSoundPart> =
-        mods.sortedBy(InstalledMod::activatedAt).mapNotNull { ModSoundPart.of(it, tuned[it.id]?.nodes.orEmpty()) }
+        mods.sortedBy(InstalledMod::activatedAt).mapNotNull { ModSoundPart.of(it, tunedOf(it, tuned)) }
+
+    private fun tunedOf(mod: InstalledMod, tuned: Map<String, Tuned>): Map<String, Map<String, Float>> =
+        tuned[mod.id]?.takeIf { it.activatedAt == mod.activatedAt }?.nodes.orEmpty()
 
     private companion object {
         const val PERMISSION = "permission"
         const val FULL = "full"
-        const val REORDER_MILLIS = 60_000L
     }
 }
 
 internal class SoundOperations(private val sound: () -> ModSound) {
     val all = mapOf(
         "audio.set" to Operation(ModPermission.AudioEffects) { mod, input ->
-            done { sound().tune(mod.id, input.whole("at"), valuesOf((input as? JsonObject)?.get("nodes"))) }
+            done { sound().tune(mod, input.whole("run"), input.whole("at"), valuesOf((input as? JsonObject)?.get("nodes"))) }
         },
         // 没有权限也可以问，答案就是没有权限
         "audio.state" to Operation(null) { mod, _ -> sound().describe(mod.id) }

@@ -11,6 +11,7 @@ neri.has
 neri.on
 neri.hook
 neri.source
+neri.source.refused
 neri.menu
 neri.gesture
 neri.http
@@ -35,6 +36,7 @@ neri.account.state
 neri.account.renew
 neri.account.use
 neri.account.expired
+neri.account.update
 neri.platform
 neri.platform.list
 neri.platform.playlists
@@ -136,6 +138,9 @@ neri.ui.page
 neri.ui.openPage
 neri.ui.button
 neri.ui.tab
+neri.ui.home
+neri.ui.homeSections
+neri.ui.card
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -205,11 +210,27 @@ feature source.explore
 feature source.create
 feature source.add
 feature source.remove
+feature source.rename
+feature source.delete
+feature source.like
+feature source.liked
+feature source.save
+feature source.savedAlbums
+feature source.savedArtists
+feature source.comments
+feature source.comment
+feature source.likeComment
+feature source.link
+feature source.open
+feature source.similar
+feature source.radio
+feature source.played
 feature source.login
 feature source.login.qr
 feature source.login.web
 feature source.login.refresh
 feature account.renew
+feature account.update
 feature platform
 feature songs.closest
 feature every
@@ -257,6 +278,10 @@ feature ui.show
 feature ui.page
 feature ui.button
 feature ui.tab
+feature ui.home
+feature ui.homeSections
+feature ui.card
+feature menu.targets
 feature audio.chain
 feature audio.gain
 feature audio.peak
@@ -278,6 +303,9 @@ feature audio.balance
 feature audio.pan
 feature audio.channels
 feature audio.crossfeed
+feature playback.limited
+feature source.refused
+feature source.qualities
 
 permission network
 permission network.lan
@@ -319,6 +347,7 @@ permission history.modify
 permission ui.gesture
 permission ui.page
 permission ui.bar
+permission ui.home
 
 setting switch
 setting select

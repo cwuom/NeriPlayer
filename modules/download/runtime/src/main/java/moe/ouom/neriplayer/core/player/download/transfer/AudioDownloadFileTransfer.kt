@@ -146,7 +146,8 @@ internal class AudioDownloadFileTransfer(
             resumedBytes > 0L &&
             AudioDownloadTransferPolicy.shouldDiscardWorkingFileForResume(
                 request.url.toString(),
-                resumeFingerprint
+                resumeFingerprint,
+                request.contentId
             )
         ) {
             AudioDownloadLog.d("续传来源链接已变化，丢弃旧临时文件: ${destFile.name}")
@@ -162,7 +163,7 @@ internal class AudioDownloadFileTransfer(
             resumedBytes = 0L
         } else if (
             resumedBytes > 0L &&
-            AudioDownloadTransferPolicy.resolveResumeValidatorHeader(resumeFingerprint).isNullOrBlank()
+            !AudioDownloadTransferPolicy.hasResumeValidator(request.url.toString(), resumeFingerprint, request.contentId)
         ) {
             AudioDownloadLog.d("续传缺少 If-Range 校验符，回退整文件重下: ${destFile.name}")
             resumedBytes = 0L
@@ -245,7 +246,7 @@ internal class AudioDownloadFileTransfer(
             throw DownloadRangeRestartRequiredException()
         }
         if (!response.isSuccessful) {
-            throw IllegalStateException("HTTP ${response.code}")
+            throw ChunkRequestIOException(response.code, "HTTP ${response.code}")
         }
 
         val appending = resumedBytes > 0L && response.code == 206
@@ -279,7 +280,8 @@ internal class AudioDownloadFileTransfer(
                 !AudioDownloadTransferPolicy.isResumeResponseCompatible(
                     resumeFingerprint,
                     responseHeaders,
-                    range.total
+                    range.total,
+                    request.contentId
                 )
             ) {
                 hooks.withWorkingFileMutation(
@@ -332,7 +334,8 @@ internal class AudioDownloadFileTransfer(
                 destFile = destFile,
                 requestUrl = request.url.toString(),
                 headers = responseHeaders,
-                expectedContentLength = total.takeIf { it > 0L }
+                expectedContentLength = total.takeIf { it > 0L },
+                contentId = request.contentId
             )
         }
         val source = response.body.source()

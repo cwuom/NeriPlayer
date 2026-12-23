@@ -210,7 +210,8 @@ class ScriptCompletionTest {
         val names = listOf(
             "Song", "SongInput", "PlaylistInput", "Stream", "Lyrics", "LoginField", "Source", "PlayerState", "RequestOptions", "Response",
             "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished",
-            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task"
+            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task",
+            "AlbumInput", "ArtistInput", "SourceTarget", "CommentInput", "AccountCard"
         )
         for (name in names) {
             val body = types.substringAfter("  interface $name {\n").substringBefore("\n  }")

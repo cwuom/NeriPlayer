@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">接管首页</string>
+    <string name="mod_permission_home_desc">可以把首页整个换成它自己的页面，或者调整首页各部分的先后、藏起其中几个。你随时可以换回应用自己的首页</string>
+    <string name="mod_home_title">来自模组的首页</string>
+    <string name="mod_home_replaced">%1$s 把首页换成了自己的页面。下面的设置都保留着，换回应用自己的首页后就能继续用</string>
+    <string name="mod_home_arranged">首页各部分的先后由 %1$s 决定，它也可以藏起其中几个。你在下面关掉的部分不会再出现</string>
+    <string name="mod_home_free">现在用的是应用自己的首页。选择一个模组，就把首页交给它</string>
+    <string name="mod_home_own">用回应用自己的首页</string>
+    <string name="mod_home_returned">已经换回应用自己的首页。想再用模组的，可以到设置的“%1$s”里选择</string>
+    <string name="mod_home_failed">%1$s 没能载入首页</string>
+    <string name="mod_home_from">首页来自 %1$s</string>
+    <string name="mod_home_settings">首页设置</string>
+    <string name="mod_home_settings_of">%1$s 的设置</string>
+    <string name="mod_trace_home_sections">查看首页有哪些部分</string>
+</resources>

@@ -210,6 +210,8 @@ With `page` the app handles the tap and does not have to start the script first.
 
 At most two buttons of mods are visible in one place. More go into a menu, so the app's own buttons are never pushed out. `neri.ui.button` returns a function that removes the button.
 
+Playlist, album and artist pages and the player take buttons too, and a tap knows which one it is about. See [Inside the app's own pages](./places_EN.md#2-buttons-on-detail-pages-and-the-player).
+
 Buttons are part of the stored state and appear at startup without running the mod. Each time the script starts again its outermost code runs once more, so set a badge from what you stored, not only in an event.
 
 ## 8. Tabs in Library and Explore
@@ -220,6 +222,10 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 ```
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
+
+A page can also take the place of Home with `neri.ui.home`, see [Taking over Home](./home_EN.md).
+
+To put a block of content on Home, on a playlist and in similar places, use a [card](./places_EN.md#1-cards).
 
 ## 9. Trying it out
 

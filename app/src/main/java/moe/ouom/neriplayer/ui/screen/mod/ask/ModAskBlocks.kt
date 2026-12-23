@@ -110,10 +110,15 @@ private fun ModAskPhaseMessage(phase: ModAskPhase, view: ModPageViewModel, state
     else -> ModAskWaiting()
 }
 
-/** 量好宽度再画内容块。变高变矮时有过渡，放歌的提示盖在最下面 */
+/**
+ * 量好宽度再画内容块，放歌的提示盖在最下面。面板变高变矮时有过渡
+ *
+ * 居中的弹窗没有：它的窗口跟着内容的大小走，系统会照着正在变的高度再量一遍，过渡的终点一直在变，永远停不下来
+ */
 @Composable
 internal fun ModAskPageBox(state: ModAskState, page: ModAskPage, list: LazyListState, content: @Composable (ModAskScene) -> Unit) = BoxWithConstraints(
-    Modifier.fillMaxWidth().animateContentSize(NeriMotion.smooth()), contentAlignment = Alignment.BottomCenter
+    Modifier.fillMaxWidth().then(if (state.dialog.style == ModDialogStyle.Sheet) Modifier.animateContentSize(NeriMotion.smooth()) else Modifier),
+    contentAlignment = Alignment.BottomCenter
 ) {
     val snackbar = remember { SnackbarHostState() }
     val player = LocalPageSongPlayer.current
