@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -190,10 +191,10 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val ready = shader ?: return null
-    // 页面停在后面时不再动，但还看得见，也还会重画
-    DisposableEffect(ready) {
+    // 页面停在后面时不再动，但还看得见，也还会重画。完全看不见了才算没在用
+    LifecycleStartEffect(ready) {
         ModCrashWatch.enter(ModWork.Shader, effect.modId)
-        onDispose { ModCrashWatch.leave(ModWork.Shader, effect.modId) }
+        onStopOrDispose { ModCrashWatch.leave(ModWork.Shader, effect.modId) }
     }
     SideEffect {
         ready.update(effect.effect)
