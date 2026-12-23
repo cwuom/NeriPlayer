@@ -144,6 +144,18 @@ class ModPlaceRulesTest {
     }
 
     @Test
+    fun theNextSongDoesNotLoseItsCards() {
+        val desk = ModCardDesk()
+        val link = ModPageLink("a.b", ModPageTarget("report"))
+        val before = List(6) { index -> desk.of("before$index") { link }.also(desk::hold) }
+        val next = List(6) { index -> desk.of("next$index") { link } }
+        before.forEach(desk::release)
+        next.forEach(desk::hold)
+        assertEquals(next, List(6) { index -> desk.of("next$index") { error("it was just made") } })
+        assertEquals(6 + ModCardDesk.MAX_IDLE, desk.size)
+    }
+
+    @Test
     fun anEmptyCardOnHomeLeavesNoGap() {
         assertEquals(12.dp, homeGridTop(12.dp, 10.dp, hasCards = false))
         assertEquals(2.dp, homeGridTop(12.dp, 10.dp, hasCards = true))

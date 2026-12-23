@@ -26,6 +26,9 @@ internal object ModCardPlaces {
 internal class KeptCard(val link: ModPageLink) : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
     internal var users = 0
+
+    /** 刚建好、还没画出来的不算没人看。换歌时旧的先放手，不能把新的一起收走 */
+    internal var seen = false
 }
 
 /**
@@ -43,11 +46,12 @@ internal class ModCardDesk : ViewModel() {
 
     fun hold(card: KeptCard) {
         card.users++
+        card.seen = true
     }
 
     fun release(card: KeptCard) {
         card.users--
-        val idle = kept.entries.filter { it.value.users == 0 }
+        val idle = kept.entries.filter { it.value.seen && it.value.users == 0 }
         idle.take((idle.size - MAX_IDLE).coerceAtLeast(0)).forEach { (key, one) ->
             kept.remove(key)
             one.viewModelStore.clear()
