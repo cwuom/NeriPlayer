@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.lyrics
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -73,5 +74,28 @@ class LyricsPageLayoutTest {
         assertEquals(LyricsSecondaryLineMode.NONE, state.mode)
         testScheduler.advanceUntilIdle()
         assertEquals(LyricsSecondaryLineMode.TRANSLATION, state.mode)
+    }
+
+    @Test
+    fun `a line picked after the song changed is not overwritten by the slower save of the previous song`() = runTest {
+        val saved = mutableStateOf(LyricsSecondaryLineMode.TRANSLATION)
+        val gate = CompletableDeferred<Unit>()
+        val writeMutex = Mutex()
+        val previousSong = LyricsSecondaryLineState(saved, true, true, this, writeMutex) {
+            gate.await()
+            saved.value = it
+        }
+        previousSong.selectNext()
+        runCurrent()
+        val currentSong = LyricsSecondaryLineState(saved, true, hasPhonetic = false, scope = this, writeMutex = writeMutex) {
+            saved.value = it
+        }
+        currentSong.selectNext()
+        runCurrent()
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(LyricsSecondaryLineMode.NONE, saved.value)
+        assertEquals(LyricsSecondaryLineMode.NONE, currentSong.mode)
     }
 }
