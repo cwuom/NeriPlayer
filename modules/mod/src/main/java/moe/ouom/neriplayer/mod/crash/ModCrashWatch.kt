@@ -143,7 +143,7 @@ object ModCrashWatch {
 
     /** 用户看过上次的崩溃了，去掉那时的记录。模组系统可能已经启动，这次写过的话，磁盘上就是这次的，要留着 */
     internal fun forgetLast(directory: File) = synchronized(gate) {
-        if (files == null || behind == null) ModCrashFiles(directory).clues = null
+        if (files?.directory != directory || behind == null) ModCrashFiles(directory).clues = null
     }
 
     /** 应用马上要因为 [error] 退出了 */
