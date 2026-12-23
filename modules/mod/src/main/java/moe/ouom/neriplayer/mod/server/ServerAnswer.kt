@@ -13,7 +13,8 @@ internal class ServerAnswer(
     val status: Int, val type: String?, val headers: Map<String, String>, val body: ByteArray, val stream: String?, val first: String?
 ) {
     companion object {
-        private const val MAX_BYTES = 8 * 1024 * 1024
+        /** 二进制内容要先写成 base64 才能从脚本那边传过来，长出三分之一以后也要装得进一条消息 */
+        private const val MAX_BYTES = 5 * 1024 * 1024
         private const val MAX_HEADERS = 32
         private const val MAX_HEADER_CHARS = 2_048
         private val NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")

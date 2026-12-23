@@ -144,6 +144,16 @@ class ModHookTest {
     }
 
     @Test
+    fun theNextModStillFindsThePlayingSongTheFirstOneLeftOut() = runBlocking {
+        install("neri.hook('queue.transform', ({ songs, index }) => songs.filter((_, at) => at !== index))", "playback.modify", id = "a.first")
+        install(
+            "neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...songs.filter((song) => song.title > songs[index].title)])",
+            "playback.modify", id = "b.second"
+        )
+        assertEquals(listOf("b", "c"), playback.arrange(songs("a", "b", "c"), 1).map(SongItem::name))
+    }
+
+    @Test
     fun detailsAreCorrectedButNeverTheUsersOwn() = runBlocking {
         assertSame(song, playback.details(song))
         install(

@@ -89,6 +89,26 @@ class ModServersTest {
     }
 
     @Test
+    fun anAnswerThatIsTooLargeFailsAloneAndTheModKeepsRunning() = runBlocking {
+        open(
+            """
+            'GET /most': () => ({ bytes: new Uint8Array(5 * 1024 * 1024) }),
+            'GET /more': () => ({ bytes: new Uint8Array(5 * 1024 * 1024 + 1) }),
+            'GET /far': () => 'a'.repeat(9 * 1024 * 1024),
+            'POST /ask': async () => { await neri.storage.set('note', 'a'.repeat(9 * 1024 * 1024)) },
+            'GET /small': () => 'still here',
+            """
+        )
+        send("/most").use { assertEquals(5L * 1024 * 1024, it.body.bytes().size.toLong()) }
+        listOf("/more", "/far").forEach { path -> assertEquals(path, 500, send(path).use { it.code }) }
+        assertEquals(500, send("/ask") { post("".toRequestBody()) }.use { it.code })
+        val log = harness.log(ID)
+        assertTrue(log, "GET /more failed: the answer is larger than 5 MB" in log)
+        listOf("GET /far", "POST /ask").forEach { assertTrue(log, "$it failed: this is too much at once, at most 8 MB of JSON" in log) }
+        assertEquals("200 still here", answer("/small"))
+    }
+
+    @Test
     fun theKeyIsNeededAndTheScriptNeverSeesIt() = runBlocking {
         open("'GET /': ({ headers, query }) => ({ json: { headers: Object.keys(headers), query } })")
         assertEquals(401, send("/", key = null).use { it.code })
