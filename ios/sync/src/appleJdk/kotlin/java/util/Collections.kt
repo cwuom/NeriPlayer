@@ -182,6 +182,14 @@ class UUID private constructor(private val value: kotlin.uuid.Uuid) {
     companion object {
         fun randomUUID(): UUID = UUID(kotlin.uuid.Uuid.random())
         fun fromString(text: String): UUID = UUID(kotlin.uuid.Uuid.parseHexDash(text))
+
+        /** 第 3 版：同样的内容永远得到同一个编号 */
+        fun nameUUIDFromBytes(name: ByteArray): UUID {
+            val hash = java.security.MessageDigest.getInstance("MD5").digest(name)
+            hash[6] = (hash[6].toInt() and 0x0f or 0x30).toByte()
+            hash[8] = (hash[8].toInt() and 0x3f or 0x80).toByte()
+            return UUID(kotlin.uuid.Uuid.fromByteArray(hash))
+        }
     }
 }
 

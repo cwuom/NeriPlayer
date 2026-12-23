@@ -47,7 +47,7 @@ struct QueueView: View {
         .alert("清空播放列表？", isPresented: $asksToClear) {
             Button("全部清空", role: .destructive) { app.core.player.clear() }
             Button("取消", role: .cancel) {}
-        } message: { Text(app.together.isActive ? "一起听的时候会留下正在放的这一首。歌单里的歌不受影响。" : "正在放的也会停下。歌单里的歌不受影响。") }
+        } message: { Text(app.isListeningTogether ? "一起听的时候会留下正在放的这一首。歌单里的歌不受影响。" : "正在放的也会停下。歌单里的歌不受影响。") }
         .alert("跳到第几首", isPresented: $isAskingNumber) {
             TextField("1–\(player.queue.count)", text: $wantedNumber).keyboardType(.numberPad)
             Button("跳过去", action: jumpToNumber)

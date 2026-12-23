@@ -40,6 +40,7 @@ final class AppModel {
     @ObservationIgnored let sound: SoundModel
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
+    @ObservationIgnored let lan: LanModel
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored let wallpaper = Wallpaper()
@@ -116,6 +117,7 @@ final class AppModel {
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
+        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
         wallpaper.load(blur: settings.look.wallpaperBlur)
         observe()
         MXMetricManager.shared.add(CrashReceiver.shared)
@@ -241,6 +243,8 @@ final class AppModel {
             self?.show("现在不能出声，可能正在通话", symbol: "speaker.slash")
         }
         together.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
+        lan.onNotice = { [weak self] text, symbol in self?.show(text, symbol: symbol) }
+        lan.onLyricsChanged = { [weak self] in self?.lyrics.roomLyricsChanged() }
         downloads.onFailures = { [weak self] failures in
             if failures.count == 1, let only = failures.first {
                 self?.show("《\(only.song.title)》没下成：\(String(localized: only.kind.downloadText))", symbol: "exclamationmark.triangle")
@@ -401,7 +405,7 @@ final class AppModel {
             core.heartbeat.stop()
         } else if !player.isShuffled {
             core.player.toggleShuffle()
-        } else if accounts.netease != nil, !together.isActive, core.heartbeat.canStartFrom(song: player.song) {
+        } else if accounts.netease != nil, !isListeningTogether, core.heartbeat.canStartFrom(song: player.song) {
             Task {
                 do {
                     try await core.heartbeat.start()
@@ -513,6 +517,9 @@ final class AppModel {
 
     // MARK: 歌曲操作
 
+    /// 在云端或局域网的房间里
+    var isListeningTogether: Bool { together.isActive || lan.isActive }
+
     func isFavorite(_ song: Song) -> Bool { favorites.contains(song.key) }
 
     func toggleFavorite(_ song: Song) {
@@ -542,7 +549,7 @@ final class AppModel {
     }
 
     func roam(_ mode: NeteaseRoamingMode) {
-        guard !together.isActive else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
         perform { try await self.core.roaming.start(mode: mode) }
     }
 

@@ -108,7 +108,7 @@ struct SettingEntry: Identifiable {
         .init("均衡器", .sound), .init("耳机校正", .sound), .init("音量平衡", .sound),
         .init("歌词翻译", .lyrics), .init("歌词大小", .lyrics), .init("歌名位置显示歌词", .lyrics), .init("锁屏和灵动岛歌词", .lyrics), .init("看歌词时屏幕常亮", .lyrics), .init("歌词来源", .lyrics), .init("默认提前显示", .lyrics),
         .init("情绪优先用本机分析", .recommend), .init("不喜欢名单", .dislikes, in: SettingsPage.recommend.title),
-        .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together),
+        .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together), .init("同一个 Wi-Fi 一起听", .together), .init("微调这台设备的快慢", .together),
         .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
         .init("把歌名、歌词和封面写进文件", .storage), .init("缓存上限", .storage), .init("清除缓存", .storage),
         .init("网易云歌曲收藏同步", .reporting), .init("网易云歌单收藏同步", .reporting),

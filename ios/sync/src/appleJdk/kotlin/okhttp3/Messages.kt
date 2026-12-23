@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import moe.ouom.neriplayer.kmp.jdk.inputStream
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.Buffer
 import okio.BufferedSource
@@ -68,19 +69,27 @@ class Request internal constructor(val url: HttpUrl, val method: String, interna
 
         fun build(): Request = Request(checkNotNull(url) { "url == null" }, method, headers.toList(), body)
     }
+
+    fun newBuilder(): Builder = Builder().url(url).method(method, body).also { builder -> headers.forEach { (name, value) -> builder.header(name, value) } }
 }
 
-class ResponseBody internal constructor(private val bytes: ByteArray, private val length: Long, private val type: String?) : Closeable {
-    private val buffer = Buffer().write(bytes)
-
+class ResponseBody internal constructor(private val content: BufferedSource, private val length: Long, private val type: String?) : Closeable {
     fun contentLength(): Long = length
     fun contentType(): MediaType? = type?.let { with(MediaType) { it.toMediaType() } }
-    fun source(): BufferedSource = buffer
-    fun string(): String = buffer.readUtf8()
-    fun bytes(): ByteArray = buffer.readByteArray()
-    fun byteStream(): java.io.InputStream = java.io.ByteArrayInputStream(bytes())
-    override fun close() = Unit
+    fun source(): BufferedSource = content
+    fun string(): String = content.readUtf8()
+    fun bytes(): ByteArray = content.readByteArray()
+    fun byteStream(): java.io.InputStream = content.inputStream()
+    override fun close() = content.close()
+
+    companion object {
+        fun String.toResponseBody(contentType: MediaType? = null): ResponseBody =
+            encodeToByteArray().let { ResponseBody(Buffer().write(it), it.size.toLong(), contentType?.toString()) }
+        fun BufferedSource.asResponseBody(contentType: MediaType? = null, contentLength: Long = -1L): ResponseBody = ResponseBody(this, contentLength, contentType?.toString())
+    }
 }
+
+enum class Protocol { HTTP_1_1 }
 
 class Response internal constructor(val request: Request, val code: Int, internal val headers: Map<String, String>, val body: ResponseBody) : Closeable {
     val isSuccessful: Boolean get() = code in 200..299
@@ -94,10 +103,20 @@ class Response internal constructor(val request: Request, val code: Int, interna
     fun newBuilder(): Builder = Builder(this)
     override fun close() = body.close()
 
-    class Builder internal constructor(private val response: Response) {
-        private var code = response.code
+    class Builder internal constructor(response: Response?) {
+        constructor() : this(null)
+
+        private var request = response?.request
+        private var code = response?.code ?: 200
+        private val headers = response?.headers.orEmpty().toMutableMap()
+        private var body = response?.body
+        fun request(request: Request): Builder = apply { this.request = request }
+        fun protocol(@Suppress("UNUSED_PARAMETER") protocol: Protocol): Builder = this
         fun code(code: Int): Builder = apply { this.code = code }
-        fun build(): Response = Response(response.request, code, response.headers, response.body)
+        fun message(@Suppress("UNUSED_PARAMETER") message: String): Builder = this
+        fun header(name: String, value: String): Builder = apply { headers[name] = value }
+        fun body(body: ResponseBody): Builder = apply { this.body = body }
+        fun build(): Response = Response(checkNotNull(request) { "request == null" }, code, headers, checkNotNull(body) { "body == null" })
     }
 }
 

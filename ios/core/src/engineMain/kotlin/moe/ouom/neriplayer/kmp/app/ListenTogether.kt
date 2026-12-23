@@ -109,6 +109,8 @@ class ListenTogether internal constructor(
     private val resolveOnline: suspend (Song) -> ResolvedStream,
     private val mainDispatcher: CoroutineDispatcher,
     private val isMainThread: () -> Boolean,
+    /** 要进房间了，局域网那边的先退出来 */
+    private val onJoining: suspend () -> Unit = {},
     private val onJoined: () -> Unit
 ) {
     @Serializable
@@ -119,6 +121,8 @@ class ListenTogether internal constructor(
     private val network = Network()
     private val sessions by lazy { TogetherSessions() }
     private var room: RoomPlayer? = null
+
+    internal val isActive: Boolean get() = state.value.isActive
 
     fun observe(onChange: (TogetherState) -> Unit): Subscription = Subscription(scope.launch { state.collect { onChange(it) } })
 
@@ -249,6 +253,7 @@ class ListenTogether internal constructor(
     /** 用正在放的队列开一个房间。返回 null 表示成功，否则是原因 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun create(): String? = attempt {
+        onJoining()
         val room = open()
         val saved = saved()
         val player = player.current
@@ -273,6 +278,7 @@ class ListenTogether internal constructor(
         val saved = saved()
         if (invite.hasBadServer && saved.server.isBlank()) return@attempt BAD_ADDRESS
         if (state.value.roomId == invite.roomId) return@attempt null
+        onJoining()
         val session = open().session
         if (state.value.isActive) session.leaveRoom()
         session.joinRoom(

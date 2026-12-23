@@ -8,3 +8,5 @@ internal actual fun temporaryDatabasePath(): String =
 internal actual fun testEnvironment(name: String): String? = System.getenv(name)
 
 internal actual fun currentThreadId(): Long = Thread.currentThread().threadId()
+
+internal actual fun keepRoomsPrivate() = Unit

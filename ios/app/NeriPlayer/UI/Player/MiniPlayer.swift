@@ -19,7 +19,7 @@ struct MiniPlayer: View {
                             .font(.subheadline.weight(.semibold))
                         if let artist = player.song?.artist, !artist.isEmpty {
                             HStack(spacing: 4) {
-                                if app.together.isActive { Image(systemName: "person.2.fill").accessibilityLabel("一起听") }
+                                if app.isListeningTogether { Image(systemName: "person.2.fill").accessibilityLabel("一起听") }
                                 Text(artist)
                             }
                             .font(.caption)
@@ -44,6 +44,7 @@ struct MiniPlayer: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.pressable)
+            .disabled(!app.lan.state.canPlayPause)
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             if !isCompact {
                 Button { player.next() } label: {

@@ -192,6 +192,14 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         onBlocked?()
     }
 
+    /// 局域网一起听有自己的播放器，声音的使用权仍由这里统一管。通话中拿不到
+    func claimSession() async -> Bool {
+        if isSessionActive { return true }
+        let isGranted = await Task.detached(priority: .userInitiated) { (try? AVAudioSession.sharedInstance().setActive(true)) != nil }.value
+        isSessionActive = isGranted
+        return isGranted
+    }
+
     private func observeSystemEvents() {
         let center = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
@@ -234,7 +242,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
             controller.onInterrupted()
         } else if type == .ended, pausedByInterruption {
             pausedByInterruption = false
-            if options.contains(.shouldResume) { controller.resume() }
+            if options.contains(.shouldResume) { controller.resumeAfterInterruption() }
         }
     }
 
@@ -252,7 +260,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     }
 }
 
-extension StreamSource {
+nonisolated extension StreamSource {
     init(_ stream: ResolvedStream, url: URL) {
         self.init(
             key: stream.cacheKey, url: url, headers: stream.headers,

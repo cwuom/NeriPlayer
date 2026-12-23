@@ -64,5 +64,5 @@ kotlin {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("NERI_SYNC_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
+    environment("NERI_TEST_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
 }
