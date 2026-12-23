@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">Tìm nghệ sĩ</string>
     <string name="server_tab_playlists">Danh sách phát</string>
     <string name="server_tab_favorites">Yêu thích</string>
+    <string name="server_tab_genres">Thể loại</string>
+    <string name="server_search_genres_hint">Tìm thể loại</string>
+    <string name="server_similar_play">Phát bài hát tương tự</string>
+    <string name="server_similar_empty">Máy chủ không có bài hát tương tự</string>
+    <string name="server_artist_top_songs">Bài hát nổi bật</string>
+    <string name="server_artist_similar">Nghệ sĩ tương tự</string>
     <string name="server_search_playlists_hint">Tìm danh sách phát</string>
     <string name="server_playlist_section">Danh sách phát trên %1$s</string>
     <string name="server_playlist_local_section">Danh sách phát trong ứng dụng</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">Mới thêm</string>
     <string name="server_explore_recent">Phát gần đây</string>
     <string name="server_explore_frequent">Phát thường xuyên</string>
+    <string name="server_explore_highest">Đánh giá cao nhất</string>
     <string name="server_explore_random">Khám phá ngẫu nhiên</string>
     <string name="server_explore_shuffle">Trộn lại</string>
     <string name="server_explore_random_desc">%1$d bài ngẫu nhiên từ máy chủ này</string>

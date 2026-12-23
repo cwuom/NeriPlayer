@@ -29,7 +29,7 @@ class SubsonicBrowseRoomStore(private val store: PlatformPlaylistCacheRoomStore)
         return ServerBrowsePage(
             albums = if (key.kind in ALBUM_KINDS) record.tracks.map { track ->
                 ServerAlbum(key.profileId, requireNotNull(track.itemKey), track.name, track.artist,
-                    track.coverUrl, track.addedAt.toInt(), playlist = key.kind == PLAYLIST_CATALOG_KIND)
+                    track.coverUrl, track.addedAt.toInt(), collectionKind(key))
             } else emptyList(),
             songs = if (key.kind in SONG_KINDS) record.tracks.map { track ->
                 val ref = ServerSongRef(key.profileId, requireNotNull(track.itemKey))
@@ -80,8 +80,17 @@ class SubsonicBrowseRoomStore(private val store: PlatformPlaylistCacheRoomStore)
 
     companion object {
         const val PLATFORM = "subsonic"
-        private val ALBUM_KINDS = setOf("albums", "catalog-albums", "artist", PLAYLIST_CATALOG_KIND)
-        private val SONG_KINDS = setOf("album", "songs", "catalog-songs", PLAYLIST_KIND, FAVORITE_CATALOG_KIND)
-        private val ARTIST_KINDS = setOf("artists", "catalog-artists")
+        private val ALBUM_KINDS = setOf(
+            "albums", "catalog-albums", "artist", PLAYLIST_CATALOG_KIND, GENRE_CATALOG_KIND, FAVORITE_ALBUM_CATALOG_KIND
+        )
+        private val SONG_KINDS = setOf("songs", "catalog-songs", FAVORITE_CATALOG_KIND) +
+            ServerCollectionKind.entries.map { it.browseKind }
+        private val ARTIST_KINDS = setOf("artists", "catalog-artists", FAVORITE_ARTIST_CATALOG_KIND)
+
+        private fun collectionKind(key: ServerBrowseKey): ServerCollectionKind = when (key.kind) {
+            PLAYLIST_CATALOG_KIND -> ServerCollectionKind.PLAYLIST
+            GENRE_CATALOG_KIND -> ServerCollectionKind.GENRE
+            else -> ServerCollectionKind.ALBUM
+        }
     }
 }

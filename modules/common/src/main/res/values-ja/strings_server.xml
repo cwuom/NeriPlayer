@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">アーティストを検索</string>
     <string name="server_tab_playlists">プレイリスト</string>
     <string name="server_tab_favorites">お気に入り</string>
+    <string name="server_tab_genres">ジャンル</string>
+    <string name="server_search_genres_hint">ジャンルを検索</string>
+    <string name="server_similar_play">似た曲を再生</string>
+    <string name="server_similar_empty">サーバーに似た曲の情報がありません</string>
+    <string name="server_artist_top_songs">人気の曲</string>
+    <string name="server_artist_similar">似たアーティスト</string>
     <string name="server_search_playlists_hint">プレイリストを検索</string>
     <string name="server_playlist_section">%1$s のプレイリスト</string>
     <string name="server_playlist_local_section">このアプリのプレイリスト</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">最近追加</string>
     <string name="server_explore_recent">最近の再生</string>
     <string name="server_explore_frequent">よく聴くアルバム</string>
+    <string name="server_explore_highest">高評価</string>
     <string name="server_explore_random">ランダム</string>
     <string name="server_explore_shuffle">もう一度シャッフル</string>
     <string name="server_explore_random_desc">このサーバーからランダムに%1$d曲</string>

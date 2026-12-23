@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
@@ -50,6 +51,7 @@ internal fun ServerAlbumSongMenu(
     onAddToPlaylist: () -> Unit,
     onPlayNext: () -> Unit = { PlayerManager.addToQueueNext(song) },
     onAddToQueue: () -> Unit = { PlayerManager.addToQueueEnd(song) },
+    onPlaySimilar: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -74,6 +76,7 @@ internal fun ServerAlbumSongMenu(
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null) },
                 onClick = { expanded = false; onAddToQueue() }
             )
+            if (onPlaySimilar != null) ServerSimilarSongsMenuItem { expanded = false; onPlaySimilar() }
             DropdownMenuItem(
                 text = { Text(stringResource(if (favorite) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add)) },
                 leadingIcon = { Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null) },
@@ -116,6 +119,13 @@ internal fun ServerAlbumSongMenu(
     }
     if (showRating) ServerSongRatingDialog(song, onDismiss = { showRating = false })
 }
+
+@Composable
+internal fun ServerSimilarSongsMenuItem(onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(stringResource(CoreCommonR.string.server_similar_play)) },
+    leadingIcon = { Icon(Icons.Outlined.Radio, null) },
+    onClick = onClick
+)
 
 @Composable
 internal fun ServerAlbumCollectionMenu(

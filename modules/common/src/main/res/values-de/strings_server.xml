@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">Künstler suchen</string>
     <string name="server_tab_playlists">Playlists</string>
     <string name="server_tab_favorites">Favoriten</string>
+    <string name="server_tab_genres">Genres</string>
+    <string name="server_search_genres_hint">Genres suchen</string>
+    <string name="server_similar_play">Ähnliche Titel abspielen</string>
+    <string name="server_similar_empty">Der Server kennt dazu keine ähnlichen Titel</string>
+    <string name="server_artist_top_songs">Beliebte Titel</string>
+    <string name="server_artist_similar">Ähnliche Künstler</string>
     <string name="server_search_playlists_hint">Playlists suchen</string>
     <string name="server_playlist_section">Playlists auf %1$s</string>
     <string name="server_playlist_local_section">Playlists in dieser App</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">Neu hinzugefügt</string>
     <string name="server_explore_recent">Zuletzt gespielt</string>
     <string name="server_explore_frequent">Oft gespielt</string>
+    <string name="server_explore_highest">Am besten bewertet</string>
     <string name="server_explore_random">Zufällig entdecken</string>
     <string name="server_explore_shuffle">Neu mischen</string>
     <string name="server_explore_random_desc">%1$d zufällige Songs von diesem Server</string>

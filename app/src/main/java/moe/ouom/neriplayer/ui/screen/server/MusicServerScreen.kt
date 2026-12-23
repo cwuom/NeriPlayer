@@ -115,6 +115,7 @@ fun MusicServerScreen(
     val scope = rememberCoroutineScope()
     val libraryActions = rememberServerLibraryActions(snackbar)
     val songFavorites = rememberServerSongFavorites(repository, snackbar)
+    val similarSongs = rememberServerSimilarSongs(snackbar)
     val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
     var showDownloadManager by remember { mutableStateOf(false) }
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
@@ -257,7 +258,7 @@ fun MusicServerScreen(
                             Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
                     }
                     if (!selectionMode && state.hasCategoryOption) item(key = "category-option") {
-                        ServerCategoryOption(state, libraryActions)
+                        ServerCategoryOption(state, libraryActions, vm::setCategory)
                     }
                     when (state.category) {
                         ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
@@ -279,16 +280,17 @@ fun MusicServerScreen(
                                     onClick = { PlayerManager.playPlaylist(songs, index) }, onSelect = { select(song) },
                                     onFavorite = { songFavorites.toggle(song) }, onAddToPlaylist = { exportSongs = listOf(song) },
                                     onPlayNext = { PlayerManager.addToQueueNext(song) }, onAddToQueue = { PlayerManager.addToQueueEnd(song) },
-                                    onDownload = { downloadSongs(listOf(song)) },
+                                    onDownload = { downloadSongs(listOf(song)) }, onPlaySimilar = { similarSongs.play(song) },
                                     offlineMode = offlineMode,
                                     downloadPresenceVersion = downloadPresenceVersion
                                 )
                             }
                         }
-                        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> items(state.albums, key = { "album:${it.id}" }) { album ->
+                        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+                        ServerLibraryCategory.FAVORITE_ALBUMS -> items(state.albums, key = { "album:${it.id}" }) { album ->
                             ServerAlbumRow(album, offlineMode = offlineMode) { onAlbumClick(album) }
                         }
-                        ServerLibraryCategory.ARTISTS -> items(state.artists, key = { "artist:${it.id}" }) { artist ->
+                        ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> items(state.artists, key = { "artist:${it.id}" }) { artist ->
                             ServerArtistRow(artist, offlineMode = offlineMode) { onArtistClick(artist) }
                         }
                     }
@@ -339,7 +341,8 @@ fun MusicServerEntry() {
                         CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
                             Box(Modifier.navigationBarsPadding()) {
                                 stateHolder.SaveableStateProvider(serverArtistDetailKey(selectedArtist)) {
-                                    ServerArtistDetailScreen(selectedArtist, onBack = entry::back, onAlbumClick = { entry.album = it })
+                                    ServerArtistDetailScreen(selectedArtist, onBack = entry::back, onAlbumClick = { entry.album = it },
+                                        onArtistClick = entry::openSimilar)
                                 }
                             }
                         }

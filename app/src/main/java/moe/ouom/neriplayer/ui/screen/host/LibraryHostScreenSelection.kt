@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
+import moe.ouom.neriplayer.ui.screen.server.savedServerCollectionKind
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
 import moe.ouom.neriplayer.ui.util.savedMap
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
@@ -216,7 +217,7 @@ private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedIte
     return LibrarySelectedItem.ServerAlbum(
         profileId, albumId, saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(),
         saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0,
-        saved["playlist"] == true
+        savedServerCollectionKind(saved)
     )
 }
 

@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">搜索歌手</string>
     <string name="server_tab_playlists">歌单</string>
     <string name="server_tab_favorites">喜欢</string>
+    <string name="server_tab_genres">流派</string>
+    <string name="server_search_genres_hint">搜索流派</string>
+    <string name="server_similar_play">播放相似歌曲</string>
+    <string name="server_similar_empty">服务器没有提供相似歌曲</string>
+    <string name="server_artist_top_songs">热门歌曲</string>
+    <string name="server_artist_similar">相似歌手</string>
     <string name="server_search_playlists_hint">搜索歌单</string>
     <string name="server_playlist_section">%1$s 上的歌单</string>
     <string name="server_playlist_local_section">本机歌单</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">最近添加</string>
     <string name="server_explore_recent">最近播放</string>
     <string name="server_explore_frequent">常听专辑</string>
+    <string name="server_explore_highest">评分最高</string>
     <string name="server_explore_random">随机发现</string>
     <string name="server_explore_shuffle">换一批</string>
     <string name="server_explore_random_desc">从服务器曲库随机抽取 %1$d 首单曲</string>

@@ -22,16 +22,36 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.ui.component.control.FilterChip
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverPlaceholder
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverTone
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerState
 
-/** 列表顶部的分类操作：歌单页新建歌单 */
+/** 列表顶部的分类操作：歌单页新建歌单，喜欢页在单曲、专辑、歌手之间切换 */
 @Composable
-internal fun ServerCategoryOption(state: MusicServerState, actions: ServerLibraryActions) {
+internal fun ServerCategoryOption(
+    state: MusicServerState,
+    actions: ServerLibraryActions,
+    onSelect: (ServerLibraryCategory) -> Unit
+) {
     val profileId = state.profileId ?: return
-    if (state.category == ServerLibraryCategory.PLAYLISTS) ServerPlaylistCreateRow(profileId, actions)
+    if (state.category.tab != ServerLibraryCategory.FAVORITES) {
+        ServerPlaylistCreateRow(profileId, actions)
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ServerLibraryCategory.favorites.forEach { type ->
+            FilterChip(selected = state.category == type, onClick = { onSelect(type) },
+                label = { Text(stringResource(serverFavoriteTypeLabel(type))) })
+        }
+    }
+}
+
+private fun serverFavoriteTypeLabel(type: ServerLibraryCategory): Int = when (type) {
+    ServerLibraryCategory.FAVORITE_ALBUMS -> CoreCommonR.string.server_tab_albums
+    ServerLibraryCategory.FAVORITE_ARTISTS -> CoreCommonR.string.server_tab_artists
+    else -> CoreCommonR.string.server_tab_songs
 }
 
 @Composable

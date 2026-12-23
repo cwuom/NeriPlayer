@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
@@ -798,6 +799,7 @@ internal fun serverDiscoveryLabel(discovery: ServerAlbumDiscovery): Int = when (
     ServerAlbumDiscovery.NEWEST -> CoreCommonR.string.server_explore_newest
     ServerAlbumDiscovery.RECENT -> CoreCommonR.string.server_explore_recent
     ServerAlbumDiscovery.FREQUENT -> CoreCommonR.string.server_explore_frequent
+    ServerAlbumDiscovery.HIGHEST -> CoreCommonR.string.server_explore_highest
     ServerAlbumDiscovery.RANDOM -> CoreCommonR.string.server_explore_random
 }
 
@@ -808,5 +810,7 @@ private fun serverSearchCategoryIcon(category: ServerLibraryCategory): ImageVect
     ServerLibraryCategory.ALBUMS -> Icons.Outlined.Album
     ServerLibraryCategory.ARTISTS -> Icons.Filled.AccountCircle
     ServerLibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Outlined.QueueMusic
-    ServerLibraryCategory.FAVORITES -> Icons.Outlined.FavoriteBorder
+    ServerLibraryCategory.GENRES -> Icons.Outlined.LibraryMusic
+    ServerLibraryCategory.FAVORITES, ServerLibraryCategory.FAVORITE_ALBUMS,
+    ServerLibraryCategory.FAVORITE_ARTISTS -> Icons.Outlined.FavoriteBorder
 }

@@ -26,11 +26,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
-/** 按 ID 打开的一组服务器歌曲；[playlist] 为真时是歌单，[artist] 存放歌单所有者 */
-data class ServerAlbum(val profileId: String, val id: String, val name: String,
-                       val artist: String, val coverUrl: String?, val songCount: Int,
-                       val playlist: Boolean = false)
-
 data class ServerArtist(val profileId: String, val id: String, val name: String,
                         val coverUrl: String?, val albumCount: Int, val fallbackCoverUrl: String? = null) {
     val imageUrl: String? get() = coverUrl ?: fallbackCoverUrl
@@ -83,13 +78,16 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             ServerLibraryCategory.ARTISTS -> "catalog-artists"
             ServerLibraryCategory.PLAYLISTS -> PLAYLIST_CATALOG_KIND
             ServerLibraryCategory.FAVORITES -> FAVORITE_CATALOG_KIND
+            ServerLibraryCategory.GENRES -> GENRE_CATALOG_KIND
+            ServerLibraryCategory.FAVORITE_ALBUMS -> FAVORITE_ALBUM_CATALOG_KIND
+            ServerLibraryCategory.FAVORITE_ARTISTS -> FAVORITE_ARTIST_CATALOG_KIND
         })
 
     fun artistAlbumsKey(profileId: String, artistId: String): ServerBrowseKey =
         browseKey(profileId, size = CATALOG_PAGE_SIZE).copy(kind = "artist", value = artistId)
 
     fun playlistKey(profileId: String, playlistId: String): ServerBrowseKey =
-        browseKey(profileId).copy(kind = PLAYLIST_KIND, value = playlistId)
+        browseKey(profileId).copy(kind = ServerCollectionKind.PLAYLIST.browseKind, value = playlistId)
 
     suspend fun cached(key: ServerBrowseKey): ServerBrowsePage? = withContext(Dispatchers.IO) {
         requireRevision(key)
@@ -120,7 +118,12 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 }
                 ServerLibraryCategory.ARTISTS -> ServerBrowsePage(artists = fetchArtists(profileId))
                 ServerLibraryCategory.PLAYLISTS -> ServerBrowsePage(albums = fetchPlaylists(profileId))
-                ServerLibraryCategory.FAVORITES -> ServerBrowsePage(songs = fetchFavorites(profileId))
+                ServerLibraryCategory.FAVORITES -> ServerBrowsePage(songs = fetchFavorites(profileId, "song").map { mapSong(profileId, it) })
+                ServerLibraryCategory.GENRES -> ServerBrowsePage(albums = fetchGenres(profileId))
+                ServerLibraryCategory.FAVORITE_ALBUMS ->
+                    ServerBrowsePage(albums = fetchFavorites(profileId, "album").map { mapAlbum(profileId, it) })
+                ServerLibraryCategory.FAVORITE_ARTISTS ->
+                    ServerBrowsePage(artists = fetchFavorites(profileId, "artist").map { mapArtist(profileId, it) })
             }
             requireRevision(key)
             NPLogger.i(TAG, "服务器目录加载完成: category=$category, force=$refresh, albums=${page.albums.size}, songs=${page.songs.size}, artists=${page.artists.size}")
@@ -172,7 +175,9 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         val result = browseCache.fetch(key, force || legacyArtwork) {
             val page = when (key.kind) {
                 "album" -> ServerBrowsePage(songs = fetchAlbumSongs(key.profileId, key.value))
-                PLAYLIST_KIND -> ServerBrowsePage(songs = fetchPlaylistSongs(key.profileId, key.value))
+                ServerCollectionKind.PLAYLIST.browseKind -> ServerBrowsePage(songs = fetchPlaylistSongs(key.profileId, key.value))
+                ServerCollectionKind.GENRE.browseKind -> ServerBrowsePage(songs = fetchGenreSongs(key.profileId, key.value))
+                ServerCollectionKind.TOP_SONGS.browseKind -> ServerBrowsePage(songs = fetchTopSongs(key.profileId, key.value))
                 "search", "songs" -> fetchSearch(key.profileId, key.value, key.offset, key.size)
                 "search-albums" -> fetchAlbumSearch(key.profileId, key.value, key.offset, key.size).let {
                     ServerBrowsePage(albums = it, hasMore = it.size == key.size)
@@ -288,9 +293,51 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         playlistAccess[profileId to json.getString("id")] = ServerPlaylistAccess.from(json, username)
     }
 
-    private suspend fun fetchFavorites(profileId: String): List<SongItem> =
-        call(profileId, "getStarred2").requiredCollection("starred2").collectionRows("song")
-            .distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+    private suspend fun fetchFavorites(profileId: String, type: String): List<JSONObject> =
+        call(profileId, "getStarred2").requiredCollection("starred2").collectionRows(type).distinctBy { it.getString("id") }
+
+    /** 流派没有 ID，后续请求都用名称；没有歌曲的流派打开是空页，不列出 */
+    private suspend fun fetchGenres(profileId: String): List<ServerAlbum> =
+        call(profileId, "getGenres").requiredCollection("genres").collectionRows("genre", requireId = false)
+            .map { it.optString("value") to it.optInt("songCount") }.filter { (name, songs) -> name.isNotBlank() && songs > 0 }
+            .distinctBy { it.first }
+            .map { (name, songs) -> ServerAlbum(profileId, name, name, "", null, songs, ServerCollectionKind.GENRE) }
+
+    private suspend fun fetchGenreSongs(profileId: String, genre: String): List<SongItem> =
+        completeServerCatalog({ it.getString("id") }) { offset ->
+            call(profileId, "getSongsByGenre", mapOf("genre" to genre, "count" to CATALOG_PAGE_SIZE.toString(),
+                "offset" to offset.toString())).requiredCollection("songsByGenre").collectionRows("song")
+        }.map { mapSong(profileId, it) }
+
+    /** 协议只要求歌手名；新版 Navidrome 认得 ID，同名的歌手才分得开 */
+    private suspend fun fetchTopSongs(profileId: String, artist: String): List<SongItem> =
+        call(profileId, "getTopSongs", mapOf("id" to artist.substringBefore('\n'), "artist" to artist.substringAfter('\n'),
+            "count" to RELATED_SONG_COUNT.toString())).requiredCollection("topSongs").collectionRows("song").distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+
+    /**
+     * 与歌曲或歌手相似的歌；依据来自服务器连接的外部服务，没有连接时为空
+     *
+     * 歌曲和歌手分两个接口：有的服务器两种 ID 各自编号，问错接口会拿到别的歌曲的结果
+     */
+    suspend fun similarSongs(profileId: String, id: String, artist: Boolean = false): List<SongItem> =
+        call(profileId, if (artist) "getSimilarSongs2" else "getSimilarSongs", mapOf("id" to id, "count" to RELATED_SONG_COUNT.toString()))
+            .requiredCollection(if (artist) "similarSongs2" else "similarSongs")
+            .collectionRows("song").distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+
+    /** 以专辑里的第一首歌为起点：协议只保证歌曲 ID，专辑另外编号的服务器会把它当成别的歌 */
+    suspend fun similarSongs(album: ServerAlbum): List<SongItem> {
+        val seed = browse(songsKey(album)).songs.firstNotNullOfOrNull { ServerSongRef.from(it) } ?: return emptyList()
+        // 没有外部数据时，服务器可能只拿起点那首歌本身来凑数
+        return similarSongs(album.profileId, seed.songId).filter { ServerSongRef.from(it) != seed }
+    }
+
+    /** 歌手简介和曲库里已有的相似歌手，同样来自服务器连接的外部服务 */
+    suspend fun artistInfo(artist: ServerArtist): ServerArtistInfo {
+        val info = call(artist.profileId, "getArtistInfo2", mapOf("id" to artist.id, "count" to RELATED_ARTIST_COUNT.toString()))
+            .requiredCollection("artistInfo2")
+        return ServerArtistInfo(plainBiography(info.optString("biography")),
+            info.collectionRows("similarArtist").map { mapArtist(artist.profileId, it) }.distinctBy { it.id })
+    }
 
     suspend fun search(profileId: String, query: String, offset: Int, size: Int = 30): List<SongItem> =
         browse(browseKey(profileId, query = query, offset = offset, size = size,
@@ -527,7 +574,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         val id = json.getString("id")
         rememberPlaylistAccess(profileId, json)
         return ServerAlbum(profileId, id, json.optString("name", id), json.optString("owner"),
-            cover(profileId, json), json.optInt("songCount"), playlist = true)
+            cover(profileId, json), json.optInt("songCount"), ServerCollectionKind.PLAYLIST)
     }
 
     private fun mapArtist(profileId: String, json: JSONObject): ServerArtist {
@@ -545,7 +592,11 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         (0 until length()).mapNotNull { optJSONObject(it) }
 }
 
-/** 专辑和歌单各自的曲目快照键 */
-fun SubsonicRepository.songsKey(collection: ServerAlbum): ServerBrowseKey =
-    if (collection.playlist) playlistKey(collection.profileId, collection.id)
-    else browseKey(collection.profileId, albumId = collection.id)
+/** 各种集合自己的曲目快照键，同名同 ID 的专辑、歌单和流派互不覆盖 */
+fun SubsonicRepository.songsKey(collection: ServerAlbum): ServerBrowseKey = when (collection.kind) {
+    ServerCollectionKind.ALBUM -> browseKey(collection.profileId, albumId = collection.id)
+    ServerCollectionKind.PLAYLIST -> playlistKey(collection.profileId, collection.id)
+    ServerCollectionKind.GENRE -> browseKey(collection.profileId).copy(kind = collection.kind.browseKind, value = collection.id)
+    ServerCollectionKind.TOP_SONGS ->
+        browseKey(collection.profileId).copy(kind = collection.kind.browseKind, value = "${collection.id}\n${collection.name}")
+}

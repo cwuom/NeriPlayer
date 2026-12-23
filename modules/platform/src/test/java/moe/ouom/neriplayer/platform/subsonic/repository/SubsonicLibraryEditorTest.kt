@@ -33,7 +33,7 @@ import org.mockito.Mockito.`when`
 /** 改动都发给一台内存里的假服务器，断言的是服务器最后的内容，而不只是发出的参数 */
 class SubsonicLibraryEditorTest {
     private val profile = SubsonicProfile("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "Server", "https://example.test/", "me")
-    private val playlist = ServerAlbum(profile.id, "pl-1", "List", "me", null, 0, playlist = true)
+    private val playlist = ServerAlbum(profile.id, "pl-1", "List", "me", null, 0, kind = ServerCollectionKind.PLAYLIST)
 
     private inner class FakeServer {
         val rows = mutableListOf<String>()

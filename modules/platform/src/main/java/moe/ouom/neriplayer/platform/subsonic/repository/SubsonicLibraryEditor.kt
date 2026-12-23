@@ -27,6 +27,28 @@ class SubsonicLibraryEditor internal constructor(private val repository: Subsoni
     val changes: SharedFlow<ServerLibraryChange> = mutableChanges.asSharedFlow()
     private val playlistChanges = ConcurrentHashMap<Pair<String, String>, Mutex>()
 
+    suspend fun isStarred(album: ServerAlbum): Boolean =
+        repository.catalog(album.profileId, ServerLibraryCategory.FAVORITE_ALBUMS).albums.any { it.id == album.id }
+
+    suspend fun isStarred(artist: ServerArtist): Boolean =
+        repository.catalog(artist.profileId, ServerLibraryCategory.FAVORITE_ARTISTS).artists.any { it.id == artist.id }
+
+    suspend fun setStarred(album: ServerAlbum, starred: Boolean) {
+        try {
+            repository.call(album.profileId, if (starred) "star" else "unstar", mapOf("albumId" to album.id))
+        } finally {
+            published(ServerLibraryChange(album.profileId, ServerLibraryCategory.FAVORITE_ALBUMS))
+        }
+    }
+
+    suspend fun setStarred(artist: ServerArtist, starred: Boolean) {
+        try {
+            repository.call(artist.profileId, if (starred) "star" else "unstar", mapOf("artistId" to artist.id))
+        } finally {
+            published(ServerLibraryChange(artist.profileId, ServerLibraryCategory.FAVORITE_ARTISTS))
+        }
+    }
+
     /** 当前账号给这首歌的评分，0 表示没有评过 */
     suspend fun rating(ref: ServerSongRef): Int =
         repository.fetchSong(ref).optInt("userRating").coerceIn(0, MAX_RATING)

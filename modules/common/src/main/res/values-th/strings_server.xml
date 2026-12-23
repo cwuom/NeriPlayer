@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">ค้นหาศิลปิน</string>
     <string name="server_tab_playlists">เพลย์ลิสต์</string>
     <string name="server_tab_favorites">รายการโปรด</string>
+    <string name="server_tab_genres">แนวเพลง</string>
+    <string name="server_search_genres_hint">ค้นหาแนวเพลง</string>
+    <string name="server_similar_play">เล่นเพลงที่คล้ายกัน</string>
+    <string name="server_similar_empty">เซิร์ฟเวอร์ไม่มีเพลงที่คล้ายกัน</string>
+    <string name="server_artist_top_songs">เพลงยอดนิยม</string>
+    <string name="server_artist_similar">ศิลปินที่คล้ายกัน</string>
     <string name="server_search_playlists_hint">ค้นหาเพลย์ลิสต์</string>
     <string name="server_playlist_section">เพลย์ลิสต์บน %1$s</string>
     <string name="server_playlist_local_section">เพลย์ลิสต์ในแอปนี้</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">เพิ่มล่าสุด</string>
     <string name="server_explore_recent">เล่นล่าสุด</string>
     <string name="server_explore_frequent">เล่นบ่อย</string>
+    <string name="server_explore_highest">คะแนนสูงสุด</string>
     <string name="server_explore_random">สุ่มค้นพบ</string>
     <string name="server_explore_shuffle">สุ่มใหม่</string>
     <string name="server_explore_random_desc">สุ่ม %1$d เพลงจากเซิร์ฟเวอร์นี้</string>

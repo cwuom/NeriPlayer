@@ -65,6 +65,12 @@
     <string name="server_search_artists_hint">Поиск исполнителей</string>
     <string name="server_tab_playlists">Плейлисты</string>
     <string name="server_tab_favorites">Избранное</string>
+    <string name="server_tab_genres">Жанры</string>
+    <string name="server_search_genres_hint">Поиск жанров</string>
+    <string name="server_similar_play">Слушать похожие песни</string>
+    <string name="server_similar_empty">На сервере нет похожих песен</string>
+    <string name="server_artist_top_songs">Популярные песни</string>
+    <string name="server_artist_similar">Похожие исполнители</string>
     <string name="server_search_playlists_hint">Поиск плейлистов</string>
     <string name="server_playlist_section">Плейлисты на %1$s</string>
     <string name="server_playlist_local_section">Плейлисты в приложении</string>
@@ -87,6 +93,7 @@
     <string name="server_explore_newest">Недавно добавленные</string>
     <string name="server_explore_recent">Недавно слушали</string>
     <string name="server_explore_frequent">Часто слушаете</string>
+    <string name="server_explore_highest">С высокой оценкой</string>
     <string name="server_explore_random">Случайное</string>
     <string name="server_explore_shuffle">Перемешать снова</string>
     <string name="server_explore_random_desc">Случайных треков с этого сервера: %1$d</string>

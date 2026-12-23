@@ -80,21 +80,23 @@ internal fun musicServerListItemKeys(
             if (!selectionMode) add("song-actions")
             songKeys.forEach { add("song:$it") }
         }
-        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> state.albums.forEach { add("album:${it.id}") }
-        ServerLibraryCategory.ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
+        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+        ServerLibraryCategory.FAVORITE_ALBUMS -> state.albums.forEach { add("album:${it.id}") }
+        ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
     }
     if (!state.loading && state.error == null && state.isEmpty(songKeys.size)) add("empty")
 }
 
-/** 歌单页可以新建歌单；搜索时让位给结果 */
+/** 歌单页可以新建歌单，喜欢页可以切换类型；搜索时让位给结果 */
 internal val MusicServerState.hasCategoryOption: Boolean
-    get() = query.isBlank() && category == ServerLibraryCategory.PLAYLISTS
+    get() = query.isBlank() && (category == ServerLibraryCategory.PLAYLISTS || category.tab == ServerLibraryCategory.FAVORITES)
 
 /** 当前分类没有可显示的条目；歌曲数按界面实际展示的列表传入 */
 internal fun MusicServerState.isEmpty(songCount: Int): Boolean = when (category) {
-    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> albums.isEmpty()
+    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+    ServerLibraryCategory.FAVORITE_ALBUMS -> albums.isEmpty()
     ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> songCount == 0
-    ServerLibraryCategory.ARTISTS -> artists.isEmpty()
+    ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> artists.isEmpty()
 }
 
 class MusicServerViewModel(
@@ -118,7 +120,7 @@ class MusicServerViewModel(
     val locationKey: String get() = locationKey(state.value)
     private fun locationKey(value: MusicServerState): String =
         ServerBrowseKey(value.profileId ?: "", selectedRevision ?: -1L,
-            if (value.album != null) (if (value.album.playlist) "playlist" else "album") else value.category.browseKind(value.query),
+            if (value.album != null) value.album.kind.name else value.category.browseKind(value.query),
             value.album?.id ?: value.query).cacheKey + if (value.album != null) ":${value.category}" else ""
 
     fun listPosition(key: String): Pair<Int, Int> = positions[key]?.let { it.index to it.offset } ?: (0 to 0)
@@ -239,7 +241,7 @@ class MusicServerViewModel(
         if (id == null) return
         val selectedCategory = state.value.category
         warming = viewModelScope.launch {
-            for (category in ServerLibraryCategory.entries.filter { it != selectedCategory }) {
+            for (category in ServerLibraryCategory.tabs.filter { it != selectedCategory }) {
                 try { repository.catalog(id, category) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {

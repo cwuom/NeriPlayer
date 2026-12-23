@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.server.artist
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -51,6 +53,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
@@ -62,6 +65,10 @@ import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchField
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
+import moe.ouom.neriplayer.ui.screen.server.playlist.ServerStarButton
+import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerLibraryActions
+import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerStarState
+import moe.ouom.neriplayer.ui.screen.server.rememberServerSimilarSongs
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerArtistDetailViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +78,7 @@ fun ServerArtistDetailScreen(
     onBack: () -> Unit,
     onAlbumClick: (ServerAlbum) -> Unit,
     modifier: Modifier = Modifier,
+    onArtistClick: (ServerArtist) -> Unit = {},
     offlineMode: Boolean = false,
     vm: ServerArtistDetailViewModel = viewModel(key = serverArtistDetailKey(artist))
 ) {
@@ -85,6 +93,12 @@ fun ServerArtistDetailScreen(
     var showSearch by rememberSaveable(location) { mutableStateOf(false) }
     val inputState = rememberServerArtistSearchInputState(location)
     val query = inputState.value.text
+    val snackbar = remember { SnackbarHostState() }
+    val actions = rememberServerLibraryActions(snackbar)
+    val similarSongs = rememberServerSimilarSongs(snackbar)
+    val star = rememberServerStarState(location, loading,
+        read = { AppContainer.subsonicRepository.editor.isStarred(artist) },
+        write = { starred, onDone -> actions.star(artist, starred, onDone) })
     val scrollState = rememberServerArtistListState(location)
     var previousInputText by remember(location) { mutableStateOf(query) }
     LaunchedEffect(query) {
@@ -120,6 +134,7 @@ fun ServerArtistDetailScreen(
                     }
                 },
                 actions = {
+                    ServerStarButton(star)
                     HapticIconButton(onClick = { if (showSearch) back() else showSearch = true }) {
                         Icon(Icons.Filled.Search, stringResource(CoreCommonR.string.server_search_artist_albums_hint))
                     }
@@ -142,8 +157,19 @@ fun ServerArtistDetailScreen(
                 focusRequester = focusRequester, onRetry = vm::retry,
                 onAlbumClick = { album ->
                     focusManager.clearFocus(); keyboard?.hide(); onAlbumClick(album)
-                }, offlineMode = offlineMode, modifier = Modifier.padding(padding), inputState = inputState
+                }, offlineMode = offlineMode, modifier = Modifier.padding(padding), inputState = inputState,
+                // 搜索只针对专辑，其余内容先收起
+                about = if (visibleState == null || query.isNotBlank()) ServerArtistAbout() else ServerArtistAbout(
+                    biography = visibleState.info?.biography.orEmpty(),
+                    similar = visibleState.info?.similar.orEmpty().filter { it.id != artist.id },
+                    onPlaySimilar = { similarSongs.play(artist) },
+                    onTopSongs = visibleState.topSongs?.let { top -> { onAlbumClick(top) } },
+                    onArtistClick = onArtistClick
+                )
             )
+            Box(Modifier.fillMaxSize()) {
+                NeriOverlaySnackbarHost(hostState = snackbar, bottomPadding = LocalMiniPlayerHeight.current)
+            }
         }
     }
 }
@@ -163,7 +189,8 @@ internal fun ServerArtistDetailContent(
     onAlbumClick: (ServerAlbum) -> Unit,
     offlineMode: Boolean,
     modifier: Modifier = Modifier,
-    inputState: MutableState<TextFieldValue>? = null
+    inputState: MutableState<TextFieldValue>? = null,
+    about: ServerArtistAbout = ServerArtistAbout()
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val summary = pluralStringResource(CoreCommonR.plurals.server_artist_album_count, artist.albumCount, artist.albumCount)
@@ -175,13 +202,15 @@ internal fun ServerArtistDetailContent(
                 artwork = { ServerArtistArtwork(artist, offlineMode, it, sizePx = 512) })
         }
     ) { splitLayout ->
-        val itemKeys = remember(splitLayout, loading, error, albums) {
+        val itemKeys = remember(splitLayout, loading, error, albums, about.leadingKeys, about.trailingKeys) {
             buildList {
                 if (!splitLayout) add("artist-profile")
+                addAll(about.leadingKeys)
                 if (loading) add("loading")
                 if (error != null) add("error")
                 albums.forEach { add("album:${it.id}") }
                 if (!loading && error == null && albums.isEmpty()) add("empty")
+                addAll(about.trailingKeys)
             }
         }
         LaunchedEffect(scrollState, itemKeys) {
@@ -205,6 +234,7 @@ internal fun ServerArtistDetailContent(
                     CreatorDetailProfileCard(artist.name, artist.imageUrl, summary, offlineMode,
                         artwork = { ServerArtistArtwork(artist, offlineMode, it, sizePx = 256) })
                 }
+                serverArtistLeadingItems(about)
                 if (loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 error?.let { item(key = "error") { ServerBrowseMessage(stringResource(it), error = true, onRetry = onRetry) } }
                 items(albums, key = { "album:${it.id}" }) { album ->
@@ -213,6 +243,7 @@ internal fun ServerArtistDetailContent(
                 if (!loading && error == null && albums.isEmpty()) item(key = "empty") {
                     ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
                 }
+                serverArtistTrailingItems(about, offlineMode)
             }
         }
     }

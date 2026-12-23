@@ -1,11 +1,16 @@
 package moe.ouom.neriplayer.ui.screen.server
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicServerEntrySelectionTest {
@@ -17,7 +22,7 @@ class MusicServerEntrySelectionTest {
         assertEquals(artist, roundTrip(serverArtistSummarySaver, artist))
         assertEquals(album, roundTrip(serverAlbumSummarySaver, album))
         assertEquals(album.copy(coverUrl = null), roundTrip(serverAlbumSummarySaver, album.copy(coverUrl = null)))
-        assertEquals(album.copy(playlist = true), roundTrip(serverAlbumSummarySaver, album.copy(playlist = true)))
+        assertEquals(album.copy(kind = ServerCollectionKind.PLAYLIST), roundTrip(serverAlbumSummarySaver, album.copy(kind = ServerCollectionKind.PLAYLIST)))
         assertEquals(artist.copy(coverUrl = "opaque-cover"), roundTrip(serverArtistSummarySaver, artist.copy(coverUrl = "opaque-cover")))
         assertEquals(artist.copy(fallbackCoverUrl = "last-song-cover"),
             roundTrip(serverArtistSummarySaver, artist.copy(fallbackCoverUrl = "last-song-cover")))
@@ -34,6 +39,24 @@ class MusicServerEntrySelectionTest {
             serverArtistSummarySaver.restore(listOf("profileId", "profile", "id", "artist", "albumCount", -2)))
         assertEquals(ServerAlbum("profile", "album", "", "", null, 0),
             serverAlbumSummarySaver.restore(listOf("profileId", "profile", "id", "album")))
+    }
+
+    @Test
+    fun `going back from a similar artist returns to the artist it was opened from`() {
+        val first = ServerArtist("profile", "first", "First", null, 1)
+        val saved = mutableStateListOf<ServerArtist>()
+        MusicServerEntryState(mutableStateOf(true), mutableStateOf(null), mutableStateOf(first), saved).run {
+            openSimilar(first.copy(id = "second"))
+            openSimilar(first.copy(id = "third"))
+        }
+        // 应用在后台被系统关掉后，也要按原来的顺序退回
+        val restored = with(serverArtistStackSaver) { SaverScope { true }.save(saved) }?.let(serverArtistStackSaver::restore)
+        val entry = MusicServerEntryState(mutableStateOf(true), mutableStateOf(null),
+            mutableStateOf(first.copy(id = "third")), requireNotNull(restored))
+        assertEquals(listOf("second", "first", null), List(3) { entry.back(); entry.artist?.id })
+        assertTrue(entry.opened)
+        entry.back()
+        assertFalse(entry.opened)
     }
 
     private fun <T> roundTrip(saver: Saver<T?, Any>, value: T?): T? {

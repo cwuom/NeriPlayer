@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
@@ -104,7 +105,7 @@ class MusicServerViewModelTest {
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test fun `only the page that shows changed server content reloads`() = runTest(dispatcher) {
-        val created = ServerAlbum(profile.id, "new", "New list", "user", null, 0, playlist = true)
+        val created = ServerAlbum(profile.id, "new", "New list", "user", null, 0, kind = ServerCollectionKind.PLAYLIST)
         val vm = MusicServerViewModel(repository)
         try {
             runCurrent()
@@ -130,7 +131,7 @@ class MusicServerViewModelTest {
             musicServerListItemKeys(state, false, true, selecting, emptyList())
         val state = MusicServerState(profileId = profile.id)
         for (category in ServerLibraryCategory.entries) {
-            val offered = category == ServerLibraryCategory.PLAYLISTS
+            val offered = category == ServerLibraryCategory.PLAYLISTS || category.tab == ServerLibraryCategory.FAVORITES
             assertEquals(offered, "category-option" in keys(state.copy(category = category)))
             assertFalse("category-option" in keys(state.copy(category = category, query = "words")))
             assertFalse("category-option" in keys(state.copy(category = category), selecting = true))
@@ -361,8 +362,8 @@ class MusicServerViewModelTest {
 
     @Test fun `playlists and favorites open as their own categories with local search`() = runTest(dispatcher) {
         val page = ServerBrowsePage(savedAtMs = System.currentTimeMillis())
-        val lists = listOf(ServerAlbum(profile.id, "one", "Commute", "me", null, 5, playlist = true),
-            ServerAlbum(profile.id, "two", "Focus", "me", null, 3, playlist = true))
+        val lists = listOf(ServerAlbum(profile.id, "one", "Commute", "me", null, 5, kind = ServerCollectionKind.PLAYLIST),
+            ServerAlbum(profile.id, "two", "Focus", "me", null, 3, kind = ServerCollectionKind.PLAYLIST))
         val songs = listOf(SongItem(1L, "Night", "First", "A", 0L, 1000L, null), SongItem(2L, "Day", "Second", "B", 0L, 1000L, null))
         `when`(repository.catalog(profile.id, ServerLibraryCategory.PLAYLISTS, false)).thenReturn(page.copy(albums = lists))
         `when`(repository.catalog(profile.id, ServerLibraryCategory.FAVORITES, false)).thenReturn(page.copy(songs = songs))
@@ -415,12 +416,12 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
-    @Test fun `opening profile warms the other two categories without manual selection`() = runTest(dispatcher) {
+    @Test fun `opening profile warms every tab once without manual selection`() = runTest(dispatcher) {
         val vm = MusicServerViewModel(repository)
         try {
             runCurrent()
             ServerLibraryCategory.entries.forEach { category ->
-                verify(repository, times(1)).catalog(profile.id, category, false)
+                verify(repository, times(if (category.tab == category) 1 else 0)).catalog(profile.id, category, false)
             }
             assertEquals(ServerLibraryCategory.ALBUMS, vm.state.value.category)
         } finally { vm.viewModelScope.cancel() }
