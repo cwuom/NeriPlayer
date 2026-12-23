@@ -305,7 +305,6 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `LyricShareSheet.kt` handles lyric line selection, copy, song sharing, and lyric card generation.
 - LRC / YRC / TTML parsing and translation alignment live in the `lyrics.parser` package of `modules/lyrics`.
 - Shared lyric data lives in the `lyrics` package of `:model`.
-- The old `AppleMusicLyric` name exists only as an `@Deprecated` wrapper in `ui/component/LyricsCompatibility.kt`. New code uses `SyncedLyricsView`.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 
@@ -318,7 +317,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `NeriMiniPlayer.kt` handles the bottom Mini Player, play / pause, and horizontal swipe to change tracks.
 - The sleep-timer sheet lives in the same directory.
 - The audio effects and speed settings page is in `ui/screen/tab/settings/audio/`.
-- Same-named files in the `ui/component/` root are legacy package entry points. Put new implementations in responsibility subpackages such as `lyrics/`, `playback/`, `download/`, and `navigation/`.
+- Put new UI components in responsibility subpackages of `ui/component/` such as `lyrics/`, `playback/`, `download/`, and `navigation/`, not in its root.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 
@@ -326,7 +325,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - Local content switches between playlists and artists.
   - Favorites shows playlists, followed artists, and Hot playlists.
   - It provides the self-hosted music server entry (preview).
-- `LocalArtistLibraryGrid.kt` shows the local artist grid, empty state, and artist cards.
+- `LocalArtistLibrarySection.kt` shows the local artist section, and `LocalArtistGridCard.kt` is the artist card.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 

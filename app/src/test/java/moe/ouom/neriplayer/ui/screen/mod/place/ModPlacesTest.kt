@@ -36,6 +36,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.time.Duration
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
 import moe.ouom.neriplayer.mod.manifest.ModCard
 import moe.ouom.neriplayer.mod.manifest.ModContributions
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.page.any
+import moe.ouom.neriplayer.ui.screen.tab.library.LocalArtistGridCard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +119,20 @@ class ModPlacesTest {
         verify(fake.mods).runMenuItem("a.b", "m", playlist)
         rule.onNodeWithText("算一算").assertDoesNotExist()
         rule.onNodeWithText("我的专辑").assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+    }
+
+    @Test
+    fun anArtistOfTheLocalLibraryHasTheMenuToo() {
+        install(ModContributions(menu = listOf(ModMenuItem("m", "算一算", targets = listOf("artist")))))
+        val artist = LocalArtistSummary("林俊杰", listOf(song))
+        show { LocalArtistGridCard(artist, { taps++ }, offlineMode = true) }
+        rule.onNodeWithText("林俊杰").performClick()
+        assertEquals(1, taps)
+        rule.onNodeWithText("林俊杰").performTouchInput { longClick() }
+        settle()
+        rule.onNodeWithText("算一算").assertIsDisplayed().performClick()
+        settle()
+        verify(fake.mods).runMenuItem("a.b", "m", artist.modSubject())
     }
 
     @Test

@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Cartella download non accessibile, ignorata</string>
     <string name="config_import_warning_invalid_setting_values">Alcune impostazioni non valide, ignorate o corrette</string>
     <string name="playlist_backup_date">Data del backup: %s</string>
-    <string name="playlist_analyzing">Analisi delle differenze…</string>
-    <string name="playlist_analysis_failed">Analisi non riuscita: %s</string>
     <string name="sync_title">Sincronizzazione</string>
     <string name="sync_database_version_title">Versione database sync</string>
     <string name="sync_database_version_legacy">Precedente</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Cambiare Risparmio dati?</string>
     <string name="sync_data_saver_warning_message">Può causare incoerenze di sync. Continuare?</string>
     <string name="sync_data_saver_warning_confirm">Continua</string>
-    <string name="sync_diff_failed">Analisi differenze non riuscita</string>
-    <string name="sync_analysis_progress">Avanzamento analisi</string>
     <string name="backup_import_failed">Importazione playlist non riuscita</string>
     <string name="backup_export_failed">Esportazione playlist non riuscita</string>
     <string name="sync_config_desc">Configura sync</string>
