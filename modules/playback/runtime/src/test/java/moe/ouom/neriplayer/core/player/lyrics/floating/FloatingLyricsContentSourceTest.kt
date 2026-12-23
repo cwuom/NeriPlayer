@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.floating
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -16,18 +17,34 @@ class FloatingLyricsContentSourceTest {
     )
 
     @Test
+    fun `the current line keeps its word times and follows offset changes`() {
+        val source = FloatingLyricsContentSource()
+        val line = LyricEntry("微笑", 1_000L, 3_000L, words = listOf(WordTiming(1_000L, 2_000L, 1), WordTiming(2_000L, 3_000L, 1)))
+        val lyrics = listOf(line)
+
+        source.update("song", lyrics, emptyMap(), positionMs = 1_500L, offsetMs = 0L)
+        assertEquals(line, source.content.value.line)
+
+        source.update("song", lyrics, emptyMap(), positionMs = 1_500L, offsetMs = 300L)
+        assertEquals(300L, source.content.value.offsetMs)
+    }
+
+    @Test
     fun `window applies offsets skips blank previews and reuses unchanged content`() {
         val translations = mapOf(0 to LyricEntry("第一句", 1000L, 2000L))
         source.update("song", lyrics, translations, 500L, 600L)
         val content = source.content.value
-        assertEquals(FloatingLyricsContent("song", "first", "第一句", "second", "third"), content)
+        assertEquals(
+            FloatingLyricsContent("song", "first", "第一句", "second", "third", lyrics.first(), 600L),
+            content
+        )
         repeat(1000) { source.update("song", lyrics, translations, 1100L + it, 0L) }
         // Seek back into the first sentence, then verify progress ticks retain the same snapshot instance.
         source.update("song", lyrics, translations, 1100L, 0L)
         val active = source.content.value
         repeat(800) { source.update("song", lyrics, translations, 1100L + it, 0L) }
         assertSame(active, source.content.value)
-        assertEquals(content, active)
+        assertEquals(content.copy(offsetMs = 0L), active)
     }
 
     @Test
@@ -59,7 +76,7 @@ class FloatingLyricsContentSourceTest {
         source.update("song", repeated, emptyMap(), 2000L, 0L)
         assertEquals("last", source.content.value.nextLyric)
         source.update("song", repeated, mapOf(1 to LyricEntry("译文", 2000L, 3000L)), 2000L, 0L)
-        assertEquals(FloatingLyricsContent("song", "same", "译文", "last"), source.content.value)
+        assertEquals(FloatingLyricsContent("song", "same", "译文", "last"), source.content.value.copy(line = null))
     }
 
     @Test

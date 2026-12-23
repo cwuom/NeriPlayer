@@ -12,7 +12,9 @@ internal data class FloatingLyricsContent(
     val lyric: String? = null,
     val translation: String? = null,
     val nextLyric: String? = null,
-    val secondNextLyric: String? = null
+    val secondNextLyric: String? = null,
+    val line: LyricEntry? = null,
+    val offsetMs: Long = 0L
 )
 
 /** Owns an atomic lyric window. Immutable timeline inputs are cached until the active index changes. */
@@ -23,6 +25,7 @@ internal class FloatingLyricsContentSource {
     private var cachedTranslations: Map<Int, LyricEntry>? = null
     private var cachedIndex = Int.MIN_VALUE
     private var cachedSongKey: String? = null
+    private var cachedOffsetMs = 0L
 
     @Synchronized
     fun update(
@@ -35,12 +38,13 @@ internal class FloatingLyricsContentSource {
         val targetMs = externalLyricTimeMs(positionMs, offsetMs)
         val index = findCurrentExternalBluetoothLyricIndex(lyrics, targetMs)
         if (cachedLyrics === lyrics && cachedTranslations === translations &&
-            cachedIndex == index && cachedSongKey == songKey
+            cachedIndex == index && cachedSongKey == songKey && cachedOffsetMs == offsetMs
         ) return
         cachedLyrics = lyrics
         cachedTranslations = translations
         cachedIndex = index
         cachedSongKey = songKey
+        cachedOffsetMs = offsetMs
         val current = lyrics.getOrNull(index)?.text.visibleText()
         mutableContent.value = if (current == null) {
             FloatingLyricsContent(songKey = songKey)
@@ -52,7 +56,9 @@ internal class FloatingLyricsContentSource {
                 lyric = current,
                 translation = translations[index]?.text.visibleText(),
                 nextLyric = lyrics.getOrNull(nextIndex)?.text.visibleText(),
-                secondNextLyric = lyrics.getOrNull(secondIndex)?.text.visibleText()
+                secondNextLyric = lyrics.getOrNull(secondIndex)?.text.visibleText(),
+                line = lyrics.getOrNull(index),
+                offsetMs = offsetMs
             )
         }
     }

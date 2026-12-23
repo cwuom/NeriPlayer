@@ -573,8 +573,9 @@ class ExternalLyricOutputOwnerTest {
 
         assertEquals(
             FloatingLyricsContent(songKey = song.stableKey(), lyric = "second"),
-            owner.floatingLyricsContent.value
+            owner.floatingLyricsContent.value.copy(line = null, offsetMs = 0L)
         )
+        assertEquals("second", owner.floatingLyricsContent.value.line?.text)
         assertEquals("second", owner.lyricLine.value)
 
         port.floatingLyricsEnabled = false
