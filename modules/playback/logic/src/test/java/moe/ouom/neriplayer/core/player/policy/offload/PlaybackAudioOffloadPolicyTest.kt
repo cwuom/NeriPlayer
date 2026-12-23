@@ -92,6 +92,11 @@ class PlaybackAudioOffloadPolicyTest {
     }
 
     @Test
+    fun `listening to the live sound keeps it on pcm`() {
+        assertEquals(setOf(PcmAudioRequirement.LIVE_SOUND), resolvePcmRequirements(liveSoundActive = true))
+    }
+
+    @Test
     fun `default playback does not require pcm processing`() {
         assertTrue(resolvePcmRequirements().isEmpty())
     }
@@ -199,8 +204,10 @@ class PlaybackAudioOffloadPolicyTest {
         offloadStallFallbackActive: Boolean = false,
         karaokeActive: Boolean = false,
         audioChainActive: Boolean = false,
+        liveSoundActive: Boolean = false,
     ): Set<PcmAudioRequirement> {
         return pcmAudioRequirements(
+            liveSoundActive = liveSoundActive,
             karaokeActive = karaokeActive,
             audioChainActive = audioChainActive,
             offloadStallFallbackActive = offloadStallFallbackActive,

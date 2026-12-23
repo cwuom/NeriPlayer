@@ -294,6 +294,7 @@ class ScriptReader(private val text: String, private val api: ScriptApi) {
         kind.isNullOrEmpty() -> NONE
         kind.startsWith("#") -> Expected(options = api.words(kind), list = kind)
         kind == "@lx" -> Expected(input = "LxRequest")
+        kind[0] == '@' && api.shape(kind.drop(1)) != null -> Expected(input = kind.drop(1))
         kind.startsWith("@") -> {
             val target = api.words(if (kind == "@handler") "#hooks" else "#events").firstOrNull { it.name == first }
             Expected(input = target?.input, returns = target?.returns)

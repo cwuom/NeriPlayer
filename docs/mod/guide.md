@@ -439,7 +439,7 @@ await neri.player.skipTo(3)
 
 `lyrics.line` 和 `lyrics.word` 的时刻都是歌曲里的位置，用户调过的歌词偏移已经算进去。没有在唱时会收到一次空的 `text`。逐字的时刻每行只送来一次，由脚本自己计时，拖动和变速后重新对准，所以不费电；歌词没有逐字时间时收不到 `lyrics.word`。有模组订阅时，应用会为每首歌加载歌词，不需要的时候请取消订阅。
 
-`audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。
+`audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。它说的是整首歌；想跟着此刻的声音走，用 `neri.audio.listen`，见[跟着声音动起来](./audio-live.md)。
 
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
 
@@ -788,6 +788,8 @@ neri.ui.background({
 | `uniform float time;` | 秒，从画面打开时开始 |
 | `uniform float level;` | 当前音量，0 到 1，已经平滑 |
 | `uniform float beat;` | 节拍，有鼓点时跳到 1，再慢慢落下 |
+| `uniform shader spectrum;` | 正在播放的频谱，用法见[跟着声音动起来](./audio-live.md#在着色器里画) |
+| `uniform shader waveform;` | 正在播放的波形，同上 |
 | `uniform half4 accent;` | 主题色 |
 | `uniform float dark;` | 深色界面是 1，浅色是 0。播放页总是 1 |
 
@@ -938,6 +940,7 @@ try {
 | 歌名、歌手等文字 | 512 个字符 |
 | 动效 | 播放页最多 3 层，封面 1 个 |
 | 图标 | 每个最多 64 层 |
+| 正在播放的声音 | 每秒最多 30 帧，128 段频谱，256 个波形点，见[跟着声音动起来](./audio-live.md) |
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
 | 一次交给应用的歌 | 5000 首 |

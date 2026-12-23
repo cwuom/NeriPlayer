@@ -78,6 +78,7 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Source -> Icons.Outlined.LibraryMusic
     ModPermission.Account -> Icons.Outlined.AccountCircle
     ModPermission.PlayerRead -> Icons.Outlined.Equalizer
+    ModPermission.AudioRead -> Icons.Outlined.GraphicEq
     ModPermission.PlayerControl -> Icons.Outlined.PlayCircle
     ModPermission.PlaybackModify -> Icons.Outlined.SwapHoriz
     ModPermission.AudioEffects -> Icons.Outlined.GraphicEq

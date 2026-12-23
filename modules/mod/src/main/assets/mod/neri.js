@@ -33,7 +33,7 @@
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
-    'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue',
+    'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
   ])
@@ -47,6 +47,7 @@
   const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
   let sound = []
+  let live = null
   let started = false
 
   // ---------- 声明的内容汇总成一份快照交给应用，应用冷启动时直接用快照，不需要先运行脚本 ----------
@@ -63,6 +64,7 @@
     tasks: [...tasks].map(([id, hours]) => ({ id, hours })),
     server,
     audio: sound,
+    live: live && live.wanted,
     ui,
   })
   let publishing = false
@@ -385,6 +387,39 @@
     publish()
   }
 
+  // ---------- 正在播放的声音 ----------
+  // 应用等这一帧处理完才送下一帧，处理得慢只会少收到几帧，不会越积越多
+  handlers.set('audio.frame', async (frame) => { await live?.listener(frame) })
+  const countOf = (value, fallback, low, high, what) => {
+    const count = Math.round(Number(value ?? fallback))
+    if (!(count >= low && count <= high)) throw new RangeError(`${what} must be between ${low} and ${high}`)
+    return count
+  }
+  const followSound = (options, listener = options) => {
+    requireFunction(listener, 'listener')
+    if (live) throw new Error('this mod is already listening, call the function returned by listen first')
+    const { bands, fps, waveform, background } = Object(options)
+    const mine = {
+      listener,
+      wanted: {
+        bands: countOf(bands, 32, 1, 128, 'bands'),
+        fps: countOf(fps, 20, 1, 30, 'fps'),
+        waveform: countOf(waveform, 0, 0, 256, 'waveform'),
+        background: background === true,
+      },
+    }
+    live = mine
+    publish()
+    return () => {
+      if (live !== mine) return
+      live = null
+      publish()
+    }
+  }
+  const listenState = async () => live
+    ? call('audio.listenState', { background: live.wanted.background })
+    : { live: false, reason: 'idle' }
+
   // ---------- 图标 ----------
   // 一段 24×24 的 SVG 路径、一组图层，或者 { layers, selected }
   const layersOf = (value) => (Array.isArray(value) ? value : [value]).map((layer) =>
@@ -634,6 +669,10 @@
       clear: () => setChain([]),
       /** { active, reason, cpu, reduction, nodes }，reason 说明为什么现在没有起作用 */
       state: () => call('audio.state'),
+      /** 正在播放的声音的频谱、响度和节拍，返回停止的函数 */
+      listen: followSound,
+      /** { live, reason }，听不到时 reason 说明为什么 */
+      listenState,
     },
     library: {
       playlists: () => call('library.playlists'),

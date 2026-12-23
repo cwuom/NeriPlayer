@@ -422,4 +422,6 @@
     <string name="mod_sound_format">处理不了这首歌的音频格式</string>
     <string name="mod_sound_overload">太占处理器，已经停下。减少环节以后会再试</string>
     <string name="mod_sound_unavailable">这台设备上用不了</string>
+    <string name="mod_permission_audio_read">读取正在播放的声音</string>
+    <string name="mod_permission_audio_read_desc">知道播放中的声音每一刻的音高、响度和鼓点。得不到录音，也碰不到麦克风，但能联网的模组可以把这些发出去，据此猜出在听什么</string>
 </resources>

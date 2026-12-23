@@ -53,7 +53,11 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         }
         val declared = ShaderUniforms(effect.shader)
         val usable = declared.values(effect.uniforms)
-        return effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
+        val offered = setOfNotNull(ModLiveTextures.SPECTRUM, ModLiveTextures.WAVEFORM, "image".takeIf { effect.slot == ModEffect.SLOT_COVER })
+        val unknown = (declared.inputs - offered).map { name ->
+            LookProblem("effect $id: the app has no input called $name, use one of ${offered.joinToString()}", effect.shader)
+        }
+        return unknown + effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
             val reason = if (declared.declares(name)) "does not have the type or size that the shader declares" else "is not declared in the shader"
             LookProblem("effect $id: the uniform $name $reason, so it is ignored", effect.shader)
         }

@@ -1,0 +1,140 @@
+package moe.ouom.neriplayer.mod.live
+
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.mod.HostEngine
+import moe.ouom.neriplayer.mod.ModTestHarness
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.authoring.ModTrial
+import moe.ouom.neriplayer.mod.authoring.ModTrials
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** 用真的脚本引擎走完整条路 */
+class ModLiveSoundTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    @Before
+    fun setUp() = HostEngine.require()
+
+    private fun script(body: String) = neri(body, "permission audio.read", "permission ui.menu")
+
+    private fun listening(body: String, grants: Set<ModPermission>? = null, check: suspend (ModTestHarness) -> Unit) = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val feed = launch { harness.manager.keepListening() }
+            harness.install(script(body), grants)
+            try {
+                check(harness)
+            } finally {
+                feed.cancel()
+            }
+        }
+    }
+
+    private suspend fun ModTestHarness.press(id: String) =
+        manager.runMenuItem(ID, id, services.song).toString()
+
+    @Test
+    fun aScriptHearsFramesUntilItStops() = listening(
+        """
+        let count = 0
+        const stop = neri.audio.listen({ bands: 8, fps: 30, waveform: 16 }, (frame) => {
+          if (count++ === 0) console.log(Object.keys(frame).join(), frame.bands.length, frame.waveform.length)
+        })
+        neri.menu({ id: 'state', title: 's', onClick: () => neri.audio.listenState() })
+        neri.menu({ id: 'stop', title: 'x', onClick: async () => { stop(); return neri.audio.listenState() } })
+        neri.menu({ id: 'count', title: 'c', onClick: () => count })
+        """.trimIndent()
+    ) { harness ->
+        harness.waitFor("a frame") { "positionMs,bands,low,mid,high,rms,peak,beat,waveform 8 16" in harness.log(ID) }
+        assertEquals("""{"live":true,"reason":null}""", harness.press("state"))
+        harness.services.live.state = ModLiveState.Casting
+        assertEquals("""{"live":false,"reason":"casting"}""", harness.press("state"))
+        assertEquals("""{"live":false,"reason":"idle"}""", harness.press("stop"))
+        harness.waitFor("the end") { harness.services.live.listening.isEmpty() }
+        val count = harness.press("count")
+        kotlinx.coroutines.delay(200)
+        assertEquals(count, harness.press("count"))
+    }
+
+    @Test
+    fun withoutThePermissionThereIsNothingToHear() = listening(
+        """
+        neri.audio.listen(() => console.log('heard'))
+        neri.menu({ id: 'state', title: 's', onClick: () => neri.audio.listenState().catch((error) => error.code) })
+        """.trimIndent(),
+        setOf(ModPermission.Menu)
+    ) { harness ->
+        assertEquals("\"denied:audio.read\"", harness.press("state"))
+        assertTrue(harness.services.live.listening.isEmpty())
+        harness.manager.setGranted(ID, ModPermission.AudioRead, true)
+        harness.waitFor("a frame") { "heard" in harness.log(ID) }
+        harness.manager.setGranted(ID, ModPermission.AudioRead, false)
+        harness.waitFor("the end") { harness.services.live.listening.isEmpty() }
+    }
+
+    @Test
+    fun aSlowScriptGetsFewerFramesAndNoBacklog() = listening(
+        """
+        let count = 0
+        let busy = 0
+        let most = 0
+        neri.audio.listen({ fps: 30 }, async () => {
+          count++
+          most = Math.max(most, ++busy)
+          await new Promise((resolve) => setTimeout(resolve, 200))
+          busy--
+        })
+        neri.menu({ id: 'count', title: 'c', onClick: () => ({ count, most }) })
+        """.trimIndent()
+    ) { harness ->
+        kotlinx.coroutines.delay(1_500)
+        val answer = harness.press("count")
+        assertTrue(answer, answer.endsWith("\"most\":1}"))
+        assertTrue(answer, Regex("\\d+").find(answer)!!.value.toInt() in 3..8)
+    }
+
+    @Test
+    fun mistakesAreExplained() = listening(
+        """
+        const attempt = (run) => { try { run() } catch (error) { console.log(error.message) } }
+        attempt(() => neri.audio.listen({ bands: 500 }, () => {}))
+        attempt(() => neri.audio.listen({ bands: 8 }))
+        neri.audio.listen((frame) => { frame.missing.value })
+        attempt(() => neri.audio.listen(() => {}))
+        """.trimIndent()
+    ) { harness ->
+        harness.waitFor("giving up") { "it failed 5 times in a row" in harness.log(ID) }
+        val log = harness.log(ID)
+        for (part in listOf("bands must be between 1 and 128", "listener must be a function", "already listening", "at mod.js:")) {
+            assertTrue("$part\n$log", part in log)
+        }
+        assertEquals("written once, not thirty times a second", 1, Regex("audio.listen: ").findAll(log).count())
+    }
+
+    @Test
+    fun itCanBeTriedWithoutMusic() = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(
+                script("let beats = 0; neri.audio.listen({ fps: 10 }, ({ beat }) => { if (beat) console.log('beat ' + ++beats) })")
+            )
+            val trials = ModTrials(harness.manager)
+            val trial = trials.of(mod).single()
+            assertEquals(ModTrial.Kind.Live, trial.kind)
+            val result = trials.run(ID, trial, "", null)
+            assertNull(result.error)
+            assertTrue(result.value.toString(), "\"frames\":20" in result.value.toString())
+            assertTrue(harness.log(ID), "beat 4" in harness.log(ID))
+            assertFalse("beat 5" in harness.log(ID))
+        }
+    }
+}

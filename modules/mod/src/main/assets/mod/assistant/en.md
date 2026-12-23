@@ -74,6 +74,7 @@
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
+| Changing `uniforms` again and again in `neri.audio.listen` to draw a spectrum | Declare `uniform shader spectrum;` in the shader and read `spectrum.eval(float2(x * 64.0, 0.5)).r`. The script does not have to run |
 | Half transparent white as `half4(1, 1, 1, 0.5)` | Colours are premultiplied: `half4(0.5)`. Return `half4(0)` where nothing is drawn so the page stays visible |
 | `@setting` JSON over several lines, or with typographic quotes | One line, plain ASCII punctuation |
 | An empty `catch {}` | Let the error through or write it to `console.warn`, or nobody will know what broke |

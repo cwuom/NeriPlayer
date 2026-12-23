@@ -69,6 +69,8 @@ neri.audio.chain
 neri.audio.set
 neri.audio.clear
 neri.audio.state
+neri.audio.listen
+neri.audio.listenState
 neri.library
 neri.library.playlists
 neri.library.songs
@@ -165,6 +167,7 @@ feature settings.button
 feature player.control
 feature player.queue
 feature player.lyrics
+feature audio.listen
 feature library
 feature crypto
 feature bytes
@@ -199,6 +202,7 @@ permission storage
 permission source
 permission account
 permission player.read
+permission audio.read
 permission player.control
 permission playback.modify
 permission audio.effects

@@ -13,6 +13,7 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
 | [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
+| [Moving with the sound](./audio-live_EN.md) | Spectrum, waveform, loudness and beats, drawn in a shader or used in the script |
 | [Security and the safe template](./security_EN.md) | How permissions are isolated, how to write a mod that users are comfortable installing, a pre-release checklist |
 | [Compatibility](./compatibility_EN.md) | Why app updates rarely break mods, and which parts of LX Music (洛雪) sources are supported |
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
@@ -71,6 +72,7 @@ The mods that come with the app are written with the same API, and [their source
 | [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
 | [snow-effect.js](./examples/snow-effect.js) | Falling snow on the player page | Add visual effects |
 | [cover-ripple.js](./examples/cover-ripple.js) | A cover that changes shape with the beat | Add visual effects |
+| [spectrum-bars.js](./examples/spectrum-bars.js) | A spectrum that moves with the sound without running the script | Add visual effects |
 | [custom-text.js](./examples/custom-text.js) | Replacing interface text | Replace interface text |
 | [birthday.js](./examples/birthday.js) | Changing icons, and an appearance that applies on certain dates | Change icons, Replace interface text |
 | [playlist-helper.js](./examples/playlist-helper.js) | Dialogs, forms, buttons in the settings, reading and changing the queue and playlists | Add menu items, Show dialogs, Copy, share and open pages, See and control playback, See and change playlists |
@@ -96,6 +98,7 @@ The mods that come with the app are written with the same API, and [their source
 | Decide what may be downloaded and know what was | `neri.hook('download.before')`, `neri.on('download.finished')` | `downloads` |
 | Follow the lyrics line by line or word by word | `neri.on('lyrics.line')`, `neri.on('lyrics.word')` | `player.read` |
 | Know the tempo, mood and climaxes of a song | `neri.on('audio.analysis')` | `player.read` |
+| Move with the sound that is playing: spectrum, loudness and beats | `neri.audio.listen`, or `spectrum` in a shader if you only want to draw it | `audio.read`, not needed for drawing |
 | Do something when the song changes, pauses or ends | `neri.on('player.track')`, `neri.on('player.state')`, `neri.on('player.finished')` | `player.read` |
 | Read the queue and the lyrics | `neri.player.queue()`, `neri.player.lyrics()` | `player.read` |
 | Control playback and change the queue | `neri.player` | `player.control` |

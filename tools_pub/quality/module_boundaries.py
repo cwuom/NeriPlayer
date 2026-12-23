@@ -41,6 +41,7 @@ PLAYER_POLICY_FAMILIES = tuple(
 )
 PLAYER_AUDIO_FAMILIES = (
     "core/player/audio/processing", "core/player/audio/reactive", "core/player/audio/analysis",
+    "core/player/audio/live",
 )
 DOWNLOAD_RULE_FAMILIES = (
     "core/download/admission",

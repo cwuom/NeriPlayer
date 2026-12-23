@@ -22,6 +22,8 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
     ModPermission.Account -> text(CoreCommonR.string.mod_permission_account, CoreCommonR.string.mod_permission_account_desc)
     ModPermission.PlayerRead ->
         text(CoreCommonR.string.mod_permission_player_read, CoreCommonR.string.mod_permission_player_read_desc)
+    ModPermission.AudioRead ->
+        text(CoreCommonR.string.mod_permission_audio_read, CoreCommonR.string.mod_permission_audio_read_desc)
     ModPermission.PlayerControl ->
         text(CoreCommonR.string.mod_permission_player_control, CoreCommonR.string.mod_permission_player_control_desc)
     ModPermission.PlaybackModify ->

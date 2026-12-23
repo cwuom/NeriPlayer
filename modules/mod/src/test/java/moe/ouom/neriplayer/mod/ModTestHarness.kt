@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.mod.broker.ModSignedOutException
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
+import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
@@ -159,7 +160,8 @@ internal class FakeServices {
     val platforms = FakePlatforms(calls)
     /** 播放器说效果链现在怎么样 */
     var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
-    val all = ModHostServices(player, library, screen, platforms) { sound }
+    val live = SteadySound()
+    val all = ModHostServices(player, library, screen, platforms, live = live) { sound }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }

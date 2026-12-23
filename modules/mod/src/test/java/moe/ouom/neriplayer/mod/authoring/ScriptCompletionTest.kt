@@ -52,6 +52,12 @@ class ScriptCompletionTest {
     }
 
     @Test
+    fun theFrameOfTheLiveSoundIsKnown() {
+        assertEquals(listOf("bands", "beat"), labels("neri.audio.listen({ fps: 10 }, (frame) => { frame.b|").sorted())
+        assertEquals(listOf("background", "bands"), labels("neri.audio.listen({ b|").sorted())
+    }
+
+    @Test
     fun constructorsComeWithNew() {
         assertEquals("const u = new URL('|')", accept("const u = UR|", "URL"))
         assertEquals("const u = new URL('|')", accept("const u = new UR|", "URL"))

@@ -15,6 +15,7 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     Source("source", ModPermissionRisk.Medium),
     Account("account", ModPermissionRisk.High),
     PlayerRead("player.read", ModPermissionRisk.Medium),
+    AudioRead("audio.read", ModPermissionRisk.Medium),
     PlayerControl("player.control", ModPermissionRisk.Medium),
     PlaybackModify("playback.modify", ModPermissionRisk.High),
     AudioEffects("audio.effects", ModPermissionRisk.Medium),

@@ -174,6 +174,7 @@ class ModAppearanceTest {
             """.trimIndent()
         )
         assertTrue(uniforms.declares("resolution"))
+        assertEquals(setOf("image"), uniforms.inputs)
         assertFalse(uniforms.declares("hidden") || uniforms.declares("gone") || uniforms.declares("image"))
         val values = uniforms.values(buildJsonObject {
             put("speed", true)

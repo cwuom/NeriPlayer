@@ -17,6 +17,7 @@ enum class PcmAudioRequirement {
     OFFLOAD_STALL_FALLBACK,
     KARAOKE,
     AUDIO_CHAIN,
+    LIVE_SOUND,
 }
 
 fun pcmAudioRequirements(
@@ -33,6 +34,7 @@ fun pcmAudioRequirements(
     offloadStallFallbackActive: Boolean,
     karaokeActive: Boolean = false,
     audioChainActive: Boolean = false,
+    liveSoundActive: Boolean = false,
 ): Set<PcmAudioRequirement> = buildSet {
     addSourceRequirements(audioSource, usbExclusivePlaybackEnabled)
     addPlaybackParameterRequirements(playbackSpeed, playbackPitch)
@@ -42,6 +44,7 @@ fun pcmAudioRequirements(
     if (offloadStallFallbackActive) add(PcmAudioRequirement.OFFLOAD_STALL_FALLBACK)
     if (karaokeActive) add(PcmAudioRequirement.KARAOKE)
     if (audioChainActive) add(PcmAudioRequirement.AUDIO_CHAIN)
+    if (liveSoundActive) add(PcmAudioRequirement.LIVE_SOUND)
 }
 
 fun shouldUpdateAudioOffloadForReactiveChange(

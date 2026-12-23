@@ -35,6 +35,7 @@ Permissions marked "High" are not ticked for the user at install time.
 | `source` | Medium | Appear as a music source throughout the app | The source does not appear and its songs cannot be played |
 | `account` | High | Let users sign in to its platform with a form, a web page or a QR code, receive what they type or the result of the sign-in, and renew it by itself | The sign-in card does not appear. `neri.account` throws an error |
 | `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to | No playback events are received, and the matching calls throw an error |
+| `audio.read` | Medium | Know how loud the playing sound is at each moment, how much there is of each pitch, and where the beats are. There is no recording and no access to the microphone, but it is enough to guess which song is playing | No frame arrives, and `neri.audio.listenState()` throws an error |
 | `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
 | `library.read` | Medium | Read the local playlists, the favorites and the songs in them | The matching calls throw an error |
 | `library.write` | High | Create playlists, and add or remove songs in playlists and favorites. It cannot delete or rename a playlist | The matching calls throw an error |
@@ -72,7 +73,7 @@ Permissions marked "High" are not ticked for the user at install time.
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify` or `downloads` and can also use the network can send the listening history, playlists and searches it sees to its hosts.
+- A mod that has `player.read`, `audio.read`, `library.read`, `search.modify`, `playback.modify`, `lists.modify`, `metadata.modify` or `downloads` and can also use the network can send the listening history, playlists and searches it sees to its hosts.
 - When users sign in on a web page, the mod does not see the password they type. The cookies it receives afterwards still let it use that platform as the user.
 - A mod that has `platform.read` and can use the network can send the playlists of platform accounts to its hosts.
 - A mod with `platform.write` can add unwanted songs to the user's playlists, like many songs and create many playlists. The app cannot judge whether a song belongs there. It can only write it to the log, and the user has to clean up on the platform. Writing too often may also lead the platform to restrict the account.

@@ -337,12 +337,12 @@
    "topics": [
     {
      "name": "neri.ui.background",
-     "more": "{{不写 shader 时只调整内置背景。写了就整个换成自己的画面，需要 Android 13。着色器里可以用 resolution、time、level、beat、accent、dark。|Without shader it only tunes the built-in background. With one it replaces the picture, which needs Android 13. The shader can read resolution, time, level, beat, accent and dark.}}",
+     "more": "{{不写 shader 时只调整内置背景。写了就整个换成自己的画面，需要 Android 13。着色器里可以用 resolution、time、level、beat、accent、dark，声明 uniform shader spectrum 还能读到正在播放的频谱。|Without shader it only tunes the built-in background. With one it replaces the picture, which needs Android 13. The shader can read resolution, time, level, beat, accent and dark. Declare uniform shader spectrum to read the spectrum of what is playing.}}",
      "code": "neri.ui.background({\n  speed: 0.6,\n  reactivity: 1.5,\n  saturation: 0.1,\n  colors: ['#2193B0', '#6DD5ED', '#1B4F72'],\n})"
     },
     {
      "name": "neri.ui.effect",
-     "more": "{{需要 Android 13。着色器返回预乘过透明度的颜色。播放页上所有模组加起来最多三层，封面一个。持续掉帧时应用先降低画布精度，再停掉它，原因写进日志。|Needs Android 13. The shader returns a colour multiplied by its alpha. The player shows at most three layers from all mods, the cover one. When frames keep dropping the app lowers the resolution first and then stops it, with a line in the log.}}",
+     "more": "{{需要 Android 13。着色器返回预乘过透明度的颜色。播放页上所有模组加起来最多三层，封面一个。持续掉帧时应用先降低画布精度，再停掉它，原因写进日志。想画频谱就声明 uniform shader spectrum，用 spectrum.eval(float2(x * 64.0, 0.5)).r 取值，x 从 0 到 1 是低音到高音；波形是 uniform shader waveform，有 128 个点。脚本不用运行。|Needs Android 13. The shader returns a colour multiplied by its alpha. The player shows at most three layers from all mods, the cover one. When frames keep dropping the app lowers the resolution first and then stops it, with a line in the log. To draw a spectrum declare uniform shader spectrum and read spectrum.eval(float2(x * 64.0, 0.5)).r, where x from 0 to 1 goes from bass to treble. The waveform is uniform shader waveform with 128 points. The script does not have to run.}}",
      "code": "neri.ui.effect('glow', {\n  slot: 'player.backdrop',\n  alpha: 0.6,\n  uniforms: { strength: 0.5 },\n  shader: `\n    uniform float2 resolution;\n    uniform float beat;\n    uniform float strength;\n    uniform half4 accent;\n\n    half4 main(float2 position) {\n      float2 uv = position / resolution;\n      float light = smoothstep(0.9, 0.0, distance(uv, float2(0.5, 1.0)));\n      return half4(accent.rgb, 1.0) * half(light * strength * (0.4 + 0.6 * beat));\n    }`,\n})"
     },
     {
@@ -370,7 +370,7 @@
   {
    "name": "player",
    "title": "{{播放器|Player}}",
-   "about": "{{读取正在播放的歌、队列和歌词，控制播放|Read the current song, queue and lyrics, and control playback}}",
+   "about": "{{读取正在播放的歌、队列、歌词和声音，控制播放|Read the current song, queue, lyrics and sound, and control playback}}",
    "topics": [
     {
      "name": "neri.player.current",
@@ -449,6 +449,17 @@
     {
      "name": "neri.player.skipTo",
      "code": "await neri.player.skipTo(0)",
+     "run": true
+    },
+    {
+     "name": "neri.audio.listen",
+     "more": "{{收到的是这一刻耳朵听到的声音，已经算进均衡器和变速。你的函数处理完一帧才有下一帧，处理得慢只会少收到几帧。暂停、投屏或者应用在后台时不送，要在后台听就写 background: true。只想画频谱请用着色器里的 uniform shader spectrum，不用脚本也不用这项权限，更省电。整首歌的速度和情绪用 audio.analysis 事件。|You get the sound as it is heard now, with the equalizer and the speed in it. The next frame comes only after your function is done, so a slow one gets fewer frames. Nothing arrives while paused, casting or in the background, unless you say background: true. To only draw a spectrum use uniform shader spectrum in a shader, which needs neither the script nor this permission and uses less power. For the tempo and mood of a whole song use the audio.analysis event.}}",
+     "code": "const stop = neri.audio.listen({ bands: 16, fps: 10 }, ({ bands, beat, positionMs }) => {\n  if (beat > 0.6) console.log(positionMs, bands[0])\n})"
+    },
+    {
+     "name": "neri.audio.listenState",
+     "more": "{{reason 是 idle（脚本没有在听）、paused、background、casting 或 unsupported（声音没有经过应用，例如交给芯片解码）。刚开始听的一小会儿也可能是 unsupported。|reason is idle (the script is not listening), paused, background, casting or unsupported (the sound does not pass through the app, for example because a chip decodes it). You may also see unsupported for a moment after starting.}}",
+     "code": "const { live, reason } = await neri.audio.listenState()\nconsole.log(live, reason)",
      "run": true
     }
    ]
@@ -1058,6 +1069,10 @@
     },
     {
      "name": "@permission player.read"
+    },
+    {
+     "name": "@permission audio.read",
+     "more": "{{拿到的只有数字，没有录音，也碰不到麦克风。能联网的模组可以据此猜出在听什么，所以是中等风险。只在着色器里画频谱不需要它。|Only numbers, no recording and no microphone. A mod with network access could guess from them what is playing, so it is a medium risk. Drawing a spectrum in a shader does not need it.}}"
     },
     {
      "name": "@permission player.control"

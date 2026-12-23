@@ -439,7 +439,7 @@ Events are only notifications. They cannot change the outcome, and playback does
 
 The times in `lyrics.line` and `lyrics.word` are positions in the song and include the lyric offset set by the user. Between lines you receive an empty `text` once. The times of the words are sent once per line and the script counts by itself, following seeks and speed changes, so this costs little power. Without times for words in the lyrics there is no `lyrics.word`. While a mod listens, the app loads lyrics for every song, so unsubscribe when you do not need them.
 
-`audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result.
+`audio.analysis` comes from the app's own analysis and from what the platforms publish. Each mood has its `share`, `energy` (0 is quiet, 1 is wild) and `brightness` (0 is gloomy, 1 is bright). Parts the user turned off in the settings are empty, and a new song may have to play for a while before there is a result. It describes the whole song. To follow the sound of the moment use `neri.audio.listen`, see [Moving with the sound](./audio-live_EN.md).
 
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
 
@@ -788,6 +788,8 @@ The app provides these variables. You get the ones you declare:
 | `uniform float time;` | Seconds since the picture was opened |
 | `uniform float level;` | Current volume, 0 to 1, already smoothed |
 | `uniform float beat;` | The beat. Jumps to 1 on a drum hit, then falls slowly |
+| `uniform shader spectrum;` | The spectrum of what is playing, see [Moving with the sound](./audio-live_EN.md#drawing-it-in-a-shader) |
+| `uniform shader waveform;` | The waveform of what is playing, same page |
 | `uniform half4 accent;` | The theme color |
 | `uniform float dark;` | 1 on dark screens, 0 on light ones. Always 1 on the player page |
 
@@ -938,6 +940,7 @@ try {
 | Titles, artists and other text | 512 characters |
 | Visual effects | At most 3 layers on the player page, 1 on the cover |
 | Icons | At most 64 layers each |
+| The sound that is playing | At most 30 frames a second, 128 bands and 256 waveform points, see [Moving with the sound](./audio-live_EN.md) |
 | Messages | 200 characters |
 | Dialogs | 500 items, or 20 fields |
 | Songs handed to the app at a time | 5000 |

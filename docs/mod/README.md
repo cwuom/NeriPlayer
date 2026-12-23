@@ -13,6 +13,7 @@
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
 | [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
 | [声音处理](./audio-effects.md) | 效果链的全部环节和参数、顺序、限制、什么时候不起作用 |
+| [跟着声音动起来](./audio-live.md) | 频谱、波形、响度和节拍，在着色器里画，或者在脚本里用 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
 | [neri-mod.d.ts](./neri-mod.d.ts) | 编辑器补全用的类型声明 |
@@ -71,6 +72,7 @@ neri.menu({
 | [aurora-background.js](./examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
 | [snow-effect.js](./examples/snow-effect.js) | 播放页上的飘雪动效 | 动效 |
 | [cover-ripple.js](./examples/cover-ripple.js) | 随节拍变形的封面 | 动效 |
+| [spectrum-bars.js](./examples/spectrum-bars.js) | 随声音起伏的频谱，不需要运行脚本 | 动效 |
 | [custom-text.js](./examples/custom-text.js) | 替换界面文字 | 界面文字 |
 | [birthday.js](./examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
 | [playlist-helper.js](./examples/playlist-helper.js) | 弹窗、表单、设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
@@ -96,6 +98,7 @@ neri.menu({
 | 决定能不能下载，知道下载好了什么 | `neri.hook('download.before')`、`neri.on('download.finished')` | `downloads` |
 | 跟着歌词逐行、逐字做点什么 | `neri.on('lyrics.line')`、`neri.on('lyrics.word')` | `player.read` |
 | 知道这首歌的节拍、情绪和高潮 | `neri.on('audio.analysis')` | `player.read` |
+| 跟着正在播放的声音动，知道频谱、响度和鼓点 | `neri.audio.listen`，只画出来的话用着色器里的 `spectrum` | `audio.read`，只画出来不需要 |
 | 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
 | 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
 | 控制播放、改播放队列 | `neri.player` | `player.control` |

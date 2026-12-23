@@ -422,4 +422,6 @@
     <string name="mod_sound_format">The audio format of this song cannot be processed</string>
     <string name="mod_sound_overload">Stopped because it took too much processor time. It tries again when the chain changes</string>
     <string name="mod_sound_unavailable">Not available on this device</string>
+    <string name="mod_permission_audio_read">Follow the playing sound</string>
+    <string name="mod_permission_audio_read_desc">Knows the pitch, loudness and beats of the sound at each moment. It gets no recording and no microphone, but a mod with network access can send this out, which may reveal what is playing</string>
 </resources>

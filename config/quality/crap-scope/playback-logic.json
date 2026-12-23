@@ -13,6 +13,7 @@
     "moe/ouom/neriplayer/core/player/audio/processing/**/*.kt",
     "moe/ouom/neriplayer/core/player/audio/reactive/**/*.kt",
     "moe/ouom/neriplayer/core/player/audio/analysis/**/*.kt",
+    "moe/ouom/neriplayer/core/player/audio/live/**/*.kt",
     "moe/ouom/neriplayer/core/player/queue/state/PlayerQueueStateStore.kt",
     "moe/ouom/neriplayer/core/player/queue/policy/PlayerQueueEditOwner.kt",
     "moe/ouom/neriplayer/core/player/runtime/stats/PlaybackStatsOwner.kt",

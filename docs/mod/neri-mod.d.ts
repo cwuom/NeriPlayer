@@ -16,14 +16,14 @@ declare namespace Neri {
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
-    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
     | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
     | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
 
   /** 写在清单里的 @permission */
   type Permission =
-    | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
+    | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'audio.read' | 'player.control'
     | 'playback.modify' | 'audio.effects' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
@@ -506,6 +506,44 @@ declare namespace Neri {
     tags: string[]
   }
 
+  interface SoundOptions {
+    /** 40 Hz 到 16 kHz 分成几段，1 到 128，默认 32 */
+    bands?: number
+    /** 每秒最多几次，1 到 30，默认 20 */
+    fps?: number
+    /** 波形要几个点，0 到 256，默认 0 不要 */
+    waveform?: number
+    /** 应用退到后台以后还听不听，默认 false */
+    background?: boolean
+  }
+
+  /** 正在响的这一刻。没有特别说明的都是 0 到 1 */
+  interface SoundFrame {
+    /** 在歌里的位置 */
+    positionMs: number
+    /** 从低音到高音每一段有多响，已经平滑 */
+    bands: number[]
+    /** 250 Hz 以下 */
+    low: number
+    /** 250 Hz 到 4 kHz */
+    mid: number
+    /** 4 kHz 以上 */
+    high: number
+    /** 从上一帧到现在的平均响度和最高点 */
+    rms: number
+    peak: number
+    /** 从上一帧到现在的鼓点有多重，没有是 0 */
+    beat: number
+    /** -1 到 1，选项里要了才有 */
+    waveform?: number[]
+  }
+
+  interface SoundState {
+    live: boolean
+    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用 */
+    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported'
+  }
+
   /** 改写显示的内容，没有写的不变 */
   interface SongDetails {
     title?: string
@@ -756,6 +794,10 @@ declare namespace Neri {
       set(id: string, params: { [param: string]: number | boolean | string | undefined }): Promise<void>
       clear(): void
       state(): Promise<AudioState>
+      /** 听正在播放的声音，返回停止的函数。只想画出来的话，用着色器里的 `uniform shader spectrum;`，不需要脚本。处理完一帧才有下一帧，处理得慢只会少收到几帧。同时只能有一处在听 */
+      listen(options: SoundOptions, listener: (frame: SoundFrame) => void | Promise<void>): () => void
+      listen(listener: (frame: SoundFrame) => void | Promise<void>): () => void
+      listenState(): Promise<SoundState>
     }
     /** 用户的本地歌单。不能删除歌单 */
     readonly library: {

@@ -74,6 +74,7 @@
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |
+| 为了画频谱，在 `neri.audio.listen` 里不停改 `uniforms` | 着色器里声明 `uniform shader spectrum;`，读 `spectrum.eval(float2(x * 64.0, 0.5)).r`，脚本不用运行 |
 | 半透明的白色写成 `half4(1, 1, 1, 0.5)` | 颜色要先乘透明度：`half4(0.5)`。没有内容的地方返回 `half4(0)`，不要盖住整个页面 |
 | `@setting` 的 JSON 分成几行，或者用了中文引号和逗号 | 一行写完，标点一律用英文的 |
 | 出错时用空的 `catch {}` 吞掉 | 让错误抛出去，或者写进 `console.warn`，否则谁都不知道哪里坏了 |

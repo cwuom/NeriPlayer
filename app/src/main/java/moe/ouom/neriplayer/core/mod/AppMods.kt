@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.mod
 
+import android.app.Application
 import android.content.Context
 import java.io.IOException
 import java.util.Locale
@@ -59,13 +60,16 @@ class AppMods internal constructor(
     private val httpClient = OkHttpClient.Builder().dns(NetworkDns).proxySelector(DynamicProxySelector).build()
     val scripts = ModScriptLoader(context, httpClient)
     internal val screen = AppModScreen(context)
+    private val visibility = AppVisibility(context.applicationContext as Application)
     val manager: ModManager = createModManager(
         context,
         scope,
         ModHost(
             appVersion = BuildConfig.VERSION_NAME,
             language = { appLanguageTag(context) },
-            services = ModHostServices(PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts), AudioChain::status),
+            services = ModHostServices(
+                PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts), AudioChain::status, live = AppModLive(visibility.visible)
+            ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
             tunnelled = { isVpnActive(context) },
@@ -90,6 +94,7 @@ class AppMods internal constructor(
         scope.launch { reportPlayerEvents(manager) }
         scope.launch { manager.keepTasks() }
         scope.launch { manager.keepServers() }
+        scope.launch { manager.keepListening() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
         scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
     }

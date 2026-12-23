@@ -17,15 +17,16 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.hook.HookSamples
+import moe.ouom.neriplayer.mod.live.LiveSamples
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径`、`audio.chain` 或钩子的名字 */
+/** 可以单独试一下的内容。[key] 是 `source.search`、`menu.标识`、`button.设置项`、`task.标识`、`server.GET /路径`、`audio.chain`、`audio.listen` 或钩子的名字 */
 class ModTrial internal constructor(val key: String, val label: String, val kind: Kind) {
-    enum class Kind { Source, Menu, Button, Task, Sound, Hook, Event, Server }
+    enum class Kind { Source, Menu, Button, Task, Sound, Hook, Event, Server, Live }
 
     /** 需要用户先写点什么，例如搜索的关键词 */
     val takesText: Boolean get() = key in TAKES_TEXT || kind == Kind.Server && (':' in label || !label.startsWith("GET "))
@@ -62,6 +63,7 @@ class ModTrials(
             declared.tasks.map { ModTrial("task.${it.id}", it.id, ModTrial.Kind.Task) } +
             declared.server?.routes?.ifEmpty { listOf("GET /") }.orEmpty().map { ModTrial("server.$it", it, ModTrial.Kind.Server) } +
             listOf(ModTrial(SOUND, SOUND, ModTrial.Kind.Sound)).filter { declared.audio.isNotEmpty() } +
+            listOfNotNull(declared.live).map { ModTrial("audio.listen", "audio.listen", ModTrial.Kind.Live) } +
             declared.hooks.map { ModTrial(it, it, ModTrial.Kind.Hook) } +
             declared.events.filter { ModHook.find(it) != null }.map { ModTrial(it, it, ModTrial.Kind.Event) }
     }
@@ -106,6 +108,7 @@ class ModTrials(
                 // 只算给人看，正在响的声音不受影响
                 ModTrial.Kind.Sound -> manager.sound.describe(modId, response = true)
                 ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
+                ModTrial.Kind.Live -> playSamples(modId, given)
                 else -> {
                     val song = chosen(modId, given) ?: playing ?: sampleSong
                     if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
@@ -157,6 +160,22 @@ class ModTrials(
         put("body", if (':' in path) "" else text)
     }
 
+    /** 不用真的在放歌：送两秒编出来的声音，一帧处理完再送下一帧，看看脚本跟不跟得上 */
+    private suspend fun playSamples(modId: String, given: JsonObject): JsonElement {
+        val spec = manager.find(modId)?.contributions?.live?.checked() ?: throw IOException("the mod is not listening")
+        var slowest = 0L
+        val frames = spec.fps * SAMPLE_SECONDS
+        repeat(frames) { index ->
+            val began = nanoTime()
+            manager.deliverLive(modId, JsonObject(LiveSamples.frame(index, spec).toJson() + given))
+            slowest = maxOf(slowest, elapsed(began))
+        }
+        return buildJsonObject {
+            put("frames", frames)
+            put("slowestMs", slowest)
+        }
+    }
+
     private fun sourceInput(modId: String, method: String, text: String) = arguments {
         when (method) {
             "search" -> {
@@ -191,6 +210,7 @@ class ModTrials(
         val SOURCE_METHODS = listOf("search", "url", "lyric", "explore", "playlists", "playlist")
         const val SOUND = "audio.chain"
         val SHADER_POSITION = Regex("""error: (\d+)""")
+        const val SAMPLE_SECONDS = 2
         val sampleSong = SongItem(
             id = 1L, name = "Sample", artist = "NeriPlayer", album = "", albumId = 0L, durationMs = 180_000L, coverUrl = null,
             channelId = ListenTogetherChannels.NETEASE, audioId = "1"

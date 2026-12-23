@@ -252,6 +252,10 @@ class ModExamplesTest {
         val snow = install("snow-effect.js")
         manager.setSetting(snow.id, "alpha", JsonPrimitive(0.3))
         harness.waitFor("the new opacity") { manager.appearance.value.layers.singleOrNull()?.effect?.alpha == 0.3f }
+        val bars = install("spectrum-bars.js")
+        harness.waitFor("the bars") { manager.appearance.value.layers.any { it.effect.slot == ModEffect.SLOT_BACKDROP } }
+        assertEquals("the app fills this in", setOf("spectrum"), ShaderUniforms(bars.contributions.ui.effects.getValue("bars").shader).inputs)
+        assertNull("drawing it does not wake the script", bars.contributions.live)
         install("cover-ripple.js")
         harness.waitFor("the ripple") { manager.appearance.value.cover?.id == "ripple" }
         install("custom-text.js")
@@ -405,7 +409,7 @@ class ModExamplesTest {
         val usage = mapOf(
             ModPermission.Network to "neri.http.fetch", ModPermission.LocalNetwork to "'server'",
             ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
-            ModPermission.Account to "login:", ModPermission.PlayerRead to "player.",
+            ModPermission.Account to "login:", ModPermission.PlayerRead to "player.", ModPermission.AudioRead to "neri.audio.listen",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "neri.hook('p",
             ModPermission.AudioEffects to "neri.audio.chain",
             ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "'metadata.load'",
