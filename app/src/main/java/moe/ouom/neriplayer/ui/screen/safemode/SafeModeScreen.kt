@@ -101,7 +101,7 @@ fun SafeModeScreen(
             runCatching {
                 SafeModeManager.exportCrashReport(
                     context = context,
-                    reportFile = currentReport.file,
+                    report = currentReport,
                     destination = uri
                 )
             }.onSuccess {

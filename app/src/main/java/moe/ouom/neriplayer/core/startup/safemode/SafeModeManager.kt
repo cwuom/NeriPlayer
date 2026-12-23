@@ -49,11 +49,11 @@ internal object SafeModeManager {
 
     suspend fun exportCrashReport(
         context: Context,
-        reportFile: File,
+        report: CrashReportStore.PendingCrashReport,
         destination: Uri
     ) {
         SafeModeCrashReports(context).exportReport(
-            reportFile = reportFile,
+            report = report,
             destination = destination
         )
     }
