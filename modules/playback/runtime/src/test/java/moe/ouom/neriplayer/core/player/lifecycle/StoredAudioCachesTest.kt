@@ -60,7 +60,9 @@ class StoredAudioCachesTest {
         assertEquals(0L, owner.maxCacheSize)
         assertArrayEquals(payload, bytes(primary, firstKey))
         assertEquals(4L, primary.cacheSpace)
-        originals.forEach { assertArrayEquals(payload, it.readBytes()) }
+        // 搬进新库的不再占两份空间，没轮到的原样留着
+        assertFalse(originals.first().exists())
+        assertArrayEquals(payload, originals.last().readBytes())
     }
 
     @Test
