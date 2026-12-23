@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist.completion
 
 import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
@@ -22,6 +23,10 @@ internal fun List<SongItem>.inScope(scope: SongCompletionScope): List<SongItem> 
     SongCompletionScope.BILIBILI -> filter(SongItem::isVideoSong)
     SongCompletionScope.ALL_ONLINE -> this
 }
+
+/** 歌单里没有 B 站歌曲时，只剩全部在线歌曲可选 */
+internal fun SongCompletionOptions.fitting(songs: List<SongItem>): SongCompletionOptions =
+    if (songs.none(SongItem::isVideoSong)) copy(scope = SongCompletionScope.ALL_ONLINE) else this
 
 /** 平台自己的歌名和歌手是准的，只有视频标题需要换 */
 internal fun wantedParts(song: SongItem, options: SongCompletionOptions): Set<SongCompletionPart> =
@@ -99,6 +104,12 @@ private fun SongCompletionItem.hasConfidentLyrics(): Boolean = when {
 
 private val CompletedLyrics.fits: Boolean get() = timelineFits && confidence == EditableLyricMatchConfidence.HIGH
 
+/** 几部分里最没把握的那一个；歌词和歌声对上过就不用再看它 */
+internal fun SongCompletionItem.shownConfidence(): EditableLyricMatchConfidence = minOf(
+    track?.confidence ?: EditableLyricMatchConfidence.HIGH,
+    chosenLyrics?.confidence?.takeIf { SongCompletionPart.LYRICS in offered && timed == null } ?: EditableLyricMatchConfidence.HIGH
+)
+
 /** 找完以后落到哪一步 */
 internal fun SongCompletionItem.settled(): SongCompletionItem = copy(
     phase = if (offered.isEmpty()) SongCompletionPhase.NO_MATCH else SongCompletionPhase.READY,
@@ -141,3 +152,14 @@ internal fun SongCompletionItem.matches(filter: SongCompletionFilter): Boolean =
     SongCompletionFilter.ATTENTION -> hasOtherTracks || phase == SongCompletionPhase.READY && confidentParts() != offered
     SongCompletionFilter.REST -> !reviewable
 }
+
+internal fun SongItem.shownCover(): String? = displayCoverUrl() ?: coverUrl
+
+/** 最多五张，再多就叠得看不清了 */
+internal fun List<SongCompletionItem>.finishedCovers(): List<String> = asSequence()
+    .filter { it.phase == SongCompletionPhase.SAVED }
+    .mapNotNull { item -> item.newCoverUrl?.takeIf { SongCompletionPart.COVER in item.selected } ?: item.song.shownCover() }
+    .filter(String::isNotBlank)
+    .distinct()
+    .take(5)
+    .toList()

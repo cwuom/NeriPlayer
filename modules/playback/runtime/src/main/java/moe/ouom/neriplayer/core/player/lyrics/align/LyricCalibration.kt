@@ -18,6 +18,13 @@ internal enum class LyricCalibration {
     ALL_WORDS
 }
 
+/** 自带逐字时间的一份歌词该怎么处理；用户给它做过的选择比始终校准的开关优先 */
+internal fun lyricCalibration(recalibrated: Boolean, kept: Boolean, always: Boolean): LyricCalibration = when {
+    recalibrated -> LyricCalibration.ALL_WORDS
+    always && !kept -> LyricCalibration.SHIFT_FIRST
+    else -> LyricCalibration.NONE
+}
+
 /** 至少一半的行听得清楚，没有人逐首看过时才敢把整份时间换掉 */
 internal val LyricAlignment.mostlyTrusted: Boolean get() = trustedLines * 2 >= lines.size
 

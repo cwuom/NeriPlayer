@@ -25,10 +25,6 @@ internal class LyricChoices(private val recalibrated: MarkedLyrics, private val 
 
     fun calibrationOf(fingerprint: String, always: Flow<Boolean>): Flow<LyricCalibration> =
         combine(recalibrated.fingerprints, kept.fingerprints, always) { recalibrated, kept, always ->
-            when {
-                fingerprint in recalibrated -> LyricCalibration.ALL_WORDS
-                always && fingerprint !in kept -> LyricCalibration.SHIFT_FIRST
-                else -> LyricCalibration.NONE
-            }
+            lyricCalibration(fingerprint in recalibrated, fingerprint in kept, always)
         }.distinctUntilChanged()
 }

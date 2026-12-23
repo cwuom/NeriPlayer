@@ -231,9 +231,3 @@ private fun PartChip(part: SongCompletionPart, selected: Boolean) {
             .padding(horizontal = 8.dp, vertical = 3.dp)
     )
 }
-
-/** 几部分里最没把握的那一个；歌词和歌声对上过就不用再看它 */
-internal fun SongCompletionItem.shownConfidence(): EditableLyricMatchConfidence = minOf(
-    track?.confidence ?: EditableLyricMatchConfidence.HIGH,
-    chosenLyrics?.confidence?.takeIf { SongCompletionPart.LYRICS in offered && timed == null } ?: EditableLyricMatchConfidence.HIGH
-)
