@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.broker.ModHostServices
@@ -52,7 +53,9 @@ internal fun createMods(
         )
     )
     val media = ModMedia(::isTunnelled)
-    val audio = ModAudio(manager, HostLxPlatforms(songs, netease), media)
+    val platforms = HostLxPlatforms(songs, netease)
+    val audio = ModAudio(manager, platforms, media)
+    val catalog = ModCatalog(manager, platforms)
     val files = ModFiles(manager, media, Dispatchers.IO)
-    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), files, work, main)
+    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, work, main)
 }

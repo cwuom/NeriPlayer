@@ -20,14 +20,11 @@ import moe.ouom.neriplayer.mod.manifest.ModSettingType
 enum class ModNoticeKind {
     /** 模组说的话，[ModNotice.modName] 一定要一起显示，用户才知道不是应用在说 */
     MESSAGE,
-    COPIED, REFUSED_PLAY, REFUSED_DOWNLOAD, FAILED,
-    PLAYLIST_CREATED, PLAYLIST_ADDED, PLAYLIST_ADDED_SOME, PLAYLIST_NOT_FOUND, PLAYLIST_REMOVED
+    COPIED, REFUSED_PLAY, REFUSED_DOWNLOAD, FAILED
 }
 
-/** 底部冒出来的一句话。[text] 是模组说的话、歌名或歌单名 */
-data class ModNotice(
-    val kind: ModNoticeKind, val modName: String = "", val text: String = "", val count: Int = 0, val missing: Int = 0, val trouble: ModTrouble? = null
-)
+/** 底部冒出来的一句话。[text] 是模组说的话或歌名 */
+data class ModNotice(val kind: ModNoticeKind, val modName: String = "", val text: String = "", val trouble: ModTrouble? = null)
 
 enum class ModQuestionKind {
     /** 标题和内容都是模组写的 */
@@ -37,13 +34,10 @@ enum class ModQuestionKind {
     /** 从平台账号里删歌：[ModQuestion.title] 是歌单名，[ModQuestion.platform] 是平台，[ModQuestion.lines] 是要删的歌 */
     REMOVE_FROM_PLAYLIST,
     /** 在平台账号里取消喜欢 */
-    UNLIKE,
-    /** 加到模组的哪张歌单。第一项是空标题时表示新建 */
-    PICK_PLAYLIST,
-    NAME_PLAYLIST
+    UNLIKE
 }
 
-data class ModChoice(val title: String, val detail: String = "", val count: Int = -1)
+data class ModChoice(val title: String, val detail: String = "")
 
 /** 等用户回答的一个弹窗。每个只能答一次，之后再调用什么也不做 */
 class ModQuestion internal constructor(

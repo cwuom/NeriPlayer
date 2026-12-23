@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 媒体库顶上的来源，左右滑动或点名字切换，每一页各自记住滚到哪里
 enum LibrarySource: String, CaseIterable, Identifiable {
-    case local, saved, netease, bilibili, youtube, server
+    case local, saved, netease, bilibili, youtube, server, mods
 
     var id: Self { self }
 
@@ -15,8 +15,18 @@ enum LibrarySource: String, CaseIterable, Identifiable {
         case .bilibili: "哔哩哔哩"
         case .youtube: "YouTube"
         case .server: "我的音乐"
+        case .mods: "模组"
         }
     }
+}
+
+extension AppModel {
+    /// 关了 YouTube、没有装带歌单的模组时，媒体库里也没有它们的标签
+    var shownLibrarySources: [LibrarySource] {
+        settings.librarySources.filter { $0 != .youtube || settings.content.usesYouTube }.filter { $0 != .mods || !mods.librarySources.isEmpty }
+    }
+
+    func title(of source: LibrarySource) -> Text { source == .mods ? Text(verbatim: mods.librarySources.tabTitle) : Text(source.title) }
 }
 
 struct LibraryView: View {
@@ -32,7 +42,7 @@ struct LibraryView: View {
                 let inset = proxy.safeAreaInsets
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
-                        ForEach(app.settings.shownLibrarySources) { item in
+                        ForEach(app.shownLibrarySources) { item in
                             ScrollView { page(item).padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
                                 .contentMargins(.bottom, inset.bottom, for: .automatic)
                                 .scrollDismissesKeyboard(.immediately)
@@ -61,11 +71,13 @@ struct LibraryView: View {
         }
         .onAppear {
             guard shown == nil else { return }
-            source = app.settings.shownLibrarySources.first ?? .local
+            source = app.shownLibrarySources.first ?? .local
             shown = source
         }
         .onChange(of: source) { _, target in if shown != target { withAnimation(Motion.gentle) { shown = target } } }
         .onChange(of: shown) { _, target in if let target, target != source { source = target } }
+        // 正看着的那一页可能随模组停用而没有了
+        .onChange(of: app.shownLibrarySources) { _, list in if !list.contains(source) { source = list.first ?? .local } }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 
@@ -78,6 +90,7 @@ struct LibraryView: View {
         case .bilibili: BilibiliShelf(zoom: zoom)
         case .youtube: YouTubeShelf(zoom: zoom)
         case .server: ServerShelf(zoom: zoom)
+        case .mods: ModShelf(zoom: zoom)
         }
     }
 }
@@ -91,10 +104,10 @@ private struct SourceBar: View {
         ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    ForEach(app.settings.shownLibrarySources) { item in
+                    ForEach(app.shownLibrarySources) { item in
                         let isSelected = item == selection
                         Button { selection = item } label: {
-                            Text(item.title)
+                            app.title(of: item)
                                 .font(.subheadline.weight(isSelected ? .semibold : .medium))
                                 .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                                 .padding(.horizontal, 15)
@@ -440,9 +453,13 @@ extension CollectionRows where Actions == EmptyView {
 }
 
 /// 从平台取一组列表。来回滑动不会重复请求，下拉别处改动后 `key` 变了才重新取
-private struct RemoteRows: View {
+struct RemoteRows: View {
     let key: String
     let zoom: Namespace.ID
+    /// 模组的哪个来源，没取到时原因要问它
+    var source: String?
+    /// 上面已经有登录的提示了，没有内容时不用再说一遍
+    var isQuiet = false
     let load: @Sendable (MusicCore) async throws -> [CollectionRef]
 
     @Environment(AppModel.self) private var app
@@ -455,8 +472,8 @@ private struct RemoteRows: View {
         VStack(spacing: 14) {
             switch state {
             case .loading: RowPlaceholder()
-            case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 30)
-            case .ready(let list) where list.isEmpty: ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30)
+            case .failed(let kind): if !isQuiet { FailureView(kind: kind, source: source) { attempt += 1 }.padding(.top, 30) }
+            case .ready(let list) where list.isEmpty: if !isQuiet { ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30) }
             case .ready(let list):
                 if list.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
                 let shown = filter.trimmed.isEmpty ? list : list.filter { matches($0.title + " " + $0.subtitle, filter) }
@@ -607,8 +624,8 @@ struct LibraryTabsPage: View {
         @Bindable var settings = app.settings
         List {
             Section {
-                ForEach(settings.shownLibrarySources) { Text($0.title) }.onMove { source, target in
-                    var next = settings.shownLibrarySources
+                ForEach(app.shownLibrarySources) { app.title(of: $0) }.onMove { source, target in
+                    var next = app.shownLibrarySources
                     next.move(fromOffsets: source, toOffset: target)
                     settings.librarySources = next + settings.librarySources.filter { !next.contains($0) }
                 }

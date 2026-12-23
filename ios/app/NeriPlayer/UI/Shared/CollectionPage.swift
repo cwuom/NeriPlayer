@@ -10,6 +10,9 @@ struct CollectionPage: View {
     @State private var results = PagedResults()
     @State private var attempt = 0
     @State private var isSaved: Bool?
+    /// 等着确认要从模组账号里移走的歌
+    @State private var removing: [Song] = []
+    @State private var confirmsRemoval = false
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
@@ -25,7 +28,7 @@ struct CollectionPage: View {
             // 只列了几首热门歌的歌手页，专辑等内容排在歌曲后面
             extraFollowsSongs: ref.platform == .youtube,
             more: results.hasMore ? .init(hasFailed: results.hasFailed) { Task { await loadMore() } } : nil,
-            retry: { attempt += 1 }
+            retry: { attempt += 1 }, editing: canRemove ? .init(remove: { (removing, confirmsRemoval) = ($0, true) }) : nil
         ) {
             if !results.songs.isEmpty {
                 Button("存为本地歌单", systemImage: "square.and.arrow.down.on.square") { app.saveAsPlaylist(results.songs, name: shown.title) }
@@ -40,6 +43,10 @@ struct CollectionPage: View {
                     .haptic(.selection, trigger: isSaved)
             }
         }
+        .alert("从「\(shown.title)」移出 \(removing.count) 首歌？", isPresented: $confirmsRemoval) {
+            Button("移出", role: .destructive) { remove(removing, from: shown) }
+            Button("取消", role: .cancel) {}
+        } message: { Text("会直接改动你在这个音源的账号") }
         .task(id: attempt) { await load() }
         .task(id: app.libraryRevision) {
             guard let list = try? await app.core.savedCollections() else { return }
@@ -48,6 +55,15 @@ struct CollectionPage: View {
     }
 
     private var isArtist: Bool { ref.kind == .artist }
+    private var canRemove: Bool { ref.isEditable && ref.modSource.flatMap(app.mods.source)?.canRemove == true }
+
+    private func remove(_ songs: [Song], from playlist: CollectionRef) {
+        app.perform {
+            try await app.mods.remove(songs, from: playlist)
+            let gone = Set(songs.map(\.key))
+            withAnimation(Motion.gentle) { results.songs.removeAll { gone.contains($0.key) } }
+        }
+    }
 
     private var songsTitle: SongsTitle? {
         guard isArtist, !results.songs.isEmpty else { return nil }
@@ -64,7 +80,8 @@ struct CollectionPage: View {
         var line = ref.subtitle
         if let followers = detail.value?.followers, followers > 0 { line = String(localized: "\(compactCount(followers)) 粉丝") }
         if ref.platform == .bilibili, ref.kind == .chart, let issue = Int(ref.subtitle) { line = String(localized: "第 \(issue) 期") }
-        return [line, String(localized: ref.platform.displayName)].filter { !$0.isEmpty }.joined(separator: " · ")
+        let source = ref.modSource.flatMap(app.mods.source)?.title ?? String(localized: ref.platform.displayName)
+        return [line, source].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func load() async {
@@ -81,8 +98,8 @@ struct CollectionPage: View {
                 return withAnimation(Motion.gentle) { detail = .failed(error.kind) }
             }
         }
-        // 歌单要整张载入，播放全部和下载全部才完整；歌手的投稿可能有几千条，滑到再取
-        while !isArtist, results.hasMore, !results.hasFailed, !Task.isCancelled { await loadMore() }
+        // 歌单要整张载入，播放全部和下载全部才完整；歌手的投稿可能有几千条，模组的歌单可能没有尽头，滑到再取
+        while !isArtist, ref.modSource == nil || results.songs.count < 2_000, results.hasMore, !results.hasFailed, !Task.isCancelled { await loadMore() }
     }
 
     private func loadMore() async {

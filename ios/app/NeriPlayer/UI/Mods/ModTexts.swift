@@ -178,11 +178,6 @@ extension ModNotice {
         case .refusedPlay: "模组「\(modName)」跳过了《\(text)》"
         case .refusedDownload: "模组「\(modName)」没让下载《\(text)》"
         case .failed: trouble?.known.map { "\(modName)：\(String(localized: $0))" } ?? "模组「\(modName)」没能完成这个操作"
-        case .playlistCreated: "已新建「\(text)」"
-        case .playlistAdded: "已添加 \(Int(count)) 首到「\(text)」"
-        case .playlistAddedSome: "已添加 \(Int(count)) 首，还有 \(Int(missing)) 首没有找到"
-        case .playlistNotFound: "这个音源里没有找到同一首歌"
-        case .playlistRemoved: "已移出 \(Int(count)) 首"
         default: nil
         }
     }
@@ -192,7 +187,7 @@ extension ModNotice {
         case .message: "puzzlepiece.extension"
         case .copied: "doc.on.doc"
         case .refusedPlay, .refusedDownload: "hand.raised"
-        case .failed, .playlistNotFound: "exclamationmark.triangle"
+        case .failed: "exclamationmark.triangle"
         default: "checkmark"
         }
     }

@@ -328,7 +328,10 @@ class MusicCore internal constructor(
             songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
             bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount
         )
-    }.also { lyricsRepository.modLyrics = it.sounds::lyrics }
+    }.also {
+        lyricsRepository.modLyrics = it.sounds::lyrics
+        catalog.mods = it.sources
+    }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 
@@ -739,7 +742,7 @@ class MusicCore internal constructor(
         }
     }
 
-    /** 登录后平台里的歌单与收藏夹 */
+    /** 登录后平台里的歌单与收藏夹，[serverId] 是哪台服务器或者模组的哪个来源 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun remotePlaylists(platform: Platform, serverId: String?): List<CollectionRef> = guarded {
         val state = accounts.value
@@ -748,7 +751,8 @@ class MusicCore internal constructor(
             Platform.BILIBILI -> state.bilibili?.let { bili.favoriteFolders(it.userId.toLong()) }.orEmpty()
             Platform.YOUTUBE -> if (state.youtube == null) emptyList() else withContext(Dispatchers.Default) { youtubeCatalog.library() }
             Platform.SUBSONIC -> serverId?.let { subsonic.playlists(it) }.orEmpty()
-            Platform.LOCAL, Platform.MOD -> emptyList()
+            Platform.MOD -> serverId?.let { mods.sources.playlists(it) }.orEmpty()
+            Platform.LOCAL -> emptyList()
         }
     }
 

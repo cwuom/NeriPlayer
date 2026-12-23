@@ -12,7 +12,12 @@ struct PagedResults {
     var isLoadingMore = false
     var hasFailed = false
 
+    /// 连着几页都没有新内容。模组可能把一整页都过滤掉了
+    private var barrenPages = 0
+
     var isEmpty: Bool { songs.isEmpty && collections.isEmpty }
+    /// 屏幕上没有新的行出现，就不会有人滑到底，要自己接着取。几页都这样就算了
+    var goesOn: Bool { hasMore && !hasFailed && (1...4).contains(barrenPages) }
 
     init() {}
 
@@ -21,17 +26,19 @@ struct PagedResults {
         collections = first.collections
         cursor = first.cursor
         hasMore = first.hasMore
+        barrenPages = isEmpty ? 1 : 0
     }
 
     /// 翻页期间平台的排序会变，同一首可能出现两次
     mutating func append(_ next: SearchPage) {
-        let known = Set(songs.map(\.key)), knownCollections = Set(collections.map(\.key))
+        let known = Set(songs.map(\.key)), knownCollections = Set(collections.map(\.key)), count = songs.count + collections.count
         songs += next.songs.filter { !known.contains($0.key) }
         collections += next.collections.filter { !knownCollections.contains($0.key) }
         page += 1
         cursor = next.cursor
         hasMore = next.hasMore
         isLoadingMore = false
+        barrenPages = songs.count + collections.count > count ? 0 : barrenPages + 1
     }
 
     mutating func fail() {

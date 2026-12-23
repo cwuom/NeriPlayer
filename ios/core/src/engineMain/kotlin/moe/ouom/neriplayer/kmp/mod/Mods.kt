@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.disableAllModsOffline
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -55,11 +56,15 @@ class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
+    catalog: ModCatalog,
     internal val files: ModFiles,
     private val work: CoroutineScope, private val main: CoroutineDispatcher
 ) {
     private val ui = CoroutineScope(SupervisorJob() + main)
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
+
+    /** 模组音源的搜索、推荐和歌单 */
+    val sources: ModSources = ModSources(manager, catalog, songs, ui)
 
     /** 模组改的背景、动效、图标和主题色 */
     val visuals: ModVisuals = ModVisuals(manager, ui)

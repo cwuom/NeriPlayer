@@ -33,8 +33,6 @@ final class AppSettings {
     var dataServer: DataServerSettings { didSet { save(dataServer, Key.dataServer) } }
     var insight: InsightSettings { didSet { save(insight, Key.insight) } }
     var remembersSearches: Bool { didSet { store.set(remembersSearches, forKey: Key.remembersSearches) } }
-    /// 关了 YouTube 时，媒体库里也没有它的标签
-    var shownLibrarySources: [LibrarySource] { librarySources.filter { $0 != .youtube || content.usesYouTube } }
     /// 第一次打开时的引导看过了
     var hasOnboarded: Bool { didSet { store.set(hasOnboarded, forKey: Key.onboarded) } }
     /// 同意的是哪一版使用说明，0 是还没同意过

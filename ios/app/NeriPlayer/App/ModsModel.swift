@@ -7,6 +7,9 @@ extension Mods: @retroactive @unchecked Sendable {}
 extension ModLogins: @retroactive @unchecked Sendable {}
 // 数据不可变，或者只在主线程上改
 extension ModInfo: @retroactive @unchecked Sendable {}
+extension ModSource: @retroactive @unchecked Sendable {}
+extension ModSources: @retroactive @unchecked Sendable {}
+extension ModAdded: @retroactive @unchecked Sendable {}
 extension ModCandidate: @retroactive @unchecked Sendable {}
 extension ModField: @retroactive @unchecked Sendable {}
 extension ModQuestion: @retroactive @unchecked Sendable {}
@@ -38,6 +41,9 @@ final class ModsModel {
     @ObservationIgnored private lazy var questions = ModQuestionWindow(model: self)
 
     private(set) var list: [ModInfo] = []
+    private var found: [ModSource] = []
+    /// 在应用里改过模组音源的歌单，正在看的列表据此重新取
+    private(set) var playlistRevision = 0
     /// 等着用户看过再装的模组
     var candidate: ModCandidate?
     private(set) var isBusy = false
@@ -65,10 +71,51 @@ final class ModsModel {
         guard subscriptions.isEmpty else { return }
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
+            core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } }
         ]
         core.start(surface: self)
+    }
+
+    // MARK: 音源
+
+    /// 能浏览的来源。用户排过的在前面，后来安装的接在末尾
+    var sources: [ModSource] {
+        guard let order = app?.settings.content.modOrder, !order.isEmpty else { return found }
+        return order.compactMap { id in found.first { $0.id == id } } + found.filter { !order.contains($0.id) }
+    }
+    var searchSources: [ModSource] { sources.filter { $0.canSearch || $0.canExplore } }
+    var librarySources: [ModSource] { sources.filter(\.hasPlaylists) }
+
+    func source(_ id: String) -> ModSource? { found.first { $0.id == id } }
+
+    func createPlaylist(in source: ModSource, name: String) async throws -> CollectionRef {
+        let made = try await core.sources.create(sourceId: source.id, title: name)
+        playlistRevision += 1
+        return made
+    }
+
+    /// 没有选歌单时按 `name` 先建一张
+    func add(_ songs: [Song], to playlist: CollectionRef?, or name: String, in source: ModSource) {
+        app?.perform {
+            let target = if let playlist { playlist } else { try await self.createPlaylist(in: source, name: name) }
+            let result = try await self.core.sources.add(ref: target, songs: songs)
+            self.playlistRevision += 1
+            if result.added == 0 {
+                self.app?.show("这个音源里没有找到同一首歌", symbol: "exclamationmark.triangle")
+            } else if result.missing == 0 {
+                self.app?.show("已添加 \(Int(result.added)) 首到「\(target.title)」")
+            } else {
+                self.app?.show("已添加 \(Int(result.added)) 首，还有 \(Int(result.missing)) 首没有找到", symbol: "info.circle")
+            }
+        }
+    }
+
+    func remove(_ songs: [Song], from playlist: CollectionRef) async throws {
+        try await core.sources.remove(ref: playlist, songs: songs)
+        playlistRevision += 1
+        app?.show("已移出 \(songs.count) 首")
     }
 
     // MARK: 外观

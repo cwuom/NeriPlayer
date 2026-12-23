@@ -37,14 +37,22 @@ struct Breathing: ViewModifier {
 /// 整页的失败提示，永远给一个能点的出路
 struct FailureView: View {
     let kind: ErrorKind
+    /// 模组的哪个来源没取到。分类只说得出是模组的问题，原因要问它
+    var source: String?
     let retry: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ContentUnavailableView {
-            Label(String(localized: kind.text), systemImage: kind.symbol)
+            Label(String(localized: reason ?? kind.text), systemImage: kind.symbol)
         } actions: {
             Button("重试", action: retry).buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
+    }
+
+    private var reason: LocalizedStringResource? {
+        guard kind == .mod, let source, let trouble = app.core.mods.sources.trouble(sourceId: source) else { return nil }
+        return trouble.known ?? "模组没能取到内容：\(trouble.detail)"
     }
 }
 

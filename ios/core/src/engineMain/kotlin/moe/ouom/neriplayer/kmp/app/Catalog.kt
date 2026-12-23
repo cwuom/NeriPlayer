@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
 import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.mod.ModSources
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -54,12 +55,14 @@ class Catalog internal constructor(
     private val library: LibraryStore,
     private val firstServer: () -> String?
 ) {
+    /** 模组系统创建得晚一些，建好以后接上 */
+    internal lateinit var mods: ModSources
     private val creators = BiliCreators(bili)
     private val folders = BiliCollections(bili)
     private val charts = BiliCharts(bili)
     private val shareLinks = ShareLinks(http)
 
-    /** 网易云、B 站和服务器按 [page] 翻页，YouTube 要带回上一页的 [cursor] */
+    /** 网易云、B 站和服务器按 [page] 翻页，YouTube 和模组要带回上一页的 [cursor]。[serverId] 是哪台服务器或者模组的哪个来源 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage = guarded {
         when (platform) {
@@ -69,7 +72,7 @@ class Catalog internal constructor(
             Platform.SUBSONIC -> subsonic.search(
                 serverId ?: firstServer() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "no music server"), keyword, kind, page
             )
-            Platform.MOD -> SearchPage()
+            Platform.MOD -> serverId?.let { mods.search(it, keyword, cursor) } ?: SearchPage()
             Platform.LOCAL -> {
                 val words = keyword.lowercase().split(' ').filter { it.isNotBlank() }
                 SearchPage(
@@ -100,7 +103,8 @@ class Catalog internal constructor(
             }
             Platform.YOUTUBE -> youtube.detail(ref)
             Platform.SUBSONIC -> subsonic.detail(ref)
-            Platform.LOCAL, Platform.MOD -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for ${ref.platform.name}")
+            Platform.MOD -> mods.detail(ref)
+            Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for ${ref.platform.name}")
         }
     }
 
@@ -115,7 +119,8 @@ class Catalog internal constructor(
             Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let { if (isItems) netease.artistAlbums(ref.id, it) else netease.artistSongs(ref.id, it) }
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
-            Platform.SUBSONIC, Platform.LOCAL, Platform.MOD -> SearchPage()
+            Platform.MOD -> mods.more(ref, cursor)
+            Platform.SUBSONIC, Platform.LOCAL -> SearchPage()
         }
     }
 

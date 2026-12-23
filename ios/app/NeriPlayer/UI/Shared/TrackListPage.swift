@@ -192,7 +192,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             case .loading:
                 SkeletonRows().listRowBackground(Color.clear)
             case .failed(let kind):
-                FailureView(kind: kind, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
             case .ready(let list) where list.isEmpty:
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:

@@ -81,7 +81,9 @@ data class CollectionRef(
     /** 榜单卡片上预览的前几首，格式为 `歌名 - 歌手` */
     val highlights: List<String> = emptyList(),
     /** B 站合集和别人的收藏夹要连同主人的编号才能取到内容，其余为空 */
-    val ownerId: String = ""
+    val ownerId: String = "",
+    /** 模组的歌单能不能加歌、移歌，别人的歌单只能听。平台的歌单不看这一项 */
+    val isEditable: Boolean = false
 ) {
     val key: String get() = "$platform:$kind:$id"
 }

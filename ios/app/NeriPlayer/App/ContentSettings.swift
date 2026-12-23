@@ -32,6 +32,8 @@ struct ContentSettings: Codable, Equatable {
     var youtubePlayer = YouTubePlayer.automatic
     /// 搜索里各平台的先后，存 [Platform.name]。没排过时为空
     var platformOrder: [String] = []
+    /// 模组音源的先后，存来源的标识。没排过时按安装的顺序
+    var modOrder: [String] = []
 
     static let detectedInternational = SyncCatalogRules.companion.isInternational()
     static let languages = SyncCatalogRules.companion.languageTags
@@ -52,18 +54,20 @@ struct ContentSettings: Codable, Equatable {
         return isInternational ? youtube + [.netease, .bilibili] : [.netease, .bilibili] + youtube
     }
 
-    func searchPlatforms(hasServer: Bool) -> [Platform] {
-        let standard = streamingPlatforms + (hasServer ? [.subsonic] : []) + [.local]
+    func searchPlatforms(hasServer: Bool, hasMods: Bool) -> [Platform] {
+        let standard = streamingPlatforms + (hasMods ? [.mod] : []) + (hasServer ? [.subsonic] : []) + [.local]
         let chosen = platformOrder.compactMap { name in standard.first { $0.name == name } }
         return chosen + standard.filter { !chosen.contains($0) }
     }
 
-    /// 排好顺序存起来。眼下看不到的平台（没加服务器、关了 YouTube）留在原来的位置
-    mutating func setSearchOrder(_ shown: [Platform]) {
-        let names = shown.map(\.name)
-        var next = names.makeIterator()
-        let kept = platformOrder.map { names.contains($0) ? next.next() ?? $0 : $0 }
-        platformOrder = kept + names.filter { !kept.contains($0) }
+    /// 排好顺序存起来。眼下看不到的平台（没加服务器、没装模组、关了 YouTube）留在原来的位置
+    mutating func setSearchOrder(_ shown: [Platform]) { platformOrder = merged(shown.map(\.name), into: platformOrder) }
+    mutating func setModOrder(_ shown: [String]) { modOrder = merged(shown, into: modOrder) }
+
+    private func merged(_ shown: [String], into order: [String]) -> [String] {
+        var next = shown.makeIterator()
+        let kept = order.map { shown.contains($0) ? next.next() ?? $0 : $0 }
+        return kept + shown.filter { !kept.contains($0) }
     }
 
     var choices: ContentChoices {
