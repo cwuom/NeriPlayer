@@ -369,6 +369,9 @@ private val SettingSearchAliases = mapOf(
     "server_play_history_sync_enabled" to listOf(
         "音乐服务器", "自建服务器", "navidrome", "subsonic", "opensubsonic", "scrobble", "播放记录", "听歌记录", "fuwuqi", "jilu"
     ),
+    "server_favorite_sync_enabled" to listOf(
+        "音乐服务器", "自建服务器", "navidrome", "subsonic", "opensubsonic", "star", "红心", "喜欢", "收藏", "fuwuqi", "shoucang"
+    ),
     "track_chorus_enabled" to listOf("高潮", "副歌", "高潮点", "chorus", "climax", "hook", "highlight"),
     "track_mood_enabled" to listOf("情绪", "心情", "标签", "曲风", "mood", "emotion", "tag"),
     "track_insight_source" to listOf("高潮来源", "情绪来源", "本地分析", "chorus source", "mood source"),

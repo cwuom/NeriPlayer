@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.server.playlist
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,10 +26,11 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.ui.component.control.FilterChip
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverPlaceholder
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverTone
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.ServerFavoriteSyncSwitch
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerState
 
-/** 列表顶部的分类操作：歌单页新建歌单，喜欢页在单曲、专辑、歌手之间切换 */
+/** 列表顶部的分类操作：歌单页新建歌单，喜欢页在单曲、专辑、歌手之间切换并开关收藏同步 */
 @Composable
 internal fun ServerCategoryOption(
     state: MusicServerState,
@@ -40,11 +42,15 @@ internal fun ServerCategoryOption(
         ServerPlaylistCreateRow(profileId, actions)
         return
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ServerLibraryCategory.favorites.forEach { type ->
-            FilterChip(selected = state.category == type, onClick = { onSelect(type) },
-                label = { Text(stringResource(serverFavoriteTypeLabel(type))) })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ServerLibraryCategory.favorites.forEach { type ->
+                FilterChip(selected = state.category == type, onClick = { onSelect(type) },
+                    label = { Text(stringResource(serverFavoriteTypeLabel(type))) })
+            }
         }
+        // 只有单曲能和音理的收藏互相同步
+        if (state.category == ServerLibraryCategory.FAVORITES) ServerFavoriteSyncSwitch(enabled = true)
     }
 }
 

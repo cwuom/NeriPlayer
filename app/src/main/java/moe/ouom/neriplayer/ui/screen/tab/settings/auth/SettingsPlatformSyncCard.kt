@@ -50,6 +50,7 @@ internal fun SettingsPlatformSyncCard(
                 enabled = serverConfigured,
                 disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required
             )
+            ServerFavoriteSyncSwitch(enabled = serverConfigured)
             FavoriteTargetSetting(hideUnusedNetease = !showNetease)
             if (showNetease) AccountSyncSwitch(
                 setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled,

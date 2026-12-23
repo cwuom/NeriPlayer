@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">一首歌聽滿 30 秒或播完後，計入音樂伺服器的最近播放與常聽排行</string>
     <string name="settings_play_history_sync_sign_in_required">登入對應平台後才能開啟</string>
     <string name="settings_play_history_sync_server_required">新增並啟用音樂伺服器後才能開啟</string>
+    <string name="settings_server_favorite_sync">音樂伺服器收藏同步</string>
+    <string name="settings_server_favorite_sync_desc">讓「我喜歡的音樂」和伺服器上喜歡的歌曲保持一致，任一邊加入或取消，另一邊也會跟著變；其他來源的歌曲不受影響</string>
+    <string name="settings_server_favorite_sync_running">正在同步收藏…</string>
+    <string name="settings_server_favorite_sync_failed">上次同步失敗，下次開啟應用程式或變更收藏時會再試</string>
+    <string name="settings_server_favorite_sync_held">有一邊的收藏一下子少了很多，為避免誤刪，沒有跟著刪除。想全部找回，請關閉再開啟這個開關；確實不要了，請在另一邊也取消收藏</string>
     <string name="settings_netease_playlist_sync">網易雲播放清單收藏同步</string>
     <string name="settings_netease_playlist_sync_desc">在播放清單詳細資料或長按選單中收藏、取消收藏時，同時更新網易雲帳號。已有收藏不受影響。</string>
     <string name="netease_playlist_sync_failed">本機收藏已更新，未能確認網易雲播放清單同步結果。</string>

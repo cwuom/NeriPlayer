@@ -666,4 +666,14 @@ abstract class PlaybackSettingsSection protected constructor() {
         descriptionRes = CoreCommonR.string.settings_play_history_sync_server_desc,
         icon = AutoSettingIcon.LibraryMusic
     )
+
+    // 会改动服务器上的喜欢列表，必须由用户主动开启
+    @AutoSetting(order = 193, ui = SettingUiType.Custom, exportable = false)
+    val serverFavoriteSyncEnabled = autoSwitchSetting(
+        key = "server_favorite_sync_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_server_favorite_sync,
+        descriptionRes = CoreCommonR.string.settings_server_favorite_sync_desc,
+        iconRes = CoreCommonR.drawable.ic_baseline_favorite_24
+    )
 }

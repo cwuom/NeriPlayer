@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Conta i brani dopo 30 secondi o quando finiscono</string>
     <string name="settings_play_history_sync_sign_in_required">Accedi alla piattaforma per attivarlo</string>
     <string name="settings_play_history_sync_server_required">Aggiungi e attiva un server musicale per attivarlo</string>
+    <string name="settings_server_favorite_sync">Sincronizza i preferiti del server</string>
+    <string name="settings_server_favorite_sync_desc">Mantiene uguali La mia musica preferita e i brani preferiti sul server: una modifica da una parte vale anche per l’altra. I brani di altre fonti non cambiano</string>
+    <string name="settings_server_favorite_sync_running">Sincronizzazione dei preferiti…</string>
+    <string name="settings_server_favorite_sync_failed">L’ultima sincronizzazione non è riuscita. Riproverà alla riapertura dell’app o alla prossima modifica.</string>
+    <string name="settings_server_favorite_sync_held">Molti preferiti sono spariti da un lato tutti insieme, quindi non è stato rimosso nulla. Per recuperarli tutti, disattiva e riattiva questa opzione. Se non li vuoi più, rimuovili anche dall’altro lato.</string>
     <string name="settings_netease_playlist_sync">Sync playlist NetEase</string>
     <string name="settings_netease_playlist_sync_desc">Aggiunge o rimuove le playlist anche nei preferiti NetEase</string>
     <string name="netease_playlist_sync_failed">Salvato qui, ma NetEase non ha confermato la modifica</string>

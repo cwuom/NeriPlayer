@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Tính bài sau 30 giây hoặc khi phát xong</string>
     <string name="settings_play_history_sync_sign_in_required">Đăng nhập nền tảng này để bật</string>
     <string name="settings_play_history_sync_server_required">Thêm và bật một máy chủ nhạc để dùng</string>
+    <string name="settings_server_favorite_sync">Đồng bộ yêu thích với máy chủ nhạc</string>
+    <string name="settings_server_favorite_sync_desc">Giữ Nhạc yêu thích của tôi và các bài được gắn sao trên máy chủ giống nhau: thay đổi ở một bên sẽ áp dụng cho bên kia. Bài hát từ nguồn khác không thay đổi</string>
+    <string name="settings_server_favorite_sync_running">Đang đồng bộ yêu thích…</string>
+    <string name="settings_server_favorite_sync_failed">Lần đồng bộ gần nhất thất bại. Sẽ thử lại khi bạn mở lại ứng dụng hoặc thay đổi mục yêu thích.</string>
+    <string name="settings_server_favorite_sync_held">Nhiều mục yêu thích biến mất cùng lúc ở một bên nên không có gì bị xóa. Để lấy lại tất cả, hãy tắt rồi bật lại tùy chọn này. Nếu không cần nữa, hãy bỏ chúng ở cả bên kia.</string>
     <string name="settings_netease_playlist_sync">Đồng bộ danh sách phát NetEase</string>
     <string name="settings_netease_playlist_sync_desc">Cũng thêm hoặc xóa danh sách phát trong mục yêu thích NetEase</string>
     <string name="netease_playlist_sync_failed">Đã lưu ở đây, nhưng NetEase chưa xác nhận thay đổi</string>

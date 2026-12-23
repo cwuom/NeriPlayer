@@ -144,6 +144,11 @@
     <string name="settings_play_history_sync_server_desc">一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行</string>
     <string name="settings_play_history_sync_sign_in_required">登录对应平台后才能开启</string>
     <string name="settings_play_history_sync_server_required">添加并启用音乐服务器后才能开启</string>
+    <string name="settings_server_favorite_sync">音乐服务器收藏同步</string>
+    <string name="settings_server_favorite_sync_desc">让「我喜欢的音乐」和服务器上喜欢的歌曲保持一致，任一边喜欢或取消，另一边也会跟着变；其他来源的歌曲不受影响</string>
+    <string name="settings_server_favorite_sync_running">正在同步收藏…</string>
+    <string name="settings_server_favorite_sync_failed">上次同步失败，下次打开应用或改动收藏时会再试</string>
+    <string name="settings_server_favorite_sync_held">有一边的收藏一下子少了很多，为避免误删，没有跟着删除。想全部找回，请关掉再打开这个开关；确实不要了，请在另一边也取消收藏</string>
     <string name="settings_netease_playlist_sync">网易云歌单收藏同步</string>
     <string name="settings_netease_playlist_sync_desc">在歌单详情或长按菜单中收藏、取消收藏时，同时更新网易云账号。已有收藏不受影响。</string>
     <string name="netease_playlist_sync_failed">本地收藏已更新，未能确认网易云歌单同步结果。</string>

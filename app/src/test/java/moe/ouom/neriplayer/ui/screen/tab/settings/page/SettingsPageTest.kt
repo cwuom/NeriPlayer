@@ -190,11 +190,12 @@ class SettingsPageTest {
     }
 
     @Test
-    fun playHistorySyncSettingsOpenAccountsPage() {
+    fun platformSyncSettingsOpenAccountsPage() {
         listOf(
             "netease_play_history_sync_enabled",
             "bili_play_history_sync_enabled",
-            "server_play_history_sync_enabled"
+            "server_play_history_sync_enabled",
+            "server_favorite_sync_enabled"
         ).forEach { key ->
             val setting = AutoSettingsMetadata.settings.first { it.keyName == key }
 

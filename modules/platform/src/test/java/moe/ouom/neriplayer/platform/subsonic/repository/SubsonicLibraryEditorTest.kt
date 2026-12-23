@@ -37,6 +37,7 @@ class SubsonicLibraryEditorTest {
 
     private inner class FakeServer {
         val rows = mutableListOf<String>()
+        val starred = linkedSetOf<String>()
         val requests = mutableListOf<HttpUrl>()
         var name = "List"
         var public = false
@@ -50,6 +51,7 @@ class SubsonicLibraryEditorTest {
         var version: String? = null
         var hidden = 0
         val unknown = mutableSetOf<String>()
+        var refusesUnknown = false
         var emptyCreate = false
         val older = mutableListOf<String>()
         var beforeAnswer: (method: String) -> Unit = {}
@@ -62,8 +64,20 @@ class SubsonicLibraryEditorTest {
             beforeAnswer(method)
             if (failReads && method.startsWith("get") || method == failing || writes().size > failAfterWrites) return failure(0)
             return when (method) {
+                "star" -> {
+                    // 和 Airsonic-Advanced 一样，遇到没有的歌就停下，前面的已经写进去了
+                    val ids = url.queryParameterValues("id").filterNotNull()
+                    val known = ids.takeWhile { it !in unknown || !refusesUnknown }
+                    starred += known - unknown
+                    if (known.size < ids.size) failure(70) else ok("")
+                }
+                "unstar" -> ok("").also { starred -= url.queryParameterValues("id").filterNotNull().toSet() }
                 "setRating" -> ok("").also { rating = requireNotNull(url.queryParameter("rating")).toInt() }
-                "getSong" -> ok(""""song":{"id":"${url.queryParameter("id")}","title":"T","userRating":$rating}""")
+                "getSong" -> url.queryParameter("id").let { id ->
+                    if (id in unknown) failure(70)
+                    else ok(""""song":{"id":"$id","title":"T","userRating":$rating${if (id in starred) ""","starred":"2026-12-23T00:00:00Z"""" else ""}}""")
+                }
+                "getStarred2" -> ok(""""starred2":{"song":[${starred.joinToString { """{"id":"$it","title":"$it"}""" }}]}""")
                 "getPlaylists" -> ok(""""playlists":{"playlist":[${(older + if (exists) listOf(header() + "}") else emptyList()).joinToString()}]}""")
                 "getPlaylist" -> ok(""""playlist":${header()},"entry":[${rows.joinToString { """{"id":"$it","title":"$it"}""" }}]}""")
                 "createPlaylist" -> {
@@ -111,6 +125,44 @@ class SubsonicLibraryEditorTest {
     private fun song(id: String, profileId: String = profile.id) = ServerSongRef(profileId, id).let { ref ->
         SongItem(id = ref.numericId, name = id, artist = "", album = "", albumId = 0L, durationMs = 1L, coverUrl = null,
             mediaUri = ref.mediaUri, channelId = ServerSongRef.CHANNEL, audioId = ref.audioId)
+    }
+
+    @Test fun `starring many songs is split into requests and the favorites page shows the result`() = runTest {
+        val server = FakeServer()
+        val repo = repository(server, backgroundScope)
+        val ids = (1..205).map { "song & $it" }
+        val change = backgroundScope.async { repo.editor.changes.first() }
+        runCurrent()
+
+        repo.editor.setStarred(profile.id, ids + ids.first(), true)
+
+        assertEquals(ids.toSet(), server.starred)
+        assertEquals(listOf(100, 100, 5), server.writes().map { it.queryParameterValues("id").size })
+        assertEquals(205, repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.size)
+        assertEquals(ServerLibraryChange(profile.id, ServerLibraryCategory.FAVORITES), change.await())
+
+        repo.editor.setStarred(profile.id, ids.drop(1), false)
+        assertEquals(setOf(ids.first()), server.starred)
+    }
+
+    @Test fun `a song that is gone does not keep the others from being starred`() = runTest {
+        val server = FakeServer().apply { unknown += "gone"; refusesUnknown = true }
+        repository(server, backgroundScope).editor.setStarred(profile.id, listOf("a", "gone", "b"), true)
+        assertEquals(setOf("a", "b"), server.starred)
+    }
+
+    @Test fun `only a song that is still there and has no star counts as unstarred`() = runTest {
+        val server = FakeServer().apply { unknown += "gone"; starred += "a" }
+        val editor = repository(server, backgroundScope).editor
+        assertEquals(listOf(false, true, false), listOf("a", "b", "gone").map { editor.isUnstarred(ServerSongRef(profile.id, it)) })
+        server.failReads = true
+        assertTrue(runCatching { editor.isUnstarred(ServerSongRef(profile.id, "b")) }.isFailure)
+    }
+
+    @Test fun `nothing to star sends nothing`() = runTest {
+        val server = FakeServer()
+        repository(server, backgroundScope).editor.setStarred(profile.id, emptyList(), true)
+        assertTrue(server.requests.isEmpty())
     }
 
     @Test fun `rating is read from and written to the server`() = runTest {
@@ -276,6 +328,20 @@ class SubsonicLibraryEditorTest {
         repo.editor.removeFromPlaylist(playlist, listOf(song("a")))
 
         assertEquals(listOf("b"), repo.browse(key).songs.map { it.name })
+    }
+
+    @Test fun `pages hear about the part of a long change that got through`() = runTest {
+        val server = FakeServer().apply { failAfterWrites = 1 }
+        val repo = repository(server, backgroundScope)
+        val change = backgroundScope.async { repo.editor.changes.first() }
+        runCurrent()
+
+        assertTrue(runCatching { repo.editor.setStarred(profile.id, (1..150).map { "s$it" }, true) }.isFailure)
+
+        assertEquals(100, server.starred.size)
+        assertEquals(ServerLibraryCategory.FAVORITES, change.await().category)
+        server.failAfterWrites = Int.MAX_VALUE
+        assertEquals(100, repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.size)
     }
 
     @Test fun `renaming sharing and deleting reach the server`() = runTest {

@@ -27,6 +27,34 @@ class SubsonicLibraryEditor internal constructor(private val repository: Subsoni
     val changes: SharedFlow<ServerLibraryChange> = mutableChanges.asSharedFlow()
     private val playlistChanges = ConcurrentHashMap<Pair<String, String>, Mutex>()
 
+    suspend fun setStarred(profileId: String, songIds: Collection<String>, starred: Boolean) {
+        val ids = songIds.distinct()
+        if (ids.isEmpty()) return
+        try {
+            for (part in ids.chunked(SONGS_PER_REQUEST)) star(profileId, part, if (starred) "star" else "unstar")
+        } finally {
+            published(ServerLibraryChange(profileId, ServerLibraryCategory.FAVORITES))
+        }
+        NPLogger.i(TAG, "已更新服务器喜欢: profile=$profileId, starred=$starred, songs=${ids.size}")
+    }
+
+    /** 有的服务器遇到一首已不在曲库里的歌，就不管它后面的了；这时逐首重写，跳过没有的 */
+    private suspend fun star(profileId: String, songIds: List<String>, method: String) {
+        try {
+            repository.call(profileId, method, lists = mapOf("id" to songIds))
+        } catch (error: SubsonicException) {
+            if (error.code != SONG_NOT_FOUND) throw error
+            if (songIds.size > 1) songIds.forEach { star(profileId, listOf(it), method) }
+        }
+    }
+
+    /** 歌还在服务器上，而且确实没有星标。文件暂时读不到的歌不出现在喜欢列表里，但星标还在 */
+    suspend fun isUnstarred(ref: ServerSongRef): Boolean = try {
+        !repository.fetchSong(ref).has("starred")
+    } catch (error: SubsonicException) {
+        if (error.kind == SubsonicFailureKind.NOT_FOUND) false else throw error
+    }
+
     suspend fun isStarred(album: ServerAlbum): Boolean =
         repository.catalog(album.profileId, ServerLibraryCategory.FAVORITE_ALBUMS).albums.any { it.id == album.id }
 
@@ -220,6 +248,7 @@ class SubsonicLibraryEditor internal constructor(private val repository: Subsoni
     companion object {
         private const val TAG = "NERI-SubsonicEdit"
         const val MAX_RATING = 5
+        private const val SONG_NOT_FOUND = 70
         // 参数都在地址里，每个 ID 约 30 字节，100 首不会超过常见反向代理的 8 KB 上限
         internal const val SONGS_PER_REQUEST = 100
     }

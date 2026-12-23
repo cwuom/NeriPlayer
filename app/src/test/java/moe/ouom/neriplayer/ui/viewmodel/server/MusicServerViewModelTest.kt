@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
@@ -126,7 +127,46 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
-    @Test fun `only the playlist page offers an option row and not during search or selection`() {
+    @Test fun `favorites read by a sync in the background appear on the open page`() = runTest(dispatcher) {
+        val key = rootKey.copy(kind = "catalog-favorites")
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            val synced = ServerBrowsePage(songs = listOf(mock(SongItem::class.java)), savedAtMs = Long.MAX_VALUE)
+            doReturn(synced).`when`(repository).cached(key)
+            var reads = 0
+            doAnswer { reads++; synced }.`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, vm.state.value.songs.size)
+            // 缓存再次更新但喜欢列表没变时不重复读取
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, reads)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `a favorites page that failed to load shows what a later sync has read`() = runTest(dispatcher) {
+        val key = rootKey.copy(kind = "catalog-favorites")
+        doAnswer { throw SubsonicException.protocol(0) }.`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            assertFalse(vm.state.value.loaded)
+            val synced = ServerBrowsePage(songs = listOf(mock(SongItem::class.java)), savedAtMs = Long.MAX_VALUE)
+            doReturn(synced).`when`(repository).cached(key)
+            doReturn(synced).`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, vm.state.value.songs.size)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `playlist and favorite pages offer an option row outside search and selection`() {
         fun keys(state: MusicServerState, selecting: Boolean = false) =
             musicServerListItemKeys(state, false, true, selecting, emptyList())
         val state = MusicServerState(profileId = profile.id)
