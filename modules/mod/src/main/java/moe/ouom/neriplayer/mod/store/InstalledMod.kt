@@ -53,6 +53,8 @@ data class InstalledMod(
     val defaulted: Boolean = false,
     /** 多个模组改同一处外观时，最后打开的生效 */
     val activatedAt: Long = 0L,
+    /** 用户把它交给了连进来的 AI 工具，它们可以读写这个模组 */
+    val assisted: Boolean = false,
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
     @Transient val group: ModGroup? = null
 ) {

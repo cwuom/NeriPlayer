@@ -250,7 +250,8 @@ JSValue Engine::setDispatcher(JSContext* context, JSValueConst, int argc, JSValu
 }
 
 Result Engine::evaluate(
-    const std::u16string& source, const std::string& fileName, int64_t budgetMillis) {
+    const std::u16string& source, const std::string& fileName, int64_t budgetMillis,
+    bool compileOnly) {
     beginTurn(budgetMillis);
     JSValue text = newString(context_, source);
     if (JS_IsException(text)) return takeException();
@@ -258,7 +259,8 @@ Result Engine::evaluate(
     const char* utf8 = JS_ToCStringLen(context_, &length, text);
     JS_FreeValue(context_, text);
     if (utf8 == nullptr) return takeException();
-    JSValue value = JS_Eval(context_, utf8, length, fileName.c_str(), JS_EVAL_TYPE_GLOBAL);
+    const int flags = JS_EVAL_TYPE_GLOBAL | (compileOnly ? JS_EVAL_FLAG_COMPILE_ONLY : 0);
+    JSValue value = JS_Eval(context_, utf8, length, fileName.c_str(), flags);
     JS_FreeCString(context_, utf8);
     if (JS_IsException(value)) return takeException();
     // 顶层表达式的值没有调用方会用，直接丢弃，避免把整个对象转成字符串

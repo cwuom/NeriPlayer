@@ -1,0 +1,201 @@
+package moe.ouom.neriplayer.mod
+
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
+import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.broker.ModPlayerState
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** 从脚本里调用接口，一直走到应用这一侧 */
+class ModApiTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var harness: ModTestHarness
+    private val manager get() = harness.manager
+    private val host get() = harness.services
+
+    @Before
+    fun setUp() {
+        HostEngine.require()
+        harness = ModTestHarness(folder.root)
+    }
+
+    @After
+    fun tearDown() {
+        if (::harness.isInitialized) harness.close()
+    }
+
+    private val permissions = listOf(
+        "ui.menu", "ui.dialog", "ui.share", "player.read", "player.control", "library.read", "library.write"
+    ).map { "permission $it" }.toTypedArray()
+
+    private suspend fun install(onClick: String, vararg tags: String) =
+        harness.install(neri("neri.menu({ id: 'go', title: 'Go', onClick: async (song) => { $onClick } })", *permissions, *tags))
+
+    private suspend fun click() = manager.runMenuItem(ID, "go", host.song)
+
+    @Test
+    fun aMenuItemWorksWithTheQueueAndPlaylists() = runBlocking {
+        install(
+            """
+            const queue = await neri.player.queue()
+            await neri.player.playSongs(queue, 1)
+            await neri.player.enqueue(song, { next: true })
+            await neri.player.enqueue(queue.items)
+            await neri.player.setRepeat('all')
+            await neri.player.setShuffle(true)
+            await neri.player.setSpeed(1.25)
+            await neri.player.toggle()
+            await neri.player.skipTo(1)
+            const [favorites] = await neri.library.playlists()
+            const id = await neri.library.create('新歌单', await neri.library.songs(favorites.id))
+            const added = await neri.library.add(id, song)
+            await neri.library.remove(id, song)
+            await neri.library.setFavorite(song, true)
+            const { lyric } = await neri.player.lyrics()
+            return [id, added, await neri.library.isFavorite(song), lyric]
+            """
+        )
+        assertEquals("""["9",1,true,"[00:01.00]故事的小黄花"]""", click().toString())
+        assertEquals(
+            listOf(
+                "playSongs:晴天,我的录音:1", "enqueue:晴天:true", "enqueue:晴天,我的录音:false", "repeat:all", "shuffle:true",
+                "speed:1.25", "toggle", "skipTo:1", "create:新歌单:晴天", "add:9:晴天", "remove:9:晴天", "favorite:晴天:true"
+            ),
+            host.calls.toList()
+        )
+    }
+
+    @Test
+    fun dialogsAskTheUserAndHandBackTheAnswer() = runBlocking {
+        install(
+            """
+            const sure = await neri.ui.dialog('确定吗')
+            const picked = await neri.ui.dialog({ title: '选一个', items: ['甲', 2, { title: '丙', value: { id: 3 } }] })
+            await neri.ui.copy('文字')
+            await neri.ui.share('文字')
+            return [sure, picked, await neri.ui.open('https://example.org')]
+            """
+        )
+        assertEquals("[true,true,true]", click().toString())
+        assertEquals("确定吗", host.dialogs.first().title)
+        assertEquals(listOf("\"甲\"", "2", """{"id":3}"""), host.dialogs.last().items.map { it.answer.toString() })
+        assertEquals(listOf("copy:Test:文字", "share:文字", "open:https://example.org/"), host.calls.toList())
+    }
+
+    @Test
+    fun aModCannotPopUpByItself() = runBlocking {
+        harness.install(neri("neri.ui.dialog('打扰一下').catch((error) => console.log(error.message))", *permissions))
+        harness.waitFor("the refusal") { "right after the user tapped" in harness.log(ID) }
+        assertTrue(host.dialogs.isEmpty())
+    }
+
+    @Test
+    fun aButtonInTheSettingsRunsTheMod() = runBlocking {
+        harness.install(
+            neri(
+                "neri.settings.onClick('clear', async () => { if (await neri.ui.dialog('清空？')) await neri.player.pause() })",
+                """setting {"key":"clear","type":"button","title":"清空"}""", """setting {"key":"on","type":"switch","title":"开关"}""", *permissions
+            )
+        )
+        manager.pressSetting(ID, "clear")
+        assertEquals(listOf("pause"), host.calls.toList())
+        for (key in listOf("on", "nothing")) assertEquals(
+            "there is no button $key", assertThrows(IOException::class.java) { runBlocking { manager.pressSetting(ID, key) } }.message
+        )
+        manager.setEnabled(ID, false)
+        assertThrows(IOException::class.java) { runBlocking { manager.pressSetting(ID, "clear") } }
+        Unit
+    }
+
+    @Test
+    fun playerEventsCarryTheWholeState() = runBlocking {
+        harness.install(
+            neri(
+                """
+                neri.on('player.state', (state) => console.log('state ' + JSON.stringify([state.song.title, state.repeat, state.speed])))
+                neri.on('player.finished', ({ song, playedMs, completed }) => console.log('finished ' + [song.title, playedMs, completed]))
+                """.trimIndent(),
+                "permission player.read"
+            )
+        )
+        manager.report(ModHook.StateChanged) { ModPlayerState(host.song, playing = true, positionMs = 5L, speed = 1.1f) }
+        manager.reportFinished(host.song, 200_000L, completed = true)
+        harness.waitFor("both events") { "finished 晴天,200000,true" in harness.log(ID) && "state [\"晴天\",\"off\",1.1]" in harness.log(ID) }
+        manager.setGranted(ID, ModPermission.PlayerRead, false)
+        manager.report(ModHook.StateChanged) { error("nobody is listening") }
+    }
+
+    @Test
+    fun menuItemsAndTheThemeAreDeclared() = runBlocking {
+        val mod = harness.install(
+            neri(
+                """
+                neri.menu({ id: 'a', title: '给本地歌', icon: 'M0 0h24v24H0z', sources: 'local', onClick() {} })
+                neri.menu({ id: 'b', title: '给所有歌', onClick() {} })
+                neri.ui.theme({ color: '#4F6BED', followCover: true })
+                neri.ui.schedule([{ dates: ['12-25'], theme: '#c62828' }])
+                for (const color of ['red', { color: '#12' }]) {
+                  try { neri.ui.theme(color) } catch (error) { console.log(error.message) }
+                }
+                """.trimIndent(),
+                "permission ui.menu", "permission ui.theme"
+            )
+        )
+        val (local, all) = mod.contributions.menu
+        assertEquals(listOf(true, false), listOf("local", "netease").map(local::appliesTo))
+        assertEquals("M0 0h24v24H0z", local.icon?.layers?.single()?.path)
+        assertTrue(all.appliesTo("netease") && all.icon == null)
+        assertEquals("4F6BED" to true, mod.contributions.ui.theme?.let { it.seedHex to it.followCover })
+        assertEquals("C62828", mod.contributions.ui.schedule.single().theme?.seedHex)
+        assertTrue(harness.log(ID), "theme color must look like '#4F6BED': #12" in harness.log(ID))
+    }
+
+    @Test
+    fun webAndCryptoHelpersAreThere() = runBlocking {
+        install(
+            """
+            const url = new URL('/a?b=1', 'https://example.org')
+            url.searchParams.set('c', '二')
+            const key = neri.bytes.from('0123456789abcdef'), iv = neri.bytes.from('abcdef012345')
+            const sealed = neri.crypto.aesEncrypt('aes-128-gcm', '秘密', key, iv)
+            return [
+              url.href, atob(btoa('neri')), neri.crypto.sha512('').slice(0, 8), neri.crypto.hmac('sha1', 'k', 'v').length,
+              neri.bytes.toString(neri.crypto.aesDecrypt('aes-128-gcm', sealed, key, iv)),
+            ]
+            """
+        )
+        assertEquals("""["https://example.org/a?b=1&c=%E4%BA%8C","neri","cf83e135",40,"秘密"]""", click().toString())
+    }
+
+    @Test
+    fun songsFoundByTheModItselfCanBePlayed() = runBlocking {
+        install(
+            """
+            neri.source({ name: '我的音源', search: () => [] })
+            await neri.player.playSongs([{ id: '1', title: '自己的歌' }, { source: 'netease', id: '5', title: '平台的歌' }])
+            """,
+            "permission source"
+        )
+        click()
+        assertEquals(listOf("playSongs:自己的歌,平台的歌:0"), host.calls.toList())
+        assertNull(manager.find(ID)?.halt)
+        assertEquals(JsonPrimitive("晴天"), manager.book.describe(host.song)["title"])
+        assertEquals(2, manager.book.describe(host.queue.songs).jsonArray.map { it.jsonObject["id"] }.toSet().size)
+    }
+}

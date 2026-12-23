@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">MCP ในเครือข่ายภายใน</string>
-    <string name="mcp_desc">เริ่มบริการ แล้ววางพรอมต์ในแอป AI บนเครือข่ายเดียวกันเพื่อถามเรื่องการฟังของคุณ</string>
+    <string name="mcp_desc">เริ่มบริการ แล้ววางพรอมต์ในแอป AI บนเครือข่ายเดียวกันเพื่อถามเรื่องการฟังของคุณ หรือให้ช่วยเขียนม็อด</string>
     <string name="mcp_port">พอร์ต</string>
     <string name="mcp_starting">กำลังเริ่ม…</string>
     <string name="mcp_running">MCP ในเครือข่ายภายในกำลังทำงาน</string>
@@ -15,4 +15,30 @@
     <string name="mcp_failed">เริ่มบริการไม่ได้ ลองพอร์ตอื่น</string>
     <string name="mcp_token_failed">อ่านหรือบันทึกโทเค็นการเข้าถึงไม่ได้ ลองอีกครั้ง</string>
     <string name="mcp_share">แชร์ผ่าน MCP</string>
+    <string name="mcp_mods">ให้เครื่องมือ AI พัฒนาม็อด</string>
+    <string name="mcp_mods_desc">เครื่องมือ AI ที่เชื่อมต่ออยู่เขียนม็อด เรียกใช้ และอ่านบันทึกการทำงานได้ โดยเข้าถึงได้เฉพาะม็อดที่ตัวเองเขียนและม็อดที่คุณแชร์ให้ ม็อดและสิทธิ์ใหม่ทุกรายการยังต้องให้คุณอนุมัติบนอุปกรณ์นี้</string>
+    <string name="mcp_usb">เฉพาะการเชื่อมต่อ USB</string>
+    <string name="mcp_usb_desc">เข้าถึงจากเครือข่ายภายในไม่ได้ ต่อคอมพิวเตอร์ด้วยสายแล้วส่งต่อพอร์ตด้วย adb</string>
+    <string name="mcp_copy_config">คัดลอกการกำหนดค่าไคลเอ็นต์</string>
+    <string name="mcp_recent">กิจกรรมล่าสุด</string>
+    <string name="mcp_prompt_mods">คุณยังเขียนม็อดให้ NeriPlayer ได้ด้วยเครื่องมือที่ขึ้นต้นด้วย mod_ เรียก mod_guide ก่อนเริ่ม</string>
+    <string name="mcp_requests">คำขอม็อดจากเครื่องมือ AI</string>
+    <string name="mcp_request_title">เครื่องมือ AI ต้องการติดตั้ง “%1$s”</string>
+    <string name="mcp_request_text">แตะเพื่อดูสิทธิ์ที่ต้องใช้</string>
+    <string name="mcp_action_guide">อ่านคู่มือ</string>
+    <string name="mcp_action_list">ดูรายการม็อด</string>
+    <string name="mcp_action_read">อ่านซอร์สโค้ด</string>
+    <string name="mcp_action_check">ตรวจโค้ด</string>
+    <string name="mcp_action_write">ส่งม็อด</string>
+    <string name="mcp_action_edit">แก้ไขซอร์สโค้ด</string>
+    <string name="mcp_action_run">เรียกใช้บางส่วน</string>
+    <string name="mcp_action_logs">อ่านบันทึกการทำงาน</string>
+    <string name="mcp_action_api">ค้นหาใน API</string>
+    <string name="mcp_action_icon">ค้นหาไอคอน</string>
+    <string name="mcp_action_texts">ค้นหาข้อความในแอป</string>
+    <string name="mcp_action_undo">ย้อนกลับหนึ่งเวอร์ชัน</string>
+    <string name="mcp_action_preview">ดูตัวอย่าง</string>
+    <string name="mcp_action_settings">อ่านหรือเปลี่ยนการตั้งค่า</string>
+    <string name="mcp_action_storage">อ่านหรือเปลี่ยนข้อมูลที่บันทึกไว้</string>
+    <string name="mcp_action_other">อื่นๆ</string>
 </resources>

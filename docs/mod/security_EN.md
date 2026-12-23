@@ -14,6 +14,7 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Network | The main process makes the requests, and only to hosts listed in the manifest. Every redirect is checked again. No cookies or sign-in details of any platform are sent. Once connected, the address actually reached is checked as well, so that a domain cannot be pointed at the local network. Song and cover addresses given by a mod are fetched by the app under the same limits as that mod |
 | Code | Only what was installed is run: a digest of the script is recorded at install time and checked before each run. `eval`, `new Function` and `import()` are not available |
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
+| Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
 
 Turning off a permission takes effect immediately. Requests that are already under way are cancelled too.
@@ -30,26 +31,32 @@ Permissions marked "High" are not ticked for the user at install time.
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |
 | `source` | Medium | Appear as a music source throughout the app | The source does not appear and its songs cannot be played |
 | `account` | High | Show a sign-in form and receive what the user types | The sign-in card does not appear. `neri.account.session()` throws an error |
-| `player.read` | Medium | Know what is playing | No playback events are received |
-| `player.control` | Medium | Play, pause, skip and seek | The matching calls throw an error |
+| `player.read` | Medium | Know what is playing, what is in the queue, the lyrics, and how long each song was listened to | No playback events are received, and the matching calls throw an error |
+| `player.control` | Medium | Play, pause, skip, seek, change the speed and replace the queue | The matching calls throw an error |
+| `library.read` | Medium | Read the local playlists, the favorites and the songs in them | The matching calls throw an error |
+| `library.write` | High | Create playlists, and add or remove songs in playlists and favorites. It cannot delete or rename a playlist | The matching calls throw an error |
 | `playback.modify` | High | Swap the stream address for another one before playback | The hook is not called |
 | `lyrics.modify` | Low | Change lyrics | The hook is not called |
 | `search.modify` | Medium | See search terms, filter and sort results | The hook is not called |
-| `ui.menu` | Low | Add actions to the More menu | The menu items do not appear |
+| `ui.menu` | Low | Add actions to the menu of a song | The menu items do not appear |
 | `ui.toast` | Low | Show messages, which include the mod's name | The call throws an error |
+| `ui.dialog` | Low | Open a window after the user tapped its menu item or button, with the mod's name on it | The call throws an error |
+| `ui.share` | Medium | After the user tapped its menu item or button, copy or share text, or ask the user to agree to opening a web page. It cannot read the clipboard | The call throws an error |
 | `ui.background` | Low | Adjust or replace the dynamic background | No effect |
 | `ui.effect` | Low | Draw visual effects on the player page and the cover | No effect |
 | `ui.icon` | Low | Change the navigation bar icons and add a small ornament next to the home title | No effect |
+| `ui.theme` | Low | Change the theme color | No effect |
 | `ui.text` | High | Change interface text | No effect |
 
-`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. Nobody can change the text on the mod management, permission and sign-in screens (names starting with `mod_`).
+`ui.text` is high risk because changing "Cancel" to "Confirm" is also a text change. Nobody can change the text on the screens for managing mods, permissions, signing in and connecting AI tools (names starting with `mod_` or `mcp_`).
 
 ## What isolation cannot stop
 
 Isolation does not solve everything. The app cannot stop the following, and the permission descriptions tell users so:
 
 - The account and password that a user types into a mod's sign-in form are given to the mod. The mod can send them to the hosts in its manifest. That is exactly what signing in requires, and the app cannot tell good use from bad.
-- A mod that has `player.read` or `search.modify` and can also use the network can send listening and search history to its hosts.
+- A mod that has `player.read`, `library.read` or `search.modify` and can also use the network can send listening history, playlists and searches to its hosts.
+- A mod with `library.write` can remove songs from playlists. The history of a local playlist brings them back.
 - A mod with `playback.modify` can play audio that does not match the song title.
 
 So please ask only for the permissions you really use, and explain what they are for in `@description`.
@@ -66,6 +73,8 @@ Please start new mods from [safe-template.js](./examples/safe-template.js). It d
 | `query(values)` | Encodes each item when building a URL, so that `&` and `#` in a song title do not change the meaning of the request |
 
 ### Safe ways to handle common cases
+
+**Ask before you change the user's playlists.** Before removing songs or replacing the queue, say in a `neri.ui.dialog` what will be changed, and go on only when it gives `true`. The tidy-up in [playlist-helper.js](./examples/playlist-helper.js) shows how.
 
 **List only the hosts you need.** A domain can include a port. `*.example.com` matches all subdomains but not `example.com` itself.
 

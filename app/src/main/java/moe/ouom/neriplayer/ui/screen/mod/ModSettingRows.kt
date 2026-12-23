@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
@@ -39,11 +42,17 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 
-/** 模组声明设置项，控件由应用来画，外观和手感与其他设置一致 */
+/**
+ * 模组声明设置项，控件由应用来画，外观和手感与其他设置一致
+ *
+ * [live] 用在弹窗的表单里：每敲一个字都交出去，点确认时才拿得到最后几个字
+ */
 @Composable
 internal fun ModSettingRows(
-    settings: List<ModSetting>, values: Map<String, JsonPrimitive>, onChange: (String, JsonPrimitive) -> Unit
+    settings: List<ModSetting>, values: Map<String, JsonPrimitive>, live: Boolean = false,
+    onPress: (String) -> Unit = {}, onChange: (String, JsonPrimitive) -> Unit
 ) {
+    val focus = LocalFocusManager.current
     settings.forEach { setting ->
         val value = values[setting.key] ?: setting.default
         val change: (JsonPrimitive) -> Unit = { onChange(setting.key, it) }
@@ -53,7 +62,15 @@ internal fun ModSettingRows(
             }
             ModSettingType.Select -> ModSelectSetting(setting, value?.content, change)
             ModSettingType.Slider -> ModSliderSetting(setting, value?.doubleOrNull ?: setting.min, change)
-            ModSettingType.Text -> ModTextSetting(setting, value?.content.orEmpty(), change)
+            ModSettingType.Text -> ModTextSetting(setting, value?.content.orEmpty(), live, change)
+            ModSettingType.Button -> ModRow(
+                setting.title, description = setting.description, leading = { ModIconTile(Icons.Outlined.TouchApp) },
+                onClick = {
+                    // 文本框离开时才保存，按钮要用到刚填的内容，先让它存好
+                    focus.clearFocus()
+                    onPress(setting.key)
+                }
+            ) { ModChevron() }
         }
     }
 }
@@ -131,17 +148,20 @@ private fun modSliderText(setting: ModSetting, value: Float): String =
     BigDecimal(modSliderValue(setting, value).toString()).stripTrailingZeros().toPlainString()
 
 @Composable
-private fun ModTextSetting(setting: ModSetting, value: String, onChange: (JsonPrimitive) -> Unit) =
+private fun ModTextSetting(setting: ModSetting, value: String, live: Boolean, onChange: (JsonPrimitive) -> Unit) =
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         var draft by remember(value) { mutableStateOf(value) }
         ModSettingHeader(setting)
         MiuixSettingsTextField(
             value = draft,
-            onValueChange = { draft = it.take(MAX_TEXT_CHARS) },
+            onValueChange = {
+                draft = it.take(MAX_TEXT_CHARS)
+                if (live) onChange(JsonPrimitive(draft))
+            },
             singleLine = true,
             // 离开输入框才保存，不必每敲一个字就叫醒模组
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged {
-                if (!it.isFocused && draft != value) onChange(JsonPrimitive(draft))
+                if (!live && !it.isFocused && draft != value) onChange(JsonPrimitive(draft))
             }
         )
     }

@@ -48,6 +48,27 @@ tasks.withType<Test>().configureEach {
     systemProperty("neri.mod.docs", documentation.asFile.absolutePath)
 }
 
+// 给 AI 的提示词里附上类型声明原文。它只在 docs/mod 里有一份，打包时放进安装包
+abstract class CopyTypeDeclarations : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val declarations: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        declarations.get().asFile.copyTo(assets.get().file("mod/neri-mod.d.ts").asFile, overwrite = true)
+    }
+}
+val copyTypeDeclarations = tasks.register<CopyTypeDeclarations>("copyTypeDeclarations") {
+    declarations.set(rootProject.layout.projectDirectory.file("docs/mod/neri-mod.d.ts"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(copyTypeDeclarations, CopyTypeDeclarations::assets)
+}
+
 dependencies {
     implementation(project(":common"))
     implementation(project(":model"))

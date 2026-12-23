@@ -11,20 +11,21 @@
   delete globalThis.__neri_core
   const { boot, bytes, handlers } = core
 
-  const EVENTS = ['player.track', 'player.state', 'settings.changed']
+  const EVENTS = ['player.track', 'player.state', 'player.finished', 'settings.changed']
   const HOOKS = ['playback.resolve', 'lyrics.load', 'search.results']
   const SOURCE_METHODS = ['search', 'url', 'lyric', 'playlists', 'playlist', 'explore']
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...SOURCE_METHODS.map((name) => `source.${name}`),
-    'source.login', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.schedule', 'ui.toast',
-    'http', 'storage', 'settings', 'player.control', 'crypto', 'bytes', 'zlib',
+    'source.login', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.schedule',
+    'ui.toast', 'ui.dialog', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url',
   ])
 
   const listeners = new Map()
   const hooks = new Map()
   const menu = new Map()
   const settings = { ...boot.settings }
-  const ui = { background: null, effects: {}, texts: {}, icons: {}, schedule: [] }
+  const ui = { background: null, effects: {}, texts: {}, icons: {}, theme: null, schedule: [] }
   let source = null
   let started = false
 
@@ -38,7 +39,7 @@
       methods: SOURCE_METHODS.filter((name) => typeof source.methods[name] === 'function'),
       login: source.login && { hint: source.login.hint, fields: source.login.fields },
     },
-    menu: [...menu.values()].map(({ id, title }) => ({ id, title })),
+    menu: [...menu.values()],
     ui,
   })
   let publishing = false
@@ -65,10 +66,10 @@
   }
 
   // ---------- 事件：只通知，不能改变结果 ----------
-  const emit = (name, value) => {
-    for (const listener of [...(listeners.get(name) ?? [])]) {
-      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))
-    }
+  // 平时没有人等，试运行时要等每个监听函数都做完
+  const emit = async (name, value) => {
+    await Promise.all([...(listeners.get(name) ?? [])].map((listener) =>
+      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))))
   }
   const on = (name, listener) => {
     if (!EVENTS.includes(name)) throw new TypeError(`unknown event: ${name}`)
@@ -143,15 +144,6 @@
     publish()
   }
 
-  // ---------- 歌曲菜单 ----------
-  const addMenuItem = ({ id, title, onClick }) => {
-    requireText(id, 'menu id')
-    requireFunction(onClick, 'onClick')
-    menu.set(id, { id, title: requireText(title, 'menu title') })
-    handlers.set(`menu.${id}`, ({ song }) => onClick(song))
-    publish()
-  }
-
   // ---------- 图标 ----------
   // 一段 24×24 的 SVG 路径、一组图层，或者 { layers, selected }
   const layersOf = (value) => (Array.isArray(value) ? value : [value]).map((layer) =>
@@ -164,6 +156,25 @@
     : { layers: layersOf(value) }
   const iconsOf = (icons) => Object.fromEntries(Object.entries({ ...icons }).map(([slot, value]) => [slot, iconOf(value)]))
 
+  // ---------- 歌曲菜单 ----------
+  const addMenuItem = ({ id, title, icon, sources, onClick }) => {
+    requireText(id, 'menu id')
+    requireFunction(onClick, 'onClick')
+    menu.set(id, {
+      id, title: requireText(title, 'menu title'), icon: icon == null ? null : iconOf(icon), sources: [sources ?? []].flat().map(String),
+    })
+    handlers.set(`menu.${id}`, ({ song }) => onClick(song))
+    publish()
+  }
+
+  // ---------- 主题色 ----------
+  const themeOf = (value) => {
+    if (value == null) return null
+    const theme = typeof value === 'string' ? { color: value } : value
+    if (!/^#[\da-f]{6}$/i.test(theme.color)) throw new TypeError(`theme color must look like '#4F6BED': ${theme.color}`)
+    return { color: theme.color, followCover: theme.followCover === true }
+  }
+
   // ---------- 按日期生效的外观 ----------
   // '2027-02-06' 只算那一天，'12-25' 每年都算，['12-24', '12-26'] 是一段时间
   const DAY = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
@@ -175,9 +186,9 @@
     return { from, to }
   }
   const setSchedule = (layers) => {
-    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons }) => ({
+    ui.schedule = [...layers].map(({ dates, background, effects, texts, icons, theme }) => ({
       dates: [...dates].map(dateRange), background: background ?? null, effects: { ...effects }, texts: { ...texts },
-      icons: iconsOf(icons),
+      icons: iconsOf(icons), theme: themeOf(theme),
     }))
     publish()
   }
@@ -190,15 +201,20 @@
       headers: { ...options.headers },
       timeout: options.timeout,
       binary: options.binary === true,
+      redirect: options.redirect,
     }
     const { body } = options
+    const contentType = (type) => {
+      if (!Object.keys(message.headers).some((name) => name.toLowerCase() === 'content-type')) message.headers['Content-Type'] = type
+    }
     if (typeof body === 'string') message.body = body
     else if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) message.bodyBase64 = bytes.toString(body, 'base64')
-    else if (body != null) {
+    else if (body instanceof URLSearchParams) {
+      message.body = body.toString()
+      contentType('application/x-www-form-urlencoded; charset=utf-8')
+    } else if (body != null) {
       message.body = JSON.stringify(body)
-      if (!Object.keys(message.headers).some((name) => name.toLowerCase() === 'content-type')) {
-        message.headers['Content-Type'] = 'application/json; charset=utf-8'
-      }
+      contentType('application/json; charset=utf-8')
     }
     const response = await core.request('http.fetch', message).promise
     const text = () => response.body ?? bytes.toString(bytes.from(response.bodyBase64, 'base64'))
@@ -213,7 +229,19 @@
     }
   }
 
+  // ---------- 弹窗 ----------
+  // 只写一句话就是确认框；列表里的每一项可以只写文字，点了以后得到的就是这段文字
+  const dialogOf = (definition) => {
+    if (typeof definition !== 'object' || definition === null) return { title: String(definition) }
+    const items = (definition.items ?? []).map((item) => (typeof item === 'object' && item !== null ? item : { title: String(item), value: item }))
+    return { ...definition, items }
+  }
+
   const call = (operation, value) => core.request(operation, value).promise
+  /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
+  const listOf = (songs) => (Array.isArray(songs) ? songs : songs?.items ?? [songs])
+  const hmac = (algorithm, key, data) =>
+    bytes.toString(bytes.native(`hmac.${algorithm}`, null, bytes.toBytes(key), bytes.toBytes(data)), 'hex')
 
   handlers.set('settings.changed', (next) => {
     Object.assign(settings, next)
@@ -240,6 +268,10 @@
       get: (key) => settings[key],
       all: () => ({ ...settings }),
       onChange: (listener) => on('settings.changed', listener),
+      /** 用户点了 type 是 button 的设置项 */
+      onClick: (key, handler) => {
+        handlers.set(`button.${requireText(key, 'setting key')}`, () => requireFunction(handler, 'handler')())
+      },
     },
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
@@ -247,14 +279,36 @@
     },
     player: {
       current: () => call('player.current'),
+      queue: () => call('player.queue'),
+      lyrics: () => call('player.lyrics'),
       play: () => call('player.play'),
       pause: () => call('player.pause'),
+      toggle: () => call('player.toggle'),
       next: () => call('player.next'),
       previous: () => call('player.previous'),
-      seek: (positionMs) => call('player.seek', { positionMs: Number(positionMs) }),
+      seek: (positionMs) => call('player.seek', { positionMs: Math.round(Number(positionMs)) }),
+      setRepeat: (mode) => call('player.repeat', { mode: String(mode) }),
+      setShuffle: (enabled) => call('player.shuffle', { enabled: Boolean(enabled) }),
+      setSpeed: (speed) => call('player.speed', { speed: Number(speed) }),
+      playSongs: (songs, index = 0) => call('player.playSongs', { songs: listOf(songs), index: Math.trunc(Number(index)) }),
+      enqueue: (songs, options = {}) => call('player.enqueue', { songs: listOf(songs), next: options.next === true }),
+      skipTo: (index) => call('player.skipTo', { index: Math.trunc(Number(index)) }),
+    },
+    library: {
+      playlists: () => call('library.playlists'),
+      songs: (id) => call('library.songs', { id: String(id) }),
+      isFavorite: (song) => call('library.isFavorite', { song }),
+      setFavorite: (song, favorite) => call('library.setFavorite', { song, favorite: Boolean(favorite) }),
+      create: (title, songs = []) => call('library.create', { title: String(title), songs: listOf(songs) }),
+      add: (id, songs) => call('library.add', { id: String(id), songs: listOf(songs) }),
+      remove: (id, songs) => call('library.remove', { id: String(id), songs: listOf(songs) }),
     },
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),
+      dialog: (definition) => call('ui.dialog', dialogOf(definition)),
+      copy: (text) => call('ui.copy', { text: String(text) }),
+      open: (url) => call('ui.open', { url: String(url) }),
+      share: (text) => call('ui.share', { text: String(text) }),
       background: (definition) => {
         ui.background = definition ?? null
         publish()
@@ -276,14 +330,20 @@
         else ui.icons[slot] = iconOf(definition)
         publish()
       },
+      theme: (value) => {
+        ui.theme = themeOf(value)
+        publish()
+      },
       schedule: setSchedule,
     },
     crypto: {
       md5: (data) => bytes.toString(bytes.digest('md5', data), 'hex'),
       sha1: (data) => bytes.toString(bytes.digest('sha1', data), 'hex'),
       sha256: (data) => bytes.toString(bytes.digest('sha256', data), 'hex'),
-      hmacSha256: (key, data) =>
-        bytes.toString(bytes.native('hmac.sha256', null, bytes.toBytes(key), bytes.toBytes(data)), 'hex'),
+      sha512: (data) => bytes.toString(bytes.digest('sha512', data), 'hex'),
+      hmacSha256: (key, data) => hmac('sha256', key, data),
+      hmac: (algorithm, key, data) => hmac(String(algorithm), key, data),
+      rsaEncrypt: (publicKey, data, padding = 'pkcs1') => bytes.native(`rsa.${padding}`, String(publicKey), bytes.toBytes(data)),
       aesEncrypt: (mode, data, key, iv) => bytes.cipher('encrypt', mode, data, key, iv),
       aesDecrypt: (mode, data, key, iv) => bytes.cipher('decrypt', mode, data, key, iv),
       randomBytes: (size) => bytes.native('random', String(size)),

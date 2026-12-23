@@ -23,27 +23,53 @@ neri.settings
 neri.settings.get
 neri.settings.all
 neri.settings.onChange
+neri.settings.onClick
 neri.account
 neri.account.session
 neri.player
 neri.player.current
+neri.player.queue
+neri.player.lyrics
 neri.player.play
 neri.player.pause
+neri.player.toggle
 neri.player.next
 neri.player.previous
 neri.player.seek
+neri.player.setRepeat
+neri.player.setShuffle
+neri.player.setSpeed
+neri.player.playSongs
+neri.player.enqueue
+neri.player.skipTo
+neri.library
+neri.library.playlists
+neri.library.songs
+neri.library.isFavorite
+neri.library.setFavorite
+neri.library.create
+neri.library.add
+neri.library.remove
 neri.ui
 neri.ui.toast
+neri.ui.dialog
+neri.ui.copy
+neri.ui.open
+neri.ui.share
 neri.ui.background
 neri.ui.effect
 neri.ui.text
 neri.ui.icon
+neri.ui.theme
 neri.ui.schedule
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
 neri.crypto.sha256
+neri.crypto.sha512
 neri.crypto.hmacSha256
+neri.crypto.hmac
+neri.crypto.rsaEncrypt
 neri.crypto.aesEncrypt
 neri.crypto.aesDecrypt
 neri.crypto.randomBytes
@@ -56,6 +82,7 @@ neri.zlib.deflate
 
 feature player.track
 feature player.state
+feature player.finished
 feature settings.changed
 feature playback.resolve
 feature lyrics.load
@@ -72,15 +99,23 @@ feature ui.background
 feature ui.effect
 feature ui.text
 feature ui.icon
+feature ui.theme
 feature ui.schedule
 feature ui.toast
+feature ui.dialog
+feature ui.share
 feature http
 feature storage
 feature settings
+feature settings.button
 feature player.control
+feature player.queue
+feature player.lyrics
+feature library
 feature crypto
 feature bytes
 feature zlib
+feature url
 
 permission network
 permission network.lan
@@ -92,14 +127,20 @@ permission player.control
 permission playback.modify
 permission lyrics.modify
 permission search.modify
+permission library.read
+permission library.write
 permission ui.menu
 permission ui.toast
+permission ui.dialog
+permission ui.share
 permission ui.background
 permission ui.effect
 permission ui.icon
+permission ui.theme
 permission ui.text
 
 setting switch
 setting select
 setting slider
 setting text
+setting button

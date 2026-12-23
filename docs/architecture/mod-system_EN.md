@@ -100,6 +100,22 @@ Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most
 
 If a festival mod decided the date itself, its script would have to run on every launch of the app. `neri.ui.schedule` lets a mod hand over all dates and their looks at once. The app stores them in its index and afterwards only compares dates. With the festival mod switched on, an ordinary launch does not start the isolated process.
 
+### Handing songs out and taking them back
+
+A mod can read the queue and the playlists, and hand songs back to be played or put into a playlist. `ModSongBook` remembers every song it hands out, and gives only a digest for local files and the user's own servers. When a song comes back, the original is looked up by that ID. A mod therefore never sees a file path, and changing the fields of a returned song cannot make the app open another file. Songs known only by a platform ID are put together again by the app, and their cover is accepted only from the image servers of that platform or from hosts the mod may already reach. Otherwise the address of a cover would be enough to leak what is played.
+
+### Dialogs wait for the user
+
+`ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
+
+### How the editor stays smooth
+
+Tokens, completion, checks and the outline are worked out on a background thread and carry a revision number. The screen only accepts results that match the current text. Colors are applied only to the few dozen lines on screen, so each keystroke costs the same in a file of six thousand lines as in one of sixty. Icons, starting points and the API reference ship with the app and are read when they are first needed.
+
+### Working with an AI on a computer
+
+The `mod_*` tools are part of the MCP service the app already has and are off by default. They use the same entry points as the screens: installing needs the user's consent on the phone, a code update cannot widen the permissions, and they reach only mods written by the AI or handed to it by the user.
+
 ## 4. One call from start to end
 
 Example: a NetEase song cannot be played and an LX script supplies the address.

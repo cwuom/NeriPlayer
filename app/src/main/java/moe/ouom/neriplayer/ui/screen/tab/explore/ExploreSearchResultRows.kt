@@ -70,6 +70,7 @@ import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
 
 @Composable
@@ -451,7 +452,7 @@ private fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRo
             onDownload = actions.onDownload,
             onToggleFavorite = actions.onToggleFavorite,
             onCopyInfo = actions.onCopyInfo
-        )
+        ) { ModMenuItems(state.song) { showMoreMenu = false } }
     }
 }
 
@@ -559,7 +560,8 @@ private fun ExploreSongActionMenu(
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onCopyInfo: () -> Unit
+    onCopyInfo: () -> Unit,
+    more: @Composable () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         SongMenuAction(
@@ -593,6 +595,7 @@ private fun ExploreSongActionMenu(
             onClick = { onDownload(); onDismiss() }
         )
         SongInfoCopyMenuItem(onClick = { onCopyInfo(); onDismiss() })
+        more()
     }
 }
 

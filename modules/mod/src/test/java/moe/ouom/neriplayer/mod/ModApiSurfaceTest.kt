@@ -70,7 +70,7 @@ class ModApiSurfaceTest {
     fun permissionsAndSettingTypesKeepTheirNames() {
         assertEquals(published.filter { it.startsWith("permission ") }, ModPermission.entries.map { "permission ${it.id}" })
         assertEquals(published.filter { it.startsWith("setting ") }, ModSettingType.entries.map { "setting ${it.name.lowercase()}" })
-        assertEquals("mod_", TextOverrides.PROTECTED_PREFIX)
+        assertEquals(listOf("mod_", "mcp_"), TextOverrides.PROTECTED_PREFIXES)
     }
 
     @Test

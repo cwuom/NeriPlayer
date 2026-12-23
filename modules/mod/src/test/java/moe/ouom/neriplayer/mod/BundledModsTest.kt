@@ -77,7 +77,8 @@ class BundledModsTest {
     fun festivalsAreTurnedOnOnceAndThenLeftToTheUser() = runBlocking {
         val index = folder.root.resolve("index.json")
         val first = open()
-        first.waitFor("the index") { index.exists() && FESTIVAL in index.readText() }
+        // 自带的模组一个一个登记，要等全部写完，否则晚到的那次写入会盖掉下面改过的内容
+        first.waitFor("the index") { index.exists() && ModTestHarness.assets().ids.all { it in index.readText() } }
         first.close()
         val old = Json.parseToJsonElement(index.readText()).jsonArray.map { mod ->
             JsonObject(mod.jsonObject - "defaulted" - "enabled")

@@ -7,12 +7,12 @@ package moe.ouom.neriplayer.mod.ui
  * 或者把数字填到错误的位置
  */
 object TextOverrides {
-    /** 模组管理、授权和登录界面的文字不允许替换，用户看到的风险说明必须是应用自己的 */
-    const val PROTECTED_PREFIX = "mod_"
+    /** 模组管理、授权、登录和 AI 连接界面的文字不允许替换，用户看到的风险说明必须是应用自己的 */
+    val PROTECTED_PREFIXES = listOf("mod_", "mcp_")
     const val MAX_CHARS = 500
     private val placeholder = Regex("%(?:(\\d+)\\$)?([-#+ 0,(]*\\d*(?:\\.\\d+)?[a-zA-Z%])")
 
-    fun isProtected(name: String): Boolean = name.startsWith(PROTECTED_PREFIX)
+    fun isProtected(name: String): Boolean = PROTECTED_PREFIXES.any(name::startsWith)
 
     fun isUsable(original: String, replacement: String): Boolean {
         val expected = placeholders(original)

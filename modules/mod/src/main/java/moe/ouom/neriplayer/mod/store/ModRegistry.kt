@@ -5,7 +5,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,24 +41,24 @@ internal class ModRegistry(
     /** 立即写盘，写不进去时抛出。平时的改动合并后在后台写，只有安装需要等到这一步 */
     fun save() = synchronized(saves) { store.saveAll(state.value) }
 
-    fun load() {
-        state.value = link(store.loadAll())
-        synchronized(this) { onChanged(state.value) }
+    /** 看不懂的模组不在 [mods] 里，关掉它们要单独写一次 */
+    fun disableForeign() {
+        synchronized(saves) { store.disableForeign(state.value) }
     }
+
+    fun load() = publish { store.loadAll() }
 
     fun find(id: String): InstalledMod? = state.value.firstOrNull { it.id == id }
 
-    fun put(mod: InstalledMod) {
-        state.update { mods ->
-            link(if (mods.any { it.id == mod.id }) mods.map { if (it.id == mod.id) mod else it } else mods + mod)
-        }
-        saved()
+    fun put(mod: InstalledMod) = edit { mods ->
+        if (mods.any { it.id == mod.id }) mods.map { if (it.id == mod.id) mod else it } else mods + mod
     }
 
-    fun change(id: String, transform: (InstalledMod) -> InstalledMod) {
-        state.update { mods -> link(mods.map { if (it.id == id) transform(it) else it }) }
-        saved()
+    fun change(id: String, transform: (InstalledMod) -> InstalledMod) = edit { mods ->
+        mods.map { if (it.id == id) transform(it) else it }
     }
+
+    fun remove(id: String) = edit { mods -> mods.filterNot { it.id == id } }
 
     private fun link(mods: List<InstalledMod>): List<InstalledMod> {
         val host = mods.firstOrNull { it.id == BundledMods.LX_HOST } ?: return mods
@@ -67,15 +66,16 @@ internal class ModRegistry(
         return mods.map { if (it.manifest.kind == ModKind.Lx) it.copy(group = group, lxMode = host.lxMode) else it }
     }
 
-    private fun saved() {
+    private fun edit(transform: (List<InstalledMod>) -> List<InstalledMod>) {
+        publish(transform)
         changes.incrementAndGet()
-        // 锁内重新取值，并发修改时最后一次回调看到的一定是最新状态
-        synchronized(this) { onChanged(state.value) }
         saves.trySend(Unit)
     }
 
-    fun remove(id: String) {
-        state.update { mods -> mods.filterNot { it.id == id } }
-        saved()
+    /** 先更新钩子表再公布新的列表，看到列表变化的一方查到的钩子就不会是旧的 */
+    private fun publish(transform: (List<InstalledMod>) -> List<InstalledMod>) = synchronized(this) {
+        val next = link(transform(state.value))
+        onChanged(next)
+        state.value = next
     }
 }

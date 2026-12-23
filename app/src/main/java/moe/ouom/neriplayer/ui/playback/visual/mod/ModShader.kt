@@ -91,6 +91,13 @@ internal class ModShader(effect: ModEffect) {
         setScalar("beat", beat)
     }
 
+    /** 停在某一刻，画一张不动的图时用 */
+    fun freeze(seconds: Float, level: Float, beat: Float) {
+        this.seconds.floatValue = seconds
+        this.level = level
+        this.beat = beat
+    }
+
     private fun setScalar(name: String, value: Float) {
         if (declared.sizeOf(name) == 1) shader.setFloatUniform(name, value)
     }

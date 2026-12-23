@@ -19,11 +19,16 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     PlaybackModify("playback.modify", ModPermissionRisk.High),
     LyricsModify("lyrics.modify", ModPermissionRisk.Low),
     SearchModify("search.modify", ModPermissionRisk.Medium),
+    LibraryRead("library.read", ModPermissionRisk.Medium),
+    LibraryWrite("library.write", ModPermissionRisk.High),
     Menu("ui.menu", ModPermissionRisk.Low),
     Toast("ui.toast", ModPermissionRisk.Low),
+    Dialog("ui.dialog", ModPermissionRisk.Low),
+    Share("ui.share", ModPermissionRisk.Medium),
     Background("ui.background", ModPermissionRisk.Low),
     Effect("ui.effect", ModPermissionRisk.Low),
     Icon("ui.icon", ModPermissionRisk.Low),
+    Theme("ui.theme", ModPermissionRisk.Low),
     Text("ui.text", ModPermissionRisk.High);
 
     companion object {
@@ -37,6 +42,7 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
 enum class ModHook(val id: String, val permission: ModPermission) {
     TrackChanged("player.track", ModPermission.PlayerRead),
     StateChanged("player.state", ModPermission.PlayerRead),
+    TrackFinished("player.finished", ModPermission.PlayerRead),
     ResolvePlayback("playback.resolve", ModPermission.PlaybackModify),
     LoadLyrics("lyrics.load", ModPermission.LyricsModify),
     SearchResults("search.results", ModPermission.SearchModify);

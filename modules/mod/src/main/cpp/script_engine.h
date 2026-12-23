@@ -70,7 +70,8 @@ public:
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
-    Result evaluate(const std::u16string& source, const std::string& fileName, int64_t budgetMillis);
+    Result evaluate(const std::u16string& source, const std::string& fileName, int64_t budgetMillis,
+                    bool compileOnly = false);
     Result dispatch(const std::u16string& type, const std::u16string* payload, int64_t budgetMillis);
 
     /** 可从任意线程调用，正在执行的脚本会在下一个中断检查点停下 */

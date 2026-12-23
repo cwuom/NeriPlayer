@@ -17,11 +17,19 @@ import moe.ouom.neriplayer.mod.audio.LxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.mod.authoring.ModTrials
+import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.createModAuthoring
+import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
-import moe.ouom.neriplayer.mod.readModTemplate
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.workshop.ModProposal
+import moe.ouom.neriplayer.mod.workshop.ModWorkshop
+import moe.ouom.neriplayer.mod.workshop.WorkshopRefusal
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
+import moe.ouom.neriplayer.ui.playback.visual.mod.AppModStage
 import okhttp3.OkHttpClient
 
 /**
@@ -37,13 +45,14 @@ class AppMods(
 ) {
     private val httpClient = OkHttpClient.Builder().dns(NetworkDns).proxySelector(DynamicProxySelector).build()
     val scripts = ModScriptLoader(context, httpClient)
+    internal val screen = AppModScreen(context)
     val manager: ModManager = createModManager(
         context,
         scope,
         ModHost(
             appVersion = BuildConfig.VERSION_NAME,
             language = { appLanguageTag(context) },
-            services = PlayerModServices,
+            services = ModHostServices(PlayerModPlayer, PlaylistModLibrary(context), screen),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
             tunnelled = { isVpnActive(context) }
@@ -52,22 +61,48 @@ class AppMods(
     val audio = ModAudio(manager, platforms, media)
     val catalog = ModCatalog(manager, platforms)
 
-    /** 新建模组时用的起点，与文档里的安全模板相同。读安装包，需在后台线程调用 */
-    fun readTemplate(): String = readModTemplate(context)
+    /** 写模组用的资料、没写完的草稿和试运行，编辑器与连进来的 AI 工具共用 */
+    val authoring = createModAuthoring(context) { appLanguageTag(context) }
+    val drafts = createModDrafts(context)
+    val trials = ModTrials(manager, AppModStage(context, manager))
+    val workshop = ModWorkshop(manager, authoring, trials)
 
     /** 只读一份索引。没有安装模组时这里就结束了，不会启动隔离进程 */
     fun start() {
         scope.launch(Dispatchers.IO) { manager.load() }
-        scope.launch { reportPlayerEvents(manager.hooks) }
+        scope.launch { reportPlayerEvents(manager) }
+    }
+
+    /** 用户同意了 AI 工具交上来的模组。安装期间页面可能已经关掉，所以不跟着页面走 */
+    fun approve(proposal: ModProposal, grants: Set<ModPermission>) {
+        scope.launch {
+            val strings = LanguageManager.applyLanguage(context)
+            val message = try {
+                strings.getString(CoreCommonR.string.mod_proposal_installed, workshop.approve(proposal, grants).manifest.name)
+            } catch (refusal: WorkshopRefusal) {
+                NPLogger.w("AppMods", "proposal was withdrawn", refusal)
+                strings.getString(CoreCommonR.string.mod_proposal_withdrawn)
+            } catch (error: IOException) {
+                NPLogger.w("AppMods", "proposal could not be installed", error)
+                strings.getString(CoreCommonR.string.mod_load_failed)
+            }
+            AppFeedback.show(message = message)
+        }
     }
 
     /** 菜单动作可能要联网，页面关掉后也继续执行；失败时说明是哪个模组 */
-    fun runMenuItem(modId: String, itemId: String, song: SongItem) {
+    fun runMenuItem(modId: String, itemId: String, song: SongItem) = act(modId, "menu item $itemId") {
+        manager.runMenuItem(modId, itemId, song)
+    }
+
+    fun pressSetting(modId: String, key: String) = act(modId, "button $key") { manager.pressSetting(modId, key) }
+
+    private fun act(modId: String, what: String, action: suspend () -> Unit) {
         scope.launch {
             try {
-                catalog.runMenuItem(modId, itemId, song)
+                action()
             } catch (error: IOException) {
-                NPLogger.w("AppMods", "menu item $itemId of $modId failed", error)
+                NPLogger.w("AppMods", "$what of $modId failed", error)
                 val name = manager.find(modId)?.manifest?.name.orEmpty()
                 val message = LanguageManager.applyLanguage(context).getString(CoreCommonR.string.mod_menu_failed, name)
                 AppFeedback.show(message = message)

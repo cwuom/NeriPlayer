@@ -29,6 +29,9 @@
     }
   }
 
+  // 模组自己的代码里出错的那一行，写代码的人要靠它找问题
+  const lineOf = (error) => Number(/mod\.js:(\d+)/.exec(error?.stack)?.[1] ?? 0)
+
   // ---------- 字节 ----------
   const toBytes = (input) => {
     if (input instanceof Uint8Array) return input
@@ -151,7 +154,7 @@
       const result = await handler(value)
       send('reply', { id, ok: true, value: result === undefined ? null : result })
     } catch (error) {
-      send('reply', { id, ok: false, error: describe(error), code: String((error && error.code) || '') })
+      send('reply', { id, ok: false, error: describe(error), line: lineOf(error), code: String((error && error.code) || '') })
     }
   }
   const notify = ({ name, value }) => {

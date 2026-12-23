@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +31,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.mod.BundledMods
+import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -50,7 +55,9 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
     if (mod.id == BundledMods.LX_HOST) lxHostCards(mod, state)
     if (mod.manifest.settings.isNotEmpty()) modCard("settings") {
         MiuixSettingsSectionIntro(stringResource(CoreCommonR.string.mod_settings_title))
-        ModSettingRows(mod.manifest.settings, state.settings) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
+        ModSettingRows(
+            mod.manifest.settings, state.settings, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
+        ) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
     }
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
@@ -145,9 +152,20 @@ private fun ModSourceRows(mod: InstalledMod, state: ModsPageState) {
         ),
         leading = { ModIconTile(Icons.Outlined.Code) }, onClick = { state.editor.open(mod) }
     ) { ModChevron() }
+    if (mod.manifest.kind == ModKind.Neri && mod.id != BundledMods.LX_HOST) ModAssistedRow(mod.assisted) { state.viewModel.setAssisted(mod.id, it) }
     if (mod.bundled && mod.edited) ModRow(
         stringResource(CoreCommonR.string.mod_restore), description = stringResource(CoreCommonR.string.mod_restore_desc),
         leading = { ModIconTile(Icons.Outlined.SettingsBackupRestore) }, onClick = { state.viewModel.restore(mod) }
+    )
+}
+
+/** 用户打开了“允许 AI 开发模组”以后才有这一项 */
+@Composable
+private fun ModAssistedRow(assisted: Boolean, onChange: (Boolean) -> Unit) {
+    val setting = AutoSettingsSchema.network.listeningMcpMods
+    val allowed by remember { AppContainer.settingsRepo.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = false)
+    if (allowed) ModSwitchRow(
+        stringResource(CoreCommonR.string.mod_assisted), stringResource(CoreCommonR.string.mod_assisted_desc), assisted, onChange
     )
 }
 

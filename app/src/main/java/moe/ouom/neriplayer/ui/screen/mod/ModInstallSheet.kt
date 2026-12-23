@@ -39,7 +39,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedBut
 /** 安装和更新共用的确认面板。按钮固定在底部，权限再多也不用滚到最后才能决定 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ModInstallSheet(preview: ModInstallPreview, onDismiss: () -> Unit, onInstall: (Set<ModPermission>) -> Unit) {
+internal fun ModInstallSheet(
+    preview: ModInstallPreview, onDismiss: () -> Unit, fromAssistant: Boolean = false, onInstall: (Set<ModPermission>) -> Unit
+) {
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
     DensityScaledModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().bottomSheetScrollGuard()) {
@@ -48,6 +50,7 @@ internal fun ModInstallSheet(preview: ModInstallPreview, onDismiss: () -> Unit, 
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ModSheetHeader(preview.manifest)
+                if (fromAssistant) ModSheetNote(stringResource(CoreCommonR.string.mod_proposal_note), warning = true)
                 ModSheetNotes(preview)
                 ModSheetPermissions(preview, grants) { permission, granted ->
                     grants = if (granted) grants + permission else grants - permission

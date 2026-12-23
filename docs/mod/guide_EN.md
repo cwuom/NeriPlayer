@@ -10,13 +10,13 @@ This page describes all of API level 1, feature by feature. If this is your firs
 - [4. Network access](#4-network-access)
 - [5. Storing data](#5-storing-data)
 - [6. Music sources](#6-music-sources)
-- [7. Events and playback control](#7-events-and-playback-control)
+- [7. Events, the player and playlists](#7-events-the-player-and-playlists)
 - [8. Hooks: changing stream addresses, lyrics and search results](#8-hooks-changing-stream-addresses-lyrics-and-search-results)
-- [9. Menus and messages](#9-menus-and-messages)
+- [9. Menus, dialogs, messages and sharing](#9-menus-dialogs-messages-and-sharing)
 - [10. Icons](#10-icons)
 - [11. Dynamic background](#11-dynamic-background)
 - [12. Visual effects](#12-visual-effects)
-- [13. Interface text](#13-interface-text)
+- [13. Interface text and theme color](#13-interface-text-and-theme-color)
 - [14. Date-based appearance](#14-date-based-appearance)
 - [15. Encryption, encoding and compression](#15-encryption-encoding-and-compression)
 - [16. Debugging](#16-debugging)
@@ -55,7 +55,7 @@ The comment block at the very top of the file is the manifest. From this comment
 | `@update` | No | The https address of new versions, used when the user taps **Check for updates** |
 | `@permission` | No | One per line, see the [permission table](./security_EN.md#permissions). `network` is followed by host names |
 | `@setting` | No | One setting per line, see [section 3](#3-settings) |
-| `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. Without it, the first character of the name is shown |
+| `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. With `stroke=1.8 ` in front, only the lines are drawn. Without it, the first character of the name is shown |
 | `@color` | No | The icon color, written as `#RRGGBB`. Only the hue is used. The app picks the lightness to suit the light or dark theme |
 
 **Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), then `:en` when the interface is not in Chinese, and falls back to the one without a language. The app has 15 interface languages; Chinese and English texts are enough for everyone to understand a mod. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
@@ -113,6 +113,7 @@ Declare settings in the manifest and the app draws them with its own controls, s
 | `select` | String | `options`: an array of `{ value, title }`. With more than 4 options they are laid out as rows of buttons |
 | `slider` | Number | `min`, `max`, `step` |
 | `text` | String | |
+| `button` | no value | runs your function when tapped, see [Buttons](#buttons) below |
 
 `key` starts with a letter and can contain only letters, digits and underscores. Each setting takes one line, and the JSON cannot contain line breaks.
 
@@ -131,6 +132,21 @@ function apply() {
 apply()
 neri.settings.onChange(apply)
 ```
+
+### Buttons
+
+For actions that are not about one song, such as clearing a history, exporting or testing a connection. No permission is needed.
+
+```js
+/**
+ * @setting {"key":"clear","type":"button","title":"Clear the history","description":"This cannot be undone"}
+ */
+neri.settings.onClick('clear', async () => {
+  await neri.storage.remove('history')
+})
+```
+
+Once the user has tapped the button, the function can use [dialogs and sharing](#dialogs).
 
 ## 4. Network access
 
@@ -151,9 +167,10 @@ const data = response.json()
 |---|---|---|
 | `method` | `GET` | |
 | `headers` | None | |
-| `body` | None | A string, `Uint8Array`, `ArrayBuffer`, or an object that can be turned into JSON |
+| `body` | none | A string, `Uint8Array`, `ArrayBuffer`, `URLSearchParams` (sent as a form), or an object that can be turned into JSON |
 | `timeout` | 15000 | Milliseconds, at most 60000 |
 | `binary` | `false` | When `true`, the response is read as binary. Get it with `response.bytes()` |
+| `redirect` | `'follow'` | With `'manual'`, redirects are not followed. Read `response.headers.location` yourself |
 
 The result has `ok`, `status`, `headers` (names are always lowercase), `url` (the final address after redirects), `text()`, `json()` and `bytes()`. Unlike in a browser, `text()` and `json()` return the result directly, not a Promise. Adding `await` does no harm.
 
@@ -283,25 +300,58 @@ The app encrypts and stores the `session` returned by `submit`. Get it back late
 
 A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](./examples/webdav.js) for how this is written.
 
-## 7. Events and playback control
+## 7. Events, the player and playlists
 
 ```js
 // permission: player.read
-neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))
-neri.on('player.state', ({ playing }) => {})
-const { song, playing, positionMs } = await neri.player.current()
+neri.on('player.track', ({ song, playing, positionMs }) => console.log(song?.title))   // another song
+neri.on('player.state', ({ playing }) => {})                                           // played or paused
+neri.on('player.finished', ({ song, playedMs, completed }) => {})                      // played to the end, or left early
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { items, index } = await neri.player.queue()                                     // the queue and the position in it
+const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }, all LRC text
 
 // permission: player.control
-await neri.player.play()
-await neri.player.pause()
-await neri.player.next()
-await neri.player.previous()
+await neri.player.play()            // also pause, toggle, next and previous
 await neri.player.seek(60000)
+await neri.player.setRepeat('one')  // off, all or one
+await neri.player.setShuffle(true)
+await neri.player.setSpeed(1.25)    // 0.25 to 4
+await neri.player.playSongs(songs, 0)              // replace the queue and start at this song
+await neri.player.enqueue(song, { next: true })    // right after the current song. Without next, at the end
+await neri.player.skipTo(3)
 ```
 
-Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called.
+Events are only notifications. They cannot change the outcome, and playback does not wait for you. `neri.on` returns a function that cancels the subscription when called. `playedMs` is the time really played, without pauses and seeking, so it suits statistics.
 
 `song.source` tells you where a song comes from: `netease`, `bilibili`, `youtube`, `local` (a file on the phone), `server` (the user's own music server), or the ID of the mod that provides it. For `local` and `server`, `id` is only a digest, so it does not reveal file paths or server addresses.
+
+### The user's playlists
+
+```js
+// permission: library.read
+const playlists = await neri.library.playlists()        // [{ id, title, songCount, favorites }]
+const songs = await neri.library.songs(playlists[0].id)
+const liked = await neri.library.isFavorite(song)
+
+// permission: library.write
+await neri.library.setFavorite(song, true)
+const id = await neri.library.create('Heard today', songs)  // returns the ID of the new playlist
+const added = await neri.library.add(id, songs)             // returns how many were really added. Songs already there are not repeated
+await neri.library.remove(id, song)
+```
+
+These are the local playlists only, not the ones in accounts on other platforms. The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
+
+### Handing songs back to the app
+
+Wherever a song is needed you can pass one of three things:
+
+- A song the app gave you, exactly as it was. This is the only way for local files.
+- A song from your own source, written like the results of `search`.
+- A song whose platform ID you know: `{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`. `source` can be `netease`, `bilibili` (`id` is the av number, and the part goes into `partId`) or `youtube`.
+
+Songs that are not recognized are skipped, and the call fails when none is. At most 5000 songs at a time.
 
 ## 8. Hooks: changing stream addresses, lyrics and search results
 
@@ -332,6 +382,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 })
 ```
 
+Do not call `neri.player.lyrics()` inside this hook. The lyrics it returns go through the same hook again, and after some rounds the call fails.
+
 ### search.results
 
 Permission: `search.modify`. Return the array after filtering or reordering it. You can also change the title and artist shown for a song. You can only pick from the songs you were given. New ones cannot be added.
@@ -342,13 +394,15 @@ neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴�
 
 The app waits at most 5 seconds. After that it shows the original results.
 
-## 9. Menus and messages
+## 9. Menus, dialogs, messages and sharing
 
 ```js
 // permission: ui.menu
 neri.menu({
-  id: 'share-title',
-  title: 'Copy the title for a friend',
+  id: 'add',
+  title: 'Add to a playlist…',
+  icon: 'M4 6H14V8H4ZM4 11H14V13H4ZM4 16H10V18H4ZM16 11V14H13V16H16V19H18V16H21V14H18V11Z',   // optional
+  sources: ['netease', 'local'],                                                            // optional. Every song by default
   onClick: async (song) => { /* … */ },
 })
 
@@ -356,7 +410,49 @@ neri.menu({
 await neri.ui.toast('Done')
 ```
 
-Menu items appear in the More menu on the player page. If `onClick` fails, the user sees 'Mod "name" could not complete this action', and the exact reason is in the log. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+Menu items appear in the More menu on the player page, and in the menu of each song in playlists, Recent, Home and Explore. If `onClick` fails, the user sees 'Mod "name" could not complete this action', and the exact reason is in the log. A message can be at most 200 characters long. The mod's name is put in front of it, so users know where it came from.
+
+### Dialogs
+
+Permission: `ui.dialog`. The name of the mod is written above the title. You always get `null` when the user closes a dialog.
+
+```js
+// A question: gives true
+if (!await neri.ui.dialog({ title: 'Clear the history?', message: 'This cannot be undone', confirm: 'Clear' })) return
+
+// A list: gives the value that was picked, or the title if there is no value
+const id = await neri.ui.dialog({
+  title: 'Add to which playlist?',
+  items: playlists.map((it) => ({ title: it.title, detail: `${it.songCount} songs`, value: it.id })),
+})
+
+// A form: gives { title: '…', count: 20 }. Fields are written like @setting
+const form = await neri.ui.dialog({
+  title: 'New playlist',
+  fields: [
+    { key: 'title', type: 'text', title: 'Name' },
+    { key: 'count', type: 'slider', title: 'At most', min: 10, max: 100, step: 10, default: 20 },
+  ],
+})
+```
+
+### Copying, sharing and opening pages
+
+Permission: `ui.share`.
+
+```js
+await neri.ui.copy(`${song.title} - ${song.artist}`)
+await neri.ui.share('Some text')
+const opened = await neri.ui.open('https://example.com/')   // the user sees the address first and has to agree
+```
+
+A mod cannot read the clipboard.
+
+### Only after a tap
+
+Dialogs, copying, sharing and opening pages need the user to have just tapped a menu item or a [button in the settings](#buttons) of this mod. They work while the function started by that tap runs, and for one minute after it ends. Closing a dialog ends it at once, so a second dialog cannot follow. This means they do not work in playback events, in timers or at the top level of the script. Use `neri.ui.toast` to tell the user something there.
+
+One tap can run for at most 5 minutes, including the time spent waiting for the user.
 
 ## 10. Icons
 
@@ -477,7 +573,7 @@ When frames keep dropping, the app first lowers the canvas resolution, then halv
 
 The first time a shader runs, the app records that it is on trial. It passes only after running stably for a few seconds. If the app crashes during this time, the effect is not enabled at the next launch. Changing the shader code starts a new trial.
 
-## 13. Interface text
+## 13. Interface text and theme color
 
 Permission: `ui.text`. High risk, so it is not ticked for the user at install time.
 
@@ -492,7 +588,19 @@ The keys in the second argument are the names of text resources, which you can l
 
 - Placeholders must match the original. If the original is `%1$d songs`, the replacement must also contain exactly one `%1$d`, or this entry has no effect.
 - At most 500 characters.
-- Names starting with `mod_` cannot be changed. They are used on the mod management, permission and sign-in screens.
+- Names starting with `mod_` or `mcp_` cannot be changed. They are used on the screens for managing mods, permissions, signing in and connecting AI tools.
+
+### Theme color
+
+Permission: `ui.theme`. Feature name: `ui.theme`.
+
+```js
+neri.ui.theme('#2E7D6B')                                   // the colors of the whole app are derived from it
+neri.ui.theme({ color: '#2E7D6B', followCover: true })     // while playing, the cover still decides if the user turned that on
+neri.ui.theme(null)                                        // back to the color the user chose
+```
+
+One color is enough. The app works out the shades for the light and the dark theme. When the mod is turned off or loses this permission, the user's own color is back at once.
 
 ## 14. Date-based appearance
 
@@ -506,6 +614,7 @@ neri.ui.schedule([
     texts: { '*': { home_greeting_evening: 'Merry Christmas' }, zh: { home_greeting_evening: '圣诞快乐' } },
     effects: { snow: { slot: 'player.backdrop', shader } },
     background: { colors: ['#0B3D2E', '#8C1C13'] },
+    theme: '#B23A3A',
   },
 ])
 ```
@@ -521,20 +630,24 @@ What applies on the day is placed on top of this mod's usual appearance. Calling
 No permission is needed. All of these are synchronous functions that the app computes in native code.
 
 ```js
-neri.crypto.md5('abc')                                   // a hexadecimal string. Also sha1 and sha256
+neri.crypto.md5('abc')                                   // a hexadecimal string. Also sha1, sha256 and sha512
 neri.crypto.hmacSha256(key, data)
-neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // returns a Uint8Array. Also aesDecrypt
+neri.crypto.hmac('sha1', key, data)                      // md5, sha1, sha256, sha512
+neri.crypto.aesEncrypt('aes-128-cbc', data, key, iv)     // returns a Uint8Array. Also aesDecrypt. cbc, ecb, ctr, gcm
+neri.crypto.rsaEncrypt(publicKey, data, 'oaep')          // the key can be a whole PEM block. pkcs1 by default, also oaep and none
 neri.crypto.randomBytes(16)
 neri.bytes.from('aGk=', 'base64')                        // string to Uint8Array
 neri.bytes.toString(bytes, 'hex')                        // utf8, hex, base64, latin1
 neri.zlib.inflate(bytes)                                 // also deflate
 ```
 
-String arguments are treated as UTF-8.
+String arguments are treated as UTF-8. For `gcm`, the 16-byte tag follows the encrypted data, as in WebCrypto.
+
+The standard `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and `btoa` are there for addresses and forms.
 
 ## 16. Debugging
 
-**Edit on the phone.** Open **Source code** on the mod details page to edit it, and tap **Save** to run the new code immediately. If it fails, the reason is shown at the top of the editor. Tap it to jump to the line with the error. The user is asked again only when the code needs new permissions or hosts.
+**Edit on the phone.** Open **Source code** on the mod details page to edit it with completion, checks and trial runs, as described in [Writing mods on the phone](./editor_EN.md). Tap **Save** to run the new code immediately. If it fails, the reason is shown at the top of the editor. Tap it to jump to the line with the error. The user is asked again only when the code needs new permissions or hosts.
 
 **Read the log.** **Log** on the details page contains the output of `console.log`, `console.warn` and `console.error`, along with uncaught errors and their line numbers. It keeps the last 300 lines, each up to 4096 characters, and is cleared when the app exits.
 
@@ -561,7 +674,7 @@ try {
 | Script size | 2 million characters |
 | Memory | 48 MB per mod |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
-| One call (source functions, menus, sign-in) | 20 seconds. 15 seconds for the `playback.resolve` and `lyrics.load` hooks. 5 seconds for the `search.results` hook |
+| One call | 20 seconds. 5 minutes for menu items and buttons. 15 seconds for the `playback.resolve` and `lyrics.load` hooks. 5 seconds for the `search.results` hook |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
@@ -573,6 +686,9 @@ try {
 | Visual effects | At most 3 layers on the player page, 1 on the cover |
 | Icons | At most 64 layers each |
 | Messages | 200 characters |
+| Dialogs | 500 items, or 20 fields |
+| Songs handed to the app at a time | 5000 |
+| Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
 
 When several mods change the same part of the appearance, the one turned on last takes effect.

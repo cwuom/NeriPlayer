@@ -2,10 +2,19 @@ package moe.ouom.neriplayer.mod.store
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 
@@ -18,6 +27,10 @@ internal class ModStore(private val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val index = File(root, "index.json")
 
+    /** 更新的版本写下、这一版读不懂的模组。不能运行，但要原样留着，换回新版本以后还在 */
+    @Volatile
+    private var foreign: List<JsonObject> = emptyList()
+
     fun loadAll(): List<InstalledMod> = try {
         readAll()
     } catch (error: IOException) {
@@ -25,38 +38,99 @@ internal class ModStore(private val root: File) {
         emptyList()
     }
 
-    /** 读不出来时抛出，不能当成“一个模组都没有” */
+    /** 读不出来时抛出，不能当成“一个模组都没有”。一条一条地读，看不懂其中一个不影响其余的 */
     fun readAll(): List<InstalledMod> {
         if (!index.exists()) return emptyList()
-        return try {
-            json.decodeFromString<List<InstalledMod>>(index.readText())
-        } catch (error: SerializationException) {
+        val unknown = ArrayList<JsonObject>()
+        val mods = try {
+            json.parseToJsonElement(index.readText()).jsonArray.map(JsonElement::jsonObject).mapNotNull { record ->
+                read(record).also { if (it == null) unknown += record }
+            }
+        } catch (error: IllegalArgumentException) {
             NPLogger.e(TAG, "mod index is unreadable, keeping a copy and starting empty", error)
             index.copyTo(File(root, "index.broken.json"), overwrite = true)
             emptyList()
         }
+        foreign = unknown
+        return mods
     }
 
+    private fun read(record: JsonObject): InstalledMod? = try {
+        json.decodeFromJsonElement<InstalledMod>(record)
+    } catch (error: SerializationException) {
+        NPLogger.e(TAG, "a mod was written by a newer version, keeping its record", error)
+        null
+    }
+
+    @Synchronized
     fun saveAll(mods: List<InstalledMod>) {
         root.mkdirs()
-        index.writeTextAtomically(json.encodeToString(mods))
+        writeIndex(mods, foreign)
     }
 
-    /** 上一份先留着：脚本和索引是两个文件，两次写入之间断电时，索引里记的还是上一份 */
-    fun writeScript(id: String, script: String) {
-        val target = File(directory(id).apply { mkdirs() }, SCRIPT)
-        if (target.exists()) target.copyTo(File(directory(id), PREVIOUS_SCRIPT), overwrite = true)
-        target.writeTextAtomically(script)
+    /** 写成功了才换掉记着的那一份，写不进去时下次还能照原样再来 */
+    private fun writeIndex(mods: List<InstalledMod>, others: List<JsonObject>) {
+        val known = mods.mapTo(HashSet(), InstalledMod::id)
+        val kept = others.filterNot { idOf(it) in known }
+        index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + kept).toString())
+        foreign = kept
     }
 
-    fun readScript(id: String): String = File(directory(id), SCRIPT).readText()
-
-    fun readPreviousScript(id: String): String? = File(directory(id), PREVIOUS_SCRIPT).takeIf(File::exists)?.readText()
-
-    fun deleteScript(id: String) {
-        File(directory(id), SCRIPT).delete()
-        File(directory(id), PREVIOUS_SCRIPT).delete()
+    /** 读不懂的也一起关掉，换回新版本以后不会自己又跑起来。返回关掉了几个 */
+    @Synchronized
+    fun disableForeign(mods: List<InstalledMod>): Int {
+        val enabled = foreign.count { it["enabled"] != JsonPrimitive(false) }
+        if (enabled > 0) writeIndex(mods, foreign.map { JsonObject(it + ("enabled" to JsonPrimitive(false))) })
+        return enabled
     }
+
+    private fun idOf(record: JsonObject): String? =
+        ((record["manifest"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
+
+    /**
+     * 换上新脚本。[installed] 是现在装着的那一份，没有时为空
+     *
+     * 脚本和索引是两个文件，两次写入之间断电时，索引里记的还是原来那份，所以它要留到索引写好以后。
+     * 写好了调用 [ReplacedScript.keep]，没写成调用 [ReplacedScript.restore]
+     */
+    fun writeScript(id: String, script: String, installed: String?): ReplacedScript {
+        val folder = directory(id).apply { mkdirs() }
+        val replaced = ReplacedScript(folder, installed)
+        if (installed != null) File(folder, REPLACED_SCRIPT).writeTextAtomically(installed)
+        File(folder, SCRIPT).writeTextAtomically(script)
+        return replaced
+    }
+
+    class ReplacedScript internal constructor(private val folder: File, private val installed: String?) {
+        private val waiting = File(folder, REPLACED_SCRIPT)
+
+        /** 更新成功了，换下来的那份从这时起才算“上一版”。挪不动也不要紧，找上一版时会先看它 */
+        fun keep() {
+            if (!waiting.exists()) return
+            try {
+                Files.move(waiting.toPath(), File(folder, EARLIER_SCRIPT).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "cannot rename the previous script", error)
+            }
+        }
+
+        fun restore() {
+            val script = File(folder, SCRIPT)
+            if (installed == null) script.delete() else script.writeTextAtomically(installed)
+            waiting.delete()
+        }
+    }
+
+    /** 可能是装着的那一份的，要用索引里的摘要去认 */
+    fun readScripts(id: String): Sequence<String> = read(id, SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT)
+
+    /** 可能是上一版的，新的在前面。更新到一半断过电时，第一份就是装着的 */
+    fun readEarlierScripts(id: String): Sequence<String> = read(id, REPLACED_SCRIPT, EARLIER_SCRIPT)
+
+    private fun read(id: String, vararg names: String): Sequence<String> =
+        names.asSequence().map { File(directory(id), it) }.filter(File::exists).map(File::readText)
+
+    fun deleteScript(id: String) = listOf(SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT).forEach { File(directory(id), it).delete() }
 
     /** 上次同步自带模组时的安装包和语言，没变就不用再读一遍 */
     var bundleStamp: String
@@ -95,7 +169,12 @@ internal class ModStore(private val root: File) {
     private companion object {
         const val TAG = "ModStore"
         const val SCRIPT = "mod.js"
-        const val PREVIOUS_SCRIPT = "mod.previous.js"
+
+        /** 更新到一半时，换下来的那一份 */
+        const val REPLACED_SCRIPT = "mod.replaced.js"
+
+        /** 上一次更新之前的那一份，撤销时用 */
+        const val EARLIER_SCRIPT = "mod.previous.js"
         const val STAMP = "bundle.txt"
         val safeName = Regex("[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
     }

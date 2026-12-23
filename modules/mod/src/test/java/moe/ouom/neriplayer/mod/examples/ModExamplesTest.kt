@@ -68,7 +68,7 @@ class ModExamplesTest {
     }
 
     private suspend fun click(modId: String, item: String, song: SongItem = this.song) =
-        catalog.runMenuItem(modId, item, song)
+        manager.runMenuItem(modId, item, song)
 
     private suspend fun install(name: String, change: (String) -> String = { it }): InstalledMod =
         harness.install(change(example(name))).also {
@@ -88,7 +88,8 @@ class ModExamplesTest {
                 assertTrue("${file.name} never uses ${permission.id}", usage.getValue(permission) in script)
             }
             mod.manifest.settings.forEach { setting ->
-                assertTrue("${file.name} never reads ${setting.key}", "settings.get('${setting.key}')" in script)
+                val use = if (setting.type == ModSettingType.Button) "onClick" else "get"
+                assertTrue("${file.name} never reads ${setting.key}", "settings.$use('${setting.key}'" in script)
                 if (setting.type == ModSettingType.Select) {
                     assertTrue(setting.options.any { it.value == setting.default?.content })
                 }
@@ -214,6 +215,44 @@ class ModExamplesTest {
     }
 
     @Test
+    fun playlistHelperWorksWithTheUsersPlaylists() = runBlocking {
+        val mod = install("playlist-helper.js")
+        val host = harness.services
+        host.playlists.getValue(1L) += song.copy(id = 5, name = "稻香")
+        click(mod.id, "artist")
+        assertEquals(listOf("playSongs:晴天,稻香:0", "toast:歌单助手:接下来还有 1 首"), host.calls.toList())
+        host.answer = JsonPrimitive("2")
+        click(mod.id, "add")
+        assertEquals(listOf("add:2:晴天", "toast:歌单助手:放好了"), host.calls.takeLast(2))
+        assertEquals("歌单 1" to "2 首", host.dialogs.last().items.first().let { it.title to it.detail })
+        click(mod.id, "copy")
+        assertEquals("copy:歌单助手:晴天 - 周杰伦", host.calls.last())
+        host.answer = buildJsonObject { put("title", "今天听的") }
+        manager.pressSetting(mod.id, "save")
+        assertEquals("create:今天听的:晴天,我的录音", host.calls.takeLast(2).first())
+        host.playlists.getValue(1L) += song.copy(id = 6)
+        manager.pressSetting(mod.id, "tidy")
+        assertEquals("remove:1:晴天", host.calls.takeLast(2).first())
+        host.answer = null
+        val before = host.calls.size
+        click(mod.id, "add")
+        manager.pressSetting(mod.id, "tidy")
+        assertEquals("closing a dialog changes nothing", before, host.calls.size)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
+        val mod = install("theme-by-time.js")
+        harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
+        manager.setSetting(mod.id, "cover", JsonPrimitive(false))
+        harness.waitFor("the setting") { manager.appearance.value.theme?.followCover == false }
+        harness.today = LocalDate.parse("2026-12-24")
+        manager.refreshToday()
+        harness.waitFor("the holiday") { manager.appearance.value.theme?.seedHex == "B23A3A" }
+    }
+
+    @Test
     fun coldStartShowsEverythingBeforeAnyScriptRuns() = runBlocking {
         listOf("platform-source.js", "background-tuner.js", "snow-effect.js", "custom-text.js", "safe-template.js").forEach { install(it) }
         val index = File(folder.root, "index.json")
@@ -235,13 +274,15 @@ class ModExamplesTest {
         val usage = mapOf(
             ModPermission.Network to "neri.http.fetch", ModPermission.LocalNetwork to "'server'",
             ModPermission.Storage to "neri.storage", ModPermission.Source to "neri.source(",
-            ModPermission.Account to "login:", ModPermission.PlayerRead to "'player.track'",
+            ModPermission.Account to "login:", ModPermission.PlayerRead to "player.",
             ModPermission.PlayerControl to "neri.player", ModPermission.PlaybackModify to "'playback.resolve'",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
             ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect",
             // 图标和文字也可以只写在 schedule 里
-            ModPermission.Icon to "icons:", ModPermission.Text to "text"
+            ModPermission.Icon to "icons:", ModPermission.Text to "text",
+            ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
+            ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme"
         )
     }
 }

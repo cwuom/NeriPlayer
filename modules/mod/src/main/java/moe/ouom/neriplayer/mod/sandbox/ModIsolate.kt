@@ -16,7 +16,10 @@ import moe.ouom.neriplayer.mod.engine.ScriptHost
 internal class IsolateBoot(
     val bootJson: String,
     val scripts: List<IsolateScript>
-)
+) {
+    /** 没有启动参数就只检查语法。没装运行时，脚本就算执行也什么都做不了，何况这里不执行 */
+    val checksOnly: Boolean get() = bootJson.isEmpty()
+}
 
 internal class IsolateScript(val fileName: String, val source: String)
 
@@ -50,6 +53,11 @@ internal class ModIsolate(
     fun start() = submit {
         val created = createEngine(host)
         engine = created
+        if (boot.checksOnly) {
+            for (script in boot.scripts) created.check(script.source, script.fileName, START_BUDGET_MILLIS)
+            outbox.message(CHECKED, null)
+            return@submit
+        }
         for (script in boot.scripts) created.evaluate(script.source, script.fileName, START_BUDGET_MILLIS)
         created.dispatch("started", null, START_BUDGET_MILLIS)
         // 解析源码会留下大量一次性对象，启动后回收一次，常驻内存能降到引擎基线附近
@@ -137,6 +145,9 @@ internal class ModIsolate(
     }
 
     companion object {
+        /** 语法没有问题时的回答，有问题时是一次 fault */
+        const val CHECKED = "checked"
+
         /** 混淆过的脚本启动时要先还原字符串表，比平时的一轮慢得多 */
         const val START_BUDGET_MILLIS = 8_000L
         const val TURN_BUDGET_MILLIS = 4_000L

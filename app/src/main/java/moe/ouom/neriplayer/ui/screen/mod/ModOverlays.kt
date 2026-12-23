@@ -17,18 +17,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.text.DateFormat
-import java.util.Date
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
-import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
+import moe.ouom.neriplayer.ui.screen.mod.create.ModCreateHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModEditorHost
+import moe.ouom.neriplayer.ui.screen.mod.editor.modLogText
+import moe.ouom.neriplayer.ui.screen.mod.reference.ModReferenceHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -53,6 +53,8 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
             ModDialog.Login -> if (mod != null) ModLoginDialog(mod, onDismiss = close)
             null -> Unit
         }
+        if (state.readingReference) ModReferenceHost(state.editor, state.editor::create) { state.readingReference = false }
+        ModCreateHost(state.create, state.editor)
         ModEditorHost(state.editor)
     }
 }
@@ -142,6 +144,3 @@ private fun ModLogsDialog(mod: InstalledMod, onDismiss: () -> Unit) {
         }
     )
 }
-
-private fun modLogText(line: ModLogLine): String =
-    "${DateFormat.getTimeInstance().format(Date(line.timeMillis))} ${line.level.uppercaseChar()} ${line.message}"

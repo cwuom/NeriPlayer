@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackCoverSeed
 import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
 import org.junit.Assert.assertEquals
@@ -88,6 +89,19 @@ class AppThemeSeedPolicyTest {
             assertEquals(DEFAULT_SEED, seed.seedHex)
             assertFalse(seed.useSystemDynamic)
         }
+    }
+
+    @Test
+    fun aModReplacesTheColorUnlessTheCoverDecides() {
+        val chosen = AppThemeSeed(seedHex = "4F6BED", useSystemDynamic = true, activeCoverSeedHex = null)
+        val covered = chosen.copy(seedHex = "00BB44", useSystemDynamic = false, activeCoverSeedHex = "00BB44")
+        assertEquals(chosen, chosen.withMod(null))
+        assertEquals("a broken color changes nothing", chosen, chosen.withMod(ModTheme("red")))
+        for (follow in listOf(true, false)) {
+            assertEquals("C62828" to false, chosen.withMod(ModTheme("#c62828", follow)).run { seedHex to useSystemDynamic })
+        }
+        assertEquals("00BB44", covered.withMod(ModTheme("#c62828", followCover = true)).seedHex)
+        assertEquals("C62828", covered.withMod(ModTheme("#c62828")).seedHex)
     }
 
     private companion object {

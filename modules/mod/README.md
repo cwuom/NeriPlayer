@@ -19,13 +19,14 @@
 - `broker`：核对权限，代模组联网和存取数据。**所有权限都只在这里判断**
 - `store`：安装信息、脚本文件和动效试运行记录
 - `audio`：把模组的歌曲、播放地址和歌词转换成应用的模型，兼容洛雪音源
-- `ui`：把各个模组的背景、动效、图标和文字合成一份
+- `ui`：把各个模组的背景、动效、图标、主题色和文字合成一份
+- `authoring`：写模组时用到的补全、检查、起点、图标和给 AI 的提示词。只处理文字，不运行脚本
 - `src/main/assets/mod`：脚本里的 `neri` 和 `lx` 对象，以及自带模组
 
 ### 改动须知
 
 - 第 1 级接口只增不改，公开的名字登记在 `src/test/resources/api-level-1.txt`，删掉任何一行测试都会失败
-- 新增能力时要同时改：`neri.js` 的 `FEATURES`、`neri-mod.d.ts`、`docs/mod/guide.md`，并加一个示例
+- 新增能力时要同时改：`neri.js` 的 `FEATURES`、`neri-mod.d.ts`、补全用的 `api.json`、`docs/mod/guide.md`，并加一个示例
 - 新增权限时要在 `ModPermission` 里登记，并在 `:app` 的 `ModPermissionText` 写一句用户看得懂的说明
 - 自带模组以 `neri.` 开头，在 `BundledMods.IDS` 登记顺序
 
@@ -54,13 +55,14 @@
 - `broker`: checks permissions, and performs requests and storage for mods. **Permissions are decided here and nowhere else**
 - `store`: installation records, script files and the ledger of effects on trial
 - `audio`: converts songs, stream addresses and lyrics from mods into the app's models, including LX Music sources
-- `ui`: merges backgrounds, effects, icons and texts from all mods
+- `ui`: merges backgrounds, effects, icons, theme colors and texts from all mods
+- `authoring`: completion, checks, starting points, icons and the prompt for an AI. It works on text only and runs no script
 - `src/main/assets/mod`: the `neri` and `lx` objects seen by scripts, and the bundled mods
 
 ### Before you change something
 
 - API level 1 only grows. Public names are recorded in `src/test/resources/api-level-1.txt`, and removing a line fails the tests
-- A new capability needs `FEATURES` in `neri.js`, `neri-mod.d.ts`, `docs/mod/guide.md` and an example
+- A new capability needs `FEATURES` in `neri.js`, `neri-mod.d.ts`, `api.json` for completion, `docs/mod/guide.md` and an example
 - A new permission goes into `ModPermission`, with a sentence users can understand in `ModPermissionText` in `:app`
 - Bundled mods start with `neri.` and are listed in `BundledMods.IDS`
 

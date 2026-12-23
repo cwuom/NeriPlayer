@@ -12,6 +12,7 @@ import java.util.zip.Deflater
 import java.util.zip.Inflater
 import javax.crypto.Cipher
 import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
@@ -23,9 +24,11 @@ import javax.crypto.spec.SecretKeySpec
 internal object ScriptTransforms {
     private const val MAX_OUTPUT_BYTES = 16 * 1024 * 1024
     private const val MAX_RANDOM_BYTES = 65_536
+    private const val GCM_TAG_BITS = 128
     private const val HEX_DIGITS = "0123456789abcdef"
     private val random by lazy { SecureRandom() }
-    private val cipherMode = Regex("aes-(128|192|256)-(cbc|ecb)")
+    private val cipherMode = Regex("aes-(128|192|256)-(cbc|ecb|ctr|gcm)")
+    private val pemMark = Regex("-----[A-Z ]+-----")
 
     fun apply(
         operation: String,
@@ -38,7 +41,7 @@ internal object ScriptTransforms {
         "digest" -> digest(operation.substringAfter('.'), required(first))
         "hmac" -> hmac(operation.substringAfter('.'), required(first), required(second))
         "cipher" -> cipher(operation == "cipher.encrypt", requiredText(text), required(first), required(second), third)
-        "rsa" -> rsaEncrypt(requiredText(text), required(first))
+        "rsa" -> rsaEncrypt(operation.substringAfter('.'), requiredText(text), required(first))
         "random" -> randomBytes(requiredText(text))
         "zlib" -> if (operation == "zlib.deflate") deflate(required(first)) else inflate(required(first))
         else -> throw IllegalArgumentException("unknown operation: $operation")
@@ -108,18 +111,34 @@ internal object ScriptTransforms {
         val (bits, chaining) = cipherMode.matchEntire(mode.lowercase())?.destructured
             ?: throw IllegalArgumentException("unsupported cipher: $mode")
         require(key.size * 8 == bits.toInt()) { "$mode needs a ${bits.toInt() / 8} byte key" }
-        val instance = Cipher.getInstance("AES/${chaining.uppercase()}/PKCS5Padding")
+        val padding = if (chaining == "cbc" || chaining == "ecb") "PKCS5Padding" else "NoPadding"
+        val instance = Cipher.getInstance("AES/${chaining.uppercase()}/$padding")
         val direction = if (encrypt) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE
         val secret = SecretKeySpec(key, "AES")
-        if (chaining == "cbc") instance.init(direction, secret, IvParameterSpec(required(iv)))
-        else instance.init(direction, secret)
+        when (chaining) {
+            "ecb" -> instance.init(direction, secret)
+            // 校验值接在密文后面，和浏览器的 AES-GCM 一样
+            "gcm" -> instance.init(direction, secret, GCMParameterSpec(GCM_TAG_BITS, required(iv)))
+            else -> instance.init(direction, secret, IvParameterSpec(required(iv)))
+        }
         return instance.doFinal(data)
     }
 
-    /** 无填充的教科书 RSA，洛雪脚本用它生成网易云请求参数；不足模长时左侧补零 */
-    private fun rsaEncrypt(publicKey: String, data: ByteArray): ByteArray {
+    /** 公钥可以是整段 PEM，也可以只有中间的 base64 */
+    private fun rsaEncrypt(padding: String, publicKey: String, data: ByteArray): ByteArray {
         val key = KeyFactory.getInstance("RSA")
-            .generatePublic(X509EncodedKeySpec(base64Decode(publicKey))) as RSAPublicKey
+            .generatePublic(X509EncodedKeySpec(base64Decode(pemMark.replace(publicKey, "")))) as RSAPublicKey
+        val transformation = when (padding) {
+            "encrypt", "none" -> return rawRsa(key, data)
+            "pkcs1" -> "RSA/ECB/PKCS1Padding"
+            "oaep" -> "RSA/ECB/OAEPWithSHA-1AndMGF1Padding"
+            else -> throw IllegalArgumentException("unsupported padding: $padding")
+        }
+        return Cipher.getInstance(transformation).apply { init(Cipher.ENCRYPT_MODE, key) }.doFinal(data)
+    }
+
+    /** 无填充的教科书 RSA，洛雪脚本用它生成网易云请求参数；不足模长时左侧补零 */
+    private fun rawRsa(key: RSAPublicKey, data: ByteArray): ByteArray {
         val size = (key.modulus.bitLength() + 7) / 8
         val message = BigInteger(1, data)
         require(message < key.modulus) { "message is too long for this RSA key" }

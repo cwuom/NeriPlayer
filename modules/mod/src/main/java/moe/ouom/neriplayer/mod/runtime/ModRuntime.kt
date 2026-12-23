@@ -32,11 +32,17 @@ import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
+import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 
 /** 模组代码自身报告的失败，[message] 来自脚本，只能当普通文本展示 */
-class ModCallException(message: String, val missing: ModPermission? = null) : IOException(message)
+class ModCallException(
+    message: String,
+    val missing: ModPermission? = null,
+    /** 出错的是脚本的第几行，从 1 开始 */
+    val line: Int? = null
+) : IOException(message)
 
 internal interface ModRuntimeEvents {
     /** 模组声明的接入点，启动完成或运行中变化时触发 */
@@ -63,12 +69,40 @@ internal class ModRuntime(
 ) {
     private val sessions = ConcurrentHashMap<String, Session>()
     private val lifecycle = Mutex()
+
+    /** 检查都用同一个沙箱，后一次会顶掉前一次，所以排队 */
+    private val checking = Mutex()
     private var sandbox: Sandbox? = null
     private var reaper: Job? = null
 
-    suspend fun invoke(modId: String, name: String, value: JsonElement, timeoutMillis: Long): JsonElement =
-        withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value) }
-            ?: throw IOException("no answer within ${timeoutMillis / 1000} s")
+    @Volatile
+    private var checkedAt = Long.MIN_VALUE
+
+    /** 检查 [source] 的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
+    suspend fun check(source: String): String? = checking.withLock {
+        val answer = CompletableDeferred<String?>()
+        val inbox = object : IsolateOutbox {
+            override fun message(method: String, payload: String?) {
+                answer.complete(null)
+            }
+
+            override fun fault(failure: ScriptFailure, message: String) {
+                answer.complete(message)
+            }
+        }
+        lifecycle.withLock {
+            checkedAt = now()
+            connected().start(CHECK_ID, IsolateBoot("", listOf(IsolateScript("mod.js", source))), inbox)
+            watchIdle()
+        }
+        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+    }
+
+    /** [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉 */
+    suspend fun invoke(
+        modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
+    ): JsonElement = withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests) }
+        ?: throw IOException("no answer within ${timeoutMillis / 1000} s")
 
     suspend fun emit(modId: String, name: String, value: JsonElement) = ready(modId).emit(name, value)
 
@@ -86,8 +120,13 @@ internal class ModRuntime(
         releaseIfUnused()
     }
 
-    /** 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里 */
-    suspend fun <T> replace(modId: String, change: suspend () -> T): T = lifecycle.withLock {
+    /**
+     * 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里
+     *
+     * [check] 不同意时抛出，这时旧代码还在运行，正在等它回答的人不受影响
+     */
+    suspend fun <T> replace(modId: String, check: () -> Unit, change: suspend () -> T): T = lifecycle.withLock {
+        check()
         sessions[modId]?.let { retire(it, "updating") }
         change()
     }
@@ -109,12 +148,18 @@ internal class ModRuntime(
 
     private suspend fun launchSession(modId: String): Session {
         val boot = loadBoot(modId)
-        val connected = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+        val connected = connected()
         val session = Session(modId, connected)
         sessions[modId] = session
         connected.start(modId, boot, session)
-        if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
+        watchIdle()
         return session
+    }
+
+    private suspend fun connected(): Sandbox = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+
+    private fun watchIdle() {
+        if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
     }
 
     private suspend fun reapIdleSessions() {
@@ -125,7 +170,7 @@ internal class ModRuntime(
                 sessions.values.filter { it.isIdle(current, idleMillis(it.modId)) }
                     .forEach { retire(it, "idle") }
                 releaseIfUnused()
-                sessions.isEmpty()
+                sandbox == null
             }
             if (finished) return
         }
@@ -144,7 +189,7 @@ internal class ModRuntime(
     }
 
     private fun releaseIfUnused() {
-        if (sessions.isNotEmpty()) return
+        if (sessions.isNotEmpty() || now() - CHECK_KEEP_MILLIS < checkedAt) return
         sandbox?.close()
         sandbox = null
     }
@@ -188,7 +233,7 @@ internal class ModRuntime(
             sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
         }
 
-        suspend fun invoke(name: String, value: JsonElement): JsonElement {
+        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
             val answer = CompletableDeferred<JsonElement>()
             calls[id] = answer
@@ -199,6 +244,9 @@ internal class ModRuntime(
                     put("value", value)
                 }.toString())
                 return answer.await()
+            } catch (left: CancellationException) {
+                if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
+                throw left
             } finally {
                 calls.remove(id)
                 touch()
@@ -253,7 +301,8 @@ internal class ModRuntime(
             } else {
                 // 脚本没有处理的越权错误会原样传回来，界面据此告诉用户该打开哪一项
                 val missing = message.primitive("code")?.contentOrNull?.removePrefix(DENIED)?.let(ModPermission::find)
-                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", missing))
+                val line = message.long("line")?.toInt()?.takeIf { it > 0 }
+                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", missing, line))
             }
         }
 
@@ -313,6 +362,11 @@ internal class ModRuntime(
     private companion object {
         const val START_TIMEOUT_MILLIS = 20_000L
         const val REAP_INTERVAL_MILLIS = 30_000L
+
+        /** 模组的标识至少有一个点，不会和它重名 */
+        const val CHECK_ID = "check"
+        const val CHECK_TIMEOUT_MILLIS = 10_000L
+        const val CHECK_KEEP_MILLIS = 60_000L
         const val MAX_CONCURRENT_REQUESTS = 32
         const val DENIED = "denied:"
         val json = Json { ignoreUnknownKeys = true }

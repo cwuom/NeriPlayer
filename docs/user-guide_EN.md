@@ -283,7 +283,7 @@ Long-press a source tab in Explore and drag it to change the order. Several mod 
 
 **Editing the source**
 
-Every mod's page can open its source for editing, and changes apply as soon as you save. Bundled mods can be restored to the original. To write one from scratch, see the [developer docs](./mod/README_EN.md).
+Every mod's page can open its source for editing, and changes apply as soon as you save. Bundled mods can be restored to the original. To write one from scratch, tap **New mod**. It guides you from the first choice to the finished mod, and an AI can write it for you, see [Writing mods on the phone](./mod/editor_EN.md). The full reference is in the [developer docs](./mod/README_EN.md).
 
 **When something goes wrong**
 

@@ -4,6 +4,8 @@ import moe.ouom.neriplayer.mod.manifest.ModBackground
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
+import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.mod.manifest.modLanguages
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -28,7 +30,8 @@ data class ModAppearance(
     val layers: List<OwnedEffect> = emptyList(),
     val cover: OwnedEffect? = null,
     val texts: Map<String, Map<String, String>> = emptyMap(),
-    val icons: Map<String, OwnedIcon> = emptyMap()
+    val icons: Map<String, OwnedIcon> = emptyMap(),
+    val theme: ModTheme? = null
 ) {
     /** 越具体的语言越优先，见 [modLanguages]。`*` 写明了是给所有语言的，所以排在借用的英文前面 */
     fun texts(languageTag: String): Map<String, String> {
@@ -59,26 +62,25 @@ data class ModAppearance(
                 layers = effects.filter { it.effect.slot in LAYER_SLOTS }.take(MAX_LAYERS),
                 cover = effects.firstOrNull { it.effect.slot == ModEffect.SLOT_COVER },
                 texts = texts(layers),
-                icons = layers.asReversed().fold(emptyMap()) { merged, layer -> merged + layer.icons }
+                icons = layers.asReversed().fold(emptyMap()) { merged, layer -> merged + layer.icons },
+                theme = layers.firstNotNullOfOrNull(Layer::theme)
             )
         }
 
         /** 一个模组的外观分成几层，当天生效的排在平时的前面 */
         private fun layers(mod: InstalledMod, today: String): List<Layer> {
             val ui = mod.contributions.ui
-            val scheduled = ui.schedule.filter { it.isActive(today) }.map { layer(mod, it.background, it.effects, it.texts, it.icons) }
-            return scheduled + layer(mod, ui.background, ui.effects, ui.texts, ui.icons)
+            val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme)
+            return (ui.schedule.filter { it.isActive(today) } + always).map { layer(mod, it) }
         }
 
-        private fun layer(
-            mod: InstalledMod, background: ModBackground?, effects: Map<String, ModEffect>,
-            texts: Map<String, Map<String, String>>, icons: Map<String, ModIcon>
-        ) = Layer(
-            background = background?.takeIf { mod.isGranted(ModPermission.Background) }?.let { OwnedBackground(mod.id, it) },
-            effects = if (mod.isGranted(ModPermission.Effect)) effects.map { (id, effect) -> OwnedEffect(mod.id, id, effect) }
+        private fun layer(mod: InstalledMod, look: ModScheduledLayer) = Layer(
+            background = look.background?.takeIf { mod.isGranted(ModPermission.Background) }?.let { OwnedBackground(mod.id, it) },
+            effects = if (mod.isGranted(ModPermission.Effect)) look.effects.map { (id, effect) -> OwnedEffect(mod.id, id, effect) }
             else emptyList(),
-            texts = if (mod.isGranted(ModPermission.Text)) texts else emptyMap(),
-            icons = if (mod.isGranted(ModPermission.Icon)) icons.mapValues { OwnedIcon(mod.id, it.value) } else emptyMap()
+            texts = if (mod.isGranted(ModPermission.Text)) look.texts else emptyMap(),
+            icons = if (mod.isGranted(ModPermission.Icon)) look.icons.mapValues { OwnedIcon(mod.id, it.value) } else emptyMap(),
+            theme = look.theme?.takeIf { mod.isGranted(ModPermission.Theme) && it.seedHex != null }
         )
 
         private fun texts(layers: List<Layer>): Map<String, Map<String, String>> {
@@ -93,6 +95,6 @@ data class ModAppearance(
 
     private class Layer(
         val background: OwnedBackground?, val effects: List<OwnedEffect>, val texts: Map<String, Map<String, String>>,
-        val icons: Map<String, OwnedIcon>
+        val icons: Map<String, OwnedIcon>, val theme: ModTheme?
     )
 }

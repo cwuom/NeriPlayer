@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModCreateViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModsViewModel
 
@@ -33,12 +34,17 @@ internal enum class ModDialog { Url, Uninstall, Logs, Login }
 internal class ModsPageState(
     val viewModel: ModsViewModel,
     val editor: ModEditorViewModel,
+    val create: ModCreateViewModel,
     selected: MutableState<String?>,
+    reading: MutableState<Boolean>,
     mods: State<List<InstalledMod>>,
     settings: State<Map<String, JsonPrimitive>>,
     busy: State<Boolean>
 ) {
     var selectedId by selected
+
+    /** 打开了接口大全 */
+    var readingReference by reading
     val mods by mods
     val settings by settings
     val busy by busy
@@ -53,6 +59,11 @@ internal class ModsPageState(
     /** 日志、卸载这些弹窗针对的模组：面板开着时是面板里的脚本，否则是当前页面的模组 */
     val dialogMod: InstalledMod? get() = script ?: selectedMod
 
+    fun createMod() {
+        editor.refreshUnfinished()
+        create.show()
+    }
+
     fun askForUrl(address: String = "") {
         urlDraft = address
         dialog = ModDialog.Url
@@ -63,11 +74,13 @@ internal class ModsPageState(
 internal fun rememberModsPageState(activePage: SettingsPage?): ModsPageState {
     val viewModel: ModsViewModel = viewModel { ModsViewModel() }
     val editor: ModEditorViewModel = viewModel { ModEditorViewModel() }
+    val create: ModCreateViewModel = viewModel { ModCreateViewModel() }
     val selected = rememberSaveable { mutableStateOf<String?>(null) }
+    val reading = rememberSaveable { mutableStateOf(false) }
     val mods = viewModel.mods.collectAsStateWithLifecycle()
     val settings = viewModel.settings.collectAsState()
     val busy = viewModel.busy.collectAsState()
-    val state = remember(viewModel, editor) { ModsPageState(viewModel, editor, selected, mods, settings, busy) }
+    val state = remember(viewModel, editor, create) { ModsPageState(viewModel, editor, create, selected, reading, mods, settings, busy) }
     if (activePage == SettingsPage.Mods || activePage == SettingsPage.ModDetail) {
         val context = LocalContext.current
         val resources = LocalResources.current

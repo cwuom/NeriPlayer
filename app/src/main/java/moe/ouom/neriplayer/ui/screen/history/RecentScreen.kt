@@ -130,6 +130,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -394,11 +395,8 @@ fun RecentScreen(
                                             text = {
                                                 Text(
                                                     stringResource(
-                                                        if (isFavoriteSong) {
-                                                            CoreCommonR.string.favorite_remove
-                                                        } else {
-                                                            CoreCommonR.string.favorite_add
-                                                        }
+                                                        if (isFavoriteSong) CoreCommonR.string.favorite_remove
+                                                        else CoreCommonR.string.favorite_add
                                                     )
                                                 )
                                             },
@@ -417,6 +415,7 @@ fun RecentScreen(
                                                 showMenu = false
                                             }
                                         )
+                                        ModMenuItems(song) { showMenu = false }
                                     }
                                 }
                             },

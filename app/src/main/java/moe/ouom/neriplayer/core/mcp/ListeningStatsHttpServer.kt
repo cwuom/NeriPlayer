@@ -57,7 +57,7 @@ internal class ListeningStatsHttpServer(
         val version = headers["mcp-protocol-version"]
         if (version != null && version !in supportedMcpVersions) return empty(Status.BAD_REQUEST)
         val size = headers["content-length"]?.toLongOrNull() ?: return empty(Status.LENGTH_REQUIRED)
-        if (size !in 1..32768) return empty(Status.PAYLOAD_TOO_LARGE)
+        if (size !in 1..protocol.maxRequestBytes) return empty(Status.PAYLOAD_TOO_LARGE)
         val bytes = ByteArray(size.toInt())
         DataInputStream(session.inputStream).readFully(bytes)
         val body = try {

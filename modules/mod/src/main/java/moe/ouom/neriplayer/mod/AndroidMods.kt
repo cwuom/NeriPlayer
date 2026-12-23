@@ -3,8 +3,10 @@ package moe.ouom.neriplayer.mod
 import android.content.Context
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.sandbox.AndroidSandboxConnector
+import moe.ouom.neriplayer.mod.store.ModDrafts
 import moe.ouom.neriplayer.mod.store.ModStore
 import okhttp3.OkHttpClient
 
@@ -28,9 +30,11 @@ fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(
 internal fun disableAllMods(directory: File): Int {
     val store = ModStore(directory)
     val mods = store.readAll()
+    val off = mods.map { it.copy(enabled = false, defaulted = true) }
     val enabled = mods.count { it.enabled }
-    if (enabled > 0) store.saveAll(mods.map { it.copy(enabled = false, defaulted = true) })
-    return enabled
+    val foreign = store.disableForeign(off)
+    if (enabled > 0 && foreign == 0) store.saveAll(off)
+    return enabled + foreign
 }
 
 private fun readAsset(context: Context, name: String): String =
@@ -40,8 +44,11 @@ private fun readAsset(context: Context, name: String): String =
 private fun installStamp(context: Context): String =
     context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
 
-/** 新建模组时编辑器里的初始内容 */
-fun readModTemplate(context: Context): String = readAsset(context, "template.js")
+/** 编辑器、新建引导和给 AI 的说明共用的资料 */
+fun createModAuthoring(context: Context, language: () -> String) = ModAuthoring({ name -> readAsset(context, name) }, language)
+
+/** 不放在模组自己的目录里，删掉模组不影响还没写完的内容 */
+fun createModDrafts(context: Context) = ModDrafts(File(context.filesDir, "mod-drafts"))
 
 fun createModManager(context: Context, scope: CoroutineScope, host: ModHost): ModManager = ModManager(
     ModEnvironment(

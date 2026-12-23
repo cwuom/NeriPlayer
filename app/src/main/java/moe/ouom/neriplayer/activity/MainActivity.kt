@@ -160,6 +160,8 @@ import moe.ouom.neriplayer.ui.dialog.startupPreviewThemePrompt
 import moe.ouom.neriplayer.ui.dialog.StartupAppUpdatePrompt
 import moe.ouom.neriplayer.ui.NeriApp
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModContentHost
+import moe.ouom.neriplayer.ui.screen.mod.ModAskHost
+import moe.ouom.neriplayer.ui.screen.mod.ModProposalHost
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlaySurfaceScale
 import moe.ouom.neriplayer.ui.component.overlay.LocalOverlayNavigationBarHidden
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollFactory
@@ -1152,6 +1154,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
             themedOverlay = {
                 StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
+                ModProposalHost()
+                ModAskHost()
             }
         ) }
         val startupDialogsAvailable = externalStartupDialogsAvailable &&

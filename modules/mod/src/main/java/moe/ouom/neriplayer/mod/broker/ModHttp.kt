@@ -36,7 +36,9 @@ internal data class HttpFetchRequest(
     val bodyBase64: String? = null,
     val multipart: List<List<String>>? = null,
     val timeout: Double? = null,
-    val binary: Boolean = false
+    val binary: Boolean = false,
+    /** `manual` 时不跟随跳转，脚本自己读 location */
+    val redirect: String? = null
 )
 
 @Serializable
@@ -99,7 +101,7 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         var request = build(message, scope)
         var redirectedTo: HttpUrl? = null
         repeat(MAX_REDIRECTS + 1) {
-            val step = callClient.newCall(request).awaitResponse { response -> read(request, response, message.binary, redirectedTo) }
+            val step = callClient.newCall(request).awaitResponse { response -> read(request, response, message, redirectedTo) }
             when (step) {
                 is Step.Done -> return json.encodeToJsonElement(step.response)
                 is Step.Redirect -> {
@@ -148,8 +150,9 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         class Redirect(val request: Request) : Step
     }
 
-    private fun read(request: Request, response: Response, binary: Boolean, redirectedTo: HttpUrl?): Step {
-        redirect(request, response)?.let { return Step.Redirect(it) }
+    private fun read(request: Request, response: Response, message: HttpFetchRequest, redirectedTo: HttpUrl?): Step {
+        val binary = message.binary
+        if (message.redirect != MANUAL_REDIRECT) redirect(request, response)?.let { return Step.Redirect(it) }
         val described = describe(request, response, redirectedTo)
         // 有的接口直接跳转到歌曲文件，脚本要的只是最后的地址，整首歌不用下载
         if (redirectedTo != null && !binary && isMedia(response)) return Step.Done(described.copy(body = ""))
@@ -218,6 +221,7 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         const val DEFAULT_TIMEOUT_MILLIS = 15_000.0
         const val MAX_TIMEOUT_MILLIS = 60_000L
         const val MAX_REDIRECTS = 5
+        const val MANUAL_REDIRECT = "manual"
         val MEDIA_TYPES = setOf("audio", "video")
         const val MAX_REQUEST_BYTES = 2 * 1024 * 1024
         const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024

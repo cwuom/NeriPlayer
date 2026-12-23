@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
@@ -109,6 +110,44 @@ object ModSongs {
             audioId = ref.audioId
         )
     }
+
+    /** 内置平台的歌只要编号就能重新得到，自己存过编号的模组下次启动还能用。其他来源认不出来 */
+    internal fun platformTrack(mod: InstalledMod, song: JsonObject): ListenTogetherTrack? {
+        val source = song.text("source")
+        val platform = platforms.firstOrNull { it.source == source } ?: return null
+        val id = song.text("id")?.takeIf(platform.id::matches) ?: return null
+        val part = song.text("partId")?.takeIf { source == SOURCE_BILIBILI && numericId.matches(it) }
+        return ListenTogetherTrack(
+            stableKey = listOfNotNull(platform.channel, id, part).joinToString(":"),
+            channelId = platform.channel,
+            audioId = id,
+            subAudioId = part,
+            name = song.text("title")?.takeIf(String::isNotBlank)?.take(MAX_TEXT_CHARS) ?: return null,
+            artist = artists(song["artist"]).take(MAX_TEXT_CHARS),
+            album = song.text("album").orEmpty().take(MAX_TEXT_CHARS),
+            durationMs = durationMillis(song),
+            coverUrl = platformCover(platform, song) ?: cover(mod, song)
+        )
+    }
+
+    /** 平台自己的图片服务器收不到任何对模组有用的信息，不必写进联网名单 */
+    private fun platformCover(platform: Platform, song: JsonObject): String? = song.text("coverUrl")?.takeIf { url ->
+        val host = url.toHttpUrlOrNull()?.host.orEmpty()
+        platform.covers.any { host.endsWith(it) }
+    }
+
+    private class Platform(val source: String, val channel: String, val id: Regex, val covers: List<String>)
+
+    private val numericId = Regex("\\d{1,18}")
+    private val videoId = Regex("\\d{1,18}|BV[0-9A-Za-z]{10}")
+    private val platforms = listOf(
+        Platform(SOURCE_NETEASE, ListenTogetherChannels.NETEASE, numericId, listOf(".music.126.net")),
+        Platform(SOURCE_BILIBILI, ListenTogetherChannels.BILIBILI, videoId, listOf(".hdslb.com")),
+        Platform(
+            SOURCE_YOUTUBE, ListenTogetherChannels.YOUTUBE_MUSIC, Regex("[A-Za-z0-9_-]{6,20}"),
+            listOf(".ytimg.com", ".googleusercontent.com", ".ggpht.com")
+        )
+    )
 
     private fun artists(value: JsonElement?): String =
         if (value is JsonArray) value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(" / ")

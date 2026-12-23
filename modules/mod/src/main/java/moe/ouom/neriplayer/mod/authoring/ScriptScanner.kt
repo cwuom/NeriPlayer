@@ -1,14 +1,19 @@
-package moe.ouom.neriplayer.ui.screen.mod.editor
+package moe.ouom.neriplayer.mod.authoring
 
-internal enum class ModCodeStyle { Comment, Tag, Text, Number, Keyword }
+/** 前五种需要着色，后两种只供分析代码使用 */
+enum class ScriptStyle {
+    Comment, Tag, Text, Number, Keyword, Name, Symbol;
 
-/** 需要着色的片段，按出现顺序排列、互不重叠。每三个数是一段：起点、终点、样式序号 */
-internal class ModCodeTokens(private val data: IntArray) {
+    val colored: Boolean get() = this < Name
+}
+
+/** 按出现顺序排列、互不重叠的片段。每三个数是一段：起点、终点、样式序号 */
+class ScriptTokens internal constructor(private val data: IntArray) {
     val size: Int get() = data.size / FIELDS
 
     fun start(index: Int): Int = data[index * FIELDS]
     fun end(index: Int): Int = data[index * FIELDS + 1]
-    fun style(index: Int): ModCodeStyle = ModCodeStyle.entries[data[index * FIELDS + 2]]
+    fun style(index: Int): ScriptStyle = ScriptStyle.entries[data[index * FIELDS + 2]]
 
     /** 结尾在 [offset] 之后的第一段，用来直接跳到屏幕上看得见的地方 */
     fun firstAfter(offset: Int): Int {
@@ -23,16 +28,16 @@ internal class ModCodeTokens(private val data: IntArray) {
 
     companion object {
         const val FIELDS = 3
-        val None = ModCodeTokens(IntArray(0))
+        val None = ScriptTokens(IntArray(0))
     }
 }
 
 /**
- * 给 JavaScript 分词，只分出需要换颜色的部分
+ * 给 JavaScript 分词。着色、补全和检查都用这一份结果，一次输入只扫一遍
  *
  * 不求完整的语法分析，只要注释、字符串、模板和正则的边界判断正确，后面的代码就不会整片错色
  */
-internal class ModCodeScanner(private val text: String) {
+class ScriptScanner(private val text: String) {
     private var data = IntArray(256)
     private var used = 0
     private var position = 0
@@ -44,9 +49,9 @@ internal class ModCodeScanner(private val text: String) {
     private var previous = '\n'
     private var afterKeyword = false
 
-    fun scan(): ModCodeTokens {
+    fun scan(): ScriptTokens {
         while (position < text.length) step(text[position])
-        return ModCodeTokens(data.copyOf(used))
+        return ScriptTokens(data.copyOf(used))
     }
 
     private fun step(char: Char) {
@@ -56,14 +61,14 @@ internal class ModCodeScanner(private val text: String) {
             char == '/' -> slash(start)
             char == '"' || char == '\'' -> literal(start, quoted(start + 1, char))
             char == '`' -> template(start)
-            char.isDigit() -> literal(start, wordEnd(start), ModCodeStyle.Number)
+            char.isDigit() -> literal(start, wordEnd(start), ScriptStyle.Number)
             char.isJavaIdentifierStart() -> word(start)
             else -> symbol(char)
         }
     }
 
     private fun slash(start: Int) = when (text.getOrNull(start + 1)) {
-        '/' -> skipTo(start, text.indexOf('\n', start).orEnd(), ModCodeStyle.Comment)
+        '/' -> skipTo(start, text.indexOf('\n', start).orEnd(), ScriptStyle.Comment)
         '*' -> blockComment(start)
         else -> if (startsRegex()) literal(start, regexEnd(start + 1)) else symbol('/')
     }
@@ -76,11 +81,11 @@ internal class ModCodeScanner(private val text: String) {
         var from = start
         for (match in HEADER_TAG.findAll(text.substring(start, end))) {
             val tag = checkNotNull(match.groups[1]).range
-            add(from, start + tag.first, ModCodeStyle.Comment)
-            add(start + tag.first, start + tag.last + 1, ModCodeStyle.Tag)
+            add(from, start + tag.first, ScriptStyle.Comment)
+            add(start + tag.first, start + tag.last + 1, ScriptStyle.Tag)
             from = start + tag.last + 1
         }
-        skipTo(from, end, ModCodeStyle.Comment)
+        skipTo(from, end, ScriptStyle.Comment)
     }
 
     private fun quoted(from: Int, quote: Char): Int {
@@ -119,7 +124,7 @@ internal class ModCodeScanner(private val text: String) {
                 '\\' -> index++
                 '$' -> if (text.getOrNull(index + 1) == '{') {
                     templates.addLast(0)
-                    skipTo(start, index + 2, ModCodeStyle.Text)
+                    skipTo(start, index + 2, ScriptStyle.Text)
                     previous = '{'
                     return
                 }
@@ -140,32 +145,31 @@ internal class ModCodeScanner(private val text: String) {
         }
         previous = char
         afterKeyword = false
-        position++
+        skipTo(position, position + 1, ScriptStyle.Symbol)
     }
 
     private fun word(start: Int) {
         val end = wordEnd(start)
         val isKeyword = previous != '.' && text.substring(start, end) in KEYWORDS
-        if (isKeyword) add(start, end, ModCodeStyle.Keyword)
-        position = end
+        skipTo(start, end, if (isKeyword) ScriptStyle.Keyword else ScriptStyle.Name)
         previous = text[end - 1]
         afterKeyword = isKeyword
     }
 
-    private fun literal(start: Int, end: Int, style: ModCodeStyle = ModCodeStyle.Text) {
+    private fun literal(start: Int, end: Int, style: ScriptStyle = ScriptStyle.Text) {
         skipTo(start, end, style)
         previous = '"'
         afterKeyword = false
     }
 
-    private fun skipTo(start: Int, end: Int, style: ModCodeStyle) {
+    private fun skipTo(start: Int, end: Int, style: ScriptStyle) {
         add(start, end, style)
         position = end
     }
 
-    private fun add(start: Int, end: Int, style: ModCodeStyle) {
+    private fun add(start: Int, end: Int, style: ScriptStyle) {
         if (end <= start) return
-        if (used + ModCodeTokens.FIELDS > data.size) data = data.copyOf(data.size * 2)
+        if (used + ScriptTokens.FIELDS > data.size) data = data.copyOf(data.size * 2)
         data[used++] = start
         data[used++] = end
         data[used++] = style.ordinal
@@ -179,8 +183,8 @@ internal class ModCodeScanner(private val text: String) {
 
     private fun Int.orEnd(): Int = if (this < 0) text.length else this
 
-    private companion object {
-        val HEADER_TAG = Regex("""^[ \t]*\*?[ \t]*(@[\w.:-]+)""", RegexOption.MULTILINE)
+    internal companion object {
+        private val HEADER_TAG = Regex("""^[ \t]*\*?[ \t]*(@[\w.:-]+)""", RegexOption.MULTILINE)
         val KEYWORDS = setOf(
             "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "export",
             "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new", "null", "of", "return",

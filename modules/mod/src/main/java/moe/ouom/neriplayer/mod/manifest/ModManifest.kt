@@ -27,7 +27,7 @@ data class ModManifest(
     val permissions: List<String> = emptyList(),
     val networkHosts: List<String> = emptyList(),
     val settings: List<ModSetting> = emptyList(),
-    /** 24×24 画布上的 SVG 路径，重叠的部分镂空。空着时应用用名字的第一个字代替 */
+    /** 24×24 画布上的 SVG 路径，重叠的部分镂空；线条图标在前面写 `stroke=线宽`。空着时应用用名字的第一个字代替 */
     val icon: String = "",
     /** `#RRGGBB`，只取色相，深浅由应用按主题决定 */
     val color: String = ""
@@ -48,7 +48,11 @@ enum class ModSettingType {
     Slider,
 
     @SerialName("text")
-    Text
+    Text,
+
+    /** 没有值，点了以后交给 `neri.settings.onClick` 登记的函数 */
+    @SerialName("button")
+    Button
 }
 
 @Serializable
