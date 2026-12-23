@@ -117,6 +117,8 @@ import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingFavorite
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalOnlyNowPlayingFavorite
+import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPreviewNotice
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
@@ -213,8 +215,6 @@ fun LyricsScreen(
     val translationFontScale = lyricFontScales.lyricsPageTranslation
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val playbackSource = LocalNowPlayingPlaybackSource.current
-    // 引导预览不开放会改动真实数据的二级入口
-    val secondaryActionsEnabled = playbackSource.secondaryActionsEnabled
 
     val pagePlayback = rememberNowPlayingPagePlayback(playbackSource)
     val currentSong by pagePlayback.currentSong
@@ -297,13 +297,15 @@ fun LyricsScreen(
     val lyricsTopActionIconSize = lyricsControlSize.scaleIconSize(24.dp)
     val lyricsTopBarHeight = maxOf(layout.headerHeight, lyricsTopActionButtonSize)
     val snackbarHostState = remember { SnackbarHostState() }
+    // 引导预览不开放会改动真实数据的二级入口
+    val previewNotice = rememberPreviewNotice(snackbarHostState)
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     val toolbarActions = PlaybackToolbarActions(
         items = toolbarItems,
-        enabled = secondaryActionsEnabled,
+        previewNotice = previewNotice,
         sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
         onQueue = { showQueueSheet = true },
         onSleepTimer = { showSleepTimer = true },
@@ -590,7 +592,7 @@ fun LyricsScreen(
             // 更多按钮
             HapticIconButton(
                 onClick = {
-                    if (secondaryActionsEnabled) showMoreOptions = true
+                    if (previewNotice == null) showMoreOptions = true else previewNotice(CoreCommonR.string.lyrics_more_options)
                 },
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
@@ -683,7 +685,7 @@ fun LyricsScreen(
                 isPlaying = isPlaying,
                 lowPowerRendering = lowPowerLyricsRendering,
                 useTabletLayout = layout.tabletLandscape,
-                onLyricLongClick = { line -> if (secondaryActionsEnabled) lyricShareInitialLine = line },
+                onLyricLongClick = { line -> if (previewNotice == null) lyricShareInitialLine = line },
                 onSeekTo = onSeekTo
             )
         }
@@ -827,7 +829,7 @@ fun LyricsScreen(
         }
         }
 
-        NeriOverlaySnackbarHost(hostState = snackbarHostState)
+        NeriOverlaySnackbarHost(hostState = snackbarHostState, bottomPadding = previewNoticeBottomPadding())
 
         detailSong?.let { song ->
             LocalSongDetailsDialog(
