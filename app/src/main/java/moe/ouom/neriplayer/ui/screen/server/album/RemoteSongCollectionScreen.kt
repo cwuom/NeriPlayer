@@ -157,7 +157,7 @@ internal fun RemoteSongCollectionScreen(
         allSongs.filter { it.isLocalSong() || hasCachedLocalDownload(it) }.map { it.stableKey() }.toSet()
     }
     val favorites = remember(playlists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
+        FavoriteSongLookup.shared(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
     }
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }

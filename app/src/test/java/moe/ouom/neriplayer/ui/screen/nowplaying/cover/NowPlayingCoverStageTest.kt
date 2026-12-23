@@ -112,7 +112,7 @@ class NowPlayingCoverStageTest {
                             AnimatedVisibility(visible = true) {
                                 val key = song.playbackVisualKeyAliases().first()
                                 NowPlayingCoverPanel(
-                                    owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0, 0L, 0L, song), song, null, false,
+                                    owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
                                     this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {},
                                     Modifier.size(300.dp, 160.dp), preferredSize = 120.dp
                                 )

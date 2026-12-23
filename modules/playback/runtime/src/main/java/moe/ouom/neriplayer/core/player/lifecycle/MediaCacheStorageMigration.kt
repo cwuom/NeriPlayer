@@ -16,9 +16,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.url.CACHED_PLAYBACK_CACHE_UNSAFE_METADATA_KEY
+import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 import moe.ouom.neriplayer.core.player.url.matchesCachedContentLength
 import moe.ouom.neriplayer.core.player.url.readCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.toPlaybackAudioInfo
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 
 internal data class MediaCacheMigrationResult(
     val copiedResources: Int = 0,
@@ -30,6 +33,7 @@ internal data class MediaCacheMigrationResult(
 private data class RetainedMediaCacheResource(
     val key: String,
     val length: Long,
+    val audio: PlaybackAudioInfo,
     val metadata: DefaultContentMetadata,
     val spans: List<CacheSpan>
 )
@@ -56,6 +60,7 @@ internal suspend fun migrateRetainedMediaCacheResources(
                 copied++
                 copiedBytes += resource.length
             }
+            if (resource != null) primary.dropReplaced(legacy, resource)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -67,16 +72,62 @@ internal suspend fun migrateRetainedMediaCacheResources(
     return MediaCacheMigrationResult(copied, skipped, failed, copiedBytes)
 }
 
+/** 搬进来的歌算最新的，放不下还硬搬会挤掉新库里真正常听的；[limit] 为零表示用户关了缓存 */
+internal fun fitsWithoutEviction(limit: Long, used: Long, length: Long): Boolean =
+    limit == CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES || (limit > 0L && length <= limit - used)
+
+/**
+ * 新库已有完整的一份，旧库那份才不会再被读到。
+ * 键名是用户选的音质，存的可能是降级后的音频，所以旧库那份更好时留着
+ */
+private fun Cache.replaces(resource: RetainedMediaCacheResource): Boolean {
+    val own = retainedMediaCacheResource(resource.key) ?: return false
+    val ownRank = listenTogetherQualityRank(own.audio.source, own.audio.qualityKey) ?: return own.length == resource.length
+    val otherRank = listenTogetherQualityRank(resource.audio.source, resource.audio.qualityKey)
+    return own.audio.source == resource.audio.source && otherRank != null && ownRank >= otherRank
+}
+
+/** 上次搬到一半进程就没了：留下的半份和旧库的记录完全一样，删掉才能重搬；正有人续写或删了也放不下时不动 */
+private fun Cache.dropInterruptedImport(
+    resource: RetainedMediaCacheResource,
+    canImportResource: (Long) -> Boolean
+) = synchronized(this) {
+    if (getContentMetadata(resource.key) != resource.metadata) return
+    val imported = getCachedLength(resource.key, 0L, resource.length).coerceAtLeast(0L)
+    if (imported >= resource.length) return
+    if (!canImportResource(resource.length - getCachedBytes(resource.key, 0L, resource.length))) return
+    val rest = startReadWriteNonBlocking(resource.key, imported, resource.length - imported) ?: return
+    try {
+        // 锁会在下一段已缓存的内容前截断：没锁住整个剩余部分，说明后面还有内容，可能正有人在写
+        if (rest.length == resource.length - imported) removeResource(resource.key)
+    } finally {
+        releaseHoleSpan(rest)
+    }
+}
+
+/**
+ * 搬完就从旧库删掉：否则一首歌占两份空间，新库淘汰它之后下次启动又会搬回来。
+ * 确认和删除要在新库的同一把锁里，中间不能插进一次淘汰，否则两边都没了
+ */
+private fun Cache.dropReplaced(legacy: Cache, resource: RetainedMediaCacheResource) {
+    synchronized(this) {
+        if (!replaces(resource)) return
+        runCatching { legacy.removeResource(resource.key) }.onFailure { error ->
+            NPLogger.w("NERI-PlayerManager", "imported audio could not be removed from the old store: key=${resource.key}", error)
+        }
+    }
+}
+
 private fun Cache.retainedMediaCacheResource(key: String): RetainedMediaCacheResource? {
     val metadata = getContentMetadata(key) as? DefaultContentMetadata ?: return null
     if (metadata.contains(CACHED_PLAYBACK_CACHE_UNSAFE_METADATA_KEY)) return null
     val descriptor = readCachedPlaybackDescriptor(key) ?: return null
-    if (descriptor.toPlaybackAudioInfo { "" } == null) return null
+    val audio = descriptor.toPlaybackAudioInfo { "" } ?: return null
     val length = ContentMetadata.getContentLength(metadata)
     if (length <= 0L || !descriptor.matchesCachedContentLength(length) || !isCached(key, 0L, length)) return null
     val spans = getCachedSpans(key).toList()
     if (spans.any { it.file?.length() != it.length }) return null
-    return RetainedMediaCacheResource(key, length, metadata, spans)
+    return RetainedMediaCacheResource(key, length, audio, metadata, spans)
 }
 
 private suspend fun copyRetainedMediaCacheResource(
@@ -87,6 +138,7 @@ private suspend fun copyRetainedMediaCacheResource(
     canImportResource: (Long) -> Boolean,
     shouldContinue: () -> Boolean
 ): Boolean {
+    primary.dropInterruptedImport(resource, canImportResource)
     val hole = synchronized(primary) {
         // 已有元数据也可能属于正在解析的播放请求，迁移不能抢占该 key
         if (!canImportResource(resource.length) || resource.key in primary.keys) null

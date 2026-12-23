@@ -283,8 +283,8 @@ internal fun rememberAppPlaybackVisual(coverArtRefreshToken: Int): AppPlaybackVi
     ) {
         NowPlayingCoverAssetRefresh(coverArtRefreshToken, coverAssetRootGeneration)
     }
-    val coverAssetRefreshKey = remember(coverAssetRefresh, coverAssetSongRevision) {
-        coverAssetRefresh.key(coverAssetSongRevision)
+    val coverAssetRefreshKey = remember(coverAssetRefresh, coverAssetSongRevision, playbackVisualCoverUrl) {
+        coverAssetRefresh.key(playbackVisualCoverUrl, coverAssetSongRevision)
     }
     return AppPlaybackVisual(
         song = currentSong,

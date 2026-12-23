@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -105,13 +106,15 @@ internal fun HomeRecordCard(
     val paper = base.copy(
         alpha = if (LocalHasCustomBackground.current) HomeOverImageCardAlpha else 1f
     )
-    val wash = remember(tint, paper) {
-        Brush.horizontalGradient(listOf(lerp(paper, tint, 0.32f), lerp(paper, tint, 0.05f)))
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(wash)
+            .drawWithCache {
+                // 取色渐变只在绘制时读取，封面陆续加载时卡片不用跟着逐帧重组
+                val color = tint.value
+                val wash = Brush.horizontalGradient(listOf(lerp(paper, color, 0.32f), lerp(paper, color, 0.05f)))
+                onDrawBehind { drawRect(wash) }
+            }
             .border(Dp.Hairline, colors.onSurface.copy(alpha = 0.10f), homeRecordShape())
             .padding(horizontal = RecordPadding, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(RecordTextGap),
@@ -123,7 +126,7 @@ internal fun HomeRecordCard(
 }
 
 @Composable
-private fun rememberSleeveTint(bitmap: Bitmap?, fallback: Color): Color {
+private fun rememberSleeveTint(bitmap: Bitmap?, fallback: Color): State<Color> {
     // 复用小封面的解码结果，取色不再发起第二次请求
     val sampled by produceState<Color?>(null, bitmap) {
         value = bitmap?.takeUnless { it.isRecycled || it.config == Bitmap.Config.HARDWARE }?.let {
@@ -133,11 +136,11 @@ private fun rememberSleeveTint(bitmap: Bitmap?, fallback: Color): Color {
             }
         }
     }
-    return animateColorAsState(sampled ?: fallback, tween(180), label = "sleeve_tint").value
+    return animateColorAsState(sampled ?: fallback, tween(180), label = "sleeve_tint")
 }
 
 @Composable
-private fun RecordSleeve(painter: AsyncImagePainter, tint: Color, interactions: InteractionSource) {
+private fun RecordSleeve(painter: AsyncImagePainter, tint: State<Color>, interactions: InteractionSource) {
     val press = rememberCleanPressProgress(interactions)
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val shape = neriRoundedShape(4.dp)
@@ -171,7 +174,7 @@ private fun RecordSleeve(painter: AsyncImagePainter, tint: Color, interactions: 
     }
 }
 
-private fun Modifier.vinylDisc(label: Color): Modifier = drawWithCache {
+private fun Modifier.vinylDisc(label: State<Color>): Modifier = drawWithCache {
     val rim = size.minDimension / 2
     val charcoal = Color(0xFF18181D)
     val reflection = Color(0xFF686873)
@@ -184,7 +187,7 @@ private fun Modifier.vinylDisc(label: Color): Modifier = drawWithCache {
         drawCircle(vinyl)
         drawCircle(Color.White.copy(alpha = 0.38f), rim - groove.width / 2, style = groove)
         repeat(5) { drawCircle(Color.Black.copy(alpha = 0.48f), rim * (0.89f - it * 0.09f), style = groove) }
-        drawCircle(lerp(label, Color.White, 0.25f), rim * 0.46f)
+        drawCircle(lerp(label.value, Color.White, 0.25f), rim * 0.46f)
     }
 }
 

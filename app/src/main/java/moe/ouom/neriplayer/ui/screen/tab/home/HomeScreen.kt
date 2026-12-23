@@ -210,7 +210,7 @@ fun HomeScreen(
         favorites.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
     }
     val favoriteSongLookup = remember(localPlaylistSnapshotVersion, context) {
-        FavoriteSongLookup(
+        FavoriteSongLookup.shared(
             localPlaylists
                 .firstOrNull { FavoritesPlaylist.isSystemPlaylist(it, context) }
                 ?.songs

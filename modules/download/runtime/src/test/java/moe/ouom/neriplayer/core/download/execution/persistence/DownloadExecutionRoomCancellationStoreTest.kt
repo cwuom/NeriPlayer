@@ -4,6 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
+import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -220,6 +223,79 @@ class DownloadExecutionRoomCancellationStoreTest {
     }
 
     @Test
+    fun `pruning removes old batches whose songs all finished and keeps the newest one`() = runTest {
+        val old = finishedBatch(testSong(1L), COMPLETED_MEMBER)
+        val newest = finishedBatch(testSong(2L), COMPLETED_MEMBER)
+
+        store.pruneTerminalOperations(context, cutoffMs = FINISHED_AT_MS, limit = 10, database = database)
+        assertEquals("a batch is kept until the cutoff passes", 1, fixture.batchDao.countMembers(old.batchId))
+
+        store.pruneTerminalOperations(context, cutoffMs = FINISHED_AT_MS + 1L, limit = 10, database = database)
+
+        assertNull(fixture.batchDao.findBatchById(old.batchId))
+        assertEquals(0, fixture.batchDao.countMembers(old.batchId))
+        assertEquals(1, fixture.batchDao.countMembers(newest.batchId))
+        // 新批次接着留下的那一批编号，不会和用过的编号重复
+        assertEquals(newest.generation + 1L, fixture.createBatch(listOf(testSong(3L))).generation)
+    }
+
+    @Test
+    fun `pruning keeps batches with work left and records that stop cancelled downloads coming back`() = runTest {
+        val waiting = testSong(1L)
+        val open = fixture.createBatch(listOf(waiting), nowMs = FINISHED_AT_MS)
+        fixture.enqueueBatchMembers(open, listOf(waiting))
+        val stillReferenced = finishedBatch(testSong(2L), COMPLETED_MEMBER, keepOperation = true)
+        val failed = finishedBatch(testSong(3L), DownloadBatchMemberTerminal.FAILED)
+        val cancelled = finishedBatch(testSong(4L), DownloadBatchMemberTerminal.CANCELLED)
+        fixture.createBatch(listOf(testSong(5L)), nowMs = FINISHED_AT_MS)
+
+        store.pruneTerminalOperations(context, cutoffMs = FINISHED_AT_MS + 1L, limit = 10, database = database)
+
+        listOf(open, stillReferenced, failed, cancelled).forEach { identity ->
+            assertEquals(1, fixture.batchDao.countMembers(identity.batchId))
+            assertEquals(identity.generation, fixture.batchDao.findBatchById(identity.batchId)?.generation)
+        }
+        assertFalse(store.isArtifactRecoveryAllowed(context, "op-3", database = database))
+        assertFalse(store.isArtifactRecoveryAllowed(context, "op-4", database = database))
+    }
+
+    @Test
+    fun `a batch that cannot be pruned does not fail the finished download`() = runTest {
+        val old = finishedBatch(testSong(1L), COMPLETED_MEMBER)
+        finishedBatch(testSong(2L), COMPLETED_MEMBER)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER keep_batches BEFORE DELETE ON download_batch BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+
+        store.pruneTerminalOperations(context, cutoffMs = FINISHED_AT_MS + 1L, limit = 10, database = database)
+
+        assertEquals("nothing is half removed", 1, fixture.batchDao.countMembers(old.batchId))
+    }
+
+    /** 一首歌的批次，成员按 [terminalBits] 结束；任务记录默认已经先清掉 */
+    private suspend fun finishedBatch(
+        song: SongItem,
+        terminalBits: Int,
+        keepOperation: Boolean = false
+    ): DownloadBatchIdentity {
+        val identity = fixture.createBatch(listOf(song), nowMs = FINISHED_AT_MS)
+        val request = fixture.enqueueBatchMembers(identity, listOf(song)).single()
+        store.markBatchMemberTerminal(
+            context = context,
+            identity = identity,
+            stableKey = song.stableKey(),
+            operationId = request.operationId,
+            attemptId = fixture.member(identity, song).attemptId,
+            terminalBits = terminalBits,
+            database = database,
+            nowMs = FINISHED_AT_MS
+        )
+        assertEquals(DownloadBatchState.COMPLETED, fixture.batchStateBits(identity) and DownloadBatchState.COMPLETED)
+        if (!keepOperation) fixture.operationDao.deleteOperations(listOf(request.operationId))
+        return identity
+    }
+
+    @Test
     fun `failed progress dismissal stops only failures older than the cutoff`() = runTest {
         val old = testSong(1L)
         val fresh = testSong(2L)
@@ -401,5 +477,10 @@ class DownloadExecutionRoomCancellationStoreTest {
 
         assertTrue(store.rehydrateMalformedReusableOperation(context, broken, true, true, 1L, database))
         assertFalse(store.rehydrateMalformedReusableOperation(context, broken, true, true, 2L, database))
+    }
+
+    private companion object {
+        const val COMPLETED_MEMBER = DownloadBatchMemberTerminal.COMPLETED
+        const val FINISHED_AT_MS = 2_000L
     }
 }
