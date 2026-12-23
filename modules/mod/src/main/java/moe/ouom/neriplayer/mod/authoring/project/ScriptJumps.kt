@@ -1,5 +1,8 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.project
 
+import moe.ouom.neriplayer.mod.authoring.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.lineAt
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 光标处说的是另一个文件。[name] 不为空时，是那个文件里的这个名字 */

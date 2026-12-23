@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.authoring.ScriptEdit
-import moe.ouom.neriplayer.mod.authoring.ScriptImports
+import moe.ouom.neriplayer.mod.authoring.project.ScriptImports
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
 import moe.ouom.neriplayer.mod.pack.ModCode

@@ -1,5 +1,10 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.project
 
+import moe.ouom.neriplayer.mod.authoring.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.ScriptTokens
+import moe.ouom.neriplayer.mod.authoring.headerEnd
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 文件换了名字或位置以后，写着它的地方跟着改 */

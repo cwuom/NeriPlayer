@@ -18,11 +18,11 @@ import moe.ouom.neriplayer.mod.authoring.ScriptEdit
 import moe.ouom.neriplayer.mod.authoring.ScriptEdits
 import moe.ouom.neriplayer.mod.authoring.ScriptHint
 import moe.ouom.neriplayer.mod.authoring.ScriptHints
-import moe.ouom.neriplayer.mod.authoring.ScriptJumps
+import moe.ouom.neriplayer.mod.authoring.project.ScriptJumps
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
-import moe.ouom.neriplayer.mod.authoring.ScriptTarget
-import moe.ouom.neriplayer.mod.authoring.extractFiles
+import moe.ouom.neriplayer.mod.authoring.project.ScriptTarget
+import moe.ouom.neriplayer.mod.authoring.project.extractFiles
 import moe.ouom.neriplayer.mod.authoring.extractScript
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.authoring.icon.ScriptIcons

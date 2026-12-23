@@ -13,7 +13,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ScriptApi
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
-import moe.ouom.neriplayer.mod.authoring.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

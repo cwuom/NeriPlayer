@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.authoring.project.ScriptFile
+import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.ScriptShelf
+import moe.ouom.neriplayer.mod.authoring.project.ScriptSurroundings
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 通读一遍得到的结果。[suggestions] 只在知道光标位置时才有 */

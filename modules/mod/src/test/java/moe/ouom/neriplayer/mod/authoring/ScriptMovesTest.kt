@@ -1,6 +1,11 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.HostEngine
+import moe.ouom.neriplayer.mod.authoring.project.ScriptImports
+import moe.ouom.neriplayer.mod.authoring.project.ScriptJumps
+import moe.ouom.neriplayer.mod.authoring.project.ScriptMoves
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.extractFiles
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

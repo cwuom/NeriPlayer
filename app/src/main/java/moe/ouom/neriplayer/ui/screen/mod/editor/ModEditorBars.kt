@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
-import moe.ouom.neriplayer.mod.authoring.ScriptTarget
+import moe.ouom.neriplayer.mod.authoring.project.ScriptTarget
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton

@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyphTest
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.authoring.icon.SvgIcon
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer

@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.mod.authoring
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Manifest
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.MissingFile
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Syntax
+import moe.ouom.neriplayer.mod.authoring.project.ScriptImport
+import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import org.junit.Assert.assertEquals

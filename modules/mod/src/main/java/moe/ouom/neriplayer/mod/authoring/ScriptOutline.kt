@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.pack.PackPaths
 

@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.mod.authoring.ModStarter
 import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.OutlineKind
 import moe.ouom.neriplayer.mod.authoring.ScriptOutline
-import moe.ouom.neriplayer.mod.authoring.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.manifest.ModManifest

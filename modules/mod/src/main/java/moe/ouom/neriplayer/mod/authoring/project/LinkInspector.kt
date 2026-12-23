@@ -1,7 +1,13 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.project
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.mod.authoring.ScriptCall
+import moe.ouom.neriplayer.mod.authoring.ScriptEdit
+import moe.ouom.neriplayer.mod.authoring.ScriptProblem
+import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.lineAt
+import moe.ouom.neriplayer.mod.authoring.nearest
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.pack.ModWords
 import moe.ouom.neriplayer.mod.pack.PackPaths

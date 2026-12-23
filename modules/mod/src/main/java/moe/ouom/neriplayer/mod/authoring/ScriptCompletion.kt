@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.authoring.project.ScriptImporter
+import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.project.ScriptSurroundings
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
 enum class SuggestionKind {

@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.authoring.project.LinkInspector
+import moe.ouom.neriplayer.mod.authoring.project.ScriptFile
+import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.words
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem

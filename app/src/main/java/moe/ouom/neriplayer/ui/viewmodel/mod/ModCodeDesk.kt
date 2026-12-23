@@ -13,11 +13,11 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.ScriptDesk
 import moe.ouom.neriplayer.mod.authoring.ScriptGlance
-import moe.ouom.neriplayer.mod.authoring.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.project.ScriptLinks
 import moe.ouom.neriplayer.mod.authoring.ScriptOutline
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
-import moe.ouom.neriplayer.mod.authoring.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.ScriptReview
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
 import moe.ouom.neriplayer.mod.authoring.ScriptTodo

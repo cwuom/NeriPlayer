@@ -26,7 +26,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.AssistantTask
-import moe.ouom.neriplayer.mod.authoring.extractFiles
+import moe.ouom.neriplayer.mod.authoring.project.extractFiles
 import moe.ouom.neriplayer.mod.authoring.extractScript
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.pack.ModCode
