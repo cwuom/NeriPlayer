@@ -147,7 +147,15 @@ data class SongsBlock(
 
     /** 一首接一首往下排 */
     val isPlain: Boolean get() = rows == 0 && !paged
+
+    /** 用户看得到、点得到的那些 */
+    val reachable: List<SongItem> get() = if (paged) items.take(MAX_PAGED) else items
     override val size get() = items.size
+
+    companion object {
+        /** 分页时最多放几首，再往后很少有人翻得到 */
+        const val MAX_PAGED = 28
+    }
 }
 
 /** [count] 是歌单里有几首歌。[badge] 是封面角上的小字，[overlay] 是盖在封面上单独点的按钮 */

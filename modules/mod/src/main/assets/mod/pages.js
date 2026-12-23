@@ -337,7 +337,8 @@
     const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
-      const key = id ?? link.page
+      // 同一页放在两个位置又都没写编号时，后一个不能顶掉前一个
+      const key = id ?? ((tabs.get(link.page)?.place ?? place) === place ? link.page : `${link.page}.${place}`)
       tabs.set(key, {
         id: key, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
         icon: icon == null ? null : iconOf(icon), page: link, source: source === true,

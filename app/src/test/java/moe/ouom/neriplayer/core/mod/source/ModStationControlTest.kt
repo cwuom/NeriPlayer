@@ -44,7 +44,7 @@ class ModStationControlTest {
     fun aModOnlySeesAndEndsItsOwnRadio() = runTest {
         val seed = SongItem(1, "seed", "", "", 0, 0, null)
         control.start("a.b", seed)
-        assertEquals(ModRadioMode("a.b", seed), state.value.mode)
+        assertEquals(ModRadioMode("a.b", seed, byScript = true), state.value.mode)
         assertEquals(listOf(ModRadioPhase.Starting, ModRadioPhase.Off), listOf(control.phase("a.b"), control.phase("c.d")))
         state.value = state.value.copy(starting = false)
         assertEquals(ModRadioPhase.Playing, control.phase("a.b"))

@@ -68,6 +68,7 @@ import moe.ouom.neriplayer.mod.page.SwitchBlock
 import moe.ouom.neriplayer.mod.page.TabsBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.mod.page.ViewBlock
+import moe.ouom.neriplayer.mod.page.ViewSize
 import moe.ouom.neriplayer.mod.page.ViewStyle
 import moe.ouom.neriplayer.ui.screen.mod.modTileColor
 import moe.ouom.neriplayer.ui.screen.mod.modTileInk
@@ -210,8 +211,10 @@ private fun PlacedImage(block: ImageBlock, scene: PageScene, modifier: Modifier)
         else -> Modifier.aspectRatio(block.ratio, matchHeightConstraintsFirst = box.width == null)
     }
     if (block.caption.isEmpty()) return PagePhoto(block, scene, size, modifier)
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        PagePhoto(block, scene, size)
+    // 百分比的宽度由图和说明一起占，图在里面占满。两层都写就乘了两遍
+    val part = box.width?.part
+    Column(if (part == null) modifier else modifier.fillMaxWidth(part), horizontalAlignment = Alignment.CenterHorizontally) {
+        PagePhoto(if (part == null) block else block.copy(box = box.copy(width = ViewSize(part = 1f))), scene, size)
         PageCaption(block.caption)
     }
 }
@@ -219,7 +222,7 @@ private fun PlacedImage(block: ImageBlock, scene: PageScene, modifier: Modifier)
 @Composable
 private fun PagePhoto(block: ImageBlock, scene: PageScene, size: Modifier, outer: Modifier = Modifier) = PagePicture(
     block.url, IMAGE_PIXELS, scene.offlineMode, photoShape(block.box),
-    outer.pageBox(block.box).then(size), onClick = block.action?.let { { scene.page.act(it) } }
+    outer.pageBox(block.box, bare = NeriDesign.tokens.coverLargeShape.takeIf { block.box.blur > 0f }).then(size), onClick = block.action?.let { { scene.page.act(it) } }
 ) {
     if (block.url == null) Icon(
         Icons.Outlined.BrokenImage, contentDescription = null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant

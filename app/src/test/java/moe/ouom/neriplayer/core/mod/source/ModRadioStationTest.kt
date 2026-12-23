@@ -106,6 +106,25 @@ class ModRadioStationTest {
         assertFalse(station.canStart(seeded))
     }
 
+    /** 收回播放控制以后，脚本打开的漫游不能再动播放队列，用户自己点开的不受影响 */
+    @Test
+    fun aRadioOpenedByTheScriptEndsWithItsPermission() = runTest {
+        val before = listOf(SongItem(5, "from elsewhere", "", "", 0, 0, null))
+        port.queue.value = before
+        val station = station()
+        val allowed = checkNotNull(mod).copy(grants = setOf("player.control"))
+        mod = allowed
+        station.start(seeded.copy(byScript = true))
+        mod = allowed.copy(grants = emptySet())
+        runCurrent()
+        assertEquals("the songs came after the permission was gone", before, port.queue.value)
+        assertNull(station.state.value.mode)
+        assertTrue(failures.isEmpty())
+        station.start(seeded)
+        runCurrent()
+        assertEquals(seeded, station.state.value.mode)
+    }
+
     @Test
     fun aFailureNamesTheSource() = runTest {
         offline = true

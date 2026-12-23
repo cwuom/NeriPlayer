@@ -23,6 +23,9 @@ package moe.ouom.neriplayer.ui.screen.tab.home
  * Created: 2025/8/8
  */
 
+import androidx.compose.runtime.key
+import androidx.compose.ui.unit.Dp
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
@@ -142,9 +145,26 @@ internal fun SectionErrorState(detail: String) {
     }
 }
 
+/** 序号居中占一格, 和卡片左缘拉开距离, 两位数时也不贴边 */
+@Composable
+private fun SongRowIndex(index: Int?) {
+    if (index == null) return
+    Text(
+        text = index.toString(),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .width(28.dp)
+            .padding(end = 6.dp),
+        maxLines = 1,
+        overflow = TextOverflow.Clip
+    )
+}
+
 @Composable
 private fun SongRowMini(
-    index: Int,
+    index: Int?,
     song: SongItem,
     onClick: () -> Unit,
     isFavorite: Boolean,
@@ -181,18 +201,7 @@ private fun SongRowMini(
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 序号居中占一格, 和卡片左缘拉开距离, 两位数时也不贴边
-        Text(
-            text = index.toString(),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .width(28.dp)
-                .padding(end = 6.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Clip
-        )
+        SongRowIndex(index)
 
         if (coverRequest != null) {
             AsyncImage(
@@ -661,14 +670,10 @@ internal fun ResponsiveSongPagerList(
     onFavoriteToggle: (SongItem, Boolean) -> Unit,
     onShowSnackbar: (String) -> Unit,
     offlineMode: Boolean,
-    maxVisibleSongs: Int = HomeSongPagerMaxSongs
+    maxVisibleSongs: Int = HomeSongPagerMaxSongs,
+    columns: Int = homeSongPagerColumns(currentWindowWidthDp()),
+    numbered: Boolean = true
 ) {
-    val widthDp = currentWindowWidthDp().value
-    val columns = when {
-        widthDp >= 840 -> 3
-        widthDp >= 600 -> 2
-        else -> 1
-    }
     val rowsPerColumn = HomeSongPagerRowsPerColumn
     val perPage = (columns * rowsPerColumn).coerceAtLeast(1)
     val clean = NeriDesign.isClean
@@ -722,16 +727,19 @@ internal fun ResponsiveSongPagerList(
                         val absoluteIndex = start + (columnIndex * rowsPerColumn + rowIndex)
                         if (absoluteIndex < end) {
                             val song = songs[absoluteIndex]
-                            SongRowMini(
-                                index = absoluteIndex + 1,
-                                song = song,
-                                onClick = { onSongClick(songs, absoluteIndex) },
-                                isFavorite = favoriteSongLookup.contains(song),
-                                downloadPresenceVersion = downloadPresenceVersion,
-                                onFavoriteToggle = onFavoriteToggle,
-                                onShowSnackbar = onShowSnackbar,
-                                offlineMode = offlineMode
-                            )
+                            // 换了歌就是另一行，开着的菜单不能落到新来的那首上
+                            key(song.stableKey()) {
+                                SongRowMini(
+                                    index = (absoluteIndex + 1).takeIf { numbered },
+                                    song = song,
+                                    onClick = { onSongClick(songs, absoluteIndex) },
+                                    isFavorite = favoriteSongLookup.contains(song),
+                                    downloadPresenceVersion = downloadPresenceVersion,
+                                    onFavoriteToggle = onFavoriteToggle,
+                                    onShowSnackbar = onShowSnackbar,
+                                    offlineMode = offlineMode
+                                )
+                            }
                         } else {
                             Spacer(Modifier.height(0.dp))
                         }
@@ -752,6 +760,12 @@ internal fun ResponsiveSongPagerList(
         )
     }
     }
+}
+
+private fun homeSongPagerColumns(window: Dp): Int = when {
+    window >= 840.dp -> 3
+    window >= 600.dp -> 2
+    else -> 1
 }
 
 internal fun homeSongPagerColumnHasSongs(

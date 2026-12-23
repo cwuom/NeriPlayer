@@ -66,7 +66,8 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
             val places = placesOf(mod)
             ModSourceEntry(
                 mod.id, it.name, it.methods.toSet() + places.keys.map(PLACE_METHODS::getValue), mod.accountName, login = loginOf(mod), icon = it.icon,
-                kinds = it.kinds, tags = it.tags, owner = mod.contentOwner, places = places
+                // 脚本把同一个写了两遍时只留一个，列表按编号认，重复了会出错
+                kinds = it.kinds.distinctBy(ModListKind::id), tags = it.tags.distinctBy(ModSourceTag::id), owner = mod.contentOwner, places = places
             )
         }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)

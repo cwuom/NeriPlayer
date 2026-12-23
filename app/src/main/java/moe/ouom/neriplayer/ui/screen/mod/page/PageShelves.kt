@@ -79,13 +79,17 @@ internal fun PageSongGroup(block: SongsBlock, rows: ModSongRows, scene: PageScen
 private fun PageSongPages(block: SongsBlock, rows: ModSongRows, scene: PageScene) {
     val pages = rows.pages ?: return
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    Box(Modifier.padding(horizontal = LocalPageInset.current)) {
+    BoxWithConstraints(Modifier.padding(horizontal = LocalPageInset.current)) {
         ResponsiveSongPagerList(
             block.items, { songs, index -> clickOf(block, index, scene) { rows.actions(songs[index], songs, index).onClick() } },
-            pages.favorites, downloads, { song, _ -> pages.onFavorite(song) }, pages.onMessage, scene.offlineMode
+            pages.favorites, downloads, { song, _ -> pages.onFavorite(song) }, pages.onMessage, scene.offlineMode,
+            SongsBlock.MAX_PAGED, songPageColumns(maxWidth), block.numbered
         )
     }
 }
+
+/** 一页并排放几列四首的歌。内容块可能只占屏幕的一小块，所以按它自己的宽度算，占满屏幕时和首页的榜单一样 */
+internal fun songPageColumns(width: Dp): Int = ((width + 12.dp) / 237.dp).toInt().coerceIn(1, 3)
 
 private fun clickOf(block: SongsBlock, index: Int, scene: PageScene, play: () -> Unit) {
     val action = block.action ?: return play()

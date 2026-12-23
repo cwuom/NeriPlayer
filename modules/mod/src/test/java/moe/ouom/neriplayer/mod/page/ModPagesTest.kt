@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
@@ -476,6 +477,34 @@ class ModPagesTest {
         assertEquals(listOf("Page A" to true, "Page B" to false), placed())
         harness.manager.setGranted(ID, ModPermission.Source, false)
         assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Page B" to false), placed())
+    }
+
+    @Test
+    fun aPageCanBeInBothPlacesWithoutNamingItsTabs() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'Page A', load: () => [] })
+        neri.ui.tab({ place: 'library', page: 'a' })
+        const remove = neri.ui.tab({ place: 'explore', page: 'a', title: 'There' })
+        neri.ui.tab({ place: 'library', page: 'a', title: 'Here' })
+        neri.menu({ id: 'less', title: 'Less', onClick: () => remove() })
+        """,
+        "permission ui.bar", "permission ui.menu"
+    ) { harness ->
+        fun placed() = listOf(ModBars.LIBRARY_TAB, ModBars.EXPLORE_TAB).map { place -> ModBars.tabs(harness.manager.mods.value, place).map(PlacedTab::title) }
+        assertEquals(listOf(listOf("Here"), listOf("There")), placed())
+        harness.manager.runMenuItem(ID, "less", harness.services.song)
+        assertEquals("only its own tab goes away", listOf(listOf("Here"), emptyList()), placed())
+    }
+
+    /** 分页的歌曲只有前面几页点得到，AI 工具说的要和屏幕上一样 */
+    @Test
+    fun theOutlineOnlyOffersWhatCanBeReached() {
+        val songs = (1..30L).map { SongItem(it, "Song $it", "", "", 1, 1_000, null) }
+        val pages = SongsBlock("l", songs, action = ModPageAction(run = 1), paging = ModPaging(1), paged = true)
+        fun has(block: SongsBlock, name: String) = PageOutline.find(ModPageState("t", listOf(block), ready = true), name) != null
+        assertEquals(listOf(true, false, true), listOf(has(pages, "Song 28"), has(pages, "Song 29"), has(pages.copy(paged = false), "Song 29")))
+        val told = PageOutline.describe(ModPageState("t", listOf(pages), ready = true)).toString()
+        assertFalse(told, "more" in told)
     }
 
     @Test

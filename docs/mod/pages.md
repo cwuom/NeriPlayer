@@ -88,7 +88,7 @@ load: async () => ({
 | `type` | 可以写的内容 |
 |---|---|
 | `list` | `items: [{ id, title, detail, icon, coverUrl, value, danger, enabled, menu, buttons, swipe, 点击 }]`、`more` |
-| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`rows: 3` 改成三首一列、能左右滑的一排，`paged: true` 改成四首一页、下面有页码点，和应用首页的榜单一样，最多显示前 28 首。`more` 只用在平常那种往下排的列表里 |
+| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`rows: 3` 改成三首一列、能左右滑的一排，`paged: true` 改成四首一页、下面有页码点，和应用首页的榜单一样，菜单里的几项也和榜单相同，最多显示前 28 首；平板上放得下时并排两三列。`more` 只用在平常那种往下排的列表里 |
 | `playlists` | `items`：你的音源里的歌单，点了直接打开。`grid`、`rows`、`more` |
 | `covers` | `items: [{ id, title, detail, coverUrl, icon, badge, overlay, 点击 }]`、`shape`（`square`、`round`、`wide`）、`grid`、`rows`、`more` |
 | `grid` | `items`：任何内容块，一格一个。`columns` 是几列，不写就按 `minWidth`（默认 160）算出放得下几列，`gap` 是间隔 |

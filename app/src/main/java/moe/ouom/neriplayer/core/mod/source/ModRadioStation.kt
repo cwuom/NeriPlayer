@@ -8,10 +8,11 @@ import moe.ouom.neriplayer.core.roaming.RoamingStation
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.source.ModRadio
 
-/** 正在让哪个音源挑歌。[seed] 不为空时从这首开始放相近的 */
-internal data class ModRadioMode(val modId: String, val seed: SongItem? = null)
+/** 正在让哪个音源挑歌。[seed] 不为空时从这首开始放相近的，[byScript] 是脚本打开的，不是用户点的 */
+internal data class ModRadioMode(val modId: String, val seed: SongItem? = null, val byScript: Boolean = false)
 
 internal typealias ModRadioState = RoamingState<ModRadioMode>
 
@@ -35,8 +36,9 @@ internal class ModRadioStation(
 
     fun stop() = station.stop()
 
-    /** 模组停用以后返回 null，和没有登录的音源分得开 */
-    private fun accountOf(mode: ModRadioMode): String? = manager.find(mode.modId)?.takeIf { canStart(mode) }?.let { "account:${it.accountName.orEmpty()}" }
+    /** 模组停用以后返回 null，和没有登录的音源分得开。脚本打开的，收回播放控制的权限以后也不再往队列里放歌 */
+    private fun accountOf(mode: ModRadioMode): String? = manager.find(mode.modId)
+        ?.takeIf { canStart(mode) && (!mode.byScript || it.isGranted(ModPermission.PlayerControl)) }?.let { "account:${it.accountName.orEmpty()}" }
 
     /** 刚开始时队列里还是别的歌，和这个电台无关 */
     private suspend fun fetch(mode: ModRadioMode): List<SongItem> {

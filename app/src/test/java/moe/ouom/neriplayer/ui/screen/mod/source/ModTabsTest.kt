@@ -15,11 +15,12 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
@@ -85,6 +86,14 @@ class ModTabsTest {
         assertEquals(listOf("a.b" to "A", "neri.lx" to "LX", "c.d/library/x" to "Page"), tabs.map { it.id to it.name })
         assertEquals(listOf("QQ", "NetEase"), tabs[1].sources.map { it.name })
         assertEquals("the order is stored between commas", "a%2Cb", modTabs(listOf(entry("a,b", "A"))).single().id)
+    }
+
+    @Test
+    fun whatAScriptNamedTwiceIsShownOnce() {
+        val fake = FakeModPages()
+        val source = ModSourceSpec("A", kinds = List(2) { ModListKind("songs") }, tags = listOf("pop", "pop", "rock").map { ModSourceTag(it, it) })
+        val shown = modSources(listOf(fake.mod(contributions = ModContributions(source = source), permissions = setOf("source"))), LxSourceNames("LX", emptyMap())).single()
+        assertEquals(listOf("songs") to listOf("pop", "rock"), shown.kinds.map { it.id } to shown.tags.map { it.id })
     }
 
     private fun entry(id: String, name: String, family: String = name) = ModSourceEntry(id, name, setOf("search"), family = family)
@@ -187,7 +196,6 @@ class ModTabsTest {
     @Test
     fun aPageOfTheModKeepsTheReminderToSignIn() {
         val fake = FakeModPages()
-        `when`(fake.mods.editedPlaylists).thenReturn(MutableSharedFlow())
         val page = ModPageTarget("report")
         val contributions = ModContributions(
             source = ModSourceSpec("Demo", methods = listOf("search"), login = ModLoginSpec()), pages = listOf(ModPageSpec("report", "Mine")),
@@ -198,11 +206,13 @@ class ModTabsTest {
         fake.state.value = ModPageState("Mine", listOf(TextBlock("words", "drawn by the mod")), ready = true)
         rule.setContent {
             CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
-                MaterialTheme { ModLibraryTab("a.b", rememberLazyListState(), offlineMode = false, canPull = false) }
+                MaterialTheme { ModLibraryTab("a.b", rememberLazyListState(), offlineMode = false, canPull = true) }
             }
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("drawn by the mod").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Sign in").assertIsDisplayed()
+        rule.onNodeWithText("drawn by the mod").performTouchInput { swipeDown(startY = 0f, endY = 700f) }
+        rule.waitUntil(5_000) { mockingDetails(fake.view).invocations.any { it.method.name == "load" } }
         val before = renewals(fake)
         fake.installed.value = listOf(mod.copy(accountName = "me"))
         rule.waitUntil(5_000) { renewals(fake) == before + 1 }

@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.mod.broker.ModRadioPlayer
 /** 脚本打开的无限漫游，和用户在菜单里点的是同一个，所以怎么补歌、什么时候停都一样 */
 internal class ModStationControl(private val station: () -> ModRadioStation) : ModRadioPlayer {
     override suspend fun start(modId: String, song: SongItem?) = withContext(Dispatchers.Main) {
-        val mode = ModRadioMode(modId, song)
+        val mode = ModRadioMode(modId, song, byScript = true)
         val radio = station()
         if (!radio.canStart(mode)) throw IOException(if (song == null) NO_RADIO else NO_SIMILAR)
         radio.start(mode)

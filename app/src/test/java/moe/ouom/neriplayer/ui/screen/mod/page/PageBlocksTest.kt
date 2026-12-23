@@ -24,11 +24,13 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -67,6 +69,7 @@ import moe.ouom.neriplayer.mod.page.GridBlock
 import moe.ouom.neriplayer.mod.page.HeadingBlock
 import moe.ouom.neriplayer.mod.page.HeroBlock
 import moe.ouom.neriplayer.mod.page.IconBlock
+import moe.ouom.neriplayer.mod.page.ImageBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
 import moe.ouom.neriplayer.mod.page.ModBlock
 import moe.ouom.neriplayer.mod.page.ModPageAction
@@ -254,6 +257,19 @@ class PageBlocksTest {
         verify(fake.view).edit("p", JsonPrimitive("单曲"))
     }
 
+    /** 手指松开以后、换页之前，脚本可能又送来少了几页的内容 */
+    @Test
+    fun aPageThatWentAwayWhileTurningIsNotOpened() {
+        show(HeadingBlock("h", "标题"), pager())
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("单曲 的内容").performTouchInput { swipeLeft() }
+        put(HeadingBlock("h", "标题"), pager().let { it.copy(pages = it.pages.take(1)) })
+        rule.mainClock.autoAdvance = true
+        settle(2_000)
+        rule.onNodeWithText("单曲 的内容").assertIsDisplayed()
+        verify(fake.view, never()).edit("p", JsonPrimitive("专辑"))
+    }
+
     @Test
     fun aRowOffersItsMenuButtonsAndSwipe() {
         val row = PageRow(
@@ -388,6 +404,37 @@ class PageBlocksTest {
         rule.onNodeWithText("歌 1", useUnmergedTree = true).performTouchInput { swipeLeft(startX = 600f, endX = 0f) }
         settle()
         rule.onNodeWithText("歌 5", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** 内容块只占一小条时按它自己的宽度排，不能照着整个屏幕分成三列 */
+    @Test
+    fun songPagesFitThePlaceTheyAreIn() {
+        assertEquals(listOf(1, 1, 2, 3, 3), listOf(120.dp, 363.dp, 552.dp, 792.dp, 1_400.dp).map(::songPageColumns))
+    }
+
+    @Test
+    fun songPagesCanGoWithoutNumbers() {
+        val songs = (1..2L).map { SongItem(it, "歌 $it", "歌手", "专辑", 1, 200_000, null) }
+        val rows = ModSongRows({ false }, favoriteEnabled = true, offlineMode = false, SongPageTools(FavoriteSongLookup(emptyList()), {}, {})) { _, _, _ ->
+            ExploreSongRowActions({}, {}, {}, {}, {}, {}, {})
+        }
+        show {
+            val scene = rememberPageScene(rememberModPage(fake.link, mods = fake.mods), emptyList(), 411.dp, remember { SnackbarHostState() }, false)
+            val shown = PageScene(scene.page, scene.running, false, scene.width, rows, scene.turns, scene.list, scene.inset)
+            Column { listOf(true, false).forEach { PageChild(SongsBlock("$it", songs, numbered = it, paged = true), shown) } }
+        }
+        rule.onNodeWithText("1", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(2, rule.onAllNodesWithText("歌 1", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** 图和说明一起占一半，图不能再缩一半 */
+    @Test
+    fun aPictureWithACaptionIsAsWideAsItAskedFor() {
+        val style = ViewStyle(width = ViewSize(part = 0.5f))
+        val pictures = listOf("", "说明").map { ImageBlock("p$it", null, ratio = 1f, caption = it, action = tap(1), box = style) }
+        show(*pictures.map { ViewBlock("row${it.key}", ViewLayout.Row, inside = listOf(it), scroll = true) }.toTypedArray())
+        val widths = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.size.width }.takeLast(2)
+        assertEquals("$widths", widths[0].toFloat(), widths[1].toFloat(), 1f)
     }
 
     @Test

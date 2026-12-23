@@ -98,7 +98,7 @@ class ModPlaylistKeeperTest {
         assertEquals("已添加 2 首到「跑步」", message)
         assertEquals(listOf("新建歌单", "歌单名称"), shown.last())
         assertEquals("已新建「跑步」", answering(name) { create("a.b") }.first)
-        assertEquals(listOf("a.b", "a.b"), created)
+        assertEquals("making one on its own is told by whoever asked for it", listOf("a.b"), created)
     }
 
     @Test

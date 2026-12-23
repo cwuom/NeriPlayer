@@ -114,15 +114,19 @@ internal fun ModLibraryTab(
     val sources = rememberModTab(tab, *ModLibraryMethods) ?: return
     val rows = remember(offlineMode) { ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") } }
     val shelf = rememberModShelf()
-    val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf, pageOf = { it.pageAt(ModBars.LIBRARY_TAB) })
-    // 都是模组自己的页面时，下拉刷新由页面来管
-    if (sources.all { look.pageOf(it) != null }) return ModSourcePane(sources, listState, rows, vm, look, shelf::requestOf)
+    val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf, canPull = canPull, pageOf = { it.pageAt(ModBars.LIBRARY_TAB) })
+    ModSourcePane(sources, listState, rows, vm, look, shelf::requestOf)
+}
+
+/** 媒体库里能下拉刷新，刷新的是正在看的那一份：音源的内容，或者模组自己的页面 */
+@Composable
+private fun ModPull(look: ModPaneLook, vm: ModBrowseViewModel, page: ModPageViewModel?, content: @Composable () -> Unit) {
+    if (!look.library) return content()
     val state by vm.state.collectAsStateWithLifecycle()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
-    LibraryPullToRefresh(pulled && state.loading, canPull, onRefresh = { pulled = true; vm.refresh() }) {
-        ModSourcePane(sources, listState, rows, vm, look, shelf::requestOf)
-    }
+    val refresh = page?.let { it::refresh } ?: { pulled = true; vm.refresh() }
+    LibraryPullToRefresh(page?.pulling ?: (pulled && state.loading), look.canPull, onRefresh = refresh, content)
 }
 
 /**
@@ -132,7 +136,7 @@ internal fun ModLibraryTab(
  */
 private class ModPaneLook(
     val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null,
-    val shelf: ModShelf? = null, val pageOf: (ModSourceEntry) -> ModPageLink?
+    val shelf: ModShelf? = null, val canPull: Boolean = false, val pageOf: (ModSourceEntry) -> ModPageLink?
 )
 
 @Composable
@@ -154,22 +158,15 @@ private fun ModSourcePane(
         if (shownId != shown) listState.scrollToItem(0)
         shownId = shown
     }
-    Column(look.modifier.fillMaxSize()) {
+    ModPull(look, vm, page) { Column(look.modifier.fillMaxSize()) {
         ModSourceHeader(sources, selected, look, page, onSelect = { selectedId = it.id }, onRefresh = page?.let { it::refresh } ?: vm::refresh)
         if (page != null) {
-            ModSourcePageUpkeep(selected, page)
+            // 换了账号，或者在应用里改了这个平台的歌单，由页面自己重新载入
+            RetryAfterLogin(selected, page::retry)
             ModSourceLoginNotice(selected, look.library)
             ModPagePane(page, listState, rows.offlineMode, Modifier.weight(1f), refreshing = page.pulling)
         } else CompositionLocalProvider(LocalShelfRows provides look.library) { ModSourceContent(selected, listState, rows, vm, look, request) }
-    }
-}
-
-/** 页面代替了音源那一页时，在应用里改过这个平台的歌单要重新载入。换了账号由页面自己管 */
-@Composable
-private fun ModSourcePageUpkeep(source: ModSourceEntry, page: ModPageViewModel) {
-    RetryAfterLogin(source, page::retry)
-    val mods = shownMods
-    LaunchedEffect(source.id, page) { mods.editedPlaylists.collect { if (it == source.id) page.retry() } }
+    } }
 }
 
 /** 登录过期后又登录好了，刚才没取到的再取一次 */
@@ -253,7 +250,7 @@ private fun ModSourceHeader(
     Modifier.padding(start = look.headerPadding, end = look.headerPadding - 12.dp), verticalAlignment = Alignment.CenterVertically
 ) {
     if (sources.size > 1) ModSourceChips(sources, selected, onSelect, Modifier.weight(1f))
-    else if (look.tags != null && selected.tags.isNotEmpty()) ModTagChips(selected, look.tags, Modifier.weight(1f))
+    else if (page == null && look.tags != null && selected.tags.isNotEmpty()) ModTagChips(selected, look.tags, Modifier.weight(1f))
     else Text(
         selected.account ?: selected.name,
         Modifier.weight(1f),
