@@ -16,6 +16,7 @@
     {"name": "neri.ui.show", "call": "(page)", "insert": "('$0')", "args": ["#pages"], "zh": "打开应用自己的一页：播放页、全屏封面、歌词或播放队列。只能在用户点了菜单、按钮或者做了你接手的手势以后用", "en": "Open a page of the app: the player, the cover in full screen, the lyrics or the queue. Only after a tap or a gesture you took over"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
+    {"name": "neri.ui.coverMotion", "call": "(motion)", "insert": "('$0')", "args": ["CoverMotion"], "needs": "ui.effect", "zh": "换歌时封面怎样过渡：样式的名字，或者自己写的一张表。传 null 恢复", "en": "How the cover moves when the song changes: the name of a style or a table of your own. null restores it"},
     {"name": "neri.ui.text", "call": "(language, entries)", "insert": "('zh', {\n  $0\n})", "args": ["#languages"], "needs": "ui.text", "zh": "替换界面文字，键是应用里的字符串名", "en": "Replace interface text. Keys are the app's string names"},
     {"name": "neri.ui.icon", "call": "(slot, definition)", "insert": "('$0', '')", "args": ["#slots", "IconLayer"], "needs": "ui.icon", "zh": "替换导航栏图标或首页标题的小装饰", "en": "Replace a navigation icon or the ornament next to the Home title"},
     {"name": "neri.ui.theme", "call": "(theme)", "insert": "('#$0')", "args": ["Theme"], "needs": "ui.theme", "zh": "更换主题色，传 null 恢复", "en": "Change the theme color. null restores it"},
@@ -941,6 +942,25 @@
       {"name": "uniforms", "insert": "{ $0 }", "zh": "传给着色器的参数", "en": "Values for the shader"},
       {"name": "alpha", "zh": "0 到 1", "en": "0 to 1"}
     ]},
+    "CoverMotion": {"members": [
+      {"name": "style", "words": "#coverStyles", "zh": "自带的样式，写了 poses 就用 poses", "en": "A built-in style. poses win over it"},
+      {"name": "always", "values": ["true"], "zh": "true 表示按按钮和自动切歌时也这样过渡，不写就只管手指拖动", "en": "true also covers the buttons and songs changing on their own. Without it only dragging moves like this"},
+      {"name": "poses", "shape": "CoverPose", "insert": "{\n  1: { $0 },\n}", "zh": "自己写的过渡。键是封面离中间几张远：1 是后一首，-1 是前一首。只写一边时另一边是镜像", "en": "A movement of your own. The keys say how many covers away from the middle: 1 is the next song, -1 the previous. With one side only, the other is its mirror"},
+      {"name": "top", "words": "#coverTops", "zh": "叠在一起时谁在上面，默认是离中间近的", "en": "Which cover lies on top, the one nearest to the middle unless said otherwise"},
+      {"name": "stiffness", "zh": "弹簧的力度，40 到 2000，越大越快。默认 380", "en": "Strength of the spring, 40 to 2000. More is faster. 380 unless said otherwise"},
+      {"name": "damping", "zh": "0.3 到 2。小于 1 会弹一下，默认 0.88", "en": "0.3 to 2. Below 1 it bounces a little. 0.88 unless said otherwise"}
+    ]},
+    "CoverPose": {"members": [
+      {"name": "x", "zh": "横向移动，1 是一个封面宽", "en": "Moves sideways, 1 is the width of the cover"},
+      {"name": "y", "zh": "纵向移动，1 是一个封面高", "en": "Moves down, 1 is the height of the cover"},
+      {"name": "scale", "zh": "缩放", "en": "Scale"},
+      {"name": "rotate", "zh": "在平面里旋转的角度", "en": "Degrees of rotation in the plane"},
+      {"name": "rotateX", "zh": "绕横轴翻转的角度", "en": "Degrees around the horizontal axis"},
+      {"name": "rotateY", "zh": "绕竖轴翻转的角度", "en": "Degrees around the vertical axis"},
+      {"name": "alpha", "zh": "0 到 1", "en": "0 to 1"},
+      {"name": "pivotX", "zh": "绕哪里转：0 是左边，1 是右边，默认 0.5", "en": "Where it turns: 0 is the left edge, 1 the right, 0.5 unless said otherwise"},
+      {"name": "pivotY", "zh": "绕哪里转：0 是上边，1 是下边，默认 0.5", "en": "Where it turns: 0 is the top edge, 1 the bottom, 0.5 unless said otherwise"}
+    ]},
     "IconLayer": {"members": [
       {"name": "path", "insert": "'$0'", "zh": "24×24 画布上的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
       {"name": "color", "insert": "'#$0'", "zh": "省略时跟随主题色", "en": "Follows the theme when left out"},
@@ -960,7 +980,8 @@
       {"name": "effects", "needs": "ui.effect", "insert": "{ $0 }", "zh": "这几天的动效", "en": "Effects on those days"},
       {"name": "texts", "needs": "ui.text", "insert": "{ zh: { $0 } }", "zh": "这几天的文字", "en": "Text on those days"},
       {"name": "icons", "needs": "ui.icon", "insert": "{ 'nav.home': '$0' }", "zh": "这几天的图标", "en": "Icons on those days"},
-      {"name": "theme", "needs": "ui.theme", "insert": "'#$0'", "zh": "这几天的主题色", "en": "Theme color on those days"}
+      {"name": "theme", "needs": "ui.theme", "insert": "'#$0'", "zh": "这几天的主题色", "en": "Theme color on those days"},
+      {"name": "coverMotion", "needs": "ui.effect", "insert": "'$0'", "zh": "这几天换歌时封面的过渡", "en": "How the cover moves on those days"}
     ]},
     "PageSpec": {"members": [
       {"name": "id", "insert": "'$0'", "zh": "页面的标识，同一个模组里不重复", "en": "Id, unique within the mod"},
@@ -1120,7 +1141,7 @@
       {"name": "queue.ending"}, {"name": "player.recover"}, {"name": "playback.quality"}, {"name": "history.record"}, {"name": "notification.text"}, {"name": "share.text"}, {"name": "download.tags"},
       {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"}, {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"},
       {"name": "source.login"}, {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
-      {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"},
+      {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"}, {"name": "ui.dialog"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"},
       {"name": "http"}, {"name": "storage"}, {"name": "settings"}, {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
@@ -1241,6 +1262,15 @@
     ],
     "#timers": [
       {"name": "countdown", "zh": "倒计时结束就停", "en": "Stop when the countdown ends"}, {"name": "countdownThenSong", "zh": "倒计时结束后放完当前这首", "en": "Finish the song after the countdown"}, {"name": "song", "zh": "放完当前这首", "en": "Stop after this song"}, {"name": "queue", "zh": "放完整个队列", "en": "Stop after the queue"}
+    ],
+    "#coverStyles": [
+      {"name": "slide", "zh": "并排平移", "en": "Side by side"}, {"name": "cards", "zh": "像拨卡片，带一点弧线", "en": "Like flicking a card, with a slight arc"},
+      {"name": "stack", "zh": "拿开上面一张，露出下面一张", "en": "Take one off the pile"}, {"name": "cube", "zh": "立方体", "en": "A cube"},
+      {"name": "flip", "zh": "翻到背面", "en": "Turn it over"}, {"name": "flow", "zh": "前后两首侧着立在旁边，停下来也看得见", "en": "The other two stand beside it, also at rest"},
+      {"name": "zoom", "zh": "由远到近", "en": "From far to near"}, {"name": "fade", "zh": "原地淡入淡出", "en": "Fade in place"}
+    ],
+    "#coverTops": [
+      {"name": "near", "zh": "离中间近的", "en": "The one nearest to the middle"}, {"name": "previous", "zh": "靠前的那首", "en": "The earlier song"}, {"name": "next", "zh": "靠后的那首", "en": "The later song"}
     ],
     "#places": [
       {"name": "player.overlay", "zh": "播放页最上层", "en": "On top of the player"}, {"name": "player.backdrop", "zh": "背景之上、封面和按钮之下", "en": "Above the background, below cover and buttons"},

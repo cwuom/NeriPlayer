@@ -17,7 +17,7 @@ declare namespace Neri {
     | 'queue.ending' | 'player.recover' | 'playback.quality' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
-    | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
+    | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.coverMotion' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
     | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
@@ -935,6 +935,48 @@ declare namespace Neri {
     alpha?: number
   }
 
+  /**
+   * slide 并排平移，cards 像拨卡片，stack 拿开上面一张，cube 立方体，flip 翻到背面，
+   * flow 前后两首侧着立在旁边，zoom 由远到近，fade 原地淡入淡出
+   */
+  type CoverStyle = 'slide' | 'cards' | 'stack' | 'cube' | 'flip' | 'flow' | 'zoom' | 'fade'
+
+  /** 换歌时封面怎样过渡。每一帧由应用来画，脚本不用运行 */
+  interface CoverMotion {
+    style?: CoverStyle
+    /** 按按钮和自动切歌时也这样过渡。省略时只管手指拖动 */
+    always?: boolean
+    /** 自己写的过渡，写了就不看 style。键是封面离中间几张远，-2 到 2，不能是 0；只写一边时另一边是镜像。最多 16 个 */
+    poses?: Record<string | number, CoverPose>
+    /** 叠在一起时谁在上面。默认是离中间近的 near */
+    top?: 'near' | 'previous' | 'next'
+    /** 弹簧的力度，40 到 2000，默认 380 */
+    stiffness?: number
+    /** 0.3 到 2，小于 1 会弹一下，默认 0.88 */
+    damping?: number
+  }
+
+  /** 封面在某个位置上的样子。省略的字段和停着时一样 */
+  interface CoverPose {
+    /** 1 是一个封面宽 */
+    x?: number
+    /** 1 是一个封面高 */
+    y?: number
+    scale?: number
+    /** 在平面里旋转的角度 */
+    rotate?: number
+    /** 绕横轴翻转的角度 */
+    rotateX?: number
+    /** 绕竖轴翻转的角度 */
+    rotateY?: number
+    /** 0 到 1 */
+    alpha?: number
+    /** 绕哪里转，0 是左边，1 是右边 */
+    pivotX?: number
+    /** 0 是上边，1 是下边 */
+    pivotY?: number
+  }
+
   /** 图标里的一层。先缩放、旋转，再移到 x、y */
   interface IconLayer {
     /** 24×24 画布上的 SVG 路径 */
@@ -970,6 +1012,7 @@ declare namespace Neri {
     texts?: Record<string, Record<string, string>>
     icons?: Partial<Record<IconSlot, Icon>>
     theme?: string | Theme | null
+    coverMotion?: CoverStyle | CoverMotion | null
   }
 
   interface Theme {
@@ -1352,6 +1395,8 @@ declare namespace Neri {
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */
       effect(id: string, definition: Effect | null): void
+      /** 换歌时封面怎样过渡：样式的名字，或者自己写的一张表。传 null 恢复 */
+      coverMotion(motion: CoverStyle | CoverMotion | null): void
       /** language 可以是 zh、zh-TW、en、ja 这样的标签，或者表示所有语言的 * */
       text(language: string, entries: Record<string, string>): void
       /** 传 null 恢复应用自己的图标 */

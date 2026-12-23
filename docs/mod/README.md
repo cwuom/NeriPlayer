@@ -69,7 +69,7 @@ neri.menu({
 | [smart-queue.js](./examples/smart-queue.js) | 决定放不放一首歌，重新安排播放队列 | 决定怎么播放 |
 | [endless-queue.js](./examples/endless-queue.js) | 队列放完接着放同一个歌手的歌，流量下降低音质 | 决定怎么播放、查看平台账号 |
 | [car-lyrics.js](./examples/car-lyrics.js) | 接蓝牙时在车机和锁屏上显示正在唱的一句 | 修正歌曲信息 |
-| [cover-gestures.js](./examples/cover-gestures.js) | 拖动封面切歌，长按封面看大图，双击歌词暂停 | 接管播放页手势、控制播放 |
+| [cover-gestures.js](./examples/cover-gestures.js) | 拖动封面切歌，可以选八种过渡；长按封面看大图，双击歌词暂停 | 接管播放页手势、控制播放、添加动效 |
 | [clean-names.js](./examples/clean-names.js) | 修正歌名和歌手，改写歌单里显示的名字 | 修正歌曲信息、整理歌单和首页推荐 |
 | [background-tuner.js](./examples/background-tuner.js) | 用设置项调整内置动态背景 | 动态背景 |
 | [aurora-background.js](./examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
@@ -139,6 +139,7 @@ neri.menu({
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |
+| 改换歌时封面的过渡：立方体、翻面、叠卡片，或者自己写一套 | `neri.ui.coverMotion`，见[开发指南](./guide.md#换歌时封面的过渡) | `ui.effect` |
 | 换导航栏图标，在首页标题旁加小装饰 | `neri.ui.icon` | `ui.icon` |
 | 换主题色 | `neri.ui.theme` | `ui.theme` |
 | 改界面文字 | `neri.ui.text` | `ui.text` |

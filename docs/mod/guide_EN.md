@@ -893,7 +893,7 @@ neri.gesture({
 
 - Declare them at the top level. The app then knows whose gesture it is when a finger lands and need not wait for the script, so nothing gets slower. Without a mod that wants gestures, nothing extra is attached to the player page.
 - Listening does not affect what the app does. With `replace`, the app no longer reacts to that gesture there. For example, after taking over `longPress` on the cover, a long press no longer opens the cover in full screen. When several mods want to take over the same gesture, the first one in the list of mods gets it.
-- For `drag` the app draws everything: following the finger, sliding out on release and springing back when the drag was too short or there is no song on that side. Whether to change the song is up to you, and if you do not, the cover comes back.
+- For `drag` the app draws everything: following the finger, keeping its speed on release and springing back when the drag was too short or there is no song on that side. The covers of the songs on both sides are prepared in advance. Whether to change the song is up to you, and if you do not, the cover comes back. To make it move differently, see [How the cover moves when the song changes](#how-the-cover-moves-when-the-song-changes).
 - When somebody wants double taps on the cover or the lyrics, a single tap there has to wait until it cannot become a double tap, about 0.3 seconds.
 - You only learn which gesture was made and where, without coordinates or anything in between. Buttons, sliders, text fields, dialogs and the back gesture at the edge of the screen are left out. Scrolling the lyrics and swiping down to close the player are not affected.
 
@@ -1192,6 +1192,51 @@ When frames keep dropping, the app first lowers the canvas resolution, then halv
 
 The first time a shader runs, the app records that it is on trial. It passes only after running stably for a few seconds. If the app crashes during this time, the effect is not enabled at the next launch. Changing the shader code starts a new trial.
 
+### How the cover moves when the song changes
+
+Permission: `ui.effect`. Feature name: `ui.coverMotion`. It needs no shader and works on every version of Android.
+
+```js
+neri.ui.coverMotion('cube')                                  // a built-in style
+neri.ui.coverMotion({ style: 'stack', always: true })        // also for the buttons and songs changing on their own
+neri.ui.coverMotion(null)                                    // back to the look of the app
+```
+
+| `style` | What it looks like |
+|---|---|
+| `slide` | Side by side. This is the default |
+| `cards` | Like flicking a card, with a slight arc |
+| `stack` | Takes one off the pile and shows the one below |
+| `cube` | Two sides of a cube |
+| `flip` | Turns over, with the other song on the back |
+| `flow` | The songs on both sides stand beside it, also at rest |
+| `zoom` | From far to near |
+| `fade` | Fades in place |
+
+For dragging, also take over `drag` on the cover with [`neri.gesture`](#gestures-on-the-player-page). Without `always` this only covers dragging, and the buttons keep the usual fade of the app.
+
+**Writing one of your own.** Write a table that says what a cover looks like at some distance from the middle. The app joins these places with a smooth curve:
+
+```js
+neri.ui.coverMotion({
+  always: true,
+  damping: 0.8,                                              // below 1 it bounces a little
+  poses: {
+    0.6: { x: 0.7, y: -0.05, rotate: 6 },
+    1: { x: 1.2, y: 0.1, rotate: 14, scale: 0.9, alpha: 0 },
+  },
+})
+```
+
+- The keys say how many covers away from the middle: `1` is the next song, `-1` the previous one, `0.6` is sixty percent of the way. They go from -2 to 2, at most 16. `0` is the cover at rest and cannot be changed.
+- A place takes `x` and `y` (1 is one side of the cover), `scale`, `rotate`, `rotateX` and `rotateY` (degrees), `alpha`, and `pivotX` and `pivotY` (where it turns, 0 to 1). Whatever you leave out stays as it is at rest.
+- With one side only, the other is its mirror. Write both when they differ, for example in a pile, where one card leaves and the other waits below.
+- When `alpha` at `1` is not 0, the songs on both sides are visible at rest as well. `flow` does this.
+- `top` says which cover lies on top: `near` is the one nearest to the middle, `previous` the earlier song and `next` the later one.
+- `stiffness` is the strength of the spring, from 40 to 2000, 380 unless you say otherwise. More is faster. `damping` goes from 0.3 to 2, 0.88 unless you say otherwise.
+
+The script does not have to run while covers move. The app draws every frame from the table, as fast as the screen refreshes. On release the cover carries on with the speed of the finger, and when the song changes on the way the cover neither stops nor flashes. When animations are turned off in the system, it goes straight to its place.
+
 ## 13. Interface text and theme color
 
 Permission: `ui.text`. High risk, so it is not ticked for the user at install time.
@@ -1322,6 +1367,7 @@ try {
 | Sections on the Explore page | 20 |
 | Titles, artists and other text | 512 characters |
 | Visual effects | At most 3 layers on the player page, 1 on the cover |
+| Cover motion | 16 places, and only one motion applies at a time |
 | Icons | At most 64 layers each |
 | The sound that is playing | At most 30 frames a second, 128 bands and 256 waveform points, see [Moving with the sound](./audio-live_EN.md) |
 | Messages | 200 characters |

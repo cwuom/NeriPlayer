@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.page.ButtonsBlock
@@ -271,6 +272,11 @@ class ModExamplesTest {
         manager.runGesture(mod.id, hold, null)
         manager.runGesture(mod.id, twice, null)
         assertEquals(listOf("next", "previous", "show:cover", "toggle"), harness.services.calls)
+
+        val motion = checkNotNull(manager.appearance.value.coverMotion)
+        assertEquals("slide" to true, motion.style to motion.always)
+        manager.setSetting(mod.id, "style", JsonPrimitive("toss"))
+        harness.waitFor("the setting") { manager.appearance.value.coverMotion?.poses?.map(ModCoverPose::at)?.sorted() == listOf(0.6f, 1f) }
         assertNoErrors(mod.id)
     }
 

@@ -126,6 +126,7 @@ neri.ui.haptics
 neri.ui.show
 neri.ui.background
 neri.ui.effect
+neri.ui.coverMotion
 neri.ui.text
 neri.ui.icon
 neri.ui.theme
@@ -217,6 +218,7 @@ feature ui.effect
 feature ui.text
 feature ui.icon
 feature ui.theme
+feature ui.coverMotion
 feature ui.schedule
 feature ui.toast
 feature ui.dialog

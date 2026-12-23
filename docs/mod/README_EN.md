@@ -69,7 +69,7 @@ The mods that come with the app are written with the same API, and [their source
 | [smart-queue.js](./examples/smart-queue.js) | Deciding whether a song may play, rearranging the queue | Decide what plays |
 | [endless-queue.js](./examples/endless-queue.js) | More songs of the same artist when the queue ends, lower quality on mobile data | Decide what plays, See your platform accounts |
 | [car-lyrics.js](./examples/car-lyrics.js) | The line being sung on car displays and the lock screen over Bluetooth | Correct song details |
-| [cover-gestures.js](./examples/cover-gestures.js) | Drag the cover to change songs, long-press it for the full screen, double-tap the lyrics to pause | Take over gestures on the player page, Control playback |
+| [cover-gestures.js](./examples/cover-gestures.js) | Drag the cover to change songs with a choice of eight movements, long-press it for the full screen, double-tap the lyrics to pause | Take over gestures on the player page, Control playback, Add visual effects |
 | [clean-names.js](./examples/clean-names.js) | Correcting titles and artists, relabelling the songs of a playlist | Correct song details, Arrange playlists and recommendations |
 | [background-tuner.js](./examples/background-tuner.js) | Adjusting the built-in dynamic background with settings | Change the dynamic background |
 | [aurora-background.js](./examples/aurora-background.js) | Drawing the background with your own shader | Change the dynamic background |
@@ -139,6 +139,7 @@ The mods that come with the app are written with the same API, and [their source
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
+| Change how the cover moves when the song changes: a cube, a flip, a pile of cards, or one of your own | `neri.ui.coverMotion`, see the [guide](./guide_EN.md#how-the-cover-moves-when-the-song-changes) | `ui.effect` |
 | Change the navigation bar icons and add a small ornament next to the home title | `neri.ui.icon` | `ui.icon` |
 | Change the theme color | `neri.ui.theme` | `ui.theme` |
 | Change interface text | `neri.ui.text` | `ui.text` |

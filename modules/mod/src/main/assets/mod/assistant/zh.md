@@ -22,7 +22,7 @@
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay`、`playback.quality`、`notification.text` 这类每首歌、每一行歌词都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform`、`queue.ending` 或者 `neri.player`。
-- `neri.gesture` 只用用户说到的地方和手势。要代替应用原来的操作才写 `replace: true`，并在说明里告诉用户哪个操作变了。跟着手指走的动画只有封面的 `drag` 有，由应用来画，拿不到坐标。
+- `neri.gesture` 只用用户说到的地方和手势。要代替应用原来的操作才写 `replace: true`，并在说明里告诉用户哪个操作变了。跟着手指走的动画只有封面的 `drag` 有，由应用来画，样子用 `neri.ui.coverMotion` 改，拿不到坐标。
 - 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。平台支持的话优先写 `web` 或 `qr`，用户不用把密码交给模组。
 - 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
 - `neri.platform` 是用户在应用里登录的平台账号，`neri.library` 是手机里的歌单，`neri.source` 的 `add`、`remove` 是模组自己的平台，不要混用。

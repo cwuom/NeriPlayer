@@ -534,6 +534,11 @@
      "code": "neri.ui.effect('glow', {\n  slot: 'player.backdrop',\n  alpha: 0.6,\n  uniforms: { strength: 0.5 },\n  shader: `\n    uniform float2 resolution;\n    uniform float beat;\n    uniform float strength;\n    uniform half4 accent;\n\n    half4 main(float2 position) {\n      float2 uv = position / resolution;\n      float light = smoothstep(0.9, 0.0, distance(uv, float2(0.5, 1.0)));\n      return half4(accent.rgb, 1.0) * half(light * strength * (0.4 + 0.6 * beat));\n    }`,\n})"
     },
     {
+     "name": "neri.ui.coverMotion",
+     "more": "{{脚本只交一张表，每一帧由应用来画，跟手、松手后的速度和中途换歌都接得上，脚本不用运行。前后两首的封面会提前备好。加上 always，按按钮和自动切歌时也这样过渡；想用手拖，再用 neri.gesture 接手封面的 drag。自己写时，键是封面离中间几张远，从 -2 到 2，中间的过程由应用用平滑的曲线连起来。0 是停着的样子，不能改。最多 16 个。|The script only hands over a table and the app draws every frame: it follows the finger, keeps its speed on release and stays in place when the song changes on the way. The script does not have to run. The covers of the songs on both sides are prepared in advance. With always, the buttons and songs changing on their own move like this too. For dragging, also take over drag on the cover with neri.gesture. In a table of your own the keys say how many covers away from the middle, from -2 to 2, and the app joins them with a smooth curve. 0 is the cover at rest and cannot be changed. At most 16.}}",
+     "code": "neri.ui.coverMotion('cube')\n\nneri.ui.coverMotion({\n  always: true,\n  damping: 0.8,\n  poses: {\n    0.6: { x: 0.7, y: -0.05, rotate: 6 },\n    1: { x: 1.2, y: 0.1, rotate: 14, scale: 0.9, alpha: 0 },\n  },\n})"
+    },
+    {
      "name": "neri.ui.icon",
      "more": "{{画布是 24×24，每套最多 64 层。不写 color 时颜色跟着主题走，深色浅色都看得清。选中和未选中可以各画一套。编辑器的图标面板可以直接挑现成的，也能把 SVG 文件转成这种写法。|The canvas is 24×24 with at most 64 layers. Without color it follows the theme and stays readable in light and dark. Selected and unselected can differ. The icon panel of the editor has ready-made ones and converts SVG files.}}",
      "code": "neri.ui.icon('nav.home', {\n  layers: [{ path: 'M3 11L12 3L21 11V21H3Z', stroke: 1.6 }],\n  selected: [{ path: 'M3 11L12 3L21 11V21H3Z' }],\n})"
