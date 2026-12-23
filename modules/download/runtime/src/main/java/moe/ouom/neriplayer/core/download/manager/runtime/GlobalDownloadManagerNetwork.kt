@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.core.player.download.network.DownloadNetworkRecoveryMonitor
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
@@ -61,7 +62,8 @@ internal suspend fun captureNetworkPolicyBatchIdentities(
     context: Context,
     stableKeys: Collection<String>
 ): List<MobileDataDownloadBatchIdentity> {
-    val keys = stableKeys.map(String::trim).filter(String::isNotBlank).toSet()
+    // 自动下载的歌曲可能还记在用户旧批次的名单里，不能由它把整个旧批次带进确认
+    val keys = stableKeys.map(String::trim).filter(String::isNotBlank).toSet() - wifiOnlySongKeys(context)
     if (keys.isEmpty()) return emptyList()
     return try {
         DownloadExecutionRoomStore.findOpenBatchIdentitiesForStableKeys(
@@ -110,6 +112,18 @@ internal suspend fun durableNetworkPolicyBySongKey(
             error
         )
         emptyMap()
+    }
+}
+
+private suspend fun wifiOnlySongKeys(context: Context): Set<String> {
+    return try {
+        NeriUserDataDatabase.getInstance(context).downloadOperationDao()
+            .findWifiOnlyStableKeys(NETWORK_POLICY_OPERATION_STATES).toSet()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "读取自动下载歌曲失败，仍计入移动网络确认: error=${error.message}", error)
+        emptySet()
     }
 }
 
@@ -343,7 +357,8 @@ internal class DownloadNetworkPolicy(
             durableSongKeys = durableSongKeys,
             policyBoundSongKeys = policyBoundSongKeys,
             affectedSongKeys = affectedSongKeys,
-            batchIdentities = batchIdentities
+            batchIdentities = batchIdentities,
+            wifiOnlySongKeys = wifiOnlySongKeys(appContext)
         )
     }
 

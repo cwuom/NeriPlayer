@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">전체 기간</string>
+    <plurals name="stats_recent_days">
+        <item quantity="other">최근 %1$d일</item>
+    </plurals>
+    <string name="stats_custom_dates">날짜 선택</string>
+    <string name="stats_previous_period">이전 기간</string>
+    <string name="stats_next_period">다음 기간</string>
+    <string name="stats_overview_tab">개요</string>
+    <string name="stats_tracks_tab">곡 순위</string>
+    <string name="stats_top_duration">청취 시간 순위</string>
+    <string name="stats_recent_counts">최근 재생한 곡의 재생 횟수</string>
+    <string name="stats_first_counts">가장 먼저 재생한 곡의 재생 횟수</string>
+    <string name="stats_jump_to_date">날짜로 이동</string>
+    <string name="stats_date_start">시작 날짜</string>
+    <string name="stats_date_end">종료 날짜</string>
+    <string name="stats_date_single">날짜</string>
+    <string name="stats_date_choose">날짜 선택</string>
+    <string name="stats_date_keyboard">날짜 입력</string>
+    <string name="stats_date_calendar">캘린더 열기</string>
+    <string name="stats_date_previous_month">이전 달</string>
+    <string name="stats_date_next_month">다음 달</string>
+    <string name="stats_date_format_example">예: %1$s</string>
+    <string name="stats_date_invalid">잘못된 날짜</string>
+    <string name="stats_date_too_early">%1$s 이후 날짜를 선택하세요</string>
+    <string name="stats_date_future">미래 날짜는 선택할 수 없습니다</string>
+    <string name="stats_date_reversed">종료 날짜는 시작 날짜 이후여야 합니다</string>
+    <string name="stats_date_missing_start">시작 날짜를 먼저 입력하세요</string>
+</resources>

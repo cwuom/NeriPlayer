@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Synchroniser les paroles mot à mot</string>
+    <string name="settings_lyric_word_alignment_desc">Écoute le titre sur l’appareil et cale chaque mot. Modèle téléchargé une fois. Le streaming consomme un peu plus de données.</string>
+    <string name="settings_lyric_always_calibrate">Toujours calibrer le calage mot à mot</string>
+    <string name="settings_lyric_always_calibrate_desc">Vérifie aussi les paroles déjà calées mot à mot. Un décalage régulier déplace les lignes, un décalage irrégulier recale chaque mot.</string>
+    <string name="lyric_word_alignment_ready">Les titres sans calage mot à mot sont traités à la lecture</string>
+    <string name="lyric_word_alignment_ready_always">Les titres sont calibrés à la lecture</string>
+    <string name="lyric_word_alignment_waiting">Démarre une fois le titre chargé</string>
+    <string name="lyric_word_alignment_listening">Écoute du titre %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Chargement du titre</string>
+    <string name="lyric_word_alignment_done">%1$d lignes calées sur %2$d</string>
+    <string name="lyric_word_alignment_native">Ces paroles sont déjà calées mot à mot</string>
+    <string name="lyric_word_alignment_no_lyrics">Ce titre n’a pas de paroles</string>
+    <string name="lyric_word_alignment_no_match">Les paroles ne correspondent pas à l’enregistrement</string>
+    <string name="lyric_word_alignment_language">Fonctionne en chinois, anglais et japonais</string>
+    <string name="lyric_word_alignment_failed">Audio illisible. Paroles inchangées.</string>
+    <string name="lyric_word_alignment_device">Non pris en charge sur cet appareil</string>
+    <string name="lyric_word_alignment_not_published">Modèle pas encore disponible. Vous pouvez l’importer d’un fichier.</string>
+    <string name="lyric_word_alignment_installed">Le modèle installé occupe toujours de l’espace</string>
+    <string name="lyric_word_alignment_recalibrate">Recaler sur le chant</string>
+    <string name="lyric_word_alignment_restore">Utiliser l’original</string>
+    <string name="lyric_word_alignment_recalibrated">Calé sur le chant. %1$d lignes sur %2$d mises à jour.</string>
+    <string name="lyric_word_alignment_shifted">Décalées pour suivre le chant. Le calage mot à mot n’a pas changé.</string>
+    <string name="lyric_offset_calibrate">Calibrer</string>
+    <string name="lyric_offset_calibrate_desc">Écoute le titre et y cale les paroles</string>
+    <string name="lyric_offset_calibrate_model">Le modèle d’écoute doit d’abord être téléchargé</string>
+    <string name="lyric_offset_calibrated">Calé sur le chant</string>
+    <string name="lyric_offset_uneven">Un seul décalage ne suffit pas. Essayez les paroles mot à mot ci-dessus.</string>
+    <string name="lyric_offset_no_match">Paroles sans rapport avec l’enregistrement. Rien n’a changé.</string>
+    <string name="lyric_offset_failed">Audio illisible, rien n’a changé</string>
+</resources>

@@ -175,7 +175,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "app_update_check_enabled" -> g(Icons.Rounded.SystemUpdate, Green)
     "app_update_channel" -> g(Icons.Rounded.Layers, Indigo)
     "app_update_delta_enabled" -> g(Icons.Rounded.Compress, Teal)
-    "internationalization_enabled", "internationalization" -> g(Icons.Rounded.Language, Teal)
+    "internationalization_enabled", "content_region" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)
     "youtube_enabled" -> g(Icons.Rounded.SmartDisplay, Red)
     "bili_skip_segment_prompt_enabled" -> g(Icons.Rounded.FastForward, Pink)
@@ -295,6 +295,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     // network, downloads & storage
     "bypass_proxy" -> g(Icons.Rounded.VpnKeyOff, Graphite)
     "download_follow_playback_audio_quality" -> g(Icons.Rounded.Link, Green)
+    "auto_download_favorites_enabled" -> g(Icons.Rounded.Favorite, Red)
     "download_metadata_post_processing_enabled" -> g(Icons.Rounded.LocalOffer, Orange)
     "standardized_lyric_embedding_enabled" -> g(Icons.Rounded.Lyrics, Violet)
     "download_parallelism" -> g(Icons.Rounded.DynamicFeed, Blue)

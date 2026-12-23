@@ -21,6 +21,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.DownloadOperationState
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 private const val TAG = "DownloadExecutionRoomStore"
 
@@ -84,6 +86,7 @@ internal class DownloadExecutionRoomWriteStore(
                         ?.stateBits?.and(DownloadBatchState.USER_MOBILE_ALLOWED) == DownloadBatchState.USER_MOBILE_ALLOWED
                 }
             } == true
+            val wifiOnly = !effectiveUserInitiated && (request.wifiOnly || existingRequest?.wifiOnly == true)
             val requestWithMonotonicIntent = request.copy(
                 // 迟到的排队快照不能撤销执行器已经绑定的代次
                 attemptId = maxOf(request.attemptId ?: 0L, existingRequest?.attemptId ?: 0L)
@@ -91,7 +94,8 @@ internal class DownloadExecutionRoomWriteStore(
                 userInitiated = effectiveUserInitiated,
                 requiresFreshTransfer = request.requiresFreshTransfer ||
                     existingRequest?.requiresFreshTransfer == true,
-                requiresWifiNetwork = request.requiresWifiNetwork && !batchAllowsMobile
+                requiresWifiNetwork = wifiOnly || (request.requiresWifiNetwork && !batchAllowsMobile),
+                wifiOnly = wifiOnly
             )
             val persistedRequest = when {
                 restartForNewAttempt -> requestWithMonotonicIntent.copy(
@@ -145,6 +149,40 @@ internal class DownloadExecutionRoomWriteStore(
                 updatedAtMs = payloadUpdatedAtMs
             )
         }
+        networkPolicyCache.putPersisted(request.operationId, persistedNetworkPolicy)
+    }
+
+    /**
+     * 停掉的任务交给自动下载：改回仅 WIFI，并脱离原批次
+     *
+     * 流量许可记在批次上，任务还属于批次的话，下一次写入又会变回允许流量
+     * 批次成员不改：成员按 operationId 等这首歌完成，标成取消反而会挡住它的收尾
+     */
+    internal suspend fun releaseStoppedOperationToWifiImpl(
+        context: Context,
+        request: DownloadExecutionRequest,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    ) {
+        val wifiRequest = request.copy(
+            requiresWifiNetwork = true,
+            wifiOnly = true,
+            userInitiated = false,
+            batchId = null,
+            batchGeneration = null
+        )
+        val persistedNetworkPolicy = database.withTransaction {
+            val dao = database.downloadOperationDao()
+            val header = dao.findHeader(request.operationId) ?: return@withTransaction null
+            val updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
+            val released = dao.leaveBatch(
+                operationId = request.operationId,
+                states = listOf("STOPPED"),
+                sourceHintJson = requestToJson(wifiRequest).toString(),
+                updatedAtMs = updatedAtMs
+            )
+            if (released == 0) return@withTransaction null
+            DownloadExecutionNetworkPolicyCache.CachedNetworkPolicy(requiresWifiNetwork = true, updatedAtMs = updatedAtMs)
+        } ?: return
         networkPolicyCache.putPersisted(request.operationId, persistedNetworkPolicy)
     }
 
@@ -601,6 +639,7 @@ internal class DownloadExecutionRoomWriteStore(
         context: Context,
         operationId: String,
         stableKey: String,
+        requiresWifiNetwork: Boolean?,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): DownloadExecutionRequest? {
         val normalizedOperationId = operationId.trim().takeIf(String::isNotBlank) ?: return null
@@ -628,21 +667,53 @@ internal class DownloadExecutionRoomWriteStore(
                 return@withTransaction null
             }
             if (request.userInitiated) return@withTransaction request
-            val promoted = request.copy(userInitiated = true)
-            if (
-                dao.updateRequestPayload(
-                    operationId = normalizedOperationId,
-                    stableKey = normalizedKey,
-                    sourceHintJson = requestToJson(promoted).toString(),
-                    updatedAtMs = nextPayloadUpdatedAt(
-                        previousUpdatedAtMs = header.updatedAtMs
-                    )
-                ) <= 0
-            ) {
-                return@withTransaction null
+            val updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
+            if (request.wifiOnly) {
+                return@withTransaction takeOverWifiOnlyRequest(
+                    context, dao, header, request, requiresWifiNetwork, updatedAtMs
+                )
             }
-            promoted
+            val promoted = request.copy(userInitiated = true)
+            dao.updateRequestPayload(
+                operationId = normalizedOperationId,
+                stableKey = normalizedKey,
+                sourceHintJson = requestToJson(promoted).toString(),
+                updatedAtMs = updatedAtMs
+            ).takeIf { it > 0 }?.let { promoted }
         }
+    }
+
+    /**
+     * 自动下载的 WIFI 限制不是用户选的，用户接手时按这次下载确认过的网络重新决定
+     *
+     * 还没开始的任务要离开恢复批次：批次在等网络时，里面的任务都不会被选中
+     */
+    private suspend fun takeOverWifiOnlyRequest(
+        context: Context,
+        dao: DownloadOperationDao,
+        header: DownloadOperationHeaderRow,
+        request: DownloadExecutionRequest,
+        requiresWifiNetwork: Boolean?,
+        updatedAtMs: Long
+    ): DownloadExecutionRequest? {
+        val leavesBatch = header.state in REUSABLE_OPERATION_STATES
+        val taken = request.copy(
+            userInitiated = true,
+            wifiOnly = false,
+            requiresWifiNetwork = requiresWifiNetwork
+                ?: context.currentDownloadNetworkTypeOrNull().let { it == null || it == TrafficNetworkType.WIFI },
+            batchId = request.batchId.takeUnless { leavesBatch },
+            batchGeneration = request.batchGeneration.takeUnless { leavesBatch }
+        )
+        val payload = requestToJson(taken).toString()
+        val updated = if (leavesBatch) {
+            dao.leaveBatch(request.operationId, REUSABLE_OPERATION_STATES, payload, updatedAtMs)
+        } else {
+            dao.updateRequestPayload(request.operationId, header.stableKey, payload, updatedAtMs)
+        }
+        if (updated <= 0) return null
+        networkPolicyCache.put(request.operationId, taken.requiresWifiNetwork, updatedAtMs)
+        return taken
     }
 
     internal suspend fun ensureAttemptIdImpl(

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="one">%d brano locale</item>
+        <item quantity="other">%d brani locali</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="one">%d selezionato</item>
+        <item quantity="other">%d selezionati</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="one">Scrivi %d brano</item>
+        <item quantity="other">Scrivi %d brani</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="one">Scrivere %d brano?</item>
+        <item quantity="other">Scrivere %d brani?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="one">%d brano scritto</item>
+        <item quantity="other">%d brani scritti</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="one">Nessun accesso alla cartella di %d brano: le immagini di copertina non si possono leggere</item>
+        <item quantity="other">Nessun accesso alle cartelle di %d brani: le immagini di copertina non si possono leggere</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="one">%d non riuscito</item>
+        <item quantity="other">%d non riusciti</item>
+    </plurals>
+</resources>

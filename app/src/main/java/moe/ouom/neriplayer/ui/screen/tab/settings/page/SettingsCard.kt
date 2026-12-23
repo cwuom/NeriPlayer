@@ -172,7 +172,10 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     ),
 
     DownloadQuality(Downloads, "download_follow_playback_audio_quality"),
-    DownloadTasks(Downloads, "download_metadata_post_processing_enabled", "download_parallelism"),
+    DownloadTasks(
+        Downloads,
+        "auto_download_favorites_enabled", "download_metadata_post_processing_enabled", "download_parallelism"
+    ),
     DownloadFolder(Downloads, "download_directory_uri", "download_file_name_template"),
 
     StorageLimit(Storage, "max_cache_size_bytes"),
@@ -189,7 +192,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     LanguageBasics(
         Language,
-        "manual:language", "manual:internationalization", "youtube_enabled",
+        "manual:language", "manual:content_region", "youtube_enabled",
         "manual:youtube_content_language", "manual:youtube_content_country"
     ),
     LanguageDiscovery(Language, "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos"),

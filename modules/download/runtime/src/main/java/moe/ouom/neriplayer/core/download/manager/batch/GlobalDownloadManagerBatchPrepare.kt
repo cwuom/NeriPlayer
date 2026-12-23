@@ -274,7 +274,8 @@ internal class DownloadBatchStartup(
             context = selection.appContext,
             requests = reusedRequests,
             admissionTicket = admissionTicket,
-            userInitiated = selection.userInitiated
+            userInitiated = selection.userInitiated,
+            requiresWifiNetwork = preflight.requiresWifiNetwork
         )
         if (selection.requestedSongs.isEmpty()) {
             selection.logStartupPhase("preflight_done", 0)
@@ -518,7 +519,8 @@ internal class DownloadBatchStartup(
                 inFlightOperationsBySongKey[songKey]
                     ?.takeIf { request -> request.song.stableKey() == songKey }
             },
-            userInitiated = selection.userInitiated
+            userInitiated = selection.userInitiated,
+            requiresWifiNetwork = preflight.requiresWifiNetwork
         )
         val inFlightOperationSongKeys = inFlightOperationRequests
             .mapTo(linkedSetOf()) { request -> request.song.stableKey() }
@@ -600,7 +602,8 @@ internal class DownloadBatchStartup(
                     postClearInFlightOperationsBySongKey[songKey]
                         ?.takeIf { request -> request.song.stableKey() == songKey }
                 },
-                userInitiated = selection.userInitiated
+                userInitiated = selection.userInitiated,
+                requiresWifiNetwork = preflight.requiresWifiNetwork
             )
         DownloadExecutionRoomStore.attachBatchIdentity(
             context = selection.appContext,

@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 @Composable
 internal fun SettingsDownloadTasksContent(onNavigateToDownloadManager: () -> Unit) {
     DownloadManagerRow(onNavigateToDownloadManager)
+    AutoDownloadFavoritesSetting()
     AutoSettingSpecSwitchItem(setting = AutoSettingsSchema.download.downloadMetadataPostProcessingEnabled)
     AutoSettingSpecSwitchItem(setting = AutoSettingsSchema.download.standardizedLyricEmbeddingEnabled)
     DownloadParallelismSettingItem()

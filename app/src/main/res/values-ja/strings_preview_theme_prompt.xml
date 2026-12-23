@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">プレビュー版テーマを試しますか？</string>
+    <string name="preview_theme_prompt_message">よりシンプルな新デザインを試せます。「設定」→「テーマと表示」でいつでも戻せます。</string>
+    <string name="preview_theme_prompt_enable">今すぐ有効にする</string>
+    <string name="preview_theme_prompt_decline">後で</string>
+    <string name="preview_theme_prompt_save_failed">選択を保存できません。もう一度お試しください。</string>
+</resources>

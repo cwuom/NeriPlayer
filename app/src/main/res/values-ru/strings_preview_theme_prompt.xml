@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Попробовать новую тему?</string>
+    <string name="preview_theme_prompt_message">Новый вид с простыми макетами. Вернуть прежний можно в Настройки → Тема и экран.</string>
+    <string name="preview_theme_prompt_enable">Включить</string>
+    <string name="preview_theme_prompt_decline">Не сейчас</string>
+    <string name="preview_theme_prompt_save_failed">Не удалось сохранить выбор. Повторите.</string>
+</resources>

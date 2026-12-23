@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Đăng nhập Bilibili qua web</string>
+    <string name="bili_qr_login">Đăng nhập Bilibili bằng QR</string>
+    <string name="bili_qr_login_title">Kết nối tài khoản Bilibili</string>
+    <string name="bili_qr_login_subtitle">Quét bằng ứng dụng Bilibili rồi quay lại đây</string>
+    <string name="bili_qr_login_loading">Đang tạo mã QR…</string>
+    <string name="bili_qr_login_waiting">Quét bằng ứng dụng Bilibili</string>
+    <string name="bili_qr_login_scanned">Đã quét. Xác nhận đăng nhập trên điện thoại</string>
+    <string name="bili_qr_login_expired">Mã QR đã hết hạn. Hãy làm mới</string>
+    <string name="bili_qr_login_failed">Đăng nhập Bilibili bằng QR thất bại: %1$s</string>
+    <string name="bili_qr_login_retry">Làm mới mã QR</string>
+    <string name="bili_qr_login_web_fallback">Đăng nhập qua web dự phòng</string>
+    <string name="bili_qr_login_cookie_incomplete">Đăng nhập chưa hoàn tất. Hãy thử lại.</string>
+    <string name="bili_qr_login_hint">Mã do Bilibili cấp. Xác nhận là đăng nhập ngay.</string>
+    <string name="bili_loading_favorites">Đang tải mục yêu thích…</string>
+    <string name="bili_loading_watch_later">Đang tải Xem sau…</string>
+    <string name="bili_watch_later_account_changed">Tài khoản Bilibili đã đổi. Mở lại Xem sau.</string>
+    <string name="bili_favorites_incomplete">Một số mục yêu thích chưa tải. Hãy làm mới sau.</string>
+    <string name="bili_get_parts_failed">Không lấy được các phần</string>
+    <string name="bili_cc_subtitle_manage">Phụ đề CC</string>
+    <string name="bili_cc_subtitle_auto">Tự động (ưu tiên tiếng Trung)</string>
+    <string name="bili_cc_subtitle_auto_desc">Tự chọn phụ đề do video cung cấp</string>
+    <string name="bili_cc_subtitle_ai_badge">Phụ đề AI</string>
+    <string name="bili_cc_subtitle_current">Hiện tại: %1$s</string>
+    <string name="bili_cc_subtitle_empty">Video này không có phụ đề CC</string>
+    <string name="bili_cc_subtitle_login_required">Đăng nhập Bilibili để đọc phụ đề CC</string>
+    <string name="bili_cc_subtitle_load_failed">Không đọc được các phụ đề</string>
+    <string name="bili_cc_subtitle_language_dialog_title">Chọn phụ đề CC mặc định</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">Tiếng Trung (giản thể)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">Tiếng Trung (phồn thể)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">Tiếng Trung (tạo tự động)</string>
+    <string name="bili_cc_subtitle_lang_en">Tiếng Anh</string>
+    <string name="bili_cc_subtitle_lang_ja">Tiếng Nhật</string>
+    <string name="bili_cc_subtitle_lang_ko">Tiếng Hàn</string>
+    <string name="settings_bili_cc_subtitle_group">Phụ đề CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">Đã bật · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">Đã tắt</string>
+    <string name="bili_cc_subtitle_off">Tắt phụ đề CC</string>
+    <string name="bili_cc_subtitle_off_desc">Không dùng phụ đề video làm lời bài hát</string>
+    <string name="bili_cc_subtitle_ai_fallback">Dự phòng bằng phụ đề AI</string>
+</resources>

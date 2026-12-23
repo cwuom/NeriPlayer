@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Lời từ phụ đề CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Dùng phụ đề video làm lời. Cần đăng nhập Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Phụ đề CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Cũng có thể đổi trong Tùy chọn khác</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Dự phòng bằng phụ đề AI</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Dùng phụ đề tạo tự động khi không có phụ đề khác</string>
+</resources>

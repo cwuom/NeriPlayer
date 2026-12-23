@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">アプリのアップデート</string>
+    <string name="settings_app_update_desc">自動確認、チャンネル、差分更新</string>
+    <string name="settings_app_update_check">自動で確認</string>
+    <string name="settings_app_update_check_desc">起動時に新しい版を確認します</string>
+    <string name="settings_app_update_channel">更新チャンネル</string>
+    <string name="settings_app_update_channel_desc">受け取るビルド</string>
+    <string name="settings_app_update_delta">差分アップデート</string>
+    <string name="settings_app_update_delta_desc">変更分のみダウンロードします</string>
+</resources>

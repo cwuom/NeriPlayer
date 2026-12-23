@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.scheduling.deadline.DownloadRetryDeadlineWakeCoordinator
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
+import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadPumpSelectionMetrics
@@ -97,6 +98,7 @@ internal class DownloadExecutionPumpSelection(
                     limit = pumpQueryLimit
                 )
                 roomQueryNs += (System.nanoTime() - queryStartedNs).coerceAtLeast(0L)
+                if (page.waitsForWifi) WifiBoundDownloadWakeWorker.scheduleAll(context)
                 pagesRead++
                 rowsRead += page.requests.size
                 pendingRequests.addAll(page.requests)

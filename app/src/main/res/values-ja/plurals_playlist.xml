@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="count_songs_format">
+        <item quantity="other">%d曲</item>
+    </plurals>
+    <plurals name="playlist_batch_export_confirm_message">
+        <item quantity="other">%1$d曲を「%2$s」に書き出しますか？</item>
+    </plurals>
+    <plurals name="playlist_batch_export_success">
+        <item quantity="other">%1$d曲を「%2$s」に書き出しました</item>
+    </plurals>
+</resources>

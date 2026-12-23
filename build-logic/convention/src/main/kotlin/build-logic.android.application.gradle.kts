@@ -11,6 +11,9 @@ extensions.findByType(ApplicationExtension::class)?.run {
     }
 
     androidResources {
-        localeFilters += setOf("zh", "en")
+        // 与 LanguageManager.Language 保持一致，第三方库只带这些语言
+        localeFilters += setOf(
+            "en", "zh", "b+zh+Hant", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "in", "vi", "th"
+        )
     }
 }

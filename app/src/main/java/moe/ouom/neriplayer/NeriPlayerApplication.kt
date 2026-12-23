@@ -26,8 +26,10 @@ package moe.ouom.neriplayer
 import android.app.Application
 import android.content.res.Configuration
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import java.io.IOException
 import okhttp3.OkHttp
 import moe.ouom.neriplayer.common.locale.DeviceLocale
+import moe.ouom.neriplayer.common.locale.DeviceRegion
 import android.os.Build
 import android.webkit.WebView
 import androidx.work.Configuration as WorkConfiguration
@@ -135,6 +137,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         DeviceLocale.refresh(this)
+        DeviceRegion.refresh(this)
         LanguageManager.applyLanguage(this, refreshPlatformLocales = true)
         if (AppProcessClassifier.isMainProcess(
                 currentProcessName = getProcessName(),
@@ -165,6 +168,14 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             NativeCrashHandler.init(this)
             AppContainer.initialize(this)
             AppContainer.startYouTubeRotationScheduling()
+            AppContainer.launchBackgroundIo {
+                try {
+                    AppContainer.settingsRepo.keepContentRegionAfterUpgrade()
+                } catch (error: IOException) {
+                    // 存储写不进去时下次启动再试
+                    NPLogger.w("NeriPlayerApplication", "保留升级前的地区失败", error)
+                }
+            }
             AppContainer.launchBackgroundIo {
                 val recoveredMetadataWrites = LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(
                     this@NeriPlayerApplication
@@ -231,6 +242,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
             // 初始化全局下载管理器
             GlobalDownloadManager.initialize(this)
+            AppContainer.launchBackgroundIo { AppContainer.favoriteAutoDownload.start() }
 
             // 初始化 LyriconManager, 如果用户启用了 Lyricon 功能
             if (readPlaybackPreferenceSnapshotSync(this).lyriconEnabled) {

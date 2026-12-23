@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.ui.region.contentRegionOf
 
 /** 引导页里能改的播放设置；进入引导页就开始读，翻到那一步时已经是存下来的值 */
 @Stable
@@ -42,6 +43,10 @@ internal class StartupPlaybackChoices private constructor(
 
     fun changeImmersive(enabled: Boolean) {
         scope.launch { repo.setNowPlayingImmersiveMode(enabled) }
+    }
+
+    fun changeRegion(international: Boolean) {
+        scope.launch { repo.setContentRegion(contentRegionOf(international)) }
     }
 
     fun changeSourceFallback(enabled: Boolean) {

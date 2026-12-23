@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">Inserisci un numero di 11 cifre</string>
+    <string name="auth_phone_invalid">Numero di telefono non valido</string>
+    <string name="auth_captcha_required">Inserisci il codice di verifica</string>
+    <string name="auth_captcha_sent">Codice di verifica inviato</string>
+    <string name="auth_captcha_send_failed">Impossibile inviare il codice: %1$s</string>
+    <string name="auth_login_failed">Accesso non riuscito: %1$s</string>
+    <string name="auth_login_retry">Prova un altro metodo di accesso</string>
+    <string name="auth_network_error">Connessione non riuscita. Controlla la rete e riprova.</string>
+    <string name="auth_password_required">Inserisci la password</string>
+    <string name="auth_netease_verify_unavailable">NetEase richiede un controllo extra. Usa l\'accesso con QR.</string>
+    <string name="auth_netease_risk_control">NetEase ha bloccato questa rete (%1$d). Disattiva proxy o VPN, usa una rete in Cina continentale o accedi con QR.</string>
+</resources>

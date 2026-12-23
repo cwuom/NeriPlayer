@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Sinkronkan lirik per kata</string>
+    <string name="settings_lyric_word_alignment_desc">Menyimak lagu di perangkat ini dan memberi waktu pada tiap kata. Model diunduh sekali. Lagu streaming memakai sedikit data tambahan.</string>
+    <string name="settings_lyric_always_calibrate">Selalu kalibrasi waktu per kata</string>
+    <string name="settings_lyric_always_calibrate_desc">Lirik yang sudah punya waktu per kata juga diperiksa. Selisih yang rata hanya menggeser baris, yang tidak rata mengatur ulang tiap kata.</string>
+    <string name="lyric_word_alignment_ready">Lagu tanpa waktu kata diproses saat diputar</string>
+    <string name="lyric_word_alignment_ready_always">Lagu dikalibrasi saat diputar</string>
+    <string name="lyric_word_alignment_waiting">Mulai setelah lagu dimuat</string>
+    <string name="lyric_word_alignment_listening">Menyimak lagu ini %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Memuat lagu</string>
+    <string name="lyric_word_alignment_done">%1$d dari %2$d baris cocok</string>
+    <string name="lyric_word_alignment_native">Lirik ini sudah punya waktu per kata</string>
+    <string name="lyric_word_alignment_no_lyrics">Lagu ini tidak punya lirik</string>
+    <string name="lyric_word_alignment_no_match">Lirik tidak cocok dengan rekaman ini</string>
+    <string name="lyric_word_alignment_language">Untuk lirik Mandarin, Inggris, dan Jepang</string>
+    <string name="lyric_word_alignment_failed">Tidak bisa membaca audio. Lirik tidak berubah.</string>
+    <string name="lyric_word_alignment_device">Tidak didukung di perangkat ini</string>
+    <string name="lyric_word_alignment_not_published">Model belum tersedia. Anda bisa mengimpornya dari file.</string>
+    <string name="lyric_word_alignment_installed">Model terpasang masih memakan ruang</string>
+    <string name="lyric_word_alignment_recalibrate">Kalibrasi ulang ke nyanyian</string>
+    <string name="lyric_word_alignment_restore">Pakai yang asli</string>
+    <string name="lyric_word_alignment_recalibrated">Disesuaikan dengan nyanyian. %1$d dari %2$d baris diperbarui.</string>
+    <string name="lyric_word_alignment_shifted">Digeser agar pas dengan nyanyian. Waktu per kata tidak berubah.</string>
+    <string name="lyric_offset_calibrate">Kalibrasi</string>
+    <string name="lyric_offset_calibrate_desc">Menyimak lagu dan mencocokkan lirik dengannya</string>
+    <string name="lyric_offset_calibrate_model">Model penyimak harus diunduh dulu</string>
+    <string name="lyric_offset_calibrated">Sinkron dengan nyanyian</string>
+    <string name="lyric_offset_uneven">Satu offset tidak cukup untuk lagu ini. Coba lirik per kata di atas.</string>
+    <string name="lyric_offset_no_match">Lirik tidak cocok dengan rekaman ini. Tidak ada yang berubah.</string>
+    <string name="lyric_offset_failed">Audio tidak bisa dibaca, jadi tidak ada yang berubah</string>
+</resources>

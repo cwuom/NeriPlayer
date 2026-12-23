@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">Все</string>
+    <string name="heartbeat_dislike_kind_song">Треки</string>
+    <string name="heartbeat_dislike_kind_artist">Исполнители</string>
+    <string name="heartbeat_dislike_kind_song_single">Трек</string>
+    <string name="heartbeat_dislike_kind_artist_single">Исполнитель</string>
+    <string name="heartbeat_dislike_overview_blocking">сейчас блокируется</string>
+    <string name="heartbeat_dislike_status_permanent">Навсегда</string>
+    <string name="heartbeat_dislike_status_count">По пропускам</string>
+    <string name="heartbeat_dislike_status_date">На срок</string>
+    <string name="heartbeat_dislike_status_expired">Истекли</string>
+    <string name="heartbeat_dislike_default_label">Для новых отметок</string>
+    <string name="heartbeat_dislike_default_hint">Для треков и исполнителей, отмеченных с этого момента</string>
+    <string name="heartbeat_dislike_template_permanent">Блокировать навсегда</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Трек или исполнитель</string>
+    <string name="heartbeat_dislike_sort">Сортировка</string>
+    <string name="heartbeat_dislike_sort_recent">Сначала новые</string>
+    <string name="heartbeat_dislike_sort_oldest">Сначала старые</string>
+    <string name="heartbeat_dislike_sort_name_asc">Название А–Я</string>
+    <string name="heartbeat_dislike_sort_name_desc">Название Я–А</string>
+    <string name="heartbeat_dislike_select">Выбрать</string>
+    <string name="heartbeat_dislike_select_all">Выбрать все</string>
+    <string name="heartbeat_dislike_deselect_all">Снять выбор</string>
+    <string name="heartbeat_dislike_exit_selection">Выйти из выбора</string>
+    <string name="heartbeat_dislike_batch_edit">Изменить правило</string>
+    <string name="heartbeat_dislike_remove">Убрать</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Режим «Сердцебиение» снова сможет их советовать.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Убрать</string>
+    <string name="heartbeat_dislike_cancel">Отмена</string>
+    <string name="heartbeat_dislike_empty_title">Пока пусто</string>
+    <string name="heartbeat_dislike_empty_hint">Во время игры откройте «Ещё» и нажмите «Не нравится этот трек» или «Не нравится этот исполнитель». «Сердцебиение» будет их пропускать.</string>
+    <string name="heartbeat_dislike_empty_filtered">Под фильтр ничего не подходит</string>
+    <string name="heartbeat_dislike_empty_query">По запросу «%1$s» ничего нет</string>
+    <string name="heartbeat_dislike_footer">Только для режима «Сердцебиение». Истёкшие удаляются через 2 дня.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Исполнитель · все его треки</string>
+    <string name="heartbeat_dislike_song_subtitle">Трек</string>
+    <string name="heartbeat_dislike_unknown_song">Трек %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Исполнитель %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Навсегда</string>
+    <string name="heartbeat_dislike_badge_expired">Истекли</string>
+    <string name="heartbeat_dislike_badge_days">Ещё %1$d дн.</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d дн.</string>
+    <string name="heartbeat_dislike_badge_count">Пропуски %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">Правило</string>
+    <string name="heartbeat_dislike_mode_permanent">Навсегда</string>
+    <string name="heartbeat_dislike_mode_temporary">На время</string>
+    <string name="heartbeat_dislike_count_title">Снять после пропусков</string>
+    <string name="heartbeat_dislike_days_title">Снять через несколько дней</string>
+    <string name="heartbeat_dislike_both_hint">Если включены оба, блок снимется по первому сработавшему.</string>
+    <string name="heartbeat_dislike_decrease">Уменьшить</string>
+    <string name="heartbeat_dislike_increase">Увеличить</string>
+    <string name="heartbeat_dislike_policy_reset_note">После сохранения счёт пропусков начнётся заново.</string>
+    <string name="heartbeat_dislike_save">Сохранить</string>
+    <string name="heartbeat_dislike_default_sheet_title">Для новых отметок</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Для всего, что вы отметите с этого момента</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">Счёт пропусков начнётся заново.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Заблокировано навсегда</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Режим «Сердцебиение» это не предложит.</string>
+    <string name="heartbeat_dislike_hero_count_title">Пропущено %1$d из %2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">Пропуски исчерпаны. В следующий раз прозвучит, и вы об этом узнаете.</string>
+    <string name="heartbeat_dislike_hero_date_body">Вернётся в ротацию после %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">Истекли</string>
+    <string name="heartbeat_dislike_hero_both_note">Блок снимет то, что сработает раньше.</string>
+    <string name="heartbeat_dislike_marked_at">Отмечено: %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Отмечено в прежней версии</string>
+    <string name="heartbeat_dislike_artist_picker_title">Какой исполнитель?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">«Сердцебиение» пропустит все треки этих исполнителей</string>
+    <string name="heartbeat_dislike_artist_picker_done">Готово</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="one">Пропустить %d раз</item>
+        <item quantity="few">Пропустить %d раза</item>
+        <item quantity="many">Пропустить %d раз</item>
+        <item quantity="other">Пропустить %d раза</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="one">Блок на %d день</item>
+        <item quantity="few">Блок на %d дня</item>
+        <item quantity="many">Блок на %d дней</item>
+        <item quantity="other">Блок на %d дня</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="one">Пропуск при рекомендации: %d раз</item>
+        <item quantity="few">Пропуск при рекомендации: %d раза</item>
+        <item quantity="many">Пропуск при рекомендации: %d раз</item>
+        <item quantity="other">Пропуск при рекомендации: %d раза</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="one">Блок на %d день, затем снова в ротации</item>
+        <item quantity="few">Блок на %d дня, затем снова в ротации</item>
+        <item quantity="many">Блок на %d дней, затем снова в ротации</item>
+        <item quantity="other">Блок на %d дня, затем снова в ротации</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="one">%d пропуск</item>
+        <item quantity="few">%d пропуска</item>
+        <item quantity="many">%d пропусков</item>
+        <item quantity="other">%d пропуска</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дня</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="one">Выбран %d</item>
+        <item quantity="few">Выбрано %d</item>
+        <item quantity="many">Выбрано %d</item>
+        <item quantity="other">Выбрано %d</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="one">Убрать %d элемент?</item>
+        <item quantity="few">Убрать %d элемента?</item>
+        <item quantity="many">Убрать %d элементов?</item>
+        <item quantity="other">Убрать %d элемента?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="one">Изменить правило для %d элемента</item>
+        <item quantity="few">Изменить правило для %d элементов</item>
+        <item quantity="many">Изменить правило для %d элементов</item>
+        <item quantity="other">Изменить правило для %d элемента</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="one">Применить к %d элементу</item>
+        <item quantity="few">Применить к %d элементам</item>
+        <item quantity="many">Применить к %d элементам</item>
+        <item quantity="other">Применить к %d элемента</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="one">Остался %d день</item>
+        <item quantity="few">Осталось %d дня</item>
+        <item quantity="many">Осталось %d дней</item>
+        <item quantity="other">Осталось %d дня</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="one">Вернётся в ротацию ещё через %d пропуск</item>
+        <item quantity="few">Вернётся в ротацию ещё через %d пропуска</item>
+        <item quantity="many">Вернётся в ротацию ещё через %d пропусков</item>
+        <item quantity="other">Вернётся в ротацию ещё через %d пропуска</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="one">«Сердцебиение» учитывает его как обычно. Удалится через %d день</item>
+        <item quantity="few">«Сердцебиение» учитывает его как обычно. Удалится через %d дня</item>
+        <item quantity="many">«Сердцебиение» учитывает его как обычно. Удалится через %d дней</item>
+        <item quantity="other">«Сердцебиение» учитывает его как обычно. Удалится через %d дня</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="one">%d элемент</item>
+        <item quantity="few">%d элемента</item>
+        <item quantity="many">%d элементов</item>
+        <item quantity="other">%d элемента</item>
+    </plurals>
+</resources>

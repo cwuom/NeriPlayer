@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">เพลงที่เลือก %d เพลงไม่ได้มาจาก NetEase จึงไม่ได้ซิงค์</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">เพลงที่เลือก %d เพลงไม่ได้มาจาก NetEase จึงซิงค์ไม่ได้</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">ซิงค์อีก %d เพลงที่เหลือไปยัง “%s” ใช่ไหม</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">เลือกแล้ว %d รายการ</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">เลือกแล้ว %d เพลง</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">ลบ %d เพลงใช่ไหม เลิกทำไม่ได้</item>
+    </plurals>
+</resources>

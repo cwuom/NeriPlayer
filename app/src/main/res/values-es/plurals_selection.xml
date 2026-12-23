@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="one">%d canción seleccionada no es de NetEase y no se sincronizó</item>
+        <item quantity="other">%d canciones seleccionadas no son de NetEase y no se sincronizaron</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="one">%d canción seleccionada no es de NetEase y no se puede sincronizar.</item>
+        <item quantity="other">%d canciones seleccionadas no son de NetEase y no se pueden sincronizar.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="one">¿Sincronizar la %d canción restante con “%s”?</item>
+        <item quantity="other">¿Sincronizar las %d canciones restantes con “%s”?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="one">%d seleccionado</item>
+        <item quantity="other">%d seleccionados</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="one">%d canción seleccionada</item>
+        <item quantity="other">%d canciones seleccionadas</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="one">¿Eliminar %d canción? No se puede deshacer.</item>
+        <item quantity="other">¿Eliminar %d canciones? No se puede deshacer.</item>
+    </plurals>
+</resources>

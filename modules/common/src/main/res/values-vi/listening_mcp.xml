@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP trong mạng nội bộ</string>
+    <string name="mcp_desc">Bật dịch vụ rồi dán prompt vào ứng dụng AI cùng mạng để hỏi về việc nghe nhạc của bạn.</string>
+    <string name="mcp_port">Cổng</string>
+    <string name="mcp_starting">Đang khởi động…</string>
+    <string name="mcp_running">MCP mạng nội bộ đang chạy</string>
+    <string name="mcp_start">Bật dịch vụ</string>
+    <string name="mcp_stop">Dừng dịch vụ</string>
+    <string name="mcp_copy_prompt">Sao chép prompt</string>
+    <string name="mcp_prompt">Kết nối đến dịch vụ MCP của NeriPlayer bằng Streamable HTTP.\nURL máy chủ: %1$s\nHeader yêu cầu: Authorization: Bearer %2$s\nGọi get_listening_stats cho khoảng thời gian tôi hỏi (với khoảng trượt, truyền số nguyên dương days, ví dụ days=14 cho 14 ngày gần nhất tính cả hôm nay) rồi tóm tắt thống kê nghe nhạc của tôi. Không đưa access token vào câu trả lời.</string>
+    <string name="mcp_reset">Đặt lại token</string>
+    <string name="mcp_reset_done">Đã đặt lại access token</string>
+    <string name="mcp_unavailable">Không có mạng nội bộ. Kiểm tra Wi-Fi hoặc điểm phát sóng.</string>
+    <string name="mcp_failed">Không bật được dịch vụ. Thử cổng khác.</string>
+    <string name="mcp_token_failed">Không đọc hoặc lưu được access token. Hãy thử lại.</string>
+    <string name="mcp_share">Chia sẻ qua MCP</string>
+</resources>

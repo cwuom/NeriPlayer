@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Sözleri kelime kelime eşitle</string>
+    <string name="settings_lyric_word_alignment_desc">Şarkıyı bu cihazda dinleyip her kelimeyi zamanlar. Model bir kez indirilir. İnternetten çalınan şarkılar biraz ek veri kullanır.</string>
+    <string name="settings_lyric_always_calibrate">Kelime zamanlamasını her zaman kalibre et</string>
+    <string name="settings_lyric_always_calibrate_desc">Kelime zamanlaması olan sözleri de denetler. Kayma eşitse satırları taşır, değilse her kelimeyi yeniden zamanlar.</string>
+    <string name="lyric_word_alignment_ready">Kelime zamanlaması olmayan şarkılar çalarken işlenir</string>
+    <string name="lyric_word_alignment_ready_always">Şarkılar çalarken kalibre edilir</string>
+    <string name="lyric_word_alignment_waiting">Şarkı yüklenince başlar</string>
+    <string name="lyric_word_alignment_listening">Şarkı dinleniyor %%%1$d</string>
+    <string name="lyric_word_alignment_reading">Şarkı yükleniyor</string>
+    <string name="lyric_word_alignment_done">%2$d satırdan %1$d tanesi eşleşti</string>
+    <string name="lyric_word_alignment_native">Bu sözlerde kelime zamanlaması zaten var</string>
+    <string name="lyric_word_alignment_no_lyrics">Bu şarkının sözü yok</string>
+    <string name="lyric_word_alignment_no_match">Sözler bu kayıtla uyuşmuyor</string>
+    <string name="lyric_word_alignment_language">Çince, İngilizce ve Japonca sözlerle çalışır</string>
+    <string name="lyric_word_alignment_failed">Ses okunamadı. Sözler değişmedi.</string>
+    <string name="lyric_word_alignment_device">Bu cihazda desteklenmiyor</string>
+    <string name="lyric_word_alignment_not_published">Model henüz mevcut değil. Dosyalardan içe aktarabilirsiniz.</string>
+    <string name="lyric_word_alignment_installed">Yüklü model hâlâ yer kaplıyor</string>
+    <string name="lyric_word_alignment_recalibrate">Söyleyişe göre yeniden ayarla</string>
+    <string name="lyric_word_alignment_restore">Özgün olanı kullan</string>
+    <string name="lyric_word_alignment_recalibrated">Söyleyişe uyduruldu. %2$d satırdan %1$d tanesi güncellendi.</string>
+    <string name="lyric_word_alignment_shifted">Söyleyişe uyacak şekilde kaydırıldı. Kelime zamanlaması aynı kaldı.</string>
+    <string name="lyric_offset_calibrate">Kalibre et</string>
+    <string name="lyric_offset_calibrate_desc">Şarkıyı dinleyip sözleri ona uydurur</string>
+    <string name="lyric_offset_calibrate_model">Önce dinleme modeli indirilmeli</string>
+    <string name="lyric_offset_calibrated">Vokalle senkronize</string>
+    <string name="lyric_offset_uneven">Tek kaydırma bu şarkıyı düzeltemez. Yukarıdaki kelime zamanlamalı sözleri deneyin.</string>
+    <string name="lyric_offset_no_match">Sözler bu kayıtla uyuşmuyor. Hiçbir şey değişmedi.</string>
+    <string name="lyric_offset_failed">Ses okunamadığı için hiçbir şey değişmedi</string>
+</resources>

@@ -97,7 +97,7 @@ internal fun SettingChoiceRow(
     )
 }
 
-/** Opens [page], which must be one that goes back to the page this row is on. */
+/** Opens [page]; Back from there returns to the page this row is on. */
 @Composable
 internal fun SettingPageLinkRow(page: SettingsPage) {
     val openPage = LocalSettingsPageNavigator.current ?: return

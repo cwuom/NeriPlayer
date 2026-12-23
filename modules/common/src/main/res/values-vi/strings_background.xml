@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Hình nền tùy chỉnh</string>
+    <string name="background_clear">Xóa</string>
+    <string name="background_blur">Độ mờ hình nền</string>
+    <string name="background_opacity">Độ trong hình nền</string>
+</resources>

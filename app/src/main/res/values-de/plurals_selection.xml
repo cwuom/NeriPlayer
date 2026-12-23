@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="one">%d ausgewählter Song ist nicht von NetEase und wurde nicht synchronisiert</item>
+        <item quantity="other">%d ausgewählte Songs sind nicht von NetEase und wurden nicht synchronisiert</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="one">%d ausgewählter Song ist nicht von NetEase und kann nicht synchronisiert werden.</item>
+        <item quantity="other">%d ausgewählte Songs sind nicht von NetEase und können nicht synchronisiert werden.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="one">Restlichen %d Song mit „%s“ synchronisieren?</item>
+        <item quantity="other">Restliche %d Songs mit „%s“ synchronisieren?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="one">%d ausgewählt</item>
+        <item quantity="other">%d ausgewählt</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="one">%d Song ausgewählt</item>
+        <item quantity="other">%d Songs ausgewählt</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="one">%d Song löschen? Das lässt sich nicht rückgängig machen.</item>
+        <item quantity="other">%d Songs löschen? Das lässt sich nicht rückgängig machen.</item>
+    </plurals>
+</resources>

@@ -68,15 +68,12 @@
     <string name="song_completion_finished_stopped">已停止保存</string>
     <string name="song_completion_notify_finished">歌曲信息补全完成：成功 %1$d 首，失败 %2$d 首</string>
     <plurals name="song_completion_save_count">
-        <item quantity="one">保存 %d 首</item>
         <item quantity="other">保存 %d 首</item>
     </plurals>
     <plurals name="song_completion_saved_count">
-        <item quantity="one">已补全 %d 首歌曲</item>
         <item quantity="other">已补全 %d 首歌曲</item>
     </plurals>
     <plurals name="song_completion_song_count">
-        <item quantity="one">%d 首歌曲</item>
         <item quantity="other">%d 首歌曲</item>
     </plurals>
 </resources>

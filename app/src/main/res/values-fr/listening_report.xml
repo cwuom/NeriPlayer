@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Générer le bilan d’écoute</string>
+    <string name="report_month">Bilan d’écoute mensuel</string>
+    <string name="report_year">Bilan d’écoute annuel</string>
+    <string name="report_period">Du %1$s au %2$s</string>
+    <string name="report_summary">Vous avez écouté %1$s : %2$s, %3$s et %4$s.</string>
+    <string name="report_favorite">Votre titre le plus écouté : %1$s.</string>
+    <string name="report_tracks">Titres par temps d’écoute</string>
+    <string name="report_artists">Artistes par temps d’écoute</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Les totaux incluent d’anciennes données sans date, pas les jours d’activité.</string>
+    <string name="report_summary_without_days">Vous avez écouté %1$s : %2$s et %3$s.</string>
+    <string name="report_at_least">au moins %1$s</string>
+    <string name="report_old">D’anciennes données sans date ne sont pas comptées ici.</string>
+    <string name="report_export">Exporter en Markdown</string>
+    <string name="report_saved">Bilan enregistré</string>
+    <string name="report_save_failed">Impossible d’enregistrer le bilan. Réessayez.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d jour d’activité</item>
+        <item quantity="other">%d jours d’activité</item>
+    </plurals>
+    <string name="report_day">Bilan d’écoute du jour</string>
+    <string name="report_week">Bilan d’écoute hebdomadaire</string>
+    <string name="report_range">Bilan d’écoute</string>
+    <string name="report_all">Bilan d’écoute global</string>
+    <string name="stats_custom_days">Nombre de jours personnalisé</string>
+    <string name="stats_days_count">Nombre de jours (1–%1$d)</string>
+    <string name="report_active_day_average">Moyenne par jour d’activité : %1$s</string>
+    <string name="report_play_average">Moyenne par lecture : %1$s</string>
+    <string name="report_peak_weekdays">Jours de pointe : %1$s</string>
+    <string name="report_active_day_average_partial">Moyenne par jour d’activité connu : %1$s</string>
+    <string name="report_peak_weekdays_partial">Jours de pointe (écoutes datées) : %1$s</string>
+    <string name="report_peak_hours">Heures de pointe : %1$s</string>
+    <string name="report_peak_hours_partial">Heures de pointe (écoutes horodatées) : %1$s</string>
+    <string name="report_first_track_listen">Première écoute enregistrée d’un titre correspondant : %1$s</string>
+</resources>

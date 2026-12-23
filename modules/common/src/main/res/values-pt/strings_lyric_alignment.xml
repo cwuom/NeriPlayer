@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Sincronizar letra palavra por palavra</string>
+    <string name="settings_lyric_word_alignment_desc">Ouve a música no aparelho e marca o tempo de cada palavra. O modelo é baixado uma vez. Músicas online usam um pouco mais de dados.</string>
+    <string name="settings_lyric_always_calibrate">Sempre calibrar o tempo por palavra</string>
+    <string name="settings_lyric_always_calibrate_desc">Também verifica letras que já têm tempo por palavra. Se a diferença for uniforme, só move as linhas. Se não for, marca cada palavra de novo.</string>
+    <string name="lyric_word_alignment_ready">Músicas sem tempo por palavra são tratadas ao tocar</string>
+    <string name="lyric_word_alignment_ready_always">As músicas são calibradas ao tocar</string>
+    <string name="lyric_word_alignment_waiting">Começa quando a música carregar</string>
+    <string name="lyric_word_alignment_listening">Ouvindo a música %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Carregando a música</string>
+    <string name="lyric_word_alignment_done">%1$d de %2$d linhas sincronizadas</string>
+    <string name="lyric_word_alignment_native">Esta letra já tem tempo por palavra</string>
+    <string name="lyric_word_alignment_no_lyrics">Esta música não tem letra</string>
+    <string name="lyric_word_alignment_no_match">A letra não bate com esta gravação</string>
+    <string name="lyric_word_alignment_language">Funciona com letras em chinês, inglês e japonês</string>
+    <string name="lyric_word_alignment_failed">Falha ao ler o áudio. A letra não mudou.</string>
+    <string name="lyric_word_alignment_device">Sem suporte neste aparelho</string>
+    <string name="lyric_word_alignment_not_published">O modelo ainda não está disponível. Você pode importá-lo de arquivos.</string>
+    <string name="lyric_word_alignment_installed">O modelo instalado ainda ocupa espaço</string>
+    <string name="lyric_word_alignment_recalibrate">Recalibrar pelo canto</string>
+    <string name="lyric_word_alignment_restore">Usar a original</string>
+    <string name="lyric_word_alignment_recalibrated">Ajustada ao canto. %1$d de %2$d linhas atualizadas.</string>
+    <string name="lyric_word_alignment_shifted">Deslocada para combinar com o canto. O tempo por palavra não mudou.</string>
+    <string name="lyric_offset_calibrate">Calibrar</string>
+    <string name="lyric_offset_calibrate_desc">Ouve a música e ajusta a letra a ela</string>
+    <string name="lyric_offset_calibrate_model">É preciso baixar o modelo de escuta primeiro</string>
+    <string name="lyric_offset_calibrated">Em sincronia com o canto</string>
+    <string name="lyric_offset_uneven">Um só ajuste não resolve esta música. Tente a letra palavra por palavra acima.</string>
+    <string name="lyric_offset_no_match">A letra não bate com esta gravação. Nada mudou.</string>
+    <string name="lyric_offset_failed">Falha ao ler o áudio; nada foi alterado</string>
+</resources>

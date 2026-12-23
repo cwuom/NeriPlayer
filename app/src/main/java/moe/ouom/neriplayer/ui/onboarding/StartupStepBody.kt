@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 
 /** 每一步可以操作的部分；[sceneActive] 为假时页面还在切换，先不联网也不播放动画 */
 @Composable
@@ -75,9 +76,12 @@ private fun MotionBody(state: StartupOnboardingState) {
 
 @Composable
 private fun PlatformsBody(state: StartupOnboardingState, sceneActive: Boolean) {
+    val international = rememberIsInternational()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        state.session?.let { StartupPlatformsStepBody(it, isActive = sceneActive) }
-        StartupPlaybackSourceContent(
+        StartupRegionPicker(international, state.playback::changeRegion)
+        state.session?.let { StartupPlatformsStepBody(it, isActive = sceneActive, international = international) }
+        // 换源只影响网易云歌曲，海外用户多半用不到，需要时在设置里开
+        if (!international) StartupPlaybackSourceContent(
             autoSourceSwitchEnabled = state.playback.switchesSource,
             localSourceFallbackEnabled = state.playback.fallsBackToLocal,
             onSetFallbackEnabled = state.playback::changeSourceFallback
@@ -168,10 +172,5 @@ internal fun startupChoiceSummaries(state: StartupOnboardingState): List<Startup
 }
 
 @Composable
-private fun startupLanguageShortLabel(language: LanguageManager.Language): String = stringResource(
-    when (language) {
-        LanguageManager.Language.CHINESE -> AppR.string.onboarding_language_short_zh
-        LanguageManager.Language.ENGLISH -> AppR.string.onboarding_language_short_en
-        LanguageManager.Language.SYSTEM -> AppR.string.onboarding_language_short_system
-    }
-)
+private fun startupLanguageShortLabel(language: LanguageManager.Language): String =
+    language.nativeName.ifEmpty { stringResource(AppR.string.onboarding_language_short_system) }
