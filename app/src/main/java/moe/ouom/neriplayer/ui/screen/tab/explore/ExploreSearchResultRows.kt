@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -648,36 +649,30 @@ internal data class BiliTitleSegment(
 )
 
 internal fun parseBiliTitleSegments(titleHtml: String, fallback: String): List<BiliTitleSegment> {
-    if (titleHtml.isBlank()) {
-        return listOf(BiliTitleSegment(fallback, highlighted = false))
-    }
+    if (titleHtml.isBlank()) return fallbackBiliTitleSegments(fallback)
     val segments = mutableListOf<BiliTitleSegment>()
     var cursor = 0
     for (match in BILI_EM_TAG_REGEX.findAll(titleHtml)) {
-        if (match.range.first > cursor) {
-            val plain = decodeBiliHtmlEntities(
-                titleHtml.substring(cursor, match.range.first).replace(BILI_ANY_EM_TAG_REGEX, "")
-            )
-            if (plain.isNotEmpty()) segments += BiliTitleSegment(plain, highlighted = false)
-        }
-        val highlighted = decodeBiliHtmlEntities(
-            match.groupValues[1].replace(BILI_ANY_EM_TAG_REGEX, "")
-        )
-        if (highlighted.isNotEmpty()) segments += BiliTitleSegment(highlighted, highlighted = true)
+        appendBiliTitleSegment(segments, titleHtml.substring(cursor, match.range.first), highlighted = false)
+        appendBiliTitleSegment(segments, match.groupValues[1], highlighted = true)
         cursor = match.range.last + 1
     }
-    if (cursor < titleHtml.length) {
-        val tail = decodeBiliHtmlEntities(
-            titleHtml.substring(cursor).replace(BILI_ANY_EM_TAG_REGEX, "")
-        )
-        if (tail.isNotEmpty()) segments += BiliTitleSegment(tail, highlighted = false)
-    }
-    return if (segments.isEmpty() || segments.all { it.text.isBlank() }) {
-        listOf(BiliTitleSegment(fallback, highlighted = false))
-    } else {
-        segments
-    }
+    appendBiliTitleSegment(segments, titleHtml.substring(cursor), highlighted = false)
+    return segments.takeIf { parsed -> parsed.any { it.text.isNotBlank() } }
+        ?: fallbackBiliTitleSegments(fallback)
 }
+
+private fun appendBiliTitleSegment(
+    segments: MutableList<BiliTitleSegment>,
+    raw: String,
+    highlighted: Boolean
+) {
+    val text = decodeBiliHtmlEntities(raw.replace(BILI_ANY_EM_TAG_REGEX, ""))
+    if (text.isNotEmpty()) segments += BiliTitleSegment(text, highlighted = highlighted)
+}
+
+private fun fallbackBiliTitleSegments(fallback: String): List<BiliTitleSegment> =
+    listOf(BiliTitleSegment(fallback, highlighted = false))
 
 private fun decodeBiliHtmlEntities(raw: String): String = raw
     .replace("&lt;", "<")
@@ -703,6 +698,28 @@ internal fun ExploreSearchSongRow(
     }
 }
 
+internal fun buildBiliSearchTitle(
+    song: SongItem,
+    biliMeta: BiliSearchVideoMeta?,
+    highlightColor: Color
+): AnnotatedString {
+    val segments = parseBiliTitleSegments(
+        titleHtml = biliMeta?.titleHtml.orEmpty(),
+        fallback = song.displayName()
+    )
+    return buildAnnotatedString {
+        segments.forEach { segment ->
+            if (segment.highlighted) {
+                withStyle(SpanStyle(color = highlightColor)) {
+                    append(segment.text)
+                }
+            } else {
+                append(segment.text)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun BilibiliVideoSearchRow(
     state: ExploreSongRowState,
@@ -712,21 +729,7 @@ internal fun BilibiliVideoSearchRow(
     val context = LocalContext.current
     val highlightColor = MaterialTheme.colorScheme.primary
     val titleText = remember(state.song.name, biliMeta?.titleHtml, highlightColor) {
-        val segments = parseBiliTitleSegments(
-            titleHtml = biliMeta?.titleHtml.orEmpty(),
-            fallback = state.song.displayName()
-        )
-        buildAnnotatedString {
-            segments.forEach { segment ->
-                if (segment.highlighted) {
-                    withStyle(SpanStyle(color = highlightColor)) {
-                        append(segment.text)
-                    }
-                } else {
-                    append(segment.text)
-                }
-            }
-        }
+        buildBiliSearchTitle(state.song, biliMeta, highlightColor)
     }
     val artist = state.song.displayArtist()
     Column(modifier = Modifier.fillMaxWidth()) {
