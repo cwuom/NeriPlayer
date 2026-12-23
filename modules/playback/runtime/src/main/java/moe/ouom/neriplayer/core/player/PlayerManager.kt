@@ -1232,15 +1232,11 @@ object PlayerManager {
     internal fun handleTrackEndedIfNeeded(source: String) =
         queueNavigation.handleTrackEndedIfNeededImpl(source)
 
-    internal fun flushPlaybackStatsBlocking(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
+    internal fun flushPlaybackStatsBlocking(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
 
-    fun flushPlaybackStatsAsync(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
+    fun flushPlaybackStatsAsync(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
 
     fun playPlaylist(
         songs: List<SongItem>,
@@ -1277,10 +1273,8 @@ object PlayerManager {
     fun play(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         playbackTransport.playImpl(commandSource)
 
-    fun pause(
-        forcePersist: Boolean = false,
-        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = playbackTransport.pauseImpl(forcePersist, commandSource)
+    fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
+        playbackTransport.pauseImpl(forcePersist, commandSource)
 
     fun togglePlayPause() = playbackTransport.togglePlayPauseImpl()
 
@@ -1311,10 +1305,8 @@ object PlayerManager {
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
     ) = queueNavigation.setShuffleImpl(enabled, commandSource)
 
-    fun applyListenTogetherPlaybackMode(
-        repeatMode: Int?,
-        shuffleEnabled: Boolean?
-    ) = queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
+    fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
+        queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
 
     internal fun stopProgressUpdates() = progressUpdates.stopProgressUpdatesImpl()
 
