@@ -53,6 +53,7 @@ struct ModDeedText {
         "source.search": ("用它的音源搜歌", nil),
         "source.url": ("向它要播放地址", { "向它要「\($0)」的播放地址" }),
         "source.lyric": ("向它要歌词", { "向它要「\($0)」的歌词" }),
+        "server.request": ("有程序访问了它的端口", nil),
         "app.installed": ("安装", { "安装 \($0) 版" }),
         "app.updated": ("更新", { "更新到 \($0) 版" }),
         "app.enabled": ("你打开了它", nil),

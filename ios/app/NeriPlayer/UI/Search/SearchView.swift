@@ -184,7 +184,7 @@ struct SearchView: View {
         }
     }
 
-    /// 停下来四分之一秒再问；本地歌曲不用联网，边打边出结果
+    /// 停下来四分之一秒再问；本地歌曲不用联网，边打边出结果。建议来自网易云，在自己的服务器和模组里搜的词不发过去
     private func suggest() async {
         let word = typed
         guard !word.isEmpty, word != query else { return suggestions = [] }
@@ -193,7 +193,7 @@ struct SearchView: View {
         if platform == .local {
             text = word
             query = word
-        } else if platform != .subsonic {
+        } else if platform != .subsonic, platform != .mod {
             let words = (try? await app.core.searchSuggestions(keyword: word)) ?? []
             guard !Task.isCancelled else { return }
             withAnimation(Motion.snappy) { suggestions = words }

@@ -54,7 +54,7 @@ final class QueueEngine {
 
     private let cache: StreamCache
     private let network: StreamNetwork
-    private var player = AVQueuePlayer()
+    private var player = QueueEngine.makePlayer()
     private var current: Slot?
     private var next: Slot?
     private var observations: [NSKeyValueObservation] = []
@@ -435,7 +435,7 @@ final class QueueEngine {
         handover = nil
         discardSlots()
         teardownPlayer()
-        player = AVQueuePlayer()
+        player = QueueEngine.makePlayer()
         configurePlayer()
         if let token { delegate?.engine(self, didFail: token, message: "media services were reset", isNetwork: false) }
     }
@@ -598,11 +598,17 @@ final class QueueEngine {
 
     // MARK: 播放器事件
 
-    private func configurePlayer() {
+    private static func makePlayer() -> AVQueuePlayer {
         #if targetEnvironment(simulator)
-        // 模拟器的声音会从开发者的电脑里放出来，默认静音；要听时把 simulatorSound 设为 true
-        player.isMuted = !UserDefaults.standard.bool(forKey: "simulatorSound")
+        let player = QuietPlayer()
+        player.volume = 1
+        return player
+        #else
+        return AVQueuePlayer()
         #endif
+    }
+
+    private func configurePlayer() {
         player.allowsExternalPlayback = false
         player.automaticallyWaitsToMinimizeStalling = true
         player.actionAtItemEnd = .pause
