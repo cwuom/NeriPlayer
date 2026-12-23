@@ -88,6 +88,19 @@ class ModTabsTest {
         assertNull(restored.of("e.f").kind)
     }
 
+    @Test
+    fun aSourceWithOnlySavedAlbumsOrArtistsHasATabToo() {
+        val fake = FakeModPages()
+        fun source(id: String, vararg methods: String) = fake.mod(
+            contributions = ModContributions(source = ModSourceSpec(id, methods = methods.toList())), permissions = setOf("source")
+        ).let { it.copy(manifest = it.manifest.copy(id = id)) }
+        fake.installed.value = listOf(source("a.b", "savedAlbums"), source("c.d", "search", "savedArtists"), source("e.f", "search"))
+        var tabs: List<ModTab>? = null
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { tabs = rememberModTabs(*ModLibraryMethods) } }
+        rule.waitUntil(5_000) { tabs != null }
+        assertEquals("searching is not a reason to be in Library", setOf("a.b", "c.d"), tabs!!.map { it.id }.toSet())
+    }
+
     /** 旧版本里所有模组共用一个标签，更新以后它原地变成每个模组一个 */
     @Test
     fun anOrderSavedByAnEarlierVersionShowsOneTabPerModInItsPlace() {

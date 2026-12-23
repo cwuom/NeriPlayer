@@ -122,14 +122,18 @@ internal fun ModAskPageBox(state: ModAskState, page: ModAskPage, list: LazyListS
 ) {
     val snackbar = remember { SnackbarHostState() }
     val player = LocalPageSongPlayer.current
-    val shown = rememberAskScene(page, maxWidth, snackbar, list)
-    SideEffect { state.blocksReady = shown.view.available && shown.state.ready }
+    val width = maxWidth
     val colors = MaterialTheme.colorScheme
     MaterialTheme(remember(colors, state) { askColors(colors, state.dialog.style) }) {
         CompositionLocalProvider(
             LocalPageSongPlayer provides remember(page, player) { player?.let(page::player) }, LocalContentColor provides colors.onSurface,
             LocalHasCustomBackground provides false
-        ) { content(shown) }
+        ) {
+            // 要在里面准备，歌曲才会用上面那个先收起弹窗再放的入口
+            val shown = rememberAskScene(page, width, snackbar, list)
+            SideEffect { state.blocksReady = shown.view.available && shown.state.ready }
+            content(shown)
+        }
     }
     NeriSnackbarHost(snackbar, applyNavigationBarsPadding = false, applyImePadding = false)
 }

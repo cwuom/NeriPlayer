@@ -92,7 +92,7 @@ internal fun ModArtistScreen(artist: ModArtist, actions: ModArtistActions, mods:
     val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
     val lists = rememberModTabStates()
     val listState = lists.of(selected?.id.orEmpty()).list
-    val player = rememberArtistPlayer(key, tabs, mods, actions.play)
+    val player = rememberArtistPlayer(key, artist, tabs, mods, actions.play)
     ModListScaffold(state.page.artist.name, listState, actions.onBack, { actions.bar(this, state.page.artist) }) { snackbar ->
         val rows = actions.rows(snackbar)
         CreatorDetailAdaptiveLayout(
@@ -133,14 +133,14 @@ private fun rememberArtistWorks(key: String, artist: ModArtist, tab: ModListKind
     return ArtistWorks(vm, state)
 }
 
-/** 放的是第一个歌曲标签里的歌，没有这样的标签时不显示播放按钮 */
+/** 放的是第一个歌曲标签里的歌，没有这样的标签时不显示播放按钮。标签还没点开过也先取好，不然按钮一直是灰的 */
 @Composable
 private fun rememberArtistPlayer(
-    key: String, tabs: List<ModListKind>, mods: AppMods, play: (songs: List<SongItem>, shuffled: Boolean) -> Unit
+    key: String, artist: ModArtist, tabs: List<ModListKind>, mods: AppMods, play: (songs: List<SongItem>, shuffled: Boolean) -> Unit
 ): ModArtistPlayer? {
     val tab = tabs.firstOrNull { it.listType == ModListType.Songs } ?: return null
-    val state by rememberModBrowse("$key:${tab.id}", mods).state.collectAsStateWithLifecycle()
-    return remember(state.songs, play) { ModArtistPlayer(state.songs) { shuffled -> play(state.songs, shuffled) } }
+    val songs = rememberArtistWorks(key, artist, tab, mods).state.songs
+    return remember(songs, play) { ModArtistPlayer(songs) { shuffled -> play(songs, shuffled) } }
 }
 
 private fun LazyListScope.artistPlaceholder(state: ModArtistState, onRetry: () -> Unit) {

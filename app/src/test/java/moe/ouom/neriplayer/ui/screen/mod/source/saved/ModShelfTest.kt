@@ -39,6 +39,16 @@ class ModShelfTest {
     }
 
     @Test
+    fun aSourceWithoutPlaylistsStartsWithWhatItHas() {
+        val albums = ModSourceEntry("e.f", "Albums", setOf("savedAlbums", "savedArtists"))
+        assertEquals(listOf(ModTargetKind.Album, ModTargetKind.Artist), ModShelf.kindsOf(albums))
+        assertEquals(ModBrowseRequest.Saved("e.f", ModTargetKind.Album), shelf.requestOf(albums))
+        shelf.select(ModTargetKind.Artist)
+        assertEquals(ModBrowseRequest.Saved("e.f", ModTargetKind.Artist), shelf.requestOf(albums))
+        assertEquals("nobody asks for playlists it does not have", ModBrowseRequest.Playlists("c.d"), shelf.requestOf(small))
+    }
+
+    @Test
     fun playlistsKeepTheirOrderInsideTheirGroups() {
         fun list(id: String, group: String = "") = ModPlaylist("a.b", id, id, group = group)
         val groups = playlistGroups(listOf(list("1", "运动"), list("2"), list("3", "工作"), list("4", "运动"), list("5")))

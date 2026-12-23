@@ -626,7 +626,7 @@ savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}
 
 `target` 是 `{ type, id, title }`，`type` 是 `playlist`、`album` 或 `artist`，`id` 是你给过的那个。评论和链接里的 `target` 也是这样，`type` 还可以是 `song`。
 
-`savedAlbums` 和 `savedArtists` 是账号里收藏的专辑和关注的歌手，在媒体库里和歌单并排。专辑写 `{ id, title, artist, coverUrl, songCount }`，歌手写 `{ id, name, coverUrl, detail }`。
+`savedAlbums` 和 `savedArtists` 是账号里收藏的专辑和关注的歌手，在媒体库里和歌单并排，没有 `playlists` 的音源也可以只写它们。专辑写 `{ id, title, artist, coverUrl, songCount }`，歌手写 `{ id, name, coverUrl, detail }`。
 
 ### 评论
 
