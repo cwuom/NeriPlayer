@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.CatalogPublishMode
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogBackupPace
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogDelta
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogStore
 import moe.ouom.neriplayer.core.download.catalog.MANAGED_LIBRARY_CATALOG_BACKUP_SUFFIX
 import moe.ouom.neriplayer.core.download.catalog.pendingCatalogBackupFile
@@ -90,6 +91,37 @@ class DownloadCatalogPublicationBackupTest {
         clockMs.addAndGet(INTERVAL_MS)
         awaitCondition { backupIds() == listOf(2L, 1L) && !pendingCatalogBackupFile(backupFile).exists() }
         assertNull(store.pendingBackupDelayMs())
+    }
+
+    @Test
+    fun `a deleted song stays deleted when neither the backup nor the database can be used`() = runBlocking {
+        publish(song(1L))
+        awaitCondition { backupIds() == listOf(1L) }
+        publish(song(2L), song(1L))
+        awaitCondition { pendingCatalogBackupFile(backupFile).isFile }
+
+        withContext(Dispatchers.IO) {
+            val deletion = DownloadedSongCatalogDelta(upserts = emptyList(), removedStableKeys = setOf("2|netease|"))
+            store.persistDelta(context, deletion, snapshot = failingFirstRead(song(1L)))
+        }
+        fixture.database.close()
+
+        val restored = withContext(Dispatchers.IO) { catalogStore().restore(context) }.orEmpty()
+        assertEquals(listOf(1L), restored.map(DownloadedSong::id))
+    }
+
+    /** 整份备份写到一半失败，之后恢复正常 */
+    private fun failingFirstRead(song: DownloadedSong) = object : AbstractList<DownloadedSong>() {
+        private var failed = false
+        override val size = 1
+
+        override fun get(index: Int): DownloadedSong {
+            if (!failed) {
+                failed = true
+                error("simulated full disk")
+            }
+            return song
+        }
     }
 
     private fun publish(vararg songs: DownloadedSong) {

@@ -185,7 +185,7 @@ internal class DownloadedSongCatalogStore(
             appContext.filesDir,
             "$cacheFileName$MANAGED_LIBRARY_CATALOG_BACKUP_SUFFIX"
         )
-        val backupWritten = writeManagedCatalogBackupFile(backupFile, rootKey, songs)
+        val backupWritten = replaceManagedCatalogBackup(backupFile, rootKey, songs)
         // 这里绕过了 Room 仓库，要丢掉更早的待写快照，免得它稍后盖回来
         backupPace.onBackupWritten(rootKey, backupWritten)
         if (!backupWritten) {

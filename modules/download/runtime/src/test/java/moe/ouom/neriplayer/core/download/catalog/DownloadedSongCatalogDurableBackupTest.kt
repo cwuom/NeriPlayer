@@ -349,6 +349,24 @@ class DownloadedSongCatalogDurableBackupTest {
     }
 
     @Test
+    fun `a song deleted while the full backup cannot be written leaves the pending file too`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        val kept = song()
+        val alsoPending = song().copy(id = 2L, stableKey = "2|local|", filePath = "content://audio/2", downloadTime = 5L)
+        val deleted = song().copy(id = 3L, stableKey = "3|local|", filePath = "content://audio/3", downloadTime = 9L)
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(kept)))
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(alsoPending, deleted)))
+
+        val edited = alsoPending.copy(name = "edited")
+        assertFalse(replaceManagedCatalogBackup(backup, "root", failingFirstRead(edited, kept)))
+        assertEquals(listOf(edited, kept), readManagedCatalogBackupWithPending(backup, "root"))
+
+        assertFalse(replaceManagedCatalogBackup(backup, "root", failingFirstRead(kept)))
+        assertFalse(pendingCatalogBackupFile(backup).exists())
+        assertEquals(listOf(kept), readManagedCatalogBackupWithPending(backup, "root"))
+    }
+
+    @Test
     fun `an unreadable pending file asks for a full backup instead of being overwritten`() {
         val backup = temporaryFolder.newFile("catalog.json")
         assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(song())))
@@ -416,6 +434,20 @@ class DownloadedSongCatalogDurableBackupTest {
         assertEquals(0L, pace.pendingDelayMs())
         assertNull(pace.takePending("other-root"))
         assertNull(pace.pendingDelayMs())
+    }
+
+    /** 整份写到一半失败，之后恢复正常 */
+    private fun failingFirstRead(vararg songs: DownloadedSong) = object : AbstractList<DownloadedSong>() {
+        private var failed = false
+        override val size = songs.size
+
+        override fun get(index: Int): DownloadedSong {
+            if (!failed) {
+                failed = true
+                error("simulated full disk")
+            }
+            return songs[index]
+        }
     }
 
     private fun song(): DownloadedSong {
