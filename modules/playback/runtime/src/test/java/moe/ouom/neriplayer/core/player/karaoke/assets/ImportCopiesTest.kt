@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -43,6 +44,14 @@ class ImportCopiesTest {
         assertFalse(leftover.exists())
         assertTrue(importing.isFile)
         assertTrue(partial.isFile)
+    }
+
+    @Test
+    fun `an import never reuses the path of a copy left by an earlier process`() {
+        val leftover = KaraokeAssetStore(folder.root).newImportFile(0)
+        Thread.sleep(5)
+
+        assertNotEquals(leftover, KaraokeAssetStore(folder.root).newImportFile(0))
     }
 
     @Test

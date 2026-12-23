@@ -1224,9 +1224,10 @@ class AudioPlayerService : Service() {
                         val attachedDevice = intent.usbDeviceExtra()
                         serviceScope.launchUsbDeviceAttach(
                             admit = {
-                                UsbExclusiveSessionController.handleUsbDeviceAttached(applicationContext, attachedDevice)
-                            },
-                            isStillAttached = { isUsbDeviceAttached(attachedDevice) }
+                                UsbExclusiveSessionController.handleUsbDeviceAttached(applicationContext, attachedDevice) {
+                                    isUsbDeviceAttached(attachedDevice)
+                                }
+                            }
                         ) {
                             NPLogger.i("NERI-APS", "USB audio device attached after active route detach")
                             playerHost.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach("usb_device_attached")

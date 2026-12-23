@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.listentogether
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.first
@@ -118,6 +119,19 @@ class ListenTogetherPreferencesTest {
         )
         assertEquals("", preferences.snapshot().workerBaseUrl)
         assertEquals(SERVER_B, preferences.snapshot().workerBaseUrlInput)
+    }
+
+    @Test
+    fun `a corrupted file keeps the host permissions closed until the host opens them again`() = runTest {
+        val file = File(Files.createTempDirectory("listen-together-corrupt").toFile(), "broken.preferences_pb")
+        file.writeBytes(ByteArray(64) { 0x7F })
+        val store = PreferenceDataStoreFactory.create(listenTogetherCorruptionHandler, scope = backgroundScope) { file }
+
+        val recovered = store.data.first()
+
+        assertEquals(false, recovered[ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL])
+        assertEquals(false, recovered[ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS])
+        assertEquals(2, recovered.asMap().size)
     }
 
     private val normalizedA: String get() = checkNotNull(configuredListenTogetherBaseUrlOrNull(SERVER_A))

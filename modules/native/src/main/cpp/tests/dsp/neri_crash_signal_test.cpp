@@ -110,6 +110,23 @@ void testAlternatingFaultsCannotRetryForever() {
     assert(retries > 0 && retries < 10);
 }
 
+#ifdef __linux__
+void testKernelTellsARecoveredFaultFromAFatalOne() {
+    struct sigaction action {};
+    struct sigaction original {};
+    action.sa_handler = capturePlainSignal;
+    sigemptyset(&action.sa_mask);
+    assert(sigaction(SIGUSR1, &action, &original) == 0);
+    assert(neri::crash::isHandlerStillInstalled(SIGUSR1));
+
+    action.sa_handler = SIG_DFL;
+    assert(sigaction(SIGUSR1, &action, nullptr) == 0);
+    assert(!neri::crash::isHandlerStillInstalled(SIGUSR1));
+    assert(!neri::crash::isHandlerStillInstalled(-1));
+    sigaction(SIGUSR1, &original, nullptr);
+}
+#endif
+
 }
 
 int main() {
@@ -117,4 +134,7 @@ int main() {
     testOnlyOneCallerClaimsCrashLog();
     testFaultIsRetriedOnceBeforeItCountsAsFatal();
     testAlternatingFaultsCannotRetryForever();
+#ifdef __linux__
+    testKernelTellsARecoveredFaultFromAFatalOne();
+#endif
 }

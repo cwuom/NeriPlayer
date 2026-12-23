@@ -57,6 +57,18 @@ class SafeModeScreenTest {
     }
 
     @Test
+    fun `playlists cannot be exported while the database is unreadable but settings still can`() {
+        composeRule.setContent {
+            MaterialTheme {
+                SafeModeExportCard(busy = false, playlistsReadable = false, onShowMessage = { _, _ -> })
+            }
+        }
+
+        button(AppR.string.safe_mode_export_playlists).assertIsNotEnabled()
+        button(AppR.string.safe_mode_export_config).assertIsEnabled()
+    }
+
+    @Test
     fun `screen without a pending crash opens and cancels both reset confirmations`() {
         composeRule.setContent {
             MaterialTheme {

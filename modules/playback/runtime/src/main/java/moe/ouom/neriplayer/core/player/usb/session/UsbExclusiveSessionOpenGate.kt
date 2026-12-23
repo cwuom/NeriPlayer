@@ -28,14 +28,15 @@ internal class UsbExclusiveSessionOpenGate {
 
     fun handleDeviceAttached(
         hasAudioStreamingInterface: Boolean,
-        matchesSelectedDevice: Boolean
+        matchesSelectedDevice: Boolean,
+        isStillAttached: () -> Boolean = { true }
     ): Boolean {
         if (!shouldHandleUsbAudioAttachAfterDetach(
                 hasAudioStreamingInterface = hasAudioStreamingInterface,
                 matchesSelectedDevice = matchesSelectedDevice,
                 lastDetachGeneration = lastDetachGeneration,
                 lastAttachGeneration = lastAttachGeneration
-            )
+            ) || !isStillAttached()
         ) {
             return false
         }

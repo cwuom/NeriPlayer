@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.usb.session
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -144,5 +145,20 @@ class UsbExclusiveSessionOpenGateTest {
             gate.block(reason, 8_000L, nowMs = 1_000L)
             assertTrue(reason, gate.clearRecoverableUserActionBlock())
         }
+    }
+
+    @Test
+    fun `a device unplugged while waiting for the session leaves the detach state for the next plug in`() {
+        val gate = UsbExclusiveSessionOpenGate()
+        gate.markDeviceDetached()
+        gate.block("usb_device_detached", 18_000L, nowMs = 1_000L, minimumDelayMs = 18_000L)
+        val blocked = gate.error(2_000L, 0)
+
+        assertFalse(gate.handleDeviceAttached(true, matchesSelectedDevice = true, isStillAttached = { false }))
+        assertNotNull(blocked)
+        assertEquals(blocked, gate.error(2_000L, 0))
+
+        assertTrue(gate.handleDeviceAttached(true, matchesSelectedDevice = true, isStillAttached = { true }))
+        assertNull(gate.error(2_000L, 0))
     }
 }

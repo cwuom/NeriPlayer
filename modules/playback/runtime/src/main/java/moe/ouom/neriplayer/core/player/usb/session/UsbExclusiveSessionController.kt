@@ -139,19 +139,21 @@ object UsbExclusiveSessionController {
         return true
     }
 
-    fun handleUsbDeviceAttached(context: Context, device: UsbDevice?): Boolean {
+    /** [isStillAttached] 在拿到会话锁以后才问：等锁时设备可能已经拔掉，不能再清掉拔出留下的状态 */
+    fun handleUsbDeviceAttached(context: Context, device: UsbDevice?, isStillAttached: () -> Boolean): Boolean {
         val attachedDevice = device ?: return false
-        return handlePresentUsbDeviceAttached(context.applicationContext, attachedDevice)
+        return handlePresentUsbDeviceAttached(context.applicationContext, attachedDevice, isStillAttached)
     }
 
     private fun handlePresentUsbDeviceAttached(
         context: Context,
-        attachedDevice: UsbDevice
+        attachedDevice: UsbDevice,
+        isStillAttached: () -> Boolean
     ): Boolean {
         val hasAudioStreamingInterface = resources.isAudioStreamingDevice(attachedDevice)
         val matchesSelectedDevice = resources.matchesPreferredDevice(context, attachedDevice)
         val handled = sessionLock.withLock {
-            admitUsbDeviceAttachLocked(hasAudioStreamingInterface, matchesSelectedDevice)
+            admitUsbDeviceAttachLocked(hasAudioStreamingInterface, matchesSelectedDevice, isStillAttached)
         }
         if (!handled) return false
         requestPlayerPcmReopenAfterClose("usb_device_attached")
@@ -164,9 +166,10 @@ object UsbExclusiveSessionController {
 
     private fun admitUsbDeviceAttachLocked(
         hasAudioStreamingInterface: Boolean,
-        matchesSelectedDevice: Boolean
+        matchesSelectedDevice: Boolean,
+        isStillAttached: () -> Boolean
     ): Boolean {
-        if (!openGate.handleDeviceAttached(hasAudioStreamingInterface, matchesSelectedDevice)) {
+        if (!openGate.handleDeviceAttached(hasAudioStreamingInterface, matchesSelectedDevice, isStillAttached)) {
             return false
         }
         clearDetachedIdleStateLocked()

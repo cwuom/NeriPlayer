@@ -662,7 +662,8 @@ object PlayerLyricsProvider {
             val directory = lyricsCacheDirectory(PlayerDependencies.applicationContext)
             neteaseLyricFiles.write(directory, songId, entry.rawResponse)
             if (neteaseLyricFiles.trimDue()) {
-                PlayerDependencies.launchBackgroundIo { neteaseLyricFiles.trim(directory) }
+                // 整个清理都占着写锁，正在读的歌词不会读到一半被删
+                PlayerDependencies.launchBackgroundIo { withLyricsCacheWriteLock { neteaseLyricFiles.trim(directory) } }
             }
         }.onFailure {
             NPLogger.w("NERI-PlayerManager", "写入持久化歌词缓存失败: songId=$songId", it)

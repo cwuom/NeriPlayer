@@ -25,7 +25,6 @@ class UsbDeviceAttachLauncherTest {
                 admittedOn = Thread.currentThread()
                 sessionFree.await(5, TimeUnit.SECONDS)
             },
-            isStillAttached = { true },
             worker = Dispatchers.IO
         ) { continuedOn = Thread.currentThread() }
 
@@ -41,25 +40,8 @@ class UsbDeviceAttachLauncherTest {
     @Test
     fun rejectedDeviceDoesNotResumePlayback() = runBlocking {
         var resumed = false
-        var checkedPresence = false
 
-        CoroutineScope(coroutineContext).launchUsbDeviceAttach(
-            admit = { false },
-            isStillAttached = { true.also { checkedPresence = true } }
-        ) { resumed = true }.join()
-
-        assertFalse(resumed)
-        assertFalse(checkedPresence)
-    }
-
-    @Test
-    fun deviceUnpluggedWhileWaitingDoesNotResumePlayback() = runBlocking {
-        var resumed = false
-
-        CoroutineScope(coroutineContext).launchUsbDeviceAttach(
-            admit = { true },
-            isStillAttached = { false }
-        ) { resumed = true }.join()
+        CoroutineScope(coroutineContext).launchUsbDeviceAttach(admit = { false }) { resumed = true }.join()
 
         assertFalse(resumed)
     }

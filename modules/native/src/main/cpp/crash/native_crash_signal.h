@@ -2,6 +2,12 @@
 
 #include <atomic>
 #include <csignal>
+#include <cstddef>
+
+#ifdef __linux__
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 namespace neri::crash {
 
@@ -52,6 +58,22 @@ inline bool canRetryFaultingInstruction(int signal, const siginfo_t* info) noexc
 #endif
     return signal == SIGSEGV || signal == SIGBUS || signal == SIGILL || signal == SIGFPE;
 }
+
+#ifdef __linux__
+/**
+ * 系统处理器返回后，内核里是否还装着处理器，也就是进程会不会继续运行。
+ *
+ * 系统处理器遇到致命故障会先恢复默认处理再返回，可恢复的报告则保持原样。ART 会拦截 sigaction，
+ * 查到的一直是应用自己的处理器，所以直接问内核；各架构的结构不同，但处理器地址都在最前面。
+ * 查不到时按致命处理，宁可多留一次崩溃标记。
+ */
+inline bool isHandlerStillInstalled(int signal) noexcept {
+    constexpr size_t kKernelSignalSetBytes = 8;
+    void* action[16] = {};
+    return syscall(__NR_rt_sigaction, signal, nullptr, action, kKernelSignalSetBytes) == 0 &&
+        action[0] != nullptr;
+}
+#endif
 
 /**
  * 系统处理器返回后，原指令能否再执行一次。

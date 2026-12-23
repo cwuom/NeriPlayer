@@ -315,8 +315,11 @@ internal class KaraokeEngine(
     private fun fitWindowBuffers(windowFrames: Int) {
         val samples = windowFrames * MODEL_CHANNELS
         if (windowIn.size == samples) return
-        windowIn = FloatArray(samples)
-        windowOut = FloatArray(samples)
+        // 两块都申请到才换上：只换了一半就内存不足的话，重试时会以为大小已经对了
+        val input = FloatArray(samples)
+        val output = FloatArray(samples)
+        windowIn = input
+        windowOut = output
     }
 
     private fun scratchFor(current: KaraokeStream): ByteArray {

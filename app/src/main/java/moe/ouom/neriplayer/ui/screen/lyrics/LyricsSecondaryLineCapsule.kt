@@ -55,11 +55,11 @@ internal class LyricsSecondaryLineState(
     val hasTranslation: Boolean,
     val hasPhonetic: Boolean,
     private val scope: CoroutineScope,
+    private val writeMutex: Mutex = Mutex(),
     private val persist: suspend (LyricsSecondaryLineMode) -> Unit
 ) {
     private var requestedMode by mutableStateOf<LyricsSecondaryLineMode?>(null)
     private var pendingWrites by mutableIntStateOf(0)
-    private val writeMutex = Mutex()
 
     val mode: LyricsSecondaryLineMode get() = requestedMode ?: persistedMode.value
 
@@ -104,8 +104,10 @@ internal fun rememberLyricsSecondaryLineState(
 ): LyricsSecondaryLineState {
     val scope = rememberCoroutineScope()
     val latestPersistedMode = rememberUpdatedState(persistedMode)
+    // 换歌会换一份状态，但上一首没写完的设置还在路上；共用一把锁，后点的才不会被先点的盖掉
+    val writeMutex = remember { Mutex() }
     val state = remember(songKey, hasTranslation, hasPhonetic) {
-        LyricsSecondaryLineState(latestPersistedMode, hasTranslation, hasPhonetic, scope, settings::saveLyricsSecondaryLineMode)
+        LyricsSecondaryLineState(latestPersistedMode, hasTranslation, hasPhonetic, scope, writeMutex, settings::saveLyricsSecondaryLineMode)
     }
     LaunchedEffect(state) { state.followPersistedMode() }
     return state

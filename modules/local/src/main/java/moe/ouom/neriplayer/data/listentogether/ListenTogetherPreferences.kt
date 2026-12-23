@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,10 +19,18 @@ import moe.ouom.neriplayer.api.ltw.http.isDefaultListenTogetherBaseUrl
 import moe.ouom.neriplayer.listentogether.profile.sanitizeListenTogetherNicknameOrNull
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 
+// 文件损坏时回到默认昵称和服务器，否则一起听会一直打不开；
+// 读不出房主以前关没关这两项权限，先当作关着，由房主自己再打开
+internal val listenTogetherCorruptionHandler = ReplaceFileCorruptionHandler {
+    preferencesOf(
+        ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL to false,
+        ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS to false
+    )
+}
+
 private val Context.listenTogetherDataStore by preferencesDataStore(
     name = "listen_together_prefs",
-    // 文件损坏时回到默认昵称和服务器，否则一起听会一直打不开
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+    corruptionHandler = listenTogetherCorruptionHandler
 )
 
 object ListenTogetherPreferenceKeys {
