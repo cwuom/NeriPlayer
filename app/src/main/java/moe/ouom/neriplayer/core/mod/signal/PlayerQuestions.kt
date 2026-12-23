@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.mod.awaitPlaying
 import moe.ouom.neriplayer.core.mod.sungLine
+import moe.ouom.neriplayer.core.mod.whileAnswered
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
@@ -32,7 +33,7 @@ private const val ENDING_SETTLE_MILLIS = 2_000L
 /** 播放时要问模组的两件事：队列放完了接着放什么，通知和锁屏上写什么。没有模组要管时什么也不跟 */
 internal suspend fun askWhilePlaying(manager: ModManager, playback: ModPlayback): Unit = coroutineScope {
     launch { manager.whileWanted(ModHook.QueueEnding) { extendQueue(playback) } }
-    launch { manager.whileWanted(ModHook.NotificationText) { writeNowPlayingText(playback) } }
+    launch { manager.whileAnswered(ModHook.NotificationText) { writeNowPlayingText(playback) } }
 }
 
 /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */

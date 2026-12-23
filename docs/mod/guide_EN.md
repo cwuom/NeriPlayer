@@ -689,7 +689,7 @@ With a hook, the app waits for your answer. Return new content to replace the or
 | `queue.ending` | When the last song of the queue starts | The songs to add | `playback.modify` | 15 seconds |
 | `player.recover` | When a song cannot be played | `'retry'`, `'skip'` or `'stop'` | `playback.modify` | 5 seconds |
 | `playback.quality` | Before the address of a song is looked up | A quality | `playback.modify` | 2 seconds |
-| `history.record` | Before a song goes into Recent | `false` to leave it out | `history.modify` | 5 seconds |
+| `history.record` | Before a song goes into Recent | `false` to leave it out, the position in a long track is then not kept either | `history.modify` | 5 seconds |
 | `notification.text` | When the song, the line or the output device changes | `{ title, subtitle }` | `metadata.modify` | 2 seconds |
 | `share.text` | When the user shares a song | The text to share | `ui.share` | 3 seconds |
 | `download.tags` | Before the title is written into a downloaded file | `{ title, artist }` | `downloads` | 10 seconds |
@@ -1064,7 +1064,7 @@ You write the same for every phone, and the app does what the phone is capable o
 2. Phones that cannot, but come with tuned clicks and heavy clicks, play them one by one. A low `strength` picks a lighter one.
 3. Everything else is imitated with strength that rises and falls. A curve only changes in sharpness on Android 16 with a motor that supports it.
 
-`await neri.ui.haptics()` tells you which it is: `on` is whether it vibrates now, `strength` whether it can tell strengths apart, `curve` whether it can follow a curve, and `tuned` the feels this phone was tuned for. In the API reference of the app, tap a name to feel it. [haptic-lab.js](./examples/haptic-lab.js) puts all of them on one page, and [beat-haptics.js](./examples/beat-haptics.js) follows the drums.
+`await neri.ui.haptics()` tells you which it is and needs no permission: `on` is whether it vibrates now, `strength` whether it can tell strengths apart, `curve` whether it can follow a curve, and `tuned` the feels this phone was tuned for. In the API reference of the app, tap a name to feel it. [haptic-lab.js](./examples/haptic-lab.js) puts all of them on one page, and [beat-haptics.js](./examples/beat-haptics.js) follows the drums.
 
 At most 16 parts and 1 second of vibration at a time, 2 seconds with the pauses, and 3 seconds of vibration within any 10. Beyond that it resolves to `false`. A new one takes over from one that has not finished. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
 

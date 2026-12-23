@@ -1,7 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.mod.page
 
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.mod.AppModScreen
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
@@ -15,8 +21,10 @@ import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.ModPages
 import moe.ouom.neriplayer.mod.store.InstalledMod
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
+import org.mockito.invocation.Invocation
+import org.mockito.stubbing.Answer
 
 /** 装着一个模组、开着它的一页，页面的内容由测试来写 */
 internal class FakeModPages(screen: AppModScreen? = null) {
@@ -24,6 +32,7 @@ internal class FakeModPages(screen: AppModScreen? = null) {
     val view: ModPageView = mock(ModPageView::class.java)
     val installed = MutableStateFlow(listOf(mod()))
     val link = ModPageLink("a.b", ModPageTarget("report"))
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val manager = mock(ModManager::class.java)
     val mods: AppMods = mock(AppMods::class.java)
 
@@ -36,8 +45,8 @@ internal class FakeModPages(screen: AppModScreen? = null) {
         `when`(manager.find(link.modId)).thenAnswer { installed.value.firstOrNull() }
         `when`(mods.manager).thenReturn(manager)
         `when`(mods.screen).thenReturn(screen)
-        // 真的那个在应用的后台里做，做完之前不会返回
-        `when`(mods.act(any(), any(), any())).thenAnswer { call -> runBlocking { call.getArgument<suspend () -> Unit>(2)() } }
+        // 真的那个在应用的后台里做，页面关了也不会停
+        `when`(mods.act(any(), any(), any())).thenAnswer { call -> background.launch { call.getArgument<suspend () -> Unit>(2)() } }
     }
 
     fun mod(
@@ -46,6 +55,14 @@ internal class FakeModPages(screen: AppModScreen? = null) {
     ) = InstalledMod(
         ModManifest("a.b", ModKind.Neri, "听歌报告", permissions = permissions.toList()), sha256, enabled = true, grants = permissions, contributions = contributions
     )
+}
+
+/** 让模拟对象的挂起函数真的停下来，直到 [done] 完成 */
+@Suppress("UNCHECKED_CAST")
+internal fun waitingFor(done: Deferred<Unit>) = Answer<Any?> { call ->
+    val wait: suspend () -> Unit = { done.await() }
+    // 继续执行的入口是编译器加上的参数，普通的参数表里没有它
+    wait.startCoroutineUninterceptedOrReturn((call as Invocation).rawArguments.last() as Continuation<Unit>)
 }
 
 /** 模拟对象收到的是空值，参数本身不能为空时得骗过编译器 */

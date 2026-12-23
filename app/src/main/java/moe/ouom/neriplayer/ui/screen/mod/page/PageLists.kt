@@ -49,7 +49,7 @@ import moe.ouom.neriplayer.mod.page.PageCoverShape
 import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
-import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconArt
+import moe.ouom.neriplayer.ui.playback.visual.mod.usableIconArt
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatarFace
 import moe.ouom.neriplayer.ui.screen.mod.ModChevron
@@ -81,6 +81,7 @@ internal fun LazyListScope.pageBlocks(slots: List<PageSlot>, scene: PageScene) =
 /** 脚本给的编号可以是任何文字，带上长度就不会和别的一项撞在一起 */
 private fun blockKey(key: String): String = "b:$key"
 private fun itemKey(block: String, item: String): String = "i:${block.length}:$block:$item"
+private fun footerKey(block: String): String = "f:$block"
 
 private fun LazyListScope.pageRows(slot: PageSlot, block: ListBlock, scene: PageScene) = itemsIndexed(
     block.items, key = { _, row -> itemKey(block.key, row.key) }, contentType = { _, _ -> "row" }
@@ -206,7 +207,7 @@ private fun PageCoverFace(cover: PageCover) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Box(Modifier.fillMaxSize().background(modTileColor(hue, dark)), Alignment.Center) {
         CompositionLocalProvider(LocalContentColor provides modTileInk(hue, dark)) {
-            ModAvatarFace(remember(cover.icon) { cover.icon?.let(::ModIconArt) }, cover.title, FaceSize)
+            ModAvatarFace(remember(cover.icon) { cover.icon?.let(::usableIconArt) }, cover.title, FaceSize)
         }
     }
 }
@@ -214,7 +215,7 @@ private fun PageCoverFace(cover: PageCover) {
 /** 翻到底了自动接着取，没取到时点一下重试 */
 private fun LazyListScope.pageFooter(block: ModPagedBlock, scene: PageScene) {
     if (block.paging == null) return
-    item(key = itemKey(block.key, "more"), contentType = "more") {
+    item(key = footerKey(block.key), contentType = "more") {
         if (block is ListBlock) PagePanel(first = false, last = true) { PageMore(block, scene) } else PageMore(block, scene)
     }
 }

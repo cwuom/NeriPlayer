@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.core.mod.listenersOf
 import moe.ouom.neriplayer.core.mod.repeatOf
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -68,7 +69,7 @@ private suspend fun awaitInUse() {
 }
 
 private suspend fun ModManager.reportState(hook: ModHook, states: () -> Flow<ModSignal>) =
-    statesFor(mods.map { all -> hooks.listeners(hook).map { id -> id to all.firstOrNull { it.id == id }?.sha256 } }, ::awaitInUse, states)
+    statesFor(listenersOf(hook), ::awaitInUse, states)
         .collect(::report)
 
 /**

@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,9 +26,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.page.ButtonsBlock
+import moe.ouom.neriplayer.mod.page.CoversBlock
 import moe.ouom.neriplayer.mod.page.HeadingBlock
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
@@ -36,6 +41,7 @@ import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageButton
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.ModPaging
+import moe.ouom.neriplayer.mod.page.PageCover
 import moe.ouom.neriplayer.mod.page.PageInputKind
 import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.SwitchBlock
@@ -126,6 +132,23 @@ class ModPageScreenTest {
         fake.state.value = ready(list.copy(paging = ModPaging(5L, failed = true)))
         settle()
         runBlocking { verify(fake.view).more("l") }
+    }
+
+    @Test
+    fun anItemMayHaveTheSameNameAsTheEndOfItsList() {
+        val covers = CoversBlock("c", "covers", listOf(PageCover("more", "专辑")), grid = true, paging = ModPaging(6L, failed = true))
+        show(ready(ListBlock("l", listOf(PageRow("more", "晴天")), ModPaging(5L, failed = true)), covers))
+        rule.onNodeWithText("晴天").assertIsDisplayed()
+        rule.onNodeWithText("专辑").assertExists()
+    }
+
+    @Test
+    fun anIconThatCannotBeDrawnLeavesTheFirstLetter() {
+        val broken = listOf("Mx y" to null, "M0 0" to "not a color").mapIndexed { index, (path, color) ->
+            PageCover("$index", "晴天 $index", icon = ModIcon(listOf(ModIconLayer(path, color = color))))
+        }
+        show(ready(CoversBlock("c", "covers", broken, grid = true)))
+        rule.onAllNodesWithText("晴").assertCountEquals(broken.size)
     }
 
     @Test

@@ -34,7 +34,7 @@ class DeviceOperationsTest {
     fun bothNeedTheirOwnPermission() {
         assertEquals(
             mapOf(
-                "ui.vibrate" to ModPermission.Vibrate, "ui.haptics" to ModPermission.Vibrate,
+                "ui.vibrate" to ModPermission.Vibrate, "ui.haptics" to null,
                 "player.volume" to ModPermission.Volume, "player.setVolume" to ModPermission.Volume
             ),
             operations.mapValues { it.value.permission }

@@ -188,6 +188,7 @@ class PlayHistoryRepository private constructor(
     }
 
     private val historyMutex = Mutex()
+    private val withheld = WithheldPlays()
     @VisibleForTesting
     internal fun historyMutexForTest(): Mutex = historyMutex
 
@@ -449,8 +450,12 @@ class PlayHistoryRepository private constructor(
         }
     }
 
+    /** 这一首不进最近播放，直到 [record] 记下它。记播放位置时也不会替它补一条，或者把旧的那条顶到最前 */
+    fun withhold(shown: SongItem) = withheld.add(SongLabels.original(shown).identityKey())
+
     fun record(shown: SongItem, now: Long = System.currentTimeMillis()) {
         val song = SongLabels.original(shown)
+        withheld.remove(song.identityKey())
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
@@ -521,17 +526,19 @@ class PlayHistoryRepository private constructor(
                 if (existingEntry != null && existingEntry.playedAt > now) {
                     return@withLock
                 }
-                if (existingEntry == null && normalizedPositionMs == 0L) {
+                val isWithheld = songIdentityKey in withheld
+                if (existingEntry == null && (normalizedPositionMs == 0L || isWithheld)) {
                     return@withLock
                 }
                 if (existingEntry?.resumePositionMs == normalizedPositionMs) {
                     return@withLock
                 }
 
-                val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = now)
-                    ?: song.toPlayedEntry(now)).copy(
+                val playedAt = existingEntry?.playedAt?.takeIf { isWithheld } ?: now
+                val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
+                    ?: song.toPlayedEntry(playedAt)).copy(
                     resumePositionMs = normalizedPositionMs,
-                    playedAt = now
+                    playedAt = playedAt
                 )
                 val updated = buildList {
                     add(latestEntry)

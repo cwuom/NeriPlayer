@@ -93,6 +93,7 @@ internal class ModHapticPlayer(
     // ---------- 拼接 ----------
 
     /** 有一种拼不了就整段都不拼，免得一半细腻一半粗糙 */
+    @SuppressLint("WrongConstant")
     private fun Vibrator.composition(touches: List<HapticTouch>): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val parts = touches.map { primitives.getValue(it.feel) }

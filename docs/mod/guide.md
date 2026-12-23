@@ -689,7 +689,7 @@ const deleted = await neri.downloads.delete(songs)            // 最多 500 首�
 | `queue.ending` | 开始放队列的最后一首时 | 接着放的歌 | `playback.modify` | 15 秒 |
 | `player.recover` | 一首歌放不了时 | `'retry'`、`'skip'` 或 `'stop'` | `playback.modify` | 5 秒 |
 | `playback.quality` | 每首歌找播放地址之前 | 音质 | `playback.modify` | 2 秒 |
-| `history.record` | 一首歌记进最近播放之前 | `false` 就不记 | `history.modify` | 5 秒 |
+| `history.record` | 一首歌记进最近播放之前 | `false` 就不记，长音频也不再记住放到哪里 | `history.modify` | 5 秒 |
 | `notification.text` | 换歌、唱到新的一行、换出声的设备时 | `{ title, subtitle }` | `metadata.modify` | 2 秒 |
 | `share.text` | 用户分享一首歌时 | 分享的文字 | `ui.share` | 3 秒 |
 | `download.tags` | 歌名写进下载的文件之前 | `{ title, artist }` | `downloads` | 10 秒 |
@@ -1064,7 +1064,7 @@ await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写�
 2. 不能拼，但厂家调好了点击、重击这几种的，一下一下地来。`strength` 小时换成更轻的那一种。
 3. 其余的照着强弱起伏模仿。曲线要 Android 16 而且马达支持，才有清脆程度的变化。
 
-想知道是哪一种，看 `await neri.ui.haptics()`：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](./examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](./examples/beat-haptics.js)。
+想知道是哪一种，看 `await neri.ui.haptics()`，它不需要权限：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](./examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](./examples/beat-haptics.js)。
 
 一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
 

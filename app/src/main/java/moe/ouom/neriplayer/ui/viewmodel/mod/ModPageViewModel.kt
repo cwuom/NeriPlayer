@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.core.mod.AppMods
@@ -36,6 +38,10 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     private val view = mods.manager.pages.open(link.modId, link.target)
     private val typed = LinkedHashMap<String, Typed>()
+
+    /** 已经交给脚本、可能还没做完的改动和点击 */
+    private val edits = ArrayList<Job>()
+    private val presses = ArrayList<Job>()
     val state: StateFlow<ModPageState> = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
@@ -97,12 +103,14 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     fun act(action: ModPageAction, value: JsonElement? = null) {
         action.open?.let(::open)
         val run = action.run ?: return
-        // 刚输入的内容可能还没告诉脚本，“保存”这样的按钮要用到它
-        val waiting = typed.values.map(Typed::edit).also { clearTyped() }
-        mods.act(link.modId, "page action") {
+        // 刚输入的内容可能还没告诉脚本，或者脚本还没存好，“保存”这样的按钮要用到它
+        val telling = edits.filter(Job::isActive)
+        val waiting = takeTyped()
+        presses.keep(mods.act(link.modId, "page action") {
+            withTimeoutOrNull(EDIT_WAIT) { telling.joinAll() }
             waiting.forEach { view.settle(it) }
             view.press(run, value)
-        }
+        })
     }
 
     fun open(target: ModPageTarget) = mods.openPage(link.modId, target)
@@ -130,18 +138,41 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     fun textOf(key: String): String = (state.value.blocks.firstOrNull { it.key == key } as? InputBlock)?.value.orEmpty()
 
     private fun settle(edit: PageEdit?, submit: Boolean) {
-        if (edit != null) mods.act(link.modId, "page control") { view.settle(edit, submit) }
+        if (edit != null) edits.keep(mods.act(link.modId, "page control") { view.settle(edit, submit) })
     }
 
-    private fun clearTyped() {
-        typed.values.forEach { it.job.cancel() }
+    /** 还在等用户停笔的，拿走以后由调用的人告诉脚本 */
+    private fun takeTyped(): List<PageEdit> {
+        val waiting = typed.values.onEach { it.job.cancel() }.map(Typed::edit)
         typed.clear()
+        return waiting
     }
 
-    override fun onCleared() = view.close()
+    private fun MutableList<Job>.keep(job: Job) {
+        removeAll { it.isCompleted }
+        add(job)
+    }
+
+    /** 脚本手里的页面一关，还没轮到的动作就找不到它了，所以等都做完再关 */
+    override fun onCleared() {
+        takeTyped().forEach { settle(it, submit = false) }
+        val left = (edits + presses).filter(Job::isActive)
+        if (left.isEmpty()) return view.close()
+        mods.act(link.modId, "page close") {
+            try {
+                view.setShown(false)
+                left.joinAll()
+            } finally {
+                view.close()
+            }
+        }
+    }
 
     private companion object {
         val TYPING_PAUSE = 300.milliseconds
         val GONE_AFTER = 1.seconds
+
+        /** 改动迟迟做不完时，按钮不能一直没有反应 */
+        val EDIT_WAIT = 10.seconds
     }
 }

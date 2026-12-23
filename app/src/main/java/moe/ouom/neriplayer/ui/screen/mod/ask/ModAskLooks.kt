@@ -32,8 +32,8 @@ import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
 import moe.ouom.neriplayer.mod.dialog.ModDialogImage
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModManifest
-import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconArt
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconImage
+import moe.ouom.neriplayer.ui.playback.visual.mod.usableIconArt
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 
@@ -73,13 +73,7 @@ internal fun ModAskIcon(icon: ModDialogIcon, owner: ModManifest?, danger: Boolea
 /** 已经核对过，仍然画不出来的话空着 */
 @Composable
 internal fun ModAskGlyph(icon: ModIcon, size: Dp, modifier: Modifier = Modifier) {
-    val art = remember(icon) {
-        try {
-            ModIconArt(icon)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
+    val art = remember(icon) { usableIconArt(icon) }
     if (art != null) ModIconImage(art, contentDescription = null, modifier, size = size)
 }
 

@@ -25,7 +25,8 @@ internal class DeviceOperations(
         "ui.vibrate" to Operation(ModPermission.Vibrate) { mod, input ->
             JsonPrimitive(vibrate(mod.id, HapticReader.read((input as? JsonObject)?.get("pattern"))))
         },
-        "ui.haptics" to Operation(ModPermission.Vibrate) { _, _ -> haptics(device.haptics()) },
+        // 只是看看手机的本事，不用问用户，不然一打开页面就要弹出询问
+        "ui.haptics" to Operation(null) { _, _ -> haptics(device.haptics()) },
         "player.volume" to Operation(ModPermission.Volume) { _, _ -> JsonPrimitive(device.volume().share()) },
         "player.setVolume" to Operation(ModPermission.Volume) { mod, input ->
             val value = input.decimal("value")

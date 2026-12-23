@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.database.store.mockPlayHistoryRoomStore
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
@@ -99,6 +100,41 @@ class PlayHistoryRepositoryPersistenceTest {
             val saved = fixture.repository.historyFlow.value.single()
             assertEquals(listOf(song.name, "mine", 5_000L), listOf(saved.name, saved.customName, saved.resumePositionMs))
         }
+    }
+
+    @Test
+    fun `a position does not bring back a song that was withheld`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            val (old, new, last) = listOf(1L, 2L, 3L).map { entry(it).toSongItem() }
+            repository.record(old, now = 1)
+            repository.record(last, now = 3)
+            listOf(old, new).forEach(repository::withhold)
+            repository.updateRememberedPlaybackPosition(new, 5_000L, now = 10)
+            repository.updateRememberedPlaybackPosition(old, 6_000L, now = 11)
+            runCurrent()
+            val kept = repository.historyFlow.value
+            assertEquals("the old entry stays where it was", listOf(3L to 3L, 1L to 1L), kept.map { it.id to it.playedAt })
+            assertEquals("its position is still remembered", 6_000L, repository.rememberedPlaybackPosition(old))
+
+            repository.record(new, now = 20)
+            repository.updateRememberedPlaybackPosition(new, 7_000L, now = 21)
+            runCurrent()
+            val recorded = repository.historyFlow.value.first()
+            assertEquals(listOf(2L, 21L, 7_000L), listOf(recorded.id, recorded.playedAt, recorded.resumePositionMs))
+        }
+    }
+
+    @Test
+    fun `only the latest withheld songs are kept in mind`() {
+        val withheld = WithheldPlays()
+        val songs = (1L..40L).map { entry(it).toSongItem().identity() }
+        songs.forEach(withheld::add)
+        assertEquals(songs.takeLast(32), songs.filter { it in withheld })
+        withheld.remove(songs.last())
+        assertFalse(songs.last() in withheld)
     }
 
     @Test

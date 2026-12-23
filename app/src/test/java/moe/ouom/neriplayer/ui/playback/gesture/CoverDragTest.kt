@@ -87,6 +87,21 @@ class CoverDragTest {
     }
 
     @Test
+    fun `a drag that was taken away changes nothing however far it went`() {
+        show()
+        touch {
+            down(center)
+            repeat(3) { moveBy(Offset(-60f, 0f)) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("moved by ${shift()}", shift() < -100f)
+        touch { cancel() }
+        settle()
+        assertTrue(mod.told.isEmpty())
+        assertEquals(0f, shift(), 0.5f)
+    }
+
+    @Test
     fun `there is nothing to drag to without a song on that side`() {
         mod.canStep = false
         show()

@@ -6,6 +6,7 @@ import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.core.mod.data.appModUserData
 import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
 import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
+import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -109,9 +111,11 @@ class AppMods internal constructor(
     }
 
     /** 最近播放要不要记下这首。没有模组过问时当场就记，有的话边等边放，不挡着下一首 */
-    internal fun remember(song: SongItem, record: (SongItem) -> Unit) {
-        if (!manager.hooks.isActive(ModHook.RecordHistory)) return record(song)
-        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { record(song) } }
+    internal fun remember(song: SongItem, history: PlayHistoryRepository) {
+        if (!manager.hooks.isActive(ModHook.RecordHistory)) return history.record(song)
+        // 长音频边放边记位置，没有回答之前也不能先替它记下
+        history.withhold(song)
+        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song) } }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
@@ -176,7 +180,7 @@ class AppMods internal constructor(
         }
 
     /** 模组没能做成时说出是哪个模组 */
-    internal fun act(modId: String, what: String, action: suspend () -> Unit) {
+    internal fun act(modId: String, what: String, action: suspend () -> Unit): Job =
         scope.launch {
             try {
                 action()
@@ -187,7 +191,6 @@ class AppMods internal constructor(
                 modActionFailure(error, name, LanguageManager.applyLanguage(context).resources)?.let { AppFeedback.showToast(message = it) }
             }
         }
-    }
 }
 
 /** 模组看到的语言与界面一致；跟随系统时给出系统语言 */

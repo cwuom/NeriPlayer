@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.viewmodel.mod
 
+import androidx.lifecycle.ViewModelStore
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -19,18 +21,20 @@ import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import moe.ouom.neriplayer.ui.screen.mod.page.waitingFor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
-import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModPageViewModelTest {
@@ -111,6 +115,51 @@ class ModPageViewModelTest {
         }
         advanceTimeBy(1_000)
         verify(view, times(1)).settle(typed)
+    }
+
+    @Test
+    fun aButtonWaitsUntilTheChangeIsStored() = run { page ->
+        val (stored, hanging) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+        val (changed, stuck) = edit("name", "a") to edit("name", "b")
+        doAnswer(waitingFor(stored)).`when`(view).settle(changed)
+        doAnswer(waitingFor(hanging)).`when`(view).settle(stuck)
+        page.change("name", JsonPrimitive("a"))
+        page.act(ModPageAction(run = 7L))
+        verify(view, never()).press(7L, null)
+        stored.complete(Unit)
+        verify(view).press(7L, null)
+
+        page.change("name", JsonPrimitive("b"))
+        page.act(ModPageAction(run = 8L))
+        verify(view, never()).press(8L, null)
+        hanging.complete(Unit)
+        verify(view).press(8L, null)
+    }
+
+    @Test
+    fun leavingThePageFinishesWhatWasStarted() = runTest(dispatcher) {
+        val owner = ViewModelStore()
+        val page = ModPageViewModel(fake.link, fake.mods)
+        owner.put("page", page)
+        runCurrent()
+        val done = CompletableDeferred<Unit>()
+        val typed = edit("name", "a")
+        doAnswer(waitingFor(done)).`when`(view).press(7L, null)
+        page.act(ModPageAction(run = 7L))
+        page.type("name", "a")
+        owner.clear()
+        verify(view).settle(typed, false)
+        verify(view).setShown(false)
+        verify(view, never()).close()
+        done.complete(Unit)
+        verify(view).close()
+    }
+
+    @Test
+    fun aQuietPageClosesAtOnce() = run { page ->
+        ViewModelStore().apply { put("page", page) }.clear()
+        verify(view).close()
+        verify(view, never()).setShown(false)
     }
 
     @Test

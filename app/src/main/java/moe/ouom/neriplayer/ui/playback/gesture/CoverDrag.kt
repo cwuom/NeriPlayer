@@ -73,7 +73,7 @@ private suspend fun PointerInputScope.readDrag(drag: CoverDrag) {
             drag.begin(size.width.toFloat())
         },
         onDragEnd = { drag.release(velocity.calculateVelocity().x, FlingSpeed.toPx()) },
-        onDragCancel = { drag.release(0f, FlingSpeed.toPx()) }
+        onDragCancel = drag::cancel
     ) { change, amount ->
         velocity.addPointerInputChange(change)
         drag.by(amount)
@@ -122,6 +122,9 @@ internal class CoverDrag(
             settle(0f, NeriMotion.smooth())
         }
     }
+
+    /** 手势被系统或别的控件收走了，不管拖了多远都不算数 */
+    fun cancel() = move { settle(0f, NeriMotion.smooth()) }
 
     /** 系统里关掉了动画时直接到位 */
     private suspend fun settle(target: Float, spec: AnimationSpec<Float>) {
