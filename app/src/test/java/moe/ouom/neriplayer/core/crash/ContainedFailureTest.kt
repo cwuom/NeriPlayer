@@ -38,24 +38,24 @@ class ContainedFailureTest {
     }
 
     @Test
-    fun `a failed coroutine leaves its thread alive while an escaped exception ends it`() {
+    fun `only a failed coroutine can be left behind and an escaped exception still ends the app`() {
         val fromCoroutine = CompletableFuture<Boolean>()
         val worker = Executors.newSingleThreadExecutor { task ->
             Thread(task).apply {
-                setUncaughtExceptionHandler { _, _ -> fromCoroutine.complete(isCurrentThreadDying()) }
+                setUncaughtExceptionHandler { _, error -> fromCoroutine.complete(isIsolatedCoroutineFailure(error)) }
             }
         }
         val fromThread = CompletableFuture<Boolean>()
         try {
             CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()).launch { throw IOException("disk") }
-            assertFalse(fromCoroutine.get(5, TimeUnit.SECONDS))
+            assertTrue(fromCoroutine.get(5, TimeUnit.SECONDS))
             assertEquals("still running", worker.submit<String> { "still running" }.get(5, TimeUnit.SECONDS))
 
             Thread { throw IOException("disk") }.apply {
-                setUncaughtExceptionHandler { _, _ -> fromThread.complete(isCurrentThreadDying()) }
+                setUncaughtExceptionHandler { _, error -> fromThread.complete(isIsolatedCoroutineFailure(error)) }
                 start()
             }
-            assertTrue(fromThread.get(5, TimeUnit.SECONDS))
+            assertFalse(fromThread.get(5, TimeUnit.SECONDS))
         } finally {
             worker.shutdownNow()
         }
