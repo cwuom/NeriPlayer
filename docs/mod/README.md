@@ -12,6 +12,7 @@
 | [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
 | [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
 | [放进应用自己的页面](./places.md) | 首页、歌单页、播放页里的卡片和按钮，歌单、专辑、歌手和多选的菜单 |
+| [做一个像自带平台一样的音乐平台](./native-platform.md) | 每个方法出现在哪里，试听、会员、地区和次数怎样说清楚，怎样做得可靠，发布前的检查清单 |
 | [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
 | [声音处理](./audio-effects.md) | 效果链的全部环节和参数、顺序、限制、什么时候不起作用 |
 | [跟着声音动起来](./audio-live.md) | 频谱、波形、响度和节拍，在着色器里画，或者在脚本里用 |
@@ -63,6 +64,7 @@ neri.menu({
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
 | [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、收藏、评论、分享链接、电台、播放、试听和放不了的提示、自己的音质档位、歌词、设置项 | 音源、联网、账号 |
+| [native-platform.js](./examples/native-platform.js) | 像自带平台一样的音源：自己的音质、试听和放不了的原因、续期、专辑和歌手、标签、首页、收藏、评论、分享链接、电台、账号卡片 | 音源、账号、联网、提示 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
 | [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
@@ -87,6 +89,7 @@ neri.menu({
 | [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
 | [home-order.js](./examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
 | [quick-notes.js](./examples/quick-notes.js) | 给歌曲、歌单、专辑和歌手写一句话：详情页里的卡片、它们的菜单、播放页的按钮 | 页面、顶栏和标签、菜单、弹窗、保存数据 |
+| [my-home.js](./examples/my-home.js) | 接管首页：大图、选项、歌曲、数字、折线图和歌单，再加一个自己的歌单页 | 接管首页、页面、查看收听记录和歌单、控制播放、保存数据 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
 | [haptic-lab.js](./examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |

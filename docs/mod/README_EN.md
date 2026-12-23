@@ -12,6 +12,7 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Inside the app's own pages](./places_EN.md) | Cards and buttons on Home, playlists and the player, menus of playlists, albums, artists and several songs |
+| [A platform that feels built in](./native-platform_EN.md) | Where every method shows up, how to explain previews, memberships, regions and limits, how to make it reliable, a checklist before publishing |
 | [Opening a port](./server_EN.md) | Let browsers, shortcuts and other devices use your mod |
 | [Sound effects](./audio-effects_EN.md) | Every node and parameter of the effect chain, their order, limits, and when it does not work |
 | [Moving with the sound](./audio-live_EN.md) | Spectrum, waveform, loudness and beats, drawn in a shader or used in the script |
@@ -63,6 +64,7 @@ The mods that come with the app are written with the same API, and [their source
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
 | [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, saving, comments, links, radio, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [native-platform.js](./examples/native-platform.js) | A source that feels built in: its own quality levels, previews and the reason a song cannot play, renewal, albums and artists, tags, Home, likes, comments, shared links, radio, an account card | Provide music, Account sign-in, Internet access, Show messages |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
@@ -87,6 +89,7 @@ The mods that come with the app are written with the same API, and [their source
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
 | [home-order.js](./examples/home-order.js) | Changes the order of the parts of Home in the evening, puts the recommendations away and lists the parts Home has | Take over Home, dialogs |
 | [quick-notes.js](./examples/quick-notes.js) | A line of text for songs, playlists, albums and artists: cards on their pages, their menus, a button in the player | Pages, title bars and tabs, menus, dialogs, storage |
+| [my-home.js](./examples/my-home.js) | Takes over Home: a large picture, choices, songs, figures, a line chart and playlists, plus a playlist page of its own | Take over Home, Pages, Read your listening history, See playlists, Control playback, Store data |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
 | [haptic-lab.js](./examples/haptic-lab.js) | Every feel on one page: set the strength, draw a curve, put your own together | Pages, Vibrate |

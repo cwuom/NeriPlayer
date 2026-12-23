@@ -200,6 +200,8 @@ const keys = await neri.storage.keys()
 
 权限：`source`，通常还需要 `network`。完整例子见 [platform-source.js](./examples/platform-source.js)，能直接用的真实例子见 [internet-archive.js](./examples/internet-archive.js)。
 
+这一节说每个字段怎么写。想知道为什么这样写、怎样让一个平台用起来和自带的一样，看[做一个像自带平台一样的音乐平台](./native-platform.md)，例子是 [native-platform.js](./examples/native-platform.js)。
+
 ```js
 neri.source({
   name: '示例平台',
