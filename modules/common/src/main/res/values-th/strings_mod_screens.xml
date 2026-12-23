@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="mod_permission_home">เปลี่ยนหน้าแรก</string>
-    <string name="mod_permission_home_desc">แทนที่หน้าแรกด้วยหน้าของตัวเอง จัดเรียงหรือซ่อนส่วนต่าง ๆ ของหน้าแรกได้ คุณกลับไปใช้หน้าแรกเดิมได้ทุกเมื่อ</string>
-</resources>

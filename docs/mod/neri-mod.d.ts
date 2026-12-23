@@ -14,11 +14,14 @@ declare namespace Neri {
     | 'network.changed' | 'power.changed' | 'app.visible' | 'app.theme'
     | 'playback.resolve' | 'lyrics.load' | 'search.results' | 'search.query' | 'player.beforePlay' | 'player.beforeNext'
     | 'queue.transform' | 'playlist.load' | 'recommend.results' | 'metadata.load' | 'cover.load' | 'download.before'
-    | 'queue.ending' | 'player.recover' | 'playback.quality' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
+    | 'queue.ending' | 'player.recover' | 'playback.quality' | 'playback.limited' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
-    | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
+    | 'source.create' | 'source.add' | 'source.remove' | 'source.refused' | 'source.qualities' | 'source.login' | 'source.login.qr' | 'source.login.web'
+    | 'source.like' | 'source.liked' | 'source.save' | 'source.savedAlbums' | 'source.savedArtists' | 'source.rename' | 'source.delete'
+    | 'source.comments' | 'source.comment' | 'source.likeComment' | 'source.link' | 'source.open' | 'source.similar' | 'source.radio' | 'source.played'
+    | 'account.update'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.coverMotion' | 'ui.schedule'
-    | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
+    | 'ui.toast' | 'ui.snackbar' | 'ui.dialog' | 'ui.dialog.blocks' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
     | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
@@ -27,6 +30,8 @@ declare namespace Neri {
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.blocks'
+    | 'ui.home' | 'ui.homeSections'
+    | 'ui.card' | 'menu.targets'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -38,6 +43,7 @@ declare namespace Neri {
     | 'ui.vibrate' | 'player.volume'
     | 'device.state' | 'history.modify' | 'ui.gesture'
     | 'ui.page' | 'ui.bar'
+    | 'ui.home'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -92,7 +98,58 @@ declare namespace Neri {
     songCount?: number
     /** false for a playlist of somebody else: the app then offers no adding or removing. Default true */
     editable?: boolean
+    /** 同样文字的歌单在媒体库里排在一起，上面写着它 */
+    group?: string
   }
+
+  interface AlbumInput {
+    id: string | number
+    title: string
+    artist?: string | string[]
+    coverUrl?: string | null
+    songCount?: number
+  }
+
+  interface ArtistInput {
+    id: string | number
+    name: string
+    coverUrl?: string | null
+    /** 名字下面的一行字 */
+    detail?: string
+  }
+
+  /** 每页从 1 开始，最多 1000 项 */
+  type SavedPage<T> = T[] | { items: T[]; hasMore?: boolean }
+
+  /** 说的是你的平台上的哪一个，id 是你给过的 */
+  interface SourceTarget {
+    type: 'song' | 'playlist' | 'album' | 'artist'
+    id: string
+    title: string
+  }
+
+  /** 文字原样显示，不认 HTML。图片的主机必须在联网名单里 */
+  interface CommentInput {
+    id: string | number
+    author: string | { id?: string | number; name: string; avatarUrl?: string | null }
+    text: string
+    /** 毫秒 */
+    time?: number
+    likes?: number
+    /** 用户自己点过赞 */
+    liked?: boolean
+    replyCount?: number
+    /** 直接显示在下面的几条，最多 3 条 */
+    replies?: CommentInput[]
+    /** 回复的是谁、说了什么 */
+    quote?: { author: string; text: string }
+    images?: string[]
+  }
+
+  type CommentPage = CommentInput[] | { items: CommentInput[]; total?: number; hasMore?: boolean }
+
+  /** 链接指的是什么，写其中一个 */
+  type OpenedLink = { song: SongInput } | { playlist: PlaylistInput } | { album: AlbumInput } | { artist: ArtistInput }
 
   type SongPage = SongInput[] | { items: SongInput[]; hasMore?: boolean }
 
@@ -107,9 +164,70 @@ declare namespace Neri {
     /** 播放器请求这个地址时附加的请求头 */
     headers?: Record<string, string>
     mimeType?: string
-    /** 实际给出的音质，省略时视为用户要的音质 */
-    quality?: Quality
+    /** 实际给出的音质，省略时视为用户要的音质。自己起名的那几档写它的 id */
+    quality?: Quality | (string & {})
     durationMs?: number
+    /** 只有一段试听时写 true，或者写出是歌里的哪一段。不会当成整首歌缓存和下载 */
+    preview?: boolean | { startMs?: number; endMs?: number }
+    /** 放起来时提示的一句话，可以带一个按钮 */
+    notice?: string | { text: string; action?: SongAction }
+    /** 这首歌有哪几档音质，省略表示都有 */
+    available?: (Quality | (string & {}))[]
+    /** 地址还能用多久，毫秒。到时间应用会先来要新的 */
+    expiresInMs?: number
+    /** 文件大小（字节）和 MD5，下载好以后会核对，写错了就下载不成 */
+    size?: number
+    md5?: string
+    /** 文件的编号。地址换了、编号没变，下到一半的就能接着下 */
+    fileId?: string
+    /** 这几项只用来显示 */
+    codec?: string
+    bitrateKbps?: number
+    sampleRateHz?: number
+    bitDepth?: number
+  }
+
+  /** 应用为什么来要播放地址 */
+  interface UrlRequest {
+    /** 马上放、提前取下一首、换一个新地址、下载、投屏 */
+    reason: 'play' | 'next' | 'refresh' | 'download' | 'cast'
+    network: 'wifi' | 'cellular' | 'offline' | null
+    /** 刚才放不出来的那个地址，status 是服务器的回答。请换一个 */
+    rejected: { url: string; status: number | null } | null
+  }
+
+  /** 提示旁边的按钮：打开自己的一个页面、一个网页，或者自己的登录窗口。title 省略时应用按要做的事取名 */
+  type SongAction =
+    | { title?: string; page: string; params?: Record<string, unknown> }
+    | { title?: string; url: string }
+    | { title?: string; login: true }
+
+  interface Refusal {
+    /** 可以是自己的一个英文词。应用只认得 login，会带用户去登录 */
+    reason?: 'login' | 'member' | 'purchase' | 'region' | 'unavailable' | 'limit' | (string & {})
+    /** 照原样给用户看 */
+    message?: string
+    action?: SongAction
+    /** 接着要低一档的音质，都不行才提示 */
+    tryLower?: boolean
+  }
+
+  /** 自己起名的一档音质。like 是四个通用档位里最接近的一个，省略时和前一档一样 */
+  interface QualityLevel {
+    id: string
+    title: string
+    detail?: string
+    like?: Quality
+    [translated: `title:${string}` | `detail:${string}`]: string | undefined
+  }
+
+  /** 放的只是一段试听，或者放不了的时候才有内容，平时都是 null */
+  interface Limit {
+    preview: { startMs: number | null; endMs: number | null } | null
+    /** 来源说的原因 */
+    reason: string | null
+    /** 来源给用户看的话 */
+    message: string | null
   }
 
   interface Lyrics {
@@ -127,10 +245,27 @@ declare namespace Neri {
     placeholder?: string
   }
 
+  /** 账号卡片上除了名字以外的内容，写成 null 就是去掉 */
+  interface AccountCard {
+    /** 主机必须在联网名单里 */
+    avatarUrl?: string | null
+    /** 名字下面的一行字，最多 80 个字符 */
+    detail?: string | null
+    /** 名字旁边的标记，最多 16 个字符 */
+    badge?: string | null
+    /** badge 到什么时候为止，过了就不再显示。毫秒，或者 '2027-01-31' 这样的日期 */
+    expiresAt?: number | string | null
+  }
+
   /** name 不能是空的，也不能只有空格。session 加密保存，用 neri.account.session() 取回，转成文本后最长 65536 个字符 */
   interface LoginResult {
     name: string
     session?: Json
+    /** 后面四项写在账号卡片上，见 AccountCard */
+    avatarUrl?: string | null
+    detail?: string | null
+    badge?: string | null
+    expiresAt?: number | string | null
   }
 
   interface QrCode {
@@ -171,7 +306,7 @@ declare namespace Neri {
     qr?: QrLogin
     web?: WebLogin
     /** 用旧的 session 换新的，换不了返回 null，或者 throw neri.account.expired('原因') */
-    refresh?(session: any): Answer<{ session: Json; name?: string }>
+    refresh?(session: any): Answer<{ session: Json; name?: string } & AccountCard>
     /** 登录多少小时以后该续期，不写就只在失效时续 */
     refreshHours?: number
     logout?(): unknown
@@ -182,16 +317,22 @@ declare namespace Neri {
     name: string
     at: number
     expired: boolean
+    avatarUrl: string | null
+    detail: string | null
+    badge: string | null
+    /** 毫秒 */
+    expiresAt: number | null
   }
 
   interface Source {
     /** 显示在探索页、媒体库和登录页上的名字 */
     name: string
-    /** 支持的音质。省略表示应用要什么就直接传给 url() */
-    qualities?: Quality[]
+    /** 支持的音质，低的在前。省略表示应用要什么就直接传给 url() */
+    qualities?: (Quality | QualityLevel)[]
     login?: Login
     search?(query: string, page: number): Promise<SongPage> | SongPage
-    url?(song: Song, quality: Quality): Promise<string | Stream> | string | Stream
+    /** 放不了时抛出 neri.source.refused */
+    url?(song: Song, quality: Quality | (string & {}), request: UrlRequest): Promise<string | Stream> | string | Stream
     lyric?(song: Song): Promise<string | Lyrics | null | undefined> | string | Lyrics | null | undefined
     playlists?(): Promise<PlaylistInput[]> | PlaylistInput[]
     playlist?(id: string, page: number): Promise<SongPage> | SongPage
@@ -200,6 +341,35 @@ declare namespace Neri {
     /** songs 都是这个音源的歌 */
     add?(id: string, songs: Song[]): unknown
     remove?(id: string, songs: Song[]): unknown
+    /** 只给用户自己的歌单，也就是没有写 editable: false 的 */
+    rename?(id: string, change: { title: string; description: string }): unknown
+    /** 应用已经问过用户 */
+    delete?(id: string): unknown
+    /** 用户收藏或取消收藏了一首你的歌。用户在账号卡片上打开“同步喜欢的歌曲”以后才会调用 */
+    like?(song: Song, liked: boolean): unknown
+    /** 按顺序回答每一首在平台上喜欢没有，说不准的写 null。一次最多 100 首 */
+    liked?(songs: Song[]): Answer<(boolean | null)[]>
+    /** 用户在应用里收藏了歌单或专辑、关注了歌手，或者取消了 */
+    save?(target: SourceTarget, saved: boolean): unknown
+    savedAlbums?(page: number): Promise<SavedPage<AlbumInput>> | SavedPage<AlbumInput>
+    savedArtists?(page: number): Promise<SavedPage<ArtistInput>> | SavedPage<ArtistInput>
+    /** parent 不是 null 时要的是那一条下面的回复 */
+    comments?(target: SourceTarget, query: { page: number; sort: 'hot' | 'new'; parent: string | null }): Promise<CommentPage> | CommentPage
+    /** replyTo 是回复的那一条的 id，不是回复时是 null */
+    comment?(target: SourceTarget, text: string, replyTo: string | null): unknown
+    likeComment?(target: SourceTarget, id: string, liked: boolean): unknown
+    /** 分享时用的网址，没有就返回 null */
+    link?(target: SourceTarget): Answer<string>
+    /** 哪些网站的链接归你管，写主机名。不能写 *，也不能写内置平台的网站 */
+    linkHosts?: string | string[]
+    /** 用户贴进来的链接，只有 linkHosts 里的网站的。不认识就返回 null */
+    open?(url: string): Answer<OpenedLink>
+    /** 和这首相似的歌，最多 100 首 */
+    similar?(song: Song): Promise<SongInput[]> | SongInput[]
+    /** 一直放下去的电台，快放完时会再来要。从媒体库开始时 song 是 null。recent 是这一轮放过的，最多 20 首 */
+    radio?(query: { song: Song | null; recent: Song[] }): Promise<SongInput[]> | SongInput[]
+    /** 用户听完或切走了一首你的歌。用户在账号卡片上打开“上报播放记录”以后才会调用 */
+    played?(record: { song: Song; playedMs: number; completed: boolean }): unknown
     explore?(): Promise<ExploreSection[]> | ExploreSection[]
   }
 
@@ -215,6 +385,10 @@ declare namespace Neri {
     shuffle: boolean
     /** 1 是原速 */
     speed: number
+    /** 放的只是一段试听时才有内容，这三项和 Limit 一样 */
+    preview: Limit['preview']
+    reason: string | null
+    message: string | null
   }
 
   interface Queue {
@@ -397,7 +571,7 @@ declare namespace Neri {
   interface AudioState {
     active: boolean
     /** 没有起作用的原因，起作用时是 null */
-    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
+    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'starting' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
     /** 占用一个处理器核心的百分之几 */
     cpu: number
     /** 最后的保护压低了多少 dB */
@@ -597,11 +771,35 @@ declare namespace Neri {
     items?: (string | number | DialogItem)[]
     /** 写法和 @setting 一样，不能用 button，最多 20 项 */
     fields?: (Setting | ChoiceField | { type: 'heading'; title: string })[]
+    /**
+     * 页面的内容块，写法和 load 返回的一样，还要有权限 ui.page。写了 id 的控件和 fields 一样合成回答，
+     * page.back(回答) 由脚本自己关掉。一个模组同时只能开一个这样的弹窗
+     */
+    blocks?: PageBlocks | ((page: Page) => PageContent | Promise<PageContent>)
     /** 换掉确认按钮，最多两个，第一个是主按钮 */
     buttons?: (string | DialogButton)[]
     confirm?: string
     cancel?: string
   }
+
+  /** 屏幕底部的提示条，所有模组一共只显示一条，按先后排队 */
+  interface Snackbar {
+    /** 最多 200 个字，前面会带上模组的名字 */
+    text: string
+    icon?: 'mod' | DialogIcon
+    /** 图标的颜色，没写图标时自带一个 */
+    tone?: 'normal' | 'success' | 'warning' | 'error'
+    action?: SnackbarAction
+    /** short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒 */
+    duration?: 'short' | 'long' | number
+  }
+
+  /** 点了以后运行 onClick，或者打开自己的一页，或者打开网页（要有 ui.share，先给用户看网址） */
+  type SnackbarAction = { /** 最多 20 个字 */ title: string } & (
+    | { onClick(): unknown }
+    | { page: string; params?: Record<string, Json>; onClick?(): unknown }
+    | { url: string; onClick?(): unknown }
+  )
 
   interface Progress {
     title: string
@@ -630,9 +828,39 @@ declare namespace Neri {
     id: string
     title: string
     icon?: Icon
-    /** 只出现在这些来源的歌上，省略时每首歌都有 */
+    /** 只出现在这些来源的歌、歌单、专辑和歌手上，省略时都有 */
     sources?: Song['source'] | Song['source'][]
+    /** 省略时只在歌曲的菜单里 */
+    targets?: 'song'
     onClick(song: Song): unknown
+  }
+
+  /** 出现在歌单、专辑、歌手的菜单里，或者多选歌曲时。onClick 的第二个参数是点的哪一种 */
+  interface TargetedMenuItem<T extends keyof Targets = keyof Targets> extends Omit<MenuItem, 'targets' | 'onClick'> {
+    targets: T | readonly T[]
+    onClick(about: Targets[T], target: T): unknown
+  }
+
+  interface Targets {
+    song: Song
+    /** 选中的歌，最多 1000 首 */
+    songs: Song[]
+    playlist: Subject
+    album: Subject
+    artist: Subject
+  }
+
+  /** 用户正在看的歌单、专辑或歌手，可以直接交给 neri.library.save */
+  interface Subject {
+    kind: 'playlist' | 'album' | 'artist'
+    /** 平台，local 是手机里的，server 是自建服务器，也可以是音源模组的 id */
+    platform: Song['source']
+    /** 手机里的专辑和歌手、自建服务器里的内容没有公开的编号，这时只能用来认出是不是同一个 */
+    id: string
+    title: string
+    coverUrl?: string
+    creator?: string
+    songCount?: number
   }
 
   type SwipeKind =
@@ -689,14 +917,17 @@ declare namespace Neri {
     'download.finished': { song: Song }
     /** 用户改了模组设置，参数是全部设置 */
     'settings.changed': Record<string, boolean | number | string>
-    'player.error': { song: Song; reason: PlaybackFailure }
+    /** 模组音源自己说了原因时，reason 是它写的那个词 */
+    'player.error': { song: Song; reason: PlaybackFailure | (string & {}); message: string | null; preview: null }
     'player.seeked': { song: Song; positionMs: number }
     /** 从这一个往下都会先送来现在的样子，之后有变化才送 */
     'player.mode': { repeat: 'off' | 'all' | 'one'; shuffle: boolean; speed: number }
     /** quality 只有按档位给音频的平台才有，其他几项不知道时是 null */
-    'player.quality': {
+    'player.quality': Limit & {
       song: Song
       quality: Quality | null
+      /** 模组音源自己的那一档的 id */
+      level: string | null
       codec: string | null
       bitrateKbps: number | null
       sampleRateHz: number | null
@@ -785,8 +1016,8 @@ declare namespace Neri {
 
   interface SoundState {
     live: boolean
-    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用 */
-    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported'
+    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用，failed 是函数一直出错、应用不再送了 */
+    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported' | 'failed'
   }
 
   /** 单独一下的触感，和由几下拼成的现成触感 */
@@ -869,6 +1100,9 @@ declare namespace Neri {
       Answer<'retry' | 'skip' | 'stop' | { action: 'retry' | 'skip' | 'stop' }>
     /** 这首歌用什么音质，只管这一次播放 */
     'playback.quality'(input: { song: Song; quality: Quality; network: 'wifi' | 'cellular' }): Answer<Quality | { quality: Quality }>
+    /** 只有一段试听，或者来源不让放时怎么办，内置平台也一样 */
+    'playback.limited'(input: Limit & { song: Song; kind: 'preview' | 'refused' }):
+      Answer<'play' | 'skip' | 'stop' | { action: 'play' | 'skip' | 'stop' }>
     /** 返回 false 就不记进最近播放 */
     'history.record'(input: { song: Song }): Answer<boolean | { allow: boolean }>
     /** 通知、锁屏和车机上的两行字，直接返回文字就是只改第一行 */
@@ -1028,7 +1262,7 @@ declare namespace Neri {
   /**
    * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"；
    * 移出账号里的歌、取消喜欢、删除歌单、下载或删除下载时用户没有同意，是 "declined"；用户没有登录那个内置平台时是 "signed-out:" 加平台名。
-   * 模组自己的登录失效又续不上时是 "account-expired"；create、add 或 remove 途中续过期、没有重做时是 "account-renewed"。
+   * 模组自己的登录失效又续不上时是 "account-expired"；create、add、comment 这些会写进账号的函数途中续过期、没有重做时是 "account-renewed"。
    * 菜单和按钮里不处理这些错误的话，应用会用界面的语言告诉用户原因，用户自己没同意的不再提示
    */
   interface ModError extends Error {
@@ -1051,8 +1285,8 @@ declare namespace Neri {
     /** 只改一块内容里的几项。那一块要写 id */
     update(id: string, change: Record<string, unknown>): Promise<void>
     open(page: string, params?: Record<string, Json>): Promise<void>
-    /** 关掉这一页 */
-    back(): Promise<void>
+    /** 关掉这一页。在弹窗里可以带上回答，不带时 neri.ui.dialog 得到 null */
+    back(answer?: Json): Promise<void>
     /** 页面看得见的时候每隔一段时间运行一次，重新载入时停下。返回的函数用来提前停下 */
     interval(milliseconds: number, run: () => unknown): () => void
     /** 重新载入之前和页面关掉时执行 */
@@ -1260,8 +1494,8 @@ declare namespace Neri {
 
   interface BarButton {
     id: string
-    /** 首页、媒体库或探索页的顶栏 */
-    place: 'home.top' | 'library.top' | 'explore.top' | (string & {})
+    /** 首页、媒体库、探索页、播放页，或者歌单、专辑和歌手详情页的顶栏 */
+    place: 'home.top' | 'library.top' | 'explore.top' | 'player.top' | 'playlist.top' | 'album.top' | 'artist.top' | (string & {})
     title: string
     icon?: Icon
     /** true 是一个点，也可以是数字或很短的文字 */
@@ -1269,7 +1503,8 @@ declare namespace Neri {
     /** 点了打开自己的哪一页，不写时运行 onClick */
     page?: string
     params?: Record<string, Json>
-    onClick?(): unknown
+    /** 播放页上的收到正在放的歌，详情页上的收到是哪一个，其他位置没有 */
+    onClick?(about?: any): unknown
   }
 
   interface PageTab {
@@ -1283,6 +1518,39 @@ declare namespace Neri {
     params?: Record<string, Json>
   }
 
+  /** 首页的一部分。音源模组放在首页的，编号以 mod: 开头 */
+  type HomeSectionId = 'continue' | 'radar' | 'trending' | 'recommended' | 'bilibili' | 'spotlight' | 'feed' | (string & {})
+
+  interface HomeSpec {
+    /** 首页换成自己的哪一页，还要有 ui.page */
+    page?: string
+    params?: Record<string, Json>
+    /** 没写 page 时用：先放这几个，没写到的跟在后面 */
+    order?: HomeSectionId[]
+    /** 没写 page 时用：不显示这几个。不能把首页藏空 */
+    hidden?: HomeSectionId[]
+  }
+
+  interface HomeSection {
+    id: HomeSectionId
+    /** 设置里显示的名字 */
+    title: string
+    /** 用户有没有开着它 */
+    visible: boolean
+  }
+
+  interface Card {
+    /** 省略时由 place 和 page 决定。用同一个 id 再调用一次就换掉它 */
+    id?: string
+    /** player 在播放页的更多菜单里 */
+    place: 'home' | 'library' | 'explore' | 'player' | 'playlist' | 'album' | 'artist' | 'settings' | (string & {})
+    /** 显示自己的哪一页，只取开头几块。详情页和播放页把说的是哪一个放进参数，名字是 playlist、album、artist 或 song */
+    page: string
+    params?: Record<string, Json>
+    /** 写在卡片上面，点它打开整页。省略时没有这一行 */
+    title?: string
+  }
+
   interface Api {
     /** 应用支持的最高接口级别 */
     readonly api: number
@@ -1293,8 +1561,13 @@ declare namespace Neri {
     /** 返回取消订阅的函数 */
     on<K extends keyof Events>(event: K, listener: (value: Events[K]) => unknown): () => void
     hook<K extends keyof Hooks>(name: K, handler: Hooks[K]): void
-    source(definition: Source): void
+    readonly source: {
+      (definition: Source): void
+      /** 在 url 里抛出它，说明这首歌为什么不能放。只写一句话也行 */
+      refused(refusal: string | Refusal): Error
+    }
     menu(item: MenuItem): void
+    menu<T extends keyof Targets>(item: TargetedMenuItem<T>): void
     /** 听播放页上的手势，或者由你接手 */
     gesture(definition: Gesture): void
     /** 最多 10 件。应用没开着时错过的，下次打开补做一次 */
@@ -1339,11 +1612,13 @@ declare namespace Neri {
       /** 登录或续期时存下的 session，没有登录时是 null */
       session(): Promise<any>
       state(): Promise<Account | null>
+      /** 换掉账号卡片上的内容，没写的几项不变。没有登录时抛出错误 */
+      update(card: AccountCard): Promise<void>
       /** 立即续期，返回新的 session */
       renew(): Promise<any>
       /** 带着有效的 session 做一件事，失效时续期再重做一次 */
       use<T>(run: (session: any) => T | Promise<T>): Promise<T>
-      /** throw 它，应用会续期再重试。create、add 和 remove 可能已经写了一部分，只续期不重做 */
+      /** throw 它，应用会续期再重试。create、add、remove、rename、delete、comment 和 played 可能已经写了一部分，只续期不重做 */
       expired(message?: string): ModError
     }
     /** 用户在应用里登录的内置平台账号。模组拿不到登录信息 */
@@ -1469,6 +1744,11 @@ declare namespace Neri {
     readonly ui: {
       toast(message: string): Promise<void>
       /**
+       * 得到它是怎么没的：点了按钮、划掉了或者应用没开在眼前、时间到了。
+       * 一个模组最多排 4 条，每小时最多 120 条，超过时报错
+       */
+      snackbar(definition: string | Snackbar): Promise<'action' | 'dismissed' | 'timeout'>
+      /**
        * 用户关掉时得到 null。dialog、copy、open、share 和 show 只能在用户点了这个模组的菜单、按钮或者做了它接手的手势以后用，
        * 动作结束一分钟后或用户关掉弹窗以后就不能再用
        */
@@ -1513,6 +1793,12 @@ declare namespace Neri {
       button(definition: BarButton): () => void
       /** 把一个页面放进媒体库或探索页，成为一个标签。返回的函数用来收回 */
       tab(definition: PageTab): () => void
+      /** 把首页换成自己的一页，或者只调整各部分的先后。写页面的 id 也行，传 null 还回去。用户随时能换回应用自己的首页 */
+      home(definition: HomeSpec | string | null): void
+      /** 首页现在有哪些部分，关掉的也在里面 */
+      homeSections(): Promise<HomeSection[]>
+      /** 在首页、歌单页这些地方放一块自己的页面。看得见时才载入，没有内容时不占地方。返回的函数用来收回 */
+      card(definition: Card): () => void
     }
     readonly crypto: {
       md5(data: Data): string

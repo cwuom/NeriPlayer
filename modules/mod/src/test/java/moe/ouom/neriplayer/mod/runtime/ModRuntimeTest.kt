@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.runtime
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -56,6 +57,8 @@ class ModRuntimeTest {
     private var answers = true
     private var bootable = true
 
+    private val slow = CompletableDeferred<JsonElement>()
+
     private val sandbox = object : Sandbox {
         override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
             outboxes += inbox
@@ -92,7 +95,7 @@ class ModRuntimeTest {
         }
         return ModRuntime(
             backgroundScope, { sandbox },
-            ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(mapOf("history" to read))),
+            ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(mapOf("history" to read, "slow" to Operation(null) { _, _ -> slow.await() }))),
             events, ModTraces(TraceFile(ModStore(folder.root)) { false }, backgroundScope, { mod }, { null }, { 0L }),
             loadBoot = { if (bootable) IsolateBoot("{}", emptyList()) else throw IOException("no script") },
             idleMillis = { 10 * MINUTE }, readsHistory = { personal }, now = { currentTime }
@@ -104,8 +107,8 @@ class ModRuntimeTest {
     private suspend fun ModRuntime.trial(): Int = withContext(ModRehearsal) { use() }
 
     /** 不等谁来叫，脚本自己提出一个请求，就像定时器到了时间 */
-    private fun TestScope.request(start: Int, id: Int) {
-        outboxes[start - 1].message("request", """{"id":$id,"operation":"history"}""")
+    private fun TestScope.request(start: Int, id: Int, operation: String = "history") {
+        outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation"}""")
         runCurrent()
     }
 
@@ -181,6 +184,21 @@ class ModRuntimeTest {
         answers = true
         outboxes.single().message("reply", """{"id":1,"ok":true,"value":1}""")
         assertEquals(1 to 2, using.await() to patient.await())
+    }
+
+    /** 收到通知以后去取的东西没有人在等，但也是它正在做的事 */
+    @Test
+    fun aTrialDoesNotCutOffWhatTheModDoesByItself() = runTest {
+        val runtime = runtime()
+        runtime.use()
+        request(start = 1, id = 1, operation = "slow")
+        val refused = runCatching { runtime.trial() }.exceptionOrNull()
+        assertEquals("the mod is in use right now, try again when it is done", refused?.message)
+        assertEquals(emptyList<String>(), stopped)
+        slow.complete(JsonNull)
+        runCurrent()
+        assertEquals("the answer still arrives", "1:settle", sent.last())
+        assertEquals(2, runtime.trial())
     }
 
     @Test

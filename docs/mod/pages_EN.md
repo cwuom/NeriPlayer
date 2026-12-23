@@ -225,7 +225,7 @@ The second parameter of `load` is the page. Functions inside blocks get it too:
 | `page.state` | Room for your own values, gone when the page closes. A good place for the selected tab |
 | `page.interval(milliseconds, run)` | Runs regularly while the page can be seen and stops when the user leaves or locks the screen. At least 250 milliseconds |
 | `page.cleanup(run)` | Runs before the page loads again and when it closes |
-| `page.back()` | Closes the page |
+| `page.back()` | Closes the page. In a [dialog](./guide_EN.md#blocks-inside-a-dialog) it can be `page.back(answer)` |
 | `page.params`, `page.id`, `page.closed` | The params it was opened with, its id, whether it is closed |
 
 ```js
@@ -273,6 +273,8 @@ await neri.ui.openPage('artist', { artist })                                   /
 
 Pages stack up and Back returns to the one before. The `params` are part of the address of the page, which survives when the system closes the app. So they take texts, numbers, arrays and objects only, at most 8,000 characters. A mod can only open its own pages. `openPage` does not interrupt the user while the app is in the background or when the user did not just tap something.
 
+For a small question there is no need to open a page. The same blocks can go [into a dialog](./guide_EN.md#blocks-inside-a-dialog).
+
 ## 7. Title bar buttons
 
 Permission: `ui.bar`, and `ui.page` when it opens a page.
@@ -292,6 +294,8 @@ With `page` the app handles the tap and does not have to start the script first.
 
 At most two buttons of mods are visible in one place. More go into a menu, so the app's own buttons are never pushed out. `neri.ui.button` returns a function that removes the button.
 
+Playlist, album and artist pages and the player take buttons too, and a tap knows which one it is about. See [Inside the app's own pages](./places_EN.md#2-buttons-on-detail-pages-and-the-player).
+
 Buttons are part of the stored state and appear at startup without running the mod. Each time the script starts again its outermost code runs once more, so set a badge from what you stored, not only in an event.
 
 ## 8. Tabs in Library and Explore
@@ -302,6 +306,10 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 ```
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
+
+A page can also take the place of Home with `neri.ui.home`, see [Taking over Home](./home_EN.md).
+
+To put a block of content on Home, on a playlist and in similar places, use a [card](./places_EN.md#1-cards).
 
 ## 9. Trying it out
 

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 
 /** 模组接口用到、界面用不到的几个操作 */
@@ -25,6 +26,9 @@ object PlayerScriptPort {
     internal fun onSongCompleted(song: SongItem?) {
         if (song != null) ends.tryEmit(song)
     }
+
+    /** 用户在设置里给模组换了音质。正在放的是它的歌而且用的档位变了，就马上换过去 */
+    fun modQualityChanged() = PlayerManager.scheduleQualityRefresh(PlaybackAudioSource.MOD, "mod_quality_changed")
 
     val queueIndex: Int get() = PlayerManager.currentIndex
 

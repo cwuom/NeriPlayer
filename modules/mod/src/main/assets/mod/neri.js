@@ -21,6 +21,7 @@
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
     'queue.ending', 'player.recover', 'playback.quality', 'history.record', 'notification.text', 'share.text', 'download.tags',
+    'playback.limited',
   ]
   const SWIPES = ['swipeLeft', 'swipeRight', 'twoFingerTap', 'twoFingerSwipeLeft', 'twoFingerSwipeRight', 'twoFingerSwipeUp', 'twoFingerSwipeDown']
   const GESTURES = {
@@ -40,11 +41,12 @@
   }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
-    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
+    'source.refused', 'source.qualities',
     'ui.snackbar', 'ui.home', 'ui.homeSections', 'ui.card', 'ui.blocks', 'ui.dialog.blocks', 'menu.targets',
   ])
 
@@ -258,20 +260,25 @@
 
   // ---------- 正在播放的声音 ----------
   // 应用等这一帧处理完才送下一帧，处理得慢只会少收到几帧，不会越积越多。
-  // 从后台回来、重新给了权限时应用会从头送起，上一帧可能还没处理完，那就等它，刚送来的这一帧不要了
-  const hear = async (listening, frame) => { await listening.listener(frame) }
-  handlers.set('audio.frame', async (frame) => {
-    const listening = live
-    if (!listening) return
-    if (listening.busy) {
-      await listening.busy.catch(() => {})
+  // 从后台回来、重新给了权限、停了又用别的选项听时，应用会从头送起，上一帧可能还没处理完，那就等它，刚送来的这一帧不要了。
+  // 哪个函数还在忙单独记着，换一次听也认得
+  const hearing = new WeakMap()
+  let listens = 0
+  const hear = async (listener, frame) => { await listener(frame) }
+  handlers.set('audio.frame', async ({ listener: number, ...frame }) => {
+    // 路上换了人听，这一帧是按前一次的选项算的；试运行的不写是给谁的
+    if (!live || (number != null && number !== live.wanted.listener)) return
+    const { listener } = live
+    if (hearing.has(listener)) {
+      await hearing.get(listener).catch(() => {})
       return
     }
-    listening.busy = hear(listening, frame)
+    const turn = hear(listener, frame)
+    hearing.set(listener, turn)
     try {
-      await listening.busy
+      await turn
     } finally {
-      listening.busy = null
+      hearing.delete(listener)
     }
   })
   const countOf = (value, fallback, low, high, what) => {
@@ -290,6 +297,7 @@
         fps: countOf(fps, 20, 1, 30, 'fps'),
         waveform: countOf(waveform, 0, 0, 256, 'waveform'),
         background: background === true,
+        listener: ++listens,
       },
     }
     live = mine
@@ -301,7 +309,7 @@
     }
   }
   const listenState = async () => live
-    ? call('audio.listenState', { background: live.wanted.background })
+    ? call('audio.listenState', { background: live.wanted.background, listener: live.wanted.listener })
     : { live: false, reason: 'idle' }
 
   // ---------- 播放页上的手势 ----------
@@ -443,12 +451,13 @@
   let tuned = {}
   let tunedAt = 0
   let tuning = null
-  // 同一轮里改几次只送一次，时间越晚的越算数
+  // 脚本重新运行以后从头算，应用靠它认出是新的一次
+  const soundRun = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER)
+  // 同一轮里改几次只送一次，后送的算数
   const sendTuned = () => {
     tuning ??= Promise.resolve().then(() => {
       tuning = null
-      tunedAt = Math.max(tunedAt + 1, Date.now())
-      return call('audio.set', { at: tunedAt, nodes: tuned })
+      return call('audio.set', { run: soundRun, at: ++tunedAt, nodes: tuned })
     })
     return tuning
   }
@@ -621,7 +630,7 @@
     has: (feature) => FEATURES.has(feature),
     on,
     hook,
-    source: sources.register,
+    source: Object.assign(sources.register, { refused: core.sources.refused }),
     menu: addMenuItem,
     gesture: addGesture,
     every,
@@ -663,11 +672,13 @@
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
       session: () => call('account.session'),
-      /** { name, at, expired }，未登录时为 null */
+      /** { name, at, expired, avatarUrl, detail, badge, expiresAt }，未登录时为 null */
       state: () => call('account.state'),
+      /** 换掉账号卡片上的 avatarUrl、detail、badge 或 expiresAt，没写的那几项不变 */
+      update: sources.update,
       /** 立即续一次，返回新的 session */
       renew: sources.renew,
-      /** 抛出它，应用会先续期再重试一次，create、add 和 remove 只续期不重试 */
+      /** 抛出它，应用会先续期再重试一次，create、add 和 comment 这些写进去的只续期不重试 */
       expired: sources.expired,
       /** 带着有效的 session 做一件事，失效时自动续期重试。音源的方法本来就是这样，菜单和事件里才需要它 */
       use: (run) => sources.signedIn(async () => requireFunction(run, 'run')(await call('account.session')))(),

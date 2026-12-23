@@ -46,6 +46,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     /** 已经交给脚本、可能还没做完的改动和点击 */
     private val edits = ArrayList<Job>()
     private val presses = ArrayList<Job>()
+    private val viewers = HashSet<Any>()
     val state: StateFlow<ModPageState> = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
@@ -83,8 +84,11 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     private fun offers(mod: InstalledMod): Boolean =
         if (use == PageUse.Dialog) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
 
-    fun setShown(visible: Boolean) {
-        viewModelScope.launch { view.setShown(visible) }
+    /** 同一页可以同时放在几个标签里，[viewer] 是其中一处。只要有一处看得见，就算看得见 */
+    fun setShown(viewer: Any, visible: Boolean) {
+        if (visible) viewers += viewer else viewers -= viewer
+        val seen = viewers.isNotEmpty()
+        viewModelScope.launch { view.setShown(seen) }
     }
 
     fun refresh() {

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.model.playback
 
+import moe.ouom.neriplayer.data.model.extension.ModAction
+
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -23,13 +25,13 @@ package moe.ouom.neriplayer.data.model.playback
  * Updated: 2026/3/23
  */
 
-/** 用于封装播放器需要通知 UI 的事件 */
+/** 用于封装播放器需要通知 UI 的事件。`action` 是模组写在提示旁边的按钮 */
 sealed class PlayerEvent {
     data class ShowLoginPrompt(val message: String) : PlayerEvent()
-    data class ShowError(val message: String) : PlayerEvent()
+    data class ShowError(val message: String, val action: ModAction? = null) : PlayerEvent()
 
     /** 不打断播放的提示，例如只拿到试听片段 */
-    data class ShowNotice(val message: String) : PlayerEvent()
+    data class ShowNotice(val message: String, val action: ModAction? = null) : PlayerEvent()
 
     /**
      * SAF 目录授权失效，需要用户重新授权才能恢复本地文件访问

@@ -75,9 +75,10 @@ internal fun rememberModPage(
 ): ModPageViewModel {
     val page = viewModel(key = "mod-${use.name.lowercase()}:${link.encode()}") { ModPageViewModel(link, mods, use) }
     val onScreen = LocalPageOnScreen.current && active
+    val viewer = remember { Any() }
     LifecycleStartEffect(page, onScreen) {
-        page.setShown(onScreen)
-        onStopOrDispose { page.setShown(false) }
+        page.setShown(viewer, onScreen)
+        onStopOrDispose { page.setShown(viewer, false) }
     }
     return page
 }

@@ -116,7 +116,12 @@ internal class FakeServices {
     private val cancelled = MutableStateFlow(0)
     fun cancel() { cancelled.value++ }
 
+    /** 正在放的和接着要放的 */
+    @Volatile
+    var upcoming = emptyList<SongItem>()
+
     val player = object : ModPlayer {
+        override fun upcoming() = this@FakeServices.upcoming
         override suspend fun state() = this@FakeServices.state
         override suspend fun queue() = this@FakeServices.queue
         override suspend fun lyrics() = this@FakeServices.lyrics
@@ -211,8 +216,9 @@ internal class FakeServices {
     }
 
     val platforms = FakePlatforms(calls)
-    /** 播放器说效果链现在怎么样 */
+    /** 播放器说效果链现在怎么样，[installed] 是它已经装上了哪些模组的 */
     var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
+    var installed: () -> Set<String> = { emptySet() }
     val live = SteadySound()
     val data = FakeUserData(calls) { answer != null }
 
@@ -231,7 +237,7 @@ internal class FakeServices {
         override fun volume() = ModVolume(volume, 15)
         override fun setVolume(level: Int) { volume = level }
     }
-    val all = ModHostServices(player, library, screen, platforms, data.all, device, live) { sound }
+    val all = ModHostServices(player, library, screen, platforms, data.all, device, live) { sound.copy(heard = installed()) }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }
@@ -313,7 +319,7 @@ internal class ModTestHarness(
     @Volatile
     var today: LocalDate = LocalDate.of(2026, 3, 20)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val manager = create()
+    val manager = create().also { mods -> services.installed = { mods.sound.plan.value.chain?.owners.orEmpty() } }
 
     fun create() = ModManager(
         ModEnvironment(

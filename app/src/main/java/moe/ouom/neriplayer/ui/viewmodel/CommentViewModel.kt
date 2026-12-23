@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.core.mod.source.ModCommentException
 import moe.ouom.neriplayer.platform.comments.CommentApiException
 import moe.ouom.neriplayer.data.model.comments.COMMENT_PAGE_SIZE
 import moe.ouom.neriplayer.data.model.comments.CommentError
@@ -137,6 +138,7 @@ internal fun hasMoreComments(
  */
 internal fun toCommentError(error: Throwable): CommentError = when (error) {
     is CommentApiException -> error.reason
+    is ModCommentException -> error.reason
     is IOException -> CommentError.NETWORK
     else -> CommentError.UNKNOWN
 }

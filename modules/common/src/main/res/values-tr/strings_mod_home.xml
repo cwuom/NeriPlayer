@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Ana sayfayı devralma</string>
+    <string name="mod_permission_home_desc">Ana sayfa yerine kendi sayfasını gösterebilir ya da ana sayfadaki bölümlerin sırasını değiştirip bazılarını gizleyebilir. İstediğiniz zaman uygulamanın ana sayfasına dönebilirsiniz</string>
+    <string name="mod_home_title">Moddan gelen ana sayfa</string>
+    <string name="mod_home_replaced">%1$s, ana sayfa olarak kendi sayfasını gösteriyor. Aşağıdaki ayarlar saklanır ve uygulamanın ana sayfasına döndüğünüzde yeniden geçerli olur</string>
+    <string name="mod_home_arranged">Ana sayfadaki bölümlerin sırasını %1$s belirler ve bazılarını gizleyebilir. Aşağıda kapattığınız bölümler kapalı kalır</string>
+    <string name="mod_home_free">Şu an uygulamanın ana sayfası kullanılıyor. Ana sayfayı bırakmak için bir mod seçin</string>
+    <string name="mod_home_own">Uygulamanın ana sayfasını kullan</string>
+    <string name="mod_home_returned">Uygulamanın ana sayfası geri geldi. Modu Ayarlar’da “%1$s” altında yeniden seçebilirsiniz</string>
+    <string name="mod_home_failed">%1$s ana sayfayı yükleyemedi</string>
+    <string name="mod_home_from">Ana sayfa: %1$s</string>
+    <string name="mod_home_settings">Ana sayfa ayarları</string>
+    <string name="mod_home_settings_of">%1$s ayarları</string>
+    <string name="mod_trace_home_sections">Ana sayfa bölümlerini okuma</string>
+</resources>

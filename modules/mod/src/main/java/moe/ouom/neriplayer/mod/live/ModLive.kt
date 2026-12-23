@@ -28,7 +28,10 @@ interface ModLive {
 
 /** [reason] 是交给模组的名字，听得到时为空 */
 enum class ModLiveState(val reason: String?) {
-    Live(null), Paused("paused"), Background("background"), Casting("casting"), Unsupported("unsupported")
+    Live(null), Paused("paused"), Background("background"), Casting("casting"), Unsupported("unsupported"),
+
+    /** 听的函数一直出错，应用不再送了 */
+    Failed("failed")
 }
 
 /** 正在响的这一刻。除了波形是 -1 到 1，其余都是 0 到 1；数组只在这一次回调里有效 */

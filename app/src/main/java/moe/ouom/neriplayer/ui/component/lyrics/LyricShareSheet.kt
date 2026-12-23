@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.source.songShareUrl
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -90,7 +91,6 @@ import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
-import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 
 private val LineListMaxHeight = 430.dp
 private val LineCorner = 14.dp
@@ -448,7 +448,7 @@ private suspend fun shareSong(
         return
     }
 
-    val shareUrl = buildRemoteSongShareUrl(song, queue)
+    val shareUrl = songShareUrl(song, queue, mods)
     val shareText = if (shareUrl.isNullOrBlank()) {
         "${song.displayName()} - ${song.displayArtist()}"
     } else {

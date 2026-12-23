@@ -141,6 +141,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 
 @Composable
@@ -286,7 +287,8 @@ internal fun LocalPlaylistDetailModernContent(
                 ),
                 offlineMode = offlineMode,
                 hasCustomBackground = hasCustomBackground,
-                metaItems = localPlaylistHeroMeta(totalDurationText, tabSongs.size, playCountText)
+                metaItems = localPlaylistHeroMeta(totalDurationText, tabSongs.size, playCountText),
+                subject = playlist.modSubject(headerDisplayName)
             ),
             search = PlaylistModernDetailSearch(
                 visible = showSearch,
@@ -424,8 +426,8 @@ internal fun LocalPlaylistDetailModernContent(
                             displayedKeys = displayedSongKeys
                         )
                     },
-                    canExport = selectedKeysState.value.isNotEmpty(),
-                    onExport = { showExportSheet = true },
+                    canExport = selectedKeysState.value.isNotEmpty(), onExport = { showExportSheet = true },
+                    selectedSongs = { selectedSongsForAction },
                     canSync = selectedKeysState.value.isNotEmpty() && !syncInProgress,
                     onSync = { openNeteaseRemotePlaylistPicker() },
                     canInsert = canReorderCurrentSongs &&

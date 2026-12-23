@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="mod_permission_home">Modificare la Home</string>
-    <string name="mod_permission_home_desc">Può sostituire la Home con una pagina propria, riordinarne le parti o nasconderle. Puoi tornare alla Home abituale in qualsiasi momento</string>
-</resources>

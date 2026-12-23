@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="mod_permission_home">Cambiar el inicio</string>
-    <string name="mod_permission_home_desc">Puede sustituir el inicio por una página propia, reordenar sus partes u ocultarlas. Puedes volver al inicio habitual en cualquier momento</string>
-</resources>

@@ -101,4 +101,4 @@ load: (params, page) => [{
 
 ## 6. 用在哪里
 
-内容块在页面、标签和弹窗里都是同一套写法。完整的例子见 [block-gallery.js](./examples/block-gallery.js)，自由排版、图文混排、图表、卡片和左右滑动都在里面，挑一段照着改就能用。
+内容块在页面、标签、[首页](./home.md)、[应用页面里的卡片](./places.md)和[弹窗](./guide.md#在弹窗里放内容块)里都是同一套写法。完整的例子见 [block-gallery.js](./examples/block-gallery.js)，自由排版、图文混排、图表、卡片和左右滑动都在里面，挑一段照着改就能用。

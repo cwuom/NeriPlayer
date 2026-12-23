@@ -78,9 +78,18 @@ class AppModCollectionsTest {
         savesInto(ModCollection("bilibili", ModCollectionKind.Playlist, "season:3", "合集", "up"), 3, "bili", "bili-playlist/v1/COLLECTION/30/8", null)
         savesInto(ModCollection("youtube", ModCollectionKind.Playlist, "PL1", "list"), stableYouTubeMusicId("PL1"), "youtubeMusic", "VLPL1", "PL1")
         savesInto(ModCollection("youtube", ModCollectionKind.Artist, "UC1", "singer"), stableYouTubeMusicId("UC1"), FAVORITE_SOURCE_YOUTUBE_ARTIST, "UC1", null)
-        assertTrue("cannot save albums" in failure { saved.save(ModCollection("youtube", ModCollectionKind.Album, "MP1"), emptyList()) })
+        assertTrue("cannot save albums" in failure { saved.save(ModCollection("bilibili", ModCollectionKind.Album, "1"), emptyList()) })
         assertTrue("is not the id of any playlist" in failure { saved.save(ModCollection("netease", ModCollectionKind.Playlist, "x"), emptyList()) })
         assertTrue("could not be saved" in failure { saved.save(ModCollection("netease", ModCollectionKind.Playlist, "9"), emptyList()) })
+    }
+
+    @Test
+    fun anAlbumOfYouTubeIsKeptTheWayTheAppKeepsIt() = runBlocking {
+        `when`(repository.awaitInitialized()).thenReturn(true)
+        val album = ModCollection("youtube", ModCollectionKind.Album, "OLAK5uy_1", "album", "singer")
+        savesInto(album, stableYouTubeMusicId("OLAK5uy_1"), "youtubeMusic", "VLOLAK5uy_1", "OLAK5uy_1")
+        savesInto(album.copy(id = "MPREb_1"), stableYouTubeMusicId("MPREb_1"), "youtubeMusic", "MPREb_1", "MPREb_1")
+        for (kind in listOf(ModCollectionKind.Album, ModCollectionKind.Playlist)) assertEquals("$kind", listOf(song), saved.songs(album.copy(kind = kind)))
     }
 
     @Test

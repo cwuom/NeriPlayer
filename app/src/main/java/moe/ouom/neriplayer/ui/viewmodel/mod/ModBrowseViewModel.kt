@@ -18,6 +18,9 @@ import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongPage
 import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.i18n.UiText
 
 internal sealed interface ModBrowseRequest {
@@ -25,6 +28,8 @@ internal sealed interface ModBrowseRequest {
     data class Search(val sourceId: String, val query: String) : ModBrowseRequest
     data class Playlists(val modId: String) : ModBrowseRequest
     data class Songs(val playlist: ModPlaylist) : ModBrowseRequest
+    /** 账号里收藏的专辑或者关注的歌手 */
+    data class Saved(val modId: String, val kind: ModTargetKind) : ModBrowseRequest
 }
 
 /** 歌单列表和打开着的歌单 */
@@ -36,18 +41,20 @@ internal data class ModBrowseState(
     val sections: List<ModExploreSection> = emptyList(),
     val playlists: List<ModPlaylist> = emptyList(),
     val songs: List<SongItem> = emptyList(),
+    val targets: List<ModTarget> = emptyList(),
     val page: Int = 0,
     val hasMore: Boolean = false,
     val loading: Boolean = false,
     val error: UiText? = null
 ) {
-    val hasContent: Boolean get() = sections.isNotEmpty() || playlists.isNotEmpty() || songs.isNotEmpty()
+    val hasContent: Boolean get() = sections.isNotEmpty() || playlists.isNotEmpty() || songs.isNotEmpty() || targets.isNotEmpty()
 }
 
 /** 浏览一个模组音源：探索、搜索、歌单列表和歌单内容共用同一套翻页与出错处理 */
 internal class ModBrowseViewModel(
     private val catalog: ModCatalog = AppContainer.mods.catalog, private val lists: ModLists = AppContainer.mods.lists,
-    edited: Flow<String> = AppContainer.mods.editedPlaylists
+    edited: Flow<String> = AppContainer.mods.editedPlaylists,
+    private val collections: ModCollections = AppContainer.mods.sources.collections
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ModBrowseState())
     val state = mutableState.asStateFlow()
@@ -105,6 +112,15 @@ internal class ModBrowseViewModel(
         is ModBrowseRequest.Playlists -> ModBrowseState(playlists = catalog.playlists(request.modId))
         is ModBrowseRequest.Search -> search(request.sourceId, request.query, page)
         is ModBrowseRequest.Songs -> songs(page, catalog.playlistSongs(request.playlist, page))
+        is ModBrowseRequest.Saved -> saved(request, page)
+    }
+
+    private suspend fun saved(request: ModBrowseRequest.Saved, page: Int): ModBrowseState {
+        val albums = request.kind == ModTargetKind.Album
+        val loaded = if (albums) collections.albums(request.modId, page) else collections.artists(request.modId, page)
+        val shown = if (page == 1) emptyList() else state.value.targets
+        val all = (shown + loaded.items).distinctBy(ModTarget::id)
+        return ModBrowseState(targets = all, hasMore = loaded.hasMore && all.size > shown.size)
     }
 
     /** 和搜索内置平台一样，模组可以改关键词、整理结果 */

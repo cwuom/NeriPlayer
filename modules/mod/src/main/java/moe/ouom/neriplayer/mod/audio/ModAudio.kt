@@ -12,51 +12,114 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
 import moe.ouom.neriplayer.data.model.extension.ModLyrics
+import moe.ouom.neriplayer.data.model.extension.ModNetworkException
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.mod.BundledMods
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
+import moe.ouom.neriplayer.mod.audio.stream.GivenUrls
+import moe.ouom.neriplayer.mod.audio.stream.ModAnswers
+import moe.ouom.neriplayer.mod.audio.stream.ModLevel
+import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 播放和下载使用的模组音源 */
+/** 播放和下载使用的模组音源。[network] 是现在用的网络，交给模组的名字见 `ModNetwork` */
 class ModAudio(
     private val manager: ModManager,
     private val platforms: LxPlatforms,
     media: ModMedia,
-    now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val network: () -> String? = { null }
 ) : ModAudioProvider {
     private val streams = ModStreams(media.apply { bind(manager) })
     private val lx = LxAudio(manager, LxSongs(platforms, now), streams, now)
 
+    private val given = GivenUrls()
+
     override val revision: Int get() = manager.revision
     override val changesLyrics: Boolean get() = manager.hooks.isActive(ModHook.LoadLyrics)
 
-    override suspend fun resolve(song: SongItem, quality: String): ModStream {
+    override suspend fun resolve(song: SongItem, quality: String, request: ModUrlRequest): ModStream {
         val ref = ModSongRef.from(song) ?: throw ModUnavailableException()
         manager.awaitLoaded()
         if (LxSongRef.from(song) != null) return lx.resolve(song, ModQuality.ofPreference(quality))
         val mod = usable(ref, "url") ?: throw ModUnavailableException()
-        val wanted = supportedQuality(mod, ModQuality.ofPreference(quality))
-        val answer = manager.call(mod.id, "source.url", buildJsonObject {
-            put("song", ModSongs.describe(song))
-            put("quality", wanted.id)
-        }, ModPermission.Source)
-        return streams.read(mod, answer, wanted) { ref.cacheKey(it.key) }
+        val levels = ModLevels.of(mod.contributions.source)
+        return steppingDown(levels.candidates(quality)) { level -> ask(mod, ref, song, level, levels, request) }
+    }
+
+    /** 从想要的档位往下试，只有模组说这一档没有时才接着试。都没有时报第一次的原因，那是用户想要的那一档 */
+    private suspend fun steppingDown(levels: List<ModLevel>, ask: suspend (ModLevel) -> ModStream): ModStream {
+        val started = now()
+        var first: IOException? = null
+        for (level in levels.take(MAX_STEPS)) {
+            try {
+                return ask(level)
+            } catch (refused: ModSongRefusedException) {
+                first = first ?: refused
+                if (!refused.tryLower) break
+            } catch (missing: NoAddressException) {
+                first = first ?: missing
+            }
+            // 每一档都答得很慢时，听歌的人等不了这么久
+            if (now() - started >= STEP_MILLIS) break
+        }
+        throw first ?: NoAddressException()
+    }
+
+    private suspend fun ask(
+        mod: InstalledMod, ref: ModSongRef, song: SongItem, level: ModLevel, levels: ModLevels, request: ModUrlRequest
+    ): ModStream {
+        val answer = try {
+            manager.call(mod.id, "source.url", question(mod.id, song, level, request), ModPermission.Source)
+        } catch (error: ModCallException) {
+            throw when (error.code) {
+                ModCallException.EXPIRED ->
+                    ModAnswers(mod).signInExpired(error.message.takeIf { it != ModCallException.EXPIRED_MESSAGE })
+                ModCallException.NETWORK -> ModNetworkException(error.message.orEmpty())
+                else -> error
+            }
+        }
+        ModAnswers(mod).refusal(answer)?.let { throw it }
+        val stream = streams.read(mod, answer, level, levels = levels) { ref.cacheKey(it.key) }
+        given.remember(mod.id, stream)
+        return stream
+    }
+
+    private fun question(modId: String, song: SongItem, level: ModLevel, request: ModUrlRequest) = buildJsonObject {
+        put("song", ModSongs.describe(song))
+        put("quality", level.id)
+        put("reason", request.reason.id)
+        put("network", network()?.let(::JsonPrimitive) ?: JsonNull)
+        put("rejected", request.rejected?.let { given.describe(modId, it) } ?: JsonNull)
     }
 
     private fun usable(ref: ModSongRef, method: String): InstalledMod? = manager.find(ref.modId)?.takeIf {
         it.running && it.isGranted(ModPermission.Source) && it.contributions.source?.supports(method) == true
     }
 
-    private fun supportedQuality(mod: InstalledMod, wanted: ModQuality): ModQuality {
-        val declared = mod.contributions.source?.qualities.orEmpty()
-        if (declared.isEmpty()) return wanted
-        return ModQuality.candidates(wanted) { it.id in declared }.firstOrNull() ?: wanted
+    override fun qualityFor(song: SongItem, general: String, use: ModQualityUse): String {
+        val mod = ModSongRef.from(song)?.let { manager.find(it.modId) } ?: return general
+        val picked = mod.quality.of(use) ?: return general
+        return ModLevels.of(mod.contributions.source).takeIf(ModLevels::named)?.find(picked)?.key ?: general
     }
+
+    override fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) {
+        val mod = ModSongRef.from(song)?.let { manager.find(it.modId) } ?: return
+        val level = ModLevels.of(mod.contributions.source).takeIf(ModLevels::named)?.ofKey(key) ?: return
+        manager.setQuality(mod.id, use, level.id)
+    }
+
+    override fun worksOffline(song: SongItem): Boolean =
+        ModSongRef.from(song)?.let { manager.find(it.modId) }?.isGranted(ModPermission.LocalNetwork) == true
 
     override fun canReplace(song: SongItem, unavailable: Boolean): Boolean {
         val hooked = manager.hooks.isActive(ModHook.ResolvePlayback)
@@ -84,7 +147,7 @@ class ModAudio(
         }
         return manager.hooks.firstAnswer(ModHook.ResolvePlayback, question, ATTEMPT_TIMEOUT_MILLIS) { modId, answer ->
             manager.find(modId)?.let { mod ->
-                streams.read(mod, answer, wanted) { "mod-replace-$modId-${ModSongs.identity(song)}-${it.key}" }
+                streams.read(mod, answer, ModLevels.common(wanted)) { "mod-replace-$modId-${ModSongs.identity(song)}-${it.key}" }
             }
         }
     }
@@ -127,5 +190,9 @@ class ModAudio(
     private companion object {
         const val ATTEMPT_TIMEOUT_MILLIS = 15_000L
         const val REPLACE_TIMEOUT_MILLIS = 30_000L
+
+        /** 往下试的档位不超过这么多，也不超过这么久 */
+        const val MAX_STEPS = 5
+        const val STEP_MILLIS = 20_000L
     }
 }

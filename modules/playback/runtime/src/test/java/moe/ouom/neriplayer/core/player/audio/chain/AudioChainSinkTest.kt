@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainPlan
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.data.model.playback.chain.AudioNode
 import moe.ouom.neriplayer.data.model.playback.chain.AudioNodeKind
 import org.junit.Assert.assertEquals
@@ -326,6 +327,77 @@ class AudioChainSinkTest {
     }
 
     @Test
+    fun `a mod that lost its permission is silent before the new chain is ready`() {
+        link.plan = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.PEAK)
+        play()
+        assertEquals(setOf("a", "b"), link.status(now).heard)
+
+        link.plan = shared("b" to AudioNodeKind.PEAK)
+        repeat(3) { play() }
+        assertEquals("a is off, b goes on", listOf(0f, 1f), native.switches)
+        assertEquals("told once, not with every block", 1, native.log.count { it.startsWith("params") })
+        assertEquals(1, background.size)
+
+        runBackground()
+        play()
+        assertEquals(1, delegate.lastAdded())
+        assertEquals(setOf("b"), link.status(now).heard)
+    }
+
+    @Test
+    fun `a permission given back before the new chain is ready switches the mod on again`() {
+        val both = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.PEAK)
+        link.plan = both
+        play()
+        link.plan = shared("b" to AudioNodeKind.PEAK)
+        play()
+        link.plan = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.PEAK)
+        play()
+        runBackground()
+
+        assertEquals(listOf(1f, 1f), native.switches)
+        assertEquals(2, delegate.lastAdded())
+        assertEquals(1, native.livePrograms.size)
+    }
+
+    @Test
+    fun `a mod that needs too much memory is left out and the others go on`() {
+        native.memory = 2
+        link.plan = shared("a" to AudioNodeKind.GAIN)
+        play()
+        link.plan = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.DELAY, "b" to AudioNodeKind.DELAY, "c" to AudioNodeKind.PEAK)
+        play()
+        runBackground()
+        repeat(2) { play() }
+        runBackground()
+
+        assertEquals(2, delegate.lastAdded())
+        val status = link.status(now)
+        assertNull(status.reason)
+        assertEquals(setOf("a", "c") to setOf("b"), status.heard to status.left)
+        assertEquals("the smaller tries are gone", 1, native.livePrograms.size)
+
+        link.plan = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.DELAY, "b" to AudioNodeKind.DELAY, "c" to AudioNodeKind.PEAK, gain = 3f)
+        play()
+        assertEquals("the numbers reach the nodes that are in", 2, native.switches.size)
+        assertEquals(setOf("b"), link.status(now).left)
+    }
+
+    @Test
+    fun `a mod is not called working before its chain is in`() {
+        play()
+        link.plan = shared("a" to AudioNodeKind.GAIN)
+        play()
+        assertEquals(AudioChainStatus(null), link.status(now))
+        runBackground()
+        play()
+        assertEquals(setOf("a"), link.status(now).heard)
+        link.plan = shared("a" to AudioNodeKind.GAIN, "b" to AudioNodeKind.PEAK)
+        play()
+        assertEquals("b is still being built", setOf("a"), link.status(now).heard)
+    }
+
+    @Test
     fun `eating the processor for five seconds switches the chain off`() {
         native.cpuPercent = 45f
         link.plan = plan(AudioNodeKind.REVERB)
@@ -375,6 +447,9 @@ class AudioChainSinkTest {
     private fun plan(vararg kinds: AudioNodeKind, gain: Float = 0f) =
         AudioChainPlan(kinds.map { AudioNode.of(it, it.id, mapOf("gain" to gain)) })
 
+    private fun shared(vararg nodes: Pair<String, AudioNodeKind>, gain: Float = 0f) =
+        AudioChainPlan(nodes.map { (owner, kind) -> AudioNode.of(kind, kind.id, mapOf("gain" to gain), owner) })
+
     private fun format(sampleRate: Int = 48_000, channelCount: Int = 2): Format = Format.Builder()
         .setSampleMimeType(MimeTypes.AUDIO_RAW)
         .setPcmEncoding(C.ENCODING_PCM_16BIT)
@@ -408,6 +483,12 @@ class AudioChainSinkTest {
         val livePrograms = mutableMapOf<Long, Int>()
         var fadeBlocks = 1
         var refuseBuild = false
+
+        /** 一条链最多几个环节，多了就当作内存不够 */
+        var memory = Int.MAX_VALUE
+
+        /** 最近一次送来的参数里，每个环节开着没有 */
+        var switches = emptyList<Float>()
         var failProcess = false
         var duringBuild = {}
         var cpuPercent = 0f
@@ -432,7 +513,7 @@ class AudioChainSinkTest {
             val nodes = layout.size / AudioChainPlan.STRIDE
             log += "build $nodes"
             duringBuild()
-            if (refuseBuild) return 0L
+            if (refuseBuild || nodes > memory) return 0L
             return nextHandle++.also { livePrograms[it] = nodes }
         }
 
@@ -469,6 +550,7 @@ class AudioChainSinkTest {
 
         override fun setParams(engine: Long, layout: FloatArray): Boolean {
             log += "params ${layout[3]}"
+            switches = List(layout.size / AudioChainPlan.STRIDE) { layout[it * AudioChainPlan.STRIDE + 1] }
             return true
         }
 

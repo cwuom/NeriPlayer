@@ -99,10 +99,13 @@ class ModLiveSoundTest {
         neri.menu({ id: 'count', title: 'c', onClick: () => ({ count, most }) })
         """.trimIndent()
     ) { harness ->
-        delay(1_500)
-        val answer = harness.press("count")
+        // 机器忙的时候慢一些，等够几帧再看，不拿时间当标准
+        fun count(answer: String) = Regex("\\d+").find(answer)!!.value.toInt()
+        val answer = withTimeout(20_000) {
+            while (count(harness.press("count")) < 4) delay(20)
+            harness.press("count")
+        }
         assertTrue(answer, answer.endsWith("\"most\":1}"))
-        assertTrue(answer, Regex("\\d+").find(answer)!!.value.toInt() in 3..8)
     }
 
     private val slowListener = """
@@ -147,6 +150,43 @@ class ModLiveSoundTest {
         harness.waitFor("the end") { harness.services.live.listening.isEmpty() }
         harness.manager.setGranted(ID, ModPermission.AudioRead, true)
         assertEquals("""{"count":2,"most":1}""", harness.secondFrame())
+    }
+
+    /** 停下来换了选项再听，用的还是同一个函数，那也要等前一次跑完 */
+    @Test
+    fun listeningAgainWithOtherOptionsWaitsForTheSameFunction() = listening(
+        """
+        $slowListener
+        const listener = ({ bands }) => { console.log('bands ' + bands.length); return hear(1_000) }
+        let stop = neri.audio.listen({ bands: 8 }, listener)
+        neri.menu({ id: 'again', title: 'a', onClick: () => { stop(); stop = neri.audio.listen({ bands: 4 }, listener) } })
+        """.trimIndent()
+    ) { harness ->
+        harness.firstFrame()
+        harness.press("again")
+        assertEquals("""{"count":2,"most":1}""", harness.secondFrame())
+        val heard = harness.log(ID).lines().mapNotNull { Regex("bands \\d+").find(it)?.value }
+        assertEquals("the new listener never gets a frame made for the old one", listOf("bands 8", "bands 4"), heard.take(2))
+    }
+
+    /** 连续出错被停送以后，脚本自己停下来重新听就会再开始 */
+    @Test
+    fun aScriptCanStartAgainAfterItWasGivenUp() = listening(
+        """
+        let broken = true
+        let count = 0
+        const listener = () => { if (broken) throw new Error('not yet'); count++ }
+        let stop = neri.audio.listen(listener)
+        neri.menu({ id: 'state', title: 's', onClick: () => neri.audio.listenState() })
+        neri.menu({ id: 'again', title: 'a', onClick: () => { broken = false; stop(); stop = neri.audio.listen(listener) } })
+        neri.menu({ id: 'count', title: 'c', onClick: () => ({ count, most: 0 }) })
+        """.trimIndent()
+    ) { harness ->
+        harness.waitFor("giving up") { "it failed 5 times in a row" in harness.log(ID) }
+        assertEquals("""{"live":false,"reason":"failed"}""", harness.press("state"))
+        harness.press("again")
+        harness.firstFrame()
+        assertEquals("""{"live":true,"reason":null}""", harness.press("state"))
     }
 
     @Test

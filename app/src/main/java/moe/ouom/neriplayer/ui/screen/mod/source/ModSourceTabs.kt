@@ -55,6 +55,12 @@ import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
 import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModShelf
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModShelfTabs
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modGroupTitle
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modTargets
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.playlistGroups
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.rememberModShelf
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
@@ -112,14 +118,13 @@ internal fun ModLibraryTab(
 ) {
     val sources = rememberOrderedModSources(MOD_LIBRARY_METHOD) ?: return
     val rows = ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") }
-    ModSourcePane(sources, listState, rows, vm, ModPaneLook(ModHeaderPadding, library = true)) { source ->
-        ModBrowseRequest.Playlists(source.id)
-    }
+    val shelf = rememberModShelf()
+    ModSourcePane(sources, listState, rows, vm, ModPaneLook(ModHeaderPadding, library = true, shelf = shelf), shelf::requestOf)
 }
 
 /** [library] 是媒体库那一页，能新建歌单，没登录时也提醒。[active] 为 false 时左右滑动才露出一部分 */
 private class ModPaneLook(
-    val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true
+    val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val shelf: ModShelf? = null
 )
 
 @Composable
@@ -174,7 +179,9 @@ private fun ColumnScope.ModSourceContent(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val openPlaylist = LocalModPlaylistOpener.current
+    val openTarget = rememberModTargetOpener()
     ModSourceLoginNotice(selected, look.library)
+    look.shelf?.let { ModShelfTabs(selected, it) }
     ModRefreshLine(state.loading && state.hasContent && !state.hasMore)
     LazyColumn(
         state = listState,
@@ -182,7 +189,14 @@ private fun ColumnScope.ModSourceContent(
         contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
         state.sections.forEachIndexed { index, section -> modSection(index, section, rows, openPlaylist) }
-        modPlaylists("", state.playlists, rows.offlineMode, openPlaylist)
+        if (wanted is ModBrowseRequest.Playlists && state.request == wanted) item(key = "radio", contentType = "mod:radio") {
+            ModRadioRow(AppContainer.mods, selected.id, rows.offlineMode)
+        }
+        playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
+            modGroupTitle(group, first = index == 0)
+            modPlaylists(group, playlists, rows.offlineMode, openPlaylist)
+        }
+        modTargets(state.targets, rows.offlineMode, openTarget)
         modSongs("", state.songs, rows)
         modFooter(state, wanted, vm)
     }

@@ -45,7 +45,6 @@
     <string name="mod_permission_search">검색 결과 조정</string>
     <string name="mod_permission_search_desc">검색하는 내용을 볼 수 있고, 검색어를 바꾸거나 결과를 걸러 내고 순서를 바꿀 수 있습니다. 인터넷에 접속할 수 있는 모드는 이 내용을 모드의 서버로 보낼 수 있습니다</string>
     <string name="mod_permission_menu">메뉴 항목 추가</string>
-    <string name="mod_permission_menu_desc">지금 재생 중 화면의 더보기 메뉴에 작업을 추가합니다</string>
     <string name="mod_permission_toast">메시지 표시</string>
     <string name="mod_permission_toast_desc">모드 이름이 붙은 짧은 메시지를 표시합니다</string>
     <string name="mod_permission_background">동적 배경 변경</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">페이지 열기</string>
     <string name="mod_permission_page">페이지 추가</string>
     <string name="mod_permission_page_desc">자체 페이지를 가질 수 있습니다. 내용은 모드가 정하고 화면은 앱이 그립니다. 제목은 모드가 작성한 것이므로 다른 앱의 비밀번호를 절대 입력하지 마세요</string>
-    <string name="mod_permission_bar">홈, 보관함, 탐색에 항목 추가</string>
-    <string name="mod_permission_bar_desc">이 화면들의 제목 표시줄에 버튼을, 보관함과 탐색에 탭을 넣을 수 있습니다. 많으면 메뉴로 모이며 앱의 버튼을 밀어내지 않습니다</string>
     <string name="mod_page_password_note">입력한 내용은 %1$s에 전달됩니다. 다른 앱의 비밀번호를 입력하지 마세요</string>
 </resources>

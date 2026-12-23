@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="mod_permission_home">更改首页</string>
-    <string name="mod_permission_home_desc">能把首页换成自己的页面，也能调整首页各部分的顺序、藏起其中几块。随时可以换回原来的首页</string>
-</resources>

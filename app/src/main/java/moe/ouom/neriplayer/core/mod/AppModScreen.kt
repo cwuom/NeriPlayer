@@ -13,19 +13,19 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
@@ -48,8 +49,19 @@ internal class ModAsk(val modName: String, val dialog: ModDialog, val lines: Lis
     /** 界面放在这里的草稿。转屏时界面会整个重建，填到一半的内容不能跟着没了 */
     var draft: Any? = null
 
-    /** 弹窗里的内容块由一页临时的页面管着，弹窗没了才能关掉它 */
-    var onGone: () -> Unit = {}
+    private var gone = false
+    private var onGone: () -> Unit = {}
+
+    /** 弹窗没了以后做的事，已经没了就马上做。弹窗里的内容块由一页临时的页面管着，要在这时关掉。只在主线程上用 */
+    fun whenGone(action: () -> Unit) {
+        if (gone) action() else onGone = action
+    }
+
+    fun leave() {
+        gone = true
+        onGone()
+        onGone = {}
+    }
 
     fun reply(value: JsonElement?) {
         answer.complete(value)
@@ -69,6 +81,9 @@ internal class ModConsentAsk(val question: ModConsent) {
     suspend fun await(): ModConsentAnswer = answer.await()
 }
 
+/** 播放时的一句提示，旁边有模组给的按钮 */
+internal class ModHint(val message: String, val action: ModAction)
+
 /** 模组正在做的一件事，在屏幕上放到用户取消或者模组做完 */
 internal class ModWorking(val modName: String, val progress: ModProgress) {
     private val cancelled = CompletableDeferred<Unit>()
@@ -83,18 +98,22 @@ internal class ModWorking(val modName: String, val progress: ModProgress) {
 /** 模组要显示给用户的内容。同一时间只有一个弹窗，后来的排队 */
 internal class AppModScreen(private val context: Context) : ModScreen {
     private val refusals = ConcurrentHashMap<ModHook, Long>()
-    private val turn = Mutex()
     private val pageOpeners = CopyOnWriteArrayList<(ModPageLink) -> Unit>()
-    private val shown = MutableStateFlow<ModAsk?>(null)
-    val ask: StateFlow<ModAsk?> = shown.asStateFlow()
-    private val deciding = MutableStateFlow<ModConsentAsk?>(null)
-    val consent: StateFlow<ModConsentAsk?> = deciding.asStateFlow()
+    private val desk = ModAskDesk()
+    val ask: StateFlow<ModAsk?> get() = desk.ask
+    val above: StateFlow<ModAsk?> get() = desk.above
+    val consent: StateFlow<ModConsentAsk?> get() = desk.consent
+
+    val hint = MutableStateFlow<ModHint?>(null)
+
+    /** 登录窗口开着的是哪个模组 */
+    val signingIn = MutableStateFlow<String?>(null)
 
     /** 每个模组最多一个，界面上只画最后开的那个，盖着它的弹窗关掉以后又看得到 */
     private val works = MutableStateFlow<List<ModWorking>>(emptyList())
     val working: StateFlow<List<ModWorking>> = works.asStateFlow()
     override val visible: Boolean get() = AppFeedback.isAppVisible
-    val snackbars = AppModSnackbars({ visible }) { millis, action -> patience(millis, action) }
+    val snackbars = AppModSnackbars({ visible }, desk::awaitDecided) { millis, action -> patience(millis, action) }
 
     override suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = snackbars.show(modName, snackbar)
 
@@ -106,16 +125,10 @@ internal class AppModScreen(private val context: Context) : ModScreen {
             ?.getRecommendedTimeoutMillis(millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or controls)?.toLong() ?: millis
     }
 
-    /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
-    override suspend fun consent(question: ModConsent): ModConsentAnswer = turn.withLock {
-        val request = ModConsentAsk(question)
-        deciding.value = request
-        try {
-            withTimeoutOrNull(CONSENT_WAIT_MILLIS) { request.await() } ?: ModConsentAnswer.Deny
-        } finally {
-            deciding.value = null
-        }
-    }
+    /** 在后台读设置，问的时候才读 */
+    override suspend fun homeSections(): List<ModHomeSection> = AppModHome(AppContainer.settingsRepo).sections(::string)
+
+    override suspend fun consent(question: ModConsent): ModConsentAnswer = desk.consent(question)
 
     /** 模组要打开的页面。对应的界面打开以后把它清掉，见 `OpenWantedPage` */
     val wantedPage = MutableStateFlow<AppPage?>(null)
@@ -145,18 +158,7 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         return !quiet
     }
 
-    override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModAsk(modName, dialog))
-
-    private suspend fun ask(request: ModAsk): JsonElement? = turn.withLock {
-        shown.value = request
-        try {
-            request.await()
-        } finally {
-            // 模组中途被停用时，还没回答的弹窗也一起收走
-            shown.value = null
-            withContext(NonCancellable + Dispatchers.Main.immediate) { request.onGone() }
-        }
-    }
+    override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = desk.ask(ModAsk(modName, dialog))
 
     override suspend fun progress(modName: String, progress: ModProgress) {
         val work = ModWorking(modName, progress)
@@ -178,6 +180,16 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         if (ask(modName, question) == null) return false
         start(Intent(Intent.ACTION_VIEW, url.toUri()))
         return true
+    }
+
+    /** 用户点了模组给的按钮。网页和模组平时自己打开的一样，先给用户看地址 */
+    suspend fun follow(action: ModAction, modName: String) {
+        val url = action.url
+        when {
+            action.login -> signingIn.value = action.modId
+            url != null -> open(modName, url)
+            else -> openPage(action.modId, ModPageTarget(action.page.orEmpty(), paramsOf(action.params)))
+        }
     }
 
     /** 盖在最上面的那一层来打开页面：平时是应用的导航，试看页面时是编辑器自己 */
@@ -206,17 +218,22 @@ internal class AppModScreen(private val context: Context) : ModScreen {
         }
         val note = strings.getString(CoreCommonR.string.mod_removal_note, removal.platform)
         val dialog = ModDialog(title, note, confirm = strings.getString(CoreCommonR.string.mod_removal_confirm))
-        return ask(ModAsk(modName, dialog, removal.songs)) != null
+        return desk.ask(ModAsk(modName, dialog, removal.songs)) != null
     }
 
     private suspend fun start(intent: Intent) {
         withContext(Dispatchers.Main) { context.startActivityOrShowUnavailable(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+    /** 按钮上的字，模组没有写时按要做的事来 */
+    fun titleOf(action: ModAction): String =
+        action.title ?: string(if (action.login) CoreCommonR.string.mod_login else CoreCommonR.string.mod_open_page_confirm)
+
+    private fun paramsOf(text: String?): JsonObject = text?.let { Json.parseToJsonElement(it) as? JsonObject } ?: JsonObject(emptyMap())
+
     private fun string(id: Int): String = LanguageManager.applyLanguage(context).getString(id)
 
     private companion object {
         const val REFUSAL_QUIET_MILLIS = 4_000L
-        const val CONSENT_WAIT_MILLIS = 60_000L
     }
 }
