@@ -352,9 +352,7 @@ internal class SettingsListenTogetherController(
     fun applyServer() {
         scope.launch {
             val normalized = validatedServerInput() ?: return@launch
-            preferences.setWorkerBaseUrl(normalized)
-            preferences.setWorkerBaseUrlInput(normalized)
-            preferences.confirmServer()
+            preferences.saveConfirmedServer(normalized)
             logServerSaved(normalized)
             serverInput = normalized
             showServerDialog = false

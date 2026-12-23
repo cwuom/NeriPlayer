@@ -83,8 +83,13 @@ class ListenTogetherPreferences(private val context: Context) {
         check(!context.listenTogetherDataStore.data.first().serverUnconfirmed()) { LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON }
     }
 
-    suspend fun confirmServer() {
-        context.listenTogetherDataStore.edit { it.remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED) }
+    /** 用户在服务器设置里点了保存，地址和确认标记一次写完，不会只存下一半 */
+    suspend fun saveConfirmedServer(value: String) {
+        context.listenTogetherDataStore.edit { prefs ->
+            prefs.putOrRemove(ListenTogetherPreferenceKeys.WORKER_BASE_URL, customWorkerBaseUrl(value))
+            prefs.putServerInput(value)
+            prefs.remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED)
+        }
     }
 
     suspend fun setWorkerBaseUrl(value: String) {
@@ -95,13 +100,7 @@ class ListenTogetherPreferences(private val context: Context) {
     }
 
     suspend fun setWorkerBaseUrlInput(value: String) {
-        context.listenTogetherDataStore.edit { prefs ->
-            val trimmed = value.trim()
-            prefs.putOrRemove(
-                ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT,
-                trimmed.takeUnless(::namesDefaultServer).orEmpty()
-            )
-        }
+        context.listenTogetherDataStore.edit { prefs -> prefs.putServerInput(value) }
     }
 
     suspend fun setNickname(value: String) {
@@ -206,6 +205,11 @@ private fun Preferences.storedNickname(): String =
 private fun MutablePreferences.putOrRemove(key: Preferences.Key<String>, value: String) {
     if (value.isBlank()) remove(key) else this[key] = value
 }
+
+private fun MutablePreferences.putServerInput(value: String) = putOrRemove(
+    ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT,
+    value.trim().takeUnless(::namesDefaultServer).orEmpty()
+)
 
 private fun MutablePreferences.keepCustomServerAsInput() {
     if (trimmed(ListenTogetherPreferenceKeys.WORKER_BASE_URL_INPUT).isNotBlank()) return

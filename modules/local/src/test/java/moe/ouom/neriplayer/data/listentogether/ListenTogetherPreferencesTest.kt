@@ -149,7 +149,7 @@ class ListenTogetherPreferencesTest {
         preferences.setWorkerBaseUrl("")
         assertTrue(runCatching { preferences.requireConfirmedServer("") }.isFailure)
 
-        preferences.confirmServer()
+        preferences.saveConfirmedServer("")
         preferences.requireConfirmedServer("")
 
         loseServerAddress()

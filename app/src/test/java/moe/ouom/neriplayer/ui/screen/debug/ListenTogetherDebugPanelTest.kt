@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
 import moe.ouom.neriplayer.data.ltw.ListenTogetherSessionManager
@@ -197,6 +198,30 @@ class ListenTogetherDebugPanelTest {
             roomStatusLabelResId(ListenTogetherRoomStatuses.CLOSED)
         )
         assertEquals(CoreCommonR.string.listen_together_room_status_active, roomStatusLabelResId(null))
+    }
+
+    @Test
+    fun `changing a room permission keeps the saved identity and server`() = runBlocking {
+        val preferences = ListenTogetherPreferences(context)
+        preferences.setUserUuid("saved-uuid")
+        preferences.setNickname("Mika")
+        preferences.setWorkerBaseUrl("https://worker.example.com")
+        val before = preferences.snapshot()
+
+        persistRoomSettings(preferences, ListenTogetherRoomSettings(allowMemberControl = false, shareAudioLinks = false))
+
+        assertEquals(before.copy(allowMemberControl = false, shareAudioLinks = false), preferences.snapshot())
+        assertEquals("saved-uuid", preferences.snapshot().userUuid)
+    }
+
+    @Test
+    fun `a room joined through an invite keeps using its own server`() {
+        val saved = "https://saved.example.com"
+        val invited = session.copy(baseUrl = "https://invited.example.com")
+        assertEquals("https://invited.example.com", invited.roomBaseUrl(saved))
+        assertEquals(saved, invited.copy(roomId = null).roomBaseUrl(saved))
+        assertEquals(saved, session.copy(baseUrl = " ").roomBaseUrl(saved))
+        assertEquals(saved, session.roomBaseUrl(saved))
     }
 
     @Test
