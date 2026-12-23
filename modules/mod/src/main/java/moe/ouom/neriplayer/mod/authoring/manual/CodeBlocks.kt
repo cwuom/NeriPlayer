@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.authoring
+package moe.ouom.neriplayer.mod.authoring.manual
 
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.PackPaths

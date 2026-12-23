@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.mod.audio
+package moe.ouom.neriplayer.mod.pack
 
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
@@ -6,8 +6,10 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
+import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
-import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.page.ImageBlock
 import okhttp3.Dns
 import okhttp3.OkHttpClient

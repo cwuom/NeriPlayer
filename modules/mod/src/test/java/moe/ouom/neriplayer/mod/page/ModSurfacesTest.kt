@@ -208,7 +208,7 @@ class ModSurfacesTest {
         assertEquals("Facts" to "facts", card.title to card.target.page)
         assertTrue(ModBars.cards(manager.mods.value, "player").isEmpty())
         assertTrue("somewhere" in harness.log(ID))
-        val missing = Regex("""there is no page "missing""""")
+        val missing = Regex("there is no page \"missing\"")
         assertEquals("told once, however often the script declares something", 1, missing.findAll(harness.log(ID)).count())
         val album = ModSubject.Collection(ModSubject.ALBUM, "netease", "3", "Blue", coverUrl = "file:///sdcard/a.jpg")
         val view = manager.pages.open(ID, manager.pageFor(card.target, album)).also { it.load() }

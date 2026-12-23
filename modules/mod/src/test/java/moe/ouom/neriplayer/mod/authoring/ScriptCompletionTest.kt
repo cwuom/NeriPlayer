@@ -106,8 +106,8 @@ class ScriptCompletionTest {
 
     @Test
     fun knowsWhatAnObjectMayContain() {
-        assertEquals(listOf("id", "title", "icon", "sources", "onClick"), labels("neri.menu({|"))
-        assertEquals("used keys are gone", listOf("title", "icon", "sources", "onClick"), labels("neri.menu({ id: 'a', |})"))
+        assertEquals(listOf("id", "title", "icon", "sources", "targets", "onClick"), labels("neri.menu({|"))
+        assertEquals("used keys are gone", listOf("title", "icon", "sources", "targets", "onClick"), labels("neri.menu({ id: 'a', |})"))
         assertEquals(
             listOf("title", "message", "style", "icon", "image", "items", "fields", "blocks", "buttons", "confirm", "cancel"),
             labels("await neri.ui.dialog({|")
