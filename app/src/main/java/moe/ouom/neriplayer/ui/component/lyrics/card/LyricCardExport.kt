@@ -9,12 +9,12 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.source.songShareUrl
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
-import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 
 private const val LyricShareCardCacheDir = "lyric_share_cards"
 private const val LyricShareCardCacheMaxFiles = 8
@@ -38,7 +38,7 @@ internal suspend fun shareLyricCard(context: Context, card: Bitmap, song: SongIt
 private suspend fun buildLyricCardShareText(song: SongItem, queue: List<SongItem>, mods: AppMods?): String {
     val titleLine = "${song.displayName()} - ${song.displayArtist()}"
     if (song.isLocalSong()) return titleLine
-    val shareUrl = buildRemoteSongShareUrl(song, queue)
+    val shareUrl = songShareUrl(song, queue, mods)
     val text = if (shareUrl.isNullOrBlank()) titleLine else "$titleLine\n$shareUrl"
     return mods?.playback?.sharedText(song, text, shareUrl) ?: text
 }

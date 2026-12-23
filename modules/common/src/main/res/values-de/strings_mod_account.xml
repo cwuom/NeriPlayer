@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Lieblingssongs abgleichen</string>
+    <string name="mod_sync_likes_about">Favoriten hier werden auch in deinem Konto geliked und umgekehrt</string>
+    <string name="mod_sync_plays">Wiedergabe melden</string>
+    <string name="mod_sync_plays_about">Gehörte Songs erscheinen im Verlauf deines Kontos</string>
+    <string name="mod_like_failed">%1$s: Das Like kam nicht in deinem Konto an. Deine Favoriten hier bleiben erhalten</string>
+    <string name="mod_save_failed">%1$s: hier geändert, aber nicht in deinem Konto</string>
+    <string name="mod_playlist_delete">„%1$s“ löschen?</string>
+    <string name="mod_playlist_deleted">„%1$s“ gelöscht</string>
+    <string name="mod_playlist_about">Beschreibung</string>
+    <string name="mod_play_similar">Ähnliche Songs abspielen</string>
+    <string name="mod_play_similar_about">Läuft weiter, bis du es stoppst</string>
+    <string name="mod_radio_empty">%1$s hat gerade nichts Weiteres zum Abspielen</string>
+    <string name="mod_account_until">Bis %1$s</string>
+</resources>

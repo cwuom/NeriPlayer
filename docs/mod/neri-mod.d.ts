@@ -17,6 +17,9 @@ declare namespace Neri {
     | 'queue.ending' | 'player.recover' | 'playback.quality' | 'playback.limited' | 'history.record' | 'notification.text' | 'share.text' | 'download.tags'
     | 'source.search' | 'source.url' | 'source.lyric' | 'source.playlists' | 'source.playlist' | 'source.explore'
     | 'source.create' | 'source.add' | 'source.remove' | 'source.refused' | 'source.qualities' | 'source.login' | 'source.login.qr' | 'source.login.web'
+    | 'source.like' | 'source.liked' | 'source.save' | 'source.savedAlbums' | 'source.savedArtists' | 'source.rename' | 'source.delete'
+    | 'source.comments' | 'source.comment' | 'source.likeComment' | 'source.link' | 'source.open' | 'source.similar' | 'source.radio' | 'source.played'
+    | 'account.update'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.coverMotion' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.sheet' | 'ui.progress' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
     | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
@@ -92,7 +95,58 @@ declare namespace Neri {
     songCount?: number
     /** false for a playlist of somebody else: the app then offers no adding or removing. Default true */
     editable?: boolean
+    /** 同样文字的歌单在媒体库里排在一起，上面写着它 */
+    group?: string
   }
+
+  interface AlbumInput {
+    id: string | number
+    title: string
+    artist?: string | string[]
+    coverUrl?: string | null
+    songCount?: number
+  }
+
+  interface ArtistInput {
+    id: string | number
+    name: string
+    coverUrl?: string | null
+    /** 名字下面的一行字 */
+    detail?: string
+  }
+
+  /** 每页从 1 开始，最多 1000 项 */
+  type SavedPage<T> = T[] | { items: T[]; hasMore?: boolean }
+
+  /** 说的是你的平台上的哪一个，id 是你给过的 */
+  interface SourceTarget {
+    type: 'song' | 'playlist' | 'album' | 'artist'
+    id: string
+    title: string
+  }
+
+  /** 文字原样显示，不认 HTML。图片的主机必须在联网名单里 */
+  interface CommentInput {
+    id: string | number
+    author: string | { id?: string | number; name: string; avatarUrl?: string | null }
+    text: string
+    /** 毫秒 */
+    time?: number
+    likes?: number
+    /** 用户自己点过赞 */
+    liked?: boolean
+    replyCount?: number
+    /** 直接显示在下面的几条，最多 3 条 */
+    replies?: CommentInput[]
+    /** 回复的是谁、说了什么 */
+    quote?: { author: string; text: string }
+    images?: string[]
+  }
+
+  type CommentPage = CommentInput[] | { items: CommentInput[]; total?: number; hasMore?: boolean }
+
+  /** 链接指的是什么，写其中一个 */
+  type OpenedLink = { song: SongInput } | { playlist: PlaylistInput } | { album: AlbumInput } | { artist: ArtistInput }
 
   type SongPage = SongInput[] | { items: SongInput[]; hasMore?: boolean }
 
@@ -188,10 +242,27 @@ declare namespace Neri {
     placeholder?: string
   }
 
+  /** 账号卡片上除了名字以外的内容，写成 null 就是去掉 */
+  interface AccountCard {
+    /** 主机必须在联网名单里 */
+    avatarUrl?: string | null
+    /** 名字下面的一行字，最多 80 个字符 */
+    detail?: string | null
+    /** 名字旁边的标记，最多 16 个字符 */
+    badge?: string | null
+    /** badge 到什么时候为止，过了就不再显示。毫秒，或者 '2027-01-31' 这样的日期 */
+    expiresAt?: number | string | null
+  }
+
   /** name 不能是空的，也不能只有空格。session 加密保存，用 neri.account.session() 取回，转成文本后最长 65536 个字符 */
   interface LoginResult {
     name: string
     session?: Json
+    /** 后面四项写在账号卡片上，见 AccountCard */
+    avatarUrl?: string | null
+    detail?: string | null
+    badge?: string | null
+    expiresAt?: number | string | null
   }
 
   interface QrCode {
@@ -232,7 +303,7 @@ declare namespace Neri {
     qr?: QrLogin
     web?: WebLogin
     /** 用旧的 session 换新的，换不了返回 null，或者 throw neri.account.expired('原因') */
-    refresh?(session: any): Answer<{ session: Json; name?: string }>
+    refresh?(session: any): Answer<{ session: Json; name?: string } & AccountCard>
     /** 登录多少小时以后该续期，不写就只在失效时续 */
     refreshHours?: number
     logout?(): unknown
@@ -243,6 +314,11 @@ declare namespace Neri {
     name: string
     at: number
     expired: boolean
+    avatarUrl: string | null
+    detail: string | null
+    badge: string | null
+    /** 毫秒 */
+    expiresAt: number | null
   }
 
   interface Source {
@@ -262,6 +338,35 @@ declare namespace Neri {
     /** songs 都是这个音源的歌 */
     add?(id: string, songs: Song[]): unknown
     remove?(id: string, songs: Song[]): unknown
+    /** 只给用户自己的歌单，也就是没有写 editable: false 的 */
+    rename?(id: string, change: { title: string; description: string }): unknown
+    /** 应用已经问过用户 */
+    delete?(id: string): unknown
+    /** 用户收藏或取消收藏了一首你的歌。用户在账号卡片上打开“同步喜欢的歌曲”以后才会调用 */
+    like?(song: Song, liked: boolean): unknown
+    /** 按顺序回答每一首在平台上喜欢没有，说不准的写 null。一次最多 100 首 */
+    liked?(songs: Song[]): Answer<(boolean | null)[]>
+    /** 用户在应用里收藏了歌单或专辑、关注了歌手，或者取消了 */
+    save?(target: SourceTarget, saved: boolean): unknown
+    savedAlbums?(page: number): Promise<SavedPage<AlbumInput>> | SavedPage<AlbumInput>
+    savedArtists?(page: number): Promise<SavedPage<ArtistInput>> | SavedPage<ArtistInput>
+    /** parent 不是 null 时要的是那一条下面的回复 */
+    comments?(target: SourceTarget, query: { page: number; sort: 'hot' | 'new'; parent: string | null }): Promise<CommentPage> | CommentPage
+    /** replyTo 是回复的那一条的 id，不是回复时是 null */
+    comment?(target: SourceTarget, text: string, replyTo: string | null): unknown
+    likeComment?(target: SourceTarget, id: string, liked: boolean): unknown
+    /** 分享时用的网址，没有就返回 null */
+    link?(target: SourceTarget): Answer<string>
+    /** 哪些网站的链接归你管，写主机名。不能写 *，也不能写内置平台的网站 */
+    linkHosts?: string | string[]
+    /** 用户贴进来的链接，只有 linkHosts 里的网站的。不认识就返回 null */
+    open?(url: string): Answer<OpenedLink>
+    /** 和这首相似的歌，最多 100 首 */
+    similar?(song: Song): Promise<SongInput[]> | SongInput[]
+    /** 一直放下去的电台，快放完时会再来要。从媒体库开始时 song 是 null。recent 是这一轮放过的，最多 20 首 */
+    radio?(query: { song: Song | null; recent: Song[] }): Promise<SongInput[]> | SongInput[]
+    /** 用户听完或切走了一首你的歌。用户在账号卡片上打开“上报播放记录”以后才会调用 */
+    played?(record: { song: Song; playedMs: number; completed: boolean }): unknown
     explore?(): Promise<ExploreSection[]> | ExploreSection[]
   }
 
@@ -1100,7 +1205,7 @@ declare namespace Neri {
   /**
    * 权限不足时抛出的错误带有 code，值是 "denied:" 加权限名；请求被取消时是 "aborted"；
    * 移出账号里的歌、取消喜欢、删除歌单、下载或删除下载时用户没有同意，是 "declined"；用户没有登录那个内置平台时是 "signed-out:" 加平台名。
-   * 模组自己的登录失效又续不上时是 "account-expired"；create、add 或 remove 途中续过期、没有重做时是 "account-renewed"。
+   * 模组自己的登录失效又续不上时是 "account-expired"；create、add、comment 这些会写进账号的函数途中续过期、没有重做时是 "account-renewed"。
    * 菜单和按钮里不处理这些错误的话，应用会用界面的语言告诉用户原因，用户自己没同意的不再提示
    */
   interface ModError extends Error {
@@ -1315,11 +1420,13 @@ declare namespace Neri {
       /** 登录或续期时存下的 session，没有登录时是 null */
       session(): Promise<any>
       state(): Promise<Account | null>
+      /** 换掉账号卡片上的内容，没写的几项不变。没有登录时抛出错误 */
+      update(card: AccountCard): Promise<void>
       /** 立即续期，返回新的 session */
       renew(): Promise<any>
       /** 带着有效的 session 做一件事，失效时续期再重做一次 */
       use<T>(run: (session: any) => T | Promise<T>): Promise<T>
-      /** throw 它，应用会续期再重试。create、add 和 remove 可能已经写了一部分，只续期不重做 */
+      /** throw 它，应用会续期再重试。create、add、remove、rename、delete、comment 和 played 可能已经写了一部分，只续期不重做 */
       expired(message?: string): ModError
     }
     /** 用户在应用里登录的内置平台账号。模组拿不到登录信息 */

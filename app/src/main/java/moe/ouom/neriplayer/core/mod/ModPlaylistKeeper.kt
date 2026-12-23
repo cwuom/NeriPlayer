@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.mod
 
 import android.content.Context
 import android.content.res.Resources
+import androidx.annotation.StringRes
 import java.io.IOException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -46,6 +47,30 @@ internal class ModPlaylistKeeper(
         return strings.getString(CoreCommonR.string.mod_playlist_removed, songs.size)
     }
 
+    /** 返回改好以后的样子，用户关掉窗口或者什么也没改时是 null */
+    suspend fun rename(playlist: ModPlaylist): ModPlaylist? {
+        val mod = find(playlist.modId)
+        val fields = listOf(
+            text(TITLE, CoreCommonR.string.mod_playlist_name, playlist.title), text(ABOUT, CoreCommonR.string.mod_playlist_about, playlist.description)
+        )
+        val dialog = ModDialog(strings.getString(CoreCommonR.string.local_playlist_rename), fields = fields, owner = mod.manifest)
+        val answer = screen.ask(mod.manifest.name, dialog) as? JsonObject ?: return null
+        val changed = playlist.copy(title = answer.line(TITLE).ifEmpty { playlist.title }, description = answer.line(ABOUT))
+        if (changed == playlist) return null
+        edits.rename(playlist, changed.title, changed.description)
+        return changed
+    }
+
+    suspend fun delete(playlist: ModPlaylist): String {
+        edits.delete(playlist)
+        return strings.getString(CoreCommonR.string.mod_playlist_deleted, playlist.title)
+    }
+
+    private fun text(key: String, @StringRes title: Int, value: String = "") =
+        ModDialogField.Control(ModSetting(key, ModSettingType.Text, strings.getString(title), default = JsonPrimitive(value)))
+
+    private fun JsonObject.line(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+
     private fun find(modId: String): InstalledMod = manager.find(modId) ?: throw IOException("mod is not installed")
 
     private suspend fun choose(mod: InstalledMod): ModPlaylist? {
@@ -63,11 +88,10 @@ internal class ModPlaylistKeeper(
     }
 
     private suspend fun createFor(mod: InstalledMod): ModPlaylist? {
-        val name = ModSetting(TITLE, ModSettingType.Text, strings.getString(CoreCommonR.string.mod_playlist_name))
-        val fields = listOf(ModDialogField.Control(name))
+        val fields = listOf(text(TITLE, CoreCommonR.string.mod_playlist_name))
         val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_create), fields = fields, owner = mod.manifest)
         val answer = screen.ask(mod.manifest.name, dialog) as? JsonObject ?: return null
-        val title = (answer[TITLE] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { return null }
+        val title = answer.line(TITLE).ifEmpty { return null }
         return edits.create(mod.id, title).also { onCreated(mod.id) }
     }
 
@@ -80,5 +104,6 @@ internal class ModPlaylistKeeper(
     private companion object {
         const val NEW = -1
         const val TITLE = "title"
+        const val ABOUT = "description"
     }
 }

@@ -1,0 +1,209 @@
+package moe.ouom.neriplayer.mod.source
+
+import java.io.IOException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.mod.runtime.ModCallException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 应用里的收藏 */
+internal class FakeFavorites : ModFavorites {
+    val songs = MutableStateFlow<List<SongItem>?>(emptyList())
+    override val changes = songs
+    override suspend fun current() = songs.value
+    override suspend fun add(songs: List<SongItem>) { this.songs.value = this.songs.value.orEmpty() + songs }
+    override suspend fun remove(songs: List<SongItem>) {
+        val gone = songs.map(SongItem::audioId)
+        this.songs.value = this.songs.value.orEmpty().filter { it.audioId !in gone }
+    }
+}
+
+class LikeSyncTest {
+    private val favorites = FakeFavorites()
+    private val told = mutableListOf<IOException>()
+
+    /** 平台账号里喜欢的歌 */
+    private val theirs = linkedSetOf<String>()
+    private val writes = mutableListOf<String>()
+    private val notes = mutableListOf<String>()
+    private var broken: ((String) -> IOException?) = { null }
+    private var silent = false
+    private var ledger = LikeLedger("a")
+
+    private val platform = object : LikePlatform {
+        override val modId = MOD
+        override suspend fun like(song: SongItem, liked: Boolean) {
+            val id = songIdOf(song, MOD)!!
+            writes += "$id:$liked"
+            broken(id)?.let { throw it }
+            if (liked) theirs += id else theirs -= id
+        }
+
+        override suspend fun liked(songs: List<SongItem>): List<Boolean?> =
+            if (silent) emptyList() else songs.map { songIdOf(it, MOD).let { id -> if (id == "unsure") null else id in theirs } }
+
+        override fun note(message: String) { notes += message }
+    }
+    private val book = object : LikeBook {
+        override suspend fun read() = ledger
+        override suspend fun write(ledger: LikeLedger) { this@LikeSyncTest.ledger = ledger }
+    }
+    private var sync = start()
+
+    private fun start() = LikeSync(platform, favorites, book) { told += it }
+
+    private fun song(id: String, mod: String = MOD) = ModSongRef(mod, id).let {
+        SongItem(it.numericId, "歌 $id", "谁", "", 0L, 0L, null, it.mediaUri, channelId = ModSongRef.CHANNEL, audioId = it.audioId)
+    }
+
+    private fun mine() = favorites.songs.value.orEmpty().mapNotNull { songIdOf(it, MOD) }
+    private fun set(vararg ids: String) { favorites.songs.value = ids.map(::song) }
+
+    @Test
+    fun aFavoriteIsLikedOnceAndAnUnfavoriteUndoesIt() = runBlocking {
+        favorites.songs.value = listOf(song("1"), song("2", "someone.else"), SongItem(5, "晴天", "", "Netease", 0, 0, null))
+        sync.push()
+        sync.push()
+        assertEquals("only the songs of this source", listOf("1:true"), writes)
+        set()
+        sync.push()
+        assertEquals(listOf("1:true", "1:false"), writes)
+        assertEquals(emptySet<String>(), ledger.shared)
+    }
+
+    @Test
+    fun aFailedLikeKeepsTheFavoriteAndIsToldOnce() = runBlocking {
+        broken = { IOException("offline") }
+        set("1", "2")
+        sync.push()
+        assertEquals(listOf("1", "2"), mine())
+        assertEquals("one message for the whole round", 1, told.size)
+        sync.push()
+        assertEquals("an unclear failure is not repeated by itself", listOf("1:true", "2:true"), writes)
+        broken = { null }
+        // 用户又改了主意，这次要写
+        set("2")
+        sync.push()
+        assertEquals(listOf("1:true", "2:true", "1:false"), writes)
+        // 重新启动以后再试，不再打扰
+        sync = start()
+        sync.push()
+        assertEquals(setOf("2"), theirs)
+        assertEquals(1, told.size)
+        assertEquals(LikeLedger("a", setOf("2")), ledger)
+    }
+
+    @Test
+    fun manyFailuresInARowStopTheRound() = runBlocking {
+        broken = { IOException("limited") }
+        set("1", "2", "3", "4", "5")
+        sync.push()
+        assertEquals(3, writes.size)
+        assertEquals(1, told.size)
+    }
+
+    @Test
+    fun anExpiredSignInStopsAtTheFirstSong() = runBlocking {
+        broken = { ModCallException("expired", ModCallException.EXPIRED) }
+        set("1", "2")
+        sync.push()
+        assertEquals(1, writes.size)
+        broken = { null }
+        sync.push()
+        assertEquals("they are sent once the user signed in again", setOf("1", "2"), theirs)
+    }
+
+    @Test
+    fun turningItOffIsNotAFailure() = runBlocking {
+        broken = { LikesOffException() }
+        set("1", "2")
+        sync.push()
+        assertEquals(1, writes.size)
+        assertEquals(emptyList<IOException>(), told)
+        assertEquals(LikeLedger("a"), ledger)
+    }
+
+    @Test
+    fun songsUnlikedElsewhereLeaveTheFavorites() = runBlocking {
+        theirs += "1"
+        set("1", "2", "unsure")
+        assertTrue(sync.check())
+        assertEquals("a song that was never on the platform is not taken for removed", listOf("1", "2", "unsure"), mine())
+        sync.push()
+        assertEquals("already liked ones are not sent again", listOf("2:true", "unsure:true"), writes)
+        sync.check()
+        theirs -= setOf("1", "unsure")
+        sync.check()
+        assertEquals(listOf("2", "unsure"), mine())
+        writes.clear()
+        sync.push()
+        assertEquals("the removal came from there", emptyList<String>(), writes)
+    }
+
+    @Test
+    fun aListThatHasNotCaughtUpDoesNotRemoveANewFavorite() = runBlocking {
+        set("1")
+        sync.push()
+        theirs.clear()
+        sync.check()
+        assertEquals(listOf("1"), mine())
+        sync.check()
+        assertEquals("the second time it is really gone", emptyList<String>(), mine())
+    }
+
+    @Test
+    fun aModThatSaysEverythingIsGoneIsNotBelieved() = runBlocking {
+        val ids = (1..30).map(Int::toString)
+        theirs += ids
+        set(*ids.toTypedArray())
+        sync.check()
+        theirs.clear()
+        sync.check()
+        assertEquals(30, mine().size)
+        assertTrue(notes.single().contains("30"))
+    }
+
+    @Test
+    fun theSongThatPlaysIsAddedWhenItIsLikedThere() = runBlocking {
+        theirs += setOf("1", "2")
+        sync.look(song("1"))
+        assertEquals(listOf("1"), mine())
+        set()
+        sync.push()
+        sync.look(song("1"))
+        assertEquals("the user removed it here", emptyList<String>(), mine())
+        assertFalse("1" in theirs)
+        sync.look(song("3"))
+        sync.look(SongItem(5, "晴天", "", "Netease", 0, 0, null))
+        assertEquals(emptyList<String>(), mine())
+    }
+
+    @Test
+    fun anAnswerThatDoesNotFitIsIgnored() = runBlocking {
+        set("1")
+        silent = true
+        assertFalse(sync.check())
+        sync.look(song("2"))
+        assertEquals(2, notes.size)
+        assertEquals(listOf("1"), mine())
+    }
+
+    @Test
+    fun nothingHappensWhileTheFavoritesCannotBeRead() = runBlocking {
+        ledger = LikeLedger("a", setOf("1"))
+        sync = start()
+        favorites.songs.value = null
+        sync.push()
+        assertFalse(sync.check())
+        assertEquals(emptyList<String>(), writes)
+    }
+
+    private companion object {
+        const val MOD = "com.example.test"
+    }
+}

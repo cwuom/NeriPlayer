@@ -56,7 +56,7 @@
     played: (run, record) => run(record),
   }
   /** 做到一半断掉时，说不定已经写进去了，重做会写两遍 */
-  const ONCE = new Set(['create', 'add', 'remove', 'rename', 'delete', 'comment'])
+  const ONCE = new Set(['create', 'add', 'remove', 'rename', 'delete', 'comment', 'played'])
 
   /** 在 url 里抛出它，说明这首歌为什么不能放。只写一句话也行 */
   const refused = (given) => {
@@ -96,7 +96,7 @@
       }
       if (next == null) return giveUp(state)
       if (!('session' in Object(next))) throw new TypeError('login.refresh must return { session } or null')
-      dueAt = await call('account.save', { at: state.at, name: next.name ?? null, session: next.session ?? null }) + refreshHours * HOUR
+      dueAt = await call('account.save', { at: state.at, name: next.name ?? null, session: next.session ?? null, ...cardOf(next) }) + refreshHours * HOUR
       return next.session
     }
     const renew = () => {
@@ -148,9 +148,22 @@
         return error?.code === EXPIRED ? giveUp(state, error) : Promise.reject(error)
       }
     }
+    /** 账号卡片上的内容，写了哪几项就换哪几项 */
+    const cardOf = (account) => {
+      const card = {}
+      for (const key of ['avatarUrl', 'detail', 'badge']) if (key in account) card[key] = account[key] == null ? null : String(account[key])
+      if ('expiresAt' in account) card.expiresAt = account.expiresAt == null ? null : new Date(account.expiresAt).getTime()
+      return card
+    }
+    const update = async (account) => {
+      const card = cardOf(Object(account))
+      const state = await call('account.state')
+      if (!state) throw new Error('nobody is signed in')
+      await call('account.update', { at: state.at, ...card })
+    }
     const accountOf = (account, what) => {
       if (typeof account?.name !== 'string' || !account.name.trim()) throw new Error(`${what} must return { name } with the name of the account`)
-      return { name: account.name, session: account.session ?? null }
+      return { name: account.name, session: account.session ?? null, ...cardOf(account) }
     }
     const registerLogin = (definition) => {
       const { submit, qr, web, logout } = definition
@@ -236,7 +249,7 @@
       publish()
     }
 
-    return { snapshot: () => source, register, renew, expired, signedIn }
+    return { snapshot: () => source, register, renew, expired, signedIn, update }
   }
 
   core.sources = { METHODS: Object.keys(METHODS), create, refused }

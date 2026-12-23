@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.account.ModAccounts
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
@@ -93,6 +94,7 @@ import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.sound.ModSound
 import moe.ouom.neriplayer.mod.sound.SoundOperations
+import moe.ouom.neriplayer.mod.source.ModSync
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -500,6 +502,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             accountName = previous?.accountName,
             accountAt = previous?.accountAt ?: 0L,
             accountExpired = previous?.accountExpired == true,
+            accountCard = previous?.accountCard ?: ModAccountCard(),
+            synced = previous?.synced.orEmpty(),
             lxMode = previous?.lxMode ?: LxMode.Fallback,
             quality = previous?.quality ?: ModQualityPicks(),
             installedAt = environment.now(),
@@ -566,6 +570,16 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** [level] 是档位的编号，null 表示跟着应用的音质设置走 */
     fun setQuality(modId: String, use: ModQualityUse, level: String?) =
         registry.change(modId) { it.copy(quality = it.quality.with(use, level)) }
+    /** 收藏和播放记录要不要告诉这个平台 */
+    fun setSynced(modId: String, sync: ModSync, on: Boolean) =
+        registry.change(modId) { it.copy(synced = if (on) it.synced + sync.id else it.synced - sync.id) }
+
+    internal suspend fun readLikes(modId: String): JsonObject = withContext(Dispatchers.IO) { store.readObject(modId, ModFile.Likes) }
+
+    /** 模组已经卸载时不写，不然它的目录又会冒出来 */
+    internal suspend fun writeLikes(modId: String, value: JsonObject) = withContext(Dispatchers.IO) {
+        if (registry.find(modId) != null) store.writeObject(modId, ModFile.Likes, value)
+    }
 
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return

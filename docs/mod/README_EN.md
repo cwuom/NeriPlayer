@@ -60,7 +60,7 @@ The mods that come with the app are written with the same API, and [their source
 | File | What it shows | Permissions |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **The safe template**. Start new mods from here | Add menu items, Show messages, Store data |
-| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
+| [platform-source.js](./examples/platform-source.js) | A complete music source: sign-in by web page, form or QR code, automatic renewal, search, Explore, Library, editing playlists, saving, comments, links, radio, playback, clips and messages for songs that cannot be played, quality levels of its own, lyrics, settings | Provide music, Internet access, Account sign-in |
 | [internet-archive.js](./examples/internet-archive.js) | A real source that works right away, no sign-in needed | Provide music, Internet access |
 | [webdav.js](./examples/webdav.js) | A self-hosted server, the local network, stream addresses with request headers, a local index, and filling in when other platforms cannot play a song | Provide music, Account sign-in, Internet access, Local network access, Store data, Decide what plays |
 | [lx-source.js](./examples/lx-source.js) | How an LX custom source is written | According to LX rules |
@@ -96,8 +96,13 @@ The mods that come with the app are written with the same API, and [their source
 |---|---|---|
 | Add a platform that appears in Explore, Library, search and "Third-party Sign-in" | `neri.source` | `source`, plus `account` if it needs sign-in |
 | Let users sign in to that platform with a form, a web page or a QR code, and renew it when due | `login` of `neri.source`, `neri.account` | `account` |
-| Let users create and edit playlists on that platform from the app | `create`, `add` and `remove` of `neri.source` | `source` |
 | Say that there is only a clip or why a song cannot be played, with a button, and use quality levels of your own | `url` and `qualities` of `neri.source`, `neri.source.refused` | `source` |
+| Let users create, edit, rename and delete playlists on that platform from the app | `create`, `add`, `remove`, `rename` and `delete` of `neri.source` | `source` |
+| Like songs on that platform along with the favorites in the app and the other way round, and tell it about saved playlists, albums and artists | `like`, `liked`, `save`, `savedAlbums` and `savedArtists` of `neri.source` | `source` |
+| Show, write and like comments | `comments`, `comment` and `likeComment` of `neri.source` | `source` |
+| Share links to that platform and recognize links the user pastes | `link`, `linkHosts` and `open` of `neri.source` | `source` |
+| Keep playing similar songs, add what was played to the history of the platform | `similar`, `radio` and `played` of `neri.source` | `source` |
+| Show a picture, a line of text and a badge on the account card | `login` of `neri.source`, `neri.account.update` | `account` |
 | Use another source when a song cannot be played | `neri.hook('playback.resolve')` | `playback.modify` |
 | Change lyrics or add translations | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | Filter and sort search results, change what is searched | `neri.hook('search.results')`, `neri.hook('search.query')` | `search.modify` |

@@ -24,8 +24,10 @@
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform`、`queue.ending` 或者 `neri.player`。
 - `neri.gesture` 只用用户说到的地方和手势。要代替应用原来的操作才写 `replace: true`，并在说明里告诉用户哪个操作变了。跟着手指走的动画只有封面的 `drag` 有，由应用来画，样子用 `neri.ui.coverMotion` 改，拿不到坐标。
 - 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。平台支持的话优先写 `web` 或 `qr`，用户不用把密码交给模组。
-- 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
 - 歌放不了时在 `url` 里抛出 `neri.source.refused({ reason, message, action })`，`message` 写给用户看，不要返回空地址。只有试听时返回 `preview`。`rejected` 里的地址刚才失败了，要换一个。断网和超时应用会自己重试，脚本里不要重试。
+- 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove`、`rename`、`delete`、`comment`、`played` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
+- 平台支持的账号功能都写在 `neri.source` 里，写了哪个应用就有哪个：`like`、`liked` 同步喜欢的歌，`save`、`savedAlbums`、`savedArtists` 管收藏，`comments`、`comment`、`likeComment` 管评论，`link`、`linkHosts`、`open` 管链接，`similar`、`radio` 一直放下去，`played` 上报播放记录。不要自己再做一套菜单。
+- 这些函数没有做成就抛出错误，不要返回假的结果。`linkHosts` 只写自己平台的网站。
 - `neri.platform` 是用户在应用里登录的平台账号，`neri.library` 是手机里的歌单，`neri.source` 的 `add`、`remove` 是模组自己的平台，不要混用。
 - 往账号里写内容之前先读两边，只写有差别的部分，列给用户看并得到同意。写入不会重试，也可能只成功一部分，写完重新读一遍再记下结果。移出歌曲默认不做，而且只能在用户点了按钮以后做，歌单要是用户自己的，每一首都要在里面。每个模组每小时最多查 6000 次、改 4000 次，读一个歌单算查 10 次，不要反复重读。
 - 跨平台找同一首歌用 `neri.platform.match`，一次最多 200 首，只采用 `sure` 为 `true` 的。`null` 是没找到，带着 `error` 的是没查成，过一会儿只重查那几首。

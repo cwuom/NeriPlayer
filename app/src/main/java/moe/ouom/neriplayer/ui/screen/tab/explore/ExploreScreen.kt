@@ -197,6 +197,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.source.ModExploreTab
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModTargetRow
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.shouldLoadExploreSearchMore
@@ -452,6 +454,7 @@ fun ExploreScreen(
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
+    val openModTarget = rememberModTargetOpener()
     val composeResources = LocalResources.current
     if (offlineMode) {
         ExploreOfflineContent(topAppBarState)
@@ -1108,6 +1111,8 @@ fun ExploreScreen(
                                                 onClick = { onBiliUploaderClick(item.creator) }
                                             )
                                         }
+                                        is ExploreSearchResult.ModCollection ->
+                                            ModTargetRow(item.target, offlineMode) { openModTarget(item.target) }
                                         is ExploreSearchResult.Notice -> {
                                             ExploreSearchNoticeRow(
                                                 item

@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 import android.content.Context
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import moe.ouom.neriplayer.core.player.persistence.toSongItem
@@ -210,6 +211,11 @@ sealed class ExploreSearchResult {
 
     data class YouTubeCreator(val creator: YouTubeMusicCreatorSummary) : ExploreSearchResult() {
         override val stableKey: String = "youtubeMusic|creator|${creator.browseId}"
+    }
+
+    /** 模组平台的歌单、专辑或者歌手 */
+    data class ModCollection(val target: ModTarget) : ExploreSearchResult() {
+        override val stableKey: String = "mod|${target.kind.id}|${target.modId}|${target.id}"
     }
 
     data class Notice(
@@ -889,7 +895,10 @@ class ExploreViewModel @JvmOverloads constructor(
         searchJob = viewModelScope.launch {
             try {
                 val target = recognizeExploreLink(input)
-                if (target == null) {
+                val item = withContext(Dispatchers.IO) {
+                    if (target != null) resolveExploreLinkTarget(target) else openModLink(input, AppContainer.mods.sources.links)
+                }
+                if (item == null) {
                     NPLogger.w(TAG, "link not recognized: request=$requestVersion, inputLength=${input.length}")
                     updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                         it.copy(
@@ -904,9 +913,6 @@ class ExploreViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
-                val item = withContext(Dispatchers.IO) {
-                    resolveExploreLinkTarget(target)
-                }
                 NPLogger.d(TAG, "link recognized: request=$requestVersion, target=$target, item=${item.stableKey}")
                 updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                     val items = listOf(item)

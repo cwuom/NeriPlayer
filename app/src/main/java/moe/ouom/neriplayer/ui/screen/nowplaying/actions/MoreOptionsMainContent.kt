@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.core.mod.source.songShareUrl
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenSleepTimerAction
@@ -109,6 +110,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
+import moe.ouom.neriplayer.ui.screen.mod.source.ModRadioAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -120,7 +122,6 @@ import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.util.format.formatDateTime
-import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
@@ -231,6 +232,7 @@ internal fun MoreOptionsMainContent(
         }
         MoreOptionsGroup {
             NeteaseRoamingAction(offlineMode)
+            ModRadioAction(originalSong, offlineMode)
             if (neteaseExclusiveFeatureAvailable) {
                 DislikeSongAction(originalSong)
                 DislikeArtistAction(originalSong)
@@ -608,19 +610,19 @@ internal fun rememberShareSongAction(
             return@share
         }
 
-        val shareUrl = buildRemoteSongShareUrl(song, queue())
-        val shareText = if (shareUrl.isNullOrBlank()) {
-            "${song.displayName()} - ${song.displayArtist()}"
-        } else {
-            composeResources.getString(
-                CoreCommonR.string.nowplaying_share_song,
-                song.displayName(),
-                song.displayArtist(),
-                shareUrl,
-            )
-        }
-        // 没有模组改分享的文字时不会挂起，点下去当场就打开
+        // 不用问模组时不会挂起，点下去当场就打开
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val shareUrl = songShareUrl(song, queue(), mods)
+            val shareText = if (shareUrl.isNullOrBlank()) {
+                "${song.displayName()} - ${song.displayArtist()}"
+            } else {
+                composeResources.getString(
+                    CoreCommonR.string.nowplaying_share_song,
+                    song.displayName(),
+                    song.displayArtist(),
+                    shareUrl,
+                )
+            }
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 putExtra(Intent.EXTRA_TEXT, mods?.playback?.sharedText(song, shareText, shareUrl) ?: shareText)
                 type = "text/plain"
