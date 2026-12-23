@@ -82,10 +82,7 @@ internal class SongOperations(
     )
 
     private fun roaming() = mapOf(
-        "player.startRadio" to Operation(ModPermission.PlayerControl) { mod, input ->
-            val from = (input as? JsonObject)?.get("song")?.takeIf { it != JsonNull }
-            done { services.radio.start(mod.id, from?.let { song(mod, input) }) }
-        },
+        "player.startRadio" to Operation(ModPermission.PlayerControl) { mod, input -> done { services.radio.start(mod.id, seed(mod, input)) } },
         "player.stopRadio" to Operation(ModPermission.PlayerControl) { mod, _ -> done { services.radio.stop(mod.id) } },
         "player.radio" to Operation(ModPermission.PlayerControl) { mod, _ -> JsonPrimitive(services.radio.phase(mod.id).id) }
     )
@@ -147,6 +144,12 @@ internal class SongOperations(
 
     private suspend fun song(mod: InstalledMod, input: JsonElement): SongItem =
         find(mod, listOfNotNull((input as? JsonObject)?.get("song"))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
+
+    /** 从哪首开始放相近的，没写时为空 */
+    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? {
+        val given = (input as? JsonObject)?.get("song") ?: JsonNull
+        return if (given == JsonNull) null else song(mod, input)
+    }
 
     private suspend fun songs(mod: InstalledMod, input: JsonElement): List<SongItem> {
         val values = input.list("songs")
