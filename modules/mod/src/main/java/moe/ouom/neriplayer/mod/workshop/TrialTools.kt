@@ -17,15 +17,19 @@ internal val trialTools = listOf(
     WorkshopTool(
         "mod_run",
         "Run one part of a shared mod and return its result, how long it took and what it logged. mod_list names the parts, " +
-            "for example source.search, menu.<id>, button.<key> or lyrics.load. Use input to try other situations. " +
+            "for example source.search, menu.<id>, button.<key>, lyrics.load or server.GET /path, which reaches the handler without opening a port. " +
+            "Use input to try other situations. " +
             "An event such as player.track returns null once every listener has finished, its errors are in the log.",
         readOnly = false, reachesNetwork = true, fields = listOf(
             ID, Field("part", STRING, required = true),
-            Field("text", STRING, "The search text for source.search and search.results, or the lyrics for lyrics.load"),
+            Field(
+                "text", STRING, "The search text for source.search and search.results, the lyrics for lyrics.load, or the body (or the first :parameter) of a server route"
+            ),
             Field(
                 "input", "object",
                 "Values to replace in what the part receives, for example {\"reason\":\"unavailable\",\"song\":{\"source\":\"netease\",\"id\":\"186016\"," +
-                    "\"title\":\"...\",\"artist\":\"...\"}}, {\"page\":2} or {\"kind\":\"translation\"}"
+                    "\"title\":\"...\",\"artist\":\"...\"}}, {\"page\":2}, {\"kind\":\"translation\"} or, for a server route, " +
+                    "{\"query\":\"a=1\",\"body\":\"{}\",\"headers\":{}}"
             )
         )
     ) { workshop, input ->

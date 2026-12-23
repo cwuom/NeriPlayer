@@ -62,6 +62,17 @@ class ScriptInspectorTest {
         assertEquals(emptyList<Any>(), kinds(mod("neri.http.fetch('https://a.example.com')", "@permission network *")))
     }
 
+    /** 允许谁来访问这个端口，和模组自己要访问谁是两回事 */
+    @Test
+    fun websitesThatMayVisitAreNoHostsOfTheMod() {
+        for (origins in listOf("'https://a.example.com'", "['https://a.example.com', 'https://b.example.com']")) {
+            val text = mod("neri.server.listen({ port: 8790, origins: $origins, onRequest: () => neri.http.fetch('https://c.example.com') })", "@permission server", "@permission network d.example.com")
+            assertEquals(listOf(MissingHost to "c.example.com"), kinds(text).filter { it.first == MissingHost })
+        }
+        val text = mod("neri.http.fetch({ urls: ['https://a.example.com'] })", "@permission network d.example.com")
+        assertEquals("other lists count", listOf(MissingHost to "a.example.com"), kinds(text).filter { it.first == MissingHost })
+    }
+
     @Test
     fun aSignInFormNeedsTheAccountPermission() {
         val text = mod("neri.source({ name: 'x', login: { fields: [] } })", "@permission source")

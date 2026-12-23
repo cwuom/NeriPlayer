@@ -13,12 +13,14 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.plain
+import moe.ouom.neriplayer.mod.account.ModQrState
+import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.audio.LxSongId
-import moe.ouom.neriplayer.mod.audio.FakeLxPlatforms
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
@@ -47,6 +49,9 @@ class ModSourceExamplesTest {
     private val host get() = "localhost:${server.port}"
     private val song = SongItem(186016, "晴天", "周杰伦", "Netease叶惠美", 18905, 269_000, null)
 
+    /** 没有准备回答的请求得到什么 */
+    private var serverCode = 404
+
     @Before
     fun setUp() {
         HostEngine.require()
@@ -66,7 +71,8 @@ class ModSourceExamplesTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                val body = answer(request) ?: return MockResponse(code = 404)
+                val body = answer(request) ?: return MockResponse(code = serverCode)
+                if (body == UNAUTHORIZED) return MockResponse(code = 401)
                 return MockResponse(code = if (request.method == "PROPFIND") 207 else 200, body = body)
             }
         }
@@ -86,7 +92,7 @@ class ModSourceExamplesTest {
         val track = """{"id":7,"title":"T","artists":[{"name":"A"},{"name":"B"}],"album":{"title":"L"},"duration":12}"""
         serve { request ->
             when (request.url.encodedPath) {
-                "/login" -> """{"nickname":"Neri","token":"secret"}"""
+                "/login" -> """{"nickname":"Neri","token":"secret","refreshToken":"again"}"""
                 "/logout" -> "{}"
                 "/search" -> """{"items":[$track],"hasMore":true}"""
                 "/recommend" -> """{"playlists":[{"id":1,"title":"P","count":3}],"songs":[$track]}"""
@@ -101,8 +107,8 @@ class ModSourceExamplesTest {
         assertTrue("nothing is listed before signing in", catalog.playlists(mod.id).isEmpty())
         assertTrue(requests.isEmpty())
 
-        assertEquals("Neri", harness.manager.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList()))
-        assertEquals("""{"token":"secret"}""", harness.vault.sessions[mod.id])
+        assertEquals("Neri", harness.manager.accounts.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList()))
+        assertEquals("""{"token":"secret","refreshToken":"again"}""", harness.vault.sessions[mod.id])
         assertNull(requests.last().headers["Authorization"])
 
         val found = catalog.search(mod.id, "周 杰&伦", 1)
@@ -123,9 +129,83 @@ class ModSourceExamplesTest {
         harness.manager.setSetting(mod.id, "region", JsonPrimitive("global"))
         catalog.search(mod.id, "q", 1)
         assertEquals("global", requests.last().url.queryParameter("region"))
-        harness.manager.logout(mod.id)
+        harness.manager.accounts.logout(mod.id)
         assertEquals("/logout", requests.last().url.encodedPath)
         assertTrue(harness.vault.sessions.isEmpty())
+    }
+
+    @Test
+    fun platformExampleRenewsTheSignInByItself() = runBlocking {
+        harness.clock.set(System.currentTimeMillis())
+        var valid = "first"
+        var refreshable = true
+        serve { request ->
+            val token = request.headers["Authorization"]?.removePrefix("Bearer ")
+            when (request.url.encodedPath) {
+                "/login" -> """{"nickname":"Neri","token":"first","refreshToken":"again"}"""
+                "/login/refresh" -> if (refreshable) """{"token":"$valid","refreshToken":"again"}""" else null
+                "/search" -> if (token == valid) """{"items":[]}""" else UNAUTHORIZED
+                else -> null
+            }
+        }
+        val mod = install("platform-source.js", "api.example.com")
+        suspend fun search() = catalog.search(mod.id, "q", 1).songs.size
+        fun failure() = assertThrows(IOException::class.java) { runBlocking { search() } }.message.orEmpty()
+        assertTrue("there is nothing to renew yet", "请先登录" in failure())
+        harness.manager.accounts.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList())
+        assertEquals(0, search())
+
+        valid = "second"
+        assertEquals("the search simply works", 0, search())
+        assertEquals("""{"refreshToken":"again"}""", requests.first { it.url.encodedPath == "/login/refresh" }.body?.utf8())
+        assertTrue("second" in harness.vault.sessions.getValue(mod.id))
+
+        valid = "third"
+        refreshable = false
+        assertTrue("404" in failure())
+        assertEquals("a server that is down does not sign the user out", false, harness.manager.find(mod.id)?.accountExpired)
+        serverCode = 401
+        failure()
+        assertEquals(true, harness.manager.find(mod.id)?.accountExpired)
+    }
+
+    @Test
+    fun platformExampleSignsInByPageOrCodeAndEditsPlaylists() = runBlocking {
+        val states = ArrayDeque(listOf("""{"state":"waiting"}""", """{"state":"scanned"}""", ACCOUNT))
+        val track = """{"id":7,"title":"晴天","artists":[{"name":"周杰伦"}],"duration":269}"""
+        serve { request ->
+            when (request.url.encodedPath) {
+                "/login/web" -> ACCOUNT
+                "/login/qr" -> """{"key":"k 1","url":"https://www.example.com/scan"}"""
+                "/login/qr/k%201" -> states.removeFirst()
+                "/me/playlists" -> if (request.method == "POST") """{"id":9}""" else """{"items":[{"id":2,"title":"Mine"},{"id":3,"title":"Theirs","mine":false}]}"""
+                "/playlists/9/add", "/playlists/2/remove" -> "{}"
+                "/search" -> """{"items":[$track]}"""
+                else -> null
+            }
+        }
+        val mod = install("platform-source.js", "api.example.com")
+        val accounts = harness.manager.accounts
+        val login = mod.contributions.source?.login
+        assertEquals(listOf("sid"), login?.web?.done)
+        assertTrue("the page belongs to a host the mod asked for", mod.allowedHosts().any { it.matches("www.example.com", 443) })
+        assertEquals("Neri", accounts.finishWeb(mod.id, mapOf("sid" to "s"), "https://www.example.com/home", "agent"))
+        assertEquals("""{"sid":"s"}""", requests.last().body?.utf8())
+        accounts.logout(mod.id)
+
+        val code = accounts.startQr(mod.id)
+        assertEquals("https://www.example.com/scan" to "用示例平台的手机应用扫码", code.text to code.hint)
+        assertEquals(listOf(ModQrState.Waiting, ModQrState.Scanned, ModQrState.Done), List(3) { accounts.checkQr(mod.id, code) })
+        assertEquals("Neri", harness.manager.find(mod.id)?.accountName)
+
+        val edits = ModPlaylistEdits(harness.manager, catalog)
+        assertEquals(listOf(true, false), catalog.playlists(mod.id).map { it.editable })
+        val fresh = edits.create(mod.id, "跑步")
+        assertEquals("""{"title":"跑步"}""", requests.last().body?.utf8())
+        assertEquals("a song from elsewhere is looked up first", 1, edits.add(fresh, listOf(song)).added)
+        assertEquals("/playlists/9/add" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
+        edits.remove(catalog.playlists(mod.id).first(), catalog.search(mod.id, "晴天", 1).songs)
+        assertEquals("/playlists/2/remove" to """{"tracks":["7"]}""", requests.last().let { it.url.encodedPath to it.body?.utf8() })
     }
 
     @Test
@@ -179,12 +259,12 @@ class ModSourceExamplesTest {
         val mod = harness.install(File(System.getProperty("neri.mod.docs"), "examples/webdav.js").readText())
         assertTrue(mod.manifest.networkHosts.isEmpty())
         val form = mapOf("server" to "http://$host/music", "user" to "u", "password" to "p")
-        assertThrows(IOException::class.java) { runBlocking { harness.manager.login(mod.id, form, emptyList()) } }
+        assertThrows(IOException::class.java) { runBlocking { harness.manager.accounts.login(mod.id, form, emptyList()) } }
         assertTrue("the host is unreachable until the user enters it", requests.isEmpty())
         assertThrows(IOException::class.java) {
-            runBlocking { harness.manager.login(mod.id, form + ("password" to "wrong"), listOf(host)) }
+            runBlocking { harness.manager.accounts.login(mod.id, form + ("password" to "wrong"), listOf(host)) }
         }
-        assertEquals("u", harness.manager.login(mod.id, form, listOf(host)))
+        assertEquals("u", harness.manager.accounts.login(mod.id, form, listOf(host)))
 
         val playlist = catalog.playlists(mod.id).single()
         assertEquals("Jay", playlist.title)
@@ -204,7 +284,7 @@ class ModSourceExamplesTest {
         harness.manager.setGranted(mod.id, ModPermission.PlaybackModify, false)
         assertNull(audio.replace(song, "exhigh", unavailable = true))
 
-        harness.manager.logout(mod.id)
+        harness.manager.accounts.logout(mod.id)
         assertTrue(harness.manager.find(mod.id)?.allowedHosts().orEmpty().isEmpty())
         assertThrows(IOException::class.java) { runBlocking { audio.resolve(own, "exhigh") } }
         Unit
@@ -220,5 +300,10 @@ class ModSourceExamplesTest {
         assertNull(audio.replace(song, "standard", unavailable = true))
         assertTrue(harness.log(mod.id), "local network" in harness.log(mod.id))
         assertTrue(requests.isEmpty())
+    }
+
+    private companion object {
+        const val UNAUTHORIZED = "unauthorized"
+        const val ACCOUNT = """{"state":"done","nickname":"Neri","token":"t","refreshToken":"r"}"""
     }
 }

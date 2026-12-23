@@ -181,6 +181,8 @@ The app makes the request on the mod's behalf, so a few rules apply:
 - A request can be at most 2 MB, a response at most 8 MB, and at most 32 requests can run at the same time.
 - Plain http is allowed, but the address must not point to this device or the local network unless the mod has `network.lan`.
 
+For the other direction, where browsers, computers or shortcuts use your mod, see [Opening a port](./server_EN.md).
+
 ## 5. Storing data
 
 Permission: `storage`.
@@ -215,6 +217,7 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 | `playlist(id, page)` | An opened playlist | A list of songs |
 | `url(song, quality)` | Playback, downloads, preloading | A stream address |
 | `lyric(song)` | The player page | Lyrics |
+| `create(title)`, `add(id, songs)`, `remove(id, songs)` | Library, the menu of a song, the playlist page | See [Letting the user edit playlists](#letting-the-user-edit-playlists) |
 | `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
 
 Pages start at 1. Returning an array means there is only one page. If there is a next page, return `{ items, hasMore: true }`.
@@ -300,6 +303,111 @@ The app encrypts and stores the `session` returned by `submit`. Get it back late
 
 A field with `type: 'server'` is for the address of a self-hosted server. That host and port are added to the list of allowed hosts only after the user has typed them in. An address without `http://` or `https://` is treated as `https://`. See [webdav.js](./examples/webdav.js) for how this is written.
 
+`name` must not be empty and holds up to 80 characters. Each sign-in function may run for 20 seconds.
+
+Besides a form, users can sign in on a web page or with a QR code. A mod can offer all three and the user picks one. At least one is required.
+
+#### Signing in on a web page
+
+```js
+login: {
+  web: {
+    url: 'https://www.example.com/login',   // must be https, and its host must be listed in @permission network
+    done: ['sid'],                          // signed in once all of these cookies exist, and the page closes by itself
+    async finish({ cookies, url, userAgent }) {
+      const { nickname, token } = await postJson('/login/web', { sid: cookies.sid })
+      return { name: nickname, session: { token } }
+    },
+  },
+}
+```
+
+The app opens the page in a window of its own and the user signs in there. The mod does not see the password that is typed. It only receives the result at the end:
+
+- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. Plain http addresses are opened over https instead. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
+- `url` is the address the page ended on, and `userAgent` is the browser identity it used. Some platforms expect later requests to carry the same one.
+- Without `done`, the user taps **Done** at the top right after signing in.
+
+`neri.http.fetch` never sends cookies by itself. If later requests need them, put them in `session` and write `headers: { Cookie: … }` yourself.
+
+#### Signing in with a QR code
+
+```js
+login: {
+  qr: {
+    async create() {
+      const { key, url } = await postJson('/login/qr', {})
+      return { text: url, ticket: key, hint: 'Scan it with the phone app' }   // text becomes the QR code
+    },
+    async check(ticket) {                                                   // asked every 2 seconds
+      const result = await getJson(`/login/qr/${ticket}`)
+      return result.token ? { name: result.nickname, session: { token: result.token } } : result.state
+    },
+  },
+}
+```
+
+`check` answers `'waiting'` (not scanned yet), `'scanned'` (waiting for the user to confirm), `'expired'`, or the account once signed in. After 3 failures in a row the app stops and shows the error. A code that has not led to a sign-in within 5 minutes also counts as expired, and tapping **New code** calls `create` again. `text` holds up to 1000 bytes. You can also return just the text, which then serves as the `ticket` too.
+
+#### Renewing by itself
+
+Credentials stop working after a while. With `refresh`, the app replaces them before the user notices:
+
+```js
+login: {
+  // …
+  refreshHours: 20,                        // optional. Renew before the next use once 20 hours have passed since signing in or renewing
+  async refresh(session) {                 // receives the old session
+    const response = await neri.http.fetch(`${BASE}/refresh`, { method: 'POST', body: { refreshToken: session.refreshToken } })
+    if (response.status === 401) return null                                   // no longer accepted, the user has to sign in again
+    if (!response.ok) throw new Error(`The server answered ${response.status}`)  // only a hiccup, the old session is kept
+    return { session: response.json() }                                        // add name if the account name changed
+  },
+}
+```
+
+When a request shows that the credentials are no longer valid, throw `neri.account.expired()`:
+
+```js
+if (response.status === 401) throw neri.account.expired()
+```
+
+The app then calls `refresh`, stores the new `session` and runs your function once more from the start. The user only notices a short delay. When several requests find out at the same time, there is still only one renewal. If it cannot be renewed (`null`, or no `refresh` at all), the account is marked "Sign-in expired", and Explore, Library and the sign-in page ask the user to sign in again. An error thrown by `refresh` itself does not count as expired. This one call fails and the next one tries again.
+
+Your function runs a second time, so find out about the expired sign-in before you do anything that has consequences.
+
+| Call | Meaning |
+|---|---|
+| `neri.account.session()` | The current `session`, or `null` when not signed in |
+| `neri.account.state()` | `{ name, at, expired }` or `null`. `at` is when the user signed in or the session was last renewed, in milliseconds |
+| `neri.account.use((session) => …)` | Do something with the `session`, renew it and try once more when it has expired. The functions of a source already work this way. Use it in menu items, buttons, events and scheduled tasks |
+| `neri.account.renew()` | Renew now and return the new `session` |
+
+Renewal only happens when the account is used. If credentials die after a few days without use, call `neri.account.renew()` in a [scheduled task](#scheduled-tasks). As text, `session` holds up to 65536 characters. If the user signs out or switches accounts during a renewal, its result is dropped.
+
+Store credentials that can be renewed. Do not store the password in order to sign in again.
+
+### Letting the user edit playlists
+
+With these functions in your source, users can edit their own playlists on your platform from the app:
+
+```js
+create: async (title) => (await postJson('/playlists', { title })).id,   // returns the ID of the new playlist
+add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
+remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+```
+
+| With | The app offers |
+|---|---|
+| `create` | A button for a new playlist on the page of this source in Library |
+| `add` (`playlists` is needed as well) | "Add to a … playlist" in the menu of every song, wherever it comes from |
+| `remove` | Removing selected songs in a playlist. The app asks the user first |
+
+- `songs` are always songs of your source. For songs from elsewhere, the app looks them up with your `search` first, adds only those it is sure about and tells the user which were not found. So write `search` too if you want to accept them.
+- A playlist with `editable: false` offers no adding or removing. Use it for playlists of other people that the user follows.
+- Throw an error when something did not work instead of returning quietly. The app does not try again for you.
+- If the source has a sign-in, the menu item for adding appears once the user is signed in.
+
 ## 7. Events, the player and playlists
 
 ```js
@@ -352,7 +460,71 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                        // permission: library.read. Only says that something changed
 ```
 
-These are the local playlists only, not the ones in accounts on other platforms. The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
+These are the local playlists only. For those in accounts on other platforms see [Accounts of the built-in platforms](#accounts-of-the-built-in-platforms). The one with `favorites: true` holds the favorite songs. A mod cannot delete or rename a playlist.
+
+```js
+neri.on('library.favorite', ({ song, favorite }) => {})     // permission: library.read. A song was added to or removed from the favorites
+```
+
+`library.favorite` arrives about a second after the changes stop, once per song. Changes your own mod makes with `setFavorite` are reported too, so first check whether things already are the way you want them, or two sides keep triggering each other. When more than 20 songs change at once (syncing from another device, restoring a backup), they are not reported one by one and you only get `library.changed`. To be sure that nothing is missed, compare both sides from time to time.
+
+### Accounts of the built-in platforms
+
+On platforms the user has signed in to in the app, a mod can read the playlists and add songs to them. This is what syncing across platforms is built on. The app sends every request and the mod never gets the credentials. For a complete example see [playlist-sync.js](./examples/playlist-sync.js).
+
+```js
+// permission: platform.read
+const platforms = await neri.platform.list()                        // [{ id, name, signedIn }]
+const lists = await neri.platform.playlists('netease')              // [{ id, title, songCount, liked, cover }]
+const songs = await neri.platform.songs('netease', lists[0].id)
+const results = await neri.platform.search('netease', '晴天 周杰伦')
+const match = await neri.platform.match('netease', song)            // the same song on that platform: { song, score, sure } or null
+const matches = await neri.platform.match('netease', songs)         // up to 200 songs, in the same order, null where nothing was found
+
+// permission: platform.write
+const id = await neri.platform.create('netease', 'Running')         // new playlists are private
+const added = await neri.platform.add('netease', id, [match.song])  // returns how many were really added
+await neri.platform.setLiked('netease', match.song, true)
+await neri.platform.remove('netease', id, [match.song])             // the app asks the user every time
+
+// no permission and no network: find the closest song in a list
+const best = await neri.songs.closest(song, candidates)             // { index, score, sure } or null
+```
+
+The platforms are `netease`, `bilibili` and `youtube`. `list()` only names those available right now. Every other call requires the user to be signed in to that platform, so look at `signedIn` first.
+
+**Reading.** You see the playlists the user created, not those of other people they follow. The one with `liked: true` is the platform's own list of liked songs. The `id` of a playlist belongs to the account that was signed in at the time. Take it from `playlists` instead of writing it yourself. After the user switches accounts an `id` you stored throws an error, so ask the user to choose again. On `bilibili`, playlists are favorite folders and there is nothing to like, so `setLiked` throws an error.
+
+**Finding the same song.** `match` compares title, artist, album and length and gives up to 100 points. Only a result with `sure: true` is safe to use as it is. Otherwise let the user choose, or skip the song.
+
+**Writing.** Keep these points in mind and your mod will not do damage:
+
+- Only songs of that platform can be added. Turn others into songs of that platform with `match` first, or the whole call fails.
+- A change is sent once and never repeated automatically, because no answer does not mean that nothing was changed. After an error, read the playlist again with `songs` and then decide what is still missing.
+- Songs that are already in the playlist are skipped, and the platform may accept only some of them. So look at the number returned and do not assume that all of them made it.
+- `remove` and taking back a like cannot be undone. They only work right after the user tapped a menu item or a button, and each time the app lists the songs and asks the user. If the user does not agree, the call throws an error. Events and scheduled tasks cannot do this.
+- Every change is written to the log of the mod, where the user can see it.
+
+You can add or remove up to 1000 songs at a time, and a playlist name holds up to 40 characters.
+
+### Scheduled tasks
+
+```js
+neri.every({
+  id: 'sync',
+  hours: 12,             // 0.5 to 720
+  run: async () => { /* once every 12 hours */ },
+})
+```
+
+Register tasks at the top level. No permission is needed. A mod can have up to 10, told apart by their `id`.
+
+- Tasks run only while the app is open. They never wake the phone at night. A task that was missed while the app was closed runs once after the app is opened, no matter how many times it was missed.
+- The first run comes after one full interval. If something should happen right away, add a button to the settings.
+- A run may take up to 5 minutes. Split larger work over several runs and keep your place in `neri.storage`.
+- The tasks of one mod run one after the other. If the last run of a task has not finished or is still waiting when the next one is due, the next one is skipped.
+- No user is involved, so a task cannot open dialogs, copy, share, or remove songs from platform accounts. Use `neri.ui.toast` to tell the user something.
+- After a failure the task waits for the next interval. Do not rely on it for anything where timing matters.
 
 ### Handing songs back to the app
 
@@ -755,11 +927,13 @@ try {
 |---|---|
 | Script size | 2 million characters |
 | Memory | 48 MB per mod |
+| Handed to the app at once | What a handler returns and what a call is given, 8 MB as JSON. Past that, only this one call fails |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
-| One call | 20 seconds. 5 minutes for menu items and buttons. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
+| One call | 20 seconds. 5 minutes for menu items, buttons and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
 | Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
+| Open port | 1 per mod, 12 connections at a time, 2 MB per request, 5 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |
 | Settings | 64 |
 | Songs or playlists on one page | 1000 |
@@ -770,6 +944,9 @@ try {
 | Messages | 200 characters |
 | Dialogs | 500 items, or 20 fields |
 | Songs handed to the app at a time | 5000 |
+| Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name |
+| Scheduled tasks | 10, every 0.5 to 720 hours |
+| Sign-in | 80 characters for the account name, 65536 for a renewed `session`, 1000 bytes in a QR code, which is valid for 5 minutes |
 | Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
 

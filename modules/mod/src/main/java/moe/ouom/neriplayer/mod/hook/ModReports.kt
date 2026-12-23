@@ -46,6 +46,13 @@ fun ModManager.reportQueue(size: Int, index: Int) = hooks.emit(ModHook.QueueChan
 
 fun ModManager.reportLibrary() = hooks.emit(ModHook.LibraryChanged) { JsonObject(emptyMap()) }
 
+fun ModManager.reportFavorite(song: SongItem, favorite: Boolean) = hooks.emit(ModHook.FavoriteChanged) {
+    buildJsonObject {
+        put("song", book.describe(song))
+        put("favorite", favorite)
+    }
+}
+
 /**
  * 每行只送一次，逐字的时刻由脚本那边自己数，不为每个字跨一次进程
  *

@@ -5,7 +5,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
-class ModHostServices(val player: ModPlayer, val library: ModLibrary, val screen: ModScreen) {
+class ModHostServices(val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms) {
     /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
     internal suspend fun everySong(): List<SongItem> =
         player.queue().songs + library.playlists().flatMap { library.songs(it.id).orEmpty() }
@@ -75,6 +75,15 @@ interface ModLibrary {
     /** 返回真正加进去的数量，已经有的不重复加 */
     suspend fun add(playlistId: Long, songs: List<SongItem>): Int
     suspend fun remove(playlistId: Long, songs: List<SongItem>)
+
+    /**
+     * 本地的收藏和平台账号双向同步时，移出收藏等于在账号里取消喜欢，返回会跟着消失的那些，内容以应用知道的为准。
+     * [playlistId] 为空时说的就是收藏，不影响账号时是 null
+     */
+    suspend fun syncedRemoval(playlistId: Long?, songs: List<SongItem>): ModRemoval?
+
+    /** 往这个歌单里加歌时，平台账号里会不会跟着多出来。[playlistId] 为空时说的就是收藏 */
+    suspend fun isSynced(playlistId: Long?): Boolean
 }
 
 /** 要出现在用户眼前的内容。[modName] 一律显示出来，用户才知道不是应用在说话 */
@@ -88,4 +97,20 @@ interface ModScreen {
     /** 把完整地址给用户看过再打开，返回用户有没有同意 */
     suspend fun open(modName: String, url: String): Boolean
     suspend fun share(text: String)
+
+    /** 从内置平台的账号里删东西之前问一次，关掉算不同意 */
+    suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean
+}
+
+/** [playlist] 为空时是取消喜欢。歌名和歌单名各占一行，换行和改变文字方向的符号冒充不了别的话 */
+class ModRemoval(val platform: String, playlist: String?, songs: List<SongItem>) {
+    val playlist: String? = playlist?.let(::oneLine)
+    val songs: List<String> = songs.map { oneLine("${it.name} - ${it.artist}") }
+
+    private fun oneLine(text: String): String = text.replace(UNSEEN, " ").trim().take(MAX_LINE_CHARS)
+
+    private companion object {
+        const val MAX_LINE_CHARS = 120
+        val UNSEEN = Regex("[\\s\\p{Cc}\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]+")
+    }
 }

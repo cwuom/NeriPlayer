@@ -21,9 +21,20 @@ internal val LocalModPlaylistOpener = staticCompositionLocalOf<(ModPlaylist) -> 
 
 /** 一个能浏览的来源：模组自己的音源，或者洛雪脚本支持的某个平台。[family] 是几个平台共同的名字 */
 internal data class ModSourceEntry(
-    val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name
+    val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
+    val login: ModSourceLogin = ModSourceLogin.NotNeeded
 ) {
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
+}
+
+/** 这个音源现在需不需要用户去登录 */
+internal enum class ModSourceLogin { NotNeeded, Missing, Expired }
+
+private fun loginOf(mod: InstalledMod): ModSourceLogin = when {
+    mod.contributions.source?.login == null || !mod.isGranted(ModPermission.Account) -> ModSourceLogin.NotNeeded
+    mod.accountName == null -> ModSourceLogin.Missing
+    mod.accountExpired -> ModSourceLogin.Expired
+    else -> ModSourceLogin.NotNeeded
 }
 
 /** 来源列表里需要翻译的名字 */
@@ -32,7 +43,7 @@ internal class LxSourceNames(val family: String, val platforms: Map<LxPlatform, 
 internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
     val usable = mods.filter { it.running && it.isGranted(ModPermission.Source) }
     return usable.mapNotNull { mod ->
-        mod.contributions.source?.let { ModSourceEntry(mod.id, it.name, it.methods.toSet(), mod.accountName) }
+        mod.contributions.source?.let { ModSourceEntry(mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod)) }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)
 }
 
