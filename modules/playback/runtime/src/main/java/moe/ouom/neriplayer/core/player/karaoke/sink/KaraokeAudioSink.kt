@@ -4,6 +4,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeMixTarget
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokePcmFormat
@@ -19,6 +20,9 @@ internal interface KaraokeSinkHost {
     fun attach(stream: KaraokeStream)
     fun detach(stream: KaraokeStream)
     fun wake()
+
+    /** 装不下这个模型要用的音频缓冲 */
+    fun onMemoryShort(model: KaraokeModelSpec)
 
     /** 当前音频格式能否做人声分离，用来在界面上说明原因 */
     fun onFormatSupport(supported: Boolean)
@@ -162,23 +166,42 @@ internal class KaraokeAudioSink(
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
         val pcm = format ?: return null
         if (!state.mixEnabled) return null
-        val model = state.model.takeIf { state.separates }
-        val created = KaraokeStream(
-            format = pcm,
-            windowFrames = model?.layout?.at(pcm.modelSampleRate)?.windowFrames ?: 0,
-            lookaheadFrames = if (state.separates) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
-            onWorkChanged = host::wake
-        )
+        val created = createStream(pcm, state) ?: return null
         // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
         if (!forwardedInFormat) created.flush(holdForVocals = true)
         stream = created
         return created
     }
 
+    // 播放线程上内存不足会带走整个应用；缓冲申请不到就照原样播放，由界面说明原因
+    private fun createStream(pcm: KaraokePcmFormat, state: KaraokeRuntimeSnapshot): KaraokeStream? {
+        val model = state.model.takeIf { state.separates }
+        return try {
+            KaraokeStream(
+                format = pcm,
+                windowFrames = model?.layout?.at(pcm.modelSampleRate)?.windowFrames ?: 0,
+                lookaheadFrames = if (state.separates) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
+                onWorkChanged = host::wake
+            )
+        } catch (_: OutOfMemoryError) {
+            model?.let(host::onMemoryShort)
+            null
+        }
+    }
+
+    // 调不大就继续用现有的缓冲，已经分离好的人声不受影响
+    private fun fitLookahead(current: KaraokeStream, state: KaraokeRuntimeSnapshot) {
+        try {
+            current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
+        } catch (_: OutOfMemoryError) {
+            state.model?.let(host::onMemoryShort)
+        }
+    }
+
     // 提前处理的时长可以原地调整；换模型由推理线程处理，声音都不受影响
     private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
         if (state.separates) {
-            current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
+            fitLookahead(current, state)
             if (!workerAttached) {
                 host.attach(current)
                 workerAttached = true

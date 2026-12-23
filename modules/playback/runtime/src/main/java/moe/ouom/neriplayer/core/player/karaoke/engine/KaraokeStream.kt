@@ -343,13 +343,15 @@ internal class KaraokeStream(
     private fun fitCapacity() {
         val wanted = capacityFor(lookaheadFrames)
         if (wanted == capacityFrames) return
+        // 内存不够时会停在半路，上限要等缓冲都换好才能调高，否则会收进放不下的数据
+        capacityFrames = minOf(capacityFrames, wanted)
+        fitBuffers(wanted)
         capacityFrames = wanted
-        fitBuffers()
     }
 
     // 缓冲里的音频可能比新的上限还长，它们的人声也都要放得下
-    private fun fitBuffers() {
-        val frames = maxOf(capacityFrames, bufferedFrames())
+    private fun fitBuffers(capacity: Int = capacityFrames) {
+        val frames = maxOf(capacity, bufferedFrames())
         input.resize((frames + KARAOKE_CHUNK_FRAMES) * frameBytes)
         vocals.resize(frames)
     }

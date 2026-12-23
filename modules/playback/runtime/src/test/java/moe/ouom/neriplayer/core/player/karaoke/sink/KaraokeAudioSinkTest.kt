@@ -54,6 +54,21 @@ class KaraokeAudioSinkTest {
     }
 
     @Test
+    fun `a buffer that does not fit in memory plays the original and turns the model off`() {
+        val huge = model.copy(layout = layout.copy(hop = 512, frames = 1_000_000))
+        host.enable(spec = huge)
+        sink.configure(stereo16(), 0, null)
+        val original = pcm(64)
+        val expected = original.toBytes()
+
+        assertTrue(sink.handleBuffer(original, 0L, 1))
+
+        assertArrayEquals(expected, delegate.accepted.single())
+        assertEquals(listOf(huge), host.memoryShort)
+        assertNull(host.attached)
+    }
+
+    @Test
     fun `the worker follows unequal levels and never overwrites a later uniform mix`() {
         val mute = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
         host.snapshot = mute
@@ -456,6 +471,7 @@ class KaraokeAudioSinkTest {
         var attached: KaraokeStream? = null
         var detached: KaraokeStream? = null
         val formatSupport = ArrayList<Boolean>()
+        val memoryShort = ArrayList<KaraokeModelSpec>()
 
         fun enable(
             spec: KaraokeModelSpec = model,
@@ -484,6 +500,10 @@ class KaraokeAudioSinkTest {
         }
 
         override fun wake() = Unit
+
+        override fun onMemoryShort(model: KaraokeModelSpec) {
+            memoryShort += model
+        }
 
         override fun onFormatSupport(supported: Boolean) {
             formatSupport += supported
