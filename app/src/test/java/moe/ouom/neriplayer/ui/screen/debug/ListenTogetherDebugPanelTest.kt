@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -214,6 +215,35 @@ class ListenTogetherDebugPanelTest {
             verify(preferences).setShareAudioLinks(false)
         }
         verifyNoMoreInteractions(preferences)
+    }
+
+    @Test
+    fun `a second permission change builds on the first one before the server answers`() {
+        val opened = ListenTogetherRoomSettings()
+        var confirmed by mutableStateOf(opened)
+        lateinit var pending: MutableState<ListenTogetherRoomSettings?>
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { pending = rememberPendingRoomSettings("room1", confirmed) }
+        fun shown() = pending.value ?: confirmed
+
+        composeRule.runOnUiThread { pending.value = shown().copy(shareAudioLinks = false) }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.runOnUiThread { pending.value = shown().copy(allowMemberControl = false) }
+        composeRule.mainClock.advanceTimeBy(100L)
+        val both = opened.copy(shareAudioLinks = false, allowMemberControl = false)
+        assertEquals(both, shown())
+
+        composeRule.runOnUiThread { confirmed = opened.copy(shareAudioLinks = false) }
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertEquals(both, shown())
+        composeRule.runOnUiThread { confirmed = both }
+        composeRule.mainClock.advanceTimeBy(100L)
+        assertNull(pending.value)
+
+        // 服务器一直不照办时，显示要回到房间里真正的设置
+        composeRule.runOnUiThread { pending.value = opened }
+        composeRule.mainClock.advanceTimeBy(6_000L)
+        assertEquals(both, shown())
     }
 
     @Test

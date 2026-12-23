@@ -228,7 +228,8 @@ private fun Preferences.toConfigSnapshot(): ListenTogetherConfigSnapshot {
         nickname = sanitizeListenTogetherNicknameOrNull(this[ListenTogetherPreferenceKeys.LAST_NICKNAME]).orEmpty(),
         allowMemberControl = enabledByDefault(ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL),
         autoPauseOnMemberChange = enabledByDefault(ListenTogetherPreferenceKeys.AUTO_PAUSE_ON_MEMBER_CHANGE),
-        shareAudioLinks = enabledByDefault(ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS)
+        shareAudioLinks = enabledByDefault(ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS),
+        serverUnconfirmed = serverUnconfirmed()
     )
 }
 
@@ -247,6 +248,10 @@ private fun MutablePreferences.restoreFrom(snapshot: ListenTogetherConfigSnapsho
     this[ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL] = snapshot.allowMemberControl
     this[ListenTogetherPreferenceKeys.AUTO_PAUSE_ON_MEMBER_CHANGE] = snapshot.autoPauseOnMemberChange
     this[ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS] = snapshot.shareAudioLinks
-    // 备份里写明了服务器，留空就是默认服务器
-    remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED)
+    // 备份里写明了服务器，留空就是默认服务器；备份时就没确认过的除外
+    if (snapshot.serverUnconfirmed && workerBaseUrl.isBlank()) {
+        this[ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED] = true
+    } else {
+        remove(ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED)
+    }
 }

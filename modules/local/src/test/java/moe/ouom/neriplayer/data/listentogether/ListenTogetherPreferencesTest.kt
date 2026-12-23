@@ -158,6 +158,20 @@ class ListenTogetherPreferencesTest {
     }
 
     @Test
+    fun `a backup made before the server was confirmed still asks after it is restored`() = runTest {
+        loseServerAddress()
+        val backup = preferences.snapshot()
+
+        preferences.saveConfirmedServer("")
+        preferences.restore(backup)
+        assertTrue(runCatching { preferences.requireConfirmedServer("") }.isFailure)
+
+        // 备份里有自己的服务器时，不需要再确认
+        preferences.restore(backup.copy(workerBaseUrl = SERVER_A))
+        preferences.requireConfirmedServer("")
+    }
+
+    @Test
     fun `the snapshot flow delivers every saved setting at once`() = runTest {
         val saved = ListenTogetherConfigSnapshot(
             workerBaseUrl = normalizedA,

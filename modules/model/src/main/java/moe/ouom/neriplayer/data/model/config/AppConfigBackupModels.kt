@@ -24,7 +24,9 @@ data class ListenTogetherConfigSnapshot(
     val nickname: String = "",
     val allowMemberControl: Boolean = true,
     val autoPauseOnMemberChange: Boolean = true,
-    val shareAudioLinks: Boolean = true
+    val shareAudioLinks: Boolean = true,
+    /** 设置文件损坏后还没有重新确认过服务器，恢复后也要先确认，不能悄悄用默认服务器 */
+    val serverUnconfirmed: Boolean = false
 ) {
     fun entryCount(): Int {
         var count = 0

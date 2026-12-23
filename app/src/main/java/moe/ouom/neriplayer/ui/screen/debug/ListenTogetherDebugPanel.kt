@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.activity.listenTogetherDisplayMessage
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -159,7 +163,8 @@ fun ListenTogetherRoomPanel(
     val isController = role == "controller"
     val effectiveBaseUrl = resolveListenTogetherBaseUrl(baseUrl)
     val tokenPreview = remember(sessionState.token) { sessionState.token.maskedTokenPreview() }
-    val roomSettings = roomState?.settings ?: roomSettingsDraft ?: ListenTogetherRoomSettings()
+    var pendingRoomSettings by rememberPendingRoomSettings(sessionState.roomId, roomState?.settings)
+    val roomSettings = pendingRoomSettings ?: roomState?.settings ?: roomSettingsDraft ?: ListenTogetherRoomSettings()
     val currentSongIndex = currentQueue.indexOfTrack(currentSong)
     val roomCreationError = validateListenTogetherRoomCreation(
         queue = currentQueue,
@@ -169,6 +174,27 @@ fun ListenTogetherRoomPanel(
     )
     fun showMessage(message: String) {
         AppFeedback.showToast(context = context, message = message)
+    }
+    fun changeRoomSettings(updated: ListenTogetherRoomSettings) {
+        val scope = activity?.lifecycleScope
+            ?: return showMessage(composeResources.getString(CoreCommonR.string.listen_together_action_unavailable))
+        val hosting = isInRoom && isController
+        roomSettingsDraft = updated
+        if (hosting) pendingRoomSettings = updated
+        scope.launch {
+            runCatching {
+                persistRoomSettings(preferences, updated)
+                if (hosting) {
+                    val result = sessionManager.updateRoomSettings(updated)
+                    check(result.ok) {
+                        result.error ?: composeResources.getString(CoreCommonR.string.listen_together_debug_ws_unavailable)
+                    }
+                }
+            }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: hosting=$hosting" }.onFailure {
+                if (pendingRoomSettings == updated) pendingRoomSettings = null
+                showMessage(it.message ?: it.javaClass.simpleName)
+            }
+        }
     }
     val roomBaseUrl = sessionState.roomBaseUrl(effectiveBaseUrl)
     val inviteUri = remember(
@@ -326,24 +352,7 @@ fun ListenTogetherRoomPanel(
                     SettingsSection(
                         settings = if (isInRoom) roomSettings else roomSettingsDraft ?: ListenTogetherRoomSettings(),
                         enabled = runningActionResId == null && savedConfig != null && (!isInRoom || isController),
-                        onSettingsChange = { updated ->
-                            roomSettingsDraft = updated
-                            activity?.lifecycleScope?.launch {
-                                runCatching {
-                                    persistRoomSettings(preferences, updated)
-                                    if (isInRoom && isController) {
-                                        val result = sessionManager.updateRoomSettings(updated)
-                                        check(result.ok) {
-                                            result.error ?: composeResources.getString(CoreCommonR.string.listen_together_debug_ws_unavailable)
-                                        }
-                                    }
-                                }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure {
-                                    showMessage(it.message ?: it.javaClass.simpleName)
-                                }
-                            } ?: showMessage(
-                                composeResources.getString(CoreCommonR.string.listen_together_action_unavailable)
-                            )
-                        }
+                        onSettingsChange = ::changeRoomSettings
                     )
                 }
                 HorizontalDivider()
@@ -473,24 +482,7 @@ fun ListenTogetherRoomPanel(
                         modifier = Modifier.padding(horizontal = 20.dp),
                         settings = if (isInRoom) roomSettings else roomSettingsDraft ?: ListenTogetherRoomSettings(),
                         enabled = runningActionResId == null && savedConfig != null && (!isInRoom || isController),
-                        onSettingsChange = { updated ->
-                            roomSettingsDraft = updated
-                            activity?.lifecycleScope?.launch {
-                                runCatching {
-                                    persistRoomSettings(preferences, updated)
-                                    if (isInRoom && isController) {
-                                        val result = sessionManager.updateRoomSettings(updated)
-                                        check(result.ok) {
-                                            result.error ?: composeResources.getString(
-                                                CoreCommonR.string.listen_together_debug_ws_unavailable
-                                            )
-                                        }
-                                    }
-                                }.rethrowCancellation().logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure { showMessage(it.message ?: it.javaClass.simpleName) }
-                            } ?: showMessage(
-                                composeResources.getString(CoreCommonR.string.listen_together_action_unavailable)
-                            )
-                        }
+                        onSettingsChange = ::changeRoomSettings
                     )
                 }
                 SimpleStatusSection(sessionState, roomState, role, currentSong?.name, isPlaying)
@@ -902,9 +894,34 @@ private fun ListenTogetherConfigSnapshot.toRoomSettings() =
 internal fun ListenTogetherSessionState.roomBaseUrl(savedBaseUrl: String): String =
     baseUrl?.takeIf { roomId != null && it.isNotBlank() } ?: savedBaseUrl
 
-/** 存储写满时先留空，这时不能建房或加入，但面板照常可用 */
+/** 存储写满时先留空并提示，这时不能建房或加入，但面板照常可用 */
 private suspend fun createIdentity(create: suspend () -> String): String =
-    runCatchingNonCancellation(create).logFailure("ListenTogetherRoom") { "Create local identity failed" }.getOrDefault("")
+    runCatchingNonCancellation(create)
+        .logFailure("ListenTogetherRoom") { "Create local identity failed" }
+        .onFailure { ExceptionHandler.containStorageFailure("ListenTogetherRoom", it) }
+        .getOrDefault("")
+
+/**
+ * 房主刚改、服务器还没有回传的房间设置
+ *
+ * 回传之前房间里还是旧设置，连着改两项时，后一次要接着前一次改，否则会把前一次改回去
+ */
+@Composable
+internal fun rememberPendingRoomSettings(
+    roomId: String?,
+    confirmed: ListenTogetherRoomSettings?
+): MutableState<ListenTogetherRoomSettings?> {
+    val pending = remember(roomId) { mutableStateOf<ListenTogetherRoomSettings?>(null) }
+    LaunchedEffect(pending.value, confirmed) {
+        val waiting = pending.value ?: return@LaunchedEffect
+        // 服务器没有照办的话，过一会儿改回房间里真正的设置
+        if (waiting != confirmed) delay(ROOM_SETTINGS_CONFIRM_TIMEOUT)
+        pending.value = null
+    }
+    return pending
+}
+
+private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 5.seconds
 
 /** 页面关闭时协程被取消，不是操作失败，不该弹提示 */
 private fun <T> Result<T>.rethrowCancellation(): Result<T> = onFailure { if (it is CancellationException) throw it }
