@@ -60,6 +60,8 @@ bool g_alternate_stack_ready = false;
 bool g_signal_handlers_installed = false;
 bool g_terminate_handler_installed = false;
 std::atomic<int> g_handling_crash{0};
+std::atomic<bool> g_pending_flag_withdrawn{false};
+char g_signal_crash_file_name[160] = {};
 neri::crash::FaultRetryGuard g_fault_retry;
 std::terminate_handler g_previous_terminate = nullptr;
 
@@ -486,6 +488,21 @@ void WritePendingFlag(const char* origin, const char* file_name) {
     close(fd);
 }
 
+// 进程继续运行时撤回标记，否则下次启动会误进安全模式；报告文件留着
+void WithdrawPendingFlag() {
+    char path[kMaxPathLength] = {};
+    if (BuildPath(path, sizeof(path), kPendingStartupCrashFlag) && unlink(path) == 0) {
+        g_pending_flag_withdrawn.store(true, std::memory_order_relaxed);
+    }
+}
+
+// 同一处故障再次触发时不会重写报告，但进程这次真的要退出，把撤回的标记补上
+void RestoreWithdrawnPendingFlag() {
+    if (g_pending_flag_withdrawn.exchange(false, std::memory_order_relaxed)) {
+        WritePendingFlag("native", g_signal_crash_file_name);
+    }
+}
+
 void FinalizeCrashFile(int fd, const char* file_name) {
     if (fd >= 0) {
         fsync(fd);
@@ -752,6 +769,7 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
     DumpBacktrace(fd, false);
     DumpFileSection(fd, "Process Status (/proc/self/status)", "/proc/self/status");
     DumpFileSection(fd, "Memory Maps (/proc/self/maps)", "/proc/self/maps");
+    CopyString(file_name, g_signal_crash_file_name, sizeof(g_signal_crash_file_name));
     FinalizeCrashFile(fd, file_name);
 }
 
@@ -792,7 +810,8 @@ void ForwardSignalToPreviousHandler(
     int signal_number,
     siginfo_t* info,
     void* context,
-    bool repeated_fault
+    bool repeated_fault,
+    bool wrote_log
 ) {
     // 系统处理器在致命路径上不会释放内部锁，同一故障不能再交给它第二次
     const SignalHandlerEntry* entry = repeated_fault ? nullptr : FindSignalEntry(signal_number);
@@ -802,6 +821,9 @@ void ForwardSignalToPreviousHandler(
         );
     if (invoked_previous && neri::crash::canRetryFaultingInstruction(signal_number, info) &&
         g_fault_retry.tryRetry(GetCurrentThreadId(), FaultAddress(info))) {
+        if (wrote_log && neri::crash::isHandlerStillInstalled(signal_number)) {
+            WithdrawPendingFlag();
+        }
         g_handling_crash.store(0, std::memory_order_relaxed);
         return;
     }
@@ -826,10 +848,13 @@ void ForwardSignalToPreviousHandler(
 
 void HandleSignal(int signal_number, siginfo_t* info, void* context) {
     const bool repeated_fault = g_fault_retry.isRepeat(GetCurrentThreadId(), FaultAddress(info));
-    if (!repeated_fault && neri::crash::tryClaimCrashLog(g_handling_crash)) {
+    const bool wrote_log = !repeated_fault && neri::crash::tryClaimCrashLog(g_handling_crash);
+    if (wrote_log) {
         WriteSignalCrashLog(signal_number, info, context);
+    } else if (repeated_fault) {
+        RestoreWithdrawnPendingFlag();
     }
-    ForwardSignalToPreviousHandler(signal_number, info, context, repeated_fault);
+    ForwardSignalToPreviousHandler(signal_number, info, context, repeated_fault, wrote_log);
 }
 
 void HandleTerminate() {
