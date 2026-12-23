@@ -75,7 +75,7 @@ class ModPackageTest {
 
     @Test
     fun strangePathsAreRefused() {
-        for (path in listOf("../x.js", "a/../../x.json", "/etc/x.txt", "a//b.png", "a/b .json", "a:b.png", "中文.js", "a b.js", "x".repeat(170) + ".js", "a/b/c/d/e/f/g/h/i.js")) {
+        for (path in listOf("../x.js", "a/../../x.json", "/etc/x.txt", "a//b.png", "a/b /x.json", "a/b./x.json", "a:b.png", "中文.js", "a b.js", "x".repeat(170) + ".js", "a/b/c/d/e/f/g/h/i.js")) {
             assertTrue(path, path.take(20).trim('/') in refused(ManifestProblem.InvalidPath) { ModPackage.read(zip(entry, path to "x")) })
         }
         refused(ManifestProblem.InvalidPath) { ModPackage.read(zip(entry, "..\\..\\x.js" to "x")) }
