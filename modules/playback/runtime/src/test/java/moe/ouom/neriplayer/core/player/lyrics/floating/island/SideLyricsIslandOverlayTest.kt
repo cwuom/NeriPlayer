@@ -168,6 +168,27 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    fun `seeking just past a line folds the island at once and seeking back opens it`() {
+        val source = FloatingLyricsContentSource()
+        val lines = listOf(LyricEntry("上一句", 0, 1_000), LyricEntry("下一句", 5_000, 7_000))
+        fun expansionAt(time: Long, fromSeek: Boolean = false): Float {
+            source.update("song", lines, emptyMap(), time, 0, fromSeek)
+            controller.updateContent(source.content.value)
+            idle()
+            return island().frame.expansion
+        }
+        controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)))
+        controller.updatePlaybackState(true)
+
+        assertEquals(1f, expansionAt(500))
+        assertEquals(0f, expansionAt(2_000, fromSeek = true))
+        assertEquals(0f, expansionAt(2_300))
+        assertEquals(0f, expansionAt(4_000))
+        assertEquals(1f, expansionAt(800, fromSeek = true))
+        assertEquals("上一句", island().lyrics.text)
+    }
+
+    @Test
     fun `an island folded by the user stays folded when lyrics come back`() {
         show(FloatingLyricsSideIsland(enabled = true, collapsed = true))
         controller.updateContent(FloatingLyricsContent(songKey = "song"))
@@ -364,11 +385,35 @@ class SideLyricsIslandOverlayTest {
     @Test
     fun `rotation keeps it on screen`() {
         show(FloatingLyricsSideIsland(enabled = true, positionY = 1f))
+        val portraitTop = params().y
 
-        app.onConfigurationChanged(Configuration(app.resources.configuration))
+        changeScreen("+land")
+
+        val screenHeight = app.resources.displayMetrics.heightPixels
+        assertTrue("the old position must be off the rotated screen", portraitTop > screenHeight)
+        assertTrue(params().y + params().height <= screenHeight)
+    }
+
+    @Test
+    fun `a density change while hidden applies once the island returns`() {
+        show(FloatingLyricsSideIsland(enabled = true, positionY = 0f))
+        val top = params().y
+        val density = app.resources.displayMetrics.density
+        controller.setTemporarilyHidden(true)
+
+        changeScreen("+xxhdpi")
+        controller.setTemporarilyHidden(false)
         idle()
 
-        assertTrue(params().y + params().height <= app.resources.displayMetrics.heightPixels)
+        val scale = app.resources.displayMetrics.density / density
+        assertTrue(scale > 1f)
+        assertEquals(top * scale, params().y.toFloat(), 1f)
+    }
+
+    private fun changeScreen(qualifiers: String) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        app.onConfigurationChanged(Configuration(app.resources.configuration))
+        idle()
     }
 
     private fun preferences(island: FloatingLyricsSideIsland) =

@@ -46,6 +46,25 @@ class FloatingLyricsContentSourceTest {
     }
 
     @Test
+    fun `seeking just past a line clears the island while horizontal lyrics keep it a little longer`() {
+        val lines = listOf(LyricEntry("first", 0, 1_000), LyricEntry("last", 5_000, 7_000))
+        fun contentAt(positionMs: Long, fromSeek: Boolean = false): FloatingLyricsContent {
+            source.update("song", lines, emptyMap(), positionMs, 0, fromSeek)
+            return source.content.value
+        }
+        contentAt(500)
+        assertEquals(lines.first(), contentAt(1_500).islandLine)
+
+        val sought = contentAt(2_000, fromSeek = true)
+        assertEquals("first", sought.lyric)
+        assertNull(sought.islandLine)
+        assertSame(sought, contentAt(2_300))
+        assertNull(contentAt(4_000).islandLine)
+
+        assertEquals(lines.first(), contentAt(800, fromSeek = true).islandLine)
+    }
+
+    @Test
     fun `the current line keeps its word times and follows offset changes`() {
         val source = FloatingLyricsContentSource()
         val line = LyricEntry("微笑", 1_000L, 3_000L, words = listOf(WordTiming(1_000L, 2_000L, 1), WordTiming(2_000L, 3_000L, 1)))

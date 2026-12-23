@@ -25,7 +25,7 @@ internal data class SideIslandLine(
         fun from(content: FloatingLyricsContent): SideIslandLine {
             val entry = content.islandLine
             return SideIslandLine(
-                text = (content.lyric ?: entry?.text).orEmpty().trim(),
+                text = (content.lyric.takeUnless { content.skippedPastLine } ?: entry?.text).orEmpty().trim(),
                 entry = entry,
                 offsetMs = content.offsetMs
             )

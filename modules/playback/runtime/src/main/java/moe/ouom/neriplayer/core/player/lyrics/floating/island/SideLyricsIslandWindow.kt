@@ -115,9 +115,9 @@ internal class SideLyricsIslandWindow(
     }
 
     fun onConfigurationChanged() {
+        density = context.resources.displayMetrics.density
         val island = view ?: return
         touchListener?.cancel()
-        density = context.resources.displayMetrics.density
         island.refreshMetrics()
         settle(animate = false)
         updateColors(animate = true)
