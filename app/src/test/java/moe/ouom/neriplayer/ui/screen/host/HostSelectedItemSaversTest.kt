@@ -94,6 +94,10 @@ class HostSelectedItemSaversTest {
                 "name" to "Album", "artist" to "Artist", "coverUrl" to null, "songCount" to 12),
             LibrarySelectedItem.ServerAlbum("server-a", "album / 中文", "Album", "Artist", null, 12).saveState()
         )
+        val playlist = LibrarySelectedItem.ServerAlbum("server-a", "list / 中文", "List", "Owner", null, 12, playlist = true)
+        assertEquals(true, playlist.saveState()["playlist"])
+        assertEquals(playlist, restore(librarySelectedItemSaver, playlist.saveState()))
+        assertEquals(playlist, LibrarySelectedItem.ServerAlbum(playlist.summary()))
         assertEquals(
             mapOf("type" to "serverArtist", "profileId" to "server-a", "artistId" to "artist / 中文",
                 "name" to "Artist", "coverUrl" to null, "albumCount" to 3),

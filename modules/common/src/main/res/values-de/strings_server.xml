@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">Künstler-, Album- und Songlisten, ohne Audio</string>
     <string name="server_tab_artists">Künstler</string>
     <string name="server_search_artists_hint">Künstler suchen</string>
+    <string name="server_tab_playlists">Playlists</string>
+    <string name="server_tab_favorites">Favoriten</string>
+    <string name="server_search_playlists_hint">Playlists suchen</string>
     <string name="server_search_artist_albums_hint">Alben dieses Künstlers suchen</string>
     <string name="server_explore_all">Alle Server</string>
     <string name="server_explore_filter">Server filtern</string>

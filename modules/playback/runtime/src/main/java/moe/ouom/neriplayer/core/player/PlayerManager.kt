@@ -352,8 +352,6 @@ object PlayerManager {
     val currentAudioDeviceFlow: StateFlow<AudioDevice?> = nowPlaying.currentAudioDevice
     val externalBluetoothLyricLineFlow: StateFlow<String?>
         get() = externalLyricOutput.lyricLine
-    val floatingTranslatedLyricLineFlow: StateFlow<String?>
-        get() = externalLyricOutput.translatedLyricLine
     internal val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload>
         get() = externalLyricOutput.payload
     internal val colorOsLyricTimelineFlow: StateFlow<ColorOsLyricTimeline?>
@@ -406,8 +404,6 @@ object PlayerManager {
     internal val playbackAttempt = PlaybackAttemptOwner(storageCachePlaybackLock, SystemClock::elapsedRealtime)
     internal val playbackRequestToken: Long
         get() = playbackAttempt.requestToken
-    val pendingMediaLoadFlow: StateFlow<Boolean>
-        get() = playbackAttempt.pendingMediaLoad
     internal val playbackRuntimeWatchdog = PlaybackRuntimeWatchdog(
         PlayerManagerRuntimeWatchdogPort,
         playbackAttempt,

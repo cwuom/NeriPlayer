@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Toca o desliza el minirreproductor hacia arriba para ver los cambios</string>
     <string name="onboarding_preview_hint_lyrics_desc">Toca el minirreproductor para ver los cambios en la letra</string>
     <string name="onboarding_preview_hint_open">Abrir</string>
+    <string name="onboarding_preview_button_notice">%1$s: disponible al terminar la configuración</string>
     <string name="onboarding_controls_preview_lyric_1">Anoche sopló el viento del este</string>
     <string name="onboarding_controls_preview_lyric_2">Como un río que fluye hacia el mar</string>
     <string name="onboarding_controls_preview_lyric_3">Cuánta pena cabe en el corazón</string>

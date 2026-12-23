@@ -11,12 +11,14 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 enum class ServerLibraryCategory {
-    ALBUMS, SONGS, ARTISTS;
+    ALBUMS, SONGS, ARTISTS, PLAYLISTS, FAVORITES;
 
     fun browseKind(query: String): String = when (this) {
         ALBUMS -> if (query.isBlank()) "albums" else "search-albums"
         SONGS -> if (query.isBlank()) "songs" else "search"
         ARTISTS -> if (query.isBlank()) "artists" else "search-artists"
+        PLAYLISTS -> if (query.isBlank()) "playlists" else "search-playlists"
+        FAVORITES -> if (query.isBlank()) "favorites" else "search-favorites"
     }
 }
 
@@ -34,11 +36,23 @@ data class ServerBrowseKey(
     val cacheKey: String get() = "$profileId:$revision:$kind:${ServerSongRef.encode(value)}:$offset:$size"
     val persistent: Boolean get() = !kind.startsWith("search") && !kind.startsWith("discover-")
     val isCatalog: Boolean get() = kind in SERVER_CATALOG_KINDS
-    val freshnessMs: Long get() = if (isCatalog || kind == "artist") 86_400_000L else 60_000L
+    val freshnessMs: Long get() = when {
+        // 歌单和收藏随时会在其他客户端改动，整份只需一次请求，不沿用曲库的一天有效期
+        kind == PLAYLIST_CATALOG_KIND || kind == FAVORITE_CATALOG_KIND -> 60_000L
+        isCatalog || kind == "artist" -> 86_400_000L
+        else -> 60_000L
+    }
 }
 
-internal val SERVER_CATALOG_KINDS = setOf("catalog-albums", "catalog-songs", "catalog-artists")
+internal const val PLAYLIST_CATALOG_KIND = "catalog-playlists"
+internal const val FAVORITE_CATALOG_KIND = "catalog-favorites"
+internal const val PLAYLIST_KIND = "playlist"
 
+internal val SERVER_CATALOG_KINDS = setOf(
+    "catalog-albums", "catalog-songs", "catalog-artists", PLAYLIST_CATALOG_KIND, FAVORITE_CATALOG_KIND
+)
+
+/** [albums] 在歌单目录中存放歌单摘要 */
 data class ServerBrowsePage(
     val albums: List<ServerAlbum> = emptyList(),
     val songs: List<SongItem> = emptyList(),

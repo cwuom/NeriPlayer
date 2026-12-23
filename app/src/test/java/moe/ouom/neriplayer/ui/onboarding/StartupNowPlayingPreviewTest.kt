@@ -3,28 +3,32 @@ package moe.ouom.neriplayer.ui.onboarding
 import android.content.Context
 import androidx.media3.common.Player
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
 
+internal fun startupPreviewTestSong() = SongItem(
+    id = STARTUP_PREVIEW_SONG_ID,
+    name = "song",
+    artist = "artist",
+    album = "",
+    albumId = 0L,
+    durationMs = STARTUP_PREVIEW_DURATION_MS,
+    coverUrl = null
+)
+
 class StartupNowPlayingPreviewTest {
 
     private val lyrics = buildStartupPreviewLyrics(listOf("a", "b", "c"))
-    private val song = SongItem(
-        id = STARTUP_PREVIEW_SONG_ID,
-        name = "song",
-        artist = "artist",
-        album = "",
-        albumId = 0L,
-        durationMs = STARTUP_PREVIEW_DURATION_MS,
-        coverUrl = null
-    )
+    private val song = startupPreviewTestSong()
 
     @Test
     fun previewSourceNeverOpensActionsThatTouchRealData() {
@@ -72,6 +76,17 @@ class StartupNowPlayingPreviewTest {
         assertEquals(Player.REPEAT_MODE_ONE, source.repeatModeFlow.value)
         source.cycleRepeatMode()
         assertEquals(Player.REPEAT_MODE_OFF, source.repeatModeFlow.value)
+    }
+
+    @Test
+    fun previewSourceTogglesTheFavoriteOnlyInMemory() {
+        val source = StartupPreviewPlaybackSource(song, lyrics)
+        assertTrue(source.localPlaylistsReadyFlow.value)
+        assertNull(FavoritesPlaylist.firstOrNull(source.playlistsFlow.value))
+        source.toggleCurrentFavorite()
+        assertEquals(listOf(song), FavoritesPlaylist.firstOrNull(source.playlistsFlow.value)?.songs)
+        source.toggleCurrentFavorite()
+        assertNull(FavoritesPlaylist.firstOrNull(source.playlistsFlow.value))
     }
 
     @Test
