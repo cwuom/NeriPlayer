@@ -551,13 +551,15 @@ declare namespace Neri {
     bytes(): Uint8Array
   }
 
-  /** json、html、text、bytes 和 stream 只写一个。内容最多 5 MB */
+  /** json、html、text、file、bytes 和 stream 只写一个。内容最多 5 MB，file 不受这个限制 */
   interface ServerContent {
     /** 默认 200 */
     status?: number
     headers?: Record<string, string | number>
     json?: unknown
     html?: string
+    /** 包里的文件，例如 'www/index.html'。应用直接读，没有时回答 404 */
+    file?: string
     text?: string
     bytes?: Uint8Array | ArrayBuffer
     /** 内容类型，例如 image/png */

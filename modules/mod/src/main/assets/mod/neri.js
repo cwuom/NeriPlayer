@@ -216,6 +216,8 @@
     text: (value) => ({ type: 'text/plain; charset=utf-8', body: String(value) }),
     html: (value) => ({ type: 'text/html; charset=utf-8', body: String(value) }),
     bytes: (value) => ({ type: 'application/octet-stream', bodyBase64: bytes.toString(value, 'base64') }),
+    // 应用直接从包里读，不经过脚本，类型看扩展名。没有这个文件时回答 404
+    file: (value) => ({ file: String(value) }),
   }
   const answerOf = (value) => {
     if (value == null) return { status: 204 }
@@ -225,7 +227,7 @@
     const kind = Object.keys(CONTENT).find((name) => value[name] !== undefined)
     if (kind) return { ...answer, ...CONTENT[kind](value[kind]), ...(value.type && { type: String(value.type) }) }
     if (value.status !== undefined) return answer
-    throw new TypeError('a route returns text, { json }, { html }, { text }, { bytes, type }, { stream }, { status } or nothing')
+    throw new TypeError('a route returns text, { json }, { html }, { text }, { file }, { bytes, type }, { stream }, { status } or nothing')
   }
   const listen = ({ port, lan, open, origins, routes, onRequest }) => {
     if (!Number.isInteger(Number(port)) || port < 1024 || port > 65535) throw new TypeError('port must be a whole number from 1024 to 65535')

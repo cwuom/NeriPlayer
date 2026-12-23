@@ -156,7 +156,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     val agreedOptions: SharedFlow<String> = agreed.asSharedFlow()
 
     /** 模组开放的端口。请求在这里再核对一次授权，端口还没来得及关上时也进不去 */
-    val servers: ModServers = ModServers(environment.vault, environment.ports, logs::append) { modId, request ->
+    val servers: ModServers = ModServers(
+        environment.vault, environment.ports, logs::append, read = { modId, path -> registry.find(modId)?.let { code(it).read(path) } }
+    ) { modId, request ->
         call(modId, SERVER_REQUEST, request, ModPermission.Server)
     }
 
