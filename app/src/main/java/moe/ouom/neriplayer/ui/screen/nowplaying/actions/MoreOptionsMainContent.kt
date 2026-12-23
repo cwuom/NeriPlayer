@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
+import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenSleepTimerAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import androidx.compose.ui.draw.alpha
@@ -249,7 +250,7 @@ internal fun BoxScope.NeteaseCollectionFeedbackHost(
     LaunchedEffect(feedback, host, resources) {
         feedback.display { host.showNeriSnackbar(it.resolve(resources)) }
     }
-    if (!menuOpen) NeriOverlaySnackbarHost(host)
+    if (!menuOpen) NeriOverlaySnackbarHost(host, bottomPadding = previewNoticeBottomPadding())
 }
 
 /** 选择器只在提交被接受时收起更多菜单。 */

@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Toque ou deslize o miniplayer para cima e veja as mudanças</string>
     <string name="onboarding_preview_hint_lyrics_desc">Toque no miniplayer para ver as mudanças na página de letras</string>
     <string name="onboarding_preview_hint_open">Abrir</string>
+    <string name="onboarding_preview_button_notice">%1$s: disponível após concluir a configuração</string>
     <string name="onboarding_controls_preview_lyric_1">Ontem à noite o vento leste soprou</string>
     <string name="onboarding_controls_preview_lyric_2">Parece um rio correndo para o leste</string>
     <string name="onboarding_controls_preview_lyric_3">Quanta tristeza cabe no coração</string>
