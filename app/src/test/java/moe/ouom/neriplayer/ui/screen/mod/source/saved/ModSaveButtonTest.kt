@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,11 @@ class ModSaveButtonTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val album = ModTarget("a.b", ModTargetKind.Album, "x-1", "专辑", "歌手")
     private val favorites get() = FavoritePlaylistRepository.getInstance(context)
+
+    @Before
+    fun allowTheUserDatabase() {
+        context.applicationInfo.processName = Application.getProcessName()
+    }
 
     /** 平台拒绝了也留在应用的收藏里，再点一次才拿掉 */
     @Test

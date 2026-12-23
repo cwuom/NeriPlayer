@@ -43,8 +43,8 @@ class ModAccountCardTest {
                   name: 'Demo', search: async () => [],
                   login: { submit: async () => ({ name: 'a', session: 1, $account }), refresh: async () => ({ session: 2, badge: 'Gold' }) },
                 })
-                neri.menu({ title: 'change', run: async () => { $menu } })
-                """.trimIndent(), "permission source", "permission account", "permission menu", "permission network img.test"
+                neri.menu({ id: 'change', title: 'change', onClick: async () => { $menu } })
+                """.trimIndent(), "permission source", "permission account", "permission ui.menu", "permission network img.test"
             )
         )
         harness.manager.accounts.login(ID, emptyMap(), emptyList())

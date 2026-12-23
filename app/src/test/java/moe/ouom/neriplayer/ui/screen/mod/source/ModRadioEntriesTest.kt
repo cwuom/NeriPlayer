@@ -49,11 +49,11 @@ class ModRadioEntriesTest {
     private val station = mock(ModRadioStation::class.java, Answer { call ->
         when (call.method.name) {
             "getState" -> state
-            "start" -> Unit.also {
+            "start" -> null.also {
                 done += "start"
                 state.value = ModRadioState(call.arguments[0] as ModRadioMode, starting = true)
             }
-            "stop" -> Unit.also {
+            "stop" -> null.also {
                 done += "stop"
                 state.value = ModRadioState()
             }
