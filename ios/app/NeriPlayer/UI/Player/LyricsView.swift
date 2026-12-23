@@ -345,11 +345,14 @@ private struct Interlude: View {
 
 /// 上下边缘渐隐
 struct EdgeFade: View {
+    var top = 36.0
+    var bottom = 70.0
+
     var body: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36)
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: top)
             Rectangle()
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 70)
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: bottom)
         }
     }
 }

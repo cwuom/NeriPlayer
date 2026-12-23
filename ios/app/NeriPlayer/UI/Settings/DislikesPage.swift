@@ -69,13 +69,18 @@ struct DislikesPage: View {
             }
             if let standard {
                 Button { editing = .standard(standard) } label: {
-                    LabeledContent { Text(verbatim: standard.summary) } label: {
-                        Text("新标记的默认处理")
-                        Text("只影响之后标记的歌曲和歌手")
+                    LabeledContent {
+                        HStack(spacing: 4) {
+                            Text(verbatim: standard.summary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.tint)
+                    } label: {
+                        Text("新标记的默认处理").foregroundStyle(Color.primary)
+                        Text("只影响之后标记的歌曲和歌手").foregroundStyle(Color.secondary)
                     }
                     .contentShape(.rect)
                 }
-                .foregroundStyle(Color.primary)
             }
         }
         if !app.dislikes.isEmpty {

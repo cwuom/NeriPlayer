@@ -89,26 +89,38 @@ struct QualityWarning: View {
 /// 把听过的歌记到各个平台
 struct ReportingPage: View {
     @Environment(AppModel.self) private var app
+    @State private var login: LoginSite?
+    @State private var addsServer = false
 
     var body: some View {
         @Bindable var settings = app.settings
         Form {
             section("同步到网易云音乐", isOn: $settings.playback.reportsNetease, isAvailable: app.accounts.netease != nil,
-                    note: "一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行。", missing: "登录对应平台后才能开启")
+                    note: "一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行。", missing: "登录对应平台后才能开启", action: "登录") { login = .netease }
             section("同步到哔哩哔哩", isOn: $settings.playback.reportsBilibili, isAvailable: app.accounts.bilibili != nil,
-                    note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: "登录对应平台后才能开启")
+                    note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: "登录对应平台后才能开启", action: "登录") { login = .bilibili }
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
-                    note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启")
+                    note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
             if app.accounts.netease != nil { FavoriteSyncSection() }
         }
         .navigationTitle("跨平台同步")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: settings.playback) { app.applyPlayback(reload: false) }
+        .animation(Motion.gentle, value: app.accounts)
+        .sheet(item: $login) { SignInSheet(site: $0) }
+        .sheet(isPresented: $addsServer) { ServerLoginView() }
     }
 
-    private func section(_ title: LocalizedStringKey, isOn: Binding<Bool>, isAvailable: Bool, note: LocalizedStringKey, missing: LocalizedStringKey) -> some View {
+    /// 还没登录时开关的位置换成登录，不留一个点不动的开关
+    private func section(_ title: LocalizedStringKey, isOn: Binding<Bool>, isAvailable: Bool, note: LocalizedStringKey, missing: LocalizedStringKey, action: LocalizedStringKey, connect: @escaping () -> Void) -> some View {
         Section {
-            Toggle(title, isOn: isAvailable ? isOn : .constant(false)).disabled(!isAvailable)
+            if isAvailable {
+                Toggle(title, isOn: isOn)
+            } else {
+                Button(action: connect) {
+                    LabeledContent { Text(action).foregroundStyle(.tint) } label: { Text(title).foregroundStyle(Color.primary) }.contentShape(.rect)
+                }
+            }
         } footer: { Text(isAvailable ? note : missing) }
     }
 }

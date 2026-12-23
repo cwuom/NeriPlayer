@@ -12,6 +12,7 @@ struct WelcomeView: View {
     @State private var isLeaving = false
     /// 折叠屏的外屏又矮又宽，标题收紧一点才放得下
     @State private var isShort = false
+    @State private var scroll = ScrollPosition(edge: .top)
 
     /// 只是说明有更新时，看完那一页就回去
     private var steps: [WelcomeStep] { app.settings.hasOnboarded ? [.privacy] : WelcomeStep.allCases }
@@ -27,13 +28,16 @@ struct WelcomeView: View {
                     .padding(.top, isShort ? 4 : 14)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity)
-                    .id(step.page)
-                    .transition(reduceMotion ? .opacity : .push(from: goesForward ? .trailing : .leading))
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
             // 平板上内容只占一半高时居中，才不会头重脚轻
             .defaultScrollAnchor(.center, for: .alignment)
+            .scrollPosition($scroll)
+            .mask { EdgeFade(top: 12, bottom: 24) }
+            // 每一步各有自己的滚动区，换页总是从头看起
+            .id(step.page)
+            .transition(reduceMotion ? .opacity : .push(from: goesForward ? .trailing : .leading))
             footer
         }
         .onGeometryChange(for: Bool.self) { $0.size.height < 700 } action: { isShort = $0 }
@@ -49,7 +53,7 @@ struct WelcomeView: View {
             if !steps.contains(step) { step = steps[0] }
             #if DEBUG
             // 逐页看外观用：simctl launch … -welcome.step 4
-            if let start = WelcomeStep(rawValue: UserDefaults.standard.integer(forKey: "welcome.step")) { step = start }
+            if let raw = UserDefaults.standard.string(forKey: "welcome.step"), let start = Int(raw).flatMap(WelcomeStep.init) { step = start }
             #endif
         }
         .task(id: step == .privacy && !hasConsented) { await countDown() }
@@ -138,7 +142,10 @@ struct WelcomeView: View {
 
     private func go(to target: WelcomeStep) {
         goesForward = target.rawValue > step.rawValue
-        withAnimation(Motion.cover) { step = target }
+        withAnimation(Motion.cover) {
+            step = target
+            scroll.scrollTo(edge: .top)
+        }
     }
 
     private func leave() {

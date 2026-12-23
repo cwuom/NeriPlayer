@@ -14,13 +14,11 @@ struct ContentPage: View {
                     Text("中国大陆").tag(ContentSettings.Region.mainland)
                     Text("海外").tag(ContentSettings.Region.international)
                 }
+                NavigationLink { SearchOrderPage().pageBackdrop() } label: { Text("探索来源顺序") }
             } footer: { Text("决定优先显示哪些平台") }
             Section {
-                NavigationLink { SearchOrderPage().pageBackdrop() } label: { Text("探索来源顺序") }
-            }
-            Section {
                 Toggle("启用 YouTube", isOn: $settings.content.usesYouTube)
-            } footer: { Text("关闭后隐藏 YouTube 并停止相关请求") }
+            } header: { Text(verbatim: "YouTube") } footer: { Text("关闭后隐藏 YouTube 并停止相关请求") }
             if settings.content.usesYouTube {
                 // 两样都留空时实际会用什么
                 let system = SyncCatalogRules(languageTag: "", countryCode: "", hideExplicit: false, hideMusicVideos: false)
@@ -31,8 +29,6 @@ struct ContentPage: View {
                     NavigationLink {
                         PlaceChoices(title: "默认内容国家或地区", codes: ContentSettings.countries, automatic: ContentPage.country(system.country), name: Self.country, selection: $settings.content.youtubeCountry)
                     } label: { LabeledContent("默认内容国家或地区") { Text(settings.content.youtubeCountry.isEmpty ? String(localized: "自动") : Self.country(settings.content.youtubeCountry)) } }
-                }
-                Section {
                     Toggle("隐藏露骨内容", isOn: $settings.content.hidesExplicit)
                     Toggle("隐藏音乐视频", isOn: $settings.content.hidesMusicVideos)
                 }

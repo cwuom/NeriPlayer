@@ -14,11 +14,7 @@ struct LookPage: View {
             }
             Section { WallpaperControls() } header: { Text("背景图片") } footer: { Text("铺在各个页面后面，播放页用的是封面的颜色，不受影响。") }
             Section {
-                Picker("播放页背景", selection: $settings.look.playerBackground) {
-                    ForEach(PlayerBackgroundStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                BackgroundTiles().padding(.vertical, 6).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 switch settings.look.playerBackground {
                 case .flowing: Toggle("跟着音乐起伏", isOn: $settings.look.followsMusic)
                 case .blurred:

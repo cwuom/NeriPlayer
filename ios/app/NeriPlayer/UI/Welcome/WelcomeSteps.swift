@@ -71,9 +71,7 @@ struct LookStep: View {
                 AccentPicker()
             }
             WelcomeCard(title: "播放页背景", detail: "流体最好看，封面主色最省电。低电量模式和“减弱动态效果”打开时，流体会停下来。") {
-                HStack(spacing: 10) {
-                    ForEach(PlayerBackgroundStyle.allCases) { style in BackgroundTile(style: style) }
-                }
+                BackgroundTiles()
                 if settings.look.playerBackground == .flowing { Toggle("跟着音乐起伏", isOn: $settings.look.followsMusic).transition(.opacity) }
             }
             WelcomeCard { Toggle("触感反馈", isOn: $settings.look.usesHaptics) }
@@ -85,6 +83,14 @@ struct LookStep: View {
 }
 
 /// 三种播放页背景的小样，点一下选中
+struct BackgroundTiles: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(PlayerBackgroundStyle.allCases) { style in BackgroundTile(style: style) }
+        }
+    }
+}
+
 private struct BackgroundTile: View {
     let style: PlayerBackgroundStyle
     @Environment(AppModel.self) private var app

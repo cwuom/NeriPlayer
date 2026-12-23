@@ -37151,6 +37151,16 @@
         }
       }
     },
+    "另外一张卡片，带翻译和下一句": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A separate card with the translation and the next line"
+          }
+        }
+      }
+    },
     "另外，%@的歌词默认提前 %@ 秒，可以在设置里改。": {
       "localizations": {
         "en": {
@@ -111465,6 +111475,16 @@
         }
       }
     },
+    "歌名位置显示歌词": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics in place of the title"
+          }
+        }
+      }
+    },
     "歌名和歌手": {
       "localizations": {
         "en": {
@@ -166853,178 +166873,12 @@
         }
       }
     },
-    "锁屏和控制中心显示歌词": {
+    "锁屏、控制中心、车机和蓝牙音箱上，歌名会换成正在唱的这一句": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show lyrics on the Lock Screen and in Control Center"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paroles sur l’écran verrouillé et le centre de contrôle"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Songtext auf Sperrbildschirm und im Kontrollzentrum"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Текст на экране блокировки и в Пункте управления"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sözleri kilit ekranında ve Denetim Merkezi'nde göster"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letra en pantalla bloqueada y Centro de control"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letra na Tela Bloqueada e Central de Controle"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Testo su schermata di blocco e Centro di Controllo"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "鎖定畫面和控制中心顯示歌詞"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロック画面とコントロールセンターに歌詞を表示"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "잠금 화면과 제어 센터에 가사 표시"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tampilkan lirik di Layar Kunci dan Pusat Kontrol"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hiện lời trên Màn hình khóa và Trung tâm điều khiển"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "แสดงเนื้อเพลงบนหน้าจอล็อคและศูนย์ควบคุม"
-          }
-        }
-      }
-    },
-    "锁屏和控制中心显示歌词时，歌名的位置会换成正在唱的这一句，连着的车机和蓝牙音箱也一样。灵动岛歌词是另外一张卡片，带翻译和下一句。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With lyrics on the Lock Screen and in Control Center, the current line replaces the song title, also on connected cars and speakers. Dynamic Island lyrics are a separate card with the translation and next line."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La ligne chantée remplace le titre sur l’écran verrouillé et le centre de contrôle, ainsi qu’en voiture et sur les enceintes. Les paroles sur la Dynamic Island sont à part, avec traduction et ligne suivante."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die aktuelle Zeile ersetzt dann den Titel auf Sperrbildschirm und im Kontrollzentrum, auch in Autos und Boxen. Songtext in der Dynamic Island ist eine eigene Karte mit Übersetzung und nächster Zeile."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Тогда вместо названия трека на экране блокировки и в Пункте управления показывается текущая строка, также в машине и на колонках. Текст в Dynamic Island — отдельная карточка с переводом и следующей строкой."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Açıkken kilit ekranında ve Denetim Merkezi'nde şarkı adının yerine söylenen satır görünür; araçta ve hoparlörde de. Dynamic Island sözleri, çeviri ve sonraki satırı içeren ayrı bir karttır."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Con la letra en la pantalla bloqueada y el Centro de control, la línea actual sustituye al título, también en coches y altavoces conectados. La letra de la Dynamic Island es otra tarjeta con traducción y la línea siguiente."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Com a letra na Tela Bloqueada e na Central de Controle, o verso atual substitui o título, inclusive em carros e caixas conectados. A letra da Dynamic Island é outro cartão, com tradução e o próximo verso."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Con il testo nella schermata di blocco e nel Centro di Controllo, il verso in corso sostituisce il titolo, anche su auto e casse collegate. Il testo nella Dynamic Island è una scheda a parte con traduzione e verso successivo."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "鎖定畫面和控制中心顯示歌詞時，歌名位置會換成正在唱的這一句，連接的車機和藍牙喇叭也一樣。動態島歌詞是另一張卡片，附翻譯和下一句。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロック画面とコントロールセンターに歌詞を表示すると、曲名の位置が現在の行に変わります。接続中のカーオーディオやスピーカーも同様です。Dynamic Islandの歌詞は別のカードで、翻訳と次の行も表示します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "잠금 화면과 제어 센터에 가사를 표시하면 제목 자리가 지금 부르는 소절로 바뀝니다. 연결된 차량과 블루투스 스피커도 같습니다. Dynamic Island 가사는 번역과 다음 소절이 있는 별도 카드입니다."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saat lirik tampil di Layar Kunci dan Pusat Kontrol, baris yang dinyanyikan menggantikan judul lagu, juga di mobil dan speaker Bluetooth yang terhubung. Lirik Dynamic Island adalah kartu terpisah berisi terjemahan dan baris berikutnya."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Khi hiện lời trên Màn hình khóa và Trung tâm điều khiển, câu đang hát sẽ thay tên bài, cả trên ô tô và loa Bluetooth đang kết nối. Lời trên Dynamic Island là thẻ riêng, có bản dịch và câu tiếp theo."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เมื่อแสดงเนื้อเพลงบนหน้าจอล็อคและศูนย์ควบคุม ท่อนที่กำลังร้องจะมาแทนชื่อเพลง รวมถึงบนรถและลำโพงบลูทูธที่เชื่อมต่อ ส่วนเนื้อเพลงบน Dynamic Island เป็นการ์ดแยก มีคำแปลและบรรทัดถัดไป"
+            "value": "On the lock screen, in Control Center, in the car and on Bluetooth speakers, the title becomes the line being sung"
           }
         }
       }
