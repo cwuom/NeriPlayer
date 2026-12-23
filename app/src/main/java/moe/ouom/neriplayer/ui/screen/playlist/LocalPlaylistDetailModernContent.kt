@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  */
 
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
@@ -110,8 +111,8 @@ import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.download.shouldShowDownloadedSongDeleteProgress
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationEntryAction
-import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationSheet
+import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSheet
+import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.screen.playlist.insert.PlaylistInsertDialog
@@ -183,7 +184,7 @@ internal fun LocalPlaylistDetailModernContent(
                 )
             }
         }
-        val curatableTabSongs = remember(tabSongs) { tabSongs.filter { it.isLocalSong() } }
+        val canCurateTab = remember(tabSongs) { !PlaylistCurationSongs(tabSongs).isEmpty }
         val selectedDownloadableSongs = remember(selectedSongsForAction) {
             playlistDownloadCandidates(selectedSongsForAction)
         }
@@ -320,23 +321,7 @@ internal fun LocalPlaylistDetailModernContent(
             } else null,
             listModifier = Modifier.localPlaylistReorderable(reorderState),
             normalActions = { playlistTopBarContentColor ->
-                if (hasDownloadManagerEntry) {
-                    HapticIconButton(
-                        onClick = { showDownloadManager = true }
-                    ) {
-                        Icon(
-                            Icons.Outlined.Download,
-                            contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                            tint = playlistTopBarContentColor
-                        )
-                    }
-                }
-
-                if (curatableTabSongs.isNotEmpty()) {
-                    LocalCurationEntryAction(
-                        onClick = { curationSongs = curatableTabSongs }
-                    )
-                }
+                PlaylistToolActions(tabSongs, playlistTopBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                 if (isFavorites) {
                     HapticIconButton(
                         onClick = { requestNeteaseSync() },
@@ -436,10 +421,10 @@ internal fun LocalPlaylistDetailModernContent(
                     } else {
                         null
                     },
-                    canCurateLocalAssets = selectedSongsForAction.any { it.isLocalSong() },
-                    onCurateLocalAssets = if (curatableTabSongs.isNotEmpty()) {
+                    canCurate = !PlaylistCurationSongs(selectedSongsForAction).isEmpty,
+                    onCurate = if (canCurateTab) {
                         {
-                            curationSongs = selectedSongsForAction.filter { it.isLocalSong() }
+                            curationSongs = selectedSongsForAction
                             exitSelectionMode()
                         }
                     } else {
@@ -949,7 +934,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 curationSongs?.let { songs ->
-                    LocalCurationSheet(
+                    PlaylistCurationSheet(
                         songs = songs,
                         onDismissRequest = { curationSongs = null }
                     )

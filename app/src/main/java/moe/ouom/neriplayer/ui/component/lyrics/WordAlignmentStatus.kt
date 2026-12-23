@@ -77,7 +77,7 @@ internal const val UNKNOWN_PROGRESS = -1f
 
 /** 这首歌的原始歌词和对齐进度 */
 internal class SongWordAlignment(val lyrics: List<LyricEntry>, val update: LyricAlignUpdate) {
-    /** 歌词自带逐词时间，用户选了才换成听出来的 */
+    /** 歌词自带逐词时间，用户选了或者开着始终校准才改 */
     val hasWords: Boolean = lyrics.any { !it.words.isNullOrEmpty() }
 }
 
@@ -90,9 +90,13 @@ internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment
     // 打开开关会直接下载；连不上 GitHub 的设备在这里选文件
     !setup.enabled -> if (song == null) introduction(WordAlignmentAction.IMPORT) else introduction()
     setup.install != KaraokeInstallState.Installed -> installStatus(setup.install, CoreCommonR.string.settings_lyric_word_alignment_desc)
-    song == null -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
+    song == null -> readyStatus(setup.alwaysCalibrate)
     else -> songStatus(song)
 }
+
+private fun readyStatus(alwaysCalibrate: Boolean) = WordAlignmentStatus(
+    if (alwaysCalibrate) CoreCommonR.string.lyric_word_alignment_ready_always else CoreCommonR.string.lyric_word_alignment_ready
+)
 
 private fun introduction(vararg actions: WordAlignmentAction) =
     WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, actions = actions.asList())
@@ -141,12 +145,18 @@ private fun failureActions(failure: KaraokeInstallFailure): List<WordAlignmentAc
 /** 自带逐词时间的歌词，换到哪一步都能换回去 */
 private fun songStatus(song: SongWordAlignment): WordAlignmentStatus = when (val update = song.update) {
     LyricAlignUpdate.Idle -> idleStatus(song)
-    is LyricAlignUpdate.Aligned -> WordAlignmentStatus(
+    is LyricAlignUpdate.Aligned -> if (update.shiftOnly) ShiftedStatus else WordAlignmentStatus(
         if (song.hasWords) CoreCommonR.string.lyric_word_alignment_recalibrated else CoreCommonR.string.lyric_word_alignment_done,
         listOf(update.alignedLines, update.totalLines)
     ).restorable(song)
     is LyricAlignProgress -> progressStatus(update).restorable(song)
 }
+
+/** 只挪了偏移时，还可以选择全部换成听出来的 */
+private val ShiftedStatus = WordAlignmentStatus(
+    CoreCommonR.string.lyric_word_alignment_shifted,
+    actions = listOf(WordAlignmentAction.RECALIBRATE, WordAlignmentAction.RESTORE)
+)
 
 private fun WordAlignmentStatus.restorable(song: SongWordAlignment): WordAlignmentStatus =
     if (song.hasWords) copy(actions = listOf(WordAlignmentAction.RESTORE)) else this

@@ -1,32 +1,16 @@
 package moe.ouom.neriplayer.ui.screen.playlist.curation
 
-import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Block
@@ -36,28 +20,18 @@ import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.TaskAlt
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -75,11 +49,6 @@ internal fun LocalCurationProgressContent(
     val applying = session.stage == LocalCurationStage.APPLYING
     val done = if (applying) session.applyingDoneCount else session.analyzedCount
     val total = if (applying) session.applyTotal else session.total
-    val fraction by animateFloatAsState(
-        targetValue = if (total > 0) done.toFloat() / total else 0f,
-        animationSpec = tween(420, easing = FastOutSlowInEasing),
-        label = "local-curation-progress"
-    )
     val visibleItems = if (applying) {
         session.items.filter {
             it.hasSelection || it.phase == LocalCurationItemPhase.APPLIED ||
@@ -89,48 +58,15 @@ internal fun LocalCurationProgressContent(
         session.items
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Surface(
-            shape = neriRoundedShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth()
+        CurationProgressCard(
+            label = stringResource(
+                if (applying) AppR.string.local_curation_applying_progress else AppR.string.local_curation_analyzing_progress,
+                done,
+                total
+            ),
+            progress = if (total > 0) done.toFloat() / total else 0f
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(
-                            if (applying) {
-                                AppR.string.local_curation_applying_progress
-                            } else {
-                                AppR.string.local_curation_analyzing_progress
-                            },
-                            done,
-                            total
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "${(fraction * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape),
-                    strokeCap = StrokeCap.Round,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
-                if (!applying) LocalCurationStatsRow(session)
-            }
+            if (!applying) LocalCurationStatsRow(session)
         }
         LazyColumn(
             modifier = Modifier
@@ -174,13 +110,6 @@ internal fun LocalCurationFinishedContent(
     onDone: () -> Unit
 ) {
     val hasFailures = session.failedCount > 0
-    var revealed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { revealed = true }
-    val badgeScale by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0.6f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow),
-        label = "local-curation-finished-badge"
-    )
     val failedItems = session.items.filter { it.phase == LocalCurationItemPhase.FAILED }
     var writeAccessDenied by remember { mutableStateOf(false) }
     val requestWriteAccess = rememberLocalCurationWriteAccessRequester(
@@ -193,35 +122,7 @@ internal fun LocalCurationFinishedContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .size(76.dp)
-                .graphicsLayer {
-                    scaleX = badgeScale
-                    scaleY = badgeScale
-                }
-                .clip(CircleShape)
-                .background(
-                    if (hasFailures) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (hasFailures) Icons.Outlined.ErrorOutline else Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = if (hasFailures) {
-                    MaterialTheme.colorScheme.onErrorContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
-                modifier = Modifier.size(40.dp)
-            )
-        }
+        CurationFinishedBadge(hasFailures)
         Text(
             text = pluralStringResource(
                 AppR.plurals.local_curation_written_count,
@@ -315,66 +216,15 @@ internal fun LocalCurationStatsRow(session: LocalCurationSession) {
 }
 
 @Composable
-private fun CurationStatPill(text: String, dotColor: Color) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
-        Text(text = text, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
 internal fun LocalCurationActivityRow(item: LocalCurationItem, modifier: Modifier = Modifier) {
-    Row(
+    CurationActivityRow(
+        title = item.song.displayName(),
+        status = localCurationItemStatus(item),
+        failed = item.phase == LocalCurationItemPhase.FAILED,
+        phase = item.phase,
+        icon = { LocalCurationPhaseIcon(it) },
         modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = item.phase,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.7f))
-                        .togetherWith(fadeOut(tween(100)))
-                },
-                label = "local-curation-phase-icon"
-            ) { phase ->
-                LocalCurationPhaseIcon(phase)
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.song.displayName(),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = localCurationItemStatus(item),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (item.phase == LocalCurationItemPhase.FAILED) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -394,11 +244,6 @@ private fun LocalCurationPhaseIcon(phase: LocalCurationItemPhase) {
         LocalCurationItemPhase.APPLIED -> PhaseIcon(Icons.Filled.CheckCircle, colors.primary)
         LocalCurationItemPhase.FAILED -> PhaseIcon(Icons.Outlined.ErrorOutline, colors.error)
     }
-}
-
-@Composable
-private fun PhaseIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) {
-    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
 }
 
 @Composable

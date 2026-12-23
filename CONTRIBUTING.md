@@ -337,6 +337,12 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 文件写入在全局元数据锁外并行，同一文件由本地媒体层按目标排队。
   - 锁内只基于最新副本合并歌词与封面字段。
   - `LocalCurationPolicy` 提供可单测的规划、自动勾选与空间估算规则。
+- `completion/` 批量补全在线歌曲的歌名、封面和歌词，主要面向 Bilibili 歌曲。
+  - `SongCompletionCoordinator` 持有进程级会话，通过 `SongCompletionPorts` 访问网络、逐词分析和保存；用户确认前不写入任何内容。
+  - `SongCompletionPolicy` 提供可单测的范围、缺失项与自动勾选规则。
+  - 视频标题解析与候选查找位于 `:platform` 的 `platform/completion/`。
+  - 平台歌单没有本地副本，换上的歌名和封面由 `:local` 的 `OnlineSongInfoStore` 保存在本机。
+  - `PlaylistCurationEntry` 是各歌单页共用的入口：本地文件进入 `curation/`，在线歌曲进入 `completion/`，两种都有时先选择。
 - 文件侧的嵌入资产检查、封面压缩、文件夹封面定位与媒体写入授权位于 `modules/local` 的 `data/local/media/curation/`。
 - 时间轴、现场版与 LRC 标签加权位于 `:platform` 的 `LyricMatchSupplementalSignals.kt`。
 

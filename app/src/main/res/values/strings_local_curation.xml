@@ -2,7 +2,6 @@
 <resources>
     <!-- Local Lyrics & Artwork Curation -->
     <string name="local_curation_title">Lyrics and artwork</string>
-    <string name="local_curation_entry">Match lyrics and artwork</string>
     <string name="local_curation_section_lyrics">Lyrics</string>
     <string name="local_curation_section_cover">Artwork</string>
     <string name="local_curation_mode_skip">Skip</string>

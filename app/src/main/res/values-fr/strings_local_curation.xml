@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Paroles et pochettes</string>
-    <string name="local_curation_entry">Associer paroles et pochettes</string>
     <string name="local_curation_section_lyrics">Paroles</string>
     <string name="local_curation_section_cover">Pochettes</string>
     <string name="local_curation_mode_skip">Ignorer</string>
