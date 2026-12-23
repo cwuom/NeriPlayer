@@ -125,7 +125,8 @@ internal class KaraokeAssetStore(
 
     fun newImportFile(index: Int): File {
         downloadsDirectory.mkdirs()
-        return File(downloadsDirectory, "$IMPORT_PREFIX$index.tmp")
+        // 名字带上这次启动的时间，和启动时正在清理的旧副本不会是同一个文件
+        return File(downloadsDirectory, "$IMPORT_PREFIX$openedAtMs-$index.tmp")
     }
 
     fun readManifest(): String? = readText(MANIFEST_FILE)
