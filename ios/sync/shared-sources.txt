@@ -72,7 +72,6 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/qqmusic/search/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/lyrics/BiliSubtitleParser.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/**/*.kt
 !modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/search/Chinese*.kt
-!modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/search/SearchManager.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/api/**/*.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/search/SearchTextMatcher.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/json/JsonArrayExtensions.kt
@@ -116,6 +115,8 @@ modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/protocol
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeCatalogFilter.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/client/YouTubeMusicNotice.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/client/YouTubeMusicPlaylistEdits.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/library/AccountLibrary.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/library/AccountSongMatch.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/YouTubeMusicResponseParser.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/collection/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/api/parser/BiliUploaderParser.kt

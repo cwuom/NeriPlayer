@@ -31,8 +31,6 @@ annotation class Skipped(val type: KClass<out Throwable>)
 val Throwable.suppressed: Array<Throwable> get() = suppressedExceptions.toTypedArray()
 fun ByteArray.clone(): ByteArray = copyOf()
 
-fun File.readText(charset: java.nio.charset.Charset = Charsets.UTF_8): String = readBytes().toString(charset)
-fun File.writeText(text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) = writeBytes(text.toByteArray(charset))
 fun File.appendBytes(bytes: ByteArray) = java.io.FileOutputStream(this, append = true).use { it.write(bytes) }
 fun File.canWrite(): Boolean = platform.posix.access(path, platform.posix.W_OK) == 0
 fun File.setWritable(writable: Boolean, @Suppress("UNUSED_PARAMETER") ownerOnly: Boolean = true): Boolean {

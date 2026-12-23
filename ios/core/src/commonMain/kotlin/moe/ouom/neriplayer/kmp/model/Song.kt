@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.kmp.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Platform { LOCAL, NETEASE, BILIBILI, YOUTUBE, SUBSONIC }
+enum class Platform { LOCAL, NETEASE, BILIBILI, YOUTUBE, SUBSONIC, MOD }
 
 @Serializable
 data class ArtistRef(val id: String, val name: String)
@@ -18,7 +18,7 @@ internal fun albumPosition(disc: Int?, track: Int?): Int = track?.takeIf { it > 
 @Serializable
 data class Song(
     val platform: Platform,
-    /** 平台内的歌曲标识；B 站是 bvid，服务器歌曲是 `账号标识/歌曲标识` */
+    /** 平台内的歌曲标识；B 站是 bvid，服务器歌曲是 `账号标识/歌曲标识`，模组歌曲是和安卓一样的 `v1:模组标识:歌曲标识` */
     val id: String,
     val title: String,
     val artist: String,
@@ -45,6 +45,7 @@ data class Song(
             Platform.BILIBILI -> if (partId > 0) "bili:$id:$partId" else "bili:$id"
             Platform.YOUTUBE -> "youtube:$id"
             Platform.SUBSONIC -> "subsonic:$id"
+            Platform.MOD -> "mod:$id"
         }
 
     /** 在局域网里跟着别人的手机听的歌，这台设备上没有，不能收藏、下载，也不进历史 */
@@ -174,7 +175,7 @@ enum class AudioQuality {
             Platform.NETEASE -> NETEASE
             Platform.BILIBILI -> BILIBILI
             Platform.YOUTUBE -> YOUTUBE
-            Platform.LOCAL, Platform.SUBSONIC -> emptyMap()
+            Platform.LOCAL, Platform.SUBSONIC, Platform.MOD -> emptyMap()
         }
 
         private val NETEASE = linkedMapOf(

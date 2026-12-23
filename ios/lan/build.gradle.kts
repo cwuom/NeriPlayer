@@ -10,10 +10,6 @@ val jvmSharedSources = registerSharedSources("JvmShared", "shared-sources.txt")
 val appleSharedSources = registerSharedSources("AppleShared", "shared-sources.txt") {
     useAppleNames()
     useNativeCoroutineNames()
-    // 原生平台没有这个注解的效果, 媒体服务器又确实会被多个线程同时用到
-    val guarded = Regex("@Synchronized ((?:private )?fun [^{=]*\\))(: [^{=]+)? \\{$")
-    inputs.property("guarded", guarded.pattern)
-    filter { line -> line.replace(guarded) { "${it.groupValues[1]}${it.groupValues[2].ifEmpty { ": Unit" }} = synchronized(this) {" } }
 }
 val appleEngineSources = registerAppleEngineSources()
 val appleSharedTests = registerSharedSources("AppleSharedTest", "shared-tests.txt") {

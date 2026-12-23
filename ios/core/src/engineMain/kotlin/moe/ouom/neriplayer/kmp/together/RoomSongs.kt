@@ -42,7 +42,7 @@ internal class RoomSongs {
 
     companion object {
         /** 房间里只能放大家都找得到的歌 */
-        fun isShareable(song: Song): Boolean = song.platform != Platform.LOCAL && song.platform != Platform.SUBSONIC
+        fun isShareable(song: Song): Boolean = song.platform != Platform.LOCAL && song.platform != Platform.SUBSONIC && song.platform != Platform.MOD
 
         fun toSong(item: SongItem): Song = SongMapping.toSong(
             SyncSong(

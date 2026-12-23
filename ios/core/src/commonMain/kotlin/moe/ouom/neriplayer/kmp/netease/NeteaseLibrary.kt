@@ -134,20 +134,52 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         }.requireNeteaseOk("own playlists").list("playlist")
             .filter { it["creator"].long("userId") == userId && it.int("specialType") != 5 }.mapNotNull { it.toNeteasePlaylist() }
 
+    /** 自己的歌单，“我喜欢的音乐”也在里面，后面跟着它是不是 */
+    suspend fun editablePlaylists(userId: Long): List<Pair<CollectionRef, Boolean>> =
+        transport.weapi("/user/playlist") {
+            put("uid", userId.toString())
+            put("offset", "0")
+            put("limit", "1000")
+        }.requireNeteaseOk("own playlists").list("playlist").filter { it["creator"].long("userId") == userId }
+            .mapNotNull { row -> row.toNeteasePlaylist()?.let { it to (row.int("specialType") == 5) } }
+
+    /** 读不出来时抛出，不能当作歌单是空的 */
+    suspend fun wholeTrackIds(playlistId: String): List<Long> {
+        val playlist = transport.api("/v6/playlist/detail", mapOf("id" to playlistId, "n" to "0", "s" to "0")).requireNeteaseOk("playlist tracks")["playlist"]
+        val ids = playlist.list("trackIds").mapNotNull { it.long("id") }
+        if (playlist !is JsonObject || (ids.isEmpty() && (playlist.int("trackCount") ?: 0) > 0)) {
+            throw NeriException(ErrorKind.BAD_RESPONSE, "the playlist $playlistId could not be read")
+        }
+        return ids
+    }
+
     suspend fun trackIds(playlistId: String): List<Long> =
         transport.api("/v6/playlist/detail", mapOf("id" to playlistId, "n" to "0", "s" to "0"))
             .requireNeteaseOk("playlist tracks")["playlist"].list("trackIds").mapNotNull { it.long("id") }
 
-    suspend fun addTracks(playlistId: String, ids: List<Long>): NeteaseAnswer = answer {
-        transport.weapi("/playlist/manipulate/tracks") {
-            put("op", "add")
+    suspend fun addTracks(playlistId: String, ids: List<Long>, pinned: Any? = null): NeteaseAnswer = answer { changeTracks("add", playlistId, ids, pinned) }
+
+    suspend fun removeTracks(playlistId: String, ids: List<Long>, pinned: Any?) {
+        changeTracks("del", playlistId, ids, pinned).requireNeteaseOk("remove songs")
+    }
+
+    private suspend fun changeTracks(change: String, playlistId: String, ids: List<Long>, pinned: Any?): JsonObject =
+        transport.weapi("/playlist/manipulate/tracks", pinned) {
+            put("op", change)
             put("pid", playlistId)
             put("id", playlistId)
             put("tracks", ids.joinToString(","))
             put("trackIds", ids.joinToString(",", "[", "]"))
             put("imme", "true")
         }
-    }
+
+    /** 只有自己看得到的新歌单，返回编号 */
+    suspend fun createPlaylist(name: String, pinned: Any?): Long =
+        transport.weapi("/playlist/create", pinned) {
+            put("name", name)
+            put("privacy", "10")
+            put("type", "NORMAL")
+        }.requireNeteaseOk("create playlist").long("id") ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease did not say which playlist was created")
 
     suspend fun like(id: Long): NeteaseAnswer = answer {
         transport.weapi("/radio/like") {

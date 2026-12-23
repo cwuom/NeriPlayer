@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.youtube
 
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +27,11 @@ internal class YouTubeAccount(
     private val lock = Mutex()
     private var login: YouTubeLogin? = null
     private var account = 0
+
+    /** 现在登录的是哪一次，没登录时是 null */
+    @Volatile
+    var identity: String? = null
+        private set
     private var renewedAt = 0L
     private var renewAt = 0L
     private var failures = 0
@@ -68,6 +74,7 @@ internal class YouTubeAccount(
 
     private fun adopt(next: YouTubeLogin?) {
         login = next
+        identity = next?.identity
         account += 1
         renewedAt = 0
         renewAt = 0
@@ -123,7 +130,7 @@ internal class YouTubeAccount(
         }
     }
 
-    private fun YouTubeLogin.pass(account: Int) = YouTubePass(musicHeaders(), visitorData, account)
+    private fun YouTubeLogin.pass(account: Int) = YouTubePass(musicHeaders(), visitorData, account, identity)
 
     private companion object {
         const val DEFAULT_INTERVAL_SECONDS = 600L

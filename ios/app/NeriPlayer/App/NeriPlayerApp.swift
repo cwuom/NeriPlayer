@@ -37,7 +37,7 @@ private struct MainView: View {
         RootView()
             .environment(app)
             .environment(router)
-            .tint(app.settings.accentColor)
+            .tint(app.accentColor)
             .environment(\.onAccent, app.settings.accent.onColor)
             .preferredColorScheme(app.settings.appearance.scheme)
             .onChange(of: app.settings.look.textSize, initial: true) { _, size in size.apply() }
@@ -82,7 +82,10 @@ private extension AppModel {
             // 只是拉了一下控制中心的话端口还在，重开会打断正在问的工具
             if wasInBackground { Task { await dataServer.resume() } }
             surfaces?.updateActivity()
-            if isReady { core.sync.syncIfStale() }
+            if isReady {
+                core.sync.syncIfStale()
+                mods.core.refreshToday()
+            }
             checkFiles()
         }
     }

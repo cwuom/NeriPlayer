@@ -19,16 +19,22 @@ struct PlayerBackground: View {
 
     var body: some View {
         let look = app.settings.look, palette = sample?.palette ?? app.player.backdrop.palette
+        // 设置里的预览只看这一种背景本来的样子
+        let scene = sample == nil ? app.mods.scene : .plain
         ZStack {
             switch style ?? look.playerBackground {
+            case _ where scene.background != nil: CalmColor(palette: palette)
             case .flowing where FluidBackground.isSupported:
                 FluidBackground(
-                    palette: palette, isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: sample != nil || app.player.isAdvancing,
+                    palette: palette.tuned(by: scene.tuning), speed: scene.tuning?.speed ?? 1, reactivity: Float(scene.tuning?.reactivity ?? 1),
+                    isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: sample != nil || app.player.isAdvancing,
                     pulse: look.followsMusic && sample == nil ? { app.sound.pulse() } : nil
                 )
             case .blurred: BlurredCover(image: sample == nil ? app.player.artwork : sample?.artwork, blur: look.coverBlur, shade: look.coverShade, palette: palette)
             default: CalmColor(palette: palette)
             }
+            if let layer = scene.background { ModPicture(layer: layer, patience: ModPicture.backgroundPatience, shortSide: 540).id(layer.key) }
+            ModLayers(layers: scene.backdrop)
         }
         .ignoresSafeArea(edges: sample == nil ? .all : [])
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in

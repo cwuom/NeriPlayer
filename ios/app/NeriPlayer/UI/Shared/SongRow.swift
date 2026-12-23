@@ -96,7 +96,7 @@ struct SongRow: View {
         if let number {
             ZStack {
                 if isCurrent, !showsCover {
-                    PlayingBars(isActive: app.player.isAdvancing, color: app.settings.accentColor)
+                    PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor)
                 } else {
                     Text(number, format: .number.grouping(.never))
                         .font(.footnote.monospacedDigit())
@@ -249,6 +249,7 @@ struct SongMenu: View {
             }
             if let url = song.shareURL { ShareLink("分享", item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) }
         }
+        ModMenuSection(song: song)
     }
 
     private func sheet(_ title: LocalizedStringKey, _ symbol: String, _ kind: SongSheetRequest.Kind) -> some View {

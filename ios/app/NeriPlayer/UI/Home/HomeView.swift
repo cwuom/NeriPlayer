@@ -46,7 +46,8 @@ struct HomeView: View {
         .navigationTitle(greeting.title)
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
-            Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes)
+            if let ornament = app.mods.icon("home.title") { ToolbarItem { Image(uiImage: ornament).foregroundStyle(.tint).accessibilityHidden(true) }.plainBackground() }
+            ToolbarItem { Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes) }
         }
         .task(id: app.libraryRevision) { await loadMine() }
         // 顶上的大卡片要用到这两排，不等滚动到才加载
@@ -129,7 +130,7 @@ private struct RecentGrid: View {
                             CoverImage(reference: song.coverUrl, size: 50, cornerRadius: 0)
                             Text(song.title).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
-                            if app.player.isCurrent(song) { PlayingBars(isActive: app.player.isAdvancing, color: app.settings.accentColor).padding(.trailing, 10) }
+                            if app.player.isCurrent(song) { PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor).padding(.trailing, 10) }
                         }
                         .background(.fill.quaternary)
                         .clipShape(.rect(cornerRadius: 10, style: .continuous))

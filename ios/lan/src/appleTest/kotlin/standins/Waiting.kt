@@ -27,12 +27,6 @@ private class Gate {
     }
 }
 
-class CountDownLatch(private var count: Int) {
-    private val gate = Gate()
-    fun countDown() = gate.locked { if (count > 0) count--; gate.changed() }
-    fun await(amount: Long, unit: TimeUnit): Boolean = gate.locked { gate.waitUntil(amount, unit) { count == 0 } }
-}
-
 class LinkedBlockingQueue<T> {
     private val gate = Gate()
     private val values = ArrayDeque<T>()
@@ -66,8 +60,4 @@ class ExecutorService {
     fun <T> submit(task: () -> T): FutureTask<T> = FutureTask(task)
     fun shutdown() = Unit
     fun shutdownNow() = Unit
-}
-
-object Executors {
-    fun newFixedThreadPool(@Suppress("UNUSED_PARAMETER") size: Int): ExecutorService = ExecutorService()
 }

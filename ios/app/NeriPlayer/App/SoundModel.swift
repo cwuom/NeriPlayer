@@ -83,6 +83,9 @@ final class SoundModel {
     /// 限幅器刚刚压低了多少、处理占了多少时间
     var meter: NeriSoundMeter { bridge.meter }
 
+    /// 有模组的画面跟着音乐动，背景没开“跟着音乐起伏”时也要听
+    var modsListen = false { didSet { if modsListen != oldValue { apply() } } }
+
     /// 正听到的这一刻有多响、有没有鼓点
     func pulse() -> SoundPulse.Moment { bridge.pulse() }
 
@@ -98,7 +101,7 @@ final class SoundModel {
         values.balance = Float(sound.balance)
         values.semitones = effects.semitones
         bridge.apply(values, sound)
-        bridge.follow(music: store.look.followsMusic && store.look.playerBackground == .flowing)
+        bridge.follow(music: modsListen || store.look.followsMusic && store.look.playerBackground == .flowing)
         if core.player.current.rate != effects.speed { core.player.changeRate(rate: effects.speed) }
         let enabled = effects.profile(for: output).enabled
         status = plan.isActive ? .active : enabled ? .neutral : .off

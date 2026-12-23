@@ -38,7 +38,9 @@ internal class YouTubePass(
     val headers: Map<String, String>,
     val visitorData: String,
     /** 换过账号之后，旧请求带回来的 Cookie 不能混进新账号 */
-    val account: Int
+    val account: Int,
+    /** 认得出是哪一次登录，应用重开以后也一样。只拿来比较 */
+    val identity: String = ""
 )
 
 internal interface YouTubeSession {
@@ -286,7 +288,7 @@ internal class YouTubeApi(private val http: HttpTransport) {
             val response = music(path, pass, fields)
             if (response.status == 401 || response.status == 403) continue
             val text = response.requireSuccess("youtube").text()
-            if (!personal || !SIGNED_OUT.containsMatchIn(text)) return filtered(text)
+            if (!personal || !saysSignedOut(text)) return filtered(text)
         }
         if (personal) throw NeriException(ErrorKind.LOGIN_REQUIRED, "youtube login needed")
         return filtered(music(path, null, fields).requireSuccess("youtube").text())
@@ -337,6 +339,8 @@ internal class YouTubeApi(private val http: HttpTransport) {
         private const val WEB_VERSION = "1.20260403.09.00"
         private const val WEB_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+        fun saysSignedOut(text: String): Boolean = SIGNED_OUT.containsMatchIn(text)
+
         /** 响应里平台自己记的“这次请求没登录” */
         private val SIGNED_OUT = Regex(""""key"\s*:\s*"logged_in"\s*,\s*"value"\s*:\s*"0"""")
         private const val SONG_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="

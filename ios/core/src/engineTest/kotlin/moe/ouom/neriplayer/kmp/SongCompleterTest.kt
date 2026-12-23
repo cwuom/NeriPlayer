@@ -206,11 +206,11 @@ class SongCompleterTest {
 
     @Test
     fun onlyOnlineSongsAreTouched() = runTest {
-        val songs = listOf(song("1"), song("a.mp3", platform = Platform.LOCAL), song("p/9", platform = Platform.SUBSONIC), video(1, "日常 vlog"))
+        val songs = listOf(song("1"), song("a.mp3", platform = Platform.LOCAL), song("p/9", platform = Platform.SUBSONIC), song("v1:com.example.demo:MQ", platform = Platform.MOD), video(1, "日常 vlog"))
         val sorted = completer.sort(songs)
         assertEquals(2 to 1, sorted.total to sorted.videos)
-        assertEquals(SongCompletionScope.ALL_ONLINE, completer.sort(songs.take(3)).fitting(SongCompletionOptions()).scope)
-        assertFalse(completer.sort(songs.subList(1, 3)).canStart(SongCompletionOptions(scope = SongCompletionScope.ALL_ONLINE)))
+        assertEquals(SongCompletionScope.ALL_ONLINE, completer.sort(songs.take(4)).fitting(SongCompletionOptions()).scope)
+        assertFalse(completer.sort(songs.subList(1, 4)).canStart(SongCompletionOptions(scope = SongCompletionScope.ALL_ONLINE)))
 
         assertTrue(start(songs, SongCompletionOptions(scope = SongCompletionScope.ALL_ONLINE)))
         val review = until(SongCompletionStage.REVIEW)

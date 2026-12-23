@@ -14,6 +14,7 @@ class URISyntaxException(input: String) : Exception("invalid uri: $input")
 
 class UnknownHostException(message: String) : java.io.IOException(message)
 class ConnectException(message: String) : java.io.IOException(message)
+class ProtocolException(message: String) : java.io.IOException(message)
 class SocketTimeoutException(message: String) : java.io.IOException(message)
 open class SocketException(message: String) : java.io.IOException(message)
 
@@ -83,7 +84,8 @@ class URI(text: String) {
     }
 
     private companion object {
-        val hostName = Regex("(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.?")
+        /** 有好几段时最后一段要以字母开头，只有一段的不要求，与 Java 相同 */
+        val hostName = Regex("(?:(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?|[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\\.?")
         val ipv4 = Regex("(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|$)){4}")
         val brokenEscape = Regex("%(?![0-9A-Fa-f]{2})")
         val pattern = Regex("(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?")
@@ -105,27 +107,6 @@ object IDN {
         }
         if (input.all { it.code < 128 }) return input
         return requireNotNull(NSURL.URLWithString("http://" + labels.joinToString("."))?.host?.takeIf { host -> host.all { it.code < 128 } }) { "invalid domain name: $input" }
-    }
-}
-
-class InetSocketAddress private constructor(val hostString: String, val port: Int) {
-    constructor(port: Int) : this("0.0.0.0", port)
-
-    companion object {
-        fun createUnresolved(host: String, port: Int): InetSocketAddress = InetSocketAddress(host, port)
-    }
-}
-
-class Proxy private constructor(private val type: Type, private val address: InetSocketAddress?, @Suppress("UNUSED_PARAMETER") direct: Unit) {
-    constructor(type: Type, address: InetSocketAddress) : this(type, address, Unit)
-
-    enum class Type { DIRECT, HTTP, SOCKS }
-
-    fun type(): Type = type
-    fun address(): InetSocketAddress? = address
-
-    companion object {
-        val NO_PROXY = Proxy(Type.DIRECT, null, Unit)
     }
 }
 

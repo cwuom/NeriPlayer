@@ -33,6 +33,7 @@ struct RouteView: View {
         case .sync: SyncPage()
         case .dislikes: DislikesPage()
         case .setting(let page): SettingsPageView(page: page)
+        case .mod(let id): ModPage(id: id)
         case .categories: CategoriesPage()
         case .category(let category): CategoryPage(category: category, zoom: zoom)
         case .similar(let song):

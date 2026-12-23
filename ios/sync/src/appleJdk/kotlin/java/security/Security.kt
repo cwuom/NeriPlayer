@@ -31,6 +31,10 @@ import platform.CoreCrypto.CC_SHA256_CTX
 import platform.CoreCrypto.CC_SHA256_Final
 import platform.CoreCrypto.CC_SHA256_Init
 import platform.CoreCrypto.CC_SHA256_Update
+import platform.CoreCrypto.CC_SHA512_CTX
+import platform.CoreCrypto.CC_SHA512_Final
+import platform.CoreCrypto.CC_SHA512_Init
+import platform.CoreCrypto.CC_SHA512_Update
 
 class NoSuchAlgorithmException(name: String) : Exception("unsupported digest: $name")
 
@@ -74,6 +78,21 @@ class MessageDigest private constructor(private val engine: Engine) {
         override fun release() = nativeHeap.free(context)
     }
 
+    private class Sha512 : Engine() {
+        private val context: CPointer<CC_SHA512_CTX> = nativeHeap.alloc<CC_SHA512_CTX>().ptr
+        init { reset() }
+        override fun reset() { CC_SHA512_Init(context) }
+        override fun update(bytes: ByteArray, offset: Int, length: Int) {
+            checkRange(bytes, offset, length)
+            if (length > 0) bytes.usePinned { CC_SHA512_Update(context, it.addressOf(offset), length.convert()) }
+        }
+        override fun finish(): ByteArray = ByteArray(64).also { out ->
+            out.usePinned { CC_SHA512_Final(it.addressOf(0).reinterpret(), context) }
+            reset()
+        }
+        override fun release() = nativeHeap.free(context)
+    }
+
     private class Sha1 : Engine() {
         private val context: CPointer<CC_SHA1_CTX> = nativeHeap.alloc<CC_SHA1_CTX>().ptr
         init { reset() }
@@ -108,6 +127,7 @@ class MessageDigest private constructor(private val engine: Engine) {
         fun getInstance(name: String): MessageDigest = MessageDigest(
             when (name.uppercase()) {
                 "SHA-256" -> Sha256()
+                "SHA-512" -> Sha512()
                 "SHA-1", "SHA1" -> Sha1()
                 "MD5" -> Md5()
                 else -> throw NoSuchAlgorithmException(name)

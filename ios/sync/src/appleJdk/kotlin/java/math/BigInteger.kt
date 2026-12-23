@@ -3,7 +3,7 @@
 package java.math
 
 /** 只有公钥加密用得到的那几个运算，只支持非负数 */
-class BigInteger private constructor(private val limbs: LongArray) {
+class BigInteger private constructor(private val limbs: LongArray) : Comparable<BigInteger> {
     constructor(text: String, radix: Int) : this(parse(text, radix))
 
     constructor(signum: Int, magnitude: ByteArray) : this(fromBytes(magnitude)) {
@@ -33,6 +33,16 @@ class BigInteger private constructor(private val limbs: LongArray) {
         if (first < 0) return byteArrayOf(0)
         val magnitude = all.copyOfRange(first, all.size)
         return if (magnitude[0] < 0) byteArrayOf(0) + magnitude else magnitude
+    }
+
+    fun bitLength(): Int = limbs.indexOfLast { it != 0L }.let { if (it < 0) 0 else it * 32 + 64 - limbs[it].countLeadingZeroBits() }
+
+    override fun compareTo(other: BigInteger): Int {
+        for (i in maxOf(limbs.size, other.limbs.size) - 1 downTo 0) {
+            val order = (limbs.getOrNull(i) ?: 0L).compareTo(other.limbs.getOrNull(i) ?: 0L)
+            if (order != 0) return order
+        }
+        return 0
     }
 
     override fun equals(other: Any?): Boolean = other is BigInteger && toByteArray().contentEquals(other.toByteArray())

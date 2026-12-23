@@ -38,6 +38,15 @@ internal fun planLikes(local: Set<Long>, remote: Set<Long>, shared: Set<Long>): 
     removeRemote = (remote - local) intersect shared
 )
 
+/** 限流或服务暂时不可用，等一下再试；-1 是没有拿到能用的响应 */
+private val TRANSIENT = setOf(-1, -444, -445, -446, -447, -448, -449, -460, -461, -462, 405, 406, 408, 415, 416, 429, 503)
+
+internal fun NeteaseAnswer.toOutcome(): NeteasePlaylistAddOutcome = when {
+    code == 200 -> NeteasePlaylistAddOutcome.Ok
+    code in TRANSIENT -> NeteasePlaylistAddOutcome.Transient(code, message)
+    else -> NeteasePlaylistAddOutcome.Rejected(code, message)
+}
+
 /** 本机“我喜欢的音乐”和网易云红心歌单互相保持一致，以及把歌加进网易云歌单 */
 class NeteaseLikes internal constructor(
     private val library: LibraryStore,
@@ -201,12 +210,6 @@ class NeteaseLikes internal constructor(
             outcome
         }
 
-    private fun NeteaseAnswer.toOutcome(): NeteasePlaylistAddOutcome = when {
-        code == 200 -> NeteasePlaylistAddOutcome.Ok
-        code in TRANSIENT -> NeteasePlaylistAddOutcome.Transient(code, message)
-        else -> NeteasePlaylistAddOutcome.Rejected(code, message)
-    }
-
     private suspend fun localIds(): Set<Long> = library.favoriteKeys().mapNotNullTo(HashSet()) { key ->
         key.takeIf { it.startsWith("netease:") }?.substringAfter(':')?.toLongOrNull()
     }
@@ -223,7 +226,5 @@ class NeteaseLikes internal constructor(
         const val EMPTY_RETRY_MS = 3_000L
         const val RETRY_MS = 2_000L
         const val NEEDS_VERIFICATION = 524
-        /** 限流或服务暂时不可用，等一下再试；-1 是没有拿到能用的响应 */
-        val TRANSIENT = setOf(-1, -444, -445, -446, -447, -448, -449, -460, -461, -462, 405, 406, 408, 415, 416, 429, 503)
     }
 }

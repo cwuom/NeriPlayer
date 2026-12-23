@@ -2,13 +2,14 @@ import SwiftUI
 
 /// 设置里的每一页。能从搜索、链接直接打开
 enum SettingsPage: String, CaseIterable, Hashable {
-    case look, home, tabs, playback, sound, lyrics, recommend, together, reporting, storage, network, traffic, content, backup, general, about
+    case look, home, tabs, mods, playback, sound, lyrics, recommend, together, reporting, storage, network, traffic, content, backup, general, about
 
     var title: LocalizedStringResource {
         switch self {
         case .look: "主题与背景"
         case .home: "首页内容"
         case .tabs: "媒体库标签顺序"
+        case .mods: "模组"
         case .playback: "播放设置"
         case .sound: "均衡器与音效"
         case .lyrics: "歌词"
@@ -30,6 +31,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .look: "paintpalette"
         case .home: "music.note.house"
         case .tabs: "square.stack"
+        case .mods: "puzzlepiece.extension"
         case .playback: "play.circle"
         case .sound: "slider.vertical.3"
         case .lyrics: "quote.bubble"
@@ -55,6 +57,7 @@ struct SettingsPageView: View {
         case .look: LookPage()
         case .home: HomeLayoutPage()
         case .tabs: LibraryTabsPage()
+        case .mods: ModsPage()
         case .playback: PlaybackSettingsPage()
         case .sound: SoundPage()
         case .lyrics: LyricSettingsPage()
@@ -103,6 +106,7 @@ struct SettingEntry: Identifiable {
 
     private static let all: [SettingEntry] = SettingsPage.allCases.map { SettingEntry($0.title, $0) } + [
         .init("深浅色", .look), .init("主题色", .look), .init("自定义颜色", .look), .init("背景图片", .look), .init("应用图标", .look), .init("播放页背景", .look),
+        .init("添加模组", .mods), .init("洛雪音源", .mods), .init("停用全部模组", .mods),
         .init("Wi‑Fi 下的音质", .playback), .init("移动网络下的音质", .playback), .init("用本地的歌顶上", .playback), .init("网易云自动换源", .playback),
         .init("自动跳过标注的片段", .playback), .init("记忆长视频播放进度", .playback), .init("播放页底栏", .playback), .init("定时到点后播完这首再停", .playback),
         .init("均衡器", .sound), .init("耳机校正", .sound), .init("音量平衡", .sound),

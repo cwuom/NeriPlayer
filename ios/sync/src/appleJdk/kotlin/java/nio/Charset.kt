@@ -3,6 +3,7 @@
 
 package java.nio.charset
 
+import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import moe.ouom.neriplayer.kmp.jdk.toNSData
 import platform.CoreFoundation.CFStringConvertEncodingToNSStringEncoding
 import platform.CoreFoundation.CFStringConvertIANACharSetNameToEncoding
@@ -12,6 +13,7 @@ import platform.Foundation.CFBridgingRetain
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.NSString
 import platform.Foundation.create
+import platform.Foundation.dataUsingEncoding
 
 class UnsupportedCharsetException(name: String) : IllegalArgumentException(name)
 
@@ -26,7 +28,8 @@ class Charset private constructor(private val name: String) {
         UTF_8 -> (if (text.hasLoneSurrogate()) text.replaceLoneSurrogates() else text).encodeToByteArray()
         US_ASCII -> ByteArray(text.length) { index -> text[index].code.let { if (it < 0x80) it.toByte() else QUESTION } }
         ISO_8859_1 -> ByteArray(text.length) { index -> text[index].code.let { if (it < 0x100) it.toByte() else QUESTION } }
-        else -> throw UnsupportedOperationException("cannot encode to $name")
+        // 编码里没有的字由系统换成相近的或问号
+        else -> NSString.create(string = text).dataUsingEncoding(systemEncoding(name)!!, allowLossyConversion = true)?.toByteArray() ?: ByteArray(0)
     }
 
     internal fun decode(bytes: ByteArray, offset: Int, length: Int): String = when (this) {

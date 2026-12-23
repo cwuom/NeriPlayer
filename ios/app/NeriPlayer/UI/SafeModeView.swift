@@ -13,6 +13,7 @@ struct SafeModeView: View {
     @State private var isExporting = false
     @State private var question: Question?
     @State private var note: LocalizedStringKey?
+    @State private var modsNote: LocalizedStringKey?
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,9 @@ struct SafeModeView: View {
                         resume()
                     }
                 } footer: { Text("如果还是打不开，下次会再回到这里。") }
+                Section {
+                    Button("停用全部模组", systemImage: "puzzlepiece.extension") { turnOffMods() }
+                } footer: { if let modsNote { Text(modsNote) } else { Text("用了模组的话先试这个。设置都会留着，之后可以逐个打开。") } }
                 Section {
                     Button { export() } label: {
                         HStack {
@@ -77,6 +81,17 @@ struct SafeModeView: View {
                 try await AppModel.sharedCore.backup.export(path: target.path)
                 exported = target
             } catch { note = "导出失败，歌单文件可能已经损坏。" }
+        }
+    }
+
+    private func turnOffMods() {
+        Task {
+            let home = ModsConfig.home(in: .applicationSupportDirectory)
+            guard let count = await Task.detached(operation: { try? ModsKt.turnOffAllMods(homePath: home) }).value else {
+                modsNote = "没能停用，可能是存储空间不够。"
+                return
+            }
+            modsNote = count == 0 ? "没有正在用的模组" : "已停用 \(Int(count)) 个模组"
         }
     }
 

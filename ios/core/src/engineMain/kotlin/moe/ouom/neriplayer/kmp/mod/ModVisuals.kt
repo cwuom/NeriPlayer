@@ -1,0 +1,123 @@
+package moe.ouom.neriplayer.kmp.mod
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.playback.Subscription
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.manifest.ModBackground
+import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.ui.ModAppearance
+import moe.ouom.neriplayer.mod.ui.ModColors
+import moe.ouom.neriplayer.mod.ui.OwnedEffect
+import moe.ouom.neriplayer.mod.ui.ShaderUniforms
+
+/** 模组画的一层。[key] 变了才需要重新编译，只改了参数时 [key] 不变 */
+data class ModLayer internal constructor(val key: String, val alpha: Double, internal val owned: OwnedEffect) {
+    private val declared = ShaderUniforms(owned.effect.shader)
+    internal val readsMusic: Boolean get() = MUSIC.containsMatchIn(owned.effect.shader)
+
+    /** 模组给的参数，按 [shader] 声明的顺序，每个占四个数，没给的是 0 */
+    fun values(shader: MetalShader): List<Float> {
+        val given = declared.values(owned.effect.uniforms)
+        return shader.inputs.flatMap { input -> List(4) { given[input.name]?.getOrNull(it) ?: 0f } }
+    }
+
+    internal companion object {
+        private val MUSIC = Regex("""\buniform\s+float\s+[^;]*\b(level|beat)\b""")
+
+        fun of(owned: OwnedEffect) = ModLayer(owned.key, owned.effect.alpha.toDouble().coerceIn(0.0, 1.0), owned)
+    }
+}
+
+/** 对内置流动背景的调整，都限制在不会闪烁、不会糊成一片的范围内。[colors] 是 `0xRRGGBB`，空的表示照旧 */
+data class ModTuning(val speed: Double, val reactivity: Double, val saturation: Double, val brightness: Double, val colors: List<Int>) {
+    internal companion object {
+        fun of(background: ModBackground) = ModTuning(
+            factor(background.speed), factor(background.reactivity), offset(background.saturation), offset(background.brightness),
+            background.colors.orEmpty().mapNotNull(ModColors::parse).take(MAX_COLORS).map { it and 0xFFFFFF }
+        )
+
+        private fun factor(value: Float?): Double = (value ?: 1f).toDouble().coerceIn(0.0, 3.0)
+        private fun offset(value: Float?): Double = (value ?: 0f).toDouble().coerceIn(-0.5, 0.5)
+        private const val MAX_COLORS = 5
+    }
+}
+
+/** 换掉的图标。[selected] 为空时选中与否都用 [shapes] */
+data class ModIconLook(val modId: String, val slot: String, val shapes: List<ModShape>, val selected: List<ModShape>)
+
+/** 全部模组合起来的外观，今天生效的那一份 */
+data class ModScene(
+    /** 代替整个播放页背景的一层 */
+    val background: ModLayer? = null,
+    val tuning: ModTuning? = null,
+    /** 衬在封面和按键后面的，按先后排列 */
+    val backdrop: List<ModLayer> = emptyList(),
+    /** 盖在播放页最上面的 */
+    val overlay: List<ModLayer> = emptyList(),
+    val cover: ModLayer? = null,
+    val icons: List<ModIconLook> = emptyList(),
+    /** `0xRRGGBB`，没有模组换主题色时为 null */
+    val themeColor: Int? = null,
+    /** 正在播放的封面取得到颜色时用封面的 */
+    val themeFollowsCover: Boolean = false
+) {
+    /** 有画面跟着音乐动，要有人量音量。没有的话不用量，省电 */
+    val followsMusic: Boolean get() = (backdrop + overlay + listOfNotNull(background, cover)).any(ModLayer::readsMusic)
+
+    internal companion object {
+        fun of(look: ModAppearance) = ModScene(
+            look.background?.shader?.let(ModLayer::of), look.background?.background?.let(ModTuning::of),
+            look.layers.filter { it.effect.slot == ModEffect.SLOT_BACKDROP }.map(ModLayer::of),
+            look.layers.filter { it.effect.slot == ModEffect.SLOT_OVERLAY }.map(ModLayer::of),
+            look.cover?.let(ModLayer::of),
+            look.icons.map { (slot, owned) -> owned.icon.look(owned.modId, slot) },
+            look.theme?.seedHex?.toInt(16), look.theme?.followCover == true
+        )
+
+        private fun ModIcon.look(modId: String, slot: String) =
+            ModIconLook(modId, slot, layers.map(ModShape::of), selected.orEmpty().map(ModShape::of))
+    }
+}
+
+/**
+ * 模组改的外观。着色器在应用自己的进程里画，写坏了可能把应用一起弄崩，
+ * 所以画之前先 [prepare]：记录写进磁盘以后才给出能编译的源码，平稳画过一阵再报 [passed]
+ */
+class ModVisuals internal constructor(private val manager: ModManager, private val ui: CoroutineScope) {
+    fun observe(onChange: (ModScene) -> Unit): Subscription =
+        Subscription(ui.launch { manager.appearance.map(ModScene::of).distinctUntilChanged().collect { onChange(it) } })
+
+    /** 返回 null 时不要画：没能记下这次试运行，或者源码写错了，后一种已经写进模组的日志 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun prepare(layer: ModLayer): MetalShader? = modGuarded {
+        if (!manager.beginEffectTrial(layer.owned)) return@modGuarded null
+        try {
+            withContext(Dispatchers.Default) { MetalShader.translate(layer.owned.effect.shader) }.also {
+                require(layer.owned.effect.slot != ModEffect.SLOT_COVER || it.usesImage) { "a cover effect must declare uniform shader image" }
+            }
+        } catch (error: IllegalArgumentException) {
+            stop(layer, error.message.orEmpty())
+            null
+        }
+    }
+
+    /** 平稳地画过一阵，以后不用再试 */
+    fun passed(layer: ModLayer) = manager.finishEffectTrial(layer.owned, passed = true)
+
+    /** 页面关掉了，还没有结论 */
+    fun left(layer: ModLayer) = manager.finishEffectTrial(layer.owned, passed = false)
+
+    /** 编译不了或一直掉帧，停掉这一个效果。模组的其他功能照常 */
+    fun stop(layer: ModLayer, reason: String) = manager.stopEffect(layer.owned, reason)
+
+    /** 图标画不出来时用回应用自己的，原因写进模组的日志 */
+    fun reportIcon(icon: ModIconLook) = manager.reportIcon(icon.modId, icon.slot, "the path or the color is not valid")
+}

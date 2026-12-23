@@ -23,6 +23,8 @@ modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analy
 modules/local/src/test/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodecTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/playlistimport/link/PlaylistImportLinkTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/lyrics/matching/*.kt
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/lyrics/search/SearchManagerTest.kt
+modules/platform/src/test/java/moe/ouom/neriplayer/platform/library/AccountSongMatchTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/bilibili/lyrics/BiliSubtitleParserTest.kt
 modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/*.kt
 !modules/lyrics/src/test/java/moe/ouom/neriplayer/lyrics/parser/BilingualLyricDisplayTest.kt

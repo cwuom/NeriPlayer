@@ -30,14 +30,69 @@ fun Project.registerAppleEngineSources(): TaskProvider<Sync> = tasks.register<Sy
     useAppleNames()
 }
 
+/** 原生平台的正则不认识文字系统的名字，换成基本平面里的汉字区段 */
+private const val HAN = "[⺀-⺙⺛-⻳⼀-⿕々〇〡-〩〸-〻㐀-䶿一-\u9FFF\uF900-\uFA6D\uFA70-\uFAD9]"
+
 private val appleNames = listOf(
     "kotlin.io.path.createTempDirectory" to "createTempDirectory",
-    "javaClass.simpleName" to "javaClass.simpleName.orEmpty()"
+    "javaClass.simpleName" to "javaClass.simpleName.orEmpty()",
+    "Clock::systemDefaultZone" to "{ Clock.systemDefaultZone() }",
+    "\\\\p{IsHan}" to HAN,
+    "\\p{IsHan}" to HAN
 )
+
+private val synchronizedMark = Regex("@(?:[gs]et:)?Synchronized\\b ?")
+
+/** 苹果平台的对象没有自带的锁，把 `@Synchronized` 函数的函数体整个包进 `synchronized`，行数不变。认不出的写法直接停下，不能悄悄漏掉一把锁 */
+private class SynchronizedFunctions : (String) -> String {
+    private var pending = false
+    private var inHead = false
+    private var depth = 0
+
+    override fun invoke(line: String): String {
+        val text = line.trimStart()
+        val isComment = text.startsWith("/") || text.startsWith("*")
+        // 所有文件共用这一个对象，上一个文件里没认完的不能带到下一个
+        require(!pending || !line.startsWith("package ")) { "@Synchronized without a function" }
+        if (isComment || synchronizedMark !in line) return if (pending && !isComment) lock(line) else line
+        require(!pending && "@Synchronized" in line) { "unknown use of @Synchronized: $line" }
+        pending = true
+        inHead = false
+        depth = 0
+        return line.replaceFirst(synchronizedMark, "").let { if (it.isBlank()) "" else lock(it) }
+    }
+
+    private fun lock(line: String): String {
+        val code = line.trimEnd()
+        if (!inHead) {
+            inHead = Regex("\\bfun ").containsMatchIn(code)
+            // 函数前面可能还有别的注解
+            require(inHead || code.isEmpty() || code.trimStart().startsWith("@")) { "@Synchronized is only known on functions: $line" }
+            if (!inHead) return line
+        }
+        // 参数的默认值也有等号，括号里的不算
+        val body = code.indices.firstOrNull { place ->
+            if (code[place] == '(') depth++ else if (code[place] == ')') depth--
+            depth == 0 && (code[place] == '{' || code[place] == '=' && place > 0 && code[place - 1] == ' ')
+        } ?: return line
+        pending = false
+        val isBlock = code[body] == '{'
+        val head = code.substring(0, body).trimEnd()
+        val start = head + (if (isBlock && head.endsWith(")")) ": Unit" else "") + " = synchronized(this) {"
+        val rest = code.substring(body + 1).trim()
+        if (isBlock && rest.isEmpty()) return start
+        // 分成几行写的认不出在哪里结束
+        val opened = rest.count { it == '{' } + (if (isBlock) 1 else 0)
+        require(rest.isNotEmpty() && opened == rest.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
+        return if (isBlock) "$start $rest" else "$start $rest }"
+    }
+}
 
 /** 默认引入的 JDK 替身接在 package 后面而不是另起一行, 报错的行号仍与原文件一致 */
 fun Sync.useAppleNames() {
-    inputs.property("appleNames", appleNames.toString())
+    // 改写规则写在代码里，Gradle 看不到，规则变了也要重新生成
+    inputs.file(project.rootProject.file("buildSrc/src/main/kotlin/SharedSources.kt"))
+    filter(SynchronizedFunctions())
     filter { line ->
         when {
             line.startsWith("package ") -> "$line; import moe.ouom.neriplayer.kmp.jdk.*"

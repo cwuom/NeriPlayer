@@ -180,6 +180,7 @@ extension Platform {
         case .bilibili: "哔哩哔哩"
         case .youtube: "YouTube Music"
         case .subsonic: "音乐服务器"
+        case .mod: "模组"
         default: "本地"
         }
     }
@@ -233,6 +234,9 @@ extension Error {
     var kind: ErrorKind {
         ((self as NSError).userInfo["KotlinException"] as? NeriException)?.kind ?? .unknown
     }
+
+    /// 给用户看的原因。模组出的问题说得比分类更具体
+    var words: LocalizedStringResource { modTrouble?.text ?? kind.text }
 
     var isCancellation: Bool {
         self is CancellationError || (self as NSError).userInfo["KotlinException"] is KotlinCancellationException

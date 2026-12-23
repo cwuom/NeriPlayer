@@ -41,6 +41,7 @@ final class AppModel {
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
     @ObservationIgnored let lan: LanModel
+    @ObservationIgnored let mods: ModsModel
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -94,7 +95,8 @@ final class AppModel {
                 downloadsPath: DownloadManager.folder.path,
                 syncPath: support.appending(path: "sync", directoryHint: .isDirectory).path,
                 syncCachePath: URL.cachesDirectory.appending(path: "sync", directoryHint: .isDirectory).path,
-                deviceName: UIDevice.current.model
+                deviceName: UIDevice.current.model,
+                mods: .app(support: support)
             ),
             vault: KeychainVault()
         )
@@ -125,7 +127,10 @@ final class AppModel {
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
+        mods = ModsModel(core: core.mods)
+        mods.app = self
         wallpaper.load(blur: settings.look.wallpaperBlur)
+        mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
         observe()
         MXMetricManager.shared.add(CrashReceiver.shared)
         surfaces = SystemSurfaces(app: self)
@@ -167,6 +172,7 @@ final class AppModel {
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
         isReady = true
+        mods.start()
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
         vocals.installer.resume()
         aligner.installer.resume()
@@ -473,6 +479,9 @@ final class AppModel {
         }
     }
 
+    /// 模组换了主题色时用它的，停用就恢复成用户选的
+    var accentColor: Color { mods.accentColor ?? settings.accentColor }
+
     // MARK: 提示
 
     func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil) {
@@ -508,7 +517,7 @@ final class AppModel {
     func report(_ error: any Error) {
         guard !error.isCancellation else { return }
         AppLog.app.error("shown to the user: \(error.kind.name, privacy: .public) \(error.localizedDescription, privacy: .public)")
-        show(error.kind.text, symbol: error.kind.symbol)
+        show(error.words, symbol: error.kind.symbol)
     }
 
     /// 执行一个会失败的操作，失败就提示

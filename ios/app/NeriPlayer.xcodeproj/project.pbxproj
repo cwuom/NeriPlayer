@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		4E4552490000000000000020 /* NeriPlayerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4E4552490000000000000021 /* NeriPlayerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4E4552490000000000000040 /* mod in Resources */ = {isa = PBXBuildFile; fileRef = 4E4552490000000000000041 /* mod */; };
+		4E4552490000000000000042 /* neri-mod.d.ts in Resources */ = {isa = PBXBuildFile; fileRef = 4E4552490000000000000043 /* neri-mod.d.ts */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +48,8 @@
 		4E4552490000000000000004 /* NeriPlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeriPlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E4552490000000000000005 /* NeriPlayerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeriPlayerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4E4552490000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Config/Info.plist; sourceTree = "<group>"; };
+		4E4552490000000000000041 /* mod */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mod; path = ../../modules/mod/src/main/assets/mod; sourceTree = SOURCE_ROOT; };
+		4E4552490000000000000043 /* neri-mod.d.ts */ = {isa = PBXFileReference; explicitFileType = text; name = "neri-mod.d.ts"; path = "../../docs/mod/neri-mod.d.ts"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -104,6 +108,8 @@
 				4E4552490000000000000026 /* NeriPlayerWidgets */,
 				4E4552490000000000000008 /* NeriPlayerTests */,
 				4E4552490000000000000006 /* Info.plist */,
+				4E4552490000000000000041 /* mod */,
+				4E4552490000000000000043 /* neri-mod.d.ts */,
 				4E455249000000000000000C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -242,6 +248,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4E4552490000000000000040 /* mod in Resources */,
+				4E4552490000000000000042 /* neri-mod.d.ts in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,0 +1,48 @@
+package moe.ouom.neriplayer.kmp.mod
+
+import java.io.File
+import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import moe.ouom.neriplayer.kmp.app.CredentialVault
+import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.playback.PlayerController
+import moe.ouom.neriplayer.mod.ModHost
+import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.createModManager
+import okhttp3.OkHttpClient
+
+/** 把应用里现成的能力接到模组系统上。这里不读盘也不启动任何模组，等 [Mods.start] */
+internal fun createMods(
+    config: ModsConfig, vault: CredentialVault, scope: CoroutineScope, main: CoroutineDispatcher, player: PlayerController, library: LibraryStore,
+    netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
+): Mods {
+    val work = scope + Dispatchers.Default
+    val songs = SongBridge(library)
+    val screen = HostScreen(main, { Clock.System.now().toEpochMilliseconds() }) { action -> work.launch { action() } }
+    // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
+    val client = OkHttpClient.Builder().build()
+    val manager = createModManager(
+        work,
+        ModHost(
+            appVersion = config.appVersion,
+            language = { config.language },
+            services = ModHostServices(
+                HostPlayer(player, songs, main, lyricTexts), HostLibrary(library, songs, edits), screen,
+                HostPlatforms(accounts(songs))
+            ),
+            vault = KeychainModSessions(vault),
+            httpClient = client,
+            directory = File(config.homePath),
+            readAsset = { name -> File(config.assetsPath, name).readBytes().decodeToString() },
+            installStamp = config.installStamp
+        )
+    )
+    return Mods(manager, screen, ScriptLoader(client), songs, work, main)
+}

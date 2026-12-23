@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
@@ -304,6 +305,7 @@ private fun Song.toItem(stored: StoredEdit?) = SongItem(
         Platform.BILIBILI -> ListenTogetherChannels.BILIBILI
         Platform.YOUTUBE -> ListenTogetherChannels.YOUTUBE_MUSIC
         Platform.SUBSONIC -> ServerSongRef.CHANNEL
+        Platform.MOD -> ModSongRef.CHANNEL
         Platform.LOCAL -> ListenTogetherChannels.LOCAL
     },
     customName = stored?.edit?.title, customArtist = stored?.edit?.artist, customCoverUrl = stored?.edit?.coverUrl,

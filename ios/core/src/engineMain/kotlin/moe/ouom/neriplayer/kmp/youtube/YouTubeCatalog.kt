@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistTrack
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchFilter
+import moe.ouom.neriplayer.engine.account.AccountShelf
 import moe.ouom.neriplayer.engine.youtube.YouTubePages
 import moe.ouom.neriplayer.engine.youtube.YouTubeRows
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
@@ -121,6 +122,31 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
         )
     }.distinctBy { it.key }
 
+    /** 账号里自己的和收藏来的歌单，平台怎么给就怎么给 */
+    suspend fun shelves(): List<AccountShelf> = everything(LIBRARY, YouTubePages::library).map { list ->
+        AccountShelf(
+            list.playlistId.ifBlank { list.browseId.removePrefix(PLAYLIST_PREFIX) }, list.title, list.trackCount ?: 0,
+            YouTubeApi.largeThumbnail(list.coverUrl), list.saved
+        )
+    }.distinctBy { it.id }
+
+    /** 歌单里的全部歌曲，以账号的身份取。没能读到最后一页就抛出，照着缺了一截的名单改歌单会出错 */
+    suspend fun wholePlaylist(playlistId: String): List<Song> {
+        val ref = CollectionRef(Platform.YOUTUBE, CollectionKind.PLAYLIST, "$PLAYLIST_PREFIX${playlistId.removePrefix(PLAYLIST_PREFIX)}", "")
+        val (detail, first) = YouTubePages.playlist(api.music("browse", personal = true) { put("browseId", ref.id) }, ref.id, "", "", "")
+        val songs = detail.tracks.mapTo(ArrayList()) { it.toSong(ref, detail.title) }
+        val seen = HashSet<String>()
+        var cursor = first
+        while (cursor != null) {
+            val token = cursor
+            if (!seen.add(token) || seen.size > MAX_PLAYLIST_PAGES) throw NeriException(ErrorKind.BAD_RESPONSE, "the playlist $playlistId could not be read completely, try again later")
+            val page = YouTubePages.playlistMore(api.music("browse", personal = true) { put("continuation", token) })
+            page.tracks.mapTo(songs) { it.toSong(ref, detail.title) }
+            cursor = page.continuation?.ifBlank { null }
+        }
+        return songs
+    }
+
     suspend fun followed(): List<CollectionRef> = everything(FOLLOWED) { text ->
         YouTubePages.followed(text) ?: throw NeriException(ErrorKind.BAD_RESPONSE, "youtube gave no followed artists")
     }.map { it.toRef() }.distinctBy { it.key }
@@ -199,5 +225,6 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
         private const val LIBRARY = "FEmusic_liked_playlists"
         private const val FOLLOWED = "FEmusic_library_corpus_artists"
         private const val MAX_PAGES = 20
+        private const val MAX_PLAYLIST_PAGES = 200
     }
 }

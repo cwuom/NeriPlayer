@@ -1,0 +1,202 @@
+package moe.ouom.neriplayer.kmp.mod
+
+import java.io.File
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.playback.Subscription
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.disableAllModsOffline
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.LxMode
+
+/** 模组用到的位置和版本，由应用给出 */
+class ModsConfig(
+    /** 应用私有目录，脚本、设置和模组自己的数据都在它下面 */
+    val homePath: String,
+    /** 随应用附带的 `core.js`、自带模组等资料 */
+    val assetsPath: String,
+    val appVersion: String,
+    /** 每次安装都不同，自带模组的内容可能跟着应用一起变了 */
+    val installStamp: String,
+    /** 界面语言，自带模组的名字和说明跟着它走 */
+    val language: String
+)
+
+/** 安全模式专用：在 [MusicCore] 之前调用，只改索引，不运行任何模组。返回关掉了几个 */
+@Throws(NeriException::class)
+fun turnOffAllMods(homePath: String): Int = try {
+    disableAllModsOffline(File(homePath))
+} catch (error: IOException) {
+    throw error.toModException()
+}
+
+data class ModInstallResult(val name: String, val failedToRun: Boolean)
+
+/** 歌曲菜单里由模组加的一项 */
+data class ModMenuEntry(val modId: String, val itemId: String, val title: String, val shapes: List<ModShape>)
+
+/** 模组的安装、开关、设置和日志。播放、歌词和外观各有自己的入口 */
+class Mods internal constructor(
+    private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
+    private val work: CoroutineScope, private val main: CoroutineDispatcher
+) {
+    private val ui = CoroutineScope(SupervisorJob() + main)
+    val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
+
+    /** 模组改的背景、动效、图标和主题色 */
+    val visuals: ModVisuals = ModVisuals(manager, ui)
+
+    /** 启动时调用一次。只读一份索引，没有打开的模组时不会启动脚本引擎 */
+    fun start(surface: ModSurface) {
+        screen.surface = surface
+        work.launch { manager.load() }
+        work.launch { manager.keepTasks() }
+    }
+
+    /** 回到前台时调用，按日期生效的外观随之切换 */
+    fun refreshToday() = manager.refreshToday()
+
+    fun observe(onChange: (List<ModInfo>) -> Unit): Subscription = Subscription(ui.launch {
+        manager.mods.map { mods -> mods.map(InstalledMod::info) }.distinctUntilChanged().collect { onChange(it) }
+    })
+
+    // region 安装
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun readFile(path: String): ModCandidate = modGuarded { inspect(loader.fromFile(path)) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun readLink(address: String): ModCandidate = modGuarded { inspect(loader.fromUrl(address)) }
+
+    /** 更新走和安装一样的确认页，新增的权限和网站在那里标出来。没有新内容时返回 null */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun checkUpdate(id: String): ModCandidate? = modGuarded {
+        val mod = manager.find(id) ?: return@modGuarded null
+        val found = inspect(loader.fromUrl(mod.manifest.updateUrl))
+        if (found.info.id != id) throw IOException("the update belongs to ${found.info.id}")
+        found.takeUnless { it.preview.isUnchanged }
+    }
+
+    private suspend fun inspect(script: String): ModCandidate = withContext(Dispatchers.Default) { ModCandidate(manager.inspect(script)) }
+
+    /** [granted] 是用户在确认页勾着的权限编号 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun install(candidate: ModCandidate, granted: Set<String>): ModInstallResult = modGuarded {
+        val grants = granted.mapNotNull(ModPermission::find).toSet() - unsupportedOnApple
+        val mod = manager.install(candidate.preview, grants)
+        ModInstallResult(mod.manifest.name, failedToRun = mod.halt != null)
+    }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun uninstall(id: String) = modGuarded { manager.uninstall(id) }
+
+    /** 放弃对自带模组源码的修改，设置和数据保留 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun restore(id: String) = modGuarded { manager.restore(id) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun source(id: String): String = modGuarded { manager.source(id) }
+
+    // endregion
+
+    // region 开关、权限和设置
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setOn(id: String, isOn: Boolean) = modGuarded { manager.setEnabled(id, isOn) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setGranted(id: String, right: String, granted: Boolean) = modGuarded {
+        val permission = ModPermission.find(right) ?: return@modGuarded
+        if (!granted || permission !in unsupportedOnApple) manager.setGranted(id, permission, granted)
+    }
+
+    /** 设置和数据都留着，返回关掉了几个 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun turnOffAll(): Int = modGuarded {
+        val count = manager.mods.value.count(InstalledMod::switchedOn)
+        manager.disableAll()
+        count
+    }
+
+    /** 每首歌都先问洛雪源，关着时平台放不了才问 */
+    fun setAsksScriptsFirst(id: String, isOn: Boolean) = manager.setLxMode(id, if (isOn) LxMode.Always else LxMode.Fallback)
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun fields(id: String): List<ModField> = modGuarded {
+        val saved = manager.settings(id)
+        manager.find(id)?.manifest?.settings.orEmpty().map { ModField.of(it, saved[it.key]) }
+    }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setText(id: String, key: String, value: String) = save(id, key, JsonPrimitive(value.take(ModField.MAX_TEXT_CHARS)))
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setSwitch(id: String, key: String, isOn: Boolean) = save(id, key, JsonPrimitive(isOn))
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setNumber(id: String, key: String, value: Double) {
+        val setting = manager.find(id)?.manifest?.settings?.firstOrNull { it.key == key } ?: return
+        save(id, key, JsonPrimitive(ModField.rounded(setting, value)))
+    }
+
+    private suspend fun save(id: String, key: String, value: JsonPrimitive) = modGuarded { manager.setSetting(id, key, value) }
+
+    /** 设置里的按钮。可能要联网，离开页面以后也继续做完，失败时提示是哪个模组 */
+    fun press(id: String, key: String) = act(id, "button $key") { manager.pressSetting(id, key) }
+
+    // endregion
+
+    // region 日志
+
+    fun logs(id: String): List<ModLogEntry> =
+        manager.logs.of(id).asReversed().map { ModLogEntry(it.sequence, it.timeMillis, it.level == 'e', it.message) }
+
+    fun clearLogs(id: String) = manager.logs.clear(id)
+
+    fun observeLogs(onChange: () -> Unit): Subscription = Subscription(ui.launch { manager.logs.revision.collect { onChange() } })
+
+    // endregion
+
+    // region 歌曲菜单
+
+    fun menu(song: Song): List<ModMenuEntry> {
+        val source = ModSongs.sourceOf(songs.item(song))
+        return manager.mods.value.filter { it.running && it.isGranted(ModPermission.Menu) }.flatMap { mod ->
+            mod.contributions.menu.filter { it.appliesTo(source) }.map { ModMenuEntry(mod.id, it.id, it.title, it.icon?.layers.orEmpty().map(ModShape::of)) }
+        }
+    }
+
+    fun runMenu(entry: ModMenuEntry, song: Song) = act(entry.modId, "menu item ${entry.itemId}") {
+        manager.runMenuItem(entry.modId, entry.itemId, songs.item(song))
+    }
+
+    // endregion
+
+    /** 歌曲来自哪个模组，不是模组的歌时为 null */
+    fun modName(song: Song): String? = ModSongRef.from(songs.item(song))?.let { manager.find(it.modId)?.manifest?.name }
+
+    private fun act(id: String, what: String, action: suspend () -> Unit) {
+        work.launch {
+            try {
+                action()
+            } catch (error: IOException) {
+                manager.logs.append(id, 'e', "$what failed: ${error.message.orEmpty()}")
+                if (!error.isDeclined) screen.say(ModNotice(ModNoticeKind.FAILED, manager.find(id)?.manifest?.name.orEmpty(), trouble = troubleOf(error)))
+            }
+        }
+    }
+}

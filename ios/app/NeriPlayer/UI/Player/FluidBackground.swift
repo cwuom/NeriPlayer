@@ -6,6 +6,9 @@ import SwiftUI
 /// 画法、参数和安卓的 HyperBackground 一致。算一整屏颜色只是显卡上很轻的一步，看不见的时候完全停下
 struct FluidBackground: UIViewRepresentable {
     let palette: CoverPalette
+    /// 模组可以让它游得快一点，或者对音乐更敏感
+    var speed = 1.0
+    var reactivity: Float = 1
     /// 静止时只在换歌或改变大小时画
     let isMoving: Bool
     /// 声音没在走时不需要那么顺，省一半电
@@ -19,6 +22,7 @@ struct FluidBackground: UIViewRepresentable {
 
     func updateUIView(_ view: FluidView, context: Context) {
         view.pulse = pulse
+        (view.speed, view.reactivity) = (speed, reactivity)
         view.show(palette)
         view.set(isMoving: isMoving, isPlaying: isPlaying)
     }
@@ -28,6 +32,8 @@ struct FluidBackground: UIViewRepresentable {
 
 final class FluidView: UIView {
     var pulse: (() -> SoundPulse.Moment)?
+    var speed = 1.0
+    var reactivity: Float = 1
 
     private var link: CADisplayLink?
     private var isMoving = true
@@ -122,7 +128,7 @@ final class FluidView: UIView {
         let elapsed = lastFrame == 0 ? 0 : min(0.25, now - lastFrame)
         lastFrame = now
         if isMoving {
-            time = (time + elapsed).truncatingRemainder(dividingBy: 20 * .pi)
+            time = (time + elapsed * speed).truncatingRemainder(dividingBy: 20 * .pi)
             follow(frames: min(8, max(1, Int((elapsed * 60).rounded()))))
         }
         let isFading = previous != nil && now - changedAt < Self.fade
@@ -137,7 +143,8 @@ final class FluidView: UIView {
 
     /// 起得快落得慢。系数是按每秒 60 帧定的，掉帧时多走几步
     private func follow(frames: Int) {
-        let moment = pulse?() ?? .init()
+        var moment = pulse?() ?? .init()
+        (moment.level, moment.beat) = (min(1, moment.level * reactivity), min(1, moment.beat * reactivity))
         for _ in 0..<frames {
             level += (moment.level - level) * (moment.level > level ? 0.12 : 0.045)
             let goal = moment.beat * 0.94

@@ -61,7 +61,7 @@ private class NativeWebSocket(private val request: Request, private val listener
             ?: return fail(IOException("invalid url"))
         val native = NSMutableURLRequest.requestWithURL(address).apply {
             setTimeoutInterval(HANDSHAKE_TIMEOUT_SECONDS)
-            request.headers.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
+            request.headers.pairs.forEach { (name, value) -> setValue(value, forHTTPHeaderField = name) }
         }
         val started = (if (isDirect) WebSockets.direct else WebSockets.shared).start(native, this)
         synchronized(this) { task = started }
@@ -117,7 +117,7 @@ private class NativeWebSocket(private val request: Request, private val listener
 
     private fun finish(): Boolean = synchronized(this) { !finished.also { finished = true } }
 
-    private fun response(code: Int) = Response(request, code, emptyMap(), ResponseBody(Buffer(), 0, null))
+    private fun response(code: Int) = Response(request, code, "", Headers(emptyList()), ResponseBody(ByteArray(0), 0, null))
 
     override fun send(text: String): Boolean {
         val open = synchronized(this) { task.takeUnless { finished } } ?: return false

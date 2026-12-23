@@ -21,3 +21,6 @@ fun OkHttpClient.Builder.eventListener(listener: EventListener): OkHttpClient.Bu
     listener.requestHeadersEnd(OkHttpClient().newCall(chain.request()), chain.request())
     chain.proceed(chain.request())
 }
+
+@Suppress("UnusedReceiverParameter")
+fun java.util.concurrent.Executors.newFixedThreadPool(@Suppress("UNUSED_PARAMETER") size: Int) = java.util.concurrent.ExecutorService()

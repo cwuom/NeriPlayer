@@ -32,6 +32,7 @@ kotlin {
             dependencies {
                 implementation(project(":sync"))
                 implementation(project(":lan"))
+                implementation(project(":mods"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
@@ -55,6 +56,9 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+    val modAssets = rootProject.layout.projectDirectory.dir("../modules/mod/src/main/assets/mod")
+    inputs.dir(modAssets).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_MOD_ASSETS", modAssets.asFile.path)
     listOf("NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE", "NERI_LAN_ROOM", "NERI_LAN_AUDIO").forEach { name ->
         val value = providers.environmentVariable(name).orElse("")
         inputs.property(name, value)

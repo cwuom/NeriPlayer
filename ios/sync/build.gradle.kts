@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     kotlin("multiplatform")
@@ -25,6 +26,9 @@ kotlin {
     iosSimulatorArm64()
     // 只用来在 Mac 上直接跑苹果平台的实现和测试
     macosArm64()
+    targets.withType<KotlinNativeTarget>().configureEach {
+        compilations.getByName("main").cinterops.create("wire") { definitionFile.set(layout.projectDirectory.file("src/native/wire.def")) }
+    }
 
     sourceSets {
         commonMain {
