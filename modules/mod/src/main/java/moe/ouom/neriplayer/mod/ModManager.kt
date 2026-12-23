@@ -117,6 +117,7 @@ import moe.ouom.neriplayer.mod.store.ModQualityPicks
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
+import moe.ouom.neriplayer.mod.store.withoutGaps
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
 import moe.ouom.neriplayer.mod.ui.ModAppearance
@@ -252,14 +253,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
         registry.load()
         refreshToday()
-        val changed = try {
-            syncedStamp = store.bundleStamp
-            syncScripts()
-        } catch (error: IOException) {
-            // 多半是空间满了。自带模组下次再同步，已经装好的照样能用
-            NPLogger.e("ModManager", "the bundled mods could not be synced", error)
-            emptyList()
-        }
+        val changed = syncOrKeep { syncedStamp = store.bundleStamp }
         loaded.complete(Unit)
         changed.forEach { id -> scope.launch { activate(id) } }
     }
@@ -267,7 +261,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 名称、说明和设置项的文字跟着界面语言走。语言没变时只比较一次字符串 */
     suspend fun refreshLanguage() {
         awaitLoaded()
-        withContext(Dispatchers.IO) { syncScripts() }.forEach {
+        withContext(Dispatchers.IO) { syncOrKeep() }.forEach {
             // 语言只在启动时交给脚本，已经在运行的要重来一次，菜单标题才会跟着换
             runtime.stop(it, "language changed")
             activate(it)
@@ -277,6 +271,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 界面回到前台和过零点时调用，按日期生效的外观随之切换 */
     fun refreshToday() {
         today.value = LocalDate.now(environment.clock()).toString()
+    }
+
+    /** 写不进去多半是空间满了。自带模组下次再同步，已经装好的照样能用 */
+    private fun syncOrKeep(prepare: () -> Unit = {}): List<String> = try {
+        prepare()
+        syncScripts()
+    } catch (error: IOException) {
+        NPLogger.e("ModManager", "the bundled mods could not be synced", error)
+        emptyList()
     }
 
     /** 应用更新或界面语言变化后，重新读取自带模组和清单里的文字。返回需要重新运行的模组 */

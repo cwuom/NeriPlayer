@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import android.app.Application
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,13 +15,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModSourceTag
+import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
@@ -28,6 +35,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTabOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -130,6 +139,29 @@ class ModTabsTest {
         }
         rule.waitForIdle()
         assertEquals("every frame starts with it", listOf(LibraryTab.Mod("a.b")), seen.map { it.tabs.first() }.distinct())
+    }
+
+    /** 更新期间标签留在原处，里面还是旧版本取到的内容，所以要自己重新取一次 */
+    @Test
+    fun anUpdatedModLoadsItsListsAgain() {
+        val fake = FakeModPages()
+        val source = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
+        fun version(sha256: String) = fake.mod(sha256, source, setOf("source"))
+        fake.installed.value = listOf(version("1"))
+        val asked = AtomicInteger()
+        val catalog = mock(ModCatalog::class.java) { call -> if (call.method.name == "playlists") emptyList<ModPlaylist>().also { asked.incrementAndGet() } else null }
+        val vm = ModBrowseViewModel(catalog, mock(ModLists::class.java), emptyFlow(), mock(ModCollections::class.java))
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
+                MaterialTheme { ModLibraryTab("a.b", rememberLazyListState(), offlineMode = false, canPull = false, vm = vm) }
+            }
+        }
+        rule.waitUntil(5_000) { asked.get() == 1 }
+        fake.installed.value = listOf(version("1").copy(settingsRevision = 1))
+        rule.waitForIdle()
+        assertEquals("the same version keeps what it loaded", 1, asked.get())
+        fake.installed.value = listOf(version("2"))
+        rule.waitUntil(5_000) { asked.get() == 2 }
     }
 
     @Test
