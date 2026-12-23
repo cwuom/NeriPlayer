@@ -229,10 +229,16 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private func describe(_ job: Job, length: Int64) {
         guard let information = job.request.contentInformationRequest, information.contentLength != length else { return }
         information.contentType = Self.contentType(
-            mimeType: source.mimeType ?? entry?.info.mimeType, fileExtension: source.fileExtension
+            mimeType: source.mimeType ?? entry?.info.mimeType, fileExtension: seenExtension ?? source.fileExtension
         )
         information.contentLength = length
         information.isByteRangeAccessSupported = true
+    }
+
+    /// 模组给的地址常常没有后缀，类型也不一定对，以文件开头写的为准
+    private var seenExtension: String? {
+        guard ModMediaProtocol.handles(source.url), let entry, let length = entry.info.contentLength else { return nil }
+        return (try? entry.read(at: 0, count: Int(min(length, 16)))).flatMap(audioExtension(startingWith:))
     }
 
     private func request(from start: Int64, to end: Int64) -> URLRequest {
@@ -540,7 +546,7 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
         // 连不上时要尽快知道，由上面的重试决定等多久；交给系统等的话会无限转圈
         configuration.waitsForConnectivity = false
         configuration.networkServiceType = .avStreaming
-        if isLocal { configuration.connectionProxyDictionary = [:] }
+        if isLocal { configuration.connectionProxyDictionary = [:] } else { ModMediaProtocol.prepare(configuration) }
         let callbacks = OperationQueue()
         callbacks.underlyingQueue = queue
         callbacks.maxConcurrentOperationCount = 1

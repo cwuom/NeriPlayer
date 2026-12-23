@@ -125,7 +125,7 @@ private struct PendingRow: View {
                 switch entry.state {
                 case .waiting: Text(waiting).font(.footnote).foregroundStyle(.secondary)
                 case .running(let fraction): ProgressView(value: fraction).animation(.linear(duration: 0.3), value: fraction)
-                case .failed(let kind): Text(kind.downloadText).font(.footnote).foregroundStyle(.orange).lineLimit(2)
+                case .failed(let kind): Text(app.downloadReason(kind, for: entry.song)).font(.footnote).foregroundStyle(.orange).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)

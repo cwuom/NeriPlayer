@@ -18,6 +18,19 @@ nonisolated func isMedia(mimeType: String?) -> Bool {
     return !type.hasPrefix("text/") && !type.hasSuffix("json") && !type.hasSuffix("xml")
 }
 
+/// 看文件开头认出是什么音频，认不出时为空
+nonisolated func audioExtension(startingWith start: Data) -> String? {
+    let bytes = [UInt8](start.prefix(12))
+    func reads(_ word: String, at offset: Int = 0) -> Bool { bytes.dropFirst(offset).starts(with: word.utf8) }
+    if reads("fLaC") { return "flac" }
+    if reads("ID3") { return "mp3" }
+    if reads("ftyp", at: 4) || reads("moof", at: 4) { return "m4a" }
+    if reads("OggS") { return "ogg" }
+    if reads("RIFF"), reads("WAVE", at: 8) { return "wav" }
+    guard bytes.count > 1, bytes[0] == 0xff else { return nil }
+    return bytes[1] & 0xf6 == 0xf0 ? "aac" : bytes[1] & 0xe0 == 0xe0 ? "mp3" : nil
+}
+
 /// 单个文件的缓存内容。只在 `StreamCache.queue` 上访问
 nonisolated final class CacheEntry {
     struct Info: Codable {

@@ -17,6 +17,7 @@ actor ImagePipeline {
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         NetworkRoute.prepare(configuration)
+        ModMediaProtocol.prepare(configuration)
         configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20, directory: URL.cachesDirectory.appending(path: "covers"))
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpShouldSetCookies = false
@@ -50,13 +51,13 @@ actor ImagePipeline {
     func original(_ reference: String) async -> UIImage? {
         guard let url = await resolver?(reference, 2160) else { return nil }
         if url.isFileURL { return UIImage(contentsOfFile: url.path) }
-        return (try? await session.data(from: url).0).flatMap(UIImage.init)
+        return await fetch(url).flatMap(UIImage.init)
     }
 
     /// 写进音频文件用的图片内容，标签里只能放 JPEG 和 PNG，别的格式转一下
     func data(_ reference: String, pixels: Int) async -> Data? {
         guard let url = await resolver?(reference, pixels) else { return nil }
-        let data = url.isFileURL ? try? Data(contentsOf: url) : try? await session.data(from: url).0
+        let data = url.isFileURL ? try? Data(contentsOf: url) : await fetch(url)
         guard let data, data.count < 8 << 20 else { return nil }
         if data.starts(with: [0xff, 0xd8, 0xff]) || data.starts(with: [0x89, 0x50, 0x4e, 0x47]) { return data }
         return await Self.decode(data, pixels: pixels)?.jpegData(compressionQuality: 0.9)
@@ -68,13 +69,25 @@ actor ImagePipeline {
 
     func clearDisk() { session.configuration.urlCache?.removeAllCachedResponses() }
 
+    private func fetch(_ url: URL) async -> Data? {
+        let request = URLRequest(url: url)
+        // 模组给的封面不是系统自己去取的，它不管存，也不计流量
+        guard ModMediaProtocol.handles(url) else { return try? await session.data(for: request).0 }
+        let cache = session.configuration.urlCache
+        if let kept = cache?.cachedResponse(for: request) { return kept.data }
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        cache?.storeCachedResponse(CachedURLResponse(response: response, data: data, storagePolicy: .allowed), for: request)
+        TrafficMeter.shared.add(Int64(data.count), .cover)
+        return data
+    }
+
     private func load(_ reference: String, pixels: Int, key: String) async -> UIImage? {
         guard let url = await resolver?(reference, pixels) else { return nil }
         let data: Data?
         if url.isFileURL {
             data = try? Data(contentsOf: url, options: .mappedIfSafe)
         } else {
-            data = try? await session.data(from: url).0
+            data = await fetch(url)
         }
         guard let data, let image = await Self.decode(data, pixels: pixels) else { return nil }
         let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0

@@ -5,6 +5,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import moe.ouom.neriplayer.kmp.app.CredentialVault
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
@@ -51,6 +53,8 @@ internal fun createMods(
             ports = ports
         )
     )
-    val audio = ModAudio(manager, HostLxPlatforms(songs, netease), ModMedia(::isTunnelled))
-    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, songs, now), ports, work, main)
+    val media = ModMedia(::isTunnelled)
+    val audio = ModAudio(manager, HostLxPlatforms(songs, netease), media)
+    val files = ModFiles(manager, media, Dispatchers.IO)
+    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), files, ports, work, main)
 }

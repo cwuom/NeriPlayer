@@ -328,7 +328,7 @@ class MusicCore internal constructor(
             songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
             bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount
         )
-    }
+    }.also { lyricsRepository.modLyrics = it.sounds::lyrics }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 

@@ -14,7 +14,10 @@ enum class LyricSource {
     NETEASE, KUGOU, QQ, LRCLIB, AMLL, SUBTITLE, SERVER, FILE,
 
     /** 局域网房间的房主传来的 */
-    ROOM
+    ROOM,
+
+    /** 模组的歌自己带的 */
+    MOD
 }
 
 @Serializable

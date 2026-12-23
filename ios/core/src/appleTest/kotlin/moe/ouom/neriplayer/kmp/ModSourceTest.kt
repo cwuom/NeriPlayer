@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -34,9 +35,20 @@ internal class ModSourceTest : ModTestCase() {
         listOf("elsewhere", "home", "reserved", "nothing").forEach { song ->
             assertEquals(ErrorKind.MOD, assertFailsWith<NeriException>(song) { core.resolveForDownload(modSong(song), AudioQuality.HIGH) }.kind)
         }
+        val trouble = core.mods.trouble(modSong("nothing"))
+        assertEquals(ModTroubleKind.UNPLAYABLE, trouble?.kind)
+        assertTrue("sold out" in trouble!!.detail, trouble.detail)
         core.mods.setOn(id, false)
         until("the mod is off") { !mod(id).isOn }
         assertEquals(ModTroubleKind.MISSING_MOD, trouble { core.resolveForDownload(modSong("a"), AudioQuality.HIGH) })
+    }
+
+    @Test
+    fun theLyricsOfASongComeFromItsMod() = withMods {
+        install(RADIO)
+        val lyrics = core.lyrics.load(modSong("a"), null)
+        assertEquals(LyricSource.MOD, lyrics.source)
+        assertEquals(listOf("one" to "一", "two" to "二"), lyrics.lines.map { it.text to it.translation })
     }
 
     private companion object {
@@ -53,6 +65,7 @@ internal class ModSourceTest : ModTestCase() {
               name: '电台',
               qualities: ['standard', 'lossless'],
               search: async (query, page) => ({ items: [], hasMore: false }),
+              lyric: async (song) => ({ lyric: '[00:01.00]one\n[00:02.00]two', translated: '[00:01.00]一\n[00:02.00]二' }),
               url: async (song, quality) => {
                 if (elsewhere[song.id]) return elsewhere[song.id]
                 if (song.id === 'nothing') throw new Error('sold out')
