@@ -326,10 +326,14 @@ class PlayerController internal constructor(
     fun append(songs: List<Song>) = director?.append(songs.map(dress)) ?: change { it.append(songs.map(dress)) }
 
     /** 歌名或封面改了，队列里的那一首跟着换，不影响播放 */
-    fun updateSong(song: Song) {
+    fun updateSong(song: Song) = updateSongs(listOf(song))
+
+    /** 一次改了很多首时，队列只换一遍、只存一遍 */
+    fun updateSongs(songs: List<Song>) {
+        val changed = songs.associateBy { it.key }
         val queue = current.queue
-        if (queue.songs.none { it.key == song.key && it != song }) return
-        update { it.copy(queue = queue.copy(songs = queue.songs.map { old -> if (old.key == song.key) song else old })) }
+        if (queue.songs.none { old -> changed[old.key]?.let { it != old } == true }) return
+        update { it.copy(queue = queue.copy(songs = queue.songs.map { old -> changed[old.key] ?: old })) }
         persistQueue()
     }
 

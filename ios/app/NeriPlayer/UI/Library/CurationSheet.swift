@@ -30,37 +30,8 @@ struct CurationSheet: View {
     }
 }
 
-/// 列表右上角的入口。在后台跑的时候显示进度，可以随时点回来看。面板由页面自己弹，跑完后按钮不在了也不会跟着关掉
-struct CurationButton: View {
-    let open: () -> Void
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let state = app.curation.state, isRunning = app.curation.isRunning
-        Button(action: open) {
-            if let state, isRunning {
-                ProgressView(value: state.fraction).progressViewStyle(RingProgress())
-            } else {
-                Image(systemName: "wand.and.sparkles").symbolRenderingMode(.monochrome)
-            }
-        }
-        .accessibilityLabel("补全歌词和封面")
-    }
-}
-
-private struct RingProgress: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        ZStack {
-            Circle().stroke(.quaternary, lineWidth: 2.5)
-            Circle().trim(from: 0, to: max(0.04, configuration.fractionCompleted ?? 0)).stroke(.tint, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-        }
-        .frame(width: 20, height: 20)
-        .animation(Motion.gentle, value: configuration.fractionCompleted)
-    }
-}
-
 extension CurationState {
-    fileprivate var fraction: Double {
+    var fraction: Double {
         stage == .applying ? Double(applied + failed) / Double(max(applyTotal, 1)) : Double(analyzed) / Double(max(total, 1))
     }
 }
@@ -110,16 +81,7 @@ private struct CurationSetup: View {
                 .labelsHidden()
             } header: { Text("封面") } footer: { Text(coverNote) }
             Section {
-                Button { withAnimation(Motion.gentle) { showsMore.toggle() } } label: {
-                    HStack {
-                        Text("更多选项")
-                        Spacer()
-                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(showsMore ? 180 : 0))
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showsMore ? "已展开" : "已收起")
+                MoreOptionsRow(isOpen: $showsMore)
             }
             if showsMore, model.options.covers != .skip {
                 Section {
@@ -182,24 +144,6 @@ private struct CurationSetup: View {
     }
 }
 
-private struct CurationBar<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack(spacing: 12) { content }
-            .buttonBorderShape(.capsule)
-            .frame(maxWidth: 520)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .background(.bar)
-    }
-}
-
-extension View {
-    fileprivate func curationLabel() -> some View { fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 32) }
-}
-
 // MARK: 进度
 
 private struct CurationProgress: View {
@@ -230,11 +174,8 @@ private struct CurationProgress: View {
         .frame(maxWidth: .infinity)
         .animation(Motion.gentle, value: state.fraction)
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                Text(isWriting ? "会等正在写入的歌曲完成后停止" : "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
-                CurationBar {
-                    Button { model.stop() } label: { Text(isWriting ? "停止写入" : "停止分析").curationLabel() }.buttonStyle(.bordered)
-                }
+            CurationBar(note: isWriting ? "会等正在写入的歌曲完成后停止" : "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对") {
+                Button { model.stop() } label: { Text(isWriting ? "停止写入" : "停止分析").curationLabel() }.buttonStyle(.bordered)
             }
         }
     }
@@ -337,17 +278,7 @@ private struct CurationReview: View {
 
     private var groups: some View {
         let kinds: [(SyncCurationGroup, LocalizedStringKey)] = [(.all, "全部"), (.ready, "待写入"), (.attention, "需核对"), (.skipped, "无需处理")]
-        return ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(kinds, id: \.0.name) { kind, name in
-                    let count = state.rows.count { $0.belongs(group: kind) }
-                    Chip(title: Text(name) + Text(verbatim: " \(count)"), isSelected: group == kind) { withAnimation(Motion.snappy) { group = kind } }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
-        .listRowInsets(.init(top: 4, leading: 0, bottom: 8, trailing: 0))
+        return CurationFilters(kinds: kinds.map { kind, name in (kind, name, state.rows.count { $0.belongs(group: kind) }) }, selected: group) { group = $0 }
     }
 }
 
@@ -363,17 +294,13 @@ private struct CurationSongRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Button {
+                CurationCheck(title: "写入这首歌", isOn: isPicked) {
                     let isOn = !isPicked
                     if row.lyric != nil { model.setLyric(row, isOn) }
                     if row.cover != nil { model.setCover(row, isOn) }
-                } label: {
-                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title3)
-                        .foregroundStyle(isPicked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)).contentTransition(.symbolEffect(.replace))
                 }
                 .disabled(!canChoose)
                 .opacity(canChoose ? 1 : 0)
-                .accessibilityLabel("写入这首歌")
                 Button(action: toggle) {
                     HStack(spacing: 12) {
                         CoverImage(reference: row.cover?.reference ?? row.song.coverUrl, size: 48, cornerRadius: 7)
@@ -432,7 +359,7 @@ private struct CurationDetail: View {
                     }
                     if lyric.source != nil { Text("匹配到：\(lyric.title) - \(lyric.artist)").font(.footnote).foregroundStyle(.secondary) }
                     if lyric.fitsDuration { Text("歌词时间轴未超出歌曲时长").font(.footnote).foregroundStyle(.secondary) }
-                    LyricPreview(lyric: lyric)
+                    LyricPreview(lines: lyric.preview(lines: 4))
                 }
             }
             if let cover = row.cover {
@@ -463,39 +390,12 @@ private struct CurationDetail: View {
                             CurationTrust(level: lyric.confidence)
                             if lyric.hasWordTiming { Badge(String(localized: "逐字")) }
                         }
-                        LyricPreview(lyric: lyric, lines: 2)
+                        LyricPreview(lines: lyric.preview(lines: 2))
                     }
                 }
             }
         }
         .padding(.bottom, 6)
-    }
-}
-
-private struct LyricPreview: View {
-    let lyric: CurationLyric
-    var lines = 4
-
-    var body: some View {
-        Text(verbatim: lyric.preview(lines: Int32(lines)).joined(separator: "\n"))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.fill.quaternary, in: .rect(cornerRadius: 12, style: .continuous))
-    }
-}
-
-private struct CurationTrust: View {
-    let level: String
-
-    var body: some View {
-        let (text, color): (LocalizedStringKey, Color) = switch level {
-        case "HIGH": ("很可靠", .green)
-        case "MEDIUM": ("比较可靠", .orange)
-        default: ("不太确定，请核对", .red)
-        }
-        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(color).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.14), in: .capsule)
     }
 }
 

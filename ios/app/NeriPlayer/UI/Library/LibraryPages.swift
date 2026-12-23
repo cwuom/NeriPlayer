@@ -15,7 +15,7 @@ struct PlaylistPage: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Panel: Identifiable {
-        case sort, history, netease, curation
+        case sort, history, netease
         var id: Self { self }
     }
 
@@ -49,7 +49,6 @@ struct PlaylistPage: View {
             ),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
         ) {
-            Button("补全歌词和封面", systemImage: "wand.and.sparkles") { panel = .curation }
             Button("操作记录", systemImage: "clock.arrow.circlepath") { panel = .history }
             if app.accounts.netease != nil { Button("同步到网易云歌单…", systemImage: "icloud.and.arrow.up") { panel = .netease } }
             if let playlist, !playlist.isSystem {
@@ -65,11 +64,7 @@ struct PlaylistPage: View {
             case .sort: SortSheet(playlistId: id, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false))
             case .history: PlaylistHistorySheet(playlistId: id)
             case .netease: NeteaseCopySheet(songs: songs.value ?? [])
-            case .curation: CurationSheet(songs: songs.value ?? [])
             }
-        }
-        .toolbar {
-            if app.curation.isRunning { ToolbarItem(placement: .topBarTrailing) { CurationButton { panel = .curation } } }
         }
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -93,7 +88,6 @@ struct LocalSongsPage: View {
     @State private var hidden = 0
     @State private var isSorting = false
     @State private var isImporting = false
-    @State private var isCurating = false
     @State private var deleting: [Song] = []
 
     var body: some View {
@@ -117,13 +111,7 @@ struct LocalSongsPage: View {
             }
         }
         .sheet(isPresented: $isSorting) { SortSheet(playlistId: LocalPlaylist.filesId, canOrganize: false, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false)) }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("导入", systemImage: "plus") { isImporting = true }
-                CurationButton { isCurating = true }
-            }
-        }
-        .sheet(isPresented: $isCurating) { CurationSheet(songs: songs.value ?? []) }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("导入", systemImage: "plus") { isImporting = true } } }
         .refreshable { _ = try? await app.local.scan() }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: LocalLibrary.importTypes, allowsMultipleSelection: true) { result in
             switch result {

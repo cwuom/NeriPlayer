@@ -44,6 +44,12 @@ final class AppModel {
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
+    @ObservationIgnored lazy var completion = CompletionModel(core: core) { [weak self] keys in
+        // 正在放的那首换了歌词，歌词页马上换成新的
+        if let self, let key = player.song?.key, keys.contains(key) { lyrics.reload() }
+    } onFinish: { [weak self] saved, failed in
+        self?.show(failed == 0 ? "已补全 \(saved) 首歌曲" : "歌曲信息补全完成：成功 \(saved) 首，失败 \(failed) 首", symbol: "wand.and.sparkles")
+    }
     @ObservationIgnored let wallpaper = Wallpaper()
     @ObservationIgnored private(set) var surfaces: SystemSurfaces?
     @ObservationIgnored private let bridge: PlaybackBridge

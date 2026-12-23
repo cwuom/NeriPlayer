@@ -9,7 +9,6 @@ struct DownloadsPage: View {
     @State private var details: [String: String] = [:]
     @State private var deleting: [Song]?
     @State private var clearsAll = false
-    @State private var isCurating = false
 
     var body: some View {
         let list = records.value ?? []
@@ -17,7 +16,7 @@ struct DownloadsPage: View {
         TrackListPage(
             header: .init(title: String(localized: "下载"), subtitle: summary(list), covers: distinctCovers(list.map(\.song)), symbol: "arrow.down.circle"),
             content: records.map { $0.map(\.song) }, emptyText: isBusy ? nil : "在歌曲菜单里选“下载”，没网也能听",
-            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: details,
+            emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: details, listsFiles: true,
             retry: { Task { await load() } },
             editing: .init(removeTitle: "删除下载", remove: { deleting = $0 })
         ) {
@@ -35,8 +34,6 @@ struct DownloadsPage: View {
             Button("全部取消", role: .destructive) { app.downloads.cancelAll() }
             Button("取消", role: .cancel) {}
         } message: { Text("排队和正在下的都会取消，已经下好的不会删。") }
-        .toolbar { if !list.isEmpty { ToolbarItem(placement: .topBarTrailing) { CurationButton { isCurating = true } } } }
-        .sheet(isPresented: $isCurating) { CurationSheet(songs: list.map(\.song)) }
         .task(id: app.libraryRevision) { await load() }
     }
 

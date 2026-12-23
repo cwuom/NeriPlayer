@@ -42,6 +42,10 @@ extension TimingRequest: @retroactive @unchecked Sendable {}
 extension WordTimes: @retroactive @unchecked Sendable {}
 extension HeardTimes: @retroactive @unchecked Sendable {}
 extension SyncLyricAlignPlan: @retroactive @unchecked Sendable {}
+extension CompletionState: @retroactive @unchecked Sendable {}
+extension CompletionRow: @retroactive @unchecked Sendable {}
+extension CompletionSongs: @retroactive @unchecked Sendable {}
+extension SongCompleter: @retroactive @unchecked Sendable {}
 extension CurationState: @retroactive @unchecked Sendable {}
 extension CurationRow: @retroactive @unchecked Sendable {}
 extension SongCuration: @retroactive @unchecked Sendable {}

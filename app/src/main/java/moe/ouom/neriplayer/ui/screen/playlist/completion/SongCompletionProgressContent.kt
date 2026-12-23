@@ -206,15 +206,6 @@ internal fun SongCompletionFinishedContent(session: SongCompletionSession) {
     }
 }
 
-/** 最多五张，再多就叠得看不清了 */
-internal fun List<SongCompletionItem>.finishedCovers(): List<String> = asSequence()
-    .filter { it.phase == SongCompletionPhase.SAVED }
-    .mapNotNull { item -> item.newCoverUrl?.takeIf { SongCompletionPart.COVER in item.selected } ?: item.song.shownCover() }
-    .filter(String::isNotBlank)
-    .distinct()
-    .take(5)
-    .toList()
-
 @Composable
 private fun ColumnScope.FailedSongs(failed: List<SongCompletionItem>) {
     Text(

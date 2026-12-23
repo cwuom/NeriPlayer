@@ -3,7 +3,7 @@ import NeriCore
 import Observation
 import SwiftUI
 
-/// 给没有逐字时间的歌词补上：在本机把歌听一遍，按歌声给每个字定时间。
+/// 给没有逐字时间的歌词补上：在本机把歌听一遍，按歌声给每个字定时间。自带的不准时也能按歌声校准。
 ///
 /// 规则、模型和结果的存法都跟安卓一样。算过的存着，再放同一首时马上就有
 @Observable
@@ -15,9 +15,12 @@ final class WordAligner {
         /// 在移动网络上，等播放器自己把整首下完
         case loading
         case listening(Double)
-        case done(lines: Int, total: Int, isCalibrated: Bool)
+        case done(lines: Int, total: Int, change: Change)
         case skipped(Reason)
     }
+
+    /// 听完以后改了什么：补上逐字时间、换掉自带的，或者只把自带的整份挪了一下
+    enum Change { case added, replaced, shifted }
 
     enum Reason { case noLyrics, hasWords, language, mismatch, audio }
 
@@ -71,8 +74,11 @@ final class WordAligner {
     /// 现在这份歌词能不能自动校准整体的提前量
     var canCalibrate: Bool { job?.request.hasOffset == true }
 
-    /// 正在显示的是按歌声校准过的，原来那份自带逐字时间
-    var isCalibrated: Bool { if case .done(_, _, true) = phase { true } else { false } }
+    /// 自带逐字时间的歌词，做到哪一步都能换回原来的
+    var canRestore: Bool { job?.request.hasWords == true && phase != .idle && phase != .skipped(.hasWords) }
+
+    /// 只挪了整体的时候，还可以选择每个字都换成听出来的
+    var canRecalibrate: Bool { if case .done(_, _, .shifted) = phase { true } else { phase == .skipped(.hasWords) } }
 
     func set(isOnCellular: Bool) { self.isOnCellular = isOnCellular }
 
@@ -82,6 +88,11 @@ final class WordAligner {
         stop()
         phase = .idle
         lyrics.showOriginal()
+    }
+
+    /// “始终校准”变了。没有逐字时间的歌词本来就要补，正听到一半的不用从头来
+    func calibrationChanged() {
+        if job?.request.hasWords == true { restart() }
     }
 
     /// 歌词自带逐字时间但不准：按歌声重新定一遍
@@ -97,7 +108,7 @@ final class WordAligner {
             if let song = sound(job.song)?.source.identity(), let revision = installer.model?.revision {
                 try? await core.wordTimings.forgetOffset(request: job.request, song: song, model: revision)
             }
-            try? await core.wordTimings.setRetimed(request: job.request, isOn: retimed)
+            try? await core.wordTimings.choose(request: job.request, retimed: retimed)
             guard !Task.isCancelled else { return }
             lyrics.showOriginal()
             restart()
@@ -160,19 +171,23 @@ final class WordAligner {
     private func run(_ job: Job, _ files: LyricModelFiles) async {
         do {
             guard !job.lyrics.lines.isEmpty else { throw Skip(reason: .noLyrics) }
-            let hasWords = job.request.hasWords
-            if hasWords {
-                guard try await core.wordTimings.isRetimed(request: job.request).boolValue else { throw Skip(reason: .hasWords) }
-            }
+            let calibration = try await core.wordTimings.calibration(request: job.request, always: settings.lyrics.alwaysCalibrates)
+            guard calibration != SyncWordCalibration.none else { throw Skip(reason: .hasWords) }
             show(.waiting)
             let (times, song) = try await times(job, files) { [weak self] in self?.show($0) }
             let offset = settings.lyrics.offset(job.lyrics.source) + lyrics.songOffsetMs
-            let retimed = try await core.wordTimings.apply(request: job.request, times: times, song: song, model: files.revision, offsetMs: offset)
+            guard let retimed = try await core.wordTimings.apply(
+                request: job.request, times: times, song: song, model: files.revision, offsetMs: offset, calibration: calibration
+            ) else { throw Skip(reason: .mismatch) }
             guard !Task.isCancelled else { return }
-            lyrics.show(retimed)
-            show(.done(lines: Int(times.alignedLines), total: Int(times.totalLines), isCalibrated: hasWords))
+            lyrics.show(retimed.lyrics)
+            let change: Change = retimed.isShifted ? .shifted : job.request.hasWords ? .replaced : .added
+            show(.done(lines: Int(times.alignedLines), total: Int(times.totalLines), change: change))
         } catch let skip as Skip {
-            if !Task.isCancelled { show(.skipped(skip.reason)) }
+            guard !Task.isCancelled else { return }
+            // 关掉“始终校准”以后，正在显示的可能还是校准过的
+            lyrics.showOriginal()
+            show(.skipped(skip.reason))
         } catch {
             if !error.isCancellation { AppLog.app.error("word timing failed: \(errorTrail(error), privacy: .public)") }
             if !Task.isCancelled { show(.idle) }

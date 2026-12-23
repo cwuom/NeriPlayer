@@ -115,6 +115,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     var notes: [String: String] = [:]
     /// 代替“歌手 · 专辑”的那一行
     var details: [String: String] = [:]
+    /// 列的都是存在本机的文件，平台上的歌也补进文件里
+    var listsFiles = false
     var songsTitle: SongsTitle?
     /// 额外内容排在歌曲后面
     var extraFollowsSongs = false
@@ -139,6 +141,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var order = SongOrder.original
     /// 排好序的歌。几千首时每次重画都排一遍会卡
     @State private var songs: [Song] = []
+    @State private var curable = CurableSongs()
     @State private var isSelecting = false
     @State private var inserting: Set<String>?
     @State private var selection: Set<String> = []
@@ -210,6 +213,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
+        .modifier(CurationEntry(songs: curable, isHidden: isSelecting))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) { if isSelecting { selectionBar } }
@@ -223,13 +227,21 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             withAnimation(Motion.snappy) { showsTitle = past }
         }
         .onChange(of: content.value, initial: true) { _, list in
-            songs = order.sort(list ?? [])
+            songs = arranged
+            curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [])
             if songs.isEmpty { stopSelecting() }
         }
-        .onChange(of: order) { withAnimation(Motion.gentle) { songs = order.sort(content.value ?? []) } }
+        .onChange(of: order) { withAnimation(Motion.gentle) { songs = arranged } }
+        // 平台列表不会因为改了歌名就重新载入，存好或还原以后在这里跟着变
+        .onChange(of: app.libraryRevision) {
+            let next = arranged
+            if next != songs { withAnimation(Motion.gentle) { songs = next } }
+        }
         .task(id: header.covers.first) { await loadPalette() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
+
+    private var arranged: [Song] { order.sort(app.core.asSaved(songs: content.value ?? [])) }
 
     // MARK: 顶部
 
