@@ -178,6 +178,7 @@
     <string name="dlna_err_listen_together_active">Vor dem Streamen den gemeinsamen Hörraum verlassen</string>
     <string name="dlna_err_login_required">Zum Streamen dieses Songs anmelden</string>
     <string name="dlna_err_no_playable_url">Keine abspielbare URL für „%1$s“</string>
+    <string name="dlna_err_radio">Radiosender können nicht auf andere Geräte übertragen werden</string>
     <string name="dlna_err_materialize_failed">Audiostream lokal nicht pufferbar oder lesbar</string>
     <string name="dlna_err_no_lan_ip">Verbinde Handy und Gerät mit demselben WLAN</string>
     <string name="dlna_err_set_uri_failed">Medien-URI nicht an Renderer gesendet: %1$s</string>

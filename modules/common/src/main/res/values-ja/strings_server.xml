@@ -67,6 +67,9 @@
     <string name="server_tab_favorites">お気に入り</string>
     <string name="server_tab_genres">ジャンル</string>
     <string name="server_search_genres_hint">ジャンルを検索</string>
+    <string name="server_tab_radio">ラジオ</string>
+    <string name="server_search_radio_hint">ラジオ局を検索</string>
+    <string name="server_radio_empty">このサーバーにラジオ局はありません。管理者がサーバーのウェブサイトで追加できます</string>
     <string name="server_similar_play">似た曲を再生</string>
     <string name="server_similar_empty">サーバーに似た曲の情報がありません</string>
     <string name="server_queue_continue">ほかの端末の続きを再生</string>

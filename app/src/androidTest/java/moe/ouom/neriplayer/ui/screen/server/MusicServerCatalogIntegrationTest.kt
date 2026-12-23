@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicClient
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
@@ -221,6 +222,7 @@ class MusicServerCatalogIntegrationTest {
             ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
             ServerLibraryCategory.FAVORITE_ALBUMS ->
                 assertTrue(page.albums.all { it.profileId == profileId })
+            ServerLibraryCategory.RADIO -> assertTrue(page.songs.all { ServerRadioRef.from(it)?.profileId == profileId })
             ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> assertTrue(page.songs.all { ServerSongRef.from(it)?.profileId == profileId })
             ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> assertTrue(page.artists.all { it.profileId == profileId })
         }
@@ -229,7 +231,7 @@ class MusicServerCatalogIntegrationTest {
     private fun catalogIdentity(page: ServerBrowsePage, category: ServerLibraryCategory): List<String> = when (category) {
         ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
         ServerLibraryCategory.FAVORITE_ALBUMS -> page.albums.map { it.id }
-        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> page.songs.map { it.stableKey() }
+        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES, ServerLibraryCategory.RADIO -> page.songs.map { it.stableKey() }
         ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> page.artists.map { it.id }
     }
 

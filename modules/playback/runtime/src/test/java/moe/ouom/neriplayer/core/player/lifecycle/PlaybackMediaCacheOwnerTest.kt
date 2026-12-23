@@ -3,9 +3,11 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
 import android.content.Context
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.database.VersionTable
+import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -466,6 +468,30 @@ class PlaybackMediaCacheOwnerTest {
             )
             owner.close()
         }
+    }
+
+    @Test
+    fun `a radio stream without an end is played but never fills the cache`() = withStore { directory, provider ->
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
+        val endless = object : BaseDataSource(true) {
+            private var uri: Uri? = null
+            override fun open(dataSpec: DataSpec): Long { uri = dataSpec.uri; return C.LENGTH_UNSET.toLong() }
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = length
+            override fun getUri(): Uri? = uri
+            override fun close() = Unit
+        }
+        val source = owner.createDataSourceFactory({ endless }, FileDataSource.Factory()).createDataSource()
+        try {
+            // 播放器打开音频流时固定带这个标记
+            source.open(DataSpec.Builder().setUri("https://radio.test/live").setKey("subsonic:radio")
+                .setFlags(DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN).build())
+            val buffer = ByteArray(1024)
+            repeat(100) { assertEquals(buffer.size, source.read(buffer, 0, buffer.size)) }
+        } finally {
+            source.close()
+        }
+        assertEquals(0L, owner.acquireCache()!!.cacheSpace)
+        owner.close()
     }
 
     private fun read(owner: PlaybackMediaCacheOwner, key: String, url: String = "https://example.com/$key") {

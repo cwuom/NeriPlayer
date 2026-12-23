@@ -5,6 +5,7 @@ import android.net.Uri
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,6 +61,15 @@ class PlaybackMediaItemFactoryTest {
         assertFalse(own(netease, "bili-auto-BV1-2-id-30280"))
         assertFalse(own(netease, "netease-preview-v1-321-exhigh"))
         assertFalse(own(song(mediaUri = "neri-server://9e8a8fc4-1e35-4b5a-884d-8bb2423cc791/song/dHJhY2s"), "netease-0-high"))
+    }
+
+    @Test
+    fun `a radio station is not taken for a song of another platform`() {
+        val qualityReads = mutableListOf<String>()
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "one").toSong("Night", "radio.test", null)
+        assertEquals("subsonic:radio:9e8a8fc4-1e35-4b5a-884d-8bb2423cc791:b25l", key(station, qualityReads))
+        assertTrue(qualityReads.isEmpty())
+        assertFalse(PlaybackMediaItemFactory.isOwnPlatformKey(station, "netease-${station.id}-exhigh"))
     }
 
     @Test

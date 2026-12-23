@@ -52,7 +52,7 @@ class ServerLibraryTabsTest {
         assertEquals(ServerLibraryCategory.tabs.size,
             ServerLibraryCategory.tabs.map(::serverLibraryCategoryLabel).distinct().size)
         assertEquals(serverLibrarySearchHint(ServerLibraryCategory.SONGS), serverLibrarySearchHint(ServerLibraryCategory.FAVORITES))
-        assertEquals(5, ServerLibraryCategory.entries.map(::serverLibrarySearchHint).distinct().size)
+        assertEquals(6, ServerLibraryCategory.entries.map(::serverLibrarySearchHint).distinct().size)
     }
 
     @Test fun `favorite albums and artists stay on the favorites tab`() {

@@ -177,6 +177,7 @@
     <string name="dlna_err_listen_together_active">Keluar dari ruang Dengar Bersama sebelum cast</string>
     <string name="dlna_err_login_required">Login diperlukan untuk cast lagu ini</string>
     <string name="dlna_err_no_playable_url">Tidak bisa mendapatkan URL yang bisa diputar untuk \"%1$s\"</string>
+    <string name="dlna_err_radio">Stasiun radio tidak bisa ditransmisikan ke perangkat lain</string>
     <string name="dlna_err_materialize_failed">Tidak bisa memuat atau membaca stream audio secara lokal</string>
     <string name="dlna_err_no_lan_ip">Sambungkan ponsel dan perangkat ke Wi-Fi yang sama</string>
     <string name="dlna_err_set_uri_failed">Tidak bisa mengirim URI media ke renderer: %1$s</string>

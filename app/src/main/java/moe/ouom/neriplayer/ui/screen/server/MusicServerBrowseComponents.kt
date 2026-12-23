@@ -117,6 +117,7 @@ internal fun serverLibraryCategoryLabel(category: ServerLibraryCategory): Int = 
     ServerLibraryCategory.FAVORITES, ServerLibraryCategory.FAVORITE_ALBUMS,
     ServerLibraryCategory.FAVORITE_ARTISTS -> CoreCommonR.string.server_tab_favorites
     ServerLibraryCategory.GENRES -> CoreCommonR.string.server_tab_genres
+    ServerLibraryCategory.RADIO -> CoreCommonR.string.server_tab_radio
 }
 
 internal fun serverLibrarySearchHint(category: ServerLibraryCategory): Int = when (category) {
@@ -125,6 +126,7 @@ internal fun serverLibrarySearchHint(category: ServerLibraryCategory): Int = whe
     ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> CoreCommonR.string.server_search_artists_hint
     ServerLibraryCategory.PLAYLISTS -> CoreCommonR.string.server_search_playlists_hint
     ServerLibraryCategory.GENRES -> CoreCommonR.string.server_search_genres_hint
+    ServerLibraryCategory.RADIO -> CoreCommonR.string.server_search_radio_hint
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -67,6 +67,9 @@
     <string name="server_tab_favorites">Favorit</string>
     <string name="server_tab_genres">Genre</string>
     <string name="server_search_genres_hint">Cari genre</string>
+    <string name="server_tab_radio">Radio</string>
+    <string name="server_search_radio_hint">Cari stasiun</string>
+    <string name="server_radio_empty">Tidak ada stasiun radio di server ini. Administrator dapat menambahkannya di situs web server</string>
     <string name="server_similar_play">Putar lagu serupa</string>
     <string name="server_similar_empty">Server tidak punya lagu serupa untuk ini</string>
     <string name="server_queue_continue">Lanjutkan dari perangkat lain</string>

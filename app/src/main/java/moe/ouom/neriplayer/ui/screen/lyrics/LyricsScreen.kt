@@ -174,6 +174,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransition
@@ -893,7 +894,7 @@ fun LyricsScreen(
                 isPlaybackWaiting = isPlaybackWaiting,
                 playbackSpeed = lyricsPlaybackSoundState.speed,
                 onSeekTo = onSeekTo,
-                seekEnabled = progressSeekEnabled && lanControls.permissions.seek,
+                seekEnabled = progressSeekEnabled && lanControls.permissions.seek && currentSong?.isServerRadio() != true,
                 onPreviewPositionChange = { previewPositionOverrideMs = it },
                 modifier = Modifier
                     .fillMaxWidth()

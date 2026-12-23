@@ -117,6 +117,7 @@ fun MusicServerScreen(
     val songFavorites = rememberServerSongFavorites(repository, snackbar)
     val similarSongs = rememberServerSimilarSongs(snackbar)
     val session = rememberServerSession(snackbar)
+    val playStation = rememberServerStationPlayer(snackbar)
     val sessionMenu: @Composable () -> Unit = { state.profileId?.let { ServerSessionMenu(it, session) } }
     val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
     var showDownloadManager by remember { mutableStateOf(false) }
@@ -289,6 +290,11 @@ fun MusicServerScreen(
                                 )
                             }
                         }
+                        ServerLibraryCategory.RADIO -> itemsIndexed(songs, key = { _, song -> "station:${song.stableKey()}" }) { index, station ->
+                            ServerStationRow(station, currentSong?.sameIdentityAs(station) == true, playing, offlineMode) {
+                                playStation(songs, index)
+                            }
+                        }
                         ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
                         ServerLibraryCategory.FAVORITE_ALBUMS -> items(state.albums, key = { "album:${it.id}" }) { album ->
                             ServerAlbumRow(album, offlineMode = offlineMode) { onAlbumClick(album) }
@@ -298,7 +304,7 @@ fun MusicServerScreen(
                         }
                     }
                     if (!state.loading && state.error == null && state.isEmpty(songs.size)) item(key = "empty") {
-                        ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
+                        ServerBrowseMessage(stringResource(serverEmptyMessage(state)))
                     }
                 }
             }

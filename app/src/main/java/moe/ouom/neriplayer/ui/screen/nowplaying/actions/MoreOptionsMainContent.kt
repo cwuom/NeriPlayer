@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenSleepTimerAction
@@ -322,7 +323,9 @@ private fun rememberMoreOptionsDownload(song: SongItem): MoreOptionsDownload {
             .distinctUntilChanged()
     }
     val task by currentTaskFlow.collectAsStateWithLifecycle(initialValue = null)
-    return MoreOptionsDownload(songKey, task, shouldHideDownloadActionForSong(hasLocalDownload, task))
+    // 电台没有结尾，存不成文件
+    val endless = song.isServerRadio()
+    return MoreOptionsDownload(songKey, task, endless || shouldHideDownloadActionForSong(hasLocalDownload, task))
 }
 
 @Composable

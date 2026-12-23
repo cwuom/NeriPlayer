@@ -67,6 +67,9 @@
     <string name="server_tab_favorites">รายการโปรด</string>
     <string name="server_tab_genres">แนวเพลง</string>
     <string name="server_search_genres_hint">ค้นหาแนวเพลง</string>
+    <string name="server_tab_radio">วิทยุ</string>
+    <string name="server_search_radio_hint">ค้นหาสถานี</string>
+    <string name="server_radio_empty">เซิร์ฟเวอร์นี้ยังไม่มีสถานีวิทยุ ผู้ดูแลระบบเพิ่มได้จากเว็บไซต์ของเซิร์ฟเวอร์</string>
     <string name="server_similar_play">เล่นเพลงที่คล้ายกัน</string>
     <string name="server_similar_empty">เซิร์ฟเวอร์ไม่มีเพลงที่คล้ายกัน</string>
     <string name="server_queue_continue">เล่นต่อจากอุปกรณ์อื่น</string>

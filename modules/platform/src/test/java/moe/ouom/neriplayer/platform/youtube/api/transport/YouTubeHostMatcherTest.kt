@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.youtube.api.transport
 
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,13 +11,15 @@ class YouTubeHostMatcherTest {
 
     @Test
     fun sharedRequestAuthLeavesTheAccountsHostToTheRotator() {
-        assertTrue(shouldApplyYouTubeRequestAuth("music.youtube.com"))
-        assertTrue(shouldApplyYouTubeRequestAuth("rr1---sn.googlevideo.com"))
-        assertTrue(shouldApplyYouTubeRequestAuth("youtubei.googleapis.com"))
+        assertTrue(shouldApplyYouTubeRequestAuth("https://music.youtube.com/".toHttpUrl()))
+        assertTrue(shouldApplyYouTubeRequestAuth("https://rr1---sn.googlevideo.com/".toHttpUrl()))
+        assertTrue(shouldApplyYouTubeRequestAuth("https://youtubei.googleapis.com/".toHttpUrl()))
         // 轮换请求自带精挑的 cookie, 改写成整份存档后响应会被拦截器抢先落盘
-        assertFalse(shouldApplyYouTubeRequestAuth("accounts.youtube.com"))
-        assertFalse(shouldApplyYouTubeRequestAuth("Accounts.YouTube.com."))
-        assertFalse(shouldApplyYouTubeRequestAuth("accounts.google.com"))
+        assertFalse(shouldApplyYouTubeRequestAuth("https://accounts.youtube.com/".toHttpUrl()))
+        assertFalse(shouldApplyYouTubeRequestAuth("https://Accounts.YouTube.com./".toHttpUrl()))
+        assertFalse(shouldApplyYouTubeRequestAuth("https://accounts.google.com/".toHttpUrl()))
+        // 电台的分段列表可以指向任何地址，登录信息不能明文发出去
+        assertFalse(shouldApplyYouTubeRequestAuth("http://music.youtube.com/live.ts".toHttpUrl()))
     }
 
     @Test

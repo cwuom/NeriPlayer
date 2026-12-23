@@ -11,7 +11,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 enum class ServerLibraryCategory {
-    ALBUMS, SONGS, ARTISTS, PLAYLISTS, FAVORITES, GENRES, FAVORITE_ALBUMS, FAVORITE_ARTISTS;
+    ALBUMS, SONGS, ARTISTS, PLAYLISTS, FAVORITES, GENRES, RADIO, FAVORITE_ALBUMS, FAVORITE_ARTISTS;
 
     /** 所在的标签页；喜欢的专辑和歌手没有单独的标签页，放在「喜欢」里切换 */
     val tab: ServerLibraryCategory get() = if (this in favorites) FAVORITES else this
@@ -23,6 +23,7 @@ enum class ServerLibraryCategory {
         PLAYLISTS -> if (query.isBlank()) "playlists" else "search-playlists"
         FAVORITES -> if (query.isBlank()) "favorites" else "search-favorites"
         GENRES -> if (query.isBlank()) "genres" else "search-genres"
+        RADIO -> if (query.isBlank()) "radio" else "search-radio"
         FAVORITE_ALBUMS -> if (query.isBlank()) "favorite-albums" else "search-favorite-albums"
         FAVORITE_ARTISTS -> if (query.isBlank()) "favorite-artists" else "search-favorite-artists"
     }
@@ -48,8 +49,8 @@ data class ServerBrowseKey(
     val persistent: Boolean get() = !kind.startsWith("search") && !kind.startsWith("discover-")
     val isCatalog: Boolean get() = kind in SERVER_CATALOG_KINDS
     val freshnessMs: Long get() = when {
-        // 歌单和收藏随时会在其他客户端改动，整份只需一次请求，不沿用曲库的一天有效期
-        kind == PLAYLIST_CATALOG_KIND || kind in FAVORITE_CATALOG_KINDS -> 60_000L
+        // 歌单、收藏和电台随时会在其他客户端改动，整份只需一次请求，不沿用曲库的一天有效期
+        kind == PLAYLIST_CATALOG_KIND || kind == RADIO_CATALOG_KIND || kind in FAVORITE_CATALOG_KINDS -> 60_000L
         isCatalog || kind == "artist" -> 86_400_000L
         else -> 60_000L
     }
@@ -60,14 +61,15 @@ internal const val FAVORITE_CATALOG_KIND = "catalog-favorites"
 internal const val FAVORITE_ALBUM_CATALOG_KIND = "catalog-favorite-albums"
 internal const val FAVORITE_ARTIST_CATALOG_KIND = "catalog-favorite-artists"
 internal const val GENRE_CATALOG_KIND = "catalog-genres"
+internal const val RADIO_CATALOG_KIND = "catalog-radio"
 
 private val FAVORITE_CATALOG_KINDS = setOf(FAVORITE_CATALOG_KIND, FAVORITE_ALBUM_CATALOG_KIND, FAVORITE_ARTIST_CATALOG_KIND)
 
 internal val SERVER_CATALOG_KINDS = setOf(
-    "catalog-albums", "catalog-songs", "catalog-artists", PLAYLIST_CATALOG_KIND, GENRE_CATALOG_KIND
+    "catalog-albums", "catalog-songs", "catalog-artists", PLAYLIST_CATALOG_KIND, GENRE_CATALOG_KIND, RADIO_CATALOG_KIND
 ) + FAVORITE_CATALOG_KINDS
 
-/** [albums] 在歌单和流派目录中存放对应的摘要 */
+/** [albums] 在歌单和流派目录中存放对应的摘要，[songs] 在电台目录中存放电台 */
 data class ServerBrowsePage(
     val albums: List<ServerAlbum> = emptyList(),
     val songs: List<SongItem> = emptyList(),

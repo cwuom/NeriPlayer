@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.metadata
 
 import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
@@ -238,6 +239,8 @@ fun shouldTryPreferredLyricSource(
     preference: LyricSourcePreference
 ): Boolean = preference != LyricSourcePreference.Automatic &&
     !song.isLocalSong() &&
+    // 电台没有歌词，也不拿它的名称和网址去问其他平台
+    !song.isServerRadio() &&
     hasPreferredSourceFallback(song)
 
 private fun hasPreferredSourceFallback(song: SongItem): Boolean {

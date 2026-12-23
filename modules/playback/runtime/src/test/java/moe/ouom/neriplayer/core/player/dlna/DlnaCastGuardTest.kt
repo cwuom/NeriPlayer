@@ -5,10 +5,13 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaServiceKeepAliveController
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -39,6 +42,28 @@ class DlnaCastGuardTest {
             assertNotNull(PlayerManager.dlnaPlayback.castBlockedReason())
         } finally {
             LanPlaybackBinding.externalAudio = previousExternalAudio
+            PlayerManager.engine.installForTest(application = previousApplication)
+        }
+    }
+
+    @Test
+    fun aRadioStationIsNeverHandedToAnotherDevice() = runTest {
+        val previousApplication = PlayerManager.engine.applicationForTest
+        val previousSong = PlayerManager.currentSongFlow.value
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "a").toSong("Night", "night.test", null)
+        try {
+            PlayerManager.engine.installForTest(application = RuntimeEnvironment.getApplication())
+            PlayerManager.nowPlaying.publishCurrentSong(station)
+            val reason = PlayerManager.dlnaPlayback.castBlockedReason()
+            assertNotNull(reason)
+
+            // 已经在投送时才切到电台，或者电台排在下一首
+            for (forPrequeue in listOf(false, true)) {
+                val resolution = PlayerManager.dlnaPlayback.resolveSongUrlForDlna(station, forPrequeue)
+                assertEquals(reason, (resolution as DlnaUrlResolution.Failure).customMessage)
+            }
+        } finally {
+            PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.engine.installForTest(application = previousApplication)
         }
     }

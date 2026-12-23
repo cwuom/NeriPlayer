@@ -177,6 +177,7 @@
     <string name="dlna_err_listen_together_active">正在一起聽，請先退出房間再投放到 DLNA 裝置</string>
     <string name="dlna_err_login_required">需要登入對應平台帳號後才可投放此曲目</string>
     <string name="dlna_err_no_playable_url">無法取得「%1$s」的有效播放位址</string>
+    <string name="dlna_err_radio">電台無法投放到其他裝置</string>
     <string name="dlna_err_materialize_failed">無法快取或讀取音訊流，請檢查網路或檔案權限</string>
     <string name="dlna_err_no_lan_ip">未偵測到可用的區域網路 IPv4 介面，請確認手機與裝置在同一 Wi-Fi 下</string>
     <string name="dlna_err_set_uri_failed">推送媒體位址到裝置失敗：%1$s</string>

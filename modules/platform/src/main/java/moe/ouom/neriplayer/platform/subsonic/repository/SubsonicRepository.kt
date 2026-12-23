@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicClient
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicCoverReference
@@ -47,6 +48,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
 
     /** 跨设备的播放队列、分享链接和扫描曲库 */
     val session by lazy { SubsonicSession(this) }
+    private val radio by lazy { SubsonicRadio(this, client) }
 
     /** 这次运行中读到的歌单权限；没联网读过就是空，界面据此不提供修改入口 */
     fun playlistAccess(playlist: ServerAlbum): ServerPlaylistAccess? = playlistAccess[playlist.profileId to playlist.id]
@@ -83,6 +85,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             ServerLibraryCategory.PLAYLISTS -> PLAYLIST_CATALOG_KIND
             ServerLibraryCategory.FAVORITES -> FAVORITE_CATALOG_KIND
             ServerLibraryCategory.GENRES -> GENRE_CATALOG_KIND
+            ServerLibraryCategory.RADIO -> RADIO_CATALOG_KIND
             ServerLibraryCategory.FAVORITE_ALBUMS -> FAVORITE_ALBUM_CATALOG_KIND
             ServerLibraryCategory.FAVORITE_ARTISTS -> FAVORITE_ARTIST_CATALOG_KIND
         })
@@ -124,6 +127,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 ServerLibraryCategory.PLAYLISTS -> ServerBrowsePage(albums = fetchPlaylists(profileId))
                 ServerLibraryCategory.FAVORITES -> ServerBrowsePage(songs = fetchFavorites(profileId, "song").map { mapSong(profileId, it) })
                 ServerLibraryCategory.GENRES -> ServerBrowsePage(albums = fetchGenres(profileId))
+                ServerLibraryCategory.RADIO -> ServerBrowsePage(songs = radio.stations(profileId))
                 ServerLibraryCategory.FAVORITE_ALBUMS ->
                     ServerBrowsePage(albums = fetchFavorites(profileId, "album").map { mapAlbum(profileId, it) })
                 ServerLibraryCategory.FAVORITE_ARTISTS ->
@@ -406,6 +410,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     /** Return the existing playback result with an opaque URL; authentication occurs on HTTP open. */
     suspend fun playback(song: SongItem, forceRefresh: Boolean = false): SongUrlResult {
         accounts.load()
+        ServerRadioRef.from(song)?.let { return radio.playback(it) }
         val ref = ServerSongRef.from(song)
         if (ref == null) {
             NPLogger.w(TAG, "歌曲没有有效的服务器引用: song=${song.id}")
@@ -571,7 +576,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             json.optInt("albumCount").coerceAtLeast(0))
     }
 
-    private fun cover(profileId: String, json: JSONObject): String? =
+    internal fun cover(profileId: String, json: JSONObject): String? =
         json.optString("coverArt").takeIf { it.isNotBlank() && it != "null" }
             ?.let { SubsonicCoverReference.create(accounts.profile(profileId) ?: throw SubsonicException.accountUnavailable(), it) }
 

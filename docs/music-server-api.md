@@ -179,6 +179,7 @@
 | getPlaylists | 无 | playlists.playlist[] | 当前账号可见的歌单，包括其他用户公开的歌单；`owner` 显示为所有者 |
 | getPlaylist | id | playlist，playlist.entry[] | 歌单完整曲目，保留服务器顺序，重复歌曲只显示一次 |
 | getStarred2 | 无 | starred2.song[]、album[]、artist[] | 当前账号在服务器上收藏的歌曲、专辑和歌手，保留服务器顺序，三类各存一份快照 |
+| getInternetRadioStations | 无 | internetRadioStations.internetRadioStation[] | 电台只取名称和网站显示，播放时重新读取 `streamUrl`；.pls / .m3u 文件取其中第一个地址，请求电台地址时不带服务器账号，也不经过播放缓存 |
 | getGenres | 无 | genres.genre[] | 流派没有 ID，后续请求用名称 `value`；没有歌曲的流派不列出 |
 | getSongsByGenre | genre、count、offset | songsByGenre.song[] | 流派下的全部歌曲，每页 500 条遍历到底 |
 | getSimilarSongs / getSimilarSongs2 | id、count | similarSongs.song[] / similarSongs2.song[] | “播放相似歌曲”，歌曲用前者，专辑以其中第一首歌查询，歌手用后者，最多 50 首；不缓存，每次都由服务器给出 |
@@ -216,6 +217,7 @@
 | 歌手专辑 | getArtist，id 为原始歌手 ID | 按需加载专辑元数据，点击专辑后使用共享歌单详情 |
 | 歌单目录 | getPlaylists | 一次返回全部歌单，点击后用 getPlaylist 读取曲目，使用共享歌单详情 |
 | 喜欢 | getStarred2 | 页面顶部切换单曲、专辑、歌手；单曲的操作与单曲目录相同，专辑和歌手打开各自的详情 |
+| 电台目录 | getInternetRadioStations | 点击后按列表顺序播放；电台没有时长，不缓存、不下载、不投送到其他设备，也不上报播放记录 |
 | 流派目录 | getGenres，getSongsByGenre | 流派列表带歌曲数，点击后读取该流派全部歌曲，使用共享歌单详情 |
 | 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选，歌单分类按名称或所有者筛选 |
 | 专辑详情筛选 | 无新增网络请求 | 对当前专辑已取得的曲目按名称/歌手/专辑文本即时筛选 |
