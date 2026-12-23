@@ -79,7 +79,8 @@ internal fun ModSnackbarCard(snack: ModSnack, modifier: Modifier = Modifier) {
             }
         }
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 三行时系统的提示条不在下面留空，自己留一点，上下才一样宽
+        Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             SnackbarIcon(snackbar)
             Text("${modNameLine(snack.modName)}: ${snackbar.text}", maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
