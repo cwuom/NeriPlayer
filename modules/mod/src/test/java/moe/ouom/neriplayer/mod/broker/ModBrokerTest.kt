@@ -245,10 +245,26 @@ class ModBrokerTest {
         assertThrows(CancellationException::class.java) {
             runBlocking { attention.during(manifest.id, ModTrigger.Trial) { throw CancellationException("nobody waits") } }
         }
-        send("ui.copy", copy)
+        assertThrows("the script may still be at it", IOException::class.java) { send("ui.copy", copy) }
         attention.end(manifest.id)
         assertThrows(IOException::class.java) { send("ui.dialog", question) }
         Unit
+    }
+
+    /** 关掉弹窗只是不想再被问，不等于有人替这次试运行点了头 */
+    @Test
+    fun closingADialogOfATrialDoesNotOpenTheAccount() = runBlocking {
+        fun refused() = assertThrows(IOException::class.java) { attention.requirePerson(manifest.id) }
+        services.answer = null
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertEquals(JsonNull, broker.handle(manifest.id, "ui.dialog", json("""{"title":"确定吗"}""")))
+            refused()
+            assertThrows(IOException::class.java) { send("ui.dialog", json("""{"title":"再问一次"}""")) }
+        }
+        refused()
+        attention.during(manifest.id, ModTrigger.Tap) { attention.requirePerson(manifest.id) }
+        now.addAndGet(61_000)
+        attention.requirePerson(manifest.id)
     }
 
     @Test

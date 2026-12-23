@@ -20,9 +20,12 @@ internal class ModWebLoginPage(
     /** 能访问任意网址的模组也只拿得到登录页自己那个主机的 Cookie */
     private val rules = hosts.mapNotNull(NetworkRule::parse).filterNot(NetworkRule::matchesEverything)
 
-    /** 走 https 的网页都能打开，明文的只限声明过的主机，其他协议一律拦下 */
-    fun mayOpen(address: String): Boolean =
-        address == BLANK || address.toHttpUrlOrNull()?.let { it.isHttps || belongs(it) } == true
+    /** 只打开走 https 的网页。明文的登录页在路上能被改掉，密码就到了别人手里 */
+    fun mayOpen(address: String): Boolean = address == BLANK || address.toHttpUrlOrNull()?.isHttps == true
+
+    /** 有的网站登录完跳回明文地址，这时改开它的 https 版本。不是明文网页时是 null */
+    fun secured(address: String): String? =
+        address.toHttpUrlOrNull()?.takeUnless(HttpUrl::isHttps)?.newBuilder()?.scheme("https")?.build()?.toString()
 
     /**
      * 去这些地址各取一次 Cookie，登录页自己的排在最前面

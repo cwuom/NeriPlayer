@@ -183,4 +183,13 @@ class AppModUserDataTest {
         assertEquals(listOf(ModSongs.SOURCE_NETEASE, 186016L, null), listOf(ModSongs.sourceOf(remote), remote.id, remote.localFilePath))
         assertEquals(ModSongs.SOURCE_LOCAL, ModSongs.sourceOf(local))
     }
+
+    /** 几个分 P 的视频编号是一样的，少了分 P 编号，模组存下来的就全是同一段 */
+    @Test
+    fun partsOfOneVideoStayApart() = runBlocking {
+        stored = listOf("279786", "279787").map { stat("186016|Bilibili|$it|", album = "Bilibili|$it|第一段") }
+        val songs = history.songs(ModHistoryQuery(limit = 2)).map { it.song }
+        assertEquals(listOf("279786", "279787"), songs.map { it.subAudioId })
+        assertEquals(setOf(ModSongs.SOURCE_BILIBILI to "186016"), songs.map { ModSongs.sourceOf(it) to it.audioId }.toSet())
+    }
 }

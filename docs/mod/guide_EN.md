@@ -324,7 +324,7 @@ login: {
 
 The app opens the page in a window of its own and the user signs in there. The mod does not see the password that is typed. It only receives the result at the end:
 
-- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
+- `cookies` holds the cookies of the sign-in page and of the hosts written out in `@permission network`, including those that scripts on the page cannot read. Plain http addresses are opened over https instead. The page may lead to other https sites, for example to sign in with another account, but you do not get the cookies of those sites. A cookie limited to a path can only be read if a page under that path was opened while signing in. If it has the same name as one for the whole site, you get the one for the whole site. With `network *` you only get the cookies of the host of the sign-in page.
 - `url` is the address the page ended on, and `userAgent` is the browser identity it used. Some platforms expect later requests to carry the same one.
 - Without `done`, the user taps **Done** at the top right after signing in.
 
@@ -822,7 +822,7 @@ Both resolve to whether the item is on now, and show nothing when it already is.
 - The first two times the user can allow or refuse. From the third time on they can also choose not to be asked again, and then only they can turn it on, from the details page of the mod.
 - The question appears only while the user waits for you: after a tap on a menu item or button, or on a page of your source (search, playlists, Explore, sign-in). In the latter case each item is asked for once until the app is closed.
 - Events, hooks, scheduled tasks, stream addresses and lyrics never ask. The call fails when the permission is off, and `request` resolves to `false`.
-- After a refusal nothing else is asked for the same tap. No answer within a minute counts as a refusal.
+- After a refusal nothing else is asked for the same tap, and no dialog can open either. The same goes when the user closes one of your dialogs. To explain something, use `neri.ui.toast`. No answer within a minute counts as a refusal.
 - `network.lan` is never asked for automatically, so request it yourself.
 
 `neri.permissions.state('player.volume')` only looks: `granted` is on, `denied` is off, and `blocked` is off with the user having chosen not to be asked again.

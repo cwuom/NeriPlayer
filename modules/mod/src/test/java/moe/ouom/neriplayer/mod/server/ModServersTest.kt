@@ -95,11 +95,16 @@ class ModServersTest {
         assertEquals(401, send("/", key = "wrong").use { it.code })
         assertEquals(403, send("/") { header("Host", "evil.example") }.use { it.code })
         assertEquals(403, send("/") { header("Origin", "https://evil.example") }.use { it.code })
-        send("/?key=${key()}&a=1", key = null).use {
+        val page = send("/?key=${key()}&a=1", key = null) { header("Accept", "text/html") }.use {
             val body = it.body.string()
-            assertTrue(body, """"query":{"a":"1"}""" in body && "authorization" !in body && "cookie" !in body)
-            val cookie = checkNotNull(it.header("Set-Cookie")).substringBefore(';')
-            assertEquals(200, send("/", key = null) { header("Cookie", cookie) }.use { answer -> answer.code })
+            assertTrue(body, """"query":{"a":"1"}""" in body && "authorization" !in body)
+            assertEquals("a cookie would reach other ports too", listOf(null, "same-origin"), listOf(it.header("Set-Cookie"), it.header("Referrer-Policy")))
+            it.request.url.toString()
+        }
+        assertEquals("http://127.0.0.1:$port/~${key()}/?a=1", page)
+        send("/", key = null) { header("Referer", page) }.use {
+            assertEquals("http://127.0.0.1:$port/~${key()}/", it.request.url.toString())
+            assertTrue("referer" !in it.body.string())
         }
         assertFalse(key() in harness.log(ID))
     }
