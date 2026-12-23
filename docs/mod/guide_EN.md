@@ -707,6 +707,9 @@ await neri.player.setSpeed(1.25)    // 0.25 to 4
 await neri.player.playSongs(songs, 0)              // replace the queue and start at this song
 await neri.player.enqueue(song, { next: true })    // right after the current song. Without next, at the end
 await neri.player.skipTo(3)
+await neri.player.startRadio()                     // the endless radio of your source, the same one as in Library. Needs radio and a signed-in user
+await neri.player.startRadio(song)                 // similar songs from this one on
+await neri.player.radio()                          // 'off', 'starting' or 'playing'. stopRadio() ends it
 
 // Permission: player.volume
 const volume = await neri.player.volume()          // the media volume, 0 to 1

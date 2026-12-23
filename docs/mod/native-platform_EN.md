@@ -51,7 +51,7 @@ All the code is in [native-platform.js](./examples/native-platform.js), so you c
 | `like`, `liked`, `save` | The heart, and the save buttons of playlists, albums and artists | Saved in the app only, the platform is not told |
 | `comments`, `comment`, `likeComment` | Comments on the player page | No comments, or reading only |
 | `link`, `linkHosts`, `open` | The share menu, links pasted into the search box | Only the song's name is shared, links are not recognized |
-| `similar`, `radio` | Similar songs in the menu of the player page, radio in Library | Neither appears |
+| `similar`, `radio` | Similar songs in the menu of the player page, radio in Library, `neri.player.startRadio` | Neither appears |
 | `played` | The "Report plays" switch on the account card | No such switch |
 
 ## In which order to write it
@@ -361,7 +361,18 @@ Servers often send numbers, while the ids in the app are text, and `has(123)` do
 
 **Links.** `link` gives the address of a song, so that whoever receives it can open it. Put your website into `linkHosts`, and the app asks `open` when people paste a link into the search box. Return `null` for a link you do not recognize, and the app asks the next mod. You only see links to your own website.
 
-**Radio.** `radio` gives some songs at a time, for example 20, and the app asks again before they run out. `recent` contains the songs that played last, so leave those out. If your platform has no radio of its own, `similar` alone is enough, and the app keeps going with it. If your source has a `login`, both appear only after the user signs in.
+**Radio.** `radio` gives some songs at a time, for example 20, and the app asks again before they run out. `recent` contains the songs that played last, so leave those out. If your platform has no radio of its own, `similar` alone is enough, and the app keeps going with it. If your source has a `login`, both appear only after the user signs in. For a button on a page of your own use `neri.player.startRadio()`. The app fetches more songs, drops repeated ones and knows when to stop, so do not add batches to the queue yourself.
+
+## Drawing Library and Explore yourself
+
+Usually there is no need to. The app lays out your playlists, albums and sections with the margins of the local playlists, and themes, tablets and offline mode are taken care of. When your platform has something of its own to show, such as a large picture for the daily mix, a membership card or a few shortcuts, use a [page](./pages_EN.md) instead:
+
+```js
+neri.ui.page({ id: 'mine', title: 'Library', load: loadLibrary })
+neri.ui.tab({ place: 'library', page: 'mine', source: true })
+```
+
+With `source: true` the page stays inside the tab of your source. `playlists`, `create`, `add` and the like still belong in `neri.source`, because "Add to playlist" in the song menu depends on them. While nobody is signed in, the app shows the sign-in notice above your page, so do not write one yourself.
 
 ## When to say something
 

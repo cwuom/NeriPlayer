@@ -707,6 +707,9 @@ await neri.player.setSpeed(1.25)    // 0.25 到 4
 await neri.player.playSongs(songs, 0)              // 换掉播放队列，从第几首开始
 await neri.player.enqueue(song, { next: true })    // 排在正在播放的后面，不写 next 就加到最后
 await neri.player.skipTo(3)
+await neri.player.startRadio()                     // 自己音源的无限漫游，和媒体库里的入口是同一个，要写了 radio 并且已经登录
+await neri.player.startRadio(song)                 // 从这首歌开始放相近的
+await neri.player.radio()                          // 'off'、'starting' 或 'playing'，结束用 stopRadio()
 
 // 权限：player.volume
 const volume = await neri.player.volume()          // 媒体音量，0 到 1

@@ -10,6 +10,8 @@
   const core = globalThis.__neri_core
   const { handlers } = core
   const MAX_DEPTH = 40
+  const MIN_INSET = 8
+  const MAX_INSET = 64
   const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top', 'player.top', 'playlist.top', 'album.top', 'artist.top']
   const TAB_PLACES = ['library', 'explore']
 
@@ -281,11 +283,17 @@
     })
 
     // ---------- 登记 ----------
-    const registerPage = ({ id, title, icon, description, load, refreshOnShow }) => {
+    const insetOf = (value) => {
+      const inset = Number(value)
+      if (!(inset >= MIN_INSET && inset <= MAX_INSET)) throw new RangeError(`the inset of a page is between ${MIN_INSET} and ${MAX_INSET}: ${value}`)
+      return inset
+    }
+    const registerPage = ({ id, title, icon, description, inset, load, refreshOnShow }) => {
       requireText(id, 'page id')
       pages.set(id, {
         spec: {
           id, title: requireText(title, 'page title'), icon: icon == null ? null : iconOf(icon), description: String(description ?? ''),
+          inset: inset == null ? null : insetOf(inset),
         },
         load: requireFunction(load, 'load'),
         refreshOnShow: refreshOnShow === true,
@@ -325,13 +333,14 @@
       publish()
       return withdraw(buttons, id)
     }
-    const registerTab = ({ id, place, title, icon, page, params }) => {
+    // source 为真时，它代替应用给音源画的那一页，标签的位置、登录提示和往歌单里加歌都还是音源的
+    const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
       const key = id ?? link.page
       tabs.set(key, {
         id: key, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
-        icon: icon == null ? null : iconOf(icon), page: link,
+        icon: icon == null ? null : iconOf(icon), page: link, source: source === true,
       })
       publish()
       return withdraw(tabs, key)

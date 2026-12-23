@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,7 +37,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.page.CoversBlock
 import moe.ouom.neriplayer.mod.page.GridBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
@@ -47,13 +51,14 @@ import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.tab.home.ResponsiveSongPagerList
 
 /** 几首一列地横着排，露出下一列的一点边，看得出还能往旁边滑 */
 @Composable
-internal fun PageSongShelf(block: SongsBlock, rows: ModSongRows, scene: PageScene, modifier: Modifier = Modifier) {
+private fun PageSongShelf(block: SongsBlock, rows: ModSongRows, scene: PageScene) {
     val columns = remember(block.items, block.rows) { block.items.indices.chunked(block.rows.coerceAtLeast(1)) }
     val width = shelfWidth(scene.width)
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = LocalPageInset.current), horizontalArrangement = Arrangement.spacedBy(CoverGap)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = LocalPageInset.current), horizontalArrangement = Arrangement.spacedBy(CoverGap)) {
         items(columns, key = { it.first() }, contentType = { "songs" }) { column ->
             // 边距由整排留，封面才和上面的标题、旁边的封面排对齐
             CompositionLocalProvider(LocalPageInset provides 0.dp) {
@@ -62,6 +67,29 @@ internal fun PageSongShelf(block: SongsBlock, rows: ModSongRows, scene: PageScen
         }
         shelfEnd(block, width, scene)
     }
+}
+
+/** 横着排的歌：分页的，或者几首一列的 */
+@Composable
+internal fun PageSongGroup(block: SongsBlock, rows: ModSongRows, scene: PageScene) =
+    if (block.paged) PageSongPages(block, rows, scene) else PageSongShelf(block, rows, scene)
+
+/** 四首一页，和应用首页的榜单是同一个。只放得下前面的几页，点了还是从那一首开始放整组 */
+@Composable
+private fun PageSongPages(block: SongsBlock, rows: ModSongRows, scene: PageScene) {
+    val pages = rows.pages ?: return
+    val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
+    Box(Modifier.padding(horizontal = LocalPageInset.current)) {
+        ResponsiveSongPagerList(
+            block.items, { songs, index -> clickOf(block, index, scene) { rows.actions(songs[index], songs, index).onClick() } },
+            pages.favorites, downloads, { song, _ -> pages.onFavorite(song) }, pages.onMessage, scene.offlineMode
+        )
+    }
+}
+
+private fun clickOf(block: SongsBlock, index: Int, scene: PageScene, play: () -> Unit) {
+    val action = block.action ?: return play()
+    scene.page.act(action, ModSongs.describe(block.items[index]))
 }
 
 /** 手机上一屏一列多一点，平板上两三列 */
@@ -141,7 +169,7 @@ internal fun ShortRows(slot: PageSlot, block: ListBlock, scene: PageScene) {
 @Composable
 internal fun ShortSongs(block: SongsBlock, scene: PageScene) {
     val rows = scene.songs ?: return
-    if (block.rows > 0) return PageSongShelf(block, rows, scene)
+    if (!block.isPlain) return PageSongGroup(block, rows, scene)
     for (index in 0 until minOf(block.items.size, MAX_SHORT)) key(index, block.items[index].stableKey()) { PageSongRow(block, index, rows, scene) }
 }
 
@@ -149,7 +177,7 @@ internal fun ShortSongs(block: SongsBlock, scene: PageScene) {
 internal fun ShortCovers(block: CoversBlock, scene: PageScene) {
     if (!block.grid) return PageCoverShelf(block, scene)
     BoxWithConstraints {
-        val columns = coverColumns(maxWidth + PageInset * 2, block)
+        val columns = coverColumns(maxWidth, block)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (line in 0 until linesOf(minOf(block.items.size, MAX_SHORT), columns)) PageCoverLine(block, columns, line, scene)
         }

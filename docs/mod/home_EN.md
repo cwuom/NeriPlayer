@@ -40,7 +40,7 @@ neri.ui.page({
 neri.ui.home({ page: 'front' })
 ```
 
-The page is written like [any other page](./pages_EN.md) and can take `params`. The `id` of the page alone works too: `neri.ui.home('front')`.
+The page is written like [any other page](./pages_EN.md) and can take `params`. To look as tidy as the app's own Home, give the page `inset: 24`, use a `heading` with a tap for the sections and `paged: true` for songs. The `id` of the page alone works too: `neri.ui.home('front')`.
 
 The title bar, margins, pull to refresh, the width on tablets and both interface styles are the same as on the app's own Home, so you need not care about them:
 

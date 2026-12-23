@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
 import moe.ouom.neriplayer.core.mod.signal.currentNetwork
 import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.mod.source.ModSourceActions
+import moe.ouom.neriplayer.core.mod.source.ModStationControl
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -92,7 +93,8 @@ class AppMods internal constructor(
             language = { appLanguageTag(context) },
             services = ModHostServices(
                 PlayerModPlayer, PlaylistModLibrary(context, ::syncedSources), screen, AppModPlatforms(context, accounts),
-                appModUserData(context, screen, accounts), AppModDevice(context, scope), AppModLive(visibility.visible), AudioChain::status
+                appModUserData(context, screen, accounts), AppModDevice(context, scope), AppModLive(visibility.visible), AudioChain::status,
+                ModStationControl { sources.station }
             ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,

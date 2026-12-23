@@ -1,17 +1,17 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -23,8 +23,9 @@ import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
-import moe.ouom.neriplayer.ui.screen.mod.ModRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
+import moe.ouom.neriplayer.ui.screen.tab.explore.CollectionRow
+import moe.ouom.neriplayer.ui.screen.tab.explore.collectionRowLook
 
 /** 播放页菜单里，模组平台的歌能从这首开始一直放相近的 */
 @Composable
@@ -44,17 +45,12 @@ internal fun ModRadioAction(song: SongItem, offlineMode: Boolean) {
 internal fun ModRadioRow(mods: AppMods, modId: String, offlineMode: Boolean) =
     ModRadioEntry(mods, ModRadioMode(modId), offlineMode) { playing, toggle ->
         val starting = mods.sources.station.state.collectAsStateWithLifecycle().value.starting
-        ModRow(
-            stringResource(if (playing) CoreCommonR.string.roaming_stop else CoreCommonR.string.roaming_start),
-            description = stringResource(CoreCommonR.string.mod_play_similar_about),
-            // 和下面歌单的封面占一样宽，标题也一样重，两边的字才对得齐
-            leading = {
-                Box(Modifier.size(CoverSlot), Alignment.Center) { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio, CoverSlot) }
-            },
-            titleStyle = MaterialTheme.typography.titleMedium, onClick = toggle
-        ) {
-            if (playing && starting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        }
+        val look = collectionRowLook
+        CollectionRow(
+            look, stringResource(CoreCommonR.string.mod_play_similar_about), Modifier.clickable(role = Role.Button, onClick = toggle),
+            leading = { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio, CoverSlot) },
+            title = { Text(stringResource(if (playing) CoreCommonR.string.roaming_stop else CoreCommonR.string.roaming_start), style = look.title) }
+        ) { if (playing && starting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
     }
 
 @Composable
@@ -74,4 +70,5 @@ private fun ModRadioEntry(
 
 internal fun ModRadioStation.toggle(mode: ModRadioMode, playing: Boolean) = if (playing) stop() else start(mode)
 
-private val CoverSlot = 50.dp
+/** 和下面歌单的封面一样大，两边的字才对得齐 */
+private val CoverSlot = 56.dp

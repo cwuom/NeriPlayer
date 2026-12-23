@@ -112,7 +112,7 @@ internal object PageOutline {
     private fun touch(id: String, button: ModPageButton?): PageTouch? = button?.action?.let { PageTouch(button.title, id, it) }
 
     private fun tapped(block: ModBlock): List<PageTouch>? = when (block) {
-        is HeadingBlock -> listOfNotNull(touch(block.key, block.button))
+        is HeadingBlock -> listOfNotNull(block.action?.let { PageTouch(block.text, block.key, it) }, touch(block.key, block.button))
         is NoteBlock -> listOfNotNull(touch(block.key, block.button))
         is EmptyBlock -> listOfNotNull(touch(block.key, block.button))
         is ButtonsBlock -> block.items.mapNotNull { touch(block.key, it) }

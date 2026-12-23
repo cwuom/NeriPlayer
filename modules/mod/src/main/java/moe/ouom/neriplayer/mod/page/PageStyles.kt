@@ -50,7 +50,7 @@ enum class ViewJustify { Start, Center, End, Between, Around, Evenly }
  * 一块内容的大小、底色和位置
  *
  * [corners] 是左上、右上、右下、左下的圆角，[FULL_CORNER] 表示圆到底。
- * 旋转、缩放、透明和 [offsetX]、[offsetY] 只改怎么画，不挤开旁边的内容
+ * 旋转、缩放、透明、虚化和 [offsetX]、[offsetY] 只改怎么画，不挤开旁边的内容
  */
 data class ViewStyle(
     val padding: PageEdges = PageEdges.Zero,
@@ -70,7 +70,8 @@ data class ViewStyle(
     val rotate: Float = 0f,
     val scale: Float = 1f,
     val offsetX: Float = 0f,
-    val offsetY: Float = 0f
+    val offsetY: Float = 0f,
+    val blur: Float = 0f
 ) {
     companion object {
         val Plain = ViewStyle()

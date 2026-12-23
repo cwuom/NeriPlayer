@@ -16,8 +16,10 @@ data class PlacedCard(
     val modId: String, val modName: String, val id: String, val title: String?, val target: ModPageTarget, val modIcon: String = ""
 )
 
-/** 媒体库或者探索页里的一个标签 */
-data class PlacedTab(val modId: String, val id: String, val title: String, val icon: ModIcon?, val target: ModPageTarget)
+/** 媒体库或者探索页里的一个标签。[forSource] 时它占着自己音源的那个标签 */
+data class PlacedTab(
+    val modId: String, val id: String, val title: String, val icon: ModIcon?, val target: ModPageTarget, val forSource: Boolean = false
+)
 
 /**
  * 模组放在各处的入口，只读快照，不启动脚本
@@ -44,7 +46,9 @@ object ModBars {
         val pages = pages(mod).associateBy(ModPageSpec::id)
         mod.contributions.tabs.filter { it.place == place }.take(MAX_PER_MOD).mapNotNull { tab ->
             val page = pages[tab.page.page] ?: return@mapNotNull null
-            PlacedTab(mod.id, tab.id, (tab.title ?: page.title).take(MAX_TITLE_CHARS), tab.icon ?: page.icon, tab.page)
+            PlacedTab(
+                mod.id, tab.id, (tab.title ?: page.title).take(MAX_TITLE_CHARS), tab.icon ?: page.icon, tab.page, tab.source && mod.showsSource
+            )
         }
     }
 
@@ -69,8 +73,12 @@ object ModBars {
         fun missing(what: String, target: ModPageTarget?): String? =
             target?.takeUnless { it.isNative || it.page in pages }?.let { "$what is not shown, there is no page \"${it.page}\"" }
         return declared.buttons.mapNotNull { missing("button ${it.id}", it.page) } + declared.tabs.mapNotNull { missing("tab ${it.id}", it.page) } +
+            declared.tabs.filter { it.source && declared.source == null }.map { "tab ${it.id} is meant for the source, but this mod has no source" } +
             declared.cards.mapNotNull { missing("card ${it.id}", it.page) } + listOfNotNull(missing("the page for Home", declared.home?.page))
     }
+
+    /** 音源没有权限时它的标签也不在，这时页面自己占一个标签 */
+    private val InstalledMod.showsSource: Boolean get() = contributions.source != null && isGranted(ModPermission.Source)
 
     private fun allowed(mods: List<InstalledMod>) = mods.filter { it.running && it.isGranted(ModPermission.Bar) }
 }

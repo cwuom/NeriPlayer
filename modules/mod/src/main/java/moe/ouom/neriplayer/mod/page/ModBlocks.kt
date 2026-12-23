@@ -57,8 +57,10 @@ sealed interface ModValueBlock : ModBlock {
 
 private val JsonElement.single: JsonPrimitive? get() = this as? JsonPrimitive
 
+/** [action] 不为空时整行都能点，标题后面带一个箭头 */
 data class HeadingBlock(
-    override val key: String, val text: String = "", val detail: String = "", val button: ModPageButton? = null, override val sticky: Boolean = false
+    override val key: String, val text: String = "", val detail: String = "", val button: ModPageButton? = null, override val sticky: Boolean = false,
+    val action: ModPageAction? = null
 ) : ModBlock {
     override val type get() = "heading"
 }
@@ -127,16 +129,24 @@ data class ListBlock(
     override val size get() = items.size
 }
 
-/** 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击，[rows] 大于 0 时几行一列地横着排 */
+/**
+ * 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击，[rows] 大于 0 时几行一列地横着排
+ *
+ * [paged] 时四首一页，下面有页码点，和应用首页的榜单一样
+ */
 data class SongsBlock(
     override val key: String,
     val items: List<SongItem> = emptyList(),
     val numbered: Boolean = true,
     val action: ModPageAction? = null,
     override val paging: ModPaging? = null,
-    val rows: Int = 0
+    val rows: Int = 0,
+    val paged: Boolean = false
 ) : ModPagedBlock {
     override val type get() = "songs"
+
+    /** 一首接一首往下排 */
+    val isPlain: Boolean get() = rows == 0 && !paged
     override val size get() = items.size
 }
 

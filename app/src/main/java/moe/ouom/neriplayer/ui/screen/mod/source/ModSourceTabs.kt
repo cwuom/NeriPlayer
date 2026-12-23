@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.ModPageLink
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
 import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
@@ -60,6 +63,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.saved.playlistGroups
 import moe.ouom.neriplayer.ui.screen.mod.source.saved.rememberModShelf
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreTagChip
+import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
@@ -84,7 +88,9 @@ internal fun ModExploreTab(
     val sources = rememberModTab(tab, *ModExploreMethods) ?: return
     val searching = query.isNotBlank()
     val look = ModPaneLook(
-        headerPadding, library = false, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth), active, state.takeUnless { searching }
+        headerPadding, library = false, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth), active, state.takeUnless { searching },
+        // 输入了关键词就看音源搜到的，自己不会搜的还是那一页
+        pageOf = { source -> source.pageAt(ModBars.EXPLORE_TAB).takeUnless { searching && source.supports("search") } }
     )
     ModSourcePane(sources, state.list, rows, vm, look) { source ->
         when {
@@ -108,8 +114,9 @@ internal fun ModLibraryTab(
     val sources = rememberModTab(tab, *ModLibraryMethods) ?: return
     val rows = remember(offlineMode) { ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") } }
     val shelf = rememberModShelf()
-    val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf)
-    if (sources.first().page != null) return ModSourcePane(sources, listState, rows, vm, look) { null }
+    val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf, pageOf = { it.pageAt(ModBars.LIBRARY_TAB) })
+    // 都是模组自己的页面时，下拉刷新由页面来管
+    if (sources.all { look.pageOf(it) != null }) return ModSourcePane(sources, listState, rows, vm, look, shelf::requestOf)
     val state by vm.state.collectAsStateWithLifecycle()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) { if (!state.loading) pulled = false }
@@ -121,11 +128,11 @@ internal fun ModLibraryTab(
 /**
  * [library] 是媒体库那一页，能新建歌单，没登录时也提醒。[active] 为 false 时左右滑动才露出一部分
  *
- * [tags] 不为空时在标题那一行选分类
+ * [tags] 不为空时在标题那一行选分类，[pageOf] 说现在这个来源是不是由模组自己的页面来画
  */
 private class ModPaneLook(
     val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null,
-    val shelf: ModShelf? = null
+    val shelf: ModShelf? = null, val pageOf: (ModSourceEntry) -> ModPageLink?
 )
 
 @Composable
@@ -139,17 +146,41 @@ private fun ModSourcePane(
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = sources.firstOrNull { it.id == selectedId } ?: sources.firstOrNull() ?: return
-    val page = selected.page?.let { rememberModPage(it, look.active) }
-    var shownId by rememberSaveable { mutableStateOf(selected.id) }
-    LaunchedEffect(selected.id) {
-        // 几个来源共用一个滚动位置，换了来源就从头看起
-        if (shownId != selected.id) listState.scrollToItem(0)
-        shownId = selected.id
+    val page = look.pageOf(selected)?.let { rememberModPage(it, look.active) }
+    val shown = if (page == null) selected.id else "${selected.id}#page"
+    var shownId by rememberSaveable { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        // 几个来源共用一个滚动位置，换了来源，或者在页面和搜索结果之间来回时就从头看起
+        if (shownId != shown) listState.scrollToItem(0)
+        shownId = shown
     }
     Column(look.modifier.fillMaxSize()) {
         ModSourceHeader(sources, selected, look, page, onSelect = { selectedId = it.id }, onRefresh = page?.let { it::refresh } ?: vm::refresh)
-        if (page != null) ModPagePane(page, listState, rows.offlineMode, Modifier.weight(1f), refreshing = page.pulling)
-        else ModSourceContent(selected, listState, rows, vm, look, request)
+        if (page != null) {
+            ModSourcePageUpkeep(selected, page)
+            ModSourceLoginNotice(selected, look.library)
+            ModPagePane(page, listState, rows.offlineMode, Modifier.weight(1f), refreshing = page.pulling)
+        } else CompositionLocalProvider(LocalShelfRows provides look.library) { ModSourceContent(selected, listState, rows, vm, look, request) }
+    }
+}
+
+/** 页面代替了音源那一页时，换了账号，或者在应用里改过这个平台的歌单，都要重新载入 */
+@Composable
+private fun ModSourcePageUpkeep(source: ModSourceEntry, page: ModPageViewModel) {
+    RefreshForNewOwner(source, source.account.orEmpty(), page::retry)
+    LaunchedEffect(source.id, page) { AppContainer.mods.editedPlaylists.collect { if (it == source.id) page.retry() } }
+}
+
+/** [owner] 变了以后，原来的歌单和推荐都不再属于这个账号。登录过期后又登录好了，刚才没取到的也再取一次 */
+@Composable
+private fun RefreshForNewOwner(source: ModSourceEntry, owner: String, refresh: () -> Unit) {
+    var shownOwner by rememberSaveable(source.id) { mutableStateOf(owner) }
+    var wasExpired by rememberSaveable(source.id) { mutableStateOf(false) }
+    LaunchedEffect(source.id, owner, source.login) {
+        val expired = source.login == ModSourceLogin.Expired
+        if (shownOwner != owner || wasExpired && !expired) refresh()
+        shownOwner = owner
+        wasExpired = expired
     }
 }
 
@@ -169,16 +200,8 @@ private fun ColumnScope.ModSourceContent(
         vm.show(wanted)
         if (changed) listState.scrollToItem(0)
     }
-    val owner = "${selected.version}/${selected.account}"
-    var shownOwner by rememberSaveable(selected.id) { mutableStateOf(owner) }
-    var wasExpired by rememberSaveable(selected.id) { mutableStateOf(false) }
-    LaunchedEffect(selected.id, owner, selected.login) {
-        // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取。重新登录好了，刚才没取到的也再取一次
-        val expired = selected.login == ModSourceLogin.Expired
-        if (shownOwner != owner || wasExpired && !expired) vm.refresh()
-        shownOwner = owner
-        wasExpired = expired
-    }
+    // 更新模组以后也要重新取
+    RefreshForNewOwner(selected, "${selected.version}/${selected.account}", vm::refresh)
     val state by vm.state.collectAsStateWithLifecycle()
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)

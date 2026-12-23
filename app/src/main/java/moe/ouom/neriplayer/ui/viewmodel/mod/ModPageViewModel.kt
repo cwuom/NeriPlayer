@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.viewmodel.mod
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.time.Duration.Companion.milliseconds
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,6 +57,10 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     var available by mutableStateOf(true)
         private set
 
+    /** 两边留多宽，页面没有写时为空 */
+    var inset by mutableStateOf(insetIn(mods.manager.mods.value))
+        private set
+
     /** 是谁的页面，要用户填写密码时得说清楚 */
     val owner: String get() = mods.manager.find(link.modId)?.manifest?.name.orEmpty()
 
@@ -66,7 +73,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
             mods.manager.awaitLoaded()
             if (use == PageUse.Home) view.restore()
             // 更新以后重新启动要几秒，标签还在，页面也不能先说自己关掉了
-            mods.manager.steadyMods.filterNotNull().map(::version).distinctUntilChanged().collectLatest { version ->
+            mods.manager.steadyMods.filterNotNull().onEach { inset = insetIn(it) }.map(::version).distinctUntilChanged().collectLatest { version ->
                 if (version == null) {
                     // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
                     delay(GONE_AFTER)
@@ -82,6 +89,9 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到 */
     private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
         ?.takeIf(::offers)?.sha256
+
+    private fun insetIn(installed: List<InstalledMod>): Dp? = installed.firstOrNull { it.id == link.modId }?.contributions?.pages
+        ?.firstOrNull { it.id == link.target.page }?.inset?.coerceIn(NARROWEST, WIDEST)?.dp
 
     private fun offers(mod: InstalledMod): Boolean =
         if (use == PageUse.Dialog) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
@@ -187,6 +197,8 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     private companion object {
         val TYPING_PAUSE = 300.milliseconds
+        const val NARROWEST = 8f
+        const val WIDEST = 64f
         val GONE_AFTER = 1.seconds
 
         /** 改动迟迟做不完时，按钮不能一直没有反应 */

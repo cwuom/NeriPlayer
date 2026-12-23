@@ -25,7 +25,7 @@ internal class SongOperations(
     private val player = services.player
     private val library = services.library
 
-    val all: Map<String, Operation> = reading() + controls() + queueing() + libraryReading() + libraryWriting()
+    val all: Map<String, Operation> = reading() + controls() + queueing() + roaming() + libraryReading() + libraryWriting()
 
     private fun reading() = mapOf(
         "player.current" to read { player.state().describe(book) },
@@ -79,6 +79,15 @@ internal class SongOperations(
             if (index !in player.queue().songs.indices) throw IOException("the queue has no song $index")
             player.skipTo(index.toInt())
         }
+    )
+
+    private fun roaming() = mapOf(
+        "player.startRadio" to Operation(ModPermission.PlayerControl) { mod, input ->
+            val from = (input as? JsonObject)?.get("song")?.takeIf { it != JsonNull }
+            done { services.radio.start(mod.id, from?.let { song(mod, input) }) }
+        },
+        "player.stopRadio" to Operation(ModPermission.PlayerControl) { mod, _ -> done { services.radio.stop(mod.id) } },
+        "player.radio" to Operation(ModPermission.PlayerControl) { mod, _ -> JsonPrimitive(services.radio.phase(mod.id).id) }
     )
 
     private fun libraryReading() = mapOf(

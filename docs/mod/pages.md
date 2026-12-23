@@ -55,6 +55,8 @@ load: async () => ({
 })
 ```
 
+内容离屏幕两边默认 16，和应用的列表一样。想和应用的首页排得一样齐，就在 `neri.ui.page` 里写 `inset: 24`，可以用 8 到 64。
+
 不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。
 
 完整的例子见 [listening-page.js](./examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
@@ -67,7 +69,7 @@ load: async () => ({
 
 | `type` | 可以写的内容 |
 |---|---|
-| `heading` | `text`、`detail`、`button`（放在右边） |
+| `heading` | `text`、`detail`、`button`（放在右边）、点击。写了点击时整行都能点，标题后面多一个箭头 |
 | `text` | `text`、`style`（`body`、`title`、`caption`、`code`）、`centered`、`selectable`、`lines`（最多几行）、`size`、`weight`、`color`、`align`。粗体、链接和列表见[图文混排的文字](#图文混排的文字) |
 | `note` | `title`、`text`、`tone`（`info`、`success`、`warning`、`error`）、`button` |
 | `image` | `url`、`ratio`（宽除以高，默认 16 / 9）、`caption`、点击 |
@@ -86,7 +88,7 @@ load: async () => ({
 | `type` | 可以写的内容 |
 |---|---|
 | `list` | `items: [{ id, title, detail, icon, coverUrl, value, danger, enabled, menu, buttons, swipe, 点击 }]`、`more` |
-| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`rows: 3` 改成三首一列、能左右滑的一排，`more` |
+| `songs` | `items`：歌曲。应用给过你的歌、你自己音源里的歌都能直接放进来。点了从那一首开始放这一组，菜单、收藏、下载和别处一样；写了 `onClick` 就改由你处理，参数是 `(song, page)`。`numbered: false` 不显示序号，`rows: 3` 改成三首一列、能左右滑的一排，`paged: true` 改成四首一页、下面有页码点，和应用首页的榜单一样，最多显示前 28 首。`more` 只用在平常那种往下排的列表里 |
 | `playlists` | `items`：你的音源里的歌单，点了直接打开。`grid`、`rows`、`more` |
 | `covers` | `items: [{ id, title, detail, coverUrl, icon, badge, overlay, 点击 }]`、`shape`（`square`、`round`、`wide`）、`grid`、`rows`、`more` |
 | `grid` | `items`：任何内容块，一格一个。`columns` 是几列，不写就按 `minWidth`（默认 160）算出放得下几列，`gap` 是间隔 |
@@ -309,6 +311,14 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: '新歌', params
 
 标签和模组音源排在一起，用户可以长按拖动换位置，也能在设置里隐藏整栏。没有切到的标签不会载入，也不占用任何东西。
 
+你的模组有音源时，应用已经给它画了一页。想自己来画，就写 `source: true`：
+
+```js
+neri.ui.tab({ place: 'library', page: 'mine', source: true })
+```
+
+这时还是原来那个标签，用户排好的位置不变，登录提示、新建歌单的按钮和歌曲菜单里的“添加到歌单”都还在，只有内容换成你的页面。换账号，或者用户在应用里改了这个平台的歌单以后，页面会重新载入。放在探索页时，用户输入关键词以后显示音源搜到的结果。
+
 一页也可以用 `neri.ui.home` 代替应用的首页，见[接管首页](./home.md)。
 
 想在首页、歌单页这些地方直接放一块内容，用[卡片](./places.md#1-卡片)。
@@ -334,3 +344,5 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: '新歌', params
 | `params` | 8000 个字符 |
 
 页面看得见的时候脚本一直留着；关掉或者切走以后和平时一样，闲置 2 分钟就结束，回来时重新载入。没有模组登记页面时，这一整套都不运行。
+
+`inset`、`paged`、能点的 `heading`、`scroll` 和 `blur` 是后来加的，旧版应用会当作没写。需要分开处理时用 `neri.has('ui.page.look')`，标签的 `source` 用 `neri.has('ui.tab.source')`。

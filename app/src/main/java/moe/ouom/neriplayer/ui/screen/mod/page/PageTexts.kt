@@ -53,7 +53,7 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 @Composable
 internal fun PageText(block: TextBlock, scene: PageScene, modifier: Modifier = Modifier) {
     val nested = LocalPageInset.current == 0.dp
-    val outer = if (nested) modifier else modifier.fillMaxWidth().padding(horizontal = PageInset + 4.dp)
+    val outer = if (nested) modifier else modifier.fillMaxWidth().padding(horizontal = wordInset)
     val boxed = outer.pageBox(block.box)
     OnPageFill(block.box) {
         if (block.selectable) SelectionContainer(boxed) { PageWords(block, scene, Modifier) } else PageWords(block, scene, boxed)

@@ -35,6 +35,23 @@ The blocks of a [page](./pages_EN.md) come with a finished look. To decide yours
 | `stack` | On top of each other, the last one in front |
 | `flow` | From left to right, on a new line when there is no room |
 
+A `row` with `scroll: true` slides sideways when its items do not fit:
+
+```js
+{
+  type: 'view', layout: 'row', scroll: true, bleed: true,
+  style: { gap: 12, padding: [0, 16] },
+  items: albums.map(({ title, coverUrl }) => ({
+    type: 'view', style: { width: 120, gap: 6 }, items: [
+      { type: 'image', url: coverUrl, ratio: 1, style: { corner: 16 } },
+      { type: 'text', text: title, lines: 1 },
+    ],
+  })),
+}
+```
+
+Together with `bleed` the items slide out right to the edge of the screen, and `padding` is the space before the first and after the last. Only the items on screen are drawn, so a long row stays fast. Give every item a width: a number, or `'80%'` of what is visible. `weight` means nothing here.
+
 `items` may contain plain text and `condition && block`. Lists and controls that follow each other still share one card.
 
 ## 2. Style
@@ -58,8 +75,9 @@ The blocks of a [page](./pages_EN.md) come with a finished look. To decide yours
 | `alpha` | Opacity, 0 to 1 |
 | `rotate` `scale` | Degrees to turn, times to enlarge |
 | `offset` | `[right, down]`, how far to move it |
+| `blur` | 0 to 64. Blurs the item with everything inside, mostly for a picture in the background. Drawn as it is before Android 12 |
 
-`rotate`, `scale` and `offset` only change what is drawn. They do not push other items away.
+`rotate`, `scale`, `offset` and `blur` only change what is drawn. They do not push other items away. Blur costs more power than the rest, so use it once or twice on a page and not in every row of a long list.
 
 The `style` of a `text` is usually a name such as `'title'`. To give it a size and a background, write an object and put the name into `text`: `style: { text: 'title', padding: 8, color: 'surfaceContainer' }`.
 

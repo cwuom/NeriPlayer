@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -306,29 +307,15 @@ private fun LinkedCollectionRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .modClickable(subject) {
-                context.performHapticFeedback()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LinkedCollectionCover(title, coverUrl, offlineMode, fallbackIcon)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            SongTitle(title, badges, MaterialTheme.typography.titleMedium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    val look = collectionRowLook
+    val click = Modifier.modClickable(subject) {
+        context.performHapticFeedback()
+        onClick()
     }
+    CollectionRow(
+        look, subtitle, click, leading = { LinkedCollectionCover(title, coverUrl, offlineMode, look.coverShape, fallbackIcon) },
+        title = { SongTitle(title, badges, look.title) }, trailing = {}
+    )
 }
 
 @Composable
@@ -336,12 +323,13 @@ private fun LinkedCollectionCover(
     title: String,
     coverUrl: String?,
     offlineMode: Boolean,
+    shape: Shape,
     fallbackIcon: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val visibleCoverUrl = exploreVisibleCoverUrl(coverUrl)
     Box(
-        modifier = Modifier.size(56.dp).clip(neriRoundedShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.size(56.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         if (visibleCoverUrl != null) {

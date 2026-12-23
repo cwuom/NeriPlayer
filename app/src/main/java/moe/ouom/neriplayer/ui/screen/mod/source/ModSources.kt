@@ -29,13 +29,18 @@ internal val LocalModPlaylistOpener = staticCompositionLocalOf<((ModPlaylist) ->
 /**
  * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
  *
- * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[version] 变了说明模组换了一份，原来取到的内容要重新取
+ * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[version] 变了说明模组换了一份，原来取到的内容要重新取。
+ * [places] 是音源用自己的页面代替的那几处，标签还是音源的，位置、登录提示和新建歌单都不变
  */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
     val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
-    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val version: String = ""
+    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val version: String = "",
+    private val places: Map<String, ModPageLink> = emptyMap()
 ) {
+    /** [place] 是媒体库还是探索页。返回 null 时由应用来画 */
+    fun pageAt(place: String): ModPageLink? = page ?: places[place]
+
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
 
@@ -56,19 +61,23 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
     val usable = mods.filter { it.running && it.isGranted(ModPermission.Source) }
     return usable.mapNotNull { mod ->
         mod.contributions.source?.let {
+            val places = placesOf(mod)
             ModSourceEntry(
-                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon, kinds = it.kinds, tags = it.tags,
-                version = mod.sha256
+                mod.id, it.name, it.methods.toSet() + places.keys.map(PLACE_METHODS::getValue), mod.accountName, login = loginOf(mod), icon = it.icon,
+                kinds = it.kinds, tags = it.tags, version = mod.sha256, places = places
             )
         }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)
 }
 
-/** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
-internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsAt(mods, ModBars.LIBRARY_TAB, PLAYLISTS_METHOD) +
-    tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
+private fun placesOf(mod: InstalledMod): Map<String, ModPageLink> = PLACE_METHODS.keys.mapNotNull { place ->
+    ModBars.tabs(listOf(mod), place).firstOrNull { it.forSource }?.let { place to ModPageLink(it.modId, it.target) }
+}.toMap()
 
-private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
+/** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
+internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = PLACE_METHODS.flatMap { (place, method) -> tabsAt(mods, place, method) }
+
+private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).filterNot { it.forSource }.map { tab ->
     ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target), icon = tab.icon)
 }
 
@@ -139,6 +148,9 @@ private const val SEARCH_METHOD = "search"
 private const val EXPLORE_METHOD = "explore"
 internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
 private const val PLAYLISTS_METHOD = "playlists"
+
+/** 页面放在那里时，当成能做这件事的音源来对待 */
+private val PLACE_METHODS = mapOf(ModBars.LIBRARY_TAB to PLAYLISTS_METHOD, ModBars.EXPLORE_TAB to EXPLORE_METHOD)
 
 /** 有其中一个就在媒体库里占一个标签 */
 internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists")

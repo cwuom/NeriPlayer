@@ -26,6 +26,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -148,6 +149,8 @@ internal fun Modifier.pageBox(style: ViewStyle, animate: Boolean = false, inner:
     return moved(style, motion, LocalLayoutDirection.current == LayoutDirection.Rtl).sized(style, animate)
         .then(if (style.shadow > 0f) Modifier.shadow(style.shadow.dp, shape, clip = false) else Modifier)
         .then(if (style.corners.isEmpty()) Modifier else Modifier.clip(shape))
+        // Android 12 以前没有虚化，照原样画
+        .then(if (style.blur == 0f) Modifier else Modifier.blur(style.blur.dp))
         .then(if (style.color == null) Modifier else Modifier.drawBehind { drawRect(motion.color.value) })
         .then(if (gradient == null) Modifier else Modifier.background(gradient))
         .then(style.border?.let { Modifier.border(it.width.dp, scheme.inkOf(it.color), shape) } ?: Modifier)

@@ -76,6 +76,10 @@ internal class ExploreSongActionHandlers(
         }
     }
 
+    fun tell(message: String) {
+        scope.launch { snackbarHostState.showNeriSnackbar(message) }
+    }
+
     fun copyInfo(song: SongItem) {
         scope.launch {
             val result = clipboard.copyPlainTextSafely(label = "text", text = buildExploreSongInfo(song))

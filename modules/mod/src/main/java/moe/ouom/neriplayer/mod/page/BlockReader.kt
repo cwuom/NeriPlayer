@@ -269,7 +269,7 @@ private fun contentKinds() = mapOf(
     "heading" to BlockKind({ HeadingBlock(it) }) { old, new ->
         old.copy(
             text = new.text("text", old.text), detail = new.text("detail", old.detail), button = oneButton(new, old.button),
-            sticky = new.flag("sticky", old.sticky)
+            sticky = new.flag("sticky", old.sticky), action = action(new, old.action)
         )
     },
     "text" to BlockKind({ TextBlock(it) }) { old, new -> textBlock(old, new) },
@@ -305,7 +305,8 @@ private fun listKinds() = mapOf(
     "songs" to BlockKind({ SongsBlock(it) }) { old, new ->
         old.copy(
             items = songItems(new, old.items), numbered = new.flag("numbered", old.numbered, empty = true),
-            action = action(new, old.action), paging = paging(new, old.paging), rows = rowCount(new, old.rows, 0)
+            action = action(new, old.action), paging = paging(new, old.paging), rows = rowCount(new, old.rows, 0),
+            paged = new.flag("paged", old.paged)
         )
     },
     "covers" to coverKind("covers"),
