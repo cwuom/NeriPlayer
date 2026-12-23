@@ -6,7 +6,7 @@ import moe.ouom.neriplayer.mod.pack.PackPaths
 /**
  * AI 的回答里写着路径的文件，一个都没有时为空
  *
- * 约好的写法是开头的反引号后面跟语言和路径，例如 `js lib/api.js`，见 [CodeBlocks]。常有不照着写的，
+ * 约好的写法是开头的反引号后面跟语言和路径，例如 `js lib/api.js`，见 `CodeBlocks`。常有不照着写的，
  * 所以上一行单独写着路径的也认。同一个文件写了两次时用后面那次，没写完的代码块不要
  */
 fun extractFiles(answer: String): Map<String, String> {

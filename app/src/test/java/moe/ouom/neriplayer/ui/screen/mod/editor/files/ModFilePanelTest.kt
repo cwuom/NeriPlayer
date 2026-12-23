@@ -32,7 +32,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.mod.ModHost
+import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModSessionVault
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
@@ -80,6 +82,7 @@ class ModFilePanelTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private lateinit var manager: ModManager
     private lateinit var editor: ModEditorViewModel
     private lateinit var page: ModEditorPageState
     private val entry = "/**\n * @neri 1\n * @id com.example.pack\n * @name Pack\n */\nimport './lib/api.js'\n"
@@ -93,7 +96,7 @@ class ModFilePanelTest {
     fun setUp() {
         shadowOf(context).declareComponentUnbindable(ComponentName(context, ModSandboxService::class.java))
         val host = ModHost("test", { "en" }, mock(ModHostServices::class.java, RETURNS_MOCKS), mock(ModSessionVault::class.java), OkHttpClient())
-        val manager = createModManager(context, scope, host).apply { load() }
+        manager = createModManager(context, scope, host).apply { load() }
         val authoring = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "en" })
         editor = ModEditorViewModel(manager, authoring, ModDrafts(folder.root), ModTrials(manager))
         page = ModEditorPageState(editor)
@@ -111,7 +114,8 @@ class ModFilePanelTest {
                 ModFileDialogs(page)
             }
         }
-        rule.runOnIdle { editor.create("Pack", code) }
+        // 装好的模组不显示引导，那一块要用到整个应用
+        editor.open(runBlocking { manager.install(manager.inspect(code), emptySet()) })
         await { editor.session.value != null }
     }
 
