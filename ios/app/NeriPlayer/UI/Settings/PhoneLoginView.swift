@@ -58,23 +58,13 @@ struct PhoneLoginView: View {
                 }
             }
             Section {
-                Button(action: signIn) {
-                    HStack {
-                        Text("登录").fontWeight(.semibold)
-                        if isBusy { ProgressView().padding(.leading, 6) }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .disabled(isBusy || number.trimmed.isEmpty || secret.trimmed.isEmpty)
-                .listRowBackground(Color.clear)
-                .listRowInsets(.init())
+                SignInButton(isBusy: isBusy, isReady: !number.trimmed.isEmpty && !secret.trimmed.isEmpty, action: signIn)
             }
         }
         .animation(Motion.gentle, value: wait)
         .onChange(of: usesPassword) { secret = ""; failure = nil }
-        .onAppear { field = .number }
+        // 平板的数字键盘是浮在旁边的一块，一进来就弹会盖住下面的选项
+        .onAppear { if UIDevice.current.userInterfaceIdiom == .phone { field = .number } }
         .task(id: wait > 0) {
             while wait > 0 {
                 try? await Task.sleep(for: .seconds(1))
@@ -130,5 +120,27 @@ struct PhoneLoginView: View {
             // 网易云自己写的原因最清楚
             failure = answer.message.map { Text(verbatim: $0) } ?? Text("没有登录成功，请检查后再试")
         }
+    }
+}
+
+/// 登录表单底下的大按钮
+struct SignInButton: View {
+    let isBusy: Bool
+    let isReady: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(isBusy ? "正在登录…" : "登录").fontWeight(.semibold)
+                if isBusy { ProgressView().padding(.leading, 6) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .disabled(isBusy || !isReady)
+        .listRowBackground(Color.clear)
+        .listRowInsets(.init())
     }
 }

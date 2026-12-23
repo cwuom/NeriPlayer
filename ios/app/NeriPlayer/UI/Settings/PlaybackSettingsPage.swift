@@ -103,7 +103,7 @@ struct ReportingPage: View {
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
             if app.accounts.netease != nil { FavoriteSyncSection() }
         }
-        .navigationTitle("跨平台同步")
+        .navigationTitle("听歌记录传给平台")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: settings.playback) { app.applyPlayback(reload: false) }
         .animation(Motion.gentle, value: app.accounts)

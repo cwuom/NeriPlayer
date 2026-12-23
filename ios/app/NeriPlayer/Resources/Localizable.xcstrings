@@ -44019,6 +44019,94 @@
         }
       }
     },
+    "听歌记录传给平台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report plays to services"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽歌紀錄傳給平台"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生履歴を各サービスに送る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 기록을 플랫폼에 보내기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar reproducciones a los servicios"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar reproduções aos serviços"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transmettre les écoutes aux services"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergaben an Dienste melden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia gli ascolti ai servizi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передавать прослушивания сервисам"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinlemeleri platformlara bildir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirim riwayat putar ke layanan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi lượt nghe tới dịch vụ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ส่งประวัติการฟังไปยังบริการ"
+          }
+        }
+      }
+    },
     "听满十秒的歌会记在这里": {
       "localizations": {
         "en": {
@@ -53936,7 +54024,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Night Flight"
+            "value": "Night Sail"
           }
         },
         "zh-Hant": {
@@ -53948,73 +54036,73 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "夜間飛行"
+            "value": "夜の航海"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Night Flight"
+            "value": "밤 항해"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelo nocturno"
+            "value": "Navegación nocturna"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voo noturno"
+            "value": "Navegação noturna"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vol de nuit"
+            "value": "Traversée de nuit"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachtflug"
+            "value": "Nachts auf See"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volo notturno"
+            "value": "Navigazione notturna"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ночной полёт"
+            "value": "Ночное плавание"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gece Uçuşu"
+            "value": "Gece seferi"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Penerbangan Malam"
+            "value": "Berlayar malam"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chuyến bay đêm"
+            "value": "Đêm ra khơi"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "Night Flight"
+            "value": "ล่องเรือยามค่ำ"
           }
         }
       }
@@ -155097,94 +155185,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ตามระบบ"
-          }
-        }
-      }
-    },
-    "跨平台同步": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cross-platform sync"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跨平台同步"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サービス間の同期"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "플랫폼 간 동기화"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronización entre plataformas"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronização entre plataformas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchro multiplateforme"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plattformübergreifender Sync"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync tra piattaforme"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Синхронизация с платформами"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Platformlar arası senkronizasyon"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sinkronisasi lintas platform"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đồng bộ đa nền tảng"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ซิงค์ข้ามแพลตฟอร์ม"
           }
         }
       }

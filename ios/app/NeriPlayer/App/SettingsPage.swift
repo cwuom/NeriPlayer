@@ -14,7 +14,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .lyrics: "歌词"
         case .recommend: "推荐与情绪"
         case .together: "一起听"
-        case .reporting: "跨平台同步"
+        case .reporting: "听歌记录传给平台"
         case .storage: "下载与缓存"
         case .network: "网络"
         case .traffic: "流量统计"
