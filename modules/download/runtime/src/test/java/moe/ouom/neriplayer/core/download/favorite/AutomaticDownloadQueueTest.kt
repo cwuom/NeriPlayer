@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,7 +48,6 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
-import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -150,7 +150,7 @@ class AutomaticDownloadQueueTest {
             manager.taskStore.currentTasks().associate { it.song.stableKey() to it.status }
         )
         assertNull(manager.networkPolicy.currentInterruptionRequest)
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
     }
 
     @Test
@@ -166,13 +166,13 @@ class AutomaticDownloadQueueTest {
         val operation = fixture.operationDao.findAll().single()
         assertEquals("QUEUED", operation.state)
         assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
     }
 
     @Test
     fun `songs shown as waiting start once wifi is back`() = runBlocking {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_008L)))) }
-        verifyNoInteractions(sources)
+        assertFalse("nothing is fetched", fetching())
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
 
@@ -217,7 +217,7 @@ class AutomaticDownloadQueueTest {
             )
             assertTrue(manager.networkPolicy.mobileDataOverrideAllowed)
             assertNull(manager.networkPolicy.currentInterruptionRequest)
-            verifyNoInteractions(sources)
+            assertFalse("nothing is fetched", fetching())
         } finally {
             manager.networkPolicy.overrideMobileDataAllowedForTest(false)
         }
