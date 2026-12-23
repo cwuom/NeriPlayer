@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.mod.workshop
 
 import java.io.File
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -357,6 +359,53 @@ class WorkshopToolsTest {
         Unit
     }
 
+    /** 整个重写的也一样，用户在手机上改过代码、权限，或者自己先装了一个，都要重新来过 */
+    @Test
+    fun anApprovalOnlyCoversWhatWasThere() = runBlocking {
+        fun refused() = assertThrows(WorkshopRefusal::class.java) {
+            runBlocking { workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.Toast)) }
+        }.message.orEmpty()
+        val wider = source("wider", "permission ui.menu", "permission ui.toast")
+        call("mod_write", "source" to source())
+        harness.manager.install(harness.manager.inspect(source("mine")), setOf(ModPermission.Menu), assisted = true)
+        assertTrue("changed in the meantime" in refused())
+
+        call("mod_write", "source" to wider)
+        harness.manager.install(harness.manager.inspectEdit(ModTestHarness.ID, source("again")), setOf(ModPermission.Menu))
+        assertTrue("changed in the meantime" in refused())
+        assertEquals(source("again"), harness.manager.source(ModTestHarness.ID))
+
+        call("mod_write", "source" to wider)
+        harness.manager.setGranted(ModTestHarness.ID, ModPermission.Menu, false)
+        assertTrue("permissions" in refused())
+        call("mod_write", "source" to wider)
+        assertEquals(wider, workshop.approve(workshop.proposals.value.single(), emptySet()).let { harness.manager.source(it.id) })
+    }
+
+    /** 没装成的原因各不相同，不能都说成用户拒绝了 */
+    @Test
+    fun theToolLearnsWhyNothingWasInstalled() = runBlocking {
+        workshop = workshop(waitMillis = 60_000L)
+        tools = WorkshopTools(workshop)
+        val first = async { call("mod_write", "source" to source("one")) }
+        harness.waitFor("the first request") { workshop.proposals.value.isNotEmpty() }
+        val second = async { call("mod_write", "source" to source("two")) }
+        assertTrue("newer version" in first.await().text)
+        harness.waitFor("the second request") { workshop.proposals.value.any { it.preview.script == source("two") } }
+        workshop.decline(workshop.proposals.value.single())
+        assertEquals("declined", second.await().string("status"))
+    }
+
+    @Test
+    fun repeatedReplacementsCannotGrowWithoutEnd() = runBlocking {
+        val id = installed()
+        val doubling = buildJsonObject {
+            put("id", id)
+            put("edits", JsonArray(List(40) { buildJsonObject { put("old_text", "hello"); put("new_text", "hellohello"); put("replace_all", true) } }))
+        }
+        assertTrue("too large" in ask("mod_edit", doubling).text)
+    }
+
     @Test
     fun switchingOffStopsWhatIsRunning() = runBlocking {
         workshop = workshop(waitMillis = 60_000L)
@@ -371,6 +420,32 @@ class WorkshopToolsTest {
     }
 
     // ---------- 试运行 ----------
+
+    /** AI 工具断开以后，它打开的弹窗不能留在手机上 */
+    @Test
+    fun aDisconnectedToolTakesItsDialogAlong() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            "neri.menu({ id: 'ask', title: 'Ask', onClick: () => neri.ui.dialog({ title: 'Sure?' }) })", "permission ui.menu", "permission ui.dialog"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.Dialog)).id
+        harness.services.nobodyAnswers = true
+        val running = launch { call("mod_run", "id" to id, "part" to "menu.ask") }
+        harness.waitFor("the dialog") { harness.services.dialogs.isNotEmpty() }
+        running.cancelAndJoin()
+        harness.waitFor("the dialog to close") { "closed:Sure?" in harness.services.calls }
+    }
+
+    /** 事件平时只管通知。试的时候要等处理完，写错了当场就看得到 */
+    @Test
+    fun aTriedEventIsFinishedWhenTheAnswerComes() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            "neri.on('player.track', async () => { await new Promise((next) => setTimeout(next, 50)); console.log('done'); throw new Error('broken') })",
+            "permission player.read"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.PlayerRead)).id
+        val logs = call("mod_run", "id" to id, "part" to "player.track").structured!!["logs"].toString()
+        assertTrue(logs, "done" in logs && "broken" in logs)
+    }
 
     @Test
     fun otherSituationsCanBeTried() = runBlocking {

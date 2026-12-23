@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +21,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 隔离进程发来的消息不可信，这里直接向入口发送脚本层不会发出的内容 */
@@ -193,6 +195,16 @@ class ModBrokerTest {
             attention.during(manifest.id, ModTrigger.Tap) { broker.handle(manifest.id, "ui.copy", json("""{"text":"b"}""")) }
         }
         assertEquals(listOf("copy:Test:b"), services.calls)
+        val copy = json("""{"text":"c"}""")
+        attention.end(manifest.id)
+        attention.during(manifest.id, ModTrigger.Tap) { }
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertTrue("a tap from before is no answer to this run", "AI tool" in refusal("ui.copy", copy).orEmpty())
+        }
+        assertThrows(CancellationException::class.java) {
+            runBlocking { attention.during(manifest.id, ModTrigger.Trial) { throw CancellationException("nobody waits") } }
+        }
+        send("ui.copy", copy)
         attention.end(manifest.id)
         assertThrows(IOException::class.java) { send("ui.dialog", question) }
         Unit

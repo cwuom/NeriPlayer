@@ -30,9 +30,11 @@ fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(
 internal fun disableAllMods(directory: File): Int {
     val store = ModStore(directory)
     val mods = store.readAll()
-    val enabled = mods.count { it.enabled } + store.disableForeign()
-    if (enabled > 0) store.saveAll(mods.map { it.copy(enabled = false, defaulted = true) })
-    return enabled
+    val off = mods.map { it.copy(enabled = false, defaulted = true) }
+    val enabled = mods.count { it.enabled }
+    val foreign = store.disableForeign(off)
+    if (enabled > 0 && foreign == 0) store.saveAll(off)
+    return enabled + foreign
 }
 
 private fun readAsset(context: Context, name: String): String =

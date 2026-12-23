@@ -254,7 +254,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 出问题时一次关掉全部模组 */
     suspend fun disableAll() {
         registry.mods.value.filter(InstalledMod::enabled).forEach { setEnabled(it.id, false) }
-        withContext(Dispatchers.IO) { if (store.disableForeign() > 0) registry.save() }
+        withContext(Dispatchers.IO) { registry.disableForeign() }
     }
 
     fun find(modId: String): InstalledMod? = registry.find(modId)
@@ -293,7 +293,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 上一次更新之前的源码，没有更新过时为空 */
-    suspend fun previousSource(modId: String): String? = withContext(Dispatchers.IO) { store.readPreviousScript(modId) }
+    suspend fun previousSource(modId: String): String? = withContext(Dispatchers.IO) {
+        val current = registry.find(modId)?.sha256
+        store.readEarlierScripts(modId).firstOrNull { ModManifestParser.sha256Hex(it) != current }
+    }
 
     /** 放弃对自带模组源码的修改，设置和数据保留 */
     suspend fun restore(modId: String) {
@@ -312,10 +315,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private fun readScript(mod: InstalledMod): String {
         fun matches(script: String) = ModManifestParser.sha256Hex(script) == mod.sha256
         if (mod.bundled && !mod.edited) return environment.bundle.read(mod.id).takeIf(::matches) ?: throw mismatch()
-        return store.readScript(mod.id).takeIf(::matches)
-            ?: store.readPreviousScript(mod.id)?.takeIf(::matches)
-            ?: throw mismatch()
+        return store.readScripts(mod.id).firstOrNull(::matches) ?: throw mismatch()
     }
+
+    /** 更新时要换下来的脚本。没改过的自带模组不用留，放弃修改就能回到安装包里的那一份 */
+    private fun replacedScript(mod: InstalledMod?): String? =
+        if (mod == null || (mod.bundled && !mod.edited)) null else store.readScripts(mod.id).firstOrNull { ModManifestParser.sha256Hex(it) == mod.sha256 }
 
     private fun mismatch() = IOException("script does not match its installed digest")
 
@@ -328,11 +333,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun install(
         preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
     ): InstalledMod {
-        val mod = runtime.replace(preview.manifest.id) {
-            withContext(Dispatchers.IO) {
-                check(registry.find(preview.manifest.id))
-                commit(preview, grants, assisted)
-            }
+        val mod = runtime.replace(preview.manifest.id, { check(registry.find(preview.manifest.id)) }) {
+            withContext(Dispatchers.IO) { commit(preview, grants, assisted) }
         }
         faults.reset(mod.id)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
@@ -348,7 +350,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val previous = registry.find(preview.manifest.id)
         // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
         val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
-        val replaced = store.writeScript(preview.manifest.id, preview.script)
+        val replaced = store.writeScript(preview.manifest.id, preview.script, replacedScript(previous))
         effects.forget(preview.manifest.id)
         val mod = InstalledMod(
             manifest = preview.manifest,
@@ -373,6 +375,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             replaced.restore()
             throw error
         }
+        replaced.keep()
         return mod
     }
 
@@ -419,9 +422,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         settingValues(modId)
     }
 
-    suspend fun setSetting(modId: String, key: String, value: JsonPrimitive) {
+    suspend fun setSetting(modId: String, key: String, value: JsonPrimitive) = setSetting(modId, key, value) {}
+
+    /** [check] 在写入前的最后一刻再看一眼，不合适就抛出 */
+    internal suspend fun setSetting(modId: String, key: String, value: JsonPrimitive, check: () -> Unit) {
         // 接连改两项时两次读改写会同时进行，不排队就会丢掉其中一项。通知也排在里面，模组才会按顺序收到新值
         settingWrites.withLock {
+            check()
             val values = withContext(Dispatchers.IO) {
                 store.writeObject(modId, ModFile.Settings, settingValues(modId) + (key to value))
                 JsonObject(settingValues(modId))
@@ -458,10 +465,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         value: JsonElement,
         permission: ModPermission,
         timeoutMillis: Long = CALL_TIMEOUT_MILLIS
+    ): JsonElement = call(modId, method, value, permission, timeoutMillis, ModTrigger.Tap)
+
+    /** AI 工具的试运行没人等了，它开着的弹窗和请求也一起收走，同一个模组正在做的别的事不受影响 */
+    internal suspend fun call(
+        modId: String, method: String, value: JsonElement, permission: ModPermission, timeoutMillis: Long, trigger: ModTrigger
     ): JsonElement {
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
         if (!mod.isGranted(permission)) throw IOException("permission ${permission.id} is not granted")
-        return runtime.invoke(modId, method, value, timeoutMillis)
+        return runtime.invoke(modId, method, value, timeoutMillis, ownRequests = trigger == ModTrigger.Trial)
     }
 
     /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
@@ -470,7 +482,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     internal suspend fun runMenuItem(modId: String, itemId: String, song: SongItem, trigger: ModTrigger): JsonElement =
         attention.during(modId, trigger) {
             val value = buildJsonObject { put("song", book.describe(song)) }
-            call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS)
+            call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS, trigger)
         }
 
     /** 用户点了设置里的按钮 */
@@ -481,13 +493,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         if (mod.manifest.settings.none { it.key == key && it.type == ModSettingType.Button }) throw IOException("there is no button $key")
         // 刚改的设置先存好，按钮里读到的才是新值
         settingWrites.withLock {}
-        attention.during(modId, trigger) { runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS) }
-    }
-
-    /** 不再等这个模组了，它开着的弹窗和请求一起收走 */
-    internal fun abandon(modId: String) {
-        attention.end(modId)
-        runtime.cancelRequests(modId)
+        attention.during(modId, trigger) {
+            runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS, ownRequests = trigger == ModTrigger.Trial)
+        }
     }
 
     /** 播放状态变化时通知订阅了的模组 */
@@ -505,13 +513,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 模组交回来的歌对应到应用里真正的那几首，认不出来的不在结果里 */
     internal suspend fun songsOf(modId: String, values: List<JsonElement>): List<SongItem> =
         registry.find(modId)?.let { book.find(it, values, environment.services::everySong) }.orEmpty()
-
-    /** 单独通知一个模组，不等它处理完 */
-    suspend fun notify(modId: String, hook: ModHook, value: JsonElement) {
-        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
-        if (!mod.isGranted(hook.permission)) throw IOException("permission ${hook.permission.id} is not granted")
-        runtime.emit(modId, hook.id, value)
-    }
 
     /** [serverHosts] 是登录表单里的服务器地址，用户亲手填写即视为允许该模组访问 */
     suspend fun login(modId: String, values: Map<String, String>, serverHosts: List<String>): String {

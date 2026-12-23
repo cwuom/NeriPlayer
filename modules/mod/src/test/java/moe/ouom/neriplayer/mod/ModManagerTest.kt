@@ -8,12 +8,15 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.manifest.ModHook
@@ -200,10 +203,14 @@ class ModManagerTest {
 
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
-        harness.install(neri(answers.format("old"), "permission ui.menu"))
+        val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
+        harness.install(first)
+        harness.install(old)
         harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
-        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, neri(answers.format("new"), "permission ui.menu"))
-        assertEquals("old", who(harness.create()))
+        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        val restarted = harness.create()
+        assertEquals("old", who(restarted))
+        assertEquals("the version before it is still known", first, restarted.previousSource(ID))
     }
 
     @Test
@@ -386,9 +393,44 @@ class ModManagerTest {
         }
         kotlinx.coroutines.delay(200)
         harness.connector.died()
-        assertEquals(buildJsonObject { put("wait", true) }, waiting.await())
+        assertEquals(buildJsonObject { put("wait", true) }, withTimeout(5_000) { waiting.await() })
         val answer = transform( buildJsonObject { put("wait", false) }, 5_000)
         assertEquals("ok", answer.jsonObject["lyric"].text())
+    }
+
+    /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */
+    @Test
+    fun abandonedRequestsMakeRoomForNewOnes() = runBlocking {
+        MockWebServer().use { server ->
+            val slow = java.util.concurrent.atomic.AtomicInteger()
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse =
+                    if (request.url.encodedPath != "/slow") MockResponse.Builder().body("ok").build() else {
+                        slow.incrementAndGet()
+                        MockResponse.Builder().headersDelay(60, java.util.concurrent.TimeUnit.SECONDS).build()
+                    }
+            }
+            server.start()
+            harness.install(neri(
+                """
+                neri.hook('lyrics.load', async ({ path, count }) => {
+                  await new Promise((resolve) => setTimeout(resolve, 1))
+                  const answers = await Promise.all(Array.from({ length: count }, () => neri.http.fetch('http://localhost:${server.port}' + path)))
+                  return { lyric: answers.at(-1).text() }
+                })
+                """.trimIndent(),
+                "permission lyrics.modify", "permission network localhost:${server.port}", "permission network.lan"
+            ))
+            fun ask(path: String, count: Int) = buildJsonObject { put("path", path); put("count", count) }
+            val waiting = async { transform(ask("/slow", 8), 60_000) }
+            val skipped = async { transform(ask("/slow", 8), 60_000) }
+            harness.waitFor("the slow requests") { slow.get() == 16 }
+            assertEquals("every place is taken by someone who waits", ask("/ok", 1), transform(ask("/ok", 1), 1_500))
+            skipped.cancel()
+            assertEquals("ok", transform(ask("/ok", 3), 5_000).jsonObject["lyric"].text())
+            assertTrue("whoever still waits is left alone", waiting.isActive)
+            waiting.cancel()
+        }
     }
 
     @Test

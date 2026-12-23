@@ -53,6 +53,16 @@ class ModDownloadGateTest {
     }
 
     @Test
+    fun `automatic downloads ask as well`() = runTest {
+        val shown = songs.first().copy(id = 60_002L)
+        val label = shown.copy(name = "shown by a mod").also { SongLabels.remember(shown, it) }
+
+        assertEquals("no mod cares", listOf(shown), allowedByMods(listOf(label), gate = null))
+        assertEquals(songs, allowedByMods(songs, Answers(asksBeforeDownload = false) { false }))
+        assertEquals(listOf(songs[3]), allowedByMods(songs, Answers(asksBeforeDownload = true) { it.id == 3L }))
+    }
+
+    @Test
     fun `nothing starts when every song is refused`() = runTest {
         startAllowedByMods(this, songs, { ticket }, Answers(asksBeforeDownload = true) { false }) { started += it }
         advanceUntilIdle()

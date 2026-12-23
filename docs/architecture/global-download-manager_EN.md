@@ -50,6 +50,7 @@ These types live in `manager/state/`.
 | `DownloadPostCoreRecovery`, `DownloadPostCoreOperationRecovery`, `DownloadInvalidCoreRecovery`, `DownloadCoreAudioLookup` | Find committed core audio and resume enrichment or requeue transfer |
 | `DownloadNetworkPolicy`, `DownloadInteraction` | Enforce durable Wi-Fi requirements, handle mobile-data prompts, and pause or wake work |
 | `DownloadUserRequests`, `DownloadTransferAdmission`, `DownloadExecution` | Handle single-song requests, transfer admission, and host execution |
+| `FavoriteAutoDownload`, `AutomaticDownloadQueue` | Watch for songs added to My Favorite Music and stage them in the durable queue, Wi-Fi only |
 | `DownloadOperationPreparation`, `DownloadTransferPreparation`, `DownloadConfirmedTransfer`, `DownloadOperationSettlement` | Prepare and run confirmed transfers and settle operation and task results |
 | `DownloadExistingAudio`, `DownloadOptimisticCatalogEntry` | Validate existing audio and catalog matches and build catalog entries for immediate display |
 | `DownloadTaskInteraction`, `DownloadTaskPresentationUpdates` | Resume download tasks from the UI and update task status, progress, and batch presentation |

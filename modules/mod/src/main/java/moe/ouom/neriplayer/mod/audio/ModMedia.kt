@@ -26,7 +26,8 @@ import okhttp3.Response
  * 没有模组给过地址时只多一次 volatile 读和一次判空
  */
 class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
-    private class Origin(val modId: String, val headers: Map<String, String> = emptyMap())
+    /** [listed] 是播放列表里列出的分片、密钥和子列表。它们的地址来自服务器，模组没有报过，第一跳就要核对主机 */
+    private class Origin(val modId: String, val headers: Map<String, String> = emptyMap(), val listed: Boolean = false)
     private class Passage(val origin: Origin, val url: HttpUrl)
 
     private val local = LocalConnections(tunnelled)
@@ -65,13 +66,15 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
     }
 
     private fun originOf(url: HttpUrl): Origin? =
-        (if (used) synchronized(known) { known[url.toString()] } else null) ?: coverOwner(url.fragment)?.let { Origin(it) }
+        (if (used) synchronized(known) { known[url.toString()] } else null)
+            ?: owner(url.fragment, COVER_MARK)?.let { Origin(it) }
+            ?: owner(url.fragment, PLAYLIST_MARK)?.let { Origin(it, listed = true) }
 
     /** 装成网络拦截器，跳转之后的每一次连接都会经过这里 */
     val connections = Interceptor { chain ->
         val request = chain.request()
         val passage = request.tag(Passage::class.java) ?: return@Interceptor chain.proceed(request)
-        val moved = request.url.host != passage.url.host || request.url.port != passage.url.port
+        val moved = passage.origin.listed || request.url.host != passage.url.host || request.url.port != passage.url.port
         val home = LocalAddress.isLocalLiteral(request.url.host) || local.isLocal(checkNotNull(chain.connection()))
         if (moved || home) requireAllowed(passage.origin.modId, request.url, moved, home)
         chain.proceed(withoutAppCredentials(request, passage.origin.headers.keys, moved))
@@ -109,6 +112,7 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
         private const val MAX_HEADER_CHARS = 4096
         private const val LOAD_WAIT_MILLIS = 5_000L
         private const val COVER_MARK = "neri-mod="
+        private const val PLAYLIST_MARK = "neri-mod-list="
         private val CREDENTIALS = listOf("Cookie", "Authorization")
         private val tokenName = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]+")
 
@@ -125,9 +129,19 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
          */
         internal fun markCover(url: String, modId: String): String = "${withoutFragment(url)}#$COVER_MARK$modId"
 
+        /**
+         * 播放列表只是一张清单，真正的声音在它列出的地址里，由播放器逐个去取。标识写进片段，播放器会把它带到每个请求上
+         *
+         * 播放器看路径和类型决定是不是播放列表，这里宁可多认几个：别的文件多一个片段没有影响。不像播放列表时返回空
+         */
+        internal fun markPlaylist(url: HttpUrl, mimeType: String?, modId: String): String? {
+            val listed = "mpegurl" in mimeType.orEmpty().lowercase() || url.pathSegments.any { "m3u8" in it.lowercase() }
+            return if (listed) url.newBuilder().fragment("$PLAYLIST_MARK$modId").build().toString() else null
+        }
+
         internal fun withoutFragment(url: String): String = url.substringBefore('#')
 
-        private fun coverOwner(fragment: String?): String? =
-            fragment?.takeIf { it.startsWith(COVER_MARK) }?.substring(COVER_MARK.length)
+        private fun owner(fragment: String?, mark: String): String? =
+            fragment?.takeIf { it.startsWith(mark) }?.substring(mark.length)?.substringBefore('&')
     }
 }

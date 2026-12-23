@@ -271,6 +271,8 @@ async url(song, quality) {
 
 播放地址可以是会过期的，每次播放都会重新问。
 
+`.m3u8` 播放列表也能播放。列表里分片、密钥所在的主机同样要写进联网名单，没写的取不到，日志里会说明是哪一个；`headers` 只用在列表本身的地址上。
+
 ### 歌词
 
 返回 LRC 文本，或者 `{ lyric, translated, romanized }`，后两项是翻译和注音，时间要和 `lyric` 对应。没有歌词返回 `null`。
@@ -407,6 +409,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
   return lyric.split('\n').filter((line) => !/作词|作曲|编曲/.test(line)).join('\n')
 })
 ```
+
+不要在这个钩子里调用 `neri.player.lyrics()`，它取的歌词又会经过这个钩子，转几圈以后报错。
 
 ### search.results
 

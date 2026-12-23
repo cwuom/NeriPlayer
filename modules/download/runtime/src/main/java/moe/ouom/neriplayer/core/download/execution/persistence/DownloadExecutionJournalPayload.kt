@@ -29,6 +29,8 @@ internal fun requestToJson(request: DownloadExecutionRequest): JSONObject {
         put("preserveStaging", request.preserveStaging)
         put("requiresFreshTransfer", request.requiresFreshTransfer)
         put("requiresWifiNetwork", request.requiresWifiNetwork)
+        // findWifiOnlyStableKeys 靠前后逗号匹配，不能放在首尾
+        if (request.wifiOnly) put("wifiOnly", true)
         put("userInitiated", request.userInitiated)
         request.attemptId?.let { attemptId -> put("attemptId", attemptId) }
         put("artifactLeaseId", request.artifactLeaseId)

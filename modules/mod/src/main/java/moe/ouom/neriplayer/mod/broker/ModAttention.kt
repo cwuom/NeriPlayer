@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 
 /** 谁让模组运行这一次的 */
 internal enum class ModTrigger {
@@ -28,6 +29,10 @@ internal class ModAttention(private val now: () -> Long) {
         uses.compute(modId) { _, use -> Use((use?.running ?: 0) + 1, now() + KEEP_MILLIS) }
         try {
             return action()
+        } catch (left: CancellationException) {
+            // 试运行没有等到结果，后面再弹什么都不算数了
+            if (trigger == ModTrigger.Trial) uses.remove(modId)
+            throw left
         } finally {
             uses.computeIfPresent(modId) { _, use -> Use(use.running - 1, now() + KEEP_MILLIS) }
         }
@@ -35,8 +40,9 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** [silent] 表示不经用户回答就会生效 */
     fun require(modId: String, silent: Boolean) {
-        if (isUsing(modId, ModTrigger.Tap)) return
         val trying = isUsing(modId, ModTrigger.Trial)
+        // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
+        if (isRunning(modId, ModTrigger.Tap) || (!trying && isUsing(modId, ModTrigger.Tap))) return
         if (trying && !silent) return
         throw IOException(
             if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
@@ -44,10 +50,12 @@ internal class ModAttention(private val now: () -> Long) {
         )
     }
 
-    private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
-        uses.getValue(trigger)[modId]?.let { it.running > 0 || now() <= it.until } == true
+    private fun isRunning(modId: String, trigger: ModTrigger): Boolean = (uses.getValue(trigger)[modId]?.running ?: 0) > 0
 
-    /** 用户关掉了弹窗，或者试运行没有等到结果 */
+    private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
+        isRunning(modId, trigger) || (uses.getValue(trigger)[modId]?.until ?: Long.MIN_VALUE) >= now()
+
+    /** 用户关掉了弹窗 */
     fun end(modId: String) = uses.values.forEach { it.remove(modId) }
 
     private companion object {

@@ -72,10 +72,10 @@
   }
 
   // ---------- 事件：只通知，不能改变结果 ----------
-  const emit = (name, value) => {
-    for (const listener of [...(listeners.get(name) ?? [])]) {
-      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))
-    }
+  // 平时没有人等，试运行时要等每个监听函数都做完
+  const emit = async (name, value) => {
+    await Promise.all([...(listeners.get(name) ?? [])].map((listener) =>
+      Promise.resolve().then(() => listener(value)).catch((error) => console.error(`${name}:`, error))))
   }
 
   // 应用在换行、暂停、拖动和变速时各送来一次当前这一行。换行才通知 lyrics.line，逐字的时刻从这里开始数

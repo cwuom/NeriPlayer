@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
@@ -26,7 +27,11 @@ data class ModDialog(
     val cancel: String = ""
 ) {
     /** 表单刚打开时的内容 */
-    fun defaults(): Map<String, JsonPrimitive> = fields.associate { it.key to (it.default ?: empty(it)) }
+    fun defaults(): Map<String, JsonPrimitive> = fields.associate { it.key to (it.start() ?: empty(it)) }
+
+    /** 超出范围的数放不进滑块 */
+    private fun ModSetting.start(): JsonPrimitive? =
+        if (type != ModSettingType.Slider) default else default?.doubleOrNull?.takeIf { it in min..max }?.let { default }
 
     private fun empty(field: ModSetting): JsonPrimitive = when (field.type) {
         ModSettingType.Switch -> JsonPrimitive(false)

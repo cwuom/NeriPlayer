@@ -41,6 +41,11 @@ internal class ModRegistry(
     /** 立即写盘，写不进去时抛出。平时的改动合并后在后台写，只有安装需要等到这一步 */
     fun save() = synchronized(saves) { store.saveAll(state.value) }
 
+    /** 看不懂的模组不在 [mods] 里，关掉它们要单独写一次 */
+    fun disableForeign() {
+        synchronized(saves) { store.disableForeign(state.value) }
+    }
+
     fun load() = publish { store.loadAll() }
 
     fun find(id: String): InstalledMod? = state.value.firstOrNull { it.id == id }

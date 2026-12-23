@@ -42,6 +42,12 @@ class SvgIconTest {
     }
 
     @Test
+    fun definitionsAreNotDrawnAndLinesNeedNoFill() {
+        val icon = SvgIcon.read("<svg><defs><rect width='24' height='24'/></defs><Defs/><line x1='2' y1='2' x2='22' y2='22' stroke='black'/></svg>")
+        assertEquals(listOf(IconShape("M2 2L22 22", 1.0)), icon.shapes)
+    }
+
+    @Test
     fun basicShapesBecomePaths() {
         fun shape(text: String) = SvgIcon.read("<svg viewBox='0 0 24 24'>$text</svg>").manifestText
         assertEquals("M2 3h4v5h-4Z", shape("<rect x='2' y='3' width='4' height='5'/>"))

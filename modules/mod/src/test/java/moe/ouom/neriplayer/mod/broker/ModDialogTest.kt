@@ -40,6 +40,14 @@ class ModDialogTest {
     }
 
     @Test
+    fun aSliderStartsInsideItsRange() {
+        fun start(default: String) =
+            read("""{"title":"a","fields":[{"key":"k","type":"slider","title":"t","min":1,"max":5,"default":$default}]}""").defaults().getValue("k").content
+        assertEquals("3", start("3"))
+        for (wrong in listOf("1e300", "-1", "6", "\"x\"")) assertEquals(wrong, "1.0", start(wrong))
+    }
+
+    @Test
     fun longTextIsCut() {
         val long = "长".repeat(5_000)
         val dialog = read("""{"title":"$long","message":"$long","confirm":"$long","cancel":"$long","items":[{"title":"$long","detail":"$long"}]}""")

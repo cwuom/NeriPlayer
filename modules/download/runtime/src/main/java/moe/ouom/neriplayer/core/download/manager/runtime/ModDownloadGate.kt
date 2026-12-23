@@ -28,12 +28,18 @@ internal fun startAllowedByMods(
     if (gate == null || !gate.asksBeforeDownload) return start(wanted)
     val asked = ticket()
     scope.launch {
-        val allowed = allowedByMods(wanted, gate)
+        val allowed = ask(wanted, gate)
         if (allowed.isNotEmpty() && ticket() == asked) start(allowed)
     }
 }
 
-private suspend fun allowedByMods(songs: List<SongItem>, gate: ModGate): List<SongItem> {
+/** 自动下载收藏时用。被拦下的就当作处理过了，不会隔一会儿再问 */
+internal suspend fun allowedByMods(songs: List<SongItem>, gate: ModGate? = DownloadHosts.sources.modGate): List<SongItem> {
+    val wanted = songs.map(SongLabels::original)
+    return if (gate == null || !gate.asksBeforeDownload) wanted else ask(wanted, gate)
+}
+
+private suspend fun ask(songs: List<SongItem>, gate: ModGate): List<SongItem> {
     val allowed = songs.chunked(ASKED_AT_ONCE).flatMap { some ->
         coroutineScope { some.map { song -> async { song.takeIf { gate.mayDownload(it) } } }.awaitAll() }
     }.filterNotNull()

@@ -6,7 +6,6 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +14,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -96,6 +97,9 @@ internal class ModEditorViewModel(
     /** 编辑框里的最新内容，写草稿时用 */
     private var latest = ""
     private var drafting: Job? = null
+
+    /** 草稿的写入和删除排着队来，先开始的旧写入不会盖过后来的内容，也不会把删掉的草稿又写回来 */
+    private val draftTurn = Mutex()
     private var watching: Job? = null
     private var loads = 0
 
@@ -126,7 +130,7 @@ internal class ModEditorViewModel(
 
     fun deleteUnfinished(unfinished: ModUnfinished) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { drafts.delete(unfinished.draft) }
+            deleteDraft(unfinished.draft)
             refreshUnfinished()
         }
     }
@@ -168,7 +172,10 @@ internal class ModEditorViewModel(
         latest = text
         mutableDirty.value = true
         mutableNotice.value = null
-        val draft = mutableSession.value?.draft ?: return
+        draftLater(mutableSession.value?.draft ?: return, text)
+    }
+
+    private fun draftLater(draft: String, text: String) {
         drafting?.cancel()
         drafting = viewModelScope.launch {
             delay(DRAFT_DELAY_MILLIS)
@@ -176,12 +183,18 @@ internal class ModEditorViewModel(
         }
     }
 
-    private suspend fun writeDraft(draft: String, text: String) = withContext(Dispatchers.IO + NonCancellable) {
-        try {
-            drafts.write(draft, text)
-        } catch (error: IOException) {
-            NPLogger.w("ModEditor", "draft could not be written", error)
+    private suspend fun writeDraft(draft: String, text: String) = draftTurn.withLock {
+        withContext(Dispatchers.IO + NonCancellable) {
+            try {
+                drafts.write(draft, text)
+            } catch (error: IOException) {
+                NPLogger.w("ModEditor", "draft could not be written", error)
+            }
         }
+    }
+
+    private suspend fun deleteDraft(draft: String) = draftTurn.withLock {
+        withContext(Dispatchers.IO + NonCancellable) { drafts.delete(draft) }
     }
 
     /** [keepDraft] 为 false 时放弃没保存的修改 */
@@ -199,7 +212,7 @@ internal class ModEditorViewModel(
         mutableDirty.value = false
         viewModelScope.launch {
             if (text != null) writeDraft(draft, text)
-            else if (!keepDraft) withContext(Dispatchers.IO) { drafts.delete(draft) }
+            else if (!keepDraft) deleteDraft(draft)
             refreshUnfinished()
         }
     }
@@ -209,10 +222,9 @@ internal class ModEditorViewModel(
         val session = mutableSession.value ?: return
         val modId = session.modId ?: return
         begin {
-            // 正在写的那份草稿写完了再删，不然它会在删掉以后又冒出来
-            drafting?.cancelAndJoin()
+            drafting?.cancel()
             val source = manager.source(modId)
-            withContext(Dispatchers.IO) { drafts.delete(modId) }
+            deleteDraft(modId)
             ModEditorSession(modId, session.name, source, ++loads) to false
         }
     }
@@ -252,15 +264,13 @@ internal class ModEditorViewModel(
             mutableNotice.value = ModEditorNotice(modFailureText(error, CoreCommonR.string.mod_load_failed), isError = true)
             return
         }
+        // 先换成装好的这一个再收拾旧草稿，收拾的时候打的字才会记在它名下
+        mutableSession.value = ModEditorSession(mod.id, mod.manifest.name, preview.script, before.load, before.guided)
         // 安装期间又改了几个字，那几个字仍然算没保存
         val unchanged = latest == preview.script
-        drafting?.cancelAndJoin()
-        withContext(Dispatchers.IO) {
-            drafts.delete(before.draft)
-        }
-        if (!unchanged) writeDraft(mod.id, latest)
-        mutableSession.value = ModEditorSession(mod.id, mod.manifest.name, preview.script, before.load, before.guided)
         mutableDirty.value = !unchanged
+        if (unchanged) drafting?.cancel() else draftLater(mod.id, latest)
+        if (unchanged || before.draft != mod.id) deleteDraft(before.draft)
         watch(mod.id)
         mutableNotice.value = outcome(mod, seen)
     }
@@ -297,6 +307,8 @@ internal class ModEditorViewModel(
             return
         }
         val source = manager.source(modId)
+        // 读文件的工夫可能又开始打字，或者关掉了这一页
+        if (mutableDirty.value || mutableSession.value !== session) return
         latest = source
         mutableSession.value = ModEditorSession(modId, session.name, source, ++loads, session.guided)
         mutableNotice.value = ModEditorNotice(feedbackText(CoreCommonR.string.mod_editor_reloaded), isError = false)

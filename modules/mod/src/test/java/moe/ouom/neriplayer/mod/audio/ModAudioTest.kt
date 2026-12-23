@@ -182,6 +182,43 @@ class ModAudioTest {
         }
     }
 
+    /** 播放器把列表地址的片段带到每个分片上，见 OwnedMediaSourceFactory */
+    @Test
+    fun whatAPlaylistListsStaysInsideTheReachOfItsMod() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val song = SongItem(1, "n", "a", "b", 0, 0, null, ModSongRef(ID, "1").mediaUri)
+            suspend fun play(answer: String): String {
+                harness.install(neri(
+                    "neri.source({ name: 'D', url: async () => ($answer) })",
+                    "permission source", "permission network localhost:${server.port}", "permission network.lan"
+                ))
+                return audio.resolve(song, "standard").url
+            }
+            val base = "http://localhost:${server.port}"
+            val list = play("{ url: '$base/live.%6D3u8?a=1#mine', headers: { Referer: 'https://r' } }")
+            assertEquals("$base/live.%6D3u8?a=1#neri-mod-list=$ID", list)
+            assertEquals("$base/live#neri-mod-list=$ID", play("{ url: '$base/live', mimeType: 'application/x-mpegURL' }"))
+            assertEquals("$base/a.mp3", play("'$base/a.mp3'"))
+
+            play("{ url: '$list', headers: { Referer: 'https://r' } }")
+            repeat(2) { server.enqueue(MockResponse()) }
+            assertEquals(200, load(list))
+            assertEquals("https://r", server.takeRequest().headers["Referer"])
+            val mark = list.substringAfter('#')
+            assertEquals(200, load("$base/1.ts#$mark"))
+            val segment = server.takeRequest().headers
+            assertNull(segment["Referer"])
+            assertNull("platform cookies stay in the app", segment["Cookie"])
+
+            assertThrows("the host is not in the list", IOException::class.java) { load("http://127.0.0.1:${server.port}/2.ts#$mark") }
+            assertTrue("127.0.0.1" in harness.log(ID))
+            harness.manager.setGranted(ID, ModPermission.LocalNetwork, false)
+            assertThrows("the permission was taken back", IOException::class.java) { load("$base/3.ts#$mark") }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
     @Test
     fun coversAreCheckedEvenAfterARestart() {
         MockWebServer().use { server ->

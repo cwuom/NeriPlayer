@@ -45,6 +45,10 @@ internal class ModCodeDesk(
     var outline by mutableStateOf<List<OutlineItem>>(emptyList())
         private set
 
+    /** [suggestions] 是对着哪一版代码、光标在哪里给出来的 */
+    var suggestedAt = -1 to -1
+        private set
+
     /** [problems] 是对着哪一版代码查出来的，比 [glance] 晚一步。修改方法里的位置只在这一版里对得上 */
     var problemsRevision = -1
         private set
@@ -63,6 +67,7 @@ internal class ModCodeDesk(
             val found = withContext(Dispatchers.Default) { desk().glance(text, caret, explicit) }
             glance = ModCodeGlance(revision, found)
             suggestions = found.suggestions
+            suggestedAt = revision to caret
             delay(PAUSE_MILLIS)
             val review = withContext(Dispatchers.Default) { desk().review(found) }
             problems = review.problems

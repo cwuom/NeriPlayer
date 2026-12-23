@@ -11,7 +11,7 @@ object WidePunctuation {
     /** 一行里写了这么多个带网址的中文引号以后，剩下的再点一次修复 */
     private const val MAX_ROUNDS = 8
     private val fullWidth = '！'..'～'
-    private val quotes = mapOf('“' to '”', '‘' to '’')
+    private val quotes = mapOf('“' to '”', '‘' to '’', '＂' to '＂', '＇' to '＇')
     private val others = mapOf(
         '。' to '.', '“' to '"', '”' to '"', '‘' to '\'', '’' to '\'', '【' to '[', '】' to ']',
         '「' to '{', '」' to '}', '《' to '<', '》' to '>', '￥' to '$', '·' to '`', '\u3000' to ' '
@@ -60,7 +60,7 @@ object WidePunctuation {
             if (at < quotedUntil || tokens.style(index) != ScriptStyle.Symbol || !isWide(text[at])) continue
             found += at
             val close = quotes[text[at]] ?: continue
-            val end = text.indexOf(close, at).takeIf { it >= 0 && '\n' !in text.subSequence(at, it) } ?: continue
+            val end = text.indexOf(close, at + 1).takeIf { it >= 0 && '\n' !in text.subSequence(at, it) } ?: continue
             found += end
             quotedUntil = end + 1
         }

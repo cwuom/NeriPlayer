@@ -12,9 +12,13 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
@@ -68,6 +72,10 @@ internal class FakeServices {
 
     /** 用户对弹窗的回答，null 是关掉 */
     var answer: JsonElement? = JsonPrimitive(true)
+
+    /** 弹窗一直开着，直到应用自己把它收走 */
+    @Volatile
+    var nobodyAnswers = false
     val dialogs = CopyOnWriteArrayList<ModDialog>()
 
     val player = object : ModPlayer {
@@ -109,7 +117,11 @@ internal class FakeServices {
 
     val screen = object : ModScreen {
         override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
-        override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = answer.also { dialogs += dialog }
+        override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? {
+            dialogs += dialog
+            if (nobodyAnswers) try { awaitCancellation() } finally { calls += "closed:${dialog.title}" }
+            return answer
+        }
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
@@ -231,9 +243,11 @@ internal class ModTestHarness(
         }
     }
 
+    /** 正在进行的写入停不下来，要等它写完，不然会盖掉用例接下来自己写的内容 */
     override fun close() {
         scope.cancel()
         connector.closeAll()
+        runBlocking { withTimeoutOrNull(CLOSE_MILLIS) { scope.coroutineContext.job.join() } }
     }
 
     companion object {
@@ -242,6 +256,7 @@ internal class ModTestHarness(
         /** 随应用附带的真实文件 */
         fun assets(stamp: String = "1") = BundledMods(stamp) { HostEngine.runtimeScript("bundled/$it.js") }
 
+        private const val CLOSE_MILLIS = 5_000L
         const val ID = "com.example.test"
 
         fun neri(body: String, vararg tags: String): String = buildString {

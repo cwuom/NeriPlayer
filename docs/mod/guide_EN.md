@@ -271,6 +271,8 @@ You can return the address as a string, or return an object:
 
 The stream address may expire. The app asks again every time the song is played.
 
+`.m3u8` playlists can be played too. The hosts of the segments and keys inside the playlist must also be in the list of allowed hosts. Others are refused, and the log names the host. `headers` are sent only for the address of the playlist itself.
+
 ### Lyrics
 
 Return LRC text, or `{ lyric, translated, romanized }`. The last two are the translation and the pronunciation, and their times must match `lyric`. Return `null` if there are no lyrics.
@@ -407,6 +409,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
   return lyric.split('\n').filter((line) => !/作词|作曲|编曲/.test(line)).join('\n')
 })
 ```
+
+Do not call `neri.player.lyrics()` inside this hook. The lyrics it returns go through the same hook again, and after some rounds the call fails.
 
 ### search.results
 

@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -216,7 +217,16 @@ private fun McpDialogSwitch(title: Int, description: Int, checked: Boolean, onCh
 @Composable
 internal fun rememberMcpSwitch(repository: SettingsRepository, setting: AutoSettingSpec<Boolean>): (Boolean) -> Unit {
     val scope = rememberCoroutineScope()
-    return { value -> scope.launch { repository.setSetting(setting, value) } }
+    val context = LocalContext.current
+    return { value ->
+        scope.launch {
+            try {
+                repository.setSetting(setting, value)
+            } catch (error: IOException) {
+                AppFeedback.showToast(context, context.getString(R.string.toast_save_failed, error.localizedMessage.orEmpty()))
+            }
+        }
+    }
 }
 
 internal fun usbForwardCommand(address: String): String {

@@ -71,6 +71,9 @@ internal class NetworkScope(val rules: List<NetworkRule>, val localAllowed: Bool
     }
 }
 
+/** 一个音源的请求几乎都发给同一台服务器，超过这个数的在应用里排队 */
+internal const val MAX_REQUESTS_PER_HOST = 16
+
 /**
  * 模组唯一的联网出口
  *
@@ -219,7 +222,6 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         const val MAX_TIMEOUT_MILLIS = 60_000L
         const val MAX_REDIRECTS = 5
         const val MANUAL_REDIRECT = "manual"
-        const val MAX_REQUESTS_PER_HOST = 16
         val MEDIA_TYPES = setOf("audio", "video")
         const val MAX_REQUEST_BYTES = 2 * 1024 * 1024
         const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024

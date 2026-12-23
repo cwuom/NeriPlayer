@@ -66,7 +66,7 @@ class ModTrials(
     /** 着色器要等画出来才知道对不对。保存以后马上编译一遍，写错的地方直接记进日志，点一下就能跳到那一行 */
     suspend fun checkLooks(mod: InstalledMod) {
         val problems = stage.problems(mod).ifEmpty { return }
-        val script = manager.source(mod.id)
+        val script = try { manager.source(mod.id) } catch (_: IOException) { "" }
         problems.forEach { problem -> manager.reportLook(mod.id, problem.message + shaderLine(script, problem)?.let { "\n    at mod.js:$it" }.orEmpty()) }
     }
 
@@ -91,12 +91,12 @@ class ModTrials(
         val started = nanoTime()
         return try {
             val answer = when (trial.kind) {
-                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given)
+                ModTrial.Kind.Source -> ask(modId, trial, text, sampleSong, given, trigger)
                 ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
                 else -> {
                     val song = chosen(modId, given) ?: playing ?: sampleSong
                     if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-                    else ask(modId, trial, text, song, JsonObject(given - "song"))
+                    else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
                 }
             }
             remember(modId, trial.key, answer)
@@ -115,17 +115,14 @@ class ModTrials(
         )
     }
 
-    private suspend fun ask(modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject): JsonElement {
+    /** 事件平时只管通知，在这里和别的一样等它处理完，出错的话日志里已经有了 */
+    private suspend fun ask(
+        modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject, trigger: ModTrigger
+    ): JsonElement {
         val hook = ModHook.find(trial.key)
-        fun changed(input: JsonObject) = JsonObject(input + given)
-        return when (trial.kind) {
-            ModTrial.Kind.Event -> JsonNull.also {
-                manager.notify(modId, checkNotNull(hook), changed(samples.of(hook, playing, text)))
-            }
-            ModTrial.Kind.Hook ->
-                manager.call(modId, trial.key, changed(samples.of(checkNotNull(hook), playing, text)), hook.permission)
-            else -> manager.call(modId, trial.key, changed(sourceInput(modId, trial.label, text)), ModPermission.Source)
-        }
+        val input = if (hook == null) sourceInput(modId, trial.label, text) else samples.of(hook, playing, text)
+        val permission = hook?.permission ?: ModPermission.Source
+        return manager.call(modId, trial.key, JsonObject(input + given), permission, ModManager.CALL_TIMEOUT_MILLIS, trigger)
     }
 
     private fun sourceInput(modId: String, method: String, text: String) = arguments {

@@ -203,6 +203,13 @@ class ScriptEditsTest {
     }
 
     @Test
+    fun fullWidthQuotesProtectTheirText() {
+        val text = "const a = ＂你好，世界＂； const b = ＇（空）＇"
+        val edit = checkNotNull(WidePunctuation.fix(text, ScriptScanner(text).scan()))
+        assertEquals("const a = \"你好，世界\"; const b = '（空）'", text.replaceRange(edit.from, edit.to, edit.text))
+    }
+
+    @Test
     fun pastedPunctuationIsFixedAtOnce() {
         val text = "const a = “文本，内容”；\nneri.ui（{ a }）； // 注释，不动\nconst b = '，'"
         val api = ScriptApi.parse(java.io.File("src/main/assets/mod/api.json").readText())
