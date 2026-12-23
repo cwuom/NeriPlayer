@@ -23,9 +23,10 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
     override val signedIn: Boolean get() = client.signedIn
 
     override suspend fun playlists(): List<AccountPlaylist> = ask {
-        client.getLibraryPlaylists(resolveMissingTrackCounts = false, requireAll = true).map {
+        client.getLibraryPlaylists(resolveMissingTrackCounts = false, requireAll = true).mapNotNull {
             val id = it.playlistId.ifBlank { it.browseId.removePrefix("VL") }
-            AccountPlaylist(id, it.title, it.trackCount ?: 0, id == YOUTUBE_MUSIC_LIKED_PLAYLIST, it.coverUrl.ifBlank { null })
+            val liked = id == YOUTUBE_MUSIC_LIKED_PLAYLIST
+            if (it.saved && !liked) null else AccountPlaylist(id, it.title, it.trackCount ?: 0, liked, it.coverUrl.ifBlank { null })
         }
     }
 

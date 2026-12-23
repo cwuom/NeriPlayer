@@ -167,14 +167,24 @@ object YouTubeMusicParser {
             return null
         }
         val subtitle = extractText(renderer.optJSONObject("subtitle"))
+        val playlistId = playlistIdFromBrowseId(candidate.browseId)
         return YouTubeMusicLibraryPlaylist(
             browseId = candidate.browseId,
-            playlistId = playlistIdFromBrowseId(candidate.browseId),
+            playlistId = playlistId,
             title = candidate.title,
             subtitle = subtitle,
             coverUrl = extractMusicThumbnailUrl(renderer.optJSONObject("thumbnailRenderer")),
-            trackCount = parseTrackCount(subtitle)
+            trackCount = parseTrackCount(subtitle),
+            saved = isSavedPlaylist(renderer, playlistId)
         )
+    }
+
+    /** 只有自己的歌单，菜单里才有“编辑歌单”。没有菜单时看不出来 */
+    private fun isSavedPlaylist(renderer: JSONObject, playlistId: String): Boolean {
+        val menu = renderer.objectPath("menu", "menuRenderer")?.optJSONArray("items").asObjectSequence().toList()
+        return menu.isNotEmpty() && menu.none { item ->
+            item.objectPath("menuNavigationItemRenderer", "navigationEndpoint", "playlistEditorEndpoint")?.optString("playlistId") == playlistId
+        }
     }
 
     internal fun extractLibraryContinuation(root: JSONObject): String? {
